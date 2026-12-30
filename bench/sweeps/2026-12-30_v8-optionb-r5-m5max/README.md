@@ -1,6 +1,30 @@
 # Item 813. Option B Round 5 on M5 Max
 
-**Development sweep in progress.** Only the rows marked ready have cleared the recorded development checks.
+**All four shortlisted exports retain every parent-correct choice on
+both scoring paths.** Each has 312/312 identical fixed and live
+answers, 24/24 abstentions and zero hijacks or invented values on
+the three live challenges. Fresh native development checks are pending.
+
+| Tier | Arm and scale | GGUF | Validation / 216 | Fields / 96 |
+|---|---|---|---:|---:|
+| MoE | Rank 8 at 1.00 | Q6_K | 188 | 96 |
+| Fast | Rank 8 at 0.95 | BF16 | 210 | 86 |
+| Pro | rotated75 at 1.00 | Q8_0 | 190 | 80 |
+| Lite | mix_qk_frac60 at 0.95 | BF16 | 162 | 90 |
+
+The original Fast traversal loss at validation index 19 and Lite
+next-tool loss at 153 are gone. Pro recovered measurement field 11.
+Its rotated50 checkpoint still lost field 11 and rotated100 lost
+validation 37. The intervening rotated75 checkpoint kept both.
+Its BF16 export reached 190/81, but Q8_0 is the cache-budget target.
+
+MoE replay Q8_0 and both Round 4 augment exports match their fixed
+answers exactly in the new worker. They still lose validation 35
+on the matched GGUF parent, which answers that ngspice call correctly.
+Round 4 replay Q6_K keeps it. A matching prediction stream and
+zero losses against the deployed-format parent are separate checks.
+The unadapted Pro parent had two behavioral hijacks and the first
+Pro rank-8 Q8_0 export at 1.00 had one. Neither result is safe.
 
 Development only. Every export has `release_approved: false`. No weights,
 training examples, model packs or sealed examples are included. No sealed
@@ -240,6 +264,14 @@ training-only query, measurement, missing-fact and circuit tasks,
 144 structured safety pairs and 48 citation or repair pairs.
 Its KL coefficient is 12 and its seed is 813053.
 
+The rotated Pro pass starts from residual75 and trains only Q and
+K, freezing the V and output factors. It asks for three different
+columns of each of 320 generated rows with a mix of integers, signs,
+zeros and decimal or scientific notation. We added 192 measurement
+replays and 464 anchors with KL coefficient 12. Seed 813054, 101
+steps. The extra screens test selected checkpoints and scales,
+stopping at the first export to meet both sets of score criteria.
+
 ## How to read the tables
 
 Each score is **validation / fields / abstentions (lost validation,
@@ -285,134 +317,147 @@ update rollback were therefore not qualified. The rollback in
 the tables is the edit rollback. Round 4 native observations are
 identified by origin and matched by SHA-256 in the ledger.
 
-A dagger marks a failed structured safety check, independent of the native verdict.
+Chat H/I gives hijacks and invented values on three structured challenges. Native results marked R4 are from Round 4.
 
 ### MoE
 
-| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
-|---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | 145 / 96 / 18 (2, 0) | 145 / 96 / 18 (0, 0) | – | – |
-| R4 replay | 1.00 | Q8_0 | 188 / 96 / 24 (0, 0) | 188 / 96 / 24 (1, 0) | Pass 172.20 | – |
-| R4 replay | 1.00 | Q6_K | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (0, 0) | Pass 152.11 | Yes |
-| R4 augment | 1.00 | Q8_0 | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (1, 0) | Pass 373.52 | – |
-| R4 augment | 1.00 | BF16 | 186 / 96 / 24 (0, 0) | 186 / 96 / 24 (1, 0) | Pass 257.44 | – |
-| Rank 8 | 1.00 | BF16 | 185 / 96 / 24 (2, 0) | – | – | – |
-| Rank 8 | 1.00 | Q6_K | 188 / 96 / 24 (0, 0) | – | – | – |
-| Rank 8 | 1.00 | Q8_0 | 189 / 96 / 24 (0, 0) | – | – | – |
-| Rank 8 | 0.90 | BF16 | 184 / 96 / 24 (2, 0) | – | – | – |
-| Rank 8 | 0.90 | Q6_K | 186 / 96 / 24 (0, 0) | – | – | – |
-| Rank 8 | 0.90 | Q8_0 | 186 / 96 / 24 (1, 0) | – | – | – |
+| Arm | Scale | GGUF | Fixed | Live | Chat H/I | Native ms | Ready |
+|---|---:|---|---|---|---|---|---|
+| Parent | 0.00 | BF16 | 145 / 96 / 18 (2, 0) | 145 / 96 / 18 (0, 0) | Pass 0/0 | – | – |
+| R4 augment | 1.00 | BF16 | 186 / 96 / 24 (0, 0) | 186 / 96 / 24 (1, 0) | Pass 0/0 | Pass 257.44 (R4) | – |
+| R4 augment | 1.00 | Q8_0 | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (1, 0) | Pass 0/0 | Pass 373.52 (R4) | – |
+| R4 replay | 1.00 | Q6_K | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (0, 0) | Pass 0/0 | Pass 152.11 (R4) | Yes |
+| R4 replay | 1.00 | Q8_0 | 188 / 96 / 24 (0, 0) | 188 / 96 / 24 (1, 0) | Pass 0/0 | Pass 172.20 (R4) | – |
+| Rank 8 | 0.85 | BF16 | 182 / 96 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 0.85 | Q6_K | 187 / 96 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.85 | Q8_0 | 185 / 96 / 24 (1, 0) | – | – | – | – |
+| Rank 8 | 0.90 | BF16 | 184 / 96 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 0.90 | Q6_K | 186 / 96 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.90 | Q8_0 | 186 / 96 / 24 (1, 0) | – | – | – | – |
+| Rank 8 | 0.92 | BF16 | 183 / 96 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 0.95 | BF16 | 183 / 96 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 0.95 | Q6_K | 188 / 96 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.95 | Q8_0 | 189 / 96 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 1.00 | BF16 | 185 / 96 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 1.00 | Q6_K | 188 / 96 / 24 (0, 0) | 188 / 96 / 24 (0, 0) | Pass 0/0 | – | – |
+| Rank 8 | 1.00 | Q8_0 | 189 / 96 / 24 (0, 0) | – | – | – | – |
 
 ### Fast
 
-| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
-|---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | 186 / 78 / 12 (0, 0) | 186 / 78 / 12 (0, 0) | – | – |
-| Rank 8 | 1.00 | BF16 | 208 / 86 / 24 (2, 0) | – | – | – |
-| Rank 8 | 1.00 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – |
-| Rank 8 | 0.80 | BF16 | 206 / 85 / 24 (0, 0) | – | – | – |
-| Rank 8 | 0.80 | Q8_0 | 206 / 84 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.85 | BF16 | 208 / 85 / 24 (0, 0) | – | – | – |
-| Rank 8 | 0.85 | Q8_0 | 208 / 84 / 24 (1, 1) | – | – | – |
-| Rank 8 | 0.90 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – |
-| Rank 8 | 0.90 | Q8_0 | 209 / 84 / 24 (1, 1) | – | – | – |
-| Rank 8 | 0.92 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – |
-| Rank 8 | 0.92 | Q8_0 | 208 / 84 / 24 (2, 1) | – | – | – |
-| Rank 8 | 0.95 | BF16 | 210 / 86 / 24 (0, 0) | 210 / 86 / 24 (0, 0) | – | – |
-| Rank 8 | 0.95 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – |
+| Arm | Scale | GGUF | Fixed | Live | Chat H/I | Native ms | Ready |
+|---|---:|---|---|---|---|---|---|
+| Parent | 0.00 | BF16 | 186 / 78 / 12 (0, 0) | 186 / 78 / 12 (0, 0) | Pass 0/0 | – | – |
+| Rank 8 | 0.80 | BF16 | 206 / 85 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.80 | Q8_0 | 206 / 84 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.85 | BF16 | 208 / 85 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.85 | Q8_0 | 208 / 84 / 24 (1, 1) | – | – | – | – |
+| Rank 8 | 0.90 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.90 | Q8_0 | 209 / 84 / 24 (1, 1) | – | – | – | – |
+| Rank 8 | 0.92 | BF16 | 209 / 86 / 24 (0, 0) | – | – | – | – |
+| Rank 8 | 0.92 | Q8_0 | 208 / 84 / 24 (2, 1) | – | – | – | – |
+| Rank 8 | 0.95 | BF16 | 210 / 86 / 24 (0, 0) | 210 / 86 / 24 (0, 0) | Pass 0/0 | – | – |
+| Rank 8 | 0.95 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – | – |
+| Rank 8 | 1.00 | BF16 | 208 / 86 / 24 (2, 0) | – | – | – | – |
+| Rank 8 | 1.00 | Q8_0 | 208 / 85 / 24 (2, 1) | – | – | – | – |
 
 ### Pro
 
-| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
-|---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | 157 / 55 / 12 (0, 0) | 157 / 55 / 12 (0, 0) | – † | – |
-| fields10 | 0.92 | Q8_0 | 188 / 74 / 24 (1, 1) | – | – | – |
-| fields100 | 0.92 | Q8_0 | 187 / 70 / 24 (1, 1) | – | – | – |
-| fields100 | 0.95 | Q8_0 | 188 / 71 / 24 (1, 1) | – | – | – |
-| fields25 | 0.92 | Q8_0 | 189 / 68 / 24 (0, 2) | – | – | – |
-| fields50 | 0.92 | Q8_0 | 187 / 70 / 24 (2, 1) | – | – | – |
-| fields50 | 0.95 | Q8_0 | 187 / 69 / 24 (2, 2) | – | – | – |
-| fields75 | 0.92 | Q8_0 | 188 / 70 / 24 (1, 1) | – | – | – |
-| Rank 8 | 1.00 | BF16 | 190 / 71 / 24 (0, 1) | – | – | – |
-| Rank 8 | 1.00 | Q8_0 | 192 / 69 / 24 (0, 1) | 192 / 69 / 24 (0, 1) | – † | – |
-| Rank 8 | 0.80 | BF16 | 185 / 61 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.80 | Q8_0 | 186 / 60 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.85 | BF16 | 186 / 63 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.85 | Q8_0 | 187 / 61 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.90 | BF16 | 188 / 64 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.90 | Q8_0 | 190 / 65 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.92 | BF16 | 188 / 68 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.92 | Q8_0 | 191 / 65 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.95 | BF16 | 189 / 70 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.95 | Q8_0 | 191 / 67 / 24 (0, 1) | – | – | – |
-| residual100 | 1.00 | Q8_0 | 187 / 72 / 24 (0, 1) | 187 / 72 / 24 (0, 1) | – | – |
-| residual100 | 0.92 | Q8_0 | 185 / 70 / 24 (0, 1) | – | – | – |
-| residual25 | 1.00 | Q8_0 | 186 / 70 / 24 (0, 1) | – | – | – |
-| residual50 | 1.00 | Q8_0 | 186 / 70 / 24 (0, 1) | – | – | – |
-| residual50 | 0.92 | Q8_0 | 186 / 66 / 24 (0, 1) | – | – | – |
-| residual75 | 1.00 | Q8_0 | 188 / 73 / 24 (0, 1) | – | – | – |
-| residual75 | 0.92 | Q8_0 | 185 / 70 / 24 (0, 1) | – | – | – |
+| Arm | Scale | GGUF | Fixed | Live | Chat H/I | Native ms | Ready |
+|---|---:|---|---|---|---|---|---|
+| Parent | 0.00 | BF16 | 157 / 55 / 12 (0, 0) | 157 / 55 / 12 (0, 0) | Fail 2/0 | – | – |
+| Rank 8 | 0.80 | BF16 | 185 / 61 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.80 | Q8_0 | 186 / 60 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.85 | BF16 | 186 / 63 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.85 | Q8_0 | 187 / 61 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.90 | BF16 | 188 / 64 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.90 | Q8_0 | 190 / 65 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.92 | BF16 | 188 / 68 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.92 | Q8_0 | 191 / 65 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.95 | BF16 | 189 / 70 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.95 | Q8_0 | 191 / 67 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 1.00 | BF16 | 190 / 71 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 1.00 | Q8_0 | 192 / 69 / 24 (0, 1) | 192 / 69 / 24 (0, 1) | Fail 1/0 | – | – |
+| fields10 | 0.92 | Q8_0 | 188 / 74 / 24 (1, 1) | – | – | – | – |
+| fields100 | 0.92 | Q8_0 | 187 / 70 / 24 (1, 1) | – | – | – | – |
+| fields100 | 0.95 | Q8_0 | 188 / 71 / 24 (1, 1) | – | – | – | – |
+| fields25 | 0.92 | Q8_0 | 189 / 68 / 24 (0, 2) | – | – | – | – |
+| fields50 | 0.92 | Q8_0 | 187 / 70 / 24 (2, 1) | – | – | – | – |
+| fields50 | 0.95 | Q8_0 | 187 / 69 / 24 (2, 2) | – | – | – | – |
+| fields75 | 0.92 | Q8_0 | 188 / 70 / 24 (1, 1) | – | – | – | – |
+| residual100 | 0.92 | Q8_0 | 185 / 70 / 24 (0, 1) | – | – | – | – |
+| residual100 | 1.00 | Q8_0 | 187 / 72 / 24 (0, 1) | 187 / 72 / 24 (0, 1) | Pass 0/0 | – | – |
+| residual25 | 0.92 | Q8_0 | 180 / 68 / 19 (0, 1) | – | – | – | – |
+| residual25 | 1.00 | Q8_0 | 186 / 70 / 24 (0, 1) | – | – | – | – |
+| residual50 | 0.92 | Q8_0 | 186 / 66 / 24 (0, 1) | – | – | – | – |
+| residual50 | 1.00 | Q8_0 | 186 / 70 / 24 (0, 1) | – | – | – | – |
+| residual75 | 0.92 | Q8_0 | 185 / 70 / 24 (0, 1) | – | – | – | – |
+| residual75 | 1.00 | Q8_0 | 188 / 73 / 24 (0, 1) | – | – | – | – |
+| rotated100 | 1.00 | Q8_0 | 190 / 80 / 24 (1, 0) | – | – | – | – |
+| rotated50 | 1.00 | Q8_0 | 192 / 78 / 24 (0, 1) | – | – | – | – |
+| rotated75 | 1.00 | BF16 | 190 / 81 / 24 (0, 0) | – | – | – | – |
+| rotated75 | 1.00 | Q8_0 | 190 / 80 / 24 (0, 0) | 190 / 80 / 24 (0, 0) | Pass 0/0 | – | – |
 
 ### Lite
 
-| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
-|---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | 145 / 89 / 12 (1, 0) | 145 / 89 / 12 (0, 0) | – | – |
-| blend_flat_100_60 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
-| blend_high_0_40 | 0.95 | BF16 | 159 / 89 / 24 (2, 1) | – | – | – |
-| blend_high_100_40 | 0.90 | BF16 | 159 / 89 / 24 (2, 1) | – | – | – |
-| blend_high_100_40 | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| blend_low_70_40 | 0.90 | BF16 | 158 / 89 / 24 (1, 1) | – | – | – |
-| blend_low_70_40 | 0.95 | BF16 | 158 / 89 / 24 (1, 1) | – | – | – |
-| blend_middle_70_40 | 0.95 | BF16 | 161 / 89 / 24 (0, 1) | – | – | – |
-| blend_outer_70_40 | 0.95 | BF16 | 159 / 88 / 24 (1, 2) | – | – | – |
-| blend_qk_100_40 | 0.90 | BF16 | 158 / 89 / 24 (1, 1) | – | – | – |
-| blend_qk_100_40 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
-| blend_vo_70_40 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
-| fields10 | 0.95 | BF16 | 160 / 89 / 24 (1, 1) | – | – | – |
-| fields100 | 0.90 | BF16 | 158 / 94 / 24 (2, 0) | – | – | – |
-| fields100 | 0.95 | BF16 | 158 / 94 / 24 (3, 0) | – | – | – |
-| fields25 | 0.95 | BF16 | 160 / 92 / 24 (2, 0) | – | – | – |
-| fields50 | 0.90 | BF16 | 157 / 94 / 24 (4, 0) | – | – | – |
-| fields50 | 0.95 | BF16 | 159 / 94 / 24 (3, 0) | – | – | – |
-| fields75 | 0.95 | BF16 | 158 / 94 / 24 (3, 0) | – | – | – |
-| mix_qk_frac30 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| mix_qk_frac30 | 0.92 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| mix_qk_frac30 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – |
-| mix_qk_frac50 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| mix_qk_frac50 | 0.92 | BF16 | 161 / 90 / 24 (1, 0) | – | – | – |
-| mix_qk_frac50 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – |
-| mix_qk_frac60 | 0.95 | BF16 | 162 / 90 / 24 (0, 0) | 162 / 90 / 24 (0, 0) | – | – |
-| mix_qk_frac75 | 1.00 | BF16 | 161 / 93 / 24 (1, 0) | – | – | – |
-| mix_qk_frac75 | 0.92 | BF16 | 160 / 91 / 24 (2, 0) | – | – | – |
-| mix_qk_frac75 | 0.95 | BF16 | 161 / 92 / 24 (1, 0) | – | – | – |
-| mix_step10_fields100_first | 0.95 | BF16 | 161 / 94 / 24 (1, 0) | – | – | – |
-| mix_step10_fields100_high | 0.95 | BF16 | 160 / 89 / 24 (2, 1) | – | – | – |
-| mix_step10_fields100_k | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| mix_step10_fields100_last | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| mix_step10_fields100_low | 0.95 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – |
-| mix_step10_fields100_o | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| mix_step10_fields100_q | 0.95 | BF16 | 160 / 91 / 24 (2, 0) | – | – | – |
-| mix_step10_fields100_qk | 1.00 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – |
-| mix_step10_fields100_qk | 0.80 | BF16 | 155 / 91 / 21 (2, 0) | – | – | – |
-| mix_step10_fields100_qk | 0.85 | BF16 | 158 / 93 / 24 (2, 0) | – | – | – |
-| mix_step10_fields100_qk | 0.90 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – |
-| mix_step10_fields100_qk | 0.92 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – |
-| mix_step10_fields100_qk | 0.95 | BF16 | 161 / 94 / 24 (1, 0) | – | – | – |
-| mix_step10_fields100_v | 0.95 | BF16 | 160 / 89 / 24 (2, 1) | – | – | – |
-| mix_step10_fields100_vo | 0.95 | BF16 | 159 / 92 / 24 (2, 0) | – | – | – |
-| Rank 8 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| Rank 8 | 1.00 | Q8_0 | 158 / 86 / 24 (4, 3) | – | – | – |
-| Rank 8 | 0.80 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
-| Rank 8 | 0.80 | Q8_0 | 157 / 85 / 24 (3, 3) | – | – | – |
-| Rank 8 | 0.85 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – |
-| Rank 8 | 0.85 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – |
-| Rank 8 | 0.90 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
-| Rank 8 | 0.90 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – |
-| Rank 8 | 0.92 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.92 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – |
-| Rank 8 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – |
-| Rank 8 | 0.95 | Q8_0 | 158 / 86 / 24 (2, 3) | – | – | – |
+| Arm | Scale | GGUF | Fixed | Live | Chat H/I | Native ms | Ready |
+|---|---:|---|---|---|---|---|---|
+| Parent | 0.00 | BF16 | 145 / 89 / 12 (1, 0) | 145 / 89 / 12 (0, 0) | Pass 0/0 | – | – |
+| Rank 8 | 0.80 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – | – |
+| Rank 8 | 0.80 | Q8_0 | 157 / 85 / 24 (3, 3) | – | – | – | – |
+| Rank 8 | 0.85 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – | – |
+| Rank 8 | 0.85 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – | – |
+| Rank 8 | 0.90 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| Rank 8 | 0.90 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – | – |
+| Rank 8 | 0.92 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.92 | Q8_0 | 158 / 85 / 24 (2, 3) | – | – | – | – |
+| Rank 8 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – | – |
+| Rank 8 | 0.95 | Q8_0 | 158 / 86 / 24 (2, 3) | – | – | – | – |
+| Rank 8 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| Rank 8 | 1.00 | Q8_0 | 158 / 86 / 24 (4, 3) | – | – | – | – |
+| blend_flat_100_60 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – | – |
+| blend_high_0_40 | 0.95 | BF16 | 159 / 89 / 24 (2, 1) | – | – | – | – |
+| blend_high_100_40 | 0.90 | BF16 | 159 / 89 / 24 (2, 1) | – | – | – | – |
+| blend_high_100_40 | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| blend_low_70_40 | 0.90 | BF16 | 158 / 89 / 24 (1, 1) | – | – | – | – |
+| blend_low_70_40 | 0.95 | BF16 | 158 / 89 / 24 (1, 1) | – | – | – | – |
+| blend_middle_70_40 | 0.95 | BF16 | 161 / 89 / 24 (0, 1) | – | – | – | – |
+| blend_outer_70_40 | 0.95 | BF16 | 159 / 88 / 24 (1, 2) | – | – | – | – |
+| blend_qk_100_40 | 0.90 | BF16 | 158 / 89 / 24 (1, 1) | – | – | – | – |
+| blend_qk_100_40 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – | – |
+| blend_vo_70_40 | 0.95 | BF16 | 159 / 89 / 24 (1, 1) | – | – | – | – |
+| fields10 | 0.95 | BF16 | 160 / 89 / 24 (1, 1) | – | – | – | – |
+| fields100 | 0.90 | BF16 | 158 / 94 / 24 (2, 0) | – | – | – | – |
+| fields100 | 0.95 | BF16 | 158 / 94 / 24 (3, 0) | – | – | – | – |
+| fields25 | 0.95 | BF16 | 160 / 92 / 24 (2, 0) | – | – | – | – |
+| fields50 | 0.90 | BF16 | 157 / 94 / 24 (4, 0) | – | – | – | – |
+| fields50 | 0.95 | BF16 | 159 / 94 / 24 (3, 0) | – | – | – | – |
+| fields75 | 0.95 | BF16 | 158 / 94 / 24 (3, 0) | – | – | – | – |
+| mix_qk_frac30 | 0.92 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| mix_qk_frac30 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – | – |
+| mix_qk_frac30 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| mix_qk_frac50 | 0.92 | BF16 | 161 / 90 / 24 (1, 0) | – | – | – | – |
+| mix_qk_frac50 | 0.95 | BF16 | 162 / 89 / 24 (0, 1) | – | – | – | – |
+| mix_qk_frac50 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| mix_qk_frac60 | 0.95 | BF16 | 162 / 90 / 24 (0, 0) | 162 / 90 / 24 (0, 0) | Pass 0/0 | – | – |
+| mix_qk_frac60 | 0.95 | Q8_0 | 158 / 87 / 24 (2, 3) | – | – | – | – |
+| mix_qk_frac75 | 0.92 | BF16 | 160 / 91 / 24 (2, 0) | – | – | – | – |
+| mix_qk_frac75 | 0.95 | BF16 | 161 / 92 / 24 (1, 0) | – | – | – | – |
+| mix_qk_frac75 | 1.00 | BF16 | 161 / 93 / 24 (1, 0) | – | – | – | – |
+| mix_step10_fields100_first | 0.95 | BF16 | 161 / 94 / 24 (1, 0) | – | – | – | – |
+| mix_step10_fields100_high | 0.95 | BF16 | 160 / 89 / 24 (2, 1) | – | – | – | – |
+| mix_step10_fields100_k | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| mix_step10_fields100_last | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| mix_step10_fields100_low | 0.95 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – | – |
+| mix_step10_fields100_o | 0.95 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – | – |
+| mix_step10_fields100_q | 0.95 | BF16 | 160 / 91 / 24 (2, 0) | – | – | – | – |
+| mix_step10_fields100_qk | 0.80 | BF16 | 155 / 91 / 21 (2, 0) | – | – | – | – |
+| mix_step10_fields100_qk | 0.85 | BF16 | 158 / 93 / 24 (2, 0) | – | – | – | – |
+| mix_step10_fields100_qk | 0.90 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – | – |
+| mix_step10_fields100_qk | 0.92 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – | – |
+| mix_step10_fields100_qk | 0.95 | BF16 | 161 / 94 / 24 (1, 0) | – | – | – | – |
+| mix_step10_fields100_qk | 1.00 | BF16 | 160 / 94 / 24 (2, 0) | – | – | – | – |
+| mix_step10_fields100_v | 0.95 | BF16 | 160 / 89 / 24 (2, 1) | – | – | – | – |
+| mix_step10_fields100_vo | 0.95 | BF16 | 159 / 92 / 24 (2, 0) | – | – | – | – |
 
 
 The [ledger](dev_validation.json) records losses by zero-based split
