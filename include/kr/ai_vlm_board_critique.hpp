@@ -20,7 +20,7 @@ struct LiveSnapshot;
 
 namespace kr::ai_vlm {
 
-enum class ViewKind { Copper2D, Assembly3D, ThermalIR, EmFieldSlice };
+enum class ViewKind { Copper2D, Assembly3D, ThermalIR, EmFieldSlice, Schematic };
 
 // Origin is the unmirrored minimum world corner. Pixel edges run from 0 to
 // width/height. A bottom view mirrors x. With y_down, increasing y moves down.
@@ -78,12 +78,16 @@ struct GroundTruth {
     std::span<const Witness> witnesses{};
 };
 
-enum class EntityKind { Component, Pad, Segment, Via };
+enum class EntityKind { Component, Pad, Segment, Via, Silkscreen, Polarity, SplitPlane, ThermalCell };
 struct Entity {
     EntityKind kind;
     Shape shape_mm;  // full copper shape, or component placement point
     std::uint64_t layer_mask;
     std::string refdes, net_name, pin, value;
+    std::optional<Vec2> pad_mm{};
+    double clearance_mm = 0;
+    std::optional<double> temperature_c{};
+    int net_index = -1;  // compare board identities, even for unnamed nets
 };
 
 struct Manifest {
@@ -92,6 +96,10 @@ struct Manifest {
     std::vector<Entity> entities;
     std::vector<Witness> witnesses;
 };
+
+// Unlike the intersection manifest used by Critique, omit any object
+// extending beyond the exact selection, including offset pad origins.
+Manifest enclosed_manifest(const Crop& crop, const GroundTruth& truth);
 
 // The model can only propose structured claims. It cannot supply provenance,
 // evidence, display prose or overlay instructions. A point is a zero-area box.
