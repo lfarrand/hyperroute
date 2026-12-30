@@ -21,6 +21,7 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <aclapi.h>
 #include <objbase.h>
 #include <sddl.h>
 #include <userenv.h>
@@ -720,7 +721,113 @@ struct Endpoint {
     }
 };
 
-#ifndef _WIN32
+#ifdef _WIN32
+// Check the package side of the AppContainer access check. The ordinary user
+// token's rights alone (including Everyone) cannot authorize a DLL mapping.
+bool package_rx(PACL acl, PSID sid) {
+    if (!acl) return true; // A null DACL already allows access. Never replace it.
+    DWORD missing = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+    for (DWORD i = 0; i < acl->AceCount; ++i) {
+        void* raw = nullptr;
+        if (!GetAce(acl, i, &raw)) throw std::runtime_error("Cannot read HyperRoute.NativeAI RX ACL");
+        auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+        if ((ace->Header.AceFlags & INHERIT_ONLY_ACE) ||
+            (ace->Header.AceType != ACCESS_ALLOWED_ACE_TYPE && ace->Header.AceType != ACCESS_DENIED_ACE_TYPE))
+            continue;
+        PSID trustee = &ace->SidStart;
+        if (!EqualSid(trustee, sid) && !IsWellKnownSid(trustee, WinBuiltinAnyPackageSid)) continue;
+        if (ace->Header.AceType == ACCESS_DENIED_ACE_TYPE) {
+            if (ace->Mask & missing) return false;
+        } else {
+            missing &= ~ace->Mask;
+        }
+    }
+    return missing == 0;
+}
+
+[[noreturn]] void missing_rx(const std::filesystem::path& path, PSID sid, bool directory, DWORD error) {
+    LPSTR value = nullptr;
+    if (!ConvertSidToStringSidA(sid, &value))
+        throw std::runtime_error("Cannot convert HyperRoute.NativeAI SID for RX ACL");
+    std::unique_ptr<void, decltype(&LocalFree)> guard(value, LocalFree);
+    const auto bytes = path.u8string();
+    throw std::runtime_error("Missing HyperRoute.NativeAI RX ACL (Windows error " + std::to_string(error) +
+                             "). Ask an administrator to check deny entries and run icacls \"" +
+                             std::string(bytes.begin(), bytes.end()) + "\" /grant \"*" +
+                             value +
+                             (directory ? ":(OI)(CI)(RX)\"" : ":(RX)\""));
+}
+
+void ensure_package_rx(const std::filesystem::path& path, PSID sid, bool directory) {
+    auto fail = [&](DWORD error) { missing_rx(path, sid, directory, error); };
+    // Use the same handle for ACL inspection and repair. Never follow a
+    // sibling link to change permissions outside the extracted runtime.
+    Endpoint file;
+    auto open_acl = [&](DWORD access) {
+        return CreateFileW(path.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES | access,
+                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                           FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    };
+    file.value = open_acl(WRITE_DAC);
+    const DWORD repair_error = file.value == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
+    if (repair_error) file.value = open_acl(0);
+    if (file.value == INVALID_HANDLE_VALUE) {
+        const DWORD error = GetLastError();
+        file.value = nullptr;
+        fail(error);
+    }
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(file.value, &info)) fail(GetLastError());
+    if ((info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        bool(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory)
+        throw std::runtime_error("HyperRoute.NativeAI requires a regular worker and runtime DLLs");
+
+    for (int attempt = 0; attempt < 2; ++attempt) {
+        PACL acl = nullptr;
+        PSECURITY_DESCRIPTOR sd = nullptr;
+        DWORD error = GetSecurityInfo(file.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                      nullptr, nullptr, &acl, nullptr, &sd);
+        if (error != ERROR_SUCCESS) fail(error);
+        std::unique_ptr<void, decltype(&LocalFree)> descriptor(sd, LocalFree);
+        if (package_rx(acl, sid)) return;
+        if (attempt || (!directory && info.nNumberOfLinks > 1)) fail(ERROR_ACCESS_DENIED);
+
+        if (repair_error) fail(repair_error);
+        EXPLICIT_ACCESSW grant{};
+        grant.grfAccessPermissions = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+        grant.grfAccessMode = GRANT_ACCESS;
+        grant.grfInheritance = directory ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
+        BuildTrusteeWithSidW(&grant.Trustee, sid);
+        PACL updated = nullptr;
+        error = SetEntriesInAclW(1, &grant, acl, &updated);
+        if (error != ERROR_SUCCESS) fail(error);
+        std::unique_ptr<void, decltype(&LocalFree)> new_acl(updated, LocalFree);
+        error = SetSecurityInfo(file.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                nullptr, nullptr, updated, nullptr);
+        if (error != ERROR_SUCCESS) fail(error);
+    }
+}
+
+void preflight_runtime(const std::filesystem::path& worker, PSID sid) {
+    const auto dir = worker.parent_path();
+    std::error_code ec;
+    if (!std::filesystem::is_regular_file(worker, ec)) {
+        if (ec.value() == ERROR_ACCESS_DENIED) missing_rx(worker, sid, false, ERROR_ACCESS_DENIED);
+        throw std::runtime_error("Native AI worker executable not found");
+    }
+    std::vector<std::filesystem::path> libraries;
+    std::filesystem::directory_iterator entries(dir, ec);
+    if (ec) missing_rx(dir, sid, true, static_cast<DWORD>(ec.value()));
+    for (const auto& entry : entries) {
+        if (_wcsicmp(entry.path().extension().c_str(), L".dll") == 0)
+            libraries.push_back(entry.path());
+    }
+    if (libraries.empty()) return;
+    ensure_package_rx(dir, sid, true);
+    ensure_package_rx(worker, sid, false);
+    for (const auto& dll : libraries) ensure_package_rx(dll, sid, false);
+}
+#else
 void channel(Endpoint& parent, Endpoint& child) {
     int ends[2];
     io(socketpair(AF_UNIX, SOCK_STREAM, 0, ends) == 0);
@@ -787,6 +894,8 @@ struct NativeWorkerClient::Process {
         }
         io(SUCCEEDED(profile_hr));
         std::unique_ptr<void, decltype(&FreeSid)> sid(sandbox.AppContainerSid, FreeSid);
+
+        preflight_runtime(path, sid.get());
 
         // Resolve the AppContainer's own writable folder while holding the profile mutex
         // and expand any 8.3 short path components (e.g. RUNNER~1) to canonical long paths.

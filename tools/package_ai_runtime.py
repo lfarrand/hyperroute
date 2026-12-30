@@ -13,6 +13,7 @@ import math
 import os
 from pathlib import Path
 import re
+import stat
 import subprocess
 import tempfile
 import zipfile
@@ -53,7 +54,8 @@ def worker_name(runtime):
 
 
 def components(runtime):
-    require(set(runtime) == {"platform", "rpath", "libraries", "llama_cpp", "mtmd", "onnxruntime"}
+    extra = {"llama_cpp_repo", "llama_cpp_commit", "library_sha256", "cli_tools", "required_notices"}
+    require(set(runtime) - extra == {"platform", "rpath", "libraries", "llama_cpp", "mtmd", "onnxruntime"}
             and all(type(runtime[k]) is bool for k in ("llama_cpp", "mtmd", "onnxruntime"))
             and (not runtime["mtmd"] or runtime["llama_cpp"]), "invalid backend flags")
     libs = runtime["libraries"]
@@ -70,7 +72,32 @@ def components(runtime):
     require(all(isinstance(name, str) and re.fullmatch(pattern, name) for name in libs)
             and libs == sorted(set(libs)) and len({name.casefold() for name in libs}) == len(libs),
             "invalid runtime library list")
-    return ["model", "onnxruntime"] + (["llama_cpp"] if runtime["llama_cpp"] else [])
+    if runtime["llama_cpp"]:
+        require(runtime.get("llama_cpp_repo") == "https://github.com/lfarrand/llama.cpp" and
+                re.fullmatch("[0-9a-f]{40}", runtime.get("llama_cpp_commit") or ""),
+                "need the full lfarrand/llama.cpp source commit")
+        require(runtime["mtmd"], "llama.cpp bundles require mtmd")
+        required = ["llama", "ggml", "ggml-base", "ggml-cpu", "mtmd", "onnxruntime"]
+        for family in required:
+            pattern = r"(?:lib)?" + family + r"(?:[.][0-9]+)*" + SUFFIX[platform]
+            require(any(re.fullmatch(pattern, name) for name in libs), f"missing runtime library: {family}")
+    if "llama-cli.exe" in runtime.get("cli_tools", []) and "llama-cli-impl.dll" in libs:
+        require("llama-server-impl.dll" in libs, "missing llama-cli dependency: llama-server-impl.dll")
+    if runtime["llama_cpp"] or "library_sha256" in runtime:
+        hashes = runtime.get("library_sha256")
+        require(isinstance(hashes, dict) and set(hashes) == set(libs) and
+                all(re.fullmatch("[0-9a-f]{64}", h) for h in hashes.values()), "invalid library hashes")
+    tools = runtime.get("cli_tools", [])
+    suffix = r"[.]exe" if platform == "Windows" else ""
+    require(isinstance(tools, list) and tools == sorted(set(tools)) and
+            (not tools or runtime["llama_cpp"]) and
+            all(re.fullmatch(r"llama-[a-z0-9-]+" + suffix, name) for name in tools),
+            "invalid CLI tool list")
+    required = ["onnxruntime"] + (["llama_cpp"] if runtime["llama_cpp"] else [])
+    if "required_notices" in runtime:
+        require(runtime["required_notices"] == sorted(c + ".LICENSE.txt" for c in required),
+                "invalid required notices")
+    return ["model", *required]
 
 
 def license_id(raw):
@@ -92,19 +119,27 @@ def descriptor(model, count):
 def metadata(runtime, files, approved):
     require(type(approved) is bool, "invalid release_approved")
     notices = {}
-    for component in components(runtime):
+    components_in_use = components(runtime)
+    if MODEL not in files:
+        components_in_use.remove("model")
+    for component in components_in_use:
         name = component + ".LICENSE.txt"
         require(name in files, f"missing license for {component}")
         notices[component] = license_id(files[name])
-    expected = {worker_name(runtime), MODEL, DESCRIPTOR, *runtime["libraries"]}
+    for name, sha in runtime.get("library_sha256", {}).items():
+        require(name in files and digest(files[name]) == sha, f"staged library SHA-256 mismatch: {name}")
+    expected = {worker_name(runtime), *runtime["libraries"], *runtime.get("cli_tools", [])}
+    if MODEL in files:
+        expected.update((MODEL, DESCRIPTOR))
     require(set(files) == expected | {c + ".LICENSE.txt" for c in notices}
             and all(files.values()), "missing or unexpected payload")
-    count = json.loads(files[DESCRIPTOR])["input_shape"][1]
-    require(files[DESCRIPTOR] == descriptor(files[MODEL], count), "invalid model descriptor")
-    require(sum(len(files[n]) for n in (MODEL, DESCRIPTOR, "model.LICENSE.txt")) <= MAX_PACK,
-            "Tier 2 micro-pack exceeds 16 MiB")
+    if MODEL in files:
+        count = json.loads(files[DESCRIPTOR])["input_shape"][1]
+        require(files[DESCRIPTOR] == descriptor(files[MODEL], count), "invalid model descriptor")
+        require(sum(len(files[n]) for n in (MODEL, DESCRIPTOR, "model.LICENSE.txt")) <= MAX_PACK,
+                "Tier 2 micro-pack exceeds 16 MiB")
     return dict(schema=1, runtime=runtime, release_approved=approved, licenses=notices,
-                micro_pack=DESCRIPTOR, files={n: digest(data) for n, data in files.items()})
+                micro_pack=DESCRIPTOR if MODEL in files else None, files={n: digest(data) for n, data in files.items()})
 
 
 def archive(files):
@@ -113,7 +148,8 @@ def archive(files):
         for name, data in sorted(files.items()):
             info = zipfile.ZipInfo(name, (1980, 1, 1, 0, 0, 0))
             info.create_system = 3
-            info.external_attr = (0o100755 if name in (WORKER, WORKER + ".exe") else 0o100644) << 16
+            executable = name in (WORKER, WORKER + ".exe") or re.fullmatch(r"llama-[a-z0-9-]+(?:[.]exe)?", name)
+            info.external_attr = (0o100755 if executable else 0o100644) << 16
             z.writestr(info, data)
     require(out.tell() <= MAX_ARCHIVE and len(files) <= 256, "archive too large")
     return out.getvalue()
@@ -138,6 +174,63 @@ def authenticate(body, signature, trusted_key):
         require(result.returncode == 0, "invalid Ed25519 signature")
 
 
+def appcontainer_sid():
+    """Derive the package SID without creating a profile or requesting capabilities."""
+    import ctypes as ct
+    userenv = ct.WinDLL("userenv", use_last_error=True)
+    advapi = ct.WinDLL("advapi32", use_last_error=True)
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    sid = ct.c_void_p()
+    status = userenv.DeriveAppContainerSidFromAppContainerName("HyperRoute.NativeAI", ct.byref(sid))
+    if status:
+        raise OSError(f"Cannot derive HyperRoute.NativeAI SID: HRESULT {status:#x}")
+    try:
+        value = ct.c_wchar_p()
+        if not advapi.ConvertSidToStringSidW(sid, ct.byref(value)):
+            raise ct.WinError(ct.get_last_error())
+        try:
+            return value.value
+        finally:
+            kernel.LocalFree(value)
+    finally:
+        advapi.FreeSid(sid)
+
+
+def provision_windows_acls(directory, packs=()):
+    """Post-extract helper for a dedicated runtime directory and staged model files."""
+    require(os.name == "nt", "AppContainer ACLs require Windows")
+    root = Path(directory).absolute()
+    require(root.is_dir() and not root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
+            "invalid runtime directory")
+    sid = "*" + appcontainer_sid()
+
+    def apply(path, *args):
+        command = [str(Path(os.environ["SystemRoot"])/"System32"/"icacls.exe"), str(path), *args, "/L"]
+        result = subprocess.run(command, capture_output=True, timeout=30)
+        if result.returncode:
+            raise OSError("HyperRoute.NativeAI ACL repair failed. Ask an administrator to run " +
+                          subprocess.list2cmdline(command) + ": " + os.fsdecode(result.stderr))
+
+    def regular(path):
+        info = path.lstat()
+        require(path.is_file() and not info.st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT
+                and info.st_nlink == 1,
+                f"expected a regular runtime file: {path}")
+        return path
+
+    binaries = [regular(root/(WORKER + ".exe")), *(regular(p) for p in root.glob("*.dll"))]
+    models = set(root.glob("*.hrpack")) | {Path(p).absolute() for p in packs}
+    for model in models:
+        require(regular(model).suffix.lower() == ".hrpack", "expected a .hrpack file")
+    apply(root, "/grant:r", sid + ":(OI)(CI)(RX)")
+    for binary in binaries:  # Also cover protected (non-inheriting) file DACLs.
+        apply(binary, "/grant:r", sid + ":(RX)")
+    for model in sorted(models):
+        # Exclude inherited execute access without disabling ordinary user inheritance.
+        apply(model, "/deny", sid + ":(X)")
+        apply(model, "/grant:r", sid + ":(R)")
+
+
 def probe(worker, runtime, model=None, launcher=None):
     """Run only locally built or authenticated code with an empty loader environment."""
     requests = [dict(op="probe_capabilities"), dict(op="self_test")]
@@ -154,7 +247,9 @@ def probe(worker, runtime, model=None, launcher=None):
         env = {}
     lines = b"".join(encode(dict(req, id=req["op"], protocol_version=1)) + b"\n" for req in requests)
     proc = subprocess.run(command, input=lines, cwd=worker.parent, env=env, capture_output=True,
-                          check=True, timeout=60)
+                          timeout=60)
+    if proc.returncode:
+        raise ValueError("worker launch failed: " + proc.stderr.decode("utf-8", "replace"))
     replies = [json.loads(line) for line in proc.stdout.splitlines()]
     require(len(requests) == len(replies), "incomplete worker reply")
     for req, reply in zip(requests, replies):
@@ -165,8 +260,7 @@ def probe(worker, runtime, model=None, launcher=None):
     for reply in (caps, test):
         require(reply["sandbox_enforced"] is True and reply["fixture"] is False
                 and reply["locality"] == "100% LOCAL · ZERO NETWORK", "network sandbox required")
-    expected_runtime_ok = bool(runtime["llama_cpp"] or runtime["onnxruntime"])
-    require(test["runtime_ok"] is expected_runtime_ok and test["grounded_json"] is True
+    require(test["runtime_ok"] is True and test["grounded_json"] is True
             and test["missing_input_refused"] is True, "worker self-test failed")
     require(caps["llamacpp"] is runtime["llama_cpp"] and caps["mtmd"] is runtime["mtmd"]
             and caps["onnxruntime"] is runtime["onnxruntime"] and type(caps["devices"]) is list
@@ -189,10 +283,9 @@ def staged_probe(files, runtime, launcher):
         if MODEL in files:
             (root/MODEL).write_bytes(files[MODEL])
             model = json.loads(files[DESCRIPTOR])
-        if os.name == "nt":
-            # Grant read access only on this disposable staging directory.
-            subprocess.run(["icacls", str(root), "/grant", "*S-1-15-2-1:(OI)(CI)RX", "/T"],
-                           check=True, capture_output=True, timeout=10)
+        # NativeWorkerClient must handle an ordinary fresh extraction itself.
+        if os.name == "nt" and model and runtime["platform"] == "Windows":
+            provision_windows_acls(root)
         return probe(worker, runtime, model, launcher)
 
 
@@ -200,13 +293,19 @@ def package(worker, runtime, model, feature_count, notices, *, approve_release=F
             trusted_key=None, signature=None, launcher=None):
     """Return a deterministic ZIP of local build inputs. Never load an unsigned download."""
     worker = Path(worker)
-    require(set(notices) == set(components(runtime)), "missing or unexpected license")
-    files = {worker_name(runtime): read(worker), MODEL: read(model, MAX_PACK)}
-    files[DESCRIPTOR] = descriptor(files[MODEL], feature_count)
+    expected = set(components(runtime))
+    if model is None:
+        require(feature_count is None, "runtime-only packaging has no feature count")
+        expected.remove("model")
+    require(set(notices) == expected, "missing or unexpected license")
+    files = {worker_name(runtime): read(worker)}
+    if model is not None:
+        files[MODEL] = read(model, MAX_PACK)
+        files[DESCRIPTOR] = descriptor(files[MODEL], feature_count)
     for component, path in notices.items():
         files[component + ".LICENSE.txt"] = read(path, MAX_PACK)
     remaining = MAX_ARCHIVE - sum(map(len, files.values()))
-    for name in runtime["libraries"]:
+    for name in [*runtime["libraries"], *runtime.get("cli_tools", [])]:
         require(remaining > 0, "archive too large")
         files[name] = read(worker.parent/name, remaining)
         remaining -= len(files[name])
@@ -255,7 +354,11 @@ def verify(raw, *, trusted_key=None, expected_sha256=None, launcher=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest="command", required=True)
+    parser.add_argument("--provision-windows-acls", metavar="RUNTIME_DIR", type=Path,
+                        help="grant HyperRoute.NativeAI RX after extraction into a dedicated directory")
+    parser.add_argument("--hrpack", type=Path, action="append", default=[],
+                        help="additional staged model to grant read-only access")
+    commands = parser.add_subparsers(dest="command")
     for command in ("package", "inspect", "verify"):
         sub = commands.add_parser(command)
         sub.add_argument("archive", type=Path)
@@ -263,9 +366,12 @@ def main(argv=None):
         if command != "inspect":
             sub.add_argument("--launcher", type=Path)
         if command == "package":
-            for name in ("worker", "manifest", "model"):
+            for name in ("worker", "manifest"):
                 sub.add_argument("--" + name, required=True, type=Path)
-            sub.add_argument("--feature-count", required=True, type=int)
+            payload = sub.add_mutually_exclusive_group(required=True)
+            payload.add_argument("--model", type=Path)
+            payload.add_argument("--runtime-only", action="store_true", help="stage without model weights")
+            sub.add_argument("--feature-count", type=int)
             sub.add_argument("--notice", action="append", required=True, metavar="COMPONENT=PATH")
             sub.add_argument("--approve-release", action="store_true")
             sub.add_argument("--signature", type=Path)
@@ -275,6 +381,11 @@ def main(argv=None):
             sub.add_argument("--signing-payload", type=Path)
     args = parser.parse_args(argv)
     try:
+        if args.provision_windows_acls:
+            require(not args.command, "ACL provisioning is a standalone operation")
+            provision_windows_acls(args.provision_windows_acls, args.hrpack)
+            return
+        require(args.command and not args.hrpack, "choose package, inspect, verify or --provision-windows-acls")
         if args.command == "package":
             notices = dict(s.split("=", 1) for s in args.notice)
             raw = package(args.worker, json.loads(read(args.manifest)), args.model, args.feature_count, notices,
