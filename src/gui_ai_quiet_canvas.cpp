@@ -67,6 +67,22 @@ bool QuietCanvas::request(CanvasSurface surface, bool user_gesture) {
     return true;
 }
 
+bool QuietCanvas::key(std::string_view chord) {
+    if (chord == "Ctrl+K") return request(CanvasSurface::CommandBar, true);
+    if (chord != "Esc" || (!popover_ && !command_bar_ && !drawer_)) return false;
+    escape();
+    return true;
+}
+
+std::vector<EntityChip> QuietCanvas::hazard_badges(const CanvasIndex& index) const {
+    std::vector<EntityChip> badges;
+    if (index.board) {
+        for (const auto& [id, finding] : index.board->findings)
+            if (!id.empty() && finding.focus) badges.push_back({EntityKind::DrcMarker, id});
+    }
+    return badges;
+}
+
 DrawerState& QuietCanvas::select(DrawerTab tab) {
     command_bar_ = false;
     drawer_ = tab;

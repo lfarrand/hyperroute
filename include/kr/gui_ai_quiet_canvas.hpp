@@ -10,6 +10,8 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
+#include <vector>
 
 namespace kr::gui_ai {
 
@@ -63,6 +65,8 @@ public:
     // Background requests can only produce inline badges. Ctrl+K and tab
     // clicks are explicit user gestures. No floating surface is created.
     bool request(CanvasSurface, bool user_gesture = false);
+    bool key(std::string_view chord);
+    std::vector<EntityChip> hazard_badges(const CanvasIndex&) const;
     bool command_bar() const { return command_bar_; }
     std::optional<DrawerTab> drawer() const { return drawer_; }
     DrawerState& select(DrawerTab);

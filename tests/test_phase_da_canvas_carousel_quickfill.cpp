@@ -29,7 +29,8 @@ CanvasIndex canvas_index() {
     auto board = std::make_shared<kr::ai_copilot::BoardSnapshot>();
     for (auto id : {"U4", "L2", "C14"}) board->components[id] = {};
     for (auto id : {"USB_DP", "DM"}) board->nets[id] = {};
-    board->findings["gap"] = {};
+    board->findings["gap"].focus = kr::ai_copilot::Point{1, 2};
+    board->findings["unlocated"] = {};
     board->files.insert("buck");
     CanvasIndex index{board, {{"U4", "7"}}, {page}, {}};
     for (const auto& chip : {component, pair_chip, path_chip}) index.links.emplace(chip, CanvasLink{chip, page});
@@ -43,10 +44,13 @@ TEST_CASE("Quiet Canvas permits only ambient badges and explicit surfaces", "[ph
     CHECK_FALSE(shell.drawer());
     CHECK_FALSE(shell.popover());
     CHECK(shell.request(CanvasSurface::HazardBadge));
+    CHECK(shell.hazard_badges(canvas_index()) == std::vector<EntityChip>{{Kind::DrcMarker, "gap"}});
+    CHECK_FALSE(shell.key("Esc"));
+    CHECK_FALSE(shell.key("K"));
     for (auto surface : {CanvasSurface::FloatingDock, CanvasSurface::Modal, CanvasSurface::Drawer,
                          CanvasSurface::CommandBar}) CHECK_FALSE(shell.request(surface));
     CHECK_FALSE(shell.request(CanvasSurface::Modal, true));
-    REQUIRE(shell.request(CanvasSurface::CommandBar, true)); // Ctrl+K
+    REQUIRE(shell.key("Ctrl+K"));
     CHECK(shell.command_bar());
     shell.escape();
     CHECK_FALSE(shell.command_bar());
@@ -101,7 +105,7 @@ TEST_CASE("Anchors clamp to the viewport and actions require a live target", "[p
     REQUIRE(shell.open(index, pin, {0, 0}, {3, 2}, {400, 200}, "Verified", true));
     CHECK(shell.popover()->size.width == 3);
     CHECK(shell.popover()->size.height == 2);
-    shell.escape();
+    CHECK(shell.key("Esc"));
     CHECK_FALSE(shell.popover());
 }
 
@@ -125,6 +129,9 @@ TEST_CASE("Entity chips resolve all views together or none", "[phase_da][922]") 
         CHECK_FALSE(dispatch_chip(index, chip, [&](const auto&) { ++calls; }));
     };
     reject({Kind::Component, "U40"});
+    auto invalid = index;
+    invalid.links.at(component).entity = sheet;
+    CHECK_FALSE(dispatch_chip(invalid, component, [&](const auto&) { ++calls; }));
     reject({Kind::Datasheet, "buck", "8.3", 14});
     index.links.at(component).entity = path_chip;
     reject(component);
@@ -241,6 +248,9 @@ TEST_CASE("Carousel orders verified copies deterministically and cycles without 
     alternatives.pop_back();
     GhostCarousel two(board.doc, alternatives, measure);
     CHECK_FALSE(two.key("3"));
+    alternatives.front().steps.push_back(alternatives.front().steps.back());
+    CHECK_THROWS(GhostCarousel(board.doc, alternatives, measure));
+    alternatives.front().steps.pop_back();
     alternatives[1].title = alternatives[0].title;
     CHECK_THROWS(GhostCarousel(board.doc, alternatives, measure));
     alternatives.pop_back();
@@ -265,7 +275,22 @@ TEST_CASE("Unsafe, stale and changed previews fail closed", "[phase_da][923]") {
     kr::GuiCommand other;
     other.base_revision = doc.revision();
     other.edits.upsert_properties.push_back({"Other", "unchanged"});
-    doc.stage(other);
+    GhostCarousel* active = nullptr;
+    GhostCarousel interrupted(doc, plans(), [&](auto& a, auto& b) {
+        if (active) {
+            CHECK_FALSE(active->key("Left"));
+            CHECK_FALSE(active->tweak(0, 0.8));
+            CHECK_FALSE(active->toggle(1, false));
+            CHECK_FALSE(active->apply());
+            doc.stage(other);
+        }
+        return measure(a, b);
+    });
+    active = &interrupted;
+    CHECK_FALSE(interrupted.apply());
+    REQUIRE(doc.preview());
+    CHECK(doc.preview()->board.find("unchanged") != std::string::npos);
+    CHECK_FALSE(doc.can_undo());
     CHECK_FALSE(carousel.apply());
     REQUIRE(doc.preview());
     doc.cancel();
@@ -365,7 +390,7 @@ TEST_CASE("Missing inputs have no defaults, and invalid edits clear prior answer
     CHECK_FALSE(card.enter(2, "1 A"));
     REQUIRE(card.enter(1, "0 A"));
     CHECK(card.pending(1)->value == 0);
-    for (auto bad : {"", " \t", "20", "20 m", "20 m ohm", "20 mΩ!", "20 mA", "20mohms", "2.0.1 Ω",
+    for (auto bad : {"", " \t", "20", "20 m", "20 m ohm", "20 mΩ!", "20 mA", "20mohms", "2..1 Ω",
                      "nan Ω", "inf Ω", "-inf Ω", "0 Ω", "31mΩ", "20 MΩ", "20 µΩ", "0x1 Ω"}) {
         CAPTURE(bad);
         REQUIRE(card.enter(0, "30 mΩ"));
@@ -448,6 +473,12 @@ TEST_CASE("Stackup Er is dimensionless and unrelated intent facts survive", "[ph
     CHECK(restored.front().target_entity == "core \"A\"");
     CHECK(restored.front().value == 4.3);
     CHECK_FALSE(fs::exists(files.dir / ".hrvault"));
+    REQUIRE(card.enter(0, "4.2"));
+    REQUIRE(card.confirm(files.dir, 43, [&](const auto&) {
+        CHECK_FALSE(card.enter(0, ""));
+        return true;
+    }));
+    CHECK(card.state() == CheckState::Abstained);
 }
 
 TEST_CASE("Two-file failure rolls back without running the solver", "[phase_da][924]") {

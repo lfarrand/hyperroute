@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <set>
 #include <stdexcept>
 #include <tuple>
@@ -19,7 +20,9 @@ bool valid(const PlanStep& step) {
     switch (step.parameter) {
     case Scalar::TraceWidthMm:
     case Scalar::ClearanceMm: return step.value > 0;
-    case Scalar::ViaCount: return step.value >= 0 && std::trunc(step.value) == step.value;
+    case Scalar::ViaCount:
+        return step.value >= 0 && step.value <= std::numeric_limits<int>::max() &&
+               std::trunc(step.value) == step.value;
     }
     return false;
 }
@@ -59,6 +62,7 @@ GhostCarousel::GhostCarousel(GuiDocument& doc, std::vector<GhostPlan> plans, Ver
 }
 
 bool GhostCarousel::key(std::string_view key) {
+    if (evaluating_) return false;
     const auto n = candidates_.size();
     if (key == "Left") selected_ = (selected_ + n - 1) % n;
     else if (key == "Right") selected_ = (selected_ + 1) % n;
@@ -70,19 +74,25 @@ bool GhostCarousel::key(std::string_view key) {
 
 bool GhostCarousel::toggle(std::size_t step, bool checked) {
     auto& card = candidates_[selected_];
-    if (step >= card.plan.steps.size()) return false;
+    if (evaluating_ || step >= card.plan.steps.size()) return false;
     card.plan.steps[step].checked = checked;
     return evaluate(card, false);
 }
 
 bool GhostCarousel::tweak(std::size_t step, double value) {
     auto& card = candidates_[selected_];
-    if (step >= card.plan.steps.size()) return false;
+    if (evaluating_ || step >= card.plan.steps.size()) return false;
     card.plan.steps[step].value = value;
     return evaluate(card, false);
 }
 
 bool GhostCarousel::evaluate(GhostCandidate& card, bool commit) {
+    // A nested input event must not replace the copy a verifier is reading.
+    struct Reset {
+        bool& flag;
+        ~Reset() { flag = false; }
+    } reset{evaluating_};
+    evaluating_ = true;
     auto previous = std::move(card.preview);
     const auto badges = card.badges;
     card.preview.reset();
@@ -102,20 +112,34 @@ bool GhostCarousel::evaluate(GhostCandidate& card, bool commit) {
         if (accepted.empty()) return false;
         document_.stage(command);
         staged = true;
-        const auto& copy = *document_.preview();
-        if (!same(*base_.design, copy)) {
-            card.preview = copy;
-            card.badges = verify_(*base_.design, copy);
-            if (commit && previous && same(*previous, copy) && badges == card.badges && card.badges.safe()) {
-                LocalAiTransaction record{base_.revision + 1, card.plan.title, input_sha256(base_.design->board),
-                                          input_sha256(copy.board), std::move(accepted)};
-                document_.accept();
-                transaction_ = std::move(record);
-                return true;
-            }
-        }
+        card.preview = *document_.preview();
         document_.cancel();
-        return !commit && card.badges.safe();
+        staged = false;
+
+        // Never lend out the document's live preview. A host check may pump
+        // desktop events, cancel the preview or stage another command.
+        const auto& copy = *card.preview;
+        if (same(*base_.design, copy)) return false;
+        card.badges = verify_(*base_.design, copy);
+        if (document_.revision() != base_.revision || document_.preview()) {
+            card.badges = {};
+            return false;
+        }
+        if (!card.badges.safe()) return false;
+        if (!commit) return true;
+        if (!previous || !same(*previous, copy) || badges != card.badges) return false;
+
+        LocalAiTransaction record{base_.revision + 1, card.plan.title, input_sha256(base_.design->board),
+                                  input_sha256(copy.board), std::move(accepted)};
+        document_.stage(command);
+        staged = true;
+        if (!same(*document_.preview(), copy)) {
+            document_.cancel();
+            return false;
+        }
+        document_.accept();
+        transaction_ = std::move(record);
+        return true;
     } catch (const std::exception&) {
         if (staged) document_.cancel();
         card.badges = {};
@@ -125,11 +149,11 @@ bool GhostCarousel::evaluate(GhostCandidate& card, bool commit) {
 }
 
 bool GhostCarousel::apply() {
-    return current().badges.safe() && evaluate(candidates_[selected_], true);
+    return !evaluating_ && current().badges.safe() && evaluate(candidates_[selected_], true);
 }
 
 bool GhostCarousel::undo() {
-    if (!transaction_ || transaction_->revision != document_.revision() ||
+    if (evaluating_ || !transaction_ || transaction_->revision != document_.revision() ||
         document_.preview() || !document_.can_undo()) return false;
     document_.undo();
     transaction_.reset();

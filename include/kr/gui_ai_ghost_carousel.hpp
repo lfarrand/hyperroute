@@ -4,8 +4,13 @@
 
 #include "kr/gui_document.hpp"
 
+#include <cstddef>
+#include <cstdint>
 #include <functional>
+#include <optional>
+#include <string>
 #include <string_view>
+#include <vector>
 
 namespace kr::gui_ai {
 
@@ -69,6 +74,7 @@ private:
     Verify verify_;
     std::vector<GhostCandidate> candidates_;
     std::size_t selected_ = 0;
+    bool evaluating_ = false;
     std::optional<LocalAiTransaction> transaction_;
 };
 

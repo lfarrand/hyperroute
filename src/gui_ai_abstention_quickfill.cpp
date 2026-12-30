@@ -187,7 +187,8 @@ bool QuickFillCard::confirm(const std::filesystem::path& directory, std::int64_t
     }
     detail::publish_files(files, {});
     state_ = CheckState::Failed;
-    if (verify(facts)) state_ = CheckState::Verified;
+    // A new edit during a host check supersedes the submitted values.
+    if (verify(facts) && state_ == CheckState::Failed) state_ = CheckState::Verified;
     return true;
 }
 
