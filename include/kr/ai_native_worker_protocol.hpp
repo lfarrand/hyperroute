@@ -3,6 +3,7 @@
 #pragma once
 
 #include <chrono>
+#include <cstdint>
 #include <filesystem>
 #include <memory>
 #include <optional>
@@ -16,7 +17,7 @@ inline constexpr int protocol_version = 1;
 inline constexpr std::size_t max_line = 1 << 20;
 
 enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onnx_score, self_test, shutdown,
-                       prewarm_board, load_vision, infer_vision };
+                       prewarm_board, load_vision, infer_vision, evict_kv, restore_kv };
 enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error };
 
 struct Request {
@@ -34,7 +35,31 @@ struct Request {
     std::vector<float> roi_bounds_mm; // x_min, y_min, x_max, y_max
     int image_width = 0, image_height = 0;
     std::string rgba_hex;
+    std::string kv_type = "f16", storage = "ram";
+    std::optional<bool> flash_attn; // absent keeps runtime auto for FP16
+    int n_cpu_moe = 0; // -1 sizes routed layers from verified GGUF metadata
+    bool strict_fp32 = false, int8_qdq = false; // host attests a verified QDQ model
 };
+
+struct ModelPlan {
+    std::string kv_type = "f16", flash_attn_mode = "auto";
+    int n_cpu_moe = 0;
+    std::uint64_t kv_bytes = 0, fp16_bytes = 0, cpu_expert_bytes = 0;
+};
+
+struct NpuInfo {
+    bool detected = false;
+    std::string vendor, ep, staged_path, precision_mode = "INT8_QDQ", fallback_reason;
+};
+
+// Only a present ComputeAccelerator or an ORT hardware NPU counts as hardware.
+// The override is a trusted local installation directory, never a wire field.
+bool is_xdna2(std::string_view compute_accelerator_id);
+std::filesystem::path vitisai_override();
+std::filesystem::path discover_vitisai(const std::filesystem::path& windows_apps,
+                                      const std::filesystem::path& override_dir = {});
+std::filesystem::path stage_vitisai(const std::filesystem::path& dll, const std::filesystem::path& private_cache);
+NpuInfo npu_policy(bool xdna2, bool strict_fp32);
 
 struct Response {
     Event event = Event::error;
@@ -48,6 +73,11 @@ struct Response {
     bool prewarmed = false, prewarm_cancelled = false, speculative_enabled = false, mtmd = false;
     int speculative_draft_tokens = 0, speculative_accepted_tokens = 0;
     double speculative_acceptance_rate = 0, tokens_per_sec = 0;
+    ModelPlan plan;
+    NpuInfo npu;
+    std::string recommended_tier, kv_residency;
+    bool kv_quant_supported = false, moe_offload_supported = false;
+    std::uint64_t snapshot_bytes = 0;
 };
 
 // One UTF-8 JSON object, without the line terminator. Invalid frames throw.
