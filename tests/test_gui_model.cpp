@@ -624,6 +624,12 @@ TEST_CASE("Studio output requires an independent render and bounded PNG", "[gui_
     CHECK(kr::gui_validate_state(state).empty());
     CHECK(kr::gui_build_cli_args(state) == std::vector<std::string>{"--studio-render", "board.kicad_pcb",
                                                                    "--output", "image.png"});
+    state.set_string("output", "image.PNG");
+    CHECK(kr::gui_validate_state(state).empty());
+    state.set_string("output", "image.jpg");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("output", "image.PnG");
+    CHECK(kr::gui_validate_state(state).empty());
     state.set_int("width", 4096);
     state.set_int("height", 4096);
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));

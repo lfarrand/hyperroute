@@ -1714,7 +1714,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         }
         if (!ascii_lower(state.value("studio_render").str_val).ends_with(".kicad_pcb"))
             add_err("studio_render", "Select a KiCad board to render.");
-        if (!state.value("output").str_val.ends_with(".png"))
+        if (!ascii_lower(state.value("output").str_val).ends_with(".png"))
             add_err("output", "Select a PNG file for the studio render.");
         if (issues.empty() && state.value("width").int_val * state.value("height").int_val > 8388608)
             add_err("width", "Use at most 8388608 pixels for the studio render.");

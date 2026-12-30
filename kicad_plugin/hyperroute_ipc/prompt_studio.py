@@ -171,7 +171,7 @@ class PromptStudioController:
                 try:
                     progress(*args)
                 except CancelledError:
-                    shutil.rmtree(folder)
+                    shutil.rmtree(folder, ignore_errors=True)
                     raise
         report("spec", 0, "Checking design scope")
         request = edits[-1] if edits else prompt

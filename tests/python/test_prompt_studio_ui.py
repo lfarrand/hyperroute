@@ -75,6 +75,18 @@ class ControllerTest(unittest.TestCase):
         self.opened = []
         self.controller = bridge.PromptStudioController(self.root, generate, self.opened.append)
 
+    def test_cancellation_survives_locked_staging_folder(self):
+        previous = self.controller.submit_prompt("LED")
+
+        def cancel(*_):
+            raise bridge.CancelledError("cancelled by user")
+
+        with mock.patch.object(os, "rmdir", side_effect=PermissionError("busy")) as remove:
+            with self.assertRaisesRegex(bridge.CancelledError, "cancelled by user"):
+                self.controller.submit_edit("move LED", cancel)
+            remove.assert_called()
+        self.assertEqual(self.controller.current, previous)
+
     def test_edit_undo_and_explicit_open_are_isolated(self):
         active = self.root / "open.kicad_pcb"
         active.write_bytes(b"original")

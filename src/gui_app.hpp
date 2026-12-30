@@ -24,6 +24,11 @@
 
 namespace kr {
 
+namespace detail {
+GuiOnboardingWizard::Check ipc_check(bool install, const std::filesystem::path& resources,
+                                     const std::filesystem::path& command, const std::filesystem::path& dest);
+}
+
 enum class GuiAppMode {
     QuickStart = 0,
     AllOptions = 1,
@@ -132,6 +137,11 @@ private:
     void render_execution_dock(float width, float height);
     void render_option_row(const GuiOptionSpec& spec, bool has_error, const std::string& error_text);
     void render_import_cli_modal();
+    struct StudioWindow {
+        ImVec2 position{}, size{};
+        bool begin(const char* title, bool& visible, ImVec2 initial, ImVec2 fraction);
+    };
+    StudioWindow order_window_, systems_window_, enclosure_window_, placement_window_;
     void render_order_check_window();
     void render_systems_window();
     void render_onboarding_wizard();

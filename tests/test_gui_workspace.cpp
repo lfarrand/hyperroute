@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
 #include <chrono>
+#include <cstdlib>
 #include <fstream>
 #include <memory>
 #include <random>
@@ -209,6 +210,73 @@ struct WorkspaceTemp {
     ~WorkspaceTemp() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
 };
 
+TEST_CASE("IPC registration resolves bare commands and installs the standard plugin binary", "[onboarding]") {
+    namespace fs = std::filesystem;
+    using Status = kr::GuiOnboardingWizard::Status;
+    const WorkspaceTemp temp;
+    const auto command = temp.dir.filename();
+#ifdef _WIN32
+    const auto router = temp.dir / (command.string() + ".exe");
+    wchar_t* original = nullptr;
+    REQUIRE(_wdupenv_s(&original, nullptr, L"PATH") == 0);
+    struct RestorePath {
+        wchar_t* value;
+        ~RestorePath() {
+            _wputenv_s(L"PATH", value ? value : L"");
+            std::free(value);
+        }
+    } restore{original};
+    REQUIRE(_wputenv_s(L"PATH", temp.dir.c_str()) == 0);
+#else
+    const auto router = temp.dir / command;
+    const auto* original = std::getenv("PATH");
+    REQUIRE(original);
+    struct RestorePath {
+        std::string value;
+        ~RestorePath() { ::setenv("PATH", value.c_str(), 1); }
+    } restore{original};
+    REQUIRE(::setenv("PATH", temp.dir.c_str(), 1) == 0);
+#endif
+    REQUIRE(std::ofstream(router) << "router");
+    fs::permissions(router, fs::perms::owner_exec, fs::perm_options::add);
+    REQUIRE(fs::equivalent(kr::gui_resolve_command(command), router));
+    const auto dest = temp.dir / "installed";
+    const auto resources = kr::gui_path(KR_SOURCE_DIR);
+    REQUIRE(kr::detail::ipc_check(true, resources, command, dest).status == Status::Ready);
+    CHECK(fs::file_size(dest / "bin" / kr::gui_sibling_binary(command).filename()) == fs::file_size(router));
+    CHECK(kr::detail::ipc_check(false, resources, "hyperroute", dest).status == Status::Ready);
+}
+
+TEST_CASE("IPC staging preserves the original copy failure during rollback", "[onboarding]") {
+    namespace fs = std::filesystem;
+    const WorkspaceTemp temp;
+    const auto plugin = temp.dir / "kicad_plugin" / "hyperroute_ipc";
+    REQUIRE(fs::create_directories(plugin));
+    const auto manifest = plugin / "plugin.json";
+    REQUIRE(std::ofstream(manifest) << "{}");
+    const auto asset = plugin / "asset.py";
+    REQUIRE(std::ofstream(asset) << "asset");
+#ifdef _WIN32
+    // A copied read-only file can prevent removal of the staging directory.
+    fs::permissions(asset, fs::perms::owner_write, fs::perm_options::remove);
+#endif
+    const auto dest = temp.dir / "installed";
+    try {
+        kr::detail::ipc_check(true, temp.dir, manifest, dest);
+        FAIL("Registration must reject missing scripts");
+    } catch (const fs::filesystem_error& error) {
+        CHECK(error.path1() == temp.dir / "tools" / "kicad_roundtrip.py");
+    }
+    CHECK_FALSE(fs::exists(dest));
+#ifdef _WIN32
+    fs::permissions(asset, fs::perms::owner_write, fs::perm_options::add);
+    const auto staged = temp.dir / ".hyperroute_ipc.setup" / asset.filename();
+    if (fs::exists(staged)) fs::permissions(staged, fs::perms::owner_write, fs::perm_options::add);
+#else
+    CHECK_FALSE(fs::exists(temp.dir / ".hyperroute_ipc.setup"));
+#endif
+}
+
 TEST_CASE_METHOD(Workspace, "First launch shows setup and Skip survives a restart", "[gui_workspace][onboarding]") {
     namespace fs = std::filesystem;
     const WorkspaceTemp temp;
@@ -295,16 +363,39 @@ TEST_CASE_METHOD(Workspace, "Quick Start publishes the working board to the stud
     app.open_order_check();
     app.open_systems_page();
     frame();
-    io.DisplaySize = {1024, 700};
+    const char* titles[] = {"Order File Check & Approval Gate", "Multi-Board Systems",
+                            "Fast Placement", "Enclosure CAD Studio"};
+    // Mimic a user move and resize between frames. The resulting rectangle
+    // fits the original viewport and overflows both axes after it shrinks.
+    for (const auto* title : titles) {
+        ImGui::SetWindowPos(title, {650, 340});
+        ImGui::SetWindowSize(title, {720, 520});
+    }
     frame();
     frame();
+    for (const auto* title : titles) {
+        const auto* window = find_pane(title);
+        CHECK(window->Pos.x == 650);
+        CHECK(window->Pos.y == 340);
+        CHECK(window->Size.x == 720);
+        CHECK(window->Size.y == 520);
+    }
+    const auto resize = [&](ImVec2 viewport) {
+        io.DisplaySize = viewport;
+        frame();
+        frame();
+        for (const auto* title : titles) {
+            const auto* window = find_pane(title);
+            CHECK(window->Pos.x >= 0);
+            CHECK(window->Pos.y >= 0);
+            CHECK(window->Rect().Max.x <= io.DisplaySize.x);
+            CHECK(window->Rect().Max.y <= io.DisplaySize.y);
+        }
+    };
+    resize({1024, 700});
     const auto* controls = find_pane("##EnclosureControls");
     CHECK(controls->Size.x < 0.55f * io.DisplaySize.x);
-    for (const auto* title : {"Order File Check & Approval Gate", "Multi-Board Systems", "Fast Placement", "Enclosure CAD Studio"}) {
-        const auto* window = find_pane(title);
-        CHECK(window->Rect().Max.x <= io.DisplaySize.x);
-        CHECK(window->Rect().Max.y <= io.DisplaySize.y);
-    }
+    resize({640, 480});
 }
 
 TEST_CASE_METHOD(Workspace, "At 192 DPI board matches have space below the search field", "[gui_workspace]") {

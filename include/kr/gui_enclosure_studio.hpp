@@ -11,6 +11,10 @@ namespace kr {
 
 enum class EnclosurePreset { SnapFit, BossesVents, DinRail, Custom };
 
+namespace detail {
+double enclosure_preview_scale(double width, double height, double projected_w, double projected_h);
+}
+
 struct EnclosurePreviewTriangle {
     std::array<Vec2, 3> points;
     double depth, light;
