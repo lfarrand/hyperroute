@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <stdexcept>
 #include <iostream>
 #include <numbers>
@@ -186,7 +187,8 @@ TEST_CASE("Dispersive 3D fields and port phasors agree across backends", "[mater
             auto& bin = measured.bins[i];
             REQUIRE(bin.s11);
             REQUIRE(std::abs(*bin.s11) <= 1);
-            REQUIRE(bin.s11 == port.bins[i].s11);
+            REQUIRE(port.bins[i].s11);
+            REQUIRE(std::memcmp(&*bin.s11, &*port.bins[i].s11, sizeof(C)) == 0);
             data.append(reinterpret_cast<const char*>(&*bin.s11), sizeof(C));
         }
         auto hash = input_sha256(data);
@@ -200,21 +202,115 @@ TEST_CASE("Dispersive 3D fields and port phasors agree across backends", "[mater
 
 namespace {
 constexpr double low = 1e8, high = 40e9, anchor = 2e9;
+constexpr std::array models{FdtdRoughness::Smooth, FdtdRoughness::HammerstadJensen, FdtdRoughness::Groisse,
+                            FdtdRoughness::HuraySnowball};
+FdtdCopper copper(FdtdRoughness model) {
+    FdtdCopper cu;
+    cu.roughness = model;
+    cu.rms_m = 0.8e-6;
+    cu.snowballs = {{1.2e-6, 1.1}, {0.3e-6, 0.25}};
+    return cu;
+}
+
+// Independent dispersion integral for the unplated fixture. Integrate the
+// full resistance, subtracting R(f) at the singularity. With f' = f*t^2
+// and t = y/(1-y), even the skin-effect tail is finite at y = 1.
+double reference_x(const FdtdCopper& cu, double f) {
+    auto resistance = [&](double hz) {
+        double depth = 1 / std::sqrt(pi * hz * (z0 / speed) * cu.foil.sigma_s_m);
+        double k = 1;
+        if (cu.roughness == FdtdRoughness::HammerstadJensen)
+            k += 2 / pi * std::atan(1.4 * std::pow(cu.rms_m / depth, 2));
+        if (cu.roughness == FdtdRoughness::Groisse) k += std::exp(-std::pow(depth / (2 * cu.rms_m), 1.6));
+        if (cu.roughness == FdtdRoughness::HuraySnowball)
+            for (auto ball : cu.snowballs) {
+                double r = ball.radius_m / depth;
+                k += 3 * ball.surface_ratio * r * r / (2 * r * r + 2 * r + 1);
+            }
+        return k * FdtdCopper{}.target(hz).real();
+    };
+    constexpr int n = 8192;
+    double base = resistance(f), sum = 0;
+    for (int i = 0; i < n; ++i) {
+        double y = (i + 0.5) / n, t = y / (1 - y);
+        sum += (resistance(f * t * t) - base) * 2 * t / ((t * t * t * t - 1) * (1 - y) * (1 - y));
+    }
+    return 2 * sum / (pi * n);
+}
+
+TEST_CASE("Copper dispersion follows the full loss spectrum across the fit band", "[material][fit]") {
+    for (auto model : models) {
+        auto cu = copper(model);
+        for (double f : {low, anchor, high}) {
+            CAPTURE(model, f);
+            auto z = cu.target(f);
+            CHECK(std::abs(z.imag() / reference_x(cu, f) - 1) < 1e-7);
+            if (model != FdtdRoughness::Smooth) CHECK(z.imag() > z.real());
+        }
+    }
+}
+
+TEST_CASE("Internal inductance slows a standing TEM mode between parallel plates", "[material][phase]") {
+    // Fix beta = pi / length with magnetic end walls and measure omega
+    // directly from the field. A PEC run cancels the grid's own dispersion.
+    constexpr unsigned nx = 24, ny = 3, nz = 2;
+    constexpr double f = 10e9, pitch = speed / (2 * nx * f), height = nz * pitch;
+    auto mesh = line(nx, pitch * 1e6, pitch * 1e6, ny, nz);
+    auto request = duration(2400);
+    request.dt = 1 / (96 * f);
+    for (unsigned i = 0; i <= nx; ++i)
+        for (unsigned j = 0; j <= ny; ++j)
+            for (unsigned k = 0; k < nz; ++k)
+                request.initial.push_back({{i, j, k, FdtdSite::Ez}, std::cos(pi * i / nx)});
+    request.probes = {{3, 1, 1, FdtdSite::Ez}};
+    auto velocity = [&](const FdtdSurface& sheet) {
+        FdtdMaterials m;
+        m.surfaces = {{0, sheet}, {1, sheet}};
+        auto result = solve_fdtd_materials(mesh, request, m);
+        REQUIRE(result.run.complete);
+        const auto& trace = result.run.traces.front();
+        std::vector<double> crossings;
+        for (std::size_t i = 480; i + 1 < trace.size(); ++i)
+            if (trace[i] < 0 && trace[i + 1] >= 0) crossings.push_back(i - trace[i] / (trace[i + 1] - trace[i]));
+        REQUIRE(crossings.size() >= 18);
+        double period = request.dt * (crossings.back() - crossings.front()) / (crossings.size() - 1);
+        return 2 * nx * pitch / period;
+    };
+    double pec = velocity({});
+    for (auto model : models) {
+        auto cu = copper(model);
+        auto fit = fit_fdtd_surface(cu, low, high);
+        double shift = velocity(fit) / pec - 1;
+        // Two plates add 2*X/omega to the inductance per square, giving
+        // a first-order fractional velocity shift of -X/(omega*mu*h).
+        double expected = -cu.target(f).imag() / (2 * pi * f * (z0 / speed) * height);
+        std::cout << "model " << int(model) << " dv/v " << shift << " theory " << expected << '\n';
+        CHECK(shift < 0);
+        CHECK(std::abs(shift / expected - 1) < 0.02);
+    }
+}
+
 TEST_CASE("Copper fits are positive real and strictly order rough and smooth loss", "[material][fit]") {
-    for (auto model : {FdtdRoughness::Smooth, FdtdRoughness::HammerstadJensen, FdtdRoughness::Groisse,
-                       FdtdRoughness::HuraySnowball}) {
-        FdtdCopper cu;
-        cu.roughness = model;
-        cu.rms_m = 0.8e-6;
-        cu.snowballs = {{1.2e-6, 1.1}, {0.3e-6, 0.25}};
+    for (auto model : models) {
+        auto cu = copper(model);
         auto fit = fit_fdtd_surface(cu, low, high);
         double worst = 0, phase = 0, decay_error = 0;
-        for (auto p : fit.branches) CHECK(p.delta >= 0);
-        for (int i = 0; i <= 120; ++i) {
-            double f = low * std::pow(high / low, i / 120.);
+        CHECK(fit.dc == 1 / (cu.foil.sigma_s_m * cu.foil.thickness_m));
+        CHECK(fit.inductance_h >= 0);
+        for (auto p : fit.branches) {
+            CHECK(p.delta >= 0);
+            CHECK(p.tau_s > 0);
+        }
+        for (int i = 0; i <= 4096; ++i) {
+            double f = low * std::pow(high / low, i / 4096.);
             auto target = cu.target(f), actual = fit.at(f);
             auto smooth = std::sqrt(pi * f * (z0 / speed) / cu.foil.sigma_s_m);
-            if (model == FdtdRoughness::Smooth) CHECK(std::abs(target.real() / smooth - 1) < 0.0001);
+            if (model == FdtdRoughness::Smooth) {
+                CHECK(std::abs(target.real() / smooth - 1) < 0.0001);
+                CHECK(std::abs(target.imag() / smooth - 1) < 0.0001);
+                CHECK(std::abs(actual.real() / smooth - 1) < 0.01);
+                CHECK(std::abs(actual.imag() / smooth - 1) < 0.01);
+            }
             if (model == FdtdRoughness::HuraySnowball) CHECK(actual.real() > smooth);
             CHECK(std::abs((z0 - actual) / (z0 + actual)) <= 1);
             worst = std::max(worst, std::abs(actual.real() / target.real() - 1));
@@ -232,7 +328,7 @@ TEST_CASE("Copper fits are positive real and strictly order rough and smooth los
         double gain = 0;
         for (std::size_t j = 1; j < history.size(); ++j)
             gain = std::max(gain, (history[j].joules - history[j - 1].joules) / start);
-        CHECK(gain < 1e-14);
+        CHECK(gain == 0);
         CHECK(history.back().joules < start);
         CHECK(std::abs((history.back().joules + ring.budget.conductor_j) / start - 1) < 1e-11);
         // TEM standing mode between two impedance sheets. Infer attenuation
@@ -258,6 +354,7 @@ TEST_CASE("Copper fits are positive real and strictly order rough and smooth los
         std::cout << "model " << int(model) << " R " << worst << " X " << phase << " alpha " << decay_error
                   << " gain " << gain << '\n';
         CHECK(worst < 0.01);
+        CHECK(phase < (model == FdtdRoughness::Smooth ? 0.01 : 0.05));
         CHECK(decay_error < 0.01);
     }
     FdtdCopper plated;
@@ -267,6 +364,58 @@ TEST_CASE("Copper fits are positive real and strictly order rough and smooth los
 } // namespace
 
 namespace {
+TEST_CASE("A lossless sheet inductor stores seed energy without dissipating it", "[material][energy]") {
+    auto mesh = line(2, 500, 500);
+    auto request = duration(100);
+    request.initial = {{{1, 0, 0, FdtdSite::Hy}, 1}};
+    auto pec = solve_fdtd_cpu(mesh, request);
+    FdtdMaterials m;
+    constexpr double inductance = 1e-10;
+    m.surfaces[0].inductance_h = inductance;
+    auto result = solve_fdtd_materials(mesh, request, m);
+    REQUIRE(result.run.complete);
+    // The boundary Hy dual cell covers half of one sheet square.
+    double stored = 0.5 * inductance * (500e-6 * 500e-6 / 2);
+    double initial = result.run.energy.front().joules;
+    CHECK(std::abs((initial - pec.energy.front().joules) / stored - 1) < 1e-12);
+    CHECK(std::abs(result.run.energy.back().joules / initial - 1) < 1e-12);
+    CHECK(result.budget.internal_j > 0);
+    CHECK(result.budget.conductor_j == 0);
+}
+
+TEST_CASE("Magnetic and dielectric media separately dissipate without gain", "[material][energy]") {
+    auto mesh = line(2, 500, 500);
+    auto request = duration(10000);
+    // Excite the odd TEM mode. A uniform DC component retains energy
+    // after decay and makes the final differences roundoff dominated.
+    for (unsigned j : {0, 1}) {
+        request.initial.push_back({{0, j, 0, FdtdSite::Ez}, 1});
+        request.initial.push_back({{2, j, 0, FdtdSite::Ez}, -1});
+    }
+    for (bool magnetic : {true, false}) {
+        auto m = scene(2, 1, 1);
+        m.surfaces.clear();
+        auto& region = m.regions.front();
+        region.first = {0, 0, 0};
+        region.magnetic_conductivity = 0;
+        if (magnetic)
+            region.electric.reset();
+        else
+            region.magnetic = {};
+        auto result = solve_fdtd_materials(mesh, request, m);
+        REQUIRE(result.run.steps == 10000);
+        const auto& history = result.run.energy;
+        double initial = history.front().joules, gain = 0;
+        for (std::size_t i = 1; i < history.size(); ++i)
+            gain = std::max(gain, (history[i].joules - history[i - 1].joules) / initial);
+        std::cout << (magnetic ? "magnetic" : "DS") << " 10000 steps gain " << gain << '\n';
+        CHECK(gain == 0);
+        double loss = magnetic ? result.budget.magnetic_j : result.budget.dielectric_j;
+        CHECK(loss > 0);
+        CHECK(std::abs((history.back().joules + loss) / initial - 1) < 1e-11);
+    }
+}
+
 TEST_CASE("Closed Yee energy includes reversible branch storage and irreversible heat", "[material][energy]") {
     auto mesh = line(3, 500, 400, 2, 2);
     auto m = scene(3, 2, 2);
@@ -289,7 +438,7 @@ TEST_CASE("Closed Yee energy includes reversible branch storage and irreversible
     REQUIRE(b.magnetic_j > 0);
     double closure = (previous + b.conductor_j + b.dielectric_j + b.magnetic_j) / initial - 1;
     std::cout << "10000 steps peak gain " << max_gain << " energy balance " << closure << '\n';
-    CHECK(max_gain < 1e-14);
+    CHECK(max_gain == 0);
     CHECK(std::abs(closure) < 1e-11);
 }
 
@@ -446,6 +595,9 @@ TEST_CASE("Unphysical poles, time steps and double-counted drives are refused", 
     CHECK_THROWS_AS(fit_djordjevic_sarkar(4, 0.1, anchor, low, high, 9), std::invalid_argument);
     CHECK(fit_djordjevic_sarkar(4, 0, anchor, low, high).debye.empty());
     CHECK_THROWS_AS(fit_fdtd_surface({}, high, low), std::invalid_argument);
+    FdtdSurface sheet;
+    sheet.inductance_h = -1e-12;
+    CHECK_THROWS_AS(sheet.at(anchor), std::invalid_argument);
     FdtdCopper foil;
     foil.foil.sigma_s_m = 0;
     CHECK_THROWS_AS(foil.target(anchor), std::invalid_argument);
