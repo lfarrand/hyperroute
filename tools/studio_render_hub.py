@@ -7,11 +7,14 @@ The public page contains no project data. All API calls require a bearer token.
 POST /api/render returns image/png. X-Studio-Metadata holds compact JSON with
 the request parameters and the PNG digest. POST /api/cancel takes the job ID.
 A runner(board_snapshot, settings, cancel_event) returns complete PNG bytes.
+For a standalone build, point --executable at the binary compiled with
+KR_STUDIO_RENDER_MAIN. A generated local token is shown once at startup.
 """
 
 import argparse
 import hashlib
 import hmac
+import ipaddress
 import json
 import os
 from pathlib import Path
@@ -123,12 +126,19 @@ class Hub(socketserver.ThreadingMixIn, HTTPServer):
         self.token = secrets.token_urlsafe(32) if token is None else token
         if not re.fullmatch(r"[!-~]{1,256}", self.token):
             raise ValueError("Invalid bearer token")
+        if os.path.dirname(executable):
+            executable = str(Path(executable).resolve())
         self.runner = runner or command_runner(executable)
         self.jobs = {}
         self.lock = threading.Lock()
         self.concurrency = concurrency
         self.clients = threading.BoundedSemaphore(concurrency + 8)
         super().__init__(("0.0.0.0" if bind_lan else "127.0.0.1", port), Handler)
+
+    def verify_request(self, request, client_address):
+        address = ipaddress.ip_address(client_address[0])
+        return address.is_loopback or address.is_link_local or any(
+            address in ipaddress.ip_network(net) for net in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 
     def process_request(self, request, client_address):
         if not self.clients.acquire(blocking=False):
@@ -232,7 +242,10 @@ class Handler(BaseHTTPRequestHandler):
             length = int(self.headers["Content-Length"])
             if not 0 < length <= 4096:
                 return self.reply(413, {})
-            data = json.loads(self.rfile.read(length))
+            body = self.rfile.read(length)
+            if len(body) != length:
+                raise ValueError
+            data = json.loads(body)
             if not isinstance(data, dict):
                 raise ValueError
             job = data.get("id", "default")

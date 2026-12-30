@@ -4,6 +4,7 @@ import contextlib
 import hashlib
 import http.client
 import json
+import os
 from pathlib import Path
 import socket
 import struct
@@ -69,6 +70,8 @@ class StudioHubTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 hub.Hub(self.project, port=0, **options)
         with self.local() as server:
+            self.assertFalse(server.verify_request(None, ("203.0.113.1", 1)))
+            self.assertTrue(server.verify_request(None, ("192.168.1.1", 1)))
             code, headers, page = self.request("/", Authorization="")
             self.assertEqual(code, 200)
             self.assertNotIn(server.token.encode(), page)
@@ -172,6 +175,19 @@ class StudioHubTests(unittest.TestCase):
             self.assertEqual(result, [409])
             self.runner.side_effect = None
             self.assertEqual(self.request(self.render, self.data)[0], 200)
+
+    @unittest.skipUnless(os.environ.get("KR_STUDIO_EXECUTABLE") and os.environ.get("KR_STUDIO_BOARD"),
+                         "Optional standalone studio smoke test")
+    def test_standalone_render(self):
+        board = Path(os.environ["KR_STUDIO_BOARD"])
+        (self.project / self.data["board"]).write_bytes(board.read_bytes())
+        self.runner = hub.command_runner(os.environ["KR_STUDIO_EXECUTABLE"])
+        with self.local():
+            data = dict(self.data, camera="Iso", width=450, height=320, spp=8)
+            status, headers, image = self.request(self.render, data)
+            self.assertEqual(status, 200)
+            self.assertEqual(headers["X-Content-SHA256"], hashlib.sha256(image).hexdigest())
+            self.assertEqual(image, self.request(self.render, data)[2])
 
     def test_command_and_cli(self):
         board = self.project / self.data["board"]
