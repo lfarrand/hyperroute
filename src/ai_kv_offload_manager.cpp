@@ -30,6 +30,20 @@ std::string checksum(const Snapshot& bytes) {
     return input_sha256(std::string_view(bytes.data(), bytes.size()));
 }
 
+#ifdef _WIN32
+bool same_path_ci(std::wstring_view a, std::wstring_view b) {
+    if (a.size() != b.size()) return false;
+    for (std::size_t i = 0; i < a.size(); ++i) {
+        auto ca = a[i] == L'/' ? L'\\' : a[i];
+        auto cb = b[i] == L'/' ? L'\\' : b[i];
+        if (ca >= L'A' && ca <= L'Z') ca = static_cast<wchar_t>(ca - L'A' + L'a');
+        if (cb >= L'A' && cb <= L'Z') cb = static_cast<wchar_t>(cb - L'A' + L'a');
+        if (ca != cb) return false;
+    }
+    return true;
+}
+#endif
+
 bool safe_directory(const fs::path& root) {
     if (!root.is_absolute() || root.native().find(fs::path::value_type{}) != fs::path::string_type::npos)
         return false;
@@ -45,13 +59,44 @@ bool safe_directory(const fs::path& root) {
         if (part.native().find_first_of(L":") != std::wstring::npos ||
             (!part.empty() && (part.native().back() == L'.' || part.native().back() == L' '))) return false;
         const auto attrs = GetFileAttributesW(current.c_str());
-        if (attrs == INVALID_FILE_ATTRIBUTES || (attrs & FILE_ATTRIBUTE_REPARSE_POINT) ||
-            !(attrs & FILE_ATTRIBUTE_DIRECTORY)) return false;
+        if (attrs == INVALID_FILE_ATTRIBUTES) {
+            if (GetLastError() != ERROR_ACCESS_DENIED) return false;
+            continue;
+        }
+        if ((attrs & FILE_ATTRIBUTE_REPARSE_POINT) || !(attrs & FILE_ATTRIBUTE_DIRECTORY)) return false;
 #else
         std::error_code ec;
         if (!fs::is_directory(fs::symlink_status(current, ec))) return false;
 #endif
     }
+#ifdef _WIN32
+    HANDLE handle = CreateFileW(current.c_str(), FILE_READ_ATTRIBUTES,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle == INVALID_HANDLE_VALUE) return false;
+    struct HandleGuard {
+        HANDLE h;
+        ~HandleGuard() { CloseHandle(h); }
+    } guard{handle};
+    BY_HANDLE_FILE_INFORMATION info{};
+    if (!GetFileInformationByHandle(handle, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+        !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
+        return false;
+    const DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (needed == 0) return false;
+    std::wstring resolved(needed, L'\0');
+    const DWORD written =
+        GetFinalPathNameByHandleW(handle, resolved.data(), needed, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    if (written == 0 || written >= needed) return false;
+    resolved.resize(written);
+    std::wstring_view resolved_view(resolved);
+    if (resolved_view.starts_with(L"\\\\?\\")) resolved_view.remove_prefix(4);
+    while (resolved_view.size() > 3 && resolved_view.back() == L'\\') resolved_view.remove_suffix(1);
+    auto expected = current.make_preferred().native();
+    std::wstring_view expected_view(expected);
+    while (expected_view.size() > 3 && expected_view.back() == L'\\') expected_view.remove_suffix(1);
+    if (!same_path_ci(resolved_view, expected_view)) return false;
+#endif
     return true;
 }
 

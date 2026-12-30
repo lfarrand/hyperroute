@@ -106,7 +106,7 @@ TEST_CASE("Native worker attests isolation and answers three health probes", "[n
     auto health = exchange_one(worker, request(Operation::self_test));
     REQUIRE(health.event == Event::self_test);
     REQUIRE(health.sandbox_enforced);
-    REQUIRE(health.runtime_ok);
+    REQUIRE(health.runtime_ok == (caps.llamacpp || caps.onnxruntime));
     REQUIRE(health.grounded_json);
     REQUIRE(health.missing_input_refused);
     REQUIRE_FALSE(worker.read(2ms));
@@ -136,6 +136,9 @@ TEST_CASE("Native worker attests isolation and answers three health probes", "[n
 TEST_CASE("Native worker reuses only matching token prefixes in retained board slots", "[native-worker]") {
     NativeWorkerClient worker(KR_NATIVE_WORKER, true);
     REQUIRE(exchange_one(worker, request(Operation::probe_capabilities)).fixture);
+    auto fixture_health = exchange_one(worker, request(Operation::self_test));
+    REQUIRE(fixture_health.event == Event::self_test);
+    REQUIRE(fixture_health.runtime_ok);
     auto r = prompt();
     auto expected = "{\"board_sha256\":\"" + r.board_sha256 + "\"}";
     REQUIRE_FALSE(stream(worker, r, expected).kv_cache_hit);
@@ -554,6 +557,35 @@ TEST_CASE("Worker v1 plans validate cache precision and preserve old defaults", 
     CHECK(decode_request(encode(score)).int8_qdq);
 }
 
+TEST_CASE("Multi-input GNN onnx_score tensors and vector logits round-trip and fail closed", "[native-worker]") {
+    auto req = request(Operation::onnx_score);
+    req.tensors = {
+        {"nodes", {1, 2, 4}, {1.0F, 2.0F, 3.0F, 4.0F, -1.0F, 0.0F, 0.5F, 2.5F}},
+        {"adjacency", {1, 2, 2}, {1.0F, 0.5F, 0.5F, 1.0F}},
+    };
+    const auto decoded = decode_request(encode(req));
+    REQUIRE(decoded.tensors == req.tensors);
+    CHECK(decoded.features.empty());
+
+    Response resp;
+    resp.event = Event::score;
+    resp.id = req.id;
+    resp.scores = {0.1F, -0.2F, 0.3F, 0.4F, 0.5F, -0.6F, 0.7F, 0.8F, -0.9F, 1.0F, 1.1F, 1.2F, 1.3F, 1.4F, 1.5F};
+    resp.score = resp.scores.front();
+    const auto decoded_resp = decode_response(encode(resp));
+    REQUIRE(decoded_resp.scores == resp.scores);
+    CHECK(decoded_resp.score == resp.score);
+
+    // Reject shape/data mismatch, zero dim, duplicate tensor name, and mixed features+tensors.
+    for (const char* bad : {
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","tensors":[{"name":"nodes","shape":[1,2],"data":[1.0]}]})",
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","tensors":[{"name":"nodes","shape":[1,0],"data":[]}]})",
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","tensors":[{"name":"nodes","shape":[1,1],"data":[1.0]},{"name":"nodes","shape":[1,1],"data":[2.0]}]})",
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","features":[1.0],"tensors":[{"name":"nodes","shape":[1,1],"data":[1.0]}]})"}) {
+        CHECK_THROWS(decode_request(bad));
+    }
+}
+
 TEST_CASE("Idle worker restores only the saved Slot-0 prefix and board", "[native-worker]") {
     NativeWorkerClient worker(KR_NATIVE_WORKER, true);
     auto load = request(Operation::load_model);
@@ -582,11 +614,16 @@ TEST_CASE("Idle worker restores only the saved Slot-0 prefix and board", "[nativ
     CHECK(stream(worker, query, "ok").reused_tokens == static_cast<int>(warm.prefix_text.size()));
     REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
     CHECK(stream(worker, query, "ok").prewarmed); // implicit restore
-#ifdef __APPLE__
+#if defined(__APPLE__) || defined(_WIN32)
     evict.storage = "nvme";
     const auto disk = exchange_one(worker, evict);
     REQUIRE(disk.kv_residency == "nvme");
     CHECK(disk.snapshot_bytes > warm.prefix_text.size());
+    CHECK(exchange_one(worker, restore).kv_residency == "resident");
+    CHECK(stream(worker, query, "ok").reused_tokens == static_cast<int>(warm.prefix_text.size()));
+    const auto disk_implicit = exchange_one(worker, evict);
+    REQUIRE(disk_implicit.kv_residency == "nvme");
+    CHECK(disk_implicit.snapshot_bytes > warm.prefix_text.size());
     CHECK(stream(worker, query, "ok").prewarmed);
     evict.storage = "ram";
 #endif

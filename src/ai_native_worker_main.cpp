@@ -14,12 +14,15 @@
 #include <array>
 #include <atomic>
 #include <charconv>
+#include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <cstdlib>
 #include <fstream>
 #include <iostream>
 #include <mutex>
 #include <thread>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -33,6 +36,7 @@
 #include <wincrypt.h>
 #elif defined(__APPLE__)
 #include <dlfcn.h>
+#include <unistd.h>
 #include <CommonCrypto/CommonCryptor.h>
 #elif defined(__linux__)
 #include <cerrno>
@@ -171,12 +175,20 @@ std::string fixture_output(const Request& r) {
     return value.str_val;
 }
 
-void self_test(Response& result) {
+void self_test(Response& result, bool fixture_mode) {
     Request probe;
     probe.op = Operation::infer_stream;
     probe.id = "smoke";
     probe.board_sha256 = kr::input_sha256("abc");
-    result.runtime_ok = probe.board_sha256 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
+    bool has_runtime = fixture_mode;
+#ifdef KR_HAS_LLAMACPP
+    has_runtime = true;
+#endif
+#ifdef KR_HAS_ONNXRUNTIME
+    has_runtime = true;
+#endif
+    result.runtime_ok = has_runtime &&
+                        probe.board_sha256 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
                         decode_request(encode(probe)).id == probe.id;
     try {
         fixture_output(probe);
@@ -364,13 +376,22 @@ fs::path local_app_data() {
 
 fs::path private_directory() {
 #ifdef _WIN32
-    auto root = local_app_data() / "HyperRoute";
-    if (!root.is_absolute()) return {};
-    fs::create_directories(root);
-    auto path = root / ("kv-" + std::to_string(GetCurrentProcessId()));
-    return fs::create_directory(path) ? path : fs::path{};
+    static std::atomic<std::uint64_t> seq{0};
+    const auto base = local_app_data();
+    if (base.empty() || !base.is_absolute()) return {};
+    auto root = base / "HyperRoute";
+    std::error_code ec;
+    fs::create_directories(root, ec);
+    if (ec) return {};
+    auto path = root / ("kv-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(++seq));
+    return (fs::create_directory(path, ec) && !ec) ? path : fs::path{};
 #else
-    auto path = (fs::canonical(fs::temp_directory_path()) / "hr-kv-XXXXXX").string();
+    std::error_code ec;
+    auto tmp = fs::temp_directory_path(ec);
+    if (ec) return {};
+    auto base = fs::canonical(tmp, ec);
+    if (ec) return {};
+    auto path = (base / "hr-kv-XXXXXX").string();
     return mkdtemp(path.data()) ? fs::path(path) : fs::path{};
 #endif
 }
@@ -388,7 +409,7 @@ struct IdlePrefix {
         attached = false;
         manager.reset();
         std::error_code ec;
-        if (!directory.empty()) fs::remove(directory, ec);
+        if (!directory.empty()) fs::remove_all(directory, ec);
     }
 
     template<class DecoderState>
@@ -1328,13 +1349,27 @@ NpuInfo probe_npu(bool sandbox, bool strict_fp32) {
 }
 
 #ifdef KR_HAS_ONNXRUNTIME
-// One [1,N] float input and one scalar float output. Keep every runtime
-// allocation owned even when a later operation rejects the model schema.
+// One [1,N] float input (legacy) or named multi-input float tensors, and one
+// float output tensor (scalar or vector logits). Keep every runtime allocation
+// owned even when a later operation rejects the model schema.
 template <class T> struct OrtOwner {
-    void(ORT_API_CALL* release)(T*);
+    void(ORT_API_CALL* release)(T*) = nullptr;
     T* ptr = nullptr;
+    explicit OrtOwner(void(ORT_API_CALL* rel)(T*)) noexcept : release(rel) {}
+    OrtOwner(const OrtOwner&) = delete;
+    OrtOwner& operator=(const OrtOwner&) = delete;
+    OrtOwner(OrtOwner&& other) noexcept
+        : release(other.release), ptr(std::exchange(other.ptr, nullptr)) {}
+    OrtOwner& operator=(OrtOwner&& other) noexcept {
+        if (this != &other) {
+            if (ptr && release) release(ptr);
+            release = other.release;
+            ptr = std::exchange(other.ptr, nullptr);
+        }
+        return *this;
+    }
     ~OrtOwner() {
-        if (ptr) release(ptr);
+        if (ptr && release) release(ptr);
     }
 };
 #if defined(_WIN32) && ORT_API_VERSION >= 22
@@ -1384,8 +1419,9 @@ void check_registration(NpuInfo& info) {
 }
 #endif
 
-float score(const Request& r, NpuInfo& info) {
-    require(!r.features.empty(), "missing_input");
+std::vector<float> score(const Request& r, NpuInfo& info) {
+    const bool multi = !r.tensors.empty();
+    require(multi ? r.features.empty() : !r.features.empty(), "missing_input");
     std::ifstream file(pack_file(r.pack_path, r.sha256), std::ios::binary);
     file.seekg(0, std::ios::end);
     auto size = static_cast<std::streamoff>(file.tellg());
@@ -1422,37 +1458,83 @@ float score(const Request& r, NpuInfo& info) {
     std::size_t inputs = 0, outputs = 0;
     call(api->SessionGetInputCount(session.ptr, &inputs));
     call(api->SessionGetOutputCount(session.ptr, &outputs));
-    require(inputs == 1 && outputs == 1, "invalid_tensor_schema");
+    require(outputs == 1 && inputs == (multi ? r.tensors.size() : std::size_t{1}), "invalid_tensor_schema");
     OrtAllocator* allocator = nullptr;
     call(api->GetAllocatorWithDefaultOptions(&allocator));
     auto free_name = [&](char* name) { allocator->Free(allocator, name); };
-    char* name = nullptr;
-    call(api->SessionGetInputName(session.ptr, 0, allocator, &name));
-    std::unique_ptr<char, decltype(free_name)> input_name(name, free_name);
-    call(api->SessionGetOutputName(session.ptr, 0, allocator, &name));
-    std::unique_ptr<char, decltype(free_name)> output_name(name, free_name);
-    auto features = r.features;
-    std::int64_t shape[] = {1, static_cast<std::int64_t>(features.size())};
+    using OwnedName = std::unique_ptr<char, decltype(free_name)>;
+    char* raw_out = nullptr;
+    call(api->SessionGetOutputName(session.ptr, 0, allocator, &raw_out));
+    OwnedName output_name(raw_out, free_name);
     OrtOwner<OrtMemoryInfo> memory{api->ReleaseMemoryInfo};
-    OrtOwner<OrtValue> input{api->ReleaseValue}, output{api->ReleaseValue};
+    OrtOwner<OrtValue> output{api->ReleaseValue};
     call(api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &memory.ptr));
-    call(api->CreateTensorWithDataAsOrtValue(memory.ptr, features.data(), features.size() * sizeof(float), shape,
-                                             2, ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &input.ptr));
-    const char* x = input_name.get();
+
+    std::vector<OwnedName> owned_names;
+    std::vector<const char*> input_names;
+    std::vector<std::vector<float>> buffers;
+    std::vector<std::vector<std::int64_t>> shapes;
+    std::vector<OrtOwner<OrtValue>> input_values;
+    std::vector<const OrtValue*> input_ptrs;
+    owned_names.reserve(inputs);
+    input_names.reserve(inputs);
+    buffers.reserve(inputs);
+    shapes.reserve(inputs);
+    input_values.reserve(inputs);
+    input_ptrs.reserve(inputs);
+
+    if (multi) {
+        std::map<std::string, const NamedTensor*> by_name;
+        for (const auto& t : r.tensors) {
+            require(by_name.emplace(t.name, &t).second, "invalid_tensor_schema");
+        }
+        for (std::size_t i = 0; i < inputs; ++i) {
+            char* raw_in = nullptr;
+            call(api->SessionGetInputName(session.ptr, i, allocator, &raw_in));
+            owned_names.emplace_back(raw_in, free_name);
+            auto it = by_name.find(owned_names.back().get());
+            require(it != by_name.end(), "invalid_tensor_schema");
+            buffers.push_back(it->second->data);
+            shapes.push_back(it->second->shape);
+            OrtOwner<OrtValue> val{api->ReleaseValue};
+            call(api->CreateTensorWithDataAsOrtValue(
+                memory.ptr, buffers.back().data(), buffers.back().size() * sizeof(float),
+                shapes.back().data(), shapes.back().size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &val.ptr));
+            input_names.push_back(owned_names.back().get());
+            input_ptrs.push_back(val.ptr);
+            input_values.push_back(std::move(val));
+        }
+    } else {
+        char* raw_in = nullptr;
+        call(api->SessionGetInputName(session.ptr, 0, allocator, &raw_in));
+        owned_names.emplace_back(raw_in, free_name);
+        buffers.push_back(r.features);
+        shapes.push_back({1, static_cast<std::int64_t>(buffers.back().size())});
+        OrtOwner<OrtValue> val{api->ReleaseValue};
+        call(api->CreateTensorWithDataAsOrtValue(
+            memory.ptr, buffers.back().data(), buffers.back().size() * sizeof(float),
+            shapes.back().data(), shapes.back().size(), ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, &val.ptr));
+        input_names.push_back(owned_names.back().get());
+        input_ptrs.push_back(val.ptr);
+        input_values.push_back(std::move(val));
+    }
+
     const char* y = output_name.get();
-    const OrtValue* tensor = input.ptr;
-    call(api->Run(session.ptr, nullptr, &x, &tensor, 1, &y, 1, &output.ptr));
+    call(api->Run(session.ptr, nullptr, input_names.data(), input_ptrs.data(), inputs, &y, 1, &output.ptr));
     OrtOwner<OrtTensorTypeAndShapeInfo> shape_info{api->ReleaseTensorTypeAndShapeInfo};
     call(api->GetTensorTypeAndShape(output.ptr, &shape_info.ptr));
     ONNXTensorElementDataType type{};
     std::size_t count = 0;
     call(api->GetTensorElementType(shape_info.ptr, &type));
     call(api->GetTensorShapeElementCount(shape_info.ptr, &count));
-    require(type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT && count == 1, "invalid_tensor_schema");
+    require(type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT &&
+                (multi ? (count >= 1 && count <= 65536) : count == 1),
+            "invalid_tensor_schema");
     void* values = nullptr;
     call(api->GetTensorMutableData(output.ptr, &values));
-    auto result = *static_cast<float*>(values);
-    require(std::isfinite(result), "nonfinite_score");
+    const auto* floats = static_cast<const float*>(values);
+    std::vector<float> result(floats, floats + count);
+    for (float v : result) require(std::isfinite(v), "nonfinite_score");
     return result;
 }
 #endif
@@ -1562,7 +1644,7 @@ struct Engine {
             }
         } else if (r.op == Operation::self_test) {
             out.event = Event::self_test;
-            self_test(out);
+            self_test(out, fixture);
         } else if (r.op == Operation::load_model) {
             out.event = Event::loaded;
             if (fixture && r.pack_path == "fixture") {
@@ -1612,13 +1694,18 @@ struct Engine {
             require(sandbox && !fixture, "backend_unavailable");
             out.event = Event::score;
             out.npu = probe_npu(sandbox && r.int8_qdq, r.strict_fp32);
+            auto run_score = [&]() {
+                auto values = score(r, out.npu);
+                out.score = values.front();
+                if (values.size() > 1 || !r.tensors.empty()) out.scores = std::move(values);
+            };
             try {
-                out.score = score(r, out.npu);
+                run_score();
             } catch (const Failure& failure) {
                 if (out.npu.ep.empty() || std::string_view(failure.code) != "onnx_failed") throw;
                 out.npu.ep.clear();
                 out.npu.fallback_reason = "vitisai_execution_failed";
-                out.score = score(r, out.npu);
+                run_score();
             }
 #else
             throw Failure{"backend_unavailable"};

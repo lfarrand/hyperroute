@@ -21,6 +21,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#include <objbase.h>
+#include <sddl.h>
 #include <userenv.h>
 #else
 #include <cerrno>
@@ -350,12 +352,37 @@ std::string encode(const Request& r) {
             out += ']';
         }
     } else if (r.op == Operation::onnx_score) {
-        out += ",\"features\":[";
-        for (auto f : r.features) {
-            if (out.back() != '[') out += ',';
-            out += number(f);
+        if (!r.tensors.empty()) {
+            check(r.features.empty() && r.tensors.size() <= 16);
+            out += ",\"tensors\":[";
+            for (const auto& t : r.tensors) {
+                if (out.back() != '[') out += ',';
+                check(!t.name.empty() && t.name.size() <= 128 && !t.shape.empty() && t.shape.size() <= 8);
+                std::size_t expected = 1;
+                out += "{\"name\":" + quote(t.name) + ",\"shape\":[";
+                for (auto dim : t.shape) {
+                    check(dim > 0 && static_cast<std::size_t>(dim) <= (1u << 20) / expected);
+                    expected *= static_cast<std::size_t>(dim);
+                    if (out.back() != '[') out += ',';
+                    out += std::to_string(dim);
+                }
+                check(t.data.size() == expected);
+                out += "],\"data\":[";
+                for (auto v : t.data) {
+                    if (out.back() != '[') out += ',';
+                    out += number(v);
+                }
+                out += "]}";
+            }
+            out += ']';
+        } else {
+            out += ",\"features\":[";
+            for (auto f : r.features) {
+                if (out.back() != '[') out += ',';
+                out += number(f);
+            }
+            out += ']';
         }
-        out += ']';
     }
     return finish(std::move(out));
 }
@@ -434,11 +461,48 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
         f.integer("seed", 0, 0, 0);
     } else if (r.op == Operation::cancel) {
         check(!r.id.empty());
-    } else if (r.op == Operation::onnx_score && f.root.obj_val.contains("features")) {
-        const auto& a = f.field("features", Kind::Array).arr_val;
-        check(a.size() <= 65536);
-        for (const auto& v : a)
-            r.features.push_back(fp32(v));
+    } else if (r.op == Operation::onnx_score) {
+        if (f.root.obj_val.contains("features")) {
+            const auto& a = f.field("features", Kind::Array).arr_val;
+            check(a.size() <= 65536);
+            for (const auto& v : a)
+                r.features.push_back(fp32(v));
+        }
+        if (f.root.obj_val.contains("tensors")) {
+            const auto& arr = f.field("tensors", Kind::Array).arr_val;
+            check(!arr.empty() && arr.size() <= 16);
+            std::vector<std::string> seen;
+            for (const auto& item : arr) {
+                check(item.kind == Kind::Object);
+                const auto& obj = item.obj_val;
+                auto it_name = obj.find("name");
+                auto it_shape = obj.find("shape");
+                auto it_data = obj.find("data");
+                check(it_name != obj.end() && it_name->second.kind == Kind::String &&
+                      it_shape != obj.end() && it_shape->second.kind == Kind::Array &&
+                      it_data != obj.end() && it_data->second.kind == Kind::Array);
+                NamedTensor t;
+                t.name = it_name->second.str_val;
+                check(!t.name.empty() && t.name.size() <= 128 &&
+                      std::find(seen.begin(), seen.end(), t.name) == seen.end());
+                seen.push_back(t.name);
+                const auto& dims = it_shape->second.arr_val;
+                check(!dims.empty() && dims.size() <= 8);
+                std::size_t expected = 1;
+                for (const auto& d : dims) {
+                    check(d.kind == Kind::Number && d.is_int && d.int_val > 0 &&
+                          static_cast<std::size_t>(d.int_val) <= (1u << 20) / expected);
+                    t.shape.push_back(d.int_val);
+                    expected *= static_cast<std::size_t>(d.int_val);
+                }
+                const auto& vals = it_data->second.arr_val;
+                check(vals.size() == expected);
+                t.data.reserve(expected);
+                for (const auto& v : vals) t.data.push_back(fp32(v));
+                r.tensors.push_back(std::move(t));
+            }
+            check(r.features.empty());
+        }
     }
     return r;
 }
@@ -521,6 +585,14 @@ std::string encode(const Response& r) {
         break;
     case Event::score:
         out += ",\"score\":" + number(r.score);
+        if (!r.scores.empty()) {
+            out += ",\"scores\":[";
+            for (auto s : r.scores) {
+                if (out.back() != '[') out += ',';
+                out += number(s);
+            }
+            out += ']';
+        }
         break;
     case Event::error:
         out += ",\"error\":" + quote(r.error);
@@ -607,6 +679,12 @@ Response decode_response(std::string_view line) {
         break;
     case Event::score:
         r.score = fp32(f.field("score", Kind::Number));
+        if (f.root.obj_val.contains("scores")) {
+            const auto& arr = f.field("scores", Kind::Array).arr_val;
+            check(!arr.empty() && arr.size() <= 65536);
+            r.scores.reserve(arr.size());
+            for (const auto& v : arr) r.scores.push_back(fp32(v));
+        }
         break;
     case Event::error:
         r.error = f.str("error");
@@ -714,9 +792,19 @@ struct NativeWorkerClient::Process {
         start.StartupInfo.hStdOutput = output.value;
         start.lpAttributeList = list;
         PROCESS_INFORMATION pi{};
-        // Windows AppContainer process creation rewrites LOCALAPPDATA and requires
-        // SystemRoot in a custom environment block. Only pass the explicit
-        // provider installation override through this allowlist.
+        // Resolve the AppContainer's own writable folder for LOCALAPPDATA instead
+        // of pointing at SystemRoot (which denies CreateDirectory inside the sandbox).
+        // Pass SystemRoot and only the explicit provider override through this allowlist.
+        std::wstring local_appdata;
+        LPWSTR sid_string = nullptr;
+        if (ConvertSidToStringSidW(sandbox.AppContainerSid, &sid_string) && sid_string) {
+            std::unique_ptr<void, decltype(&LocalFree)> sid_str_guard(sid_string, LocalFree);
+            PWSTR ac_folder = nullptr;
+            if (SUCCEEDED(GetAppContainerFolderPath(sid_string, &ac_folder)) && ac_folder) {
+                std::unique_ptr<void, decltype(&CoTaskMemFree)> ac_guard(ac_folder, CoTaskMemFree);
+                local_appdata = ac_folder;
+            }
+        }
         std::wstring sysroot(MAX_PATH, L'\0');
         const UINT syslen = GetWindowsDirectoryW(sysroot.data(), static_cast<UINT>(sysroot.size()));
         io(syslen > 0 && syslen < sysroot.size());
@@ -724,7 +812,8 @@ struct NativeWorkerClient::Process {
         std::wstring environment;
         if (auto dir = vitisai_override(); dir.is_absolute() && dir.root_name().native().size() == 2)
             environment = L"KR_VITISAI_EP_DIR=" + dir.native() + L'\0';
-        environment += L"LOCALAPPDATA=" + sysroot + L'\0' + L"SystemRoot=" + sysroot + L'\0';
+        if (!local_appdata.empty()) environment += L"LOCALAPPDATA=" + local_appdata + L'\0';
+        environment += L"SystemRoot=" + sysroot + L'\0';
         environment.push_back(L'\0');
         std::wstring command = L"hyperroute-ai-worker --sandbox";
         if (fixture) command += L" --fixture-mode";
