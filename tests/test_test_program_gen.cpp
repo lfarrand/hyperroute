@@ -45,16 +45,16 @@ std::string points(int count) {
     return text;
 }
 
-const ElectricalTestStep& step(const ElectricalTestProgram& plan, const std::string& op,
-                               const std::string& ref = {}) {
+const ElectricalTestStep& step(const ElectricalTestProgram& plan, const char* op,
+                               const char* ref = "") {
     const auto it = std::find_if(plan.steps.begin(), plan.steps.end(), [&](const auto& s) {
-        return s.operation == op && (ref.empty() || s.references.at(0) == ref);
+        return s.operation == op && (ref[0] == '\0' || s.references.at(0) == ref);
     });
     REQUIRE(it != plan.steps.end());
     return *it;
 }
 
-const TestContact& site(const ElectricalTestProgram& plan, const std::string& id, std::string side = "B.Cu") {
+const TestContact& site(const ElectricalTestProgram& plan, const char* id, const char* side = "B.Cu") {
     const auto it = std::find_if(plan.contacts.begin(), plan.contacts.end(), [&](const auto& t) {
         return t.site == id && t.side == side;
     });

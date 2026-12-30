@@ -94,10 +94,10 @@ Json parse(std::string_view bytes) {
     return value;
 }
 
-const Json& field(const Json& obj, const std::string& key, Kind kind) {
+const Json& field(const Json& obj, const char* key, Kind kind) {
     const auto it = obj.obj_val.find(key);
     if (it == obj.obj_val.end() || it->second.kind != kind)
-        throw std::invalid_argument("Missing or invalid " + key);
+        throw std::invalid_argument(std::string("Missing or invalid ") + key);
     return it->second;
 }
 

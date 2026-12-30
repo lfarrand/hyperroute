@@ -272,9 +272,9 @@ std::string envelope(const std::string& body, const std::string& signature) {
            ",\"ed25519\":" + quote(signature) + "}\n";
 }
 
-const Json& field(const Json& obj, const std::string& key, Kind kind = Kind::String) {
+const Json& field(const Json& obj, const char* key, Kind kind = Kind::String) {
     const auto& value = obj.obj_val.at(key);
-    require(value.kind == kind, "Bad manifest field " + key);
+    require(value.kind == kind, std::string("Bad manifest field ") + key);
     return value;
 }
 

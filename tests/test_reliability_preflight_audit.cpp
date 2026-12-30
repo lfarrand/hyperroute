@@ -95,11 +95,11 @@ Network chain() {
              {"a", "b", "J1", {{"1", supply, supply, 20, 2}, {"2", back, back, 10, 2}}}}};
 }
 
-const Finding& row(const Findings& rows, const std::string& audit_name, const std::string& subject,
-                   const std::string& rail = "supply") {
+const Finding& row(const Findings& rows, const char* audit_name, const char* subject,
+                   const char* rail = "supply") {
     for (const auto& f : rows)
         if (f.audit == audit_name && f.subject == subject && f.details.at("rail") == rail) return f;
-    throw std::runtime_error("missing row " + subject + " " + rail);
+    throw std::runtime_error(std::string("missing row ") + subject + " " + rail);
 }
 
 TEST_CASE("Unequal contacts and repeated boards carry both sides of daisy-chain demand", "[reliability]") {

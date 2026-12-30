@@ -518,7 +518,8 @@ std::uint64_t ResumableTransferState::byte_offset() const {
 string ResumableTransferState::checkpoint_json() const {
     string bits;
     for (bool done : completed_) bits += done ? '1' : '0';
-    const auto stamp = stamp_->time_since_epoch().count();
+    const auto stamp = static_cast<std::int64_t>(
+        std::chrono::duration_cast<std::chrono::microseconds>(stamp_->time_since_epoch()).count());
     const string body = "{\"schema_version\":1,\"plan_sha256\":" + quote(plan_id_) +
                         ",\"completed\":" + quote(bits) + ",\"byte_offset\":" + to_string(byte_offset()) +
                         ",\"mtime\":" + to_string(stamp);

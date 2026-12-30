@@ -282,7 +282,7 @@ Value parse(std::string_view text) {
     return value;
 }
 
-const Value& field(const Value& object, const std::string& key, Kind kind) {
+const Value& field(const Value& object, const char* key, Kind kind) {
     auto it = object.obj_val.find(key);
     require(it != object.obj_val.end() && it->second.kind == kind, "Missing or invalid FLM field");
     return it->second;
