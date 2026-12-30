@@ -5,6 +5,7 @@
 #include <compare>
 #include <cstddef>
 #include <cstdint>
+#include <limits>
 #include <optional>
 #include <vector>
 
@@ -48,10 +49,12 @@ struct PnsRules {
     std::size_t max_steps = 2048;  // Total group placements per sample, including retries.
     ProtectedIntent intent;
     std::vector<PnsPair> pairs;
+    std::size_t max_queries = std::numeric_limits<std::size_t>::max();
+    std::size_t max_pushed_segments = std::numeric_limits<std::size_t>::max();
 };
 
 enum class PnsReason {
-    Invalid, Locked, Protected, Clearance, Depth, Steps, Connectivity, PairGap, Skew, Verification
+    Invalid, Locked, Protected, Clearance, Depth, Steps, Connectivity, PairGap, Skew, Verification, WorkLimit
 };
 
 struct PnsBlocker {
@@ -68,6 +71,13 @@ struct PnsPreview {
     std::optional<std::int64_t> margin_nm;  // Minimum clearance reserve, absent without neighbours.
     Vec2 applied_um{};
     std::size_t steps = 0;
+    // Across all attempts, including refused placements and hug retries.
+    // Narrow-phase gap evaluations for advance, collision scans and pair spacing.
+    // Excludes contact discovery and the independent final route certificate.
+    std::size_t exact_queries = 0;
+    // Input track segments placed in victim groups (excludes the dragged group).
+    std::size_t pushed_segments = 0;
+    bool search_truncated = false;  // Step cap stopped hug refinement before convergence.
     bool legal() const { return !blocker && !moved.empty(); }
 };
 

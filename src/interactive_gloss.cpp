@@ -300,6 +300,10 @@ bool present(const std::vector<std::uint8_t>& removed, std::size_t i) {
 
 }  // namespace
 
+std::size_t GlossPreview::adjustments() const {
+    return tracks.size() + vias.size();
+}
+
 InteractiveGlossEngine::InteractiveGlossEngine(Board board, RouteResult routes, RouterOptions options,
                                                ProtectedIntent intent, const KiCadPcb* pcb,
                                                std::vector<ResolvedPairRules> pairs)

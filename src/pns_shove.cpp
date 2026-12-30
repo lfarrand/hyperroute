@@ -265,6 +265,8 @@ void add_planes(Board& b) {
     }
 }
 
+struct WorkLimit {};
+
 struct Gesture {
     const PnsLayout& base;
     const PnsRules& rules;
@@ -279,7 +281,13 @@ struct Gesture {
     std::map<PnsId, Reason> blocked;
     std::map<PnsId, PnsId> owner;
     std::map<PnsId, std::set<PnsId>> groups;
-    std::size_t steps = 0;
+    std::size_t steps = 0, exact_queries = 0, pushed_segments = 0;
+
+    double spacing(const Piece& a, const Piece& b) {
+        if (exact_queries == rules.max_queries) throw WorkLimit{};
+        ++exact_queries;
+        return gap(a, b);
+    }
 
     Gesture(const PnsLayout& l, const PnsRules& r, const RouterOptions& o, PnsId id, bool flip)
         : base(l), rules(r), options(o), opt(detail::with_margin(o)),
@@ -453,7 +461,7 @@ bool walk(FixedWire& wire, const Piece& obstacle, double need, bool flipped) {
     return false;
 }
 
-std::optional<PnsBlocker> check_pair(const PnsPair& pair, const Scene& scene) {
+std::optional<PnsBlocker> check_pair(Gesture& g, const PnsPair& pair, const Scene& scene) {
     const PnsId p{Kind::Track, pair.p}, n{Kind::Track, pair.n};
     const auto& a = scene.at(p);
     const auto& b = scene.at(n);
@@ -477,7 +485,7 @@ std::optional<PnsBlocker> check_pair(const PnsPair& pair, const Scene& scene) {
             }
         }
         for (const auto& other : b) {
-            const auto slack = reserve(gap(x, other)) - pair.gap_nm;
+            const auto slack = reserve(g.spacing(x, other)) - pair.gap_nm;
             if (slack < 0) {
                 failure.location = snap(witness(x, other));
                 failure.deficit_nm = -slack;
@@ -576,7 +584,7 @@ struct Collision {
 
 // Resolve the tightest constraint first. Stable source and blocker IDs
 // break ties, including ties between the bends of a multi-segment wire.
-std::optional<Collision> scan(const Gesture& g, const Scene& scene, const std::map<PnsId, std::size_t>& depth,
+std::optional<Collision> scan(Gesture& g, const Scene& scene, const std::map<PnsId, std::size_t>& depth,
                               std::optional<Nm>& margin) {
     margin.reset();
     std::optional<Collision> hit;
@@ -588,7 +596,7 @@ std::optional<Collision> scan(const Gesture& g, const Scene& scene, const std::m
                     if (!spans_overlap(x.span, y.span)) continue;
                     const double need = clearance(g.base.board, g.opt, g.policy, x, y);
                     if (need < 0) continue;
-                    const double distance = gap(x, y);
+                    const double distance = g.spacing(x, y);
                     const Nm room = need == 0 && distance <= kZeroGap ? std::min<Nm>(-1, reserve(distance))
                                                                      : reserve(distance - need);
                     if (!margin || room < *margin) margin = room;
@@ -640,7 +648,7 @@ Trial attempt(Gesture& g, Vec2 delta, PnsMode mode) {
                     for (const auto& y : parts) {
                         if (!spans_overlap(x.span, y.span)) continue;
                         if (clearance(g.base.board, g.opt, g.policy, x, y) < 0) continue;
-                        const Nm distance = reserve(gap(x, y) + x.shape.r + y.shape.r);
+                        const Nm distance = reserve(g.spacing(x, y) + x.shape.r + y.shape.r);
                         stride = std::min(stride, std::max<Nm>(1, distance));
                     }
             }
@@ -662,6 +670,11 @@ Trial attempt(Gesture& g, Vec2 delta, PnsMode mode) {
                     if (id != seed) why = {id, scene.at(id).front().net, Reason::Locked, 0, scene.at(id).front().shape.a};
                     return reject(g.blocked.at(id));
                 }
+                if (level && id.kind == Kind::Track) {
+                    const auto count = g.original.at(id).size();
+                    if (count > g.rules.max_pushed_segments - g.pushed_segments) throw WorkLimit{};
+                    g.pushed_segments += count;
+                }
                 depth[id] = level;
                 offsets[id] = travel;
                 place(g, next, id, level == 0 && progress == goal ? delta : snap(direction * (double(travel) / 1000)));
@@ -673,7 +686,7 @@ Trial attempt(Gesture& g, Vec2 delta, PnsMode mode) {
         }
         for (const auto& pair : g.rules.pairs) {
             if (!depth.contains({Kind::Track, pair.p})) continue;
-            if (auto failure = check_pair(pair, scene)) {
+            if (auto failure = check_pair(g, pair, scene)) {
                 why = *failure;
                 return reject(why.kind);
             }
@@ -732,23 +745,33 @@ PnsPreview PnsShoveEngine::preview(PnsId selected, Vec2 delta, PnsMode mode) try
     Gesture g(current_, rules_, options_, selected, flipped_);
     if (!g.original.contains(selected) || !g.policy.errors.empty()) return invalid;
     delta = snap(delta);
-    auto best = attempt(g, delta, mode);
-    if (mode == PnsMode::HugAndPush && !best.result.legal() && !g.blocked.contains(selected)) {
-        // Find the last legal position before the wall. Every sample gets
-        // its own cascade and independent certificate, sharing one budget.
-        Nm lo = 0, hi = std::llround(std::max(std::abs(delta.x), std::abs(delta.y)) * 1000);
-        const double extent = double(hi);
-        while (lo + 1 < hi && g.steps < rules_.max_steps) {
-            const Nm mid = (lo + hi) / 2;
-            auto sample = attempt(g, snap(delta * (double(mid) / extent)), mode);
-            if (sample.result.legal()) {
-                best = std::move(sample);
-                lo = mid;
-            } else hi = mid;
+    Trial best;
+    try {
+        best = attempt(g, delta, mode);
+        if (mode == PnsMode::HugAndPush && !best.result.legal() && !g.blocked.contains(selected)) {
+            // Find the last legal position before the wall. Every sample gets
+            // its own cascade and independent certificate, sharing one budget.
+            Nm lo = 0, hi = std::llround(std::max(std::abs(delta.x), std::abs(delta.y)) * 1000);
+            const double extent = double(hi);
+            while (lo + 1 < hi && g.steps < rules_.max_steps) {
+                const Nm mid = (lo + hi) / 2;
+                auto sample = attempt(g, snap(delta * (double(mid) / extent)), mode);
+                if (sample.result.legal()) {
+                    best = std::move(sample);
+                    lo = mid;
+                } else hi = mid;
+            }
+            best.result.search_truncated = lo + 1 < hi;
         }
+        if (best.result.legal()) draft_ = std::move(best.layout);
+    } catch (const WorkLimit&) {
+        // An earlier legal hug sample cannot authorize a truncated search.
+        best.result = {};
+        best.result.blocker = PnsBlocker{selected, -1, Reason::WorkLimit, 0, {}};
     }
-    if (best.result.legal()) draft_ = std::move(best.layout);
     best.result.steps = g.steps;
+    best.result.exact_queries = g.exact_queries;
+    best.result.pushed_segments = g.pushed_segments;
     return best.result;
 } catch (const std::invalid_argument&) {
     // Invalid named protection area or malformed geometry from an importer.
