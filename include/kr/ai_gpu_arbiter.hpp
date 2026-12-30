@@ -89,12 +89,15 @@ struct Decoders {
     std::function<Tokens(std::span<const Token>)> verify;
     std::function<bool(std::size_t discard)> trim;
     std::function<bool(Token)> end;
+    // A streaming consumer sees only committed Pro tokens, including the
+    // standalone suffix on a failed parity check.
+    std::function<void(Token)> emit = {};
 };
 
 class DraftVerify {
 public:
     // A supplied standalone trace gates each output before commitment. On
-    // divergence discard both contexts and return the standalone trace.
+    // divergence return the standalone trace. The host must then reset both contexts.
     Tokens decode(const Decoders&, Token pending, std::size_t limit, unsigned width,
                   std::optional<std::span<const Token>> standalone = {});
     bool check_parity(std::span<const Token> actual, std::span<const Token> standalone);

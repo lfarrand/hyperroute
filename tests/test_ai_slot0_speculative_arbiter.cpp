@@ -114,10 +114,29 @@ TEST_CASE_METHOD(Cache, "Persistence failures leave a usable resident prefix", "
     Slot0Manager slot(policy, backend);
     REQUIRE(slot.prewarm(key, {}));
     CHECK(slot.telemetry().snapshot_write_failures == 1);
+    CHECK(to_json(slot.telemetry()).find("\"snapshot_write_failures\":1") != std::string::npos);
     CHECK_FALSE(fs::exists(file));
     CHECK_FALSE(slot.offload_to_disk());
     CHECK(slot.yield_gpu(0));
     CHECK(bytes == 0);
+}
+
+TEST_CASE_METHOD(Cache, "Pressure without a checkpoint never starts slow storage work", "[slot819]") {
+    policy.persistence_key.clear();
+    int saves = 0;
+    backend.save = [&] { ++saves; return payload; };
+    Slot0Manager slot(policy, backend);
+    REQUIRE(slot.prewarm(key, {}));
+    REQUIRE(slot.yield_gpu(0));
+    CHECK(saves == 0);
+    CHECK(bytes == 0);
+}
+
+TEST_CASE_METHOD(Cache, "An unsafe persistent destination cannot be replaced", "[slot819]") {
+    REQUIRE(fs::create_directory(file));
+    Slot0Manager slot(policy, backend);
+    CHECK(slot.acquire_slot0(key, Consumer::ExplainPopup, 0).result == Acquisition::PurgeFailed);
+    CHECK(fills == 0);
 }
 
 TEST_CASE("Greedy verification commits a matching prefix and exactly one correction", "[slot819]") {
@@ -153,7 +172,10 @@ TEST_CASE("A single Pro mismatch latches standalone mode, including at position 
     const Tokens reference{1, 2, 3};
     Decoders models{[](auto t) { return t + 1; }, [](auto in) { return Tokens(in.size(), 7); },
                     [](auto) { return true; }, [](auto) { return false; }};
+    Tokens emitted;
+    models.emit = [&](auto token) { emitted.push_back(token); };
     REQUIRE(gate.decode(models, 0, 3, 3, reference) == reference);
+    CHECK(emitted == reference);
     CHECK(gate.stats().divergence == 0);
     CHECK_FALSE(gate.enabled());
     CHECK(gate.decode(models, 0, 3, 3) == Tokens{7, 7, 7});
@@ -163,6 +185,13 @@ TEST_CASE("A single Pro mismatch latches standalone mode, including at position 
     DraftVerify other;
     CHECK_FALSE(other.check_parity(Tokens{1, 2}, reference));
     CHECK(other.stats().divergence == 2);
+    DraftVerify early;
+    models.end = [](Token) { return true; };
+    emitted.clear();
+    const Tokens longer{7, 8};
+    CHECK(early.decode(models, 0, 3, 3, longer) == longer);
+    CHECK(early.stats().divergence == 1);
+    CHECK(emitted == longer);
 }
 
 TEST_CASE_METHOD(Cache, "Foreground claims interrupt prefill and drain before admission", "[slot819]") {

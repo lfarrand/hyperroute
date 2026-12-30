@@ -26,7 +26,7 @@ Arbiter::Claim::~Claim() {
 }
 
 Arbiter::Claim Arbiter::claim(Workload foreground) {
-    if (foreground > Workload::InteractivePanZoom)
+    if (foreground < Workload::Autoroute || foreground > Workload::InteractivePanZoom)
         throw std::invalid_argument("Expected a foreground GPU workload");
     std::unique_lock lock(mutex_);
     ++foreground_;
@@ -86,7 +86,7 @@ std::future<bool> Arbiter::project_open(ai_kv_offload::Slot0Manager& slot, ai_kv
             running_ = false;
             changed_.notify_all();
             if (error) std::rethrow_exception(error);
-            if (!source.stop_requested()) return warmed;
+            if (!foreground_ && !source.stop_requested()) return warmed;
         }
         return false;
     });
@@ -111,6 +111,11 @@ Tokens DraftVerify::decode(const Decoders& model, Token pending, std::size_t lim
         throw std::invalid_argument("Invalid speculative decoder");
     stats_.drafted = stats_.accepted = 0;
     Tokens output;
+    auto fallback = [&] {
+        if (model.emit)
+            for (auto token : standalone->subspan(output.size())) model.emit(token);
+        return Tokens(standalone->begin(), standalone->end());
+    };
     while (output.size() < limit) {
         Tokens inputs{pending}, proposals;
         if (speculate) {
@@ -129,12 +134,13 @@ Tokens DraftVerify::decode(const Decoders& model, Token pending, std::size_t lim
         for (auto token : verified) {
             if (standalone && (output.size() == standalone->size() || (*standalone)[output.size()] != token)) {
                 if (enabled()) stats_.divergence = output.size();
-                return Tokens(standalone->begin(), standalone->end());
+                return fallback();
             }
             const bool match = speculate && token == proposals[used];
             if (match) ++stats_.accepted;
             ++used;
             output.push_back(token);
+            if (model.emit) model.emit(token);
             pending = token;
             done = model.end(token);
             if (done || !match) break;
@@ -143,8 +149,7 @@ Tokens DraftVerify::decode(const Decoders& model, Token pending, std::size_t lim
             throw std::runtime_error("Speculative rollback failed");
         if (done) break;
     }
-    if (standalone && !check_parity(output, *standalone))
-        return Tokens(standalone->begin(), standalone->end());
+    if (standalone && !check_parity(output, *standalone)) return fallback();
     return output;
 }
 
