@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "proposal_id": "item225-v03-defaults-crtp-heldout2-2026-12-30",
+  "operator": "Lee Farrand (authorized 2026-12-30, executed on ub-2 Linux)",
+  "frozen_commit": "781b00cf1f837f46d9635caf2e2ea65081c12a5d",
+  "router_binary_sha256": "ffd2180d9ef6081b1dc584e5c5090ec7fb31f8ae2248cf4bd9d30b70dec66699",
+  "corpus": "bench/corpus/heldout2",
+  "corpus_manifest_sha256": "cb715cd3a65bf49120790bc3c70851f5a763d3958ead4bad231ab186d2fb13e7",
+  "build": {
+    "type": "Release",
+    "compiler": "15.2.0",
+    "flags": [
+      "-O3",
+      "-DNDEBUG",
+      "-ffp-contract=off"
+    ],
+    "KR_BUILD_GUI": "OFF",
+    "KR_BUILD_TESTS": "OFF"
+  },
+  "kicad_version": "10.0.9",
+  "pcbnew_build_version": "10.0.9-10.0.9~ubuntu26.04.1",
+  "KR_NO_SWIG": 0,
+  "control_options": [
+    "--pass-rollback"
+  ],
+  "candidate": "CRTP",
+  "candidate_options": [
+    "--pass-rollback",
+    "--conflict-repair",
+    "--post-smooth-recovery",
+    "--route-tidy",
+    "--pour-layer-cost"
+  ],
+  "pages": "ordinary",
+  "threads": {
+    "control": 12,
+    "candidate_12t": 12,
+    "candidate_1t": 1
+  },
+  "protocol": "Item 134. Preserve placement and project rules. Strip and export once per board without pours. Use the same DSN for each session. Run control, CRTP 12t and CRTP 1t once each, in order. Import and check every session. Use 1t solely for the raw SES hash comparison. No tuning, selection or retries.",
+  "scoring": "KiCad pcbnew on-board unrouted connections before minus after import, checked against connectivity_score. Compare error signatures with multiplicity against the stripped board. Record main expansions plus clear_path_recovery.expansions.",
+  "frozen_pass_criteria": [
+    "20/20 valid paired evaluations with no missing, crashed or incomplete runs.",
+    "Zero new KiCad 10.0.9 DRC violations on every board for both control and candidate.",
+    "candidate_12t.clean_conns >= control.clean_conns on every board.",
+    "Byte-identical CRTP 1t and 12t SES SHA-256 on all 20 boards.",
+    "Net clean KiCad connections gained across the 20 boards > 0. All five criteria required for PASS_FOR_V03_DEFAULTS, otherwise REJECT_KEEP_CURRENT_DEFAULTS."
+  ],
+  "utc_started_at": "2026-12-30T22:40:45.385588Z"
+}
