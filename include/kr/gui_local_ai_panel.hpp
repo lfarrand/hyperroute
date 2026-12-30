@@ -22,6 +22,7 @@ struct GuiPackPlan {
     ai_moe::Tier tier = ai_moe::Tier::MicroOnnx;
     ai_kv_quant::KvQuantType precision = ai_kv_quant::KvQuantType::FP16;
     bool flash = false;
+    int cpu_layers = 0, minimum_cpu_layers = 0;
     ai_moe::OffloadPlan split{ai_moe::Status::InvalidHardware};
     std::optional<ai_kv_quant::KvFootprint> cache;
     void calculate(ai_moe::Hardware, bool parity);
@@ -60,6 +61,7 @@ public:
     void header(float x, float y, GuiThemeId theme, bool compact = false);
     void render(GuiDocument&, GuiPcb&, std::optional<BoardSearchHit>&, GuiThemeId,
                 float header_height, bool board_visible);
+    void focus_after_resize(GuiPcb&);
     bool canvas(GuiPcb&, Vec2 origin);
     void pins(const GuiPcb&, Vec2 origin);
     bool wants_board() const;

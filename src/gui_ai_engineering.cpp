@@ -7,6 +7,8 @@
 #include "kr/native_board_model.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/current_infer.hpp"
+#include "kr/copper_connected.hpp"
+#include <cmath>
 #include "kr/input_sha256.hpp"
 #include "kr/ai_tool_reasoning_loop.hpp"
 #include "strict_json.hpp"
@@ -156,23 +158,6 @@ void Engineering::describe(int action) {
     } else out << data.at("netlist").str_val;
     result = out.str();
     verified = action != 4;
-}
-
-void Engineering::red_team() {
-    const auto pcb = read_kicad_pcb(design.board);
-    auto at = anchor(pcb, {}, reference.signal_net);
-    if (at.ref.empty()) at = anchor(pcb, {}, {});
-    review = wf::run_red_team_review(design.board, at, [&](wf::Discipline d, const KiCadPcb&, auto sha) {
-        std::vector<wf::Measurement> evidence;
-        if (d == wf::Discipline::ReturnPathContinuity && at.net == reference.signal_net && !reference.reference_net.empty()) {
-            run(1);
-            if (verified) {
-                const auto count = decode(detail).obj_val.at("splits").arr_val.size();
-                evidence.push_back({at, static_cast<int>(count), 0, wf::Provenance::VerifiedBySolver, string(sha), tool, 0});
-            }
-        }
-        return evidence;
-    });
 }
 
 namespace {
@@ -391,6 +376,100 @@ AiWatchController::Pass inspect(AiWatchController::Pass pass, const GuiDesign& d
 }
 }
 
+void Engineering::red_team() {
+    using D = wf::Discipline;
+    review.reset();
+    checks.clear();
+    const auto model = make_native_board_for_routing(read_kicad_input(design.board, "review.kicad_pcb"));
+    const auto& pcb = model.pcb;
+    const auto& board = model.board;
+    auto at = anchor(pcb, {}, reference.signal_net);
+    if (at.ref.empty()) at = anchor(pcb, {}, {});
+
+    // Report the scope of what was actually checked. A routed clock says nothing
+    // about startup margin, and an identified BOM item may still be obsolete.
+    std::set<string> rails, clocks, connectors;
+    std::size_t populated = 0, missing = 0;
+    for (const auto& fp : pcb.footprints) {
+        if (fp.dnp) continue;
+        if (!fp.exclude_from_bom) {
+            ++populated;
+            if (fp.reference.empty() || fp.value.empty() || fp.mpn.empty()) ++missing;
+        }
+        for (const auto& pad : fp.pads) {
+            const auto& net = pad.net_name;
+            if (net.empty()) continue;
+            if (supply(net)) rails.insert(net);
+            if ((fp.reference.starts_with('Y') && net != "GND" && !supply(net)) ||
+                net.find("XTAL") != string::npos || net.find("CLK") != string::npos ||
+                net.find("OSC") != string::npos) clocks.insert(net);
+            if (fp.reference.starts_with('J') || fp.reference.starts_with('P')) connectors.insert(net);
+        }
+    }
+    if (populated)
+        checks[D::BomAndObsolescence] = {at, "BOM coverage", to_string(missing) + " of " + to_string(populated) +
+            " fitted parts lack reference, value or MPN. Check availability separately."};
+
+    RouteResult copper;
+    copper.nets.resize(board.nets.size());
+    auto continuity = [&](D d, const auto& names, const string& label) {
+        std::size_t tested = 0, gaps = 0;
+        string focus_net;
+        for (const auto& net : names) {
+            const int index = board.net_index(net);
+            if (index < 0 || board.nets[index].pads.size() < 2) continue;
+            ++tested;
+            if (focus_net.empty()) focus_net = net;
+            if (!copper_connected(board, copper, index, true)) {
+                if (!gaps) focus_net = net;
+                ++gaps;
+            }
+        }
+        if (tested) checks[d] = {anchor(pcb, {}, focus_net), label, to_string(tested - gaps) + " of " +
+            to_string(tested) + " nets joined by pads, tracks and vias. Check remaining paths through pours or arcs."};
+    };
+    continuity(D::PowerTree, rails, "Rail continuity");
+    continuity(D::CrystalStartupMargin, clocks, "Clock routing");
+
+    double farthest = -1;
+    for (const auto& pair : bypasses(pcb)) {
+        const auto& cap = pcb.footprints[pair.cap];
+        const auto& chip = pcb.footprints[pair.chip];
+        const auto& pin = chip.pads[pair.vdd];
+        const auto distance = norm(cap.pads[pair.power].position_um - pin.position_um);
+        if (!std::isfinite(distance) || distance <= farthest) continue;
+        farthest = distance;
+        std::ostringstream text;
+        text << "Largest bypass gap " << cap.reference << " to " << chip.reference << "." << pin.pad_number
+             << " is " << distance / 1000 << " mm. Watch target " << WatchPreferences{}.decoupling_target_mm << " mm.";
+        checks[D::DecouplingPlacement] = {anchor(pcb, cap.reference, pin.net_name), "Decoupling proximity", text.str()};
+    }
+
+    double lowest = std::numeric_limits<double>::infinity();
+    for (const auto& trace : pcb.segments) {
+        if (!connectors.contains(trace.net_name)) continue;
+        const auto capacity = ampacity_for_layer_a(trace.width_um, pcb.stackup, trace.layer,
+                                                  trace.layer == "F.Cu" || trace.layer == "B.Cu");
+        if (!capacity.resolved || !(capacity.current_a < lowest)) continue;
+        lowest = capacity.current_a;
+        std::ostringstream text;
+        text << "Lowest trace estimate " << lowest << " A at " << capacity.assumptions.delta_t_c
+             << " C rise, " << capacity.assumptions.finished_thickness_um << " um copper. Verify load and contact rating.";
+        checks[D::ConnectorAmpacity] = {anchor(pcb, {}, trace.net_name), "Connector trace ampacity", text.str()};
+    }
+    review = wf::run_red_team_review(design.board, at, [&](wf::Discipline d, const KiCadPcb&, auto sha) {
+        std::vector<wf::Measurement> evidence;
+        if (d == wf::Discipline::ReturnPathContinuity && at.net == reference.signal_net && !reference.reference_net.empty()) {
+            run(1);
+            if (verified) {
+                const auto count = decode(detail).obj_val.at("splits").arr_val.size();
+                evidence.push_back({at, static_cast<int>(count), 0, wf::Provenance::VerifiedBySolver, string(sha), tool, 0});
+            }
+        }
+        return evidence;
+    });
+}
+
 void LiveWatch::tick(const GuiDocument& doc, std::uint64_t now) {
     controller.edit(doc.revision(), now, {-1e12, -1e12, 1e12, 1e12});
     if (task.valid() && task.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
@@ -427,11 +506,13 @@ void LiveWatch::draw(std::uint64_t now) {
     }
 }
 
-void PlacementCards::suggest(const GuiSnapshot& snapshot) {
+void PlacementCards::suggest(const GuiSnapshot& snapshot, Guide::PlacementProgress* progress) {
+    if (progress && progress->cancel) return;
     const auto& design = *snapshot.design;
     auto pcb = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
     auto rules = design.project ? parse_kicad_project_rules(*design.project) : KiCadDesignRules{};
     if (design.rules) rules.custom_rules = parse_kicad_dru_rules(*design.rules);
+    if (progress && progress->cancel) return;
     board = build_placer_board_from_placement(extract_placement_board(pcb), pcb, &rules);
     std::map<string, Guide::Pad> previous;
     std::vector<Guide::Edge> edges;
@@ -454,7 +535,7 @@ void PlacementCards::suggest(const GuiSnapshot& snapshot) {
             board.parts[b].pins.size() != pcb.footprints[p.chip].pads.size()) continue;
         pairs.push_back({{{a, p.power}, {b, p.vdd}}, {{a, p.ground}, {b, p.gnd}}});
     }
-    moves = Guide::propose_placement_improvements(board, edges, pairs);
+    moves = Guide::propose_placement_improvements(board, edges, pairs, {}, progress);
     revision = snapshot.revision;
     selected = 0;
 }
@@ -541,8 +622,10 @@ void PlacementCards::draw(GuiDocument& doc) {
 fs::path write_review(const DesignReviewInput& input, const fs::path& folder) {
     const auto pack = export_design_review_pack(input);
     if (!verify_design_review_pack(pack)) throw std::runtime_error("Review manifest verification failed.");
-    const auto output = folder / ("review-" + pack.manifest_sha256.substr(0, 12));
-    if (!fs::create_directory(output)) throw std::runtime_error("This review already exists.");
+    const auto name_base = "review-" + pack.manifest_sha256.substr(0, 12);
+    auto output = folder / name_base;
+    for (unsigned revision = 2; !fs::create_directory(output); ++revision)
+        output = folder / (name_base + "-rev" + to_string(revision));
     auto write = [&](const char* name, const string& data) {
         std::ofstream file;
         file.exceptions(std::ios::badbit | std::ios::failbit);
@@ -596,9 +679,16 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
     action("SPICE Slice", [&] { run(4); });
     if (!result.empty()) {
         ImGui::TextWrapped("%s  /  %s", verified ? "VERIFIED BY SOLVER" : "REVIEW REQUIRED", tool.c_str());
-        ImGui::TextWrapped("%s", result.c_str());
+        if (tool == tools[4]) {
+            if (ImGui::BeginChild("##SpiceSlice", {0, 10 * ImGui::GetFontSize()}, ImGuiChildFlags_Borders,
+                                  ImGuiWindowFlags_HorizontalScrollbar))
+                ImGui::TextUnformatted(result.c_str());
+            ImGui::EndChild();
+        } else ImGui::TextWrapped("%s", result.c_str());
         if (ImGui::TreeNode("Tool output")) {
-            ImGui::TextWrapped("%s", detail.c_str());
+            if (ImGui::BeginChild("##ToolDetails", {0, 10 * ImGui::GetFontSize()}, ImGuiChildFlags_Borders))
+                ImGui::TextWrapped("%s", detail.c_str());
+            ImGui::EndChild();
             ImGui::TreePop();
         }
     }
@@ -619,12 +709,17 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
         int row = 0;
         for (const auto& f : review->findings) {
             ImGui::PushID(++row);
-            const auto& at = f.evidence.at;
+            const auto check = checks.find(f.discipline);
+            const auto& at = check == checks.end() ? f.evidence.at : check->second.at;
             if (ImGui::SmallButton(at.ref.c_str())) jump(at.ref, false);
             ImGui::SameLine();
             if (ImGui::SmallButton(at.net.c_str())) jump(at.net, true);
             ImGui::SameLine();
-            ImGui::TextWrapped("%s · %s", names[static_cast<unsigned>(f.discipline)], levels[static_cast<unsigned>(f.severity)]);
+            if (check != checks.end()) {
+                ImGui::TextWrapped("%s · Board check", check->second.label.c_str());
+                ImGui::TextWrapped("%s", check->second.detail.c_str());
+            } else ImGui::TextWrapped("%s · %s", names[static_cast<unsigned>(f.discipline)],
+                                     levels[static_cast<unsigned>(f.severity)]);
             if (f.evidence.provenance == wf::Provenance::VerifiedBySolver)
                 ImGui::TextWrapped("VERIFIED BY SOLVER · %d / %d", *f.evidence.measured, *f.evidence.limit);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", f.action.c_str());

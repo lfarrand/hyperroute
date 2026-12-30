@@ -152,16 +152,25 @@ class PromptStudioController:
             raise ValueError("Generate a board before refining it.")
         return self._submit(previous["prompt"], previous["edits"] + [edit], progress)
 
-    def _submit(self, prompt, edits, progress):
+    @staticmethod
+    def safety_blocked(request):
+        return re.search(r"\b(mains|medical|life[- ]support|pacemaker|(?:110|120|220|230|240)\s*v(?:ac)?)\b",
+                         request, re.I) is not None
+
+    def refuse(self, prompt, edits, reason, progress=None):
+        """Record a translator safety refusal without calling the board generator."""
+        return self._submit(prompt, edits, progress, refusal=reason)
+
+    def _submit(self, prompt, edits, progress, refusal=None):
         if not all(isinstance(s, str) and s.strip() for s in [prompt, *edits]):
             raise ValueError("Describe the board or change first.")
         folder = Path(tempfile.mkdtemp(prefix="board-", dir=self.root))
         report = progress or (lambda *args: None)
         report("spec", 0, "Checking design scope")
         request = edits[-1] if edits else prompt
-        if re.search(r"\b(mains|medical|life[- ]support|pacemaker|(?:110|120|220|230|240)\s*v(?:ac)?)\b",
-                     request, re.I):
-            result = {"status": "refused", "warnings": ["Mains and medical designs require specialist review."]}
+        if refusal is not None or self.safety_blocked(request):
+            reason = refusal or "Mains and medical designs require specialist review."
+            result = {"status": "refused", "warnings": [reason]}
         else:
             source = Path(self._history[-1]["folder"]) if edits else None
             if source and source.resolve() != source:

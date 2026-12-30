@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <atomic>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -80,11 +81,18 @@ public:
         std::size_t undo_group_id;
     };
 
+    struct PlacementProgress {
+        std::atomic<bool> cancel{false};
+        std::atomic<unsigned> checked{0};
+        unsigned budget = 128;
+    };
+
     // Independent alternatives against one snapshot. Invalid geometry or pad bindings
     // yield no cards. The caller must re-evaluate after accepting any one card.
     static std::vector<GhostMove> propose_placement_improvements(
         const PlacerBoard& board, std::span<const Edge> ratsnest,
-        std::span<const DecouplingPair> pairs = {}, const PlacerOptions& options = {});
+        std::span<const DecouplingPair> pairs = {}, const PlacerOptions& options = {},
+        PlacementProgress* progress = nullptr);
     static std::string to_json(std::span<const GhostMove> cards);
 };
 

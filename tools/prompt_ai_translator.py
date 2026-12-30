@@ -104,6 +104,10 @@ _PASSIVE = re.compile(rf"(?:{_COUNT})?(?<![\w.])(\d+(?:\.\d+)?)\s*([pnuμm]?)([f
 _RF = r"\b(?:wireless|radios?|rf|antennas?|bluetooth|ble|wi[ -]?fi|zigbee|lora|transceivers?|transmitters?)\b|\d\s*ghz\b"
 
 
+class SafetyRefusal(ValueError):
+    """The safety gate rejected this request before generation."""
+
+
 def _screen(text):
     # Case carries units even though the rule compiler normalises prose.
     if not isinstance(text, str):
@@ -116,7 +120,7 @@ def _screen(text):
     if re.search(_RF, text):
         raise ValueError("Unsupported wireless, radio or antenna requirement")
     if re.search(r"\b(?:high[ -]?voltage|hv|mains|medical|life[ -]?support)\b", text):
-        raise ValueError("Refused high-voltage, mains or medical design")
+        raise SafetyRefusal("Refused high-voltage, mains or medical design")
     # The installed schematic template has just one concrete MCU pinout.
     if re.search(r"\b(?:esp\d+|rp\d+|atmega|attiny|pic\d|nrf\d|samd\d|avr|risc[ -]?v|arduino)|"
                  r"\bstm32(?!f030k6t6\b)", text):
@@ -277,7 +281,7 @@ def translate(prompt, *, edits=(), transport=None, worker=None):
         else:
             new["edits_applied"][-1] = clause
         if new["safety"]["status"] == "refused":
-            raise ValueError("Refused: " + " ".join(new["safety"]["warnings"]))
+            raise SafetyRefusal("Refused: " + " ".join(new["safety"]["warnings"]))
         for kind, pattern in ps._KINDS.items():
             if kind != "led_indicator" and len(re.findall(rf"\b(?:{pattern})\b", text)) > 1:
                 raise ValueError(f"Confirm repeated {kind} requirements separately")

@@ -108,6 +108,10 @@ public:
             NativeTest native_test = {});
     Result install(const std::filesystem::path& source, std::string_view manifest_json,
                    bool allow_experimental_unapproved = false);
+    // The caller supplies a verified HRPK0001 header digest, its validated manifest
+    // and an atomic extractor. Recheck previously extracted payloads on reuse.
+    std::filesystem::path install_bundle(std::string_view digest, const Manifest&,
+                                        const std::function<void(const std::filesystem::path&)>& extract);
     // Rechecks all gates, including for a rollback to a previously installed version.
     Result activate(std::string_view pack_id, std::string_view version,
                     bool allow_experimental_unapproved = false);

@@ -81,7 +81,7 @@ void overrides(OffloadPlan& p, int layers) {
 
 } // namespace
 
-OffloadPlan plan_moe_offload(const MoeModelSpec& m, const Hardware& h) {
+OffloadPlan plan_moe_offload(const MoeModelSpec& m, const Hardware& h, int minimum_cpu_layers) {
     if (!valid_model(m))
         return OffloadPlan(Status::InvalidSpec);
     if (!valid_host(h))
@@ -108,11 +108,11 @@ OffloadPlan plan_moe_offload(const MoeModelSpec& m, const Hardware& h) {
         const Bytes vram = budget(h.vram_total_gb, h.vram_3d_reserve_gb);
         if (m.attention_and_shared_bytes + m.kv_bytes > vram)
             return OffloadPlan(Status::InsufficientVram);
-        if (total > vram) {
+        if (total > vram || (minimum_cpu_layers > 0 && m.n_moe_layers)) {
             // The fixed block fits. Round the excess up to whole expert layers.
-            const Bytes count = 1 + (total - vram - 1) / m.routed_expert_bytes_per_layer;
-            plan.n_cpu_moe = static_cast<int>(count);
-            plan.system_ram_used = count * m.routed_expert_bytes_per_layer;
+            const Bytes count = total > vram ? 1 + (total - vram - 1) / m.routed_expert_bytes_per_layer : 0;
+            plan.n_cpu_moe = std::clamp(minimum_cpu_layers, static_cast<int>(count), m.n_moe_layers);
+            plan.system_ram_used = static_cast<Bytes>(plan.n_cpu_moe) * m.routed_expert_bytes_per_layer;
             overrides(plan, m.n_moe_layers);
         }
         plan.gpu_vram_used = total - plan.system_ram_used;

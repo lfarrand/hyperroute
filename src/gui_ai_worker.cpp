@@ -129,6 +129,12 @@ lm::SelfTestReport Worker::test() {
         throw std::runtime_error("Worker locality changed during self-test");
     const auto elapsed = static_cast<unsigned>((std::chrono::steady_clock::now() - start) / 1ms);
     lm::SelfTestReport report;
+    if (!caps.fixture && !caps.llamacpp && !caps.onnxruntime) {
+        report.outcome = lm::Outcome::Degraded;
+        report.probes.push_back({lm::Probe::Health, report.outcome, elapsed,
+                                 "No inference runtime compiled. Fixture protocol check only."});
+        return report;
+    }
     for (bool ok : {out.runtime_ok, out.grounded_json, out.missing_input_refused}) {
         const auto result = !ok ? lm::Outcome::Fail : elapsed > 2000 ? lm::Outcome::Degraded : lm::Outcome::Pass;
         report.outcome = std::max(report.outcome, result);

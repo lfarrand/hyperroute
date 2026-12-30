@@ -418,7 +418,17 @@ Result ProjectMemoryStore::query(const BoardSnapshot& board, const Query& reques
         auto found = by_mpn.find(part.mpn);
         if (found != by_mpn.end() && part.verified)
             for (const auto& id : found->second)
-                if (matches(part, entries_.at(id).sheet)) candidates.push_back(id);
+                if (matches(part, entries_.at(id).sheet)) {
+                    // A drop and a BOM scan may cite the same PDF under different entry IDs.
+                    const auto& sheet = entries_.at(id).sheet;
+                    auto duplicate = std::ranges::find_if(candidates, [&](const auto& previous) {
+                        const auto& other = entries_.at(previous).sheet;
+                        return other.pdf_sha256 == sheet.pdf_sha256 && other.package == sheet.package &&
+                               other.manufacturer == sheet.manufacturer;
+                    });
+                    if (duplicate == candidates.end()) candidates.push_back(id);
+                    else if (id.starts_with("pdf-")) *duplicate = id;
+                }
         if (candidates.size() == 1) {
             result.bindings[candidates.front()].push_back(ref);
             if (part.ic) ++result.bound_ics;

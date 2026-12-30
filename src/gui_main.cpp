@@ -559,6 +559,11 @@ LRESULT WINAPI gui_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
         g_pending_zoom_wheel += static_cast<float>(delta) / static_cast<float>(WHEEL_DELTA);
         return 0;
     }
+    // Some accessibility keyboards send OEM +/- with no scan code. The backend
+    // maps these two punctuation keys by scan code, including inside modals.
+    if ((msg == WM_KEYDOWN || msg == WM_KEYUP) && (wparam == VK_OEM_PLUS || wparam == VK_OEM_MINUS) &&
+        (lparam & 0x00ff0000) == 0)
+        lparam |= static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(wparam), MAPVK_VK_TO_VSC) & 0xff) << 16;
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) return TRUE;
     switch (msg) {
         case WM_CLOSE:
