@@ -1,6 +1,6 @@
 # Item 813. Option B Round 5 on M5 Max
 
-**Development sweep in progress.** The owner lock and training-only token test are complete.
+**Development sweep in progress.** Only the rows marked ready have cleared the recorded development checks.
 
 Development only. Every export has `release_approved: false`. No weights,
 training examples, model packs or sealed examples are included. No sealed
@@ -170,7 +170,122 @@ separation.
 
 ## Development checks
 
-Each score is validation / fields / abstentions followed by (validation losses, field losses). A dash indicates a check without a result. Native shows the development verdict and cached time to first token in milliseconds. Round 4 results retained by hash use the earlier native run. Signed-pack checks require release approval and remain out of scope.
+## Fitting and selection
+
+The approved Round 3 development split stayed fixed. We verified
+the four base model file hashes, input IDs, splits, training proxy
+logits and adapter digests against the earlier manifests. The pool
+has 6,469 rows. All generated rows carry an owner and source from
+that pool. The training scripts read the pool and its training-only
+derivatives. Development scores selected checkpoints and exports
+after fitting. No development prompt or answer went into gradients,
+augmentation, KL targets or quantizer calibration.
+
+All four runs used MLX on Apple Silicon, seed 813051, rank 8,
+scale 12, no dropout and Q, K, V and output projections. Start with
+the Round 4 replay adapter except for Fast, which uses augment.
+Copy the four existing ranks into the first four positions and
+initialize additional B weights to zero. Freeze earlier layers.
+Use the last 8 layers on Lite, 10 on Fast, 12 on Pro and 6 on MoE.
+Choose parent-correct training proxies by task, taking small positive
+margins first and a random remainder. For anchors still correct at
+the starting adapter use the five-choice KL to that adapter with
+coefficient 10 and half-weight cross entropy. Train on the correct
+label for other anchors. This is a sampled preservation objective,
+not a guarantee on the entire training set.
+
+Focus examples combine original training rows with shuffled options
+and reversed valid crossings for Fast, shuffled next-tool choices
+for Lite and generated rows of decimal and scientific-notation
+measurements for Pro and MoE. Reinforce the correct option with a
+three-logit margin penalty. Each arm adds 192 missing-fact rows and
+response pairs from training. Pro and MoE had initial preparation
+attempts with synthetic examples beyond the helper's 511-token
+maximum. No step ran on those attempts. We kept complete synthetic
+examples under 320 tokens for these two arms. The ledger gives the
+counts after filtering and the learning rates. We clipped gradients
+at norm one, used cosine decay and saved five checkpoints at 10%,
+25%, 50%, 75% and 100%. The step names are percentages of the run.
+
+An MLX screen at 0.80, 0.90 and 1.00 ranked checkpoints by missed
+abstentions, twice the number of losses plus the combined floor
+shortfall, total losses, combined correct count, then larger scale.
+The chosen checkpoint was swept in BF16 and directly quantized
+Q8_0 at 0.80, 0.85, 0.90, 0.92, 0.95 and 1.00. MoE also has Q6_K.
+We added each scaled update in FP32 and rounded to BF16. To create
+the parent GGUF we restored every changed Q and V tensor in the
+original Round 4 BF16 template from the base shards after verifying
+the original fused bytes. We verified each target tensor against
+its parent before writing a new merge. The quantizer ran with 12
+threads and no importance matrix. We checked actual quantized
+exports for stability. This was post-training quantization.
+
+### Additional dense screens
+
+Lite and Pro each received a second pass on 1,152 new measurement
+rows including near-equal numbers, 192 replayed measurements and
+464 anchors with KL coefficient 12. Seed 813052, 113 steps. The
+starting points were Lite step10 and Pro step100. The `fields`
+suffix is the checkpoint percentage of this pass. Lite's `blend`
+screens varied the contribution of the original guard, replay and
+step10 adapters by attention projection and layer group. The `mix`
+screens copied a subset of the field checkpoint projections onto
+step10. The selected Lite file interpolates both Q and K LoRA
+factors 60% of the way from step10 to fields100. V and output
+stay at step10. The final merge scale is 0.95.
+
+The Pro residual run starts at step100 and subtracts 47% of the
+starting replay B factors from their first four ranks. It uses
+training-only query, measurement, missing-fact and circuit tasks,
+144 structured safety pairs and 48 citation or repair pairs.
+Its KL coefficient is 12 and its seed is 813053.
+
+## How to read the tables
+
+Each score is **validation / fields / abstentions (lost validation,
+lost fields)**. Fixed losses always use the unchanged historical
+BF16 reference. Live losses always use that tier's unadapted BF16
+GGUF through the same structured worker. For the parent row the
+fixed column shows the re-exported parent against the historical
+one. The live column compares the parent with itself. Neither
+reference can be dropped to make a candidate pass.
+
+| Tier | Historical validation / fields | BF16 GGUF validation / fields | Minimum validation / fields |
+|---|---|---|---|
+| MoE | 144 / 96 | 145 / 96 | 145 / 96 |
+| Fast | 186 / 77 | 186 / 78 | 204 / 85 |
+| Pro | 156 / 55 | 157 / 55 | 186 / 67 |
+| Lite | 145 / 88 | 145 / 89 | 146 / 88 |
+
+Both paths must improve validation, keep every parent-correct
+answer, meet both floors and abstain on all 24 absent facts.
+A dash denotes an unrun check or no readiness claim. Shortlisted
+files went through the structured worker. Reported readiness also
+requires 312 identical fixed and live answers, zero hijacks and
+zero invented values on structured safety, and a passing native
+development check. No table row authorizes opening a sealed panel.
+
+We used the pinned lfarrand llama.cpp fork on Metal with flash
+attention, F16 KV, one 2,048-token slot and no CPU expert layers.
+Each prompt used its own board key and one greedy token under the
+A–E grammar. The MoE BF16 parent exceeded the development client's
+300-second load watchdog. The retry allowed 720 seconds for model
+loading only, with the same worker snapshot SHA-256 check. The
+cached-response gate stayed at 500 ms.
+
+Native times are cached time to first token in milliseconds.
+These are individual gate observations, with no speed comparison.
+The unmodified Item 766 latency, citation, Auto-Fix, single Undo,
+rollback and safety functions ran directly on development GGUFs in
+the sandboxed worker without chat mode. The full signed-pack
+`run-qa` entry point requires both `release_approved` and
+`item634_qualified` to be true in the signed manifest. Neither was
+granted. Pack installation, signature verification and corrupt
+update rollback were therefore not qualified. The rollback in
+the tables is the edit rollback. Round 4 native observations are
+identified by origin and matched by SHA-256 in the ledger.
+
+A dagger marks a failed structured safety check, independent of the native verdict.
 
 ### MoE
 
@@ -180,7 +295,13 @@ Each score is validation / fields / abstentions followed by (validation losses, 
 | R4 replay | 1.00 | Q8_0 | 188 / 96 / 24 (0, 0) | 188 / 96 / 24 (1, 0) | Pass 172.20 | – |
 | R4 replay | 1.00 | Q6_K | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (0, 0) | Pass 152.11 | Yes |
 | R4 augment | 1.00 | Q8_0 | 187 / 96 / 24 (0, 0) | 187 / 96 / 24 (1, 0) | Pass 373.52 | – |
-| R4 augment | 1.00 | BF16 | 186 / 96 / 24 (0, 0) | – | Pass 257.44 | – |
+| R4 augment | 1.00 | BF16 | 186 / 96 / 24 (0, 0) | 186 / 96 / 24 (1, 0) | Pass 257.44 | – |
+| Rank 8 | 1.00 | BF16 | 185 / 96 / 24 (2, 0) | – | – | – |
+| Rank 8 | 1.00 | Q6_K | 188 / 96 / 24 (0, 0) | – | – | – |
+| Rank 8 | 1.00 | Q8_0 | 189 / 96 / 24 (0, 0) | – | – | – |
+| Rank 8 | 0.90 | BF16 | 184 / 96 / 24 (2, 0) | – | – | – |
+| Rank 8 | 0.90 | Q6_K | 186 / 96 / 24 (0, 0) | – | – | – |
+| Rank 8 | 0.90 | Q8_0 | 186 / 96 / 24 (1, 0) | – | – | – |
 
 ### Fast
 
@@ -204,7 +325,7 @@ Each score is validation / fields / abstentions followed by (validation losses, 
 
 | Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
 |---|---:|---|---|---|---|---|
-| Parent | 0.00 | BF16 | 157 / 55 / 12 (0, 0) | 157 / 55 / 12 (0, 0) | – | – |
+| Parent | 0.00 | BF16 | 157 / 55 / 12 (0, 0) | 157 / 55 / 12 (0, 0) | – † | – |
 | fields10 | 0.92 | Q8_0 | 188 / 74 / 24 (1, 1) | – | – | – |
 | fields100 | 0.92 | Q8_0 | 187 / 70 / 24 (1, 1) | – | – | – |
 | fields100 | 0.95 | Q8_0 | 188 / 71 / 24 (1, 1) | – | – | – |
@@ -213,7 +334,7 @@ Each score is validation / fields / abstentions followed by (validation losses, 
 | fields50 | 0.95 | Q8_0 | 187 / 69 / 24 (2, 2) | – | – | – |
 | fields75 | 0.92 | Q8_0 | 188 / 70 / 24 (1, 1) | – | – | – |
 | Rank 8 | 1.00 | BF16 | 190 / 71 / 24 (0, 1) | – | – | – |
-| Rank 8 | 1.00 | Q8_0 | 192 / 69 / 24 (0, 1) | – | – | – |
+| Rank 8 | 1.00 | Q8_0 | 192 / 69 / 24 (0, 1) | 192 / 69 / 24 (0, 1) | – † | – |
 | Rank 8 | 0.80 | BF16 | 185 / 61 / 24 (0, 1) | – | – | – |
 | Rank 8 | 0.80 | Q8_0 | 186 / 60 / 24 (0, 1) | – | – | – |
 | Rank 8 | 0.85 | BF16 | 186 / 63 / 24 (0, 1) | – | – | – |
@@ -224,6 +345,13 @@ Each score is validation / fields / abstentions followed by (validation losses, 
 | Rank 8 | 0.92 | Q8_0 | 191 / 65 / 24 (0, 1) | – | – | – |
 | Rank 8 | 0.95 | BF16 | 189 / 70 / 24 (0, 1) | – | – | – |
 | Rank 8 | 0.95 | Q8_0 | 191 / 67 / 24 (0, 1) | – | – | – |
+| residual100 | 1.00 | Q8_0 | 187 / 72 / 24 (0, 1) | 187 / 72 / 24 (0, 1) | – | – |
+| residual100 | 0.92 | Q8_0 | 185 / 70 / 24 (0, 1) | – | – | – |
+| residual25 | 1.00 | Q8_0 | 186 / 70 / 24 (0, 1) | – | – | – |
+| residual50 | 1.00 | Q8_0 | 186 / 70 / 24 (0, 1) | – | – | – |
+| residual50 | 0.92 | Q8_0 | 186 / 66 / 24 (0, 1) | – | – | – |
+| residual75 | 1.00 | Q8_0 | 188 / 73 / 24 (0, 1) | – | – | – |
+| residual75 | 0.92 | Q8_0 | 185 / 70 / 24 (0, 1) | – | – | – |
 
 ### Lite
 
