@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/ai_gpu_arbiter.hpp"
 #include "kr/ai_moe_offload_planner.hpp"
 #include "kr/ai_native_worker_protocol.hpp"
 
@@ -94,5 +95,9 @@ struct Selection {
 // TTFT models prefill only. Decode covers the entire requested output.
 // Throws for invalid workloads, missing rates or an unknown GPU reservation.
 Selection select_local_ai_backend(const HardwareProfile&, const PromptWorkload&);
+
+// No selection while prewarm is paused. Interactive work may fall back to
+// a trusted NPU or CPU when GPU residency would exceed the live budget.
+std::optional<Selection> select_local_ai_backend(HardwareProfile, const PromptWorkload&, ai_gpu::Admission);
 
 } // namespace kr::ai_flm

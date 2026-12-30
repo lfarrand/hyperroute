@@ -452,4 +452,15 @@ Selection select_local_ai_backend(const HardwareProfile& host, const PromptWorkl
                                                       "Use integrated Vulkan for the larger model.");
     return estimate(CPU, host.cpu, "No eligible accelerator for this model. Use local CPU inference.");
 }
+
+std::optional<Selection> select_local_ai_backend(HardwareProfile host, const PromptWorkload& work,
+                                                  ai_gpu::Admission admission) {
+    if (admission.paused) return std::nullopt;
+    if (!work.gpu_allocation_mib || work.gpu_allocation_mib > (admission.gpu_budget_bytes >> 20)) {
+        host.apple_metal = false;
+        host.vulkan_igpu = false;
+        host.discrete_available_mib = 0;
+    }
+    return select_local_ai_backend(host, work);
+}
 } // namespace kr::ai_flm
