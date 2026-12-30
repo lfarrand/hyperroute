@@ -15,6 +15,7 @@
 #include <span>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace kr::bench_diag {
@@ -32,7 +33,7 @@ struct Registration {
     std::vector<double> residuals_mm;
     std::optional<Vec2> project(Vec2 pixel) const;
 
-private:
+  private:
     friend Registration register_image(std::span<const Fiducial>, double);
     std::array<double, 9> h_{};
 };
@@ -40,6 +41,7 @@ private:
 Registration register_image(std::span<const Fiducial>, double max_allowed_residual_mm = 0.5);
 
 enum class Role { Other, Ldo, Inductor, Shunt, Passive, Polarized };
+
 struct Part {
     std::string ref, symbol, sheet;
     Role role = Role::Other;
@@ -58,20 +60,34 @@ struct Design {
 };
 
 enum class Kind {
-    HotLdo, HotInductor, HotShunt, HotCopper, HotPart,
-    Bridge, Tombstone, Reversed, Missing, Ringing, Impedance, ReturnGap, Field
+    HotLdo,
+    HotInductor,
+    HotShunt,
+    HotCopper,
+    HotPart,
+    Bridge,
+    Tombstone,
+    Reversed,
+    Missing,
+    Ringing,
+    Impedance,
+    ReturnGap,
+    Field
 };
+
 struct Defect {
     Kind kind;
     Box pixels;
 };
 
 enum class Format { Thermal, Optical, Scope, TdrTime, TdrDistance, NearField };
+
 // Scope/TDR: time_s (round trip for TDR) or distance_mm, voltage_v or z_ohm.
 // NearField: x_mm, y_mm, field_dbuv_m, freq_mhz.
 struct Sample {
     double x, y, field_dbuv_m = 0, freq_mhz = 0;
 };
+
 // Strict numeric CSV with a header. Throws invalid_argument on malformed input.
 std::vector<Sample> parse_csv(Format, std::string_view);
 
@@ -83,12 +99,12 @@ struct Capture {
     double max_allowed_residual_mm = 0.5;
     std::size_t width = 0, height = 0;
     std::span<const std::uint8_t> rgba{}; // optional original image for the local worker
-    std::span<const double> thermal{}; // row-major radiometry or linear colorbar indices
+    std::span<const double> thermal{};    // row-major radiometry or linear colorbar indices
     double c_per_unit = 1, offset_c = 0, ambient_c = 25, min_delta_c = 25;
     std::span<const Defect> defects{};
     double max_bridge_gap_mm = 0.5;
     std::span<const Sample> samples{};
-    std::size_t wire = 0; // Board::fixed_wires index for scope or TDR
+    std::size_t wire = 0;         // Board::fixed_wires index for scope or TDR
     double probe_distance_mm = 0; // scope probe along path
     double low_v = 0, high_v = 3.3, min_overshoot_percent = 5;
     double eps_eff = 4, nominal_ohm = 50, min_deviation_ohm = 5;
@@ -97,12 +113,14 @@ struct Capture {
 };
 
 enum class Feature { Pad, Package, Wire, Pour };
+
 struct Target {
     Feature feature;
     std::size_t index; // Board pad, Design part, fixed wire or plane
     int layer;
     std::string ref, pin, symbol, sheet, net;
 };
+
 struct Finding {
     Kind kind;
     Vec2 mm;
@@ -123,17 +141,28 @@ struct Claim {
     std::string ref, net;
     int layer;
 };
-using LocalCritique = std::function<std::optional<std::vector<Claim>>(
-    const Capture&, const Registration&, std::span<const Finding>)>;
+
+using LocalCritique = std::function<std::optional<std::vector<Claim>>(const Capture&, const Registration&,
+                                                                      std::span<const Finding>)>;
 enum class FallbackMode { DeterministicGeometryPhysics, CorroboratedByLocalVision };
 
 struct Eco {
     ai_autofix_studio::Request request;
     ai_autofix_studio::Patch patch;
+    // Item 815 takes a complete replacement document, never JSON instructions.
+    // Instantiate with kr::GhostEdit when the editor has prepared that copy.
+    bool schematic = false;
+
+    template <class Edit> Edit ghost_edit(std::string replacement) const {
+        using Domain = decltype(Edit::domain);
+        return {schematic ? Domain::Schematic : Domain::Copper, patch.base_sha256, std::move(replacement)};
+    }
+
     // The trusted host applies operations only to a private copy and reports
     // the original target in its baseline verification. No implicit approval.
     std::unique_ptr<ai_autofix_studio::AutoFix> preview(ai_autofix_studio::Callbacks host) const;
 };
+
 struct Diagnosis {
     std::optional<Registration> registration;
     std::vector<Finding> findings;
