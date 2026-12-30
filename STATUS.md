@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 903.
+- Items in the plan: 917.
 
 - Done: 719.
 
-- Not done: 184.
+- Not done: 198.
 
 - In progress: 53.
 
-- Open: 130.
+- Open: 144.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CX, Wave 46, items 904 to 917 — Kelvin v0.3.2 Clean-Room Refresh Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `77` capabilities / `13` proposals; Codex Faradyne Astra 6.3 High: `231` capabilities / `6` proposals; [notes](docs/research/kelvin-refresh-2026-12-30/NOTES.md)) of Kelvin `v0.3.2` beta (`8ead465df7`, six releases past our `2026-12-26` `v0.2.6` Phase BH audit) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `903` add **14 strictly deduplicated clean-room open items** in **Phase CX** (Wave 46, items **904 to 917**): three `P0` items (**904** verify and enforce power-layer automatic routing protection across every automatic routing path, **905** live loopback GUI-attached offline MCP co-editing protocol with `if_revision`, `user_is_dragging`, `here:`/`person:` deltas, non-destructive canvas marks, named agent cursor + `Follow`, two-stage risky-edit guard, retained `result_id` slicing & downward-only `.hr-agent-policy` caps, and **906** hardened cross-platform SPICE execution sandbox with `2 GiB` memory caps, `16/64 MiB` model byte/symlink/dotfile/`filesource` guards & `.control` shell/write allowlist), five `P1` items (**907** project-wide read-only `View Only` inspection lock across editors/MCP/CLI & non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing, **908** high-velocity daily editing ergonomics [`"10k 0603"` quick-place, natural-order `R1/R2/R10` Tab-stepped `Edit values`, live `Ctrl+R` rotation card] & strict malformed-measurement input guard, **909** persistent per-physical-layer preferred routing directions `--layer-dir LAYER=H|V|45|135|ANY` & project router cost profiles, **910** descriptive Undo/Redo toasts with off-screen `Show` camera jump & grouped missing-library batch repair with one-click byte `Restore`, and **911** enclosure Code-Mode manufacturing-process DFM rule matrix [FDM/SLA/SLS/CNC/Metal/Silicone/Molding], CNC internal-corner cutter-radius audit & bought/existing STEP PCB-drift check), and six `P2` items (**912** interactive step-by-step build replay timeline with numbered on-canvas decision callouts & targeted single-decision revision, **913** state-verified resumable in-GUI 9-step First-Board & offline SPICE quick-start tutorials, **914** embedded left-sidebar Project Files tree & strictly local offline Git status/branch/commit panel with unsaved-edit guard & local merge-driver installer, **915** switchable multi-EDA keymap presets with Altium two-key chords & chord-hint HUD, **916** forward-compatible KiCad 11 schema primitive reader/checker/preserver keeping Decision `42` on KiCad `10.0.9`, and **917** bidirectional offline tscircuit Circuit JSON board interchange with explicit loss report). Zero `GPL-3.0-or-later` code or telemetry imported; existing item statuses (`1` to `903`) are unchanged.
 
 **30 December 2026 (Phase CW, Wave 45, items 890 to 903 — Siemens EDA Xpedition & PADS Clean-Room Enterprise Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `57` capabilities / `15` proposals; Codex Faradyne Astra 6.3 High: `144` capabilities / `13` proposals; [notes](docs/research/siemens-xpedition-pads-gap-audit-2026-12-30/NOTES.md)) of Siemens EDA Xpedition & PADS (`VX.2.x`–`2610`, Sketch Router, Valor NPI, HyperLynx, Hazard Explorer, Xtreme Concurrent Design, Systems Designer, FloTHERM/BCI-ROM, EDM, Supplyframe) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `889` add **14 strictly deduplicated clean-room open items** in **Phase CW** (Wave 45, items **890 to 903**, cross-deduplicating incremental plane healing to Phase CV item `878`): five `P0` items (**890** topological Sketch Router bundle Unpack, unequal-pitch BGA fanout/untangling, obstacle Hug/Weave & multi-trunk Sketch Planner, **891** IPC-4761 7-via-type DFM rules, 9-profile IPC Class x Producibility DFSC matrix, negative-plane photoresist slivers, TH lead protrusion/depth & approved assembly-alternate terminal fit audit, **892** extended analytical Electrical DRC rule pack, area scoping, portable ShareLists & sandboxed custom 3D DRC rule SDK, **893** deterministic IP access-control, recipient-specific release packages & export redaction / black-box sanitizer with zero-leakage disclosure verifier, and **894** unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with encrypted auth, cross-domain conflict resolution & concurrent per-region DFM), eight `P1` items (**895** 1-to-many logical-to-physical adaptive circuit-block reuse, **896** fabricator CAM-Compare etch/drill reconciler & 3D optical AOI/AXI solder-joint access auditor, **897** unified interactive GUI Hazard Explorer cockpit with visual diagrams, threaded comments, change-sensitive bulk waivers & cross-revision hazard diffing, **898** multi-domain DC shared-return ground-bounce coupling, multi-port BGA PDN droop, pre-vs-post interface trial comparison & PCIe Gen 7 / CEI-224G / DDR5 CUDIMM profiles, **899** wide-bus byte-lane & intra-byte bit-lane swizzling optimizer with reversible back-annotation, **900** top-down multi-board system partitioner, Interface Signal Matcher, cross-board+cable channel assembler & bidirectional pin-swap reconciliation, **901** BCI-ROM thermal reduced-order extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export & bounded IDF 3 exchange, and **902** offline supply-chain risk intelligence & common-supplier MSRI exposure simulator over dated local snapshots), and one `P2` item (**903** MBE verification-suite regression templates auto-populating hash-chained ReqIF Digital Verification Records & Central Library Governance Cockpit). Existing item statuses (`1` to `889`) are unchanged.
 
@@ -2795,6 +2797,36 @@ Beside the waves: item 7 in a separate visible editor session.
     - **902** Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) (follows 463, 615, 685, 686, 697, 827, 869).
     <!-- 903 -->
     - **903** Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) (follows 443, 566, 602, 605, 649, 658, 687, 698, 724, 886).
+
+46. **Wave 46.** Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON.
+    <!-- 904 -->
+    - **904** Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers (follows 17, 744).
+    <!-- 905 -->
+    - **905** Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap) (follows 439, 785, 815, 861).
+    <!-- 906 -->
+    - **906** Hardened cross-platform SPICE (ngspice/Xyce) execution sandbox with 2 GiB memory caps, 16/64 MiB model-file size/symlink/dotfile/filesource guards, and safe-directive allowlist blocking .control shell/file escapes (follows 637).
+    <!-- 907 -->
+    - **907** Project-wide read-only inspection lock (View Only) spanning GUI editors, local MCP, and CLI tools, plus non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing (follows 409, 416, 439, 452, 785).
+    <!-- 908 -->
+    - **908** High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard (follows 416, 420, 435, 599).
+    <!-- 909 -->
+    - **909** Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset) (follows 237, 370).
+    <!-- 910 -->
+    - **910** Descriptive Undo/Redo history toasts with off-screen Show camera jump and grouped missing-library binding batch repair across all affected instances with one-click byte Restore (follows 416, 449, 485, 602, 603).
+    <!-- 911 -->
+    - **911** Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit (follows 443, 694, 784, 867).
+    <!-- 912 -->
+    - **912** Interactive step-by-step automated build replay timeline with numbered on-canvas design-decision callouts and targeted single-decision revision (follows 439, 645, 751, 815, 816, 824).
+    <!-- 913 -->
+    - **913** State-verified resumable in-GUI First-Board (9-step) and offline SPICE quick-start tutorials driven by verified design milestones (follows 287, 419, 420, 422, 437, 478, 790).
+    <!-- 914 -->
+    - **914** Embedded left-sidebar Project Files tree and strictly local offline Git status/branch/commit panel with unsaved-edit guard and local merge-driver installer (follows 483, 869).
+    <!-- 915 -->
+    - **915** Switchable multi-EDA keymap presets (HyperRoute / KiCad / Altium two-key chords / EAGLE command aliases) with chord-hint HUD and user hotkey import (follows 416, 440, 519).
+    <!-- 916 -->
+    - **916** Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9) (follows 311, 449).
+    <!-- 917 -->
+    - **917** Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report (follows 659, 859).
 
 <!-- plan_graph: end order -->
 
