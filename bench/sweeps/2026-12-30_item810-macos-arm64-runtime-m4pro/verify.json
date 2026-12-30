@@ -1,0 +1,249 @@
+{
+  "archive_sha256": "74e275da6f4d253d51db1d703b264af7e02be2491889acc87edbf18c04234f24",
+  "byte_identical": true,
+  "codesign_strict": true,
+  "cpu": "Apple M4 Pro",
+  "dyld_environment": {},
+  "macos": "27.3.1",
+  "manifest": {
+    "files": {
+      "hyperroute-ai-worker": {
+        "id": null,
+        "loads": [
+          "@loader_path/libllama.1.dylib",
+          "@loader_path/libggml.1.dylib",
+          "@loader_path/libggml-base.1.dylib",
+          "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+          "/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate",
+          "@loader_path/libmtmd.1.dylib",
+          "@loader_path/libonnxruntime.1.22.0.dylib",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "751e00792ae95f6ec00cfb1d7681a711ac151d9696e96ff05b5835b02fa51ca4"
+      },
+      "libggml-base.1.dylib": {
+        "id": "@loader_path/libggml-base.1.dylib",
+        "loads": [
+          "/usr/lib/libSystem.B.dylib",
+          "/usr/lib/libc++.1.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "8214337d2bd1b48512d70c40da9c99457e1eb706628e34f11c2a4836320a9e9d"
+      },
+      "libggml-blas.1.dylib": {
+        "id": "@loader_path/libggml-blas.1.dylib",
+        "loads": [
+          "@loader_path/libggml-base.1.dylib",
+          "/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "14660844c78c1a559ca3e320a1d89dd891f0e3a49c344088139c48e283097c18"
+      },
+      "libggml-cpu.1.dylib": {
+        "id": "@loader_path/libggml-cpu.1.dylib",
+        "loads": [
+          "@loader_path/libggml-base.1.dylib",
+          "/System/Library/Frameworks/Accelerate.framework/Versions/A/Accelerate",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "91e2d279d792553d05b8a3c6be45f01fccb48b89a300017f7aa48565e622883a"
+      },
+      "libggml-metal.1.dylib": {
+        "id": "@loader_path/libggml-metal.1.dylib",
+        "loads": [
+          "@loader_path/libggml-base.1.dylib",
+          "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+          "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib",
+          "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+          "/usr/lib/libobjc.A.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "a7916747c420775b7eb778ebcd9dca9d2ddd89d23ca6797e14d468d0b49f417f"
+      },
+      "libggml.1.dylib": {
+        "id": "@loader_path/libggml.1.dylib",
+        "loads": [
+          "@loader_path/libggml-cpu.1.dylib",
+          "@loader_path/libggml-blas.1.dylib",
+          "@loader_path/libggml-metal.1.dylib",
+          "@loader_path/libggml-base.1.dylib",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "5561844a1c1e4af0d0f00d847cccab570db1036cf5019098f7dbceb7807981c4"
+      },
+      "libllama.1.dylib": {
+        "id": "@loader_path/libllama.1.dylib",
+        "loads": [
+          "@loader_path/libggml.1.dylib",
+          "@loader_path/libggml-cpu.1.dylib",
+          "@loader_path/libggml-blas.1.dylib",
+          "@loader_path/libggml-metal.1.dylib",
+          "@loader_path/libggml-base.1.dylib",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "51c601b11117b4c913c777eb4974ccc4ae3a9956bb383fbc93c240e0d9b0dd67"
+      },
+      "libmtmd.1.dylib": {
+        "id": "@loader_path/libmtmd.1.dylib",
+        "loads": [
+          "@loader_path/libllama.1.dylib",
+          "@loader_path/libggml.1.dylib",
+          "@loader_path/libggml-cpu.1.dylib",
+          "@loader_path/libggml-blas.1.dylib",
+          "@loader_path/libggml-metal.1.dylib",
+          "@loader_path/libggml-base.1.dylib",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "88b42b5bda4448d50dd188e900df014f345847c89e21cd15aef409d6f6585992"
+      },
+      "libonnxruntime.1.22.0.dylib": {
+        "id": "@loader_path/libonnxruntime.1.22.0.dylib",
+        "loads": [
+          "/System/Library/Frameworks/CoreML.framework/Versions/A/CoreML",
+          "/System/Library/Frameworks/Cocoa.framework/Versions/A/Cocoa",
+          "/System/Library/Frameworks/IOKit.framework/Versions/A/IOKit",
+          "/System/Library/Frameworks/QuartzCore.framework/Versions/A/QuartzCore",
+          "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+          "/System/Library/Frameworks/IOSurface.framework/Versions/A/IOSurface",
+          "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+          "/System/Library/Frameworks/CoreFoundation.framework/Versions/A/CoreFoundation",
+          "/usr/lib/libiconv.2.dylib",
+          "/usr/lib/libc++.1.dylib",
+          "/usr/lib/libSystem.B.dylib",
+          "/usr/lib/libobjc.A.dylib"
+        ],
+        "rpaths": [
+          "@loader_path"
+        ],
+        "sha256": "d394adde5bd22d79fd12018d35279b9f7c164400d4ab238de2e7564afe095b18"
+      }
+    },
+    "llama_cpp": {
+      "commit": "379017bc3909573e259db5376c52aac66bc9072b",
+      "version": "1.2.0-dev"
+    },
+    "platform": "macos-arm64",
+    "schema": 1
+  },
+  "probes": {
+    "capabilities": {
+      "cpu_expert_bytes": 0,
+      "devices": [
+        "metal",
+        "cpu"
+      ],
+      "event": "capabilities",
+      "fixture": false,
+      "flash_attn_mode": "auto",
+      "fp16_bytes": 0,
+      "id": "probe_capabilities",
+      "kv_bytes": 0,
+      "kv_quant_supported": true,
+      "kv_type": "f16",
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "moe_offload_supported": true,
+      "mtmd": true,
+      "n_cpu_moe": 0,
+      "npu_detected": false,
+      "npu_ep": "",
+      "npu_fallback_reason": "xdna2_not_detected",
+      "npu_precision_mode": "INT8_QDQ",
+      "npu_staged_path": "",
+      "npu_vendor": "",
+      "onnxruntime": true,
+      "protocol_version": 1,
+      "recommended_tier": "Pro8B",
+      "sandbox_enforced": true
+    },
+    "metal": {
+      "generated_tokens": 11,
+      "gguf_sha256": "270cba1bd5109f42d03350f60406024560464db173c0e387d91f0426d3bd256d",
+      "loaded": {
+        "backend": "metal",
+        "cpu_expert_bytes": 0,
+        "event": "loaded",
+        "flash_attn_mode": "auto",
+        "fp16_bytes": 327680,
+        "id": "load_model",
+        "kv_bytes": 327680,
+        "kv_type": "f16",
+        "n_cpu_moe": 0,
+        "protocol_version": 1
+      },
+      "output": "{\"ok\":true}"
+    },
+    "onnx_score": {
+      "multi": {
+        "event": "score",
+        "id": "multi",
+        "npu_detected": false,
+        "npu_ep": "",
+        "npu_fallback_reason": "int8_qdq_model_required",
+        "npu_precision_mode": "FP32_CPU",
+        "npu_staged_path": "",
+        "npu_vendor": "",
+        "protocol_version": 1,
+        "score": 3,
+        "scores": [
+          3,
+          -4
+        ]
+      },
+      "single": {
+        "event": "score",
+        "id": "single",
+        "npu_detected": false,
+        "npu_ep": "",
+        "npu_fallback_reason": "int8_qdq_model_required",
+        "npu_precision_mode": "FP32_CPU",
+        "npu_staged_path": "",
+        "npu_vendor": "",
+        "protocol_version": 1,
+        "score": 3.125
+      }
+    },
+    "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "self_test",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+    }
+  },
+  "second_archive_sha256": "74e275da6f4d253d51db1d703b264af7e02be2491889acc87edbf18c04234f24"
+}
