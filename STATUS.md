@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 869.
+- Items in the plan: 874.
 
 - Done: 719.
 
-- Not done: 150.
+- Not done: 155.
 
 - In progress: 53.
 
-- Open: 96.
+- Open: 101.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CU, Wave 43, items 870 to 874 — Photorealistic Hardware-RT GPU Studio PCB Path-Tracer Parity).** Audited HyperRoute's shipped Item `782` studio path tracer (`src/studio_gpu_path_tracer.cpp`, `src/studio_gpu_path_tracer_metal.mm`, `src/studio_render.cpp`) against studio-grade `2048x1400` / `256 spp` / `3.0 s` desktop-GPU PCB photography requirements, and added **5 open items** in **Phase CU** (Wave 43, items **870 to 874**) requested by Lee on 2026-12-30: three `P0` items (**870** true perspective thin-lens camera with bokeh DoF, cross-platform Vulkan `VK_KHR_ray_query` [Windows/Linux] and Apple Metal Hardware RT, NEE+MIS softbox/HDRI lighting, and `<= 3 s` `2048x1400` `256 spp` desktop GPU target; **871** high-res physically-based PCB surface baking with dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text; **872** automatic KiCad STEP/VRML 3D model loader, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, `package_3d` parametric SMD/IC fallbacks, and wired `step_mesh_solder` concave glossy SAC305 solder fillets), one `P1` item (**873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI `--studio-render` registration, and interactive GUI Studio camera/focus/material dock), and one `P2` item (**874** opt-in authenticated local-LAN studio render hub mobile/tablet browser client for iOS/Android progressive GPU streaming with strict zero-internet verification). Existing item statuses (`1` to `869`) are unchanged.
 
 **30 December 2026 (Phase CT, Wave 42, items 863 to 869 — Altium Designer Interactive Unified-Environment Parity).** Audited Altium Designer's top capabilities against `merge-train-29` (`409` headers) and items `1` to `862`, and added **7 strictly deduplicated open items** in **Phase CT** (Wave 42, items **863 to 869**) requested by Lee on 2026-12-30 closing the remaining interactive GUI, Z-axis clearance, multi-channel room cloning, real-time 3D drag collision, 3D PDF jobset, and local ActiveBOM/`DbLib`/Collab parity gaps: three `P0` items (**863** unified non-modal Schematic+PCB GUI Constraint Matrix & interactive custom query-expression rule editor with live syntax validation and canvas highlighting, **864** 3D Z-axis inter-layer copper clearance & dielectric withstand rule across stackup prepreg/core thicknesses and blind/buried via depths, **865** parameterized multi-channel `Repeat(Sheet, 1, N)` compiler, bounded queryable PCB Rooms, full `Copy Room Formats` cloning placement/tracks/vias/polygon pours, and reusable Design Snippets library) and four `P1` items (**866** automatic interactive redundant loop removal & live GUI interactive router with stackup impedance width/gap binding, **867** instant `2`/`3` hotkey native 2D/3D canvas toggle with real-time `< 16 ms` 3D STEP/enclosure collision checking while dragging, interactive rigid-flex fold scrubbing, and GUI MCAD IDX panel, **868** interactive GUI `.hrjob` Output Job editor per variant, live-updating associative drawing studio, and deterministic 3D assembly PDF/HTML jobset export, and **869** unified GUI ActiveBOM & local SQLite/CSV/Git `DbLib` managed component workbench plus local Git-backed Collaborative Review / `CausalOpLog` UI). Existing item statuses (`1` to `862`) are unchanged.
 
@@ -2715,6 +2717,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **868** Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export (follows 605, 606, 789).
     <!-- 869 -->
     - **869** Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI (follows 463, 602, 615, 616, 685).
+
+43. **Wave 43.** Photorealistic hardware-RT GPU studio PCB path tracer: perspective thin-lens camera & Vulkan/Metal hardware RT, high-res clearcoat/copper-emboss/FR-4/silkscreen surface baking, auto STEP/VRML + smooth normals + solder fillets, AgX/OIDN + CLI/GUI studio dock, and local-LAN mobile render hub client.
+    <!-- 870 -->
+    - **870** Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target (follows 782, 830, 832).
+    <!-- 871 -->
+    - **871** High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text (follows 782, 870).
+    <!-- 872 -->
+    - **872** Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets (follows 402, 782, 870).
+    <!-- 873 -->
+    - **873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock (follows 782, 870, 871, 872).
+    <!-- 874 -->
+    - **874** Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) (follows 782, 873).
 
 <!-- plan_graph: end order -->
 

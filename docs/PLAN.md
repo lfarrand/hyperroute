@@ -2710,6 +2710,11 @@ item's work can be done on a cloud machine.
 | 867 | Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel | CI, PC, Mac | assembly_view_3d, rigid_flex_folds, mcad_interactive_bridge, gui_enclosure_studio, tests | 378, 612, 613, 784, 788 | open |
 | 868 | Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export | CI | release_jobset, fab_drawings, gui_order_check_panel, tests | 605, 606, 789 | open |
 | 869 | Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI | CI | parts_db_binding, variant_cost, assembly_stock, collab_oplog, gui_app, tests | 463, 602, 615, 616, 685 | open |
+| 870 | Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target | CI, PC, Mac | studio_gpu_path_tracer, studio_gpu_path_tracer_metal, studio_render, tests | 782, 830, 832 | open |
+| 871 | High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text | CI | studio_gpu_path_tracer, studio_render, assembly_view_3d, tests | 782, 870 | open |
+| 872 | Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets | CI | studio_gpu_path_tracer, step_mesh_solder, package_3d, tests | 402, 782, 870 | open |
+| 873 | AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock | CI, PC, Mac | studio_render, studio_gpu_path_tracer, cli, gui_app, tests | 782, 870, 871, 872 | open |
+| 874 | Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) | CI | studio_render_hub, studio_render, tests | 286, 782, 873 | open |
 
 ### Order of work
 
@@ -2773,6 +2778,7 @@ stays in the item table.
 | 40 | First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room | 838, 839, 840, 841, 842, 843, 844 | Phase CR (items 838 to 844, 7 open items requested by Lee on 2026-12-30 extending Local AI beyond Phase CP). Keep 100% air-gapped zero-network execution, exact CPU/KiCad/ngspice verification gates, and fail-closed honesty on missing models or hardware. |
 | 41 | Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, full KiCad 10 & Altium teardrop parity, and session/SRJ/stall-freeze UX | 845, 846, 847, 848, 849, 850, 851, 852, 853, 854, 855, 856, 857, 858, 859, 860, 861, 862 | Phase CS (items 845 to 862: 17 clean-room items from two independent Parallel CLI audits of DingoOz/TraceMaker `v0.13.0`/`26a6daedf5`, see [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md), plus item 862 Full KiCad 10 & Altium Designer teardrop parity requested by Lee on 2026-12-30). Every feature is opt-in, offline, `1t == Nt` deterministic, zero-new-KiCad-DRC, and clean-room re-implemented without copying GPL-3.0 code or fixtures. |
 | 42 | Altium Designer interactive unified-environment parity: non-modal Constraint Matrix & live query editor, 3D Z-axis inter-layer clearance, Multi-Channel Repeat()/Rooms/Copy Room Formats/Snippets, interactive loop removal & router GUI, instant 2D/3D drag collision & MCAD panel, GUI Output Jobs/Drawings/3D PDF, and ActiveBOM/local DbLib/Collab UI | 863, 864, 865, 866, 867, 868, 869 | Phase CT (items 863 to 869, 7 open items requested by Lee on 2026-12-30 closing the remaining interactive GUI, Z-axis clearance, multi-channel room cloning, real-time 3D drag collision, 3D PDF jobset, and local DbLib/ActiveBOM parity gaps against Altium Designer while keeping HyperRoute 100% offline-first, cross-platform, and deterministic). |
+| 43 | Photorealistic hardware-RT GPU studio PCB path tracer: perspective thin-lens camera & Vulkan/Metal hardware RT, high-res clearcoat/copper-emboss/FR-4/silkscreen surface baking, auto STEP/VRML + smooth normals + solder fillets, AgX/OIDN + CLI/GUI studio dock, and local-LAN mobile render hub client | 870, 871, 872, 873, 874 | Phase CU (items 870 to 874, 5 open items requested by Lee on 2026-12-30 upgrading Item 782's orthographic Metal-only prototype path tracer to photorealistic studio-grade GPU rendering across Windows, Linux, and macOS while keeping 100% offline execution and deterministic CPU reference parity). |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3558,6 +3564,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **868** Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export (follows 605, 606, 789).
     <!-- 869 -->
     - **869** Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI (follows 463, 602, 615, 616, 685).
+
+43. **Wave 43.** Photorealistic hardware-RT GPU studio PCB path tracer: perspective thin-lens camera & Vulkan/Metal hardware RT, high-res clearcoat/copper-emboss/FR-4/silkscreen surface baking, auto STEP/VRML + smooth normals + solder fillets, AgX/OIDN + CLI/GUI studio dock, and local-LAN mobile render hub client.
+    <!-- 870 -->
+    - **870** Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target (follows 782, 830, 832).
+    <!-- 871 -->
+    - **871** High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text (follows 782, 870).
+    <!-- 872 -->
+    - **872** Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets (follows 402, 782, 870).
+    <!-- 873 -->
+    - **873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock (follows 782, 870, 871, 872).
+    <!-- 874 -->
+    - **874** Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) (follows 782, 873).
 
 <!-- plan_graph: end order -->
 
@@ -4467,6 +4485,19 @@ flowchart LR
     i868["868 Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export"]
     %% 869
     i869["869 Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI"]
+  end
+  %% Lane: Photorealistic hardware-RT GPU studio PCB path tracer, PBR surface baking, STEP/VRML + solder fillets, and LAN render hub
+  subgraph photorealistic_hardware_rt_gpu_studio_pcb_path_tracer_pbr_surface_baking_step_vrml_solder_fillets_and_lan_render_hub ["Lane: Photorealistic hardware-RT GPU studio PCB path tracer, PBR surface baking, STEP/VRML + solder fillets, and LAN render hub"]
+    %% 870
+    i870["870 Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and #lt;= 3 s 2048x1400 256-spp desktop GPU target"]
+    %% 871
+    i871["871 High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text"]
+    %% 872
+    i872["872 Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets"]
+    %% 873
+    i873["873 AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock"]
+    %% 874
+    i874["874 Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification)"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -5992,6 +6023,29 @@ flowchart LR
   %% 869 follows 615
   %% 869 follows 616
   %% 869 follows 685
+  %% 870 follows 782
+  %% 870 follows 830
+  i830 --> i870
+  %% 870 follows 832
+  i832 --> i870
+  %% 871 follows 782
+  %% 871 follows 870
+  i870 --> i871
+  %% 872 follows 402
+  i402 --> i872
+  %% 872 follows 782
+  %% 872 follows 870
+  i870 --> i872
+  %% 873 follows 782
+  %% 873 follows 870
+  i870 --> i873
+  %% 873 follows 871
+  i871 --> i873
+  %% 873 follows 872
+  i872 --> i873
+  %% 874 follows 782
+  %% 874 follows 873
+  i873 --> i874
 ```
 
 <!-- plan_graph: end graph -->
@@ -6435,6 +6489,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Full KiCad 10 and Altium Designer teardrop parity | `src/teardrops.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `src/routing_plan.cpp`, `src/altium_reader.cpp`, `src/altium_writer.cpp` | **862** | Full KiCad 10 and Altium Designer teardrop option parity across vias, pads, routed arcs, T-junctions, and track-width transitions with adaptive shrink-to-fit, Arc/Track/Zone styles, scope/impedance guards, Add/Update/Remove, Altium preservation, and live GUI preview. |
 | Unified Constraint Matrix UI, Z-axis inter-layer clearance, and Multi-Channel Rooms/Snippets | `src/constraint_workbook.cpp`, `src/dru_rules.cpp`, `src/rule_formula.cpp`, `src/insulation.cpp`, `src/insulation_construction.cpp`, `src/stackup_dispersion.cpp`, `src/channel_arrays.cpp`, `src/design_block.cpp`, `src/gui_schematic_subsheet_nav.cpp` | **863**, **864**, **865** | Non-modal Schematic+PCB Constraint Matrix & live query editor, 3D Z-axis inter-layer copper clearance across dielectric stackup thicknesses, and Repeat(Sheet, 1, N) multi-channel compilation, bounded Rooms, full Copy Room Formats (incl. pours), and Design Snippets. |
 | Interactive loop removal, real-time 3D drag collision, Output Jobs/Drawings/3D PDF, and ActiveBOM/DbLib UI | `src/pns_shove.cpp`, `src/interactive_gloss.cpp`, `src/trace_drag.cpp`, `src/layer_impedance_preview.cpp`, `src/assembly_view_3d.cpp`, `src/rigid_flex_folds.cpp`, `src/mcad_interactive_bridge.cpp`, `src/gui_enclosure_studio.cpp`, `tools/release_jobset.py`, `src/fab_drawings.cpp`, `src/gui_order_check_panel.cpp`, `src/parts_db_binding.cpp`, `src/variant_cost.cpp`, `src/assembly_stock.cpp`, `src/collab_oplog.cpp`, `src/gui_app.cpp` | **866**, **867**, **868**, **869** | Interactive automatic loop removal & live GUI router with impedance binding, instant 2D/3D toggle with real-time STEP collision checking while dragging & MCAD IDX panel, GUI .hrjob/Draftsman studio + 3D PDF export, and GUI ActiveBOM/local DbLib/Git Collab workbench. |
+| Photorealistic hardware-RT GPU studio PCB path tracer, PBR surface baking, STEP/VRML + solder fillets, and LAN render hub | `src/studio_gpu_path_tracer.cpp`, `src/studio_gpu_path_tracer_metal.mm`, `src/studio_render.cpp`, `src/step_mesh_solder.cpp`, `src/package_3d.cpp`, `src/assembly_view_3d.cpp`, `src/cli.cpp`, `src/gui_app.cpp`, `tools/studio_render_hub.py` | **870**, **871**, **872**, **873**, **874** | Perspective thin-lens camera, Vulkan VK_KHR_ray_query + Metal hardware RT, NEE/MIS, clearcoat solder-mask & micro-beveled copper baking, smooth STEP/VRML models + concave solder fillets, AgX/OIDN + CLI/GUI studio dock, and local-LAN mobile browser render client. |
 
 ### Scope and dependency record
 
@@ -31063,6 +31118,100 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Engineers can inspect live local-DB BOM stock/cost/lifecycle/alternates inline during design, author parts from local managed templates, and review multi-peer local Git/`CausalOpLog` sessions with zero cloud dependency or background network traffic.
 
 **Kill criterion.** Stop if ActiveBOM makes unrequested network calls, silently swaps a part with a mismatched pinout digest, or drops a `CausalOpLog` conflict during replay.
+
+### Phase CU (Wave 43, items 870 to 874): Photorealistic Hardware-RT GPU Studio PCB Path-Tracer Parity
+
+**Added 2026-12-30.** Requested by Lee after inspecting a photorealistic `2048x1400` / `256 spp` / `3.0 s` desktop-GPU studio PCB render and auditing HyperRoute's shipped Item `782` prototype (`src/studio_gpu_path_tracer.cpp`, `src/studio_gpu_path_tracer_metal.mm`, `src/studio_render.cpp`). Item `782` currently uses an orthographic-only camera, a Metal-only software-BVH compute shader (returning `false` on Windows/Linux GPUs), flat-shaded STEP faces with `models=nullptr` in `KR_STUDIO_RENDER_MAIN`, unweighted 2-box environment lighting without NEE/MIS, unclipped graphic-only silkscreen, and monochrome brick fallbacks. Phase CU upgrades the built-in studio path tracer to studio-photograph quality across Windows, Linux, and macOS while keeping 100% offline execution and deterministic CPU reference parity.
+
+### 870. Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #1).
+
+**Depends on.** 782, 830, 832.
+
+**Why.** `src/studio_gpu_path_tracer.cpp` uses a parallel orthographic projection (no perspective foreshortening), compiles no GPU backend on Windows or Linux (`#ifndef __APPLE__ return false;`), traverses a software stackless BVH on Metal instead of hardware RT cores, and relies on unguided BRDF sampling of two hard-edged sky rectangles without Next-Event Estimation (NEE) or Multiple Importance Sampling (MIS).
+
+**Scope.** Upgrade `studio_gpu_path_tracer` with: (a) a true **perspective thin-lens physical camera** (`fov_deg` / `35..105 mm` focal length, `f-stop` aperture, click/target focal distance, physical circular/bladed bokeh DoF) alongside optional orthographic mode; (b) **cross-platform hardware ray tracing** via **Vulkan `VK_KHR_ray_query` + `VK_KHR_acceleration_structure`** (Windows & Linux AMD RDNA3/4, NVIDIA RTX, Intel Arc) and **Apple Metal Hardware RT** (`MTLAccelerationStructure` / `metal::raytracing::intersector` on M1–M5), with portable deterministic CPU reference mode (`--cpu-reference`) retained for tests; (c) **NEE + balance-heuristic MIS** over physical softbox area lights and offline procedural/HDRI studio domes (eliminating glossy clearcoat/metal fireflies) plus stratified Halton/Sobol low-discrepancy sampling; and (d) explicit exclusive-slot benchmark verification targeting **`<= 3.0 s` for `2048x1400 @ 256 spp`** on prepared desktop GPUs (RX 9070 XT / RX 7900 XTX) and Apple M4 Pro / M5 Max.
+
+**Tests.** Cross-backend parity tests (CPU reference vs Vulkan RT vs Metal RT within deterministic Monte Carlo tolerance and zero NaN/Inf pixels), perspective foreshortening & bokeh focus-plane verification tests, NEE+MIS energy-conservation furnace test, cancellation/tile tests, ASan/UBSan clean, and zero network syscalls.
+
+**Done when.** Perspective thin-lens GPU path tracing runs natively on Windows/Linux Vulkan RT and Apple Metal RT with NEE+MIS softbox/HDRI lighting, deterministic seed repeatability, and verified desktop-GPU performance on real multi-layer KiCad boards.
+
+**Kill criterion.** Stop if GPU ray-traced frames produce NaN/firefly artifacts, diverge from the physical energy-conserving CPU reference beyond statistical Monte Carlo variance, or silently fall back to CPU without reporting the device state.
+
+### 871. High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #2).
+
+**Depends on.** 782, 870.
+
+**Why.** `src/studio_gpu_path_tracer.cpp` blends solder mask as a flat RGB tint over un-beveled copper triangles, extrudes the FR-4 outline without punching plated/unplated drill holes cleanly, ignores KiCad `fp_text`/`gr_text` silkscreen typography, and never clips silkscreen against solder-mask openings or pads.
+
+**Scope.** Build an offline high-resolution (`<= 25 um/texel`, up to `4096x4096` per board face) deterministic **PCB Surface & Stackup Baker** producing GPU-sampled textures and 3D board geometry: (a) **layered dielectric clearcoat + colored translucent solder mask** (green, matte black, white, blue, red, purple) with smooth **micro-beveled copper trace & pour embossing** (`normal` + `height` maps showing subtle raised copper relief under glossy/satin mask); (b) **drilled & milled FR-4 substrate geometry** punching every mounting/component/via drill hole cleanly through the board with plated copper/gold inner barrels and a **translucent woven-fiberglass FR-4 edge shader** along cut/filleted corners; (c) physically calibrated metallic finishes (**ENIG satin/brushed gold**, **HASL silver-tin**, **immersion silver**, **OSP copper**) rendered exclusively inside exact solder-mask openings; and (d) crisp matte-ink **stroked + TrueType silkscreen rendering** covering all `fp_text`, `gr_text`, logos, and vector outlines, accurately **clipped against solder-mask openings, pads, and drill holes** with subtle ink height relief.
+
+**Tests.** Deterministic surface-bake golden-hash tests on real KiCad 10 boards verifying copper-under-mask embossing normals, exact zero-silkscreen-on-pad mask clipping, accurate drilled-hole ray pass-through (light visible through unplated mounting holes and plated barrels), all 6 solder-mask colors and 4 finishes, and zero network calls.
+
+**Done when.** Rendered PCBs exhibit authentic clearcoat solder mask over embossed copper traces, woven translucent FR-4 edges with drilled holes and ENIG annular rings, and crisp pad-clipped silkscreen legends matching KiCad 10 artwork.
+
+**Kill criterion.** Stop if silkscreen bleeds across exposed ENIG pads, drill holes remain occluded by solid board caps, or texture baking exceeds memory caps on large boards without graceful resolution scaling.
+
+### 872. Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #3).
+
+**Depends on.** 402, 782, 870.
+
+**Why.** `src/studio_gpu_path_tracer.cpp` passes `models = nullptr` in `KR_STUDIO_RENDER_MAIN`, discards smooth vertex normals (`StepVertex::normal`) in favor of flat faceted face normals, hardcodes `metalness = 0, roughness = 0.5` on every imported STEP triangle, does not wire `step_mesh_solder.cpp` solder fillets, and draws parts missing 3D models as plain chamfered monochrome boxes.
+
+**Scope.** Wire a complete **Component Mesh, Material & Solder Pipeline** into `studio_gpu_path_tracer`: (a) automatic offline resolution and parsing of project-local and `${KICAD10_3DMODEL_DIR}` `.step`/`.stp`/`.wrl` 3D models with prototype instancing (supporting KiCad footprint `(model ... (offset ...) (scale ...) (rotate ...))` transforms accurately); (b) **smooth barycentric vertex normal interpolation** (`n = normalize((1-u-v)*n0 + u*n1 + v*n2)`) eliminating faceted cylinders, standoffs, and connector housings; (c) **per-face optical PBR materials** parsed from VRML `Material` / STEP AP214 `COLOUR_RGB` plus physically calibrated material presets (matte black injection-molded nylon, satin/translucent white JST housings, brushed stainless steel HDMI/USB-C shields & standoffs, molded grey ferrite inductors with crisp top-face laser-etched markings e.g. `2R2` / component value, matte epoxy ICs, ceramic capacitors, clear LED lenses); (d) automatic fallback to `package_3d.hpp` **realistic parametric SMD/IC packages** (end-caps, gull-wing leads, pin-1 dimples) for footprints lacking external 3D models; and (e) wired `step_mesh_solder.cpp` **concave glossy SAC305 / tin-lead solder fillets** bridging SMD pads/leads and through-hole pins.
+
+**Tests.** Unit and integration tests on real KiCad footprints with `.step`/`.wrl` models and missing-model parts verifying exact placement transforms, smooth normal continuity across curved standoffs/headers, distinct metallic vs dielectric BRDF responses, crisp value marking readability, concave solder-fillet contact without pad clipping, and zero network calls.
+
+**Done when.** Real KiCad boards render automatically with smooth-shaded STEP/VRML components, distinct metallic/plastic/ceramic/ferrite PBR materials, realistic parametric fallbacks, and glossy concave solder fillets with zero manual Blender export required.
+
+**Kill criterion.** Stop if imported STEP/VRML parts render misaligned from their KiCad footprint pads, lose smooth normals on cylindrical geometry, or exceed the scene triangle/memory budget without deterministic LOD decimation.
+
+### 873. AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #4).
+
+**Depends on.** 782, 870, 871, 872.
+
+**Why.** `studio_gpu_path_tracer.cpp` gates `--studio-render` behind `#ifdef KR_STUDIO_RENDER_MAIN` outside the main CLI, renders an un-antialiased sharp floor grid without studio tabletop presets, lacks filmic AgX/ACES tone mapping and wired albedo/normal AOV denoising for clean low-spp previews, and exposes no interactive studio camera/focus/finish dock in the desktop GUI.
+
+**Scope.** Add: (a) physically plausible **AgX and ACES filmic tone mapping** (preserving rich specular highlight rolloff on brushed steel and ENIG gold without harsh clipping) plus 16-bit PNG / linear EXR export; (b) **albedo + normal AOV output** feeding optional offline **OpenImageDenoise (OIDN)** or GPU denoiser (clean preview at `16–64 spp`, publication-grade at `256 spp`, deterministic CPU fallback preserved); (c) **anti-aliased studio tabletop stages** (matte dark cutting-mat grid with subtle micro-roughness and optional corner emblem, brushed aluminum bench, infinite studio sweep, soft contact vignette); (d) first-class `--studio-render` option registration in `src/cli.cpp`, `README.md`, and `tools/check_options.py`; and (e) an interactive **GUI Studio Render Dock** with live progressive viewport accumulation, click-to-focus DoF depth picker, focal-length/f-stop sliders, solder-mask color/finish picker, lighting-rig presets, and one-click `2K/4K` still export.
+
+**Tests.** Tone-mapping monotonicity/highlight-rolloff tests, AOV denoiser parity & fallback tests, CLI `--studio-render` option & `check_options.py` tests, GUI Studio Dock model tests (camera/focus/material revision invalidation & cancel), and deterministic PNG output verification.
+
+**Done when.** Engineers can frame, click-to-focus, pick finishes/lighting, preview progressively, and export filmic `2K/4K` studio PCB photos from both the desktop GUI and `hyperroute --studio-render` CLI.
+
+**Kill criterion.** Stop if denoising blurs crisp silkscreen text legibility, CLI options fail `check_options.py`, or GUI progressive renders block interactive UI responsiveness.
+
+### 874. Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification)
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #5).
+
+**Depends on.** 286, 782, 873.
+
+**Why.** `tools/studio_render_hub.py` provides a basic local render server, but lacks a polished responsive mobile/tablet browser client allowing iOS and Android devices on the same local Wi-Fi/LAN to orbit, tap-to-focus, and stream photorealistic renders directly from the user's desktop GPU hub without any cloud relay.
+
+**Scope.** Extend `tools/studio_render_hub.py` (strictly **opt-in local LAN/loopback only** — disabled by default, zero outbound internet connections, preserving Item `286`) with: (a) a self-contained offline responsive web client (`0` external CDNs/fonts/scripts) supporting iOS Safari and Android Chrome touch orbit, pinch-zoom, tap-to-focus DoF, material/preset switching, and high-res PNG download; (b) progressive low-latency frame streaming from the desktop GPU path tracer (`870`–`873`) with automatic sample cancellation on touch drag; and (c) ephemeral per-session token + local QR code pairing bound strictly to loopback or explicitly selected LAN interface with TLS/HMAC request authentication and idle timeout.
+
+**Tests.** Offline loopback + LAN bind policy tests (refusing unauthenticated requests, rejecting expired tokens, verifying zero external URLs in served HTML/JS/CSS and zero outbound network syscalls), touch-camera protocol & progressive-cancel tests, and Python coverage >= 90%.
+
+**Done when.** iOS and Android browsers on the user's local network can securely connect via local QR/token to the desktop GPU hub, interactively frame and stream photorealistic PCB renders, and download `2K` stills with zero cloud dependency.
+
+**Kill criterion.** Stop if the hub opens any listening socket by default without explicit user opt-in, serves any external web resource, or permits unauthenticated LAN access.
 
 ## 5. Findings for later stages, and left out on purpose
 
