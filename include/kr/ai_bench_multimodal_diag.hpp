@@ -56,7 +56,7 @@ struct Part {
 struct Design {
     const Board& board;
     std::span<const Part> parts;
-    std::string sha256;
+    std::string sha256; // GhostDesign::sha256() when preparing a GhostEdit
 };
 
 enum class Kind {
@@ -70,6 +70,7 @@ enum class Kind {
     Reversed,
     Missing,
     Ringing,
+    Overshoot,
     Impedance,
     ReturnGap,
     Field

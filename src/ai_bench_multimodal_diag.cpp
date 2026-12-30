@@ -6,7 +6,6 @@
 #include <cmath>
 #include <iomanip>
 #include <locale>
-#include <numeric>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -332,28 +331,32 @@ std::optional<Target> locate(const Design& d, const Capture& c, Vec2 p, bool the
     };
     for (std::size_t i = 0; i < b.pads.size(); ++i) {
         const auto& pad = b.pads[i];
-        if (const auto* part = part_for(d, pad.ref))
-            for (const auto& s : pad.copper)
-                if (s.layer == -1 || s.layer == c.layer)
-                    consider(dist_point_shape(p, s.shape), target(b, *part, pad, c.layer, Feature::Pad, i));
+        for (const auto& s : pad.copper) {
+            if (s.layer != -1 && s.layer != c.layer) continue;
+            const double distance = dist_point_shape(p, s.shape);
+            if (distance >= best || distance > c.tolerance_mm * 1000) continue;
+            if (const auto* part = part_for(d, pad.ref))
+                consider(distance, target(b, *part, pad, c.layer, Feature::Pad, i));
+        }
     }
     if (thermal)
         for (std::size_t i = 0; i < d.parts.size(); ++i) {
             const auto& part = d.parts[i];
-            if (!part.body_um || part.layer != c.layer || !part_for(d, part.ref)) continue;
+            if (!part.body_um || part.layer != c.layer) continue;
+            const double distance = dist_point_shape(p, *part.body_um);
+            if (distance >= best || distance > c.tolerance_mm * 1000 || !part_for(d, part.ref)) continue;
             const Pad* nearest = nullptr;
             for (const auto& pad : b.pads)
                 if (pad.ref == part.ref && (!nearest || norm(pad.pos - p) < norm(nearest->pos - p)))
                     nearest = &pad;
-            if (nearest)
-                consider(dist_point_shape(p, *part.body_um),
-                         target(b, part, *nearest, c.layer, Feature::Package, i));
+            if (nearest) consider(distance, target(b, part, *nearest, c.layer, Feature::Package, i));
         }
     for (std::size_t i = 0; i < b.fixed_wires.size(); ++i) {
         const auto& w = b.fixed_wires[i];
         if (w.layer != c.layer || w.pts.size() < 2) continue;
         const double distance = wire_distance(w, p);
-        if (distance < best) consider(distance, endpoint(d, Feature::Wire, i, c.layer, w.net, w.pts.front()));
+        if (distance < best && distance <= c.tolerance_mm * 1000)
+            consider(distance, endpoint(d, Feature::Wire, i, c.layer, w.net, w.pts.front()));
     }
     for (std::size_t i = 0; i < b.planes.size(); ++i) {
         const auto& plane = b.planes[i];
@@ -446,24 +449,41 @@ void optical(const Design& d, const Capture& c, Diagnosis& out) {
         };
 
         std::vector<Contact> pads;
+        bool unbound = false;
         for (std::size_t i = 0; i < b.pads.size(); ++i) {
             const Pad& pad = b.pads[i];
-            const auto* part = part_for(d, pad.ref);
-            if (!part) continue;
             for (const auto& s : pad.copper) {
                 if ((s.layer == -1 || s.layer == c.layer) &&
                     dist_shape_shape(area, s.shape) <= 1000 * c.tolerance_mm) {
-                    pads.push_back({target(b, *part, pad, c.layer, Feature::Pad, i), &s.shape});
+                    if (const auto* part = part_for(d, pad.ref))
+                        pads.push_back({target(b, *part, pad, c.layer, Feature::Pad, i), &s.shape});
+                    else
+                        unbound = true;
                     break;
                 }
             }
         }
-        if (pads.empty()) continue;
+        if (unbound) continue;
+        const auto at = *center * 1000;
+        if (pads.empty()) {
+            // A missing large package can leave a pad-free region at its centre.
+            if (box.kind == Kind::Missing) {
+                auto hit = locate(d, c, at, true);
+                if (hit && hit->feature == Feature::Package)
+                    out.findings.push_back(finding(box.kind, *center, *hit));
+            }
+            continue;
+        }
         auto f = finding(box.kind, *center, pads.front().hit);
         const auto& t = f.target;
         if (box.kind == Kind::Bridge) {
-            if (pads.size() != 2 || t.net.empty() || pads[1].hit.net.empty() || t.net == pads[1].hit.net ||
-                dist_shape_shape(*pads[0].shape, *pads[1].shape) > 1000 * c.max_bridge_gap_mm)
+            if (pads.size() != 2 || t.net.empty() || pads[1].hit.net.empty() || t.net == pads[1].hit.net)
+                continue;
+            // A large box that grazes the pads cannot move the marker away from the gap.
+            const double gap = dist_shape_shape(*pads[0].shape, *pads[1].shape);
+            if (gap > 1000 * c.max_bridge_gap_mm ||
+                dist_point_shape(at, *pads[0].shape) + dist_point_shape(at, *pads[1].shape) >
+                    gap + 2000 * c.tolerance_mm + kZeroGap)
                 continue;
             f.other = pads[1].hit;
         } else {
@@ -471,6 +491,11 @@ void optical(const Design& d, const Capture& c, Diagnosis& out) {
                 continue;
             const auto& part = *part_for(d, t.ref);
             if (part.layer != c.layer) continue;
+            Box footprint;
+            for (const auto& contact : pads) footprint.add(contact.shape->bbox());
+            if (!footprint.inflated(1000 * c.tolerance_mm).contains(at) &&
+                (!part.body_um || dist_point_shape(at, *part.body_um) > 1000 * c.tolerance_mm))
+                continue;
             if (box.kind == Kind::Tombstone) {
                 if (part.role != Role::Passive ||
                     std::count_if(b.pads.begin(), b.pads.end(),
@@ -528,11 +553,11 @@ void scope(const Design& d, const Capture& c, const Target& t, Diagnosis& out) {
         }
     }
     const double overshoot = (peak - c.high_v) / swing * 100;
-    if (maxima.size() < 2 || overshoot < c.min_overshoot_percent) return;
-    auto f = finding(Kind::Ringing, *mm, t);
+    if (maxima.empty() || overshoot < c.min_overshoot_percent) return;
+    auto f = finding(maxima.size() > 1 ? Kind::Ringing : Kind::Overshoot, *mm, t);
     f.overshoot_percent = overshoot;
     f.rise_time_s = *end - *start;
-    f.frequency_hz = (maxima.size() - 1) / (maxima.back() - maxima.front());
+    if (maxima.size() > 1) f.frequency_hz = (maxima.size() - 1) / (maxima.back() - maxima.front());
     f.distance_mm = c.probe_distance_mm;
     out.findings.push_back(std::move(f));
 }
@@ -611,11 +636,16 @@ void corroborate(const Design& d, const Capture& c, const LocalCritique& local, 
     }
     if (!claims) return;
     for (const auto& claim : *claims) {
+        const auto point = claim.mm * 1000;
+        // A tolerated shift must not jump across a copper gap to another object.
+        const auto hit = c.format == Format::Thermal ? locate(d, c, point, true) : std::nullopt;
         auto match = std::find_if(out.findings.begin(), out.findings.end(), [&](const Finding& f) {
             const auto& t = f.target;
             return claim.kind == f.kind && t.layer == claim.layer && claim.ref == t.ref &&
                    !claim.net.empty() && claim.net == t.net && norm(claim.mm - f.mm) <= c.tolerance_mm &&
-                   on_board(d.board, claim.mm * 1000);
+                   on_board(d.board, point) &&
+                   (c.format != Format::Thermal ||
+                    (hit && hit->feature == t.feature && hit->index == t.index && hit->net == t.net));
         });
         if (match == out.findings.end())
             ++out.rejected_ungrounded_vlm_claims;
@@ -657,6 +687,8 @@ Remedy remedy(Kind kind) {
         return {"flag_required_population", Discipline::DFM, true};
     case Kind::Ringing:
         return {"insert_series_damping_resistor", Discipline::SI, true};
+    case Kind::Overshoot:
+        return {"add_rc_snubber", Discipline::SI, true};
     case Kind::Impedance:
         return {"retune_trace_impedance", Discipline::SI};
     case Kind::ReturnGap:
@@ -704,6 +736,10 @@ Eco proposal(const Design& d, const Capture& c, const Finding& f) {
     if (f.other) {
         r.scope.insert(f.other->ref);
         r.scope.insert(f.other->net);
+    }
+    if (f.kind == Kind::ReturnGap) {
+        const auto& reference = d.board.planes[*c.reference_plane];
+        r.scope.insert(d.board.nets[reference.net].name);
     }
     patch.objects = r.scope;
     std::ostringstream json;
