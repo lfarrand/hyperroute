@@ -12,7 +12,7 @@ production option changed. The router checks used the stock parser on macOS
 The new [header](../../../include/kr/portable_from_chars.hpp),
 [implementation](../../../src/portable_from_chars.cpp) and
 [Catch2 suite](../../../tests/test_portable_from_chars.cpp) are standalone.
-The current build still needs the following integration steps.
+Merge Train 30 needs the following integration steps.
 
 1. Add `src/portable_from_chars.cpp` to `kr_worker_io`. Both the router and
    the independent AI workers consume the JSON reader. Add
@@ -26,6 +26,8 @@ The current build still needs the following integration steps.
    `std::from_chars`. For example, use this helper in those files.
 
 ```cpp
+#include <type_traits>
+
 template<class T>
 static auto portable_numeric(const char* first, const char* last, T& value) {
     if constexpr (std::is_same_v<T, double>)
@@ -146,7 +148,8 @@ thread request. No run reported here used a time limit.
 For the stripped four-thread default, baseline, distance and original
 table-on sessions, `kicad_stripped` records additional KiCad imports and
 error checks without zone refill. The KiCad connection denominator always
-covers the whole board, even for a two-net screen.
+covers the whole board, even for a two-net screen. All 55 of these imports
+had zero new errors. The separate retained-pour check below found twelve.
 
 Of the four diagnostic switches, only the item 208 pair are CLI flags. For items 230
 and 290 a temporary copy of the CLI translation unit was compiled with
@@ -203,8 +206,8 @@ bytes and total expansions together.
 
 ## 208. Occupancy and distance bounds
 
-Occupancy reads frozen class tables. It should preserve default sessions.
-Distance changes the heuristic and can change paths. Compare thread
+`--wave-occupancy-bound` reads frozen class tables.
+`--static-distance-bound` changes the heuristic and can change paths. Compare thread
 counts within each arm separately from comparing that arm to its baseline.
 The JSON records all options, expansion counts, layer-cell payloads,
 lookups, own-copper corrections and byte comparisons. Occupancy matched
@@ -223,19 +226,31 @@ compares occupancy against the default session and expansion count.
 
 Reverse Dijkstra builds a full-grid table before each search. The second
 comparison uses two screens. The native-grid screen selects two named nets
-per board with `--only-nets`. The pending all-net screen uses `--grid-um 800` and
+per board with `--only-nets`. The all-net screen uses `--grid-um 800` and
 `--max-iterations 1`. Compare only against a baseline with the same scope.
 Two-net runs used two actual workers when four were requested. Distance
 guidance changed three of those four sessions. The expansion columns
 cover negotiation only. The last column compares
 the distance session to its matched baseline.
 
+All four all-net screens used four actual workers on the larger thread
+request. The occupancy runs reproduced the baseline sessions and
+expansion totals. Static distance changed all four sessions. The router
+reported 403 connections on ColdFire in both arms. With distance enabled,
+Video went from 1,027 to 893, Glasgow from 239 to 214 and ULX3S from
+395 to 355. These coarse-grid results cannot predict default-grid
+completion. Full default-grid distance runs remain open.
+
 | Board | Scope | Baseline | Distance | Tables | Bytes each | 1t = 4t | Same session |
 |---|---:|---:|---:|---:|---:|---:|---:|
 | coldfire | two nets | 76,359 | 10,660 | 3 | 64,752,800 | yes | no |
+| coldfire | all nets | 421,197 | 93,444 | 522 | 775,680 | yes | no |
 | video | two nets | 78,078 | 25,753 | 2 | 112,332,800 | yes | yes |
+| video | all nets | 1,536,744 | 242,093 | 1,451 | 1,761,408 | yes | no |
 | glasgow_revC | two nets | 1,208,323 | 251,801 | 114 | 12,751,200 | yes | no |
+| glasgow_revC | all nets | 1,496,660 | 12,134 | 784 | 225,120 | yes | no |
 | ulx3s | two nets | 5,748 | 311 | 8 | 14,781,504 | yes | no |
+| ulx3s | all nets | 780,144 | 34,226 | 811 | 271,584 | yes | no |
 
 ## 230. BGA reserve with retained pours
 
@@ -297,7 +312,7 @@ matched in routed count, via count and error signatures.
 | ulx3s | 689/827 | 256 | 502,891,487 | 283 | 283 | 0 | 0 | — |
 | watchy | 178/192 | 73 | 7,190,299 | 219 | 219 | 0 | 0 | — |
 
-## 290. Pair clearance calls (in progress)
+## 290. Pair clearance calls
 
 None of these inputs has a companion `.kicad_dru` file. The original
 boards test the fallback path. Pair checks precede the net mask. Queries
@@ -305,13 +320,17 @@ reach the resolver. Neither count represents every design rule check.
 Static and dynamic tests count rule matcher calls during routing and
 verification. Precomputation is counted separately.
 
-A second, **synthetic** control in progress adds the single same-class clearance rule
+A second, **synthetic** control adds the single same-class clearance rule
 in `item290_synthetic_rule` to temporary copies. Its results say nothing
 about the benefit on a real custom rule deck. The table is off by default.
 
 ### Original boards
 
-28/28 session pairs matched byte for byte and in expansion count. 0 boards made at least one table lookup.
+All 29 session pairs matched byte for byte and in expansion count.
+Eight boards used default routing settings and 21 used the all-net
+screen below. Both arms made 6,630,453,789 resolver queries and zero
+table lookups. The verifier removed 76 nets across 17 boards in each
+arm before export. Session equality includes these removals.
 
 | Board | Settings | Expansions | Pair checks | Queries | Static tests off | Static tests on | Lookups on | Equal |
 |---|---:|---:|---:|---:|---:|---:|---:|---:|
@@ -322,6 +341,7 @@ about the benefit on a real custom rule deck. The table is off by default.
 | coldfire | screen | 3,898,013 | 2,267,283,778 | 71,271,341 | 0 | 0 | 0 | yes |
 | multichannel_mixer | screen | 277,158 | 373,818 | 105,291 | 0 | 0 | 0 | yes |
 | pic_programmer | screen | 186,617 | 12,786,206 | 409,902 | 0 | 0 | 0 | yes |
+| video | screen | 52,693,231 | 73,376,311,825 | 5,876,584,583 | 0 | 0 | 0 | yes |
 | cap_chain | default | 3,252 | 390 | 0 | 0 | 0 | 0 | yes |
 | esp_prog | default | 999,956 | 3,037,914 | 203,132 | 0 | 0 | 0 | yes |
 | fb_t2q_fresh | screen | 537,189 | 179,302,562 | 137,018,333 | 0 | 0 | 0 | yes |
@@ -343,6 +363,44 @@ about the benefit on a real custom rule deck. The table is off by default.
 | tigard | screen | 1,480,306 | 5,869,483 | 511,233 | 0 | 0 | 0 | yes |
 | ulx3s | screen | 11,687,101 | 40,862,609 | 717,040 | 0 | 0 | 0 | yes |
 | watchy | screen | 691,246 | 1,484,482 | 268,263 | 0 | 0 | 0 | yes |
+
+### Synthetic rule control
+
+All 29 synthetic pairs matched byte for byte and in expansion count.
+The enabled table served 28,695,701 lookups on 28 boards.
+`qfn_underpad_coupling` made no searches or pair checks.
+
+| Board | Settings | Expansions | Pair checks | Queries | Static tests off | Static tests on | Lookups on | Equal |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| StickHub | screen | 273 | 53,831 | 53,831 | 53,831 | 0 | 53,831 | yes |
+| complex_hierarchy | screen | 377 | 35,434 | 2,801 | 2,801 | 0 | 2,801 | yes |
+| ecc83-pp | default | 54,411 | 978,904 | 978,904 | 978,904 | 0 | 978,904 | yes |
+| interf_u | screen | 559 | 93,731 | 25,550 | 25,550 | 0 | 25,550 | yes |
+| coldfire | screen | 15,014 | 5,425,669 | 1,765,990 | 1,765,990 | 0 | 1,765,990 | yes |
+| multichannel_mixer | screen | 1,585 | 1,998 | 1,998 | 1,998 | 0 | 1,998 | yes |
+| pic_programmer | screen | 2,402 | 381,697 | 65,962 | 65,962 | 0 | 65,962 | yes |
+| video | screen | 24,545 | 15,619,159 | 15,582,413 | 15,582,413 | 0 | 15,582,413 | yes |
+| cap_chain | default | 3,252 | 390 | 390 | 390 | 0 | 390 | yes |
+| esp_prog | default | 1,075,959 | 3,754,577 | 3,754,577 | 3,754,577 | 0 | 3,754,577 | yes |
+| fb_t2q_fresh | screen | 78 | 117,303 | 96,617 | 96,617 | 0 | 96,617 | yes |
+| fb_t2q_human | screen | 6,052 | 1,610,950 | 1,412,691 | 1,412,691 | 0 | 1,412,691 | yes |
+| fb_t2q_pairs | screen | 78 | 117,303 | 96,617 | 96,617 | 0 | 96,617 | yes |
+| fb_t2q_pairs2 | screen | 78 | 117,341 | 96,655 | 96,655 | 0 | 96,655 | yes |
+| flat_hierarchy | screen | 143 | 19,122 | 17,771 | 17,771 | 0 | 17,771 | yes |
+| glasgow_revC | screen | 3,330 | 1,550,187 | 1,550,187 | 1,550,187 | 0 | 1,550,187 | yes |
+| haasoscope_pro_max_test | screen | 6,254 | 64,888 | 64,888 | 64,888 | 0 | 64,888 | yes |
+| lvds_converter_dualclk | default | 2,191,583 | 2,297,384 | 2,297,384 | 2,297,384 | 0 | 2,297,384 | yes |
+| orangecrab_ext_pll | screen | 4,527 | 57,851 | 57,851 | 57,851 | 0 | 57,851 | yes |
+| qfn_csi_underpad_diff | default | 1,170,526 | 532,490 | 532,490 | 532,490 | 0 | 532,490 | yes |
+| qfn_diffpair_escape | default | 4 | 854 | 854 | 854 | 0 | 854 | yes |
+| qfn_interior_pads | default | 57 | 3,835 | 3,835 | 3,835 | 0 | 3,835 | yes |
+| qfn_underpad_coupling | default | 0 | 0 | 0 | 0 | 0 | 0 | yes |
+| rp2350_fpga_eensy_prePlane | screen | 13,722 | 151,859 | 151,859 | 151,859 | 0 | 151,859 | yes |
+| sonde_u | screen | 105 | 955 | 955 | 955 | 0 | 955 | yes |
+| splitflap_driver | screen | 42 | 783 | 783 | 783 | 0 | 783 | yes |
+| tigard | screen | 15 | 9,188 | 9,188 | 9,188 | 0 | 9,188 | yes |
+| ulx3s | screen | 21,201 | 58,778 | 58,778 | 58,778 | 0 | 58,778 | yes |
+| watchy | screen | 73 | 13,882 | 13,882 | 13,882 | 0 | 13,882 | yes |
 
 Default rows used the automatic grid and normal routing settings.
 Screen rows used `--grid-um 600 --max-iterations 1 --repair-rounds 0 --no-cleanup`.
