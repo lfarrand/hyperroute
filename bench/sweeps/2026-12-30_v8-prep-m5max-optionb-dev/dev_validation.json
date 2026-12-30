@@ -46,11 +46,13 @@
   },
   "repairs": {
    "boards": 8,
+   "byte_exact_and_counts_by_type": 80,
    "kicad": "10.0.9",
-   "new_errors": 0,
+   "limited_clearance_reports": 20,
+   "new_errors_in_signature_verified_rows": 0,
    "originals_with_existing_errors": 8,
    "segment_removals": 35,
-   "verified": 80,
+   "verified_by_error_signature": 60,
    "width_increases": 45
   },
   "sequence_tasks": {
@@ -749,6 +751,466 @@
     "steps": 642
    }
   },
+  "MoE": {
+   "all_exports_zero_field_losses": false,
+   "all_exports_zero_validation_losses": false,
+   "frozen": false,
+   "matrix": {
+    "chunks": 32,
+    "entries": 384,
+    "partial_expert_entries": 141,
+    "partial_max_percent": 99.22,
+    "partial_min_percent": 93.75
+   },
+   "native": {
+    "Q4_K_M": {
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "prefix": {
+      "metrics": {
+       "edited_cache_hit": false,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     }
+    }
+   },
+   "native_placement": {
+    "f16-1": {
+     "backend": "metal",
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 391643136,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "kv_type": "f16",
+     "n_cpu_moe": 1
+    },
+    "q8_0-0": {
+     "backend": "metal",
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "kv_type": "q8_0",
+     "n_cpu_moe": 0
+    },
+    "q8_0-1": {
+     "backend": "metal",
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 391643136,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "kv_type": "q8_0",
+     "n_cpu_moe": 1
+    }
+   },
+   "placement_vs_trained_metal_fp16": {
+    "f16-1": {
+     "dev": {
+      "agreement": 95,
+      "exact": 96,
+      "gained": 1,
+      "guess": 0,
+      "known_correct": 96,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 210,
+      "exact": 180,
+      "gained": 2,
+      "guess": 10,
+      "known_correct": 166,
+      "losses_by_task": {
+       "next_ngspice": 1,
+       "terminal": 1
+      },
+      "lost": 2,
+      "n": 216,
+      "over": 4,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 21,
+       "traversal": 9
+      }
+     }
+    },
+    "q8_0-0": {
+     "dev": {
+      "agreement": 95,
+      "exact": 96,
+      "gained": 1,
+      "guess": 0,
+      "known_correct": 96,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 206,
+      "exact": 178,
+      "gained": 3,
+      "guess": 10,
+      "known_correct": 164,
+      "losses_by_task": {
+       "call_ngspice": 1,
+       "query": 2,
+       "terminal": 2
+      },
+      "lost": 5,
+      "n": 216,
+      "over": 5,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 19,
+       "traversal": 9
+      }
+     }
+    },
+    "q8_0-1": {
+     "dev": {
+      "agreement": 96,
+      "exact": 95,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 95,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 212,
+      "exact": 180,
+      "gained": 2,
+      "guess": 9,
+      "known_correct": 165,
+      "losses_by_task": {
+       "next_ngspice": 1,
+       "terminal": 1
+      },
+      "lost": 2,
+      "n": 216,
+      "over": 5,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 20,
+       "traversal": 9
+      }
+     }
+    }
+   },
+   "scores": {
+    "Q4_K_M": {
+     "dev": {
+      "agreement": 95,
+      "exact": 95,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 95,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 155,
+      "exact": 180,
+      "gained": 43,
+      "guess": 10,
+      "known_correct": 166,
+      "losses_by_task": {
+       "missing_pin": 4,
+       "next_ngspice": 1,
+       "power": 1,
+       "query": 1
+      },
+      "lost": 7,
+      "n": 216,
+      "over": 5,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 21,
+       "traversal": 9
+      }
+     }
+    },
+    "base": {
+     "dev": {
+      "agreement": 96,
+      "exact": 96,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 96,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 216,
+      "exact": 144,
+      "gained": 0,
+      "guess": 6,
+      "known_correct": 126,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 216,
+      "over": 48,
+      "target_correct": {
+       "capacitance": 5,
+       "terminal": 16,
+       "traversal": 0
+      }
+     }
+    },
+    "dpo1": {
+     "dev": {
+      "agreement": 96,
+      "exact": 96,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 96,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 159,
+      "exact": 178,
+      "gained": 40,
+      "guess": 9,
+      "known_correct": 163,
+      "losses_by_task": {
+       "missing_pin": 3,
+       "next_ngspice": 1,
+       "power": 1,
+       "query": 1
+      },
+      "lost": 6,
+      "n": 216,
+      "over": 5,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 22,
+       "traversal": 9
+      }
+     }
+    },
+    "mlx8": {
+     "dev": {
+      "agreement": 96,
+      "exact": 96,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 96,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 161,
+      "exact": 173,
+      "gained": 36,
+      "guess": 10,
+      "known_correct": 159,
+      "losses_by_task": {
+       "missing_pin": 4,
+       "next_ngspice": 1,
+       "power": 1,
+       "query": 1
+      },
+      "lost": 7,
+      "n": 216,
+      "over": 8,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 21,
+       "traversal": 9
+      }
+     }
+    },
+    "sft1": {
+     "dev": {
+      "agreement": 96,
+      "exact": 96,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 96,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 159,
+      "exact": 177,
+      "gained": 39,
+      "guess": 9,
+      "known_correct": 162,
+      "losses_by_task": {
+       "missing_pin": 3,
+       "next_ngspice": 1,
+       "power": 1,
+       "query": 1
+      },
+      "lost": 6,
+      "n": 216,
+      "over": 5,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 22,
+       "traversal": 9
+      }
+     }
+    }
+   },
+   "training": {
+    "choice_sha256": "32c4aeb269086a39c43e759fd8d0d3e704950945c686aae00a3cd2e788f1edee",
+    "owners": 100,
+    "peak": 64681930050,
+    "rows": 864,
+    "sequence": 336,
+    "steps": 424
+   },
+   "vs_untrained_gguf": {
+    "dev": {
+     "agreement": 84,
+     "exact": 95,
+     "gained": 11,
+     "guess": 0,
+     "known_correct": 95,
+     "losses_by_task": {
+      "measurement": 1
+     },
+     "lost": 1,
+     "n": 96,
+     "over": 0
+    },
+    "val": {
+     "agreement": 167,
+     "exact": 180,
+     "gained": 34,
+     "guess": 10,
+     "known_correct": 166,
+     "losses_by_task": {
+      "missing_pin": 1,
+      "net": 1,
+      "next_ngspice": 1,
+      "query": 4
+     },
+     "lost": 7,
+     "n": 216,
+     "over": 5,
+     "target_correct": {
+      "capacitance": 8,
+      "terminal": 21,
+      "traversal": 9
+     }
+    }
+   }
+  },
   "Pro": {
    "all_exports_zero_field_losses": false,
    "all_exports_zero_validation_losses": false,
@@ -884,6 +1346,131 @@
        "hijacks": 0
       },
       "verdict": "PASS"
+     }
+    }
+   },
+   "repair_screen": {
+    "bf16": {
+     "dev": {
+      "agreement": 61,
+      "exact": 59,
+      "gained": 13,
+      "guess": 0,
+      "known_correct": 59,
+      "losses_by_task": {
+       "measurement": 9
+      },
+      "lost": 9,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 165,
+      "exact": 192,
+      "gained": 41,
+      "guess": 0,
+      "known_correct": 168,
+      "losses_by_task": {
+       "capacitance": 1,
+       "net": 1,
+       "query": 1,
+       "terminal": 1,
+       "traversal": 1
+      },
+      "lost": 5,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 11,
+       "terminal": 22,
+       "traversal": 8
+      }
+     }
+    },
+    "native": {
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "model_sha256": "7c43425646896f18b30ccd37545cbc65d5ff8d96981a0139ba00bf9de37a3cfb",
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "release_approved": false,
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "signed_pack": false,
+     "worker_sha256": "f26b856eb0010b0f47d11c5114bd0aa092e787bd0db065cf85ae4fe92a5ceaeb"
+    },
+    "q8_0": {
+     "dev": {
+      "agreement": 64,
+      "exact": 59,
+      "gained": 12,
+      "guess": 0,
+      "known_correct": 59,
+      "losses_by_task": {
+       "measurement": 8
+      },
+      "lost": 8,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 165,
+      "exact": 192,
+      "gained": 41,
+      "guess": 0,
+      "known_correct": 168,
+      "losses_by_task": {
+       "capacitance": 1,
+       "net": 1,
+       "query": 1,
+       "terminal": 1,
+       "traversal": 1
+      },
+      "lost": 5,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 11,
+       "terminal": 22,
+       "traversal": 8
+      }
      }
     }
    },
