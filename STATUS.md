@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 919.
+- Items in the plan: 925.
 
 - Done: 719.
 
-- Not done: 200.
+- Not done: 206.
 
 - In progress: 53.
 
-- Open: 146.
+- Open: 152.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase DA, Wave 49, items 920 to 925 — First-Class Local AI Polish & Unified UX Wave 3, Queued After Merge Train 30).** Added **6 open items** (`920` to `925`) approved by Lee on 2026-12-30 to polish Phases CO, CP, and CR into a calm, instantaneous, zero-sprawl Local AI experience once Merge Train 30 lands: three `P0` items (**920** streaming `hyperroute-ai-worker` tokens and live tool-progress pills, instant `Esc` interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation; **921** trusted/untrusted split chat-framing tokenization inside `hyperroute-ai-worker` closing the `Item 813` Round 4 delimiter mismatch without opening prompt-injection holes plus deterministic board-fact context compaction for long sessions; and **922** unified calm Local AI presentation shell with Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips) and three `P1` items (**923** multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic `Local AI` Time Machine transactions; **924** actionable abstention quick-fill cards converting missing-data stops into 1-click `.hrintent.json`/`.hrvault` parameter entry and immediate deterministic re-verification; and **925** plain-English offline `.hrpack` lifecycle manager with USB/LAN sideload & 1-click rollback, 3-second "Check My AI Setup" self-test/auto-repair, and battery/thermal-aware background throttling). Existing item statuses (`1` to `919`) are unchanged.
 
 **30 December 2026 (Phase CZ, Wave 48, item 919 — Native 3D FDTD Physical Material Fidelity).** Added open `P1` **Item 919** in **Phase CZ** (Wave 48) requested by Lee on 2026-12-30 upgrading HyperRoute's native 3D full-wave Yee FDTD Maxwell solver (`src/fdtd_cpu.cpp`, `src/fdtd_port.cpp`, `src/fdtd_accel.cpp`) beyond PEC-only copper, non-magnetic media, and single-pole Debye loss: (1) causal multi-pole copper Surface Impedance Boundary Condition (SIBC) with skin-effect and causal Hammerstad/Groisse/Huray surface-roughness loss plus ohmic power-budget accounting; (2) static $\mu_r > 1$ and causal Debye/Lorentz dispersive magnetic materials (ferrites, EMI absorbers, magnetic cores/plating) with magnetic energy tracking; and (3) broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion across multi-decade high-speed channels with strict passivity, Kramers-Kronig causality, and `binary64` CPU/GPU parity while keeping existing PEC/vacuum defaults byte-identical. Existing item statuses (`1` to `918`) are unchanged.
 
@@ -2839,6 +2841,20 @@ Beside the waves: item 7 in a separate visible editor session.
 48. **Wave 48.** Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion.
     <!-- 919 -->
     - **919** Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity (follows 538, 539, 540, 542, 543, 546).
+
+49. **Wave 49.** First-Class Local AI Polish & Unified UX Wave 3: streaming worker & hover pre-computation, split trusted/untrusted tokenization & context compaction, unified calm UI shell, visual candidate carousel & editable plans, actionable abstention quick-fill, and offline pack lifecycle / laptop awareness (queued after Merge Train 30 lands).
+    <!-- 920 -->
+    - **920** Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation (follows 620, 755, 812, 815, 819, 838).
+    <!-- 921 -->
+    - **921** Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions (follows 620, 755, 767, 812, 813, 840).
+    <!-- 922 -->
+    - **922** Unified calm Local AI presentation shell: Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips (follows 754, 780, 814, 816, 838, 842, 844).
+    <!-- 923 -->
+    - **923** Multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic Local AI Time Machine transactions (follows 815, 824, 838, 842, 912, 918).
+    <!-- 924 -->
+    - **924** Actionable abstention quick-fill cards converting missing-data stops into 1-click .hrintent.json/.hrvault parameter entry and immediate deterministic re-verification (follows 812, 817, 829, 840, 842).
+    <!-- 925 -->
+    - **925** Plain-English offline .hrpack lifecycle manager with USB/LAN sideload and 1-click rollback, 3-second Check My AI Setup self-test/auto-repair, and battery/thermal-aware background throttling (follows 759, 810, 811, 818, 821, 843).
 
 <!-- plan_graph: end order -->
 
