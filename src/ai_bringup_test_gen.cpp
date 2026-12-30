@@ -42,9 +42,7 @@ double distance(Point p, Point a, Point z) {
     return std::hypot(x - u * dx, y - u * dy);
 }
 
-double margin(const Layout& l, const Landing& site, const std::vector<Probe>& probes) {
-    const auto p = site.centre;
-    double radius = l.diameter_mm / 2;
+double edge_margin(const Layout& l, Point p, double radius) {
     double gap = std::numeric_limits<double>::infinity();
     bool inside = false;
     auto a = l.outline.back();
@@ -55,7 +53,13 @@ double margin(const Layout& l, const Landing& site, const std::vector<Probe>& pr
         gap = std::min(gap, distance(p, a, z) - radius - l.edge_mm);
         a = z;
     }
-    if (!inside) return -1;
+    return inside ? gap : -1;
+}
+
+double margin(const Layout& l, const Landing& site, const std::vector<Probe>& probes) {
+    const auto p = site.centre;
+    double radius = l.diameter_mm / 2;
+    double gap = edge_margin(l, p, radius);
     for (const auto& r : l.obstacles) {
         if (!r.layer.empty() && r.layer != site.layer) continue;
         double dx = p.x_mm - std::clamp(p.x_mm, r.low.x_mm, r.high.x_mm);
@@ -180,8 +184,10 @@ def program(psu, rail):
     psu.write('OUTP ON')
     for i in range(1, 11):
         psu.write(f'VOLT {voltage * (i / 10)}')
+        check(int(psu.query('SYST:ERR?').split(',')[0]) == 0, 'PSU ramp failed')
         current = float(psu.query('MEAS:CURR?'))
         check(0 <= current < start, 'current limit reached')
+    check(rail['lo'] <= float(psu.query('MEAS:VOLT?')) <= rail['hi'], 'ramp voltage')
     psu.write(f'CURR {limit}')
     check(float(psu.query('CURR?')) == limit, 'current limit readback failed')
 
@@ -196,6 +202,8 @@ class Simulation:
         self.values[key] = {'ON': '1', 'OFF': '0'}.get(value, value)
 
     def query(self, command):
+        if command == 'MEAS:VOLT?':
+            return self.values['VOLT']
         return self.values[command.rstrip('?')]
 
 
@@ -314,6 +322,14 @@ Guide generate(const Board& b, const Database& db, const std::vector<Firmware>& 
             std::string action = stage == Stage::clock ? "Check oscillator activity" :
                                  stage == Stage::reset ? "Capture reset assertion and release" :
                                  "Exercise bus and check transitions";
+            switch (net.kind) {
+            case Kind::uart: action = "Send a UART test frame and check start and stop bits"; break;
+            case Kind::i2c: action = "Read a known I2C register and check ACK and idle high"; break;
+            case Kind::spi: action = "Read a known SPI register and check clock and data edges"; break;
+            case Kind::swd: action = "Read SWD IDCODE and check clock and turnaround"; break;
+            case Kind::jtag: action = "Run a JTAG IDCODE scan and check transitions"; break;
+            default: break;
+            }
             if (pin != report.verified.end())
                 action += " " + pin->signal + " on " + pin->port + " AF" + std::to_string(pin->af);
             g.steps.push_back({stage, *probe, action});
@@ -345,7 +361,8 @@ Coverage audit(const Board& b, const Layout& l) {
                 return probe.layer == other.layer &&
                        std::hypot(probe.x_mm - other.x_mm, probe.y_mm - other.y_mm) < l.pitch_mm;
             });
-            if (fits && probe.pogo_diameter_mm >= l.diameter_mm && b.nets.at(p.net).kind != Kind::other)
+            if (fits && probe.pogo_diameter_mm >= l.diameter_mm && b.nets.at(p.net).kind != Kind::other &&
+                edge_margin(l, {probe.x_mm, probe.y_mm}, probe.pogo_diameter_mm / 2) >= 0)
                 result.covered.emplace(p.net, *resolve(b, c, p.net));
             probes.push_back(probe);
         }

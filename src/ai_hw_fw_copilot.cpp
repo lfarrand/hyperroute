@@ -75,6 +75,8 @@ std::optional<Request> parse(const std::string& file, std::string line) {
     if (file.ends_with("pinmux.c") && (!line.starts_with("PINMUX(") || !line.ends_with(");"))) return {};
     if ((file.ends_with(".ioc") || file.ends_with("sdkconfig")) && line.find('=') == std::string::npos)
         return {};
+    if (std::count(line.begin(), line.end(), '=') > 1 || std::count(line.begin(), line.end(), '"') == 1)
+        return {};
     for (char& c : line)
         if (c >= 'a' && c <= 'z') c = static_cast<char>(c - 'a' + 'A');
     for (char& c : line)
@@ -160,8 +162,8 @@ void emit(const Board& b, const std::map<std::string, Pad>& pads,
         const std::string af = std::to_string(a.af);
         if (changes.contains(signal))
             header += "#define " + signal + "_PIN " + a.port + "\n#define " + signal + "_AF " + af +
-                  "\n#define " + signal + "_ACTIVE_LOW " + (pin.active_low ? "1" : "0") +
-                  "\n#define " + signal + "_BIAS " + bias + "\n";
+                      "\n#define " + signal + "_ACTIVE_LOW " + (pin.active_low ? "1" : "0") +
+                      "\n#define " + signal + "_BIAS " + bias + "\n";
         std::string label = signal;
         for (char& c : label)
             if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
@@ -313,8 +315,8 @@ struct Audit {
                     };
                     if (!actual || (r.af && *r.af != actual->af)) mismatch("pinmux.function");
                     if (r.port != pin.port) mismatch("firmware.pin");
-                    if (r.low && *r.low != pin.active_low) mismatch("firmware.polarity");
-                    if (r.bias && *r.bias != pin.bias) mismatch("firmware.bias");
+                    if (r.low.value_or(false) != pin.active_low) mismatch("firmware.polarity");
+                    if (r.bias.value_or(Pull::none) != pin.bias) mismatch("firmware.bias");
                     Assignment a{c, r.signal, pin.port, target.af, src};
                     if (drift) changes.emplace(r.signal, a);
                     else out.verified.push_back(a);
@@ -337,6 +339,15 @@ struct Audit {
     }
 
     void electrical() {
+        std::set<Contact> terminals;
+        for (const auto& pull : b.pulls) {
+            if (!b.pins.contains(pull.terminal) || !b.pins.contains(pull.other) ||
+                pull.terminal.ref != pull.other.ref || pull.terminal == pull.other ||
+                !terminals.insert(pull.terminal).second || !positive(pull.ohms)) {
+                issue("pull.unassessed", pull.terminal, "Invalid or duplicate fitted pull", Severity::unassessed);
+                return;
+            }
+        }
         for (const auto& [port, c] : ports) {
             const auto& pin = b.pins.at(c);
             if (!pads.contains(port) || !positive(pads.at(port).max_v) || !rails.contains(pin.supply)) {
@@ -345,6 +356,10 @@ struct Audit {
             }
             const auto& pad = pads.at(port);
             const Rail& supply = *rails.at(pin.supply);
+            if (pad.clamp_above_supply_v && !positive(*pad.clamp_above_supply_v)) {
+                issue("voltage.unassessed", c, "Invalid clamp rating", Severity::unassessed);
+                continue;
+            }
             bool high = false, low = false;
             double conductance = 0;
             auto driver = [&](const std::string& rail, const Contact& other) {
@@ -376,11 +391,6 @@ struct Audit {
                     issue("serial.swap", c, other.ref + "." + other.pin + " " + z);
             }
             for (const auto& pull : b.pulls) {
-                if (!b.pins.contains(pull.terminal) || !b.pins.contains(pull.other) ||
-                    pull.terminal.ref != pull.other.ref || !positive(pull.ohms)) {
-                    issue("pull.unassessed", pull.terminal, pin.net, Severity::unassessed);
-                    continue;
-                }
                 if (b.pins.at(pull.terminal).net != pin.net) continue;
                 const auto& rail = b.pins.at(pull.other).net;
                 if (b.nets.at(rail).kind == Kind::ground) low = true;
