@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/ai_ghost_diff_preview.hpp"
+
 #include <atomic>
 #include <cstddef>
 #include <cstdint>
@@ -39,6 +41,8 @@ struct BoardSnapshot {
     std::map<std::string, Focus> nets;
     std::map<std::string, Finding> findings;
     Names files;  // Approved local document IDs only. Never interpret model text as a path.
+    // Native revisions must go through the CPU preview, even with verification disabled.
+    std::shared_ptr<const GhostDesign> native_design{};
 };
 using Board = std::shared_ptr<const BoardSnapshot>;
 
@@ -141,6 +145,7 @@ public:
     // The preview contains every proposed operation in order. Only trusted
     // host verification can promote a proposal, even if it claims a pass.
     std::optional<CopilotPatchCard> preview_patch(const std::string& card_id) const;
+    std::optional<GhostEdit> prepare_ghost(const std::string& card_id) const;
     bool verify_patch(const std::string& card_id, const Verify&);
     PatchResult apply_patch(const std::string& card_id);
     bool undo_last_patch();

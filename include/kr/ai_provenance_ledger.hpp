@@ -119,6 +119,8 @@ class ReviewLedger {
 public:
     // Reject malformed metadata before changing the chain.
     void append(const ReviewTurn& turn);
+    // Zero-based access for offline evidence replay after chain verification.
+    const ReviewTurn& turn(std::size_t index) const { return entries_.at(index).turn; }
     Checkpoint checkpoint() const;
     std::string jsonl() const;
     std::string json() const;

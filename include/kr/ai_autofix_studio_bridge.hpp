@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/ai_ghost_diff_preview.hpp"
+
 #include <cstdint>
 #include <functional>
 #include <optional>
@@ -105,6 +107,12 @@ struct Callbacks {
 // Inspect audit() before approval. Abandoning a pending session discards its preview.
 class AutoFix {
 public:
+    // Native editor entry point. Only the preview owns publication and undo.
+    static GhostDiffPreview preview_edit(const GhostDesign& live, const GhostEdit& edit,
+                                         const GhostProject& project, ai_provenance::ReviewTurn turn,
+                                         ai_provenance::ReviewLedger& ledger) {
+        return {live, edit, project, std::move(turn), ledger};
+    }
     AutoFix(Request request, Callbacks callbacks);
     ~AutoFix();
     AutoFix(const AutoFix&) = delete;
