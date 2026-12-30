@@ -263,7 +263,7 @@ Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& o
     for (auto i = ancestors.rbegin(); i != ancestors.rend(); ++i) {
         const auto& trunk = plan.trunks[*i];
         const auto& order = out.lane_order[*i];
-        double rank = std::find(order.begin(), order.end(), p.pin.net) - order.begin();
+        double rank = static_cast<double>(std::find(order.begin(), order.end(), p.pin.net) - order.begin());
         const auto [step, bias] = packing[*i];
         double offset = (rank - (order.size() - 1) * 0.5) * step + bias;
         auto path = offset_path(trunk.guide, offset);

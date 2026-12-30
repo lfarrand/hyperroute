@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/canvas_3d_collision.hpp"
+#include "kr/portable_from_chars.hpp"
 
 #include "mech_geometry.hpp"
 #include "strict_json.hpp"
@@ -187,7 +188,7 @@ std::vector<MechBody> facets(std::string_view bytes, const std::string& name, Me
                     require(point.starts_with(separator));
                     point.remove_prefix(1);
                     double v = 0;
-                    auto [p, ec] = std::from_chars(point.data(), point.data() + point.size(), v);
+                    auto [p, ec] = kr::from_chars_double(point.data(), point.data() + point.size(), v);
                     require(ec == std::errc{} && std::isfinite(v));
                     point.remove_prefix(p - point.data());
                     return v;

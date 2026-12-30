@@ -359,7 +359,7 @@ TEST_CASE("Launch bounds, wire format, empty work and malformed readback", "[gpu
 
 TEST_CASE("Vulkan subgroup source and offline SPIR-V gate", "[gpu][202]") {
     namespace fs = std::filesystem;
-    const auto path = fs::path(__FILE__).parent_path().parent_path() / describe(vkTier, graph, batch)->source;
+    const auto path = fs::path(KR_SOURCE_DIR) / describe(vkTier, graph, batch)->source;
     std::ifstream file(path);
     REQUIRE(file.good());
     std::string source(std::istreambuf_iterator<char>{file}, {});

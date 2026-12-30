@@ -26,6 +26,14 @@ on:
       - tests/python/test_reproducible_release.py
       - tools/check_version.py
       - tools/package_release.py
+      - tools/release_prompt_bundle.py
+      - tools/kicad_noswig.py
+      - tools/kicad_roundtrip.py
+      - tools/session_copper.py
+      - tools/visual_report.py
+      - tools/prompt_*.py
+      - docs/TUTORIAL.md
+      - examples/tutorial/**
       - cmake/HyperRouteAiRuntime.cmake
       - tools/package_ai_runtime.py
       - tests/python/test_package_ai_runtime.py

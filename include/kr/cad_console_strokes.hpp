@@ -16,15 +16,15 @@ namespace kr::cad {
 // Round to nearest nm, ties away from zero. Reject out-of-range input.
 std::optional<std::int64_t> distance_nm(std::string_view token);
 
-struct Point {
+struct ConsolePoint {
     std::int64_t x_nm = 0, y_nm = 0;
-    bool operator==(const Point&) const = default;
+    bool operator==(const ConsolePoint&) const = default;
 };
 
 enum class Action { Move, Pick, ZoomFit, ZoomIn, FlipLayer, AddVia, Cancel, Undo };
 struct Event {
     Action action;
-    Point position; // Absolute, including for actions captured after a relative motion.
+    ConsolePoint position; // Absolute, including for actions captured after a relative motion.
     bool operator==(const Event&) const = default;
 };
 struct Result {
@@ -38,8 +38,8 @@ struct Result {
 // No partial output, cursor advance or recording on a failed expansion.
 class Console {
   public:
-    explicit Console(Point origin = {});
-    Point cursor() const { return cursor_; }
+    explicit Console(ConsolePoint origin = {});
+    ConsolePoint cursor() const { return cursor_; }
     Result execute(std::string_view line);
     Result key(char key);
     void start_recording();
@@ -50,7 +50,7 @@ class Console {
     Result run(std::string_view program);
     std::map<std::string, std::string, std::less<>> aliases_;
     std::map<char, std::string> keys_;
-    Point cursor_;
+    ConsolePoint cursor_;
     bool recording_ = false;
     std::vector<Event> tape_;
 };

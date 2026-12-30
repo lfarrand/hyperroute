@@ -225,7 +225,8 @@ std::vector<double> potential(Face &face, const Aperture &p, bool strip, double 
     for (int j = 0; j < count; ++j)
         for (int i = 0; i < count; ++i) {
             int a = j * stride + i, b = a + stride;
-            double dx = face.nodes[a + 1][u] - face.nodes[a][u], dy = face.nodes[b][v] - face.nodes[a][v];
+            double dx = static_cast<double>(face.nodes[a + 1][u] - face.nodes[a][u]),
+                   dy = static_cast<double>(face.nodes[b][v] - face.nodes[a][v]);
             double half = (strip || j < 16 ? er : 1.) * .5;
             for (int k : {a, b}) {
                 weights[k].right += half * dy / dx;

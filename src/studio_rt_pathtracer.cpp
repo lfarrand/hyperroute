@@ -74,7 +74,7 @@ struct Tree {
     std::vector<Node> nodes;
     explicit Tree(const Board& b) : tris(b.triangles), order(tris.size()) {
         std::iota(order.begin(), order.end(), 0u);
-        build(0, order.size());
+        build(0, static_cast<uint>(order.size()));
     }
     uint build(uint start, uint count) {
         Node n{V(1e30f), V(-1e30f), start, count, 0, 0};
@@ -100,7 +100,7 @@ struct Tree {
             n.count = 0;
         }
         nodes.push_back(n);
-        return nodes.size() - 1;
+        return static_cast<uint>(nodes.size() - 1);
     }
     Hit trace(V o, V d, float limit) const {
         auto inv = [](float v) { return abs(v) > 1e-20f ? 1 / v : 1e20f; };
@@ -482,8 +482,8 @@ Frame resolve(const Settings& s, const Sample* data) {
     f.albedo.resize(count);
     f.normal.resize(count);
     for (size_t i = 0; i < count; ++i) {
-        f.rgb[i] = data[i].rgb / s.spp;
-        f.albedo[i] = data[i].albedo / s.spp;
+        f.rgb[i] = data[i].rgb / static_cast<float>(s.spp);
+        f.albedo[i] = data[i].albedo / static_cast<float>(s.spp);
         f.normal[i] = normalize(data[i].normal);
     }
     return f;
@@ -858,8 +858,8 @@ Settings studio_setup(const Board& b, unsigned width, unsigned height) {
     s.width = width;
     s.height = height;
     auto box = b.bounds;
-    float cx = (box.x0 + box.x1) / 2, cy = (box.y0 + box.y1) / 2;
-    float w = box.x1 - box.x0, h = box.y1 - box.y0;
+    float cx = static_cast<float>((box.x0 + box.x1) / 2), cy = static_cast<float>((box.y0 + box.y1) / 2);
+    float w = static_cast<float>(box.x1 - box.x0), h = static_cast<float>(box.y1 - box.y0);
     bool portrait = h > w && width > height;
     float scale = max(portrait ? h : w, (portrait ? w : h) * width / max(1u, height));
     s.camera.target_um = {cx, cy, 0};

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/inductor_stray_nearfield.hpp"
+#include "kr/portable_from_chars.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -113,7 +114,7 @@ std::optional<ScanComparison> compare_nearfield(std::string_view csv, const Prob
             const auto comma = row.find(',');
             if (row.empty() || (comma == row.npos) != (k == 2)) return std::nullopt;
             const auto field = row.substr(0, comma);
-            auto [ptr, ec] = std::from_chars(field.data(), field.data() + field.size(), data[k]);
+            auto [ptr, ec] = kr::from_chars_double(field.data(), field.data() + field.size(), data[k]);
             if (ec != std::errc{} || ptr != field.data() + field.size() || !std::isfinite(data[k]))
                 return std::nullopt;
             row.remove_prefix(field.size() + (k != 2));

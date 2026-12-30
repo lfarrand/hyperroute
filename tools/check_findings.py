@@ -38,8 +38,8 @@ FINDING = re.compile(r"\b\w+(?:Finding|Violation)\s+(\w+)\s*;")
 RECORD = re.compile(
     r"\b(?:(?:findings|violations|issues|faults|unmet\w*)\s*\.\s*push_back\s*\(\s*\{"
     r'|add_(?:diag|violation)\s*\()\s*"([^"]+)"')
-# Ignore the names in #include lines.
-DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp"|dsn"|brd")([a-z][a-z0-9_-]*)"')
+# Ignore the names in #include lines and generated HTML/PDF artifact filenames.
+DOTTED = re.compile(r'"([a-z][a-z0-9-]*)\.(?!hpp"|dsn"|brd"|html"|pdf")([a-z][a-z0-9_-]*)"')
 GROUP_ROW = re.compile(r'\{"([^"]+)",\s*G::(\w+)(?:,\s*"([^"]*)")?\}')
 SYMPTOMS = {
     "open-connection": "Open connection",
@@ -85,7 +85,13 @@ def source_codes(path):
         codes.update(names)
 
     # These checks write codes directly instead of calling a name function.
-    values = ASSIGNMENT.findall(text)
+    # Ignore matches that start inside a quoted string literal (e.g. " exit_code=").
+    values = []
+    for match in ASSIGNMENT.finditer(text):
+        line_start = text.rfind("\n", 0, match.start()) + 1
+        if len(re.findall(r'(?<!\\)"', text[line_start:match.start()])) % 2 == 1:
+            continue
+        values.append(match[1])
     for name in set(FINDING.findall(text)):
         values += re.findall(rf"\b{name}\.kind\s*=(?!=)\s*([^;]+);", text)
     for value in values:

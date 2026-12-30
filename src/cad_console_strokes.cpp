@@ -14,7 +14,7 @@ namespace {
 using View = std::string_view;
 constexpr std::int64_t limit = 1'000'000'000'000'000;
 
-bool valid(Point p) {
+bool valid(ConsolePoint p) {
     return p.x_nm >= -limit && p.x_nm <= limit && p.y_nm >= -limit && p.y_nm <= limit;
 }
 
@@ -71,7 +71,7 @@ std::optional<Action> action(View name) {
     return {};
 }
 
-std::optional<Event> move(View name, View args, Point p) {
+std::optional<Event> move(View name, View args, ConsolePoint p) {
     const auto first = word(args);
     const auto second = word(args);
     if (!word(args).empty()) return {};
@@ -156,7 +156,7 @@ std::optional<std::int64_t> distance_nm(View s) {
     return decimal(s, scale);
 }
 
-Console::Console(Point origin) : cursor_(origin) {
+Console::Console(ConsolePoint origin) : cursor_(origin) {
     if (!valid(cursor_)) throw std::invalid_argument("cursor outside coordinate range");
 }
 
@@ -200,7 +200,7 @@ Result Console::key(char key) {
 Result Console::run(View program) {
     Result result;
     std::vector<View> active;
-    Point p = cursor_;
+    ConsolePoint p = cursor_;
     std::size_t budget = 4096;
     auto expand = [&](auto& self, View remaining) -> std::string {
         while (true) {

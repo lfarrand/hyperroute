@@ -8984,3 +8984,63 @@ library against the source definitions.
   `moisture_hygro_fem.cpp`, and `enclosure_gasket_mount_fem.cpp` provide viscoelastic
   materials, blind evaluation harnesses, TSV RC extraction, package micromechanics,
   moisture diffusion, and enclosure gasket/mount FEM screens (items 940–943, 947–948).
+- **GPU vendor backends, HIP/CUDA/Vulkan compute kernels, and hardware calibration
+  (Items 202, 211–217, 300, 405, 546, Phase CQ):** `gpu_vendor_scoped_kernels.cpp`,
+  `gpu_vendor_scoped_kernels.cu`, `gpu_vendor_scoped_kernels_subgroup.comp`,
+  `gpu_scoped_cuda_host.cpp`, `gpu_scoped_cuda_kernels.cu`, and
+  `gpu_scoped_intel_vulkan.cpp` implement scoped vendor kernels across CUDA and Vulkan;
+  `exact_raster_amd.cpp`, `hip_exact_raster.cpp`, `hip_exact_raster.hip`,
+  `hip_explain_unrouted.cpp`, `hip_explain_unrouted.hip`, `unrouted_explain_gpu.cpp`,
+  `hip_wave_tables.cpp`, `hip_wave_tables.hip`, `gpu_wave_tables_hip.cpp`,
+  `gpu_wave_tables_hip_kernels.hip`, `bvh_batch_filter.cpp`,
+  `amd_bvh_rayquery_vulkan.cpp`, `amd_bvh_hip.hip`, `gpu_bvh_solver_amd.cpp`,
+  `placer_hip.cpp`, `placer_hip_kernels.hip`, `item300_stickhub_placer_fix.cpp`,
+  `amd_rdna_squeeze_vulkan.cpp`, `amd_rdna_squeeze.hip`,
+  `gpu_intel_cuda_212_213_216.cpp`, `fdtd_spice_intel_cuda_qual.cpp`,
+  `intel_gpu_npu_squeeze.cpp`, `nvidia_cuda_squeeze.cpp`,
+  `nvidia_cuda_squeeze_kernels.cu`, and `hw_auto_calibrator.cpp` provide exact raster,
+  unrouted explain, wave tables, BVH ray-query, GPU placement, RDNA/Intel/NVIDIA squeeze
+  kernels, and hardware auto-calibration.
+- **Electrical, RF, EMC, power-protection, and thermal signoff audits (Phases CF, CN):**
+  `hyp_export.cpp`, `dense_shove_replay.cpp`, and `regional_stack_si.cpp` cover HyperLynx
+  export, dense shove replay, and regional rigid-flex SI screens;
+  `power_domain_backpower.cpp`, `mains_mov_fault_coord.cpp`, `connector_esd_corridor.cpp`,
+  `shunt_spreading_sense.cpp`, `bootstrap_zvs_audit.cpp`, `inductor_stray_nearfield.cpp`,
+  `capacitor_eol_aging.cpp`, `feedthrough_esl_audit.cpp`, `hs_channel_reach_cphy.cpp`,
+  `cascaded_tdr_correlator.cpp`, `rf_feed_poc_audit.cpp`, `thermal_solder_specialty.cpp`,
+  `ssc_cdr_replay.cpp`, `surface_flux_leakage_2d.cpp`, and `bus_opto_capture_audit.cpp`
+  implement multi-domain back-powering, MOV/fuse coordination, ESD corridors, shunt
+  spreading, bootstrap/ZVS, stray near-field, capacitor aging, feedthrough ESL, USB4/C-PHY
+  reach, TDR correlation, RF/PoC feeds, specialty solderability, SSC/CDR, flux leakage,
+  and open-drain/optocoupler/jumper audits.
+- **Local AI assistants, streaming lifecycle, and review UX (Phases CO, CP, CR, DA, DD):**
+  `ai_autopilot_setup.cpp`, `ai_tool_orchestrator.cpp`, `ai_dru_rule_author.cpp`,
+  `ai_subcircuit_synth.cpp`, `ai_voice_lab_companion.cpp`, `ai_pack_lifecycle_guard.cpp`,
+  `ai_stream_speculative.cpp`, `ai_trusted_framing_compact.cpp`,
+  `ai_bench_bringup_copilot.cpp`, `ai_pdf_citation_thumbs.cpp`, `ai_house_rules_brief.cpp`,
+  `gui_ai_design_review_board.cpp`, and `gui_ai_spatial_overlay.cpp` provide local AI
+  autopilot, tool orchestration, DRU rule authoring, subcircuit synthesis, voice companion,
+  speculative stream framing, pack lifecycle guards, bench bring-up diagnosis, PDF citation
+  thumbnails, house-rules briefs, guided design review, and spatial overlays.
+- **Routing, CAD studio, rendering, multiphysics, and EM3D (Phases CS–CX, DB–DC):**
+  `land_pattern_audit.cpp`, `component_rules.cpp`, `layer_stack_advisor.cpp`,
+  `session_replay_gpu_backoff.cpp`, `trace_style_neck_report.cpp`,
+  `gui_activebom_dblib_collab.cpp`, `gui_output_job_studio.cpp`,
+  `interactive_loop_router.cpp`, `canvas_3d_collision.cpp`, `studio_pcb_surface_baker.cpp`,
+  `studio_rt_pathtracer.cpp`, `studio_rt_vulkan.comp`, `aidt_bus_tuner.cpp`,
+  `cset_xnet_templates.cpp`, `dynamic_phase_hud.cpp`, `dynamic_copper_healer.cpp`,
+  `live_dfx_engine.cpp`, `dfa_4way_matrix.cpp`, `si_canvas_heatmaps.cpp`,
+  `cad_console_strokes.cpp`, `context_properties_dock.cpp`, `scribble_trunk_router.cpp`,
+  `topological_sketch_router.cpp`, `shared_return_pdn_pcie7.cpp`,
+  `widebus_swizzle_opt.cpp`, `multiboard_system_matcher.cpp`,
+  `thermal_bci_rom_fmu_idf.cpp`, `supply_chain_risk_msri.cpp`,
+  `mbe_reqif_library_gov.cpp`, `project_git_sidebar.cpp`, `kicad11_schema_preserve.cpp`,
+  `power_layer_route_guard.cpp`, `em3d_eigenmode.cpp`, `em3d_layered_mesher.cpp`,
+  `em3d_waveport.cpp`, `em3d_flex_curved.cpp`, `field_dataset_pipeline.cpp`,
+  `multiphysics_spec_oplog.cpp`, and `gui_physics_play.cpp` implement land-pattern and
+  component rules, layer advisor, trace styling, ActiveBOM/Job Studio, loop routing, 3D
+  collision, studio baking and path tracing, AIDT bus tuning, copper healing, live DFX,
+  console/strokes, sketch routing, PCIe7 PDN, bus swizzle, multi-board matching, BCI-ROM
+  FMU export, MSRI risk, ReqIF governance, Git sidebar, KiCad 11 schema preservation,
+  power-layer routing guards, EM3D eigenmode/meshing/waveports/flex, field datasets,
+  multiphysics specs, and interactive physics playback.

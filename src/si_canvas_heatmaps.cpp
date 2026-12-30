@@ -118,11 +118,11 @@ bool inside(const Void& v, XYZ p) {
 void split(const Path& p, const Void& v, std::vector<double>& cuts) {
     auto a = v.outline.back();
     for (auto b : v.outline) {
-        const double dx = b.x_nm - a.x_nm, dy = b.y_nm - a.y_nm;
+        const double dx = static_cast<double>(b.x_nm - a.x_nm), dy = static_cast<double>(b.y_nm - a.y_nm);
         if (p.span.arc) {
             const auto c = *p.span.arc;
             const double length = std::hypot(dx, dy);
-            const double x = c.x_nm - a.x_nm, y = c.y_nm - a.y_nm;
+            const double x = static_cast<double>(c.x_nm - a.x_nm), y = static_cast<double>(c.y_nm - a.y_nm);
             // Project the center onto the edge, then advance by half a chord.
             const double along = (x * dx + y * dy) / length;
             const double normal = (x * dy - y * dx) / length;
@@ -250,7 +250,7 @@ Rgb color(Palette palette, double f) {
     const auto i = std::min(3, int(t));
     Rgb out{};
     for (int j = 0; j < 3; ++j)
-        out[j] = std::lround(std::lerp(double(ramp[i][j]), double(ramp[i + 1][j]), t - i));
+        out[j] = static_cast<std::uint8_t>(std::lround(std::lerp(double(ramp[i][j]), double(ramp[i + 1][j]), t - i)));
     return out;
 }
 } // namespace

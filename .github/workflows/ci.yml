@@ -677,6 +677,23 @@ jobs:
           run_bg test_phase_cu_mobile_hub 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_phase_cu_mobile_hub.py || rc=1'
           run_bg test_pyhyperem 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pyhyperem.py || rc=1'
           run_bg test_verify_items_587_588_live_llm 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_verify_items_587_588_live_llm.py || rc=1'
+          run_bg test_drc_defect_parity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_drc_defect_parity.py || rc=1'
+          run_bg test_dsn_board_min_enforcer 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_dsn_board_min_enforcer.py || rc=1'
+          run_bg test_em3d_palace_amr 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_palace_amr.py || rc=1'
+          run_bg test_em3d_palace_parallel 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_palace_parallel.py || rc=1'
+          run_bg test_item137_linux_release_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item137_linux_release_record.py || rc=1'
+          run_bg test_item137_prompt_bundle_and_tutorial 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item137_prompt_bundle_and_tutorial.py || rc=1'
+          run_bg test_item171_live_zone_undo 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item171_live_zone_undo.py || rc=1'
+          run_bg test_item405_intel_spice_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item405_intel_spice_record.py || rc=1'
+          run_bg test_item820_plugin_mcp_parity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item820_plugin_mcp_parity.py || rc=1'
+          run_bg test_item92_live_hidpi_tabs 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item92_live_hidpi_tabs.py || rc=1'
+          run_bg test_items_280_279_291_records 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_items_280_279_291_records.py || rc=1'
+          run_bg test_package_linux_ai_runtime 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_package_linux_ai_runtime.py || rc=1'
+          run_bg test_phase_cx_p0_live_mcp 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_phase_cx_p0_live_mcp.py || rc=1'
+          run_bg test_route_selected_region 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_selected_region.py || rc=1'
+          run_bg test_select_v03_defaults 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_select_v03_defaults.py || rc=1'
+          run_bg test_tscircuit_circuit_json 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tscircuit_circuit_json.py || rc=1'
+          run_bg test_verify_large_boards_item232 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_verify_large_boards_item232.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

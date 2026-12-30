@@ -227,9 +227,9 @@ TEST_CASE("888: strict decimal distances and Cartesian and polar commands") {
     Console c;
     REQUIRE(c.execute("x 2.5mm -1.25"));
     REQUIRE(c.execute("y +250um; ix -10mil; iy .01; ix 1 5mil"));
-    CHECK(c.cursor() == Point{3'246'000, 387'000});
+    CHECK(c.cursor() == ConsolePoint{3'246'000, 387'000});
     REQUIRE(c.execute("x -1; iangle 90 2mm; iangle -180 10mil"));
-    CHECK(c.cursor() == Point{-1'254'000, 2'387'000});
+    CHECK(c.cursor() == ConsolePoint{-1'254'000, 2'387'000});
     auto picked = c.execute("pick +.001mm -0.0005um");
     REQUIRE(picked);
     CHECK(picked.events == std::vector<Event>{{Action::Pick, {1000, -1}}});
@@ -248,7 +248,7 @@ TEST_CASE("888: strict decimal distances and Cartesian and polar commands") {
         auto result = c.execute(bad);
         CHECK_FALSE(result);
         CHECK(result.events.empty());
-        CHECK(c.cursor() == Point{1000, -1});
+        CHECK(c.cursor() == ConsolePoint{1000, -1});
     }
 }
 
@@ -275,7 +275,7 @@ TEST_CASE("888: atomic alias expansion, diagnostics, conflict and absolute repla
     REQUIRE(c.execute("alias b a"));
     c.start_recording();
     CHECK(c.execute("a").error.find("cycle") != std::string::npos);
-    CHECK(c.cursor() == Point{});
+    CHECK(c.cursor() == ConsolePoint{});
     auto key = c.key('K');
     REQUIRE(key);
     REQUIRE(key.events.size() == 9);

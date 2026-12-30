@@ -4,15 +4,36 @@
 #include "kr/input_sha256.hpp"
 
 #include <algorithm>
-#include <nlohmann/json.hpp>
+#include <array>
 #include <stdexcept>
+#include <string>
 
 namespace kr::gui_ai {
 namespace {
 using Action = Signoff::Action;
-using Json = nlohmann::json;
 bool blank(std::string_view s) {
     return s.find_first_not_of(" \t\r\n\v\f") == s.npos;
+}
+std::string jstr(std::string_view s) {
+    constexpr char hex[] = "0123456789abcdef";
+    std::string out = "\"";
+    for (const unsigned char ch : s) {
+        if (ch == '"') out += "\\\"";
+        else if (ch == '\\') out += "\\\\";
+        else if (ch == '\b') out += "\\b";
+        else if (ch == '\f') out += "\\f";
+        else if (ch == '\n') out += "\\n";
+        else if (ch == '\r') out += "\\r";
+        else if (ch == '\t') out += "\\t";
+        else if (ch < 32) {
+            out += "\\u00";
+            out += hex[ch >> 4];
+            out += hex[ch & 15];
+        } else {
+            out += static_cast<char>(ch);
+        }
+    }
+    return out + '"';
 }
 } // namespace
 
@@ -145,43 +166,59 @@ bool DesignReviewBoard::pass() {
 }
 
 std::string DesignReviewBoard::manifest(bool dossier) const {
-    Json domains = Json::array(), hazards = Json::array();
     constexpr std::array names{"Pending", "Accept", "ApplyGhostFix", "WaiveWithReason"};
+    auto format_row = [&](std::size_t domain_idx, const ReviewCheckpoint& c, const Signoff& a) {
+        const auto& t = c.targets;
+        std::string row = "{";
+        row += "\"action\":" + jstr(names[static_cast<int>(a.action)]);
+        row += ",\"affected_sha256\":" + jstr(c.affected_sha256);
+        row += ",\"domain\":" + std::to_string(domain_idx);
+        row += ",\"hard_error\":" + std::string(c.hard_error ? "true" : "false");
+        row += ",\"id\":" + jstr(c.id);
+        row += ",\"layer\":" + jstr(t.layer);
+        row += ",\"pcb_nm\":[" + std::to_string(t.x_nm) + "," + std::to_string(t.y_nm) + "]";
+        row += ",\"proof\":" + jstr(c.proof);
+        row += ",\"rationale\":" + jstr(a.rationale);
+        row += ",\"reference\":" + jstr(t.reference);
+        row += ",\"schematic_nm\":[" + std::to_string(t.schematic_x_nm) + "," +
+               std::to_string(t.schematic_y_nm) + "]";
+        row += ",\"sheet\":" + jstr(t.sheet);
+        row += ",\"signing_board_sha256\":" + jstr(a.signing_board_sha256);
+        row += ",\"solver\":" + jstr(c.solver);
+        row += ",\"waiver_active\":" + std::string(a.action == Action::WaiveWithReason ? "true" : "false");
+        row += ",\"xyz_nm\":[" + std::to_string(t.x_nm) + "," + std::to_string(t.y_nm) + "," +
+               std::to_string(t.z_nm) + "]";
+        row += "}";
+        return row;
+    };
+    std::string hazards = "[", domains = "[";
+    bool first_hazard = true;
     for (std::size_t i = 0; i < review_titles.size(); ++i) {
         const auto& d = state_.domains[i];
-        Json rows = Json::array();
+        std::string rows = "[";
         for (std::size_t j = 0; j < d.checks.size(); ++j) {
-            const auto& c = d.checks[j];
-            const auto& t = c.targets;
-            const auto& a = d.decisions[j];
-            Json row{{"domain", i},
-                     {"id", c.id},
-                     {"solver", c.solver},
-                     {"proof", c.proof},
-                     {"hard_error", c.hard_error},
-                     {"affected_sha256", c.affected_sha256},
-                     {"action", names[static_cast<int>(a.action)]},
-                     {"rationale", a.rationale},
-                     {"waiver_active", a.action == Action::WaiveWithReason},
-                     {"signing_board_sha256", a.signing_board_sha256},
-                     {"pcb_nm", {t.x_nm, t.y_nm}},
-                     {"layer", t.layer},
-                     {"xyz_nm", {t.x_nm, t.y_nm, t.z_nm}},
-                     {"sheet", t.sheet},
-                     {"reference", t.reference},
-                     {"schematic_nm", {t.schematic_x_nm, t.schematic_y_nm}}};
-            if (c.hard_error) hazards.push_back(row);
-            rows.push_back(std::move(row));
+            std::string row = format_row(i, d.checks[j], d.decisions[j]);
+            if (d.checks[j].hard_error) {
+                if (!first_hazard) hazards += ',';
+                first_hazard = false;
+                hazards += row;
+            }
+            if (j > 0) rows += ',';
+            rows += row;
         }
-        domains.push_back({{"title", review_titles[i]},
-                           {"status", i < state_.cursor    ? "Passed"
-                                      : i == state_.cursor ? "Active"
-                                                           : "Pending"},
-                           {"checkpoints", std::move(rows)}});
+        rows += ']';
+        if (i > 0) domains += ',';
+        const char* status = i < state_.cursor ? "Passed" : i == state_.cursor ? "Active" : "Pending";
+        domains += "{\"checkpoints\":" + rows + ",\"status\":" + jstr(status) +
+                   ",\"title\":" + jstr(review_titles[i]) + "}";
     }
-    Json result{{"board_sha256", state_.sha}, {"complete", !current()}, {"hazards", std::move(hazards)}};
-    if (dossier) result["domains"] = std::move(domains);
-    return result.dump();
+    hazards += ']';
+    domains += ']';
+    std::string out = "{\"board_sha256\":" + jstr(state_.sha) +
+                      ",\"complete\":" + std::string(!current() ? "true" : "false");
+    if (dossier) out += ",\"domains\":" + domains;
+    out += ",\"hazards\":" + hazards + "}";
+    return out;
 }
 std::string DesignReviewBoard::hazard_explorer_json() const {
     return manifest(false);

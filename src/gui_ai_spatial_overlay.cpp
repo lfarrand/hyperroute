@@ -244,7 +244,7 @@ PinVerdict classify(const PinComparison& r, const std::map<std::string, PinCompa
     const auto& pad = *r.pad;
     if (!identified(d.pin_name) || !identified(d.expected_rail_or_role) || !identified(s.pin_name) ||
         !identified(s.rail_or_role) || !identified(pad.rail_or_role)) return PinVerdict::Unverified;
-    if (d.thermal_pad_required && pad.thermal_vias == 0) return PinVerdict::MissingThermalVia;
+    if (d.thermal_pad_required && pad.thermal_vias == 0u) return PinVerdict::MissingThermalVia;
     // A swap needs reciprocal evidence, including swaps confined to the PCB.
     const auto& role = d.expected_rail_or_role;
     if (s.pin_name != d.pin_name || s.rail_or_role != role || pad.rail_or_role != role) {

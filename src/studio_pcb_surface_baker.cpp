@@ -232,7 +232,7 @@ struct Cut {
 };
 void mesh(Board& b, const std::vector<Cut>& cuts) {
     Ring path;
-    float z = b.thickness_um / 2;
+    float z = static_cast<float>(b.thickness_um / 2);
     auto point = [](Vec2 p, float h) { return Float3{float(p.x), float(p.y), h}; };
     for (auto& cut : cuts) {
         auto& loop = cut.path;
@@ -279,7 +279,7 @@ void relief(Raster r, double copper, double mask) {
             double v = 0;
             for (int k = -radius; k <= radius; ++k)
                 v += height(r.pixel(std::clamp(i + k, 0, w - 1), j)) * (radius + 1 - std::abs(k));
-            temp[j * w + i] = v / ((radius + 1) * (radius + 1));
+            temp[j * w + i] = static_cast<float>(v / ((radius + 1) * (radius + 1)));
         }
     for (int j = 0; j < h; ++j)
         for (int i = 0; i < w; ++i) {
@@ -370,12 +370,12 @@ void face(Board& b, const KiCadPcb& pcb, unsigned side, const std::vector<Cut>& 
     relief(r, layer ? layer->thickness_um.value_or(35) : 35, film);
     // Linear reflectance at nominal film thickness, with a two-way
     // Beer-Lambert substrate contribution through the tinted film.
-    constexpr std::array<Float3, 6> tints{{{.012, .14, .045},
-                                           {.012, .014, .016},
-                                           {.74, .76, .72},
-                                           {.009, .044, .27},
-                                           {.36, .014, .009},
-                                           {.16, .025, .23}}};
+    constexpr std::array<Float3, 6> tints{{{.012f, .14f, .045f},
+                                           {.012f, .014f, .016f},
+                                           {.74f, .76f, .72f},
+                                           {.009f, .044f, .27f},
+                                           {.36f, .014f, .009f},
+                                           {.16f, .025f, .23f}}};
     auto tint = tints.at(unsigned(colour));
     auto pigment = [&](Float3 base) {
         auto channel = [&](float v, float x) {
@@ -384,8 +384,8 @@ void face(Board& b, const KiCadPcb& pcb, unsigned side, const std::vector<Cut>& 
         };
         return Float3{channel(tint.x, base.x), channel(tint.y, base.y), channel(tint.z, base.z)};
     };
-    b.mask_rgb[side] = pigment({.19, .18, .08});
-    b.masked_copper_rgb[side] = pigment({.95, .61, .46});
+    b.mask_rgb[side] = pigment({.19f, .18f, .08f});
+    b.masked_copper_rgb[side] = pigment({.95f, .61f, .46f});
 }
 } // namespace
 Board bake(const KiCadPcb& pcb, BakeOptions opt) {
@@ -425,7 +425,7 @@ Board bake(const KiCadPcb& pcb, BakeOptions opt) {
         face(b, pcb, side, cuts, font, opt.mask);
     b.coat_roughness = opt.mask == Mask::MatteBlack ? .56f : .23f;
     // Approximate normal-incidence linear RGB F0 and perceptual roughness.
-    constexpr std::array<Float3, 4> metal{{{.98, .78, .34}, {.75, .76, .74}, {.97, .96, .92}, {.95, .64, .54}}};
+    constexpr std::array<Float3, 4> metal{{{.98f, .78f, .34f}, {.75f, .76f, .74f}, {.97f, .96f, .92f}, {.95f, .64f, .54f}}};
     b.metal_rgb = metal.at(unsigned(opt.finish));
     b.metal_roughness = std::array{.29f, .38f, .21f, .32f}.at(unsigned(opt.finish));
     return b;

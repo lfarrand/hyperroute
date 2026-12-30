@@ -37,7 +37,7 @@ struct Layout {
         group.name = "bus";
         group.ref = c.ref;
         auto add = [&](const std::string& pad) {
-            if (pad.empty() || !index.emplace(pad, pads.size()).second)
+            if (pad.empty() || !index.emplace(pad, static_cast<unsigned>(pads.size())).second)
                 throw std::invalid_argument("missing or duplicate pad");
             pads.push_back(pad);
             group.units.push_back({pad, {{"pin", pad}}, true, {}});
@@ -170,7 +170,7 @@ Result optimize(const KiCadPcb& pcb, const Contract& c, Options opts) {
                 }
         }
         std::vector<Score> costs(candidates.size());
-        const unsigned workers = std::min<std::size_t>(opts.workers, candidates.size());
+        const unsigned workers = static_cast<unsigned>(std::min<std::size_t>(opts.workers, candidates.size()));
         auto evaluate = [&](unsigned start) {
             for (unsigned j = start; j < candidates.size(); j += workers)
                 costs[j] = geometry.score(candidates[j], opts.crossing_penalty_um);
@@ -179,7 +179,7 @@ Result optimize(const KiCadPcb& pcb, const Contract& c, Options opts) {
         for (unsigned i = 1; i < workers; ++i) jobs.push_back(std::async(std::launch::async, evaluate, i));
         evaluate(0);
         for (auto& job : jobs) job.get();
-        evaluated += costs.size();
+        evaluated += static_cast<unsigned>(costs.size());
         auto min = std::min_element(costs.begin(), costs.end());
         if (min == costs.end() || *min >= score) break;
         best = candidates[min - costs.begin()];

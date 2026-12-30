@@ -304,15 +304,18 @@ std::string archive(const std::map<std::string, std::string> &files) {
             for (int i = 0; i < 8; i++)
                 crc = (crc >> 1) ^ ((crc & 1) ? 0xedb88320u : 0u);
         }
-        auto fields = little(20, 2) + little(0) + little(0x00210000) + little(~crc) + little(bytes.size()) +
-                      little(bytes.size()) + little(path.size(), 2) + little(0, 2);
-        central +=
-            little(0x02014b50) + little(20, 2) + fields + std::string(10, 0) + little(local.size()) + path;
+        auto fields = little(20, 2) + little(0) + little(0x00210000) + little(~crc) +
+                      little(static_cast<unsigned>(bytes.size())) +
+                      little(static_cast<unsigned>(bytes.size())) +
+                      little(static_cast<unsigned>(path.size()), 2) + little(0, 2);
+        central += little(0x02014b50) + little(20, 2) + fields + std::string(10, 0) +
+                   little(static_cast<unsigned>(local.size())) + path;
         local += little(0x04034b50) + fields + path + bytes;
     }
-    auto count = little(files.size(), 2);
-    return local + central + little(0x06054b50) + little(0) + count + count + little(central.size()) +
-           little(local.size()) + little(0, 2);
+    auto count = little(static_cast<unsigned>(files.size()), 2);
+    return local + central + little(0x06054b50) + little(0) + count + count +
+           little(static_cast<unsigned>(central.size())) + little(static_cast<unsigned>(local.size())) +
+           little(0, 2);
 }
 
 // Backward Euler is affine at a fixed step. Work in rises above ambient,

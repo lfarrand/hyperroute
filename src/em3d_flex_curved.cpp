@@ -150,8 +150,8 @@ Mesh mesh(const Cutout &c) {
         auto xy = c.origin_nm + p.across * q.x + p.axis * y;
         return MechPoint{xy.x, xy.y, q.y};
     };
-    double theta = p.rotation(c.length);
-    result.exit_origin_nm = map(c.length, c.width * .5, c.thickness * .5);
+    double theta = p.rotation(static_cast<double>(c.length));
+    result.exit_origin_nm = map(static_cast<double>(c.length), c.width * .5, c.thickness * .5);
     result.exit_tangent = {p.across.x * std::cos(theta), p.across.y * std::cos(theta), -std::sin(theta)};
     result.exit_normal = {p.across.x * std::sin(theta), p.across.y * std::sin(theta), std::cos(theta)};
     std::array<std::set<double>, 3> cuts{p.cuts, {}, {}};
@@ -169,8 +169,8 @@ Mesh mesh(const Cutout &c) {
             return false;
         }
         for (int k = 0; k < 3; ++k) {
-            cuts[k].insert(b.low[k]);
-            cuts[k].insert(b.high[k]);
+            cuts[k].insert(static_cast<double>(b.low[k]));
+            cuts[k].insert(static_cast<double>(b.high[k]));
         }
         return true;
     };
@@ -218,7 +218,7 @@ Estimate estimate(const Cutout &c, Nm w, double er) {
     require(er >= 1 && std::isfinite(er) && w > 0 && w <= c.width, "invalid plate geometry");
     constexpr double eps0 = 8.8541878128e-12;
     double flat = 376.730313668 * c.thickness / (w * std::sqrt(er));
-    double effective = c.length, mutual = 0;
+    double effective = static_cast<double>(c.length), mutual = 0;
     for (std::size_t i = 0; i < p.arcs.size(); ++i) {
         auto &a = p.arcs[i];
         double inner = a.radius - (a.angle > 0 ? a.neutral : c.thickness - a.neutral);

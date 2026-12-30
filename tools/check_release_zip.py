@@ -38,6 +38,7 @@ import zipfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_version  # noqa: E402
+from release_prompt_bundle import cli_files  # noqa: E402
 from kicad_roundtrip import run_hidden  # noqa: E402
 
 ROOT = check_version.ROOT
@@ -93,7 +94,7 @@ def expected(kind, platform, sources, ipc=()):
     IPC plugin's own files; with none, the zip holds no hyperroute_ipc folder."""
     exe = exe_name(platform)
     if kind == "cli":
-        return sorted([exe, "README.md", "LICENSE", "NOTICE"])
+        return sorted([exe, "README.md", "LICENSE", "NOTICE", *cli_files(ROOT)])
     names = ["LICENSE", "NOTICE", "hyperroute/kicad_roundtrip.py", "hyperroute/bin/" + exe]
     names += ["hyperroute/" + n for n in sources]
     if ipc:

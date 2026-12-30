@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/multiphysics_spec_oplog.hpp"
+#include "kr/portable_from_chars.hpp"
 
 #include "kr/input_sha256.hpp"
 #include "strict_json.hpp"
@@ -124,7 +125,7 @@ private:
             return resolve(name, depth);
         }
         double value = 0;
-        auto r = std::from_chars(s.data(), s.data() + s.size(), value);
+        auto r = kr::from_chars_double(s.data(), s.data() + s.size(), value);
         require(r.ec == std::errc{} && std::isfinite(value), "spec.number");
         s.remove_prefix(r.ptr - s.data());
         return {value, {}};

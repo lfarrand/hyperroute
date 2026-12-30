@@ -117,7 +117,7 @@ TEST_CASE("HIP exact stamps match router boundaries and wide capsule products", 
         const auto r = run(b);
         check_router(b, r);
         CHECK(r.copper[0] == 0);
-        CHECK(r.copper[1] == (test == Test::Closed));
+        CHECK(r.copper[1] == std::uint8_t(test == Test::Closed));
         CHECK(r.copper[2] == 1);
     }
     // Translate past the range in which a double can resolve single nanometres.

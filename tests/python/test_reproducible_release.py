@@ -146,6 +146,11 @@ class PackageReleaseTests(unittest.TestCase):
         (root / "tools").mkdir(parents=True, exist_ok=True)
         for mod in cz.IPC_SHARED:
             (root / "tools" / mod).write_text("# tool module\n", encoding="utf-8")
+        from release_prompt_bundle import cli_files
+        for rel in cli_files(Path(ROOT)):
+            dst = root / rel
+            dst.parent.mkdir(parents=True, exist_ok=True)
+            dst.write_text("# fixture\n", encoding="utf-8")
         pdir = root / "kicad_plugin" / "hyperroute"
         pdir.mkdir(parents=True, exist_ok=True)
         (pdir / "__init__.py").write_text("# swig\n", encoding="utf-8")

@@ -332,7 +332,8 @@ Patch heal(const Inputs& input, Bounds tile) {
             if (e.id == f.id) continue;
             I lo = std::max({tile.b, e.a.y, f.a.y}), hi = std::min({tile.t, e.b.y, f.b.y});
             if (lo >= hi) continue;
-            auto a = e.x(lo) - f.x(lo), b = e.x(hi) - f.x(hi);
+            auto a = e.x(static_cast<long double>(lo)) - f.x(static_cast<long double>(lo)),
+                 b = e.x(static_cast<long double>(hi)) - f.x(static_cast<long double>(hi));
             if (a * b < 0) rows.push_back(std::llround(lo + (hi - lo) * a / (a - b)));
         }
     std::sort(rows.begin(), rows.end());
@@ -365,7 +366,7 @@ Patch heal(const Inputs& input, Bounds tile) {
                 anchor |= state.contacts > 0;
             } else if (start) {
                 auto at = [&](const Edge& edge, I y) {
-                    return std::clamp<I>(std::llround(edge.x(y)), tile.l, tile.r);
+                    return std::clamp<I>(std::llround(edge.x(static_cast<long double>(y))), tile.l, tile.r);
                 };
                 I l = at(*start, b), u = at(*start, t), r = std::max(l, at(e, b)), v = std::max(u, at(e, t));
                 if (l < r || u < v) {

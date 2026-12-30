@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/capacitor_eol_aging.hpp"
+#include "kr/portable_from_chars.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -161,7 +162,7 @@ std::optional<RailAging> rail_aging(const AgingBuck& b, std::span<const std::str
     if (args.size() != 2 || args[0] != "--aging-years" || args[1].empty()) return std::nullopt;
     const auto s = args[1];
     double years;
-    const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), years);
+    const auto [ptr, ec] = kr::from_chars_double(s.data(), s.data() + s.size(), years);
     if (ec != std::errc{} || ptr != s.data() + s.size()) return std::nullopt;
     return rail_aging(b, years);
 }

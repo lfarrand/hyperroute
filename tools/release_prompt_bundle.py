@@ -88,6 +88,8 @@ def prepare(folder):
     for script, (old, new) in EDITS.items():
         path = folder / "tools" / script
         source = path.read_text(encoding="utf-8")
+        if "from release_prompt_bundle import " in source:
+            continue
         if source.count(old) != 1:
             raise ValueError(f"Review the manifest patch for {script}")
         if script == "package_release.py":

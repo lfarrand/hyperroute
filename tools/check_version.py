@@ -48,7 +48,10 @@ def tag_problem(tag, version):
 # What a line holds when it states a version of ours: the word, or the product's name.
 VERSION_WORD = re.compile(r"version|hyperroute", re.IGNORECASE)
 # External wire/document standard declarations whose fixed format version is not HyperRoute's version.
-EXTERNAL_FORMAT_VERSION = re.compile(r"<\?xml\s+version=|REQ-IF-VERSION", re.IGNORECASE)
+EXTERNAL_FORMAT_VERSION = re.compile(
+    r"<\?xml\s+version=|REQ-IF-VERSION|fmi2GetVersion|fmiVersion=|VersionedProcessProfile",
+    re.IGNORECASE,
+)
 
 
 def in_string(line, start, end):

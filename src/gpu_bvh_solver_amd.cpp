@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gpu_bvh_solver_amd.hpp"
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -44,8 +47,63 @@ void main() {
 
 namespace kr::gpu {
 namespace {
+#ifdef _MSC_VER
+struct U128 {
+    std::uint64_t lo = 0, hi = 0;
+    constexpr U128() = default;
+    constexpr U128(std::uint64_t v) : lo(v), hi(0) {}
+    constexpr U128(std::uint64_t l, std::uint64_t h) : lo(l), hi(h) {}
+    constexpr explicit operator bool() const { return lo != 0 || hi != 0; }
+    friend U128 operator*(U128 a, U128 b) {
+        std::uint64_t hi_mul = 0;
+        const std::uint64_t lo_mul = _umul128(a.lo, b.lo, &hi_mul);
+        return {lo_mul, hi_mul + a.lo * b.hi + a.hi * b.lo};
+    }
+    friend constexpr bool operator<(U128 a, U128 b) { return a.hi != b.hi ? a.hi < b.hi : a.lo < b.lo; }
+};
+struct I128 {
+    std::uint64_t lo = 0;
+    std::int64_t hi = 0;
+    constexpr I128() = default;
+    constexpr I128(int v) : lo(static_cast<std::uint64_t>(static_cast<std::int64_t>(v))), hi(v < 0 ? -1 : 0) {}
+    constexpr I128(std::uint32_t v) : lo(v), hi(0) {}
+    constexpr I128(std::int64_t v) : lo(static_cast<std::uint64_t>(v)), hi(v < 0 ? -1 : 0) {}
+    constexpr I128(std::uint64_t v) : lo(v), hi(0) {}
+    constexpr I128(std::uint64_t l, std::int64_t h) : lo(l), hi(h) {}
+    constexpr I128 operator-() const {
+        const std::uint64_t nl = ~lo + 1u;
+        return {nl, ~hi + (nl == 0 ? 1 : 0)};
+    }
+    friend constexpr I128 operator+(I128 a, I128 b) {
+        const std::uint64_t l = a.lo + b.lo;
+        const std::uint64_t c = l < a.lo ? 1u : 0u;
+        return {l, static_cast<std::int64_t>(static_cast<std::uint64_t>(a.hi) +
+                                             static_cast<std::uint64_t>(b.hi) + c)};
+    }
+    friend constexpr I128 operator-(I128 a, I128 b) { return a + (-b); }
+    friend I128 operator*(I128 a, I128 b) {
+        const bool neg = (a.hi < 0) != (b.hi < 0);
+        const I128 ua = a.hi < 0 ? -a : a;
+        const I128 ub = b.hi < 0 ? -b : b;
+        std::uint64_t hi_mul = 0;
+        const std::uint64_t lo_mul = _umul128(ua.lo, ub.lo, &hi_mul);
+        const std::uint64_t cross_hi = hi_mul + ua.lo * static_cast<std::uint64_t>(ub.hi) +
+                                       static_cast<std::uint64_t>(ua.hi) * ub.lo;
+        const I128 res{lo_mul, static_cast<std::int64_t>(cross_hi)};
+        return neg ? -res : res;
+    }
+    constexpr explicit operator U128() const { return {lo, static_cast<std::uint64_t>(hi)}; }
+    friend constexpr bool operator<(I128 a, I128 b) { return a.hi != b.hi ? a.hi < b.hi : a.lo < b.lo; }
+    friend constexpr bool operator<=(I128 a, I128 b) { return !(b < a); }
+    friend constexpr bool operator>(I128 a, I128 b) { return b < a; }
+    friend constexpr bool operator>=(I128 a, I128 b) { return !(a < b); }
+};
+using I = I128;
+using U = U128;
+#else
 using I = __int128_t;
 using U = __uint128_t;
+#endif
 struct Point {
     int64_t x, y;
 };

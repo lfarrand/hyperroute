@@ -55,7 +55,7 @@ std::vector<uint64_t> routed_cost(const FrozenWave& b, const WaveRequest& q) {
     struct Edge {
         unsigned from, dir, price;
     };
-    const unsigned n = b.cells.size(), area = b.width * b.height;
+    const unsigned n = static_cast<unsigned>(b.cells.size()), area = b.width * b.height;
     std::vector<std::vector<Edge>> incoming(n);
     for (unsigned u = 0; u < n; ++u) {
         int dx = 1, dy = 0;
@@ -219,8 +219,13 @@ void copper_fixture(const char* path, size_t expected) {
         double x{}, y{}, u{}, v{}, width{};
         const auto start = line.find("(start ");
         expect(start != std::string::npos &&
+#ifdef _MSC_VER
+                   sscanf_s(line.c_str() + start, "(start %lf %lf) (end %lf %lf) (width %lf)", &x, &y, &u, &v,
+                            &width) == 5,
+#else
                    std::sscanf(line.c_str() + start, "(start %lf %lf) (end %lf %lf) (width %lf)", &x, &y, &u,
                                &v, &width) == 5,
+#endif
                "unexpected fixture record");
         auto nm = [](double mm) { return int32_t(std::llround(mm * 1e6)); };
         board.push_back({nm(x), nm(y), nm(u), nm(v), uint32_t(nm(width / 2))});
@@ -278,7 +283,7 @@ void solve(unsigned width, unsigned height, bool spd) {
         entry(i, height == 1 ? 2 : 5);
         if (i % width + 1 < width) entry(i + 1, spd ? -1 : -0.5);
         if (i + width < n) entry(i + width, -1);
-        a.offsets.push_back(a.values.size());
+        a.offsets.push_back(static_cast<std::uint32_t>(a.values.size()));
     }
     if (height == 1) {
         std::fill(rhs.begin(), rhs.end(), 0);

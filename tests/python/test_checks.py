@@ -394,6 +394,7 @@ class FindingCodes(unittest.TestCase):
             ("via_spans.cpp", 'code = "bad_span"; issues.push_back({"bad_pair", msg});', {"bad_span", "bad_pair"}),
             ("placer.cpp", 'add_diag("bad_fence", part, msg);', {"bad_fence"}),
             ("audit.cpp", 'f.rule_id = "fab.min"; report.error_code = "no_data";', {"fab.min", "no_data"}),
+            ("format.cpp", 's = " exit_code=" + std::to_string(x) + " out=\\"assembly.html\\"";', set()),
         ]:
             with self.subTest(name=name):
                 path = self.root / "src" / name
@@ -547,6 +548,9 @@ class VersionParsing(unittest.TestCase):
             # external wire/document standard declarations (XML 1.0 and ReqIF 1.0)
             'consume("<?xml version=\\"1.0\\"?>");',
             'require(trim(header.child("REQ-IF-VERSION").text) == "1.0", "unsupported ReqIF version");',
+            'const char *fmi2GetVersion(void){return "2.0";}',
+            's << "<fmiModelDescription fmiVersion=\\"2.0\\"";',
+            'VersionedProcessProfile row{"wuerth_basic_2l_2oz_outer", "2.0", "Supplier", {}};',
         ]
         copies = ['out << "hyperroute 1.0";', "__version__ = '1.0'", 'VERSION = "v1.0"', '{"version": "1.0"}',
                   'os << "\\"version\\": \\"1.0\\"";', '#define KR_VERSION "1.0"', 'print("HyperRoute", "1.0")',
@@ -765,7 +769,11 @@ class ReleaseZips(unittest.TestCase):
             self.assertIsNone(cz.parse_name(bad), bad)
 
     def test_expected_contents_differ_by_kind_and_platform(self):
-        self.assertEqual(cz.expected("cli", "windows-x86_64", self.SOURCES), ["LICENSE", "NOTICE", "README.md", "hyperroute.exe"])
+        from release_prompt_bundle import cli_files
+        self.assertEqual(
+            cz.expected("cli", "windows-x86_64", self.SOURCES),
+            sorted(["LICENSE", "NOTICE", "README.md", "hyperroute.exe", *cli_files(Path(ROOT))]),
+        )
         plugin = cz.expected("plugin", "macos-arm64", self.SOURCES)
         self.assertEqual(plugin, ["LICENSE", "NOTICE", "hyperroute/__init__.py", "hyperroute/action.py",
                                   "hyperroute/bin/hyperroute", "hyperroute/kicad_roundtrip.py"])

@@ -99,7 +99,7 @@ Mask Backend::masks(Grid g, std::span<const Shape> shapes, Test test, double cle
         }
         last_ = supported ? hip_masks(stamps, points, out) : Fallback::Geometry;
         if (last_ == Fallback::None) return out;
-        std::fill(out.begin(), out.end(), 0);  // discard any partial device readback
+        std::fill(out.begin(), out.end(), std::uint8_t{0});  // discard any partial device readback
     }
     Audit cpu;
     cpu.request_metal = false;

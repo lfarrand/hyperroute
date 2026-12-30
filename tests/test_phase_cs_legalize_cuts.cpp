@@ -297,7 +297,7 @@ namespace {
 TEST_CASE("PIC programmer routed demo has no false via-pair pinch") {
     // Read the repository's own rules board locally. Use both copper layers,
     // every routed segment and every through via. No copied fixture.
-    auto root = std::filesystem::path(__FILE__).parent_path().parent_path();
+    auto root = std::filesystem::path(KR_SOURCE_DIR);
     std::ifstream pcb(root / "rules" / "pic_programmer-rules.kicad_pcb");
     REQUIRE(pcb.good());
     std::map<std::string, int> nets;

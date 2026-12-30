@@ -231,7 +231,7 @@ double cylinder(bool quadratic) {
     return state.displacement[point(m.mesh, 3, .5)][0] * 2000 / 3 / (expected * 8 / 13);
 }
 } // namespace
-TEST_CASE("Lamé compound cylinder and cyclic plated via", "[mechanics]") {
+TEST_CASE("Lame compound cylinder and cyclic plated via", "[mechanics]") {
     auto a = cylinder(false), b = cylinder(true);
     CAPTURE(a, b);
     CHECK(near(a, 1, .01));

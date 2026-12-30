@@ -97,7 +97,7 @@ void observe(Cell& cell, I x, I y, const Copper& p) {
             else hi = mid;
         }
         // hi may itself be attainable if a prior shape was closer.
-        if (product(hi * hi, den) > numerator) cell.distance_nm = lo - radius;
+        if (product(hi * hi, den) > numerator) cell.distance_nm = static_cast<std::uint32_t>(lo - radius);
     }
 }
 

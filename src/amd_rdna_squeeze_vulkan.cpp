@@ -49,7 +49,7 @@ Reduction reduce(std::span<const std::int32_t> margins, Index columns, Backend b
         for (Index x = 0; x < columns; ++x) {
             const auto i = row + x;
             best = std::min(best, margins[i]);
-            if (margins[i] < 0) result.edges.push_back(i);
+            if (margins[i] < 0) result.edges.push_back(static_cast<Index>(i));
             std::int64_t sum = -4LL * margins[i];
             if (x) sum += margins[i - 1];
             if (x + 1 < columns) sum += margins[i + 1];
@@ -94,7 +94,7 @@ std::vector<Chunk> plan(Index count, std::uint64_t cost, std::uint64_t budget) {
     require(cost && cost <= budget && budget < watchdog, "unsafe chunk budget");
     std::vector<Chunk> chunks;
     for (Index i = 0; i < count;) {
-        const auto n = std::min<Index>(count - i, budget / cost);
+        const auto n = static_cast<Index>(std::min<std::uint64_t>(count - i, budget / cost));
         chunks.push_back({i, n, n * cost});
         i += n;
     }
@@ -725,7 +725,7 @@ Projection project(std::span<const float> a, std::span<const float> b, Index m, 
 Stream stream(std::span<const Index> base, std::span<const Index> deltas, std::uint64_t cost,
               std::uint64_t budget, Backend backend) {
     require(base.size() == deltas.size() && base.size() <= max_index, "invalid delta dimensions");
-    const auto chunks = plan(base.size(), cost, budget);
+    const auto chunks = plan(static_cast<Index>(base.size()), cost, budget);
     Stream out;
     if (backend == Backend::automatic && !chunks.empty()) {
 #ifdef KR_RDNA_VULKAN

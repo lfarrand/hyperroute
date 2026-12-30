@@ -137,9 +137,9 @@ PhaseReport rolling_phase(std::span<const PhaseStep> route, double window) {
     for (long double x = 0;;) {
         auto a = sample(knots, left, x, 0);
         auto b = sample(knots, right, x, w);
-        if (x > 0) observe(x, difference(b.before, a.before));
-        if (x == 0) observe(x, b.after);
-        if (x > 0 || x < last) observe(x, difference(b.after, a.after));
+        if (x > 0) observe(static_cast<double>(x), difference(b.before, a.before));
+        if (x == 0) observe(static_cast<double>(x), b.after);
+        if (x > 0 || x < last) observe(static_cast<double>(x), difference(b.after, a.after));
         if (x == last) break;
         while (i < knots.size() && knots[i].x <= x)
             ++i;

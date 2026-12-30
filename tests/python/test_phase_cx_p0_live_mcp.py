@@ -87,10 +87,11 @@ class Attachment(unittest.TestCase):
             thread = threading.Thread(target=server.serve_forever, args=(0.01,))
             thread.start()
 
-            def post(message, token=server.token, **headers):
+            def post(message, token=server.token, body_bytes=None, **headers):
                 conn = HTTPConnection(*server.server_address, timeout=3)
                 try:
-                    conn.request("POST", "/mcp", json.dumps(message).encode(),
+                    payload = json.dumps(message).encode() if body_bytes is None else body_bytes
+                    conn.request("POST", "/mcp", payload,
                                  dict(Authorization="Bearer " + token, **headers))
                     response = conn.getresponse()
                     data = response.read()
@@ -100,11 +101,11 @@ class Attachment(unittest.TestCase):
 
             try:
                 move = request("edit", action="move", arguments=dict(target="a", at=[1, 2]), if_revision=0)
-                self.assertEqual(post(move, other.token)[0], 401)
-                self.assertEqual(post(move, Origin="null")[0], 403)
+                self.assertEqual(post(move, other.token, body_bytes=b"")[0], 401)
+                self.assertEqual(post(move, body_bytes=b"", Origin="null")[0], 403)
                 for host in ("localhost", "127.0.0.2", "example.org", "127.0.0.1:1"):
-                    self.assertEqual(post(move, Host=host)[0], 403)
-                self.assertEqual(post(move, **{"Content-Length": "123456789"})[0], 400)
+                    self.assertEqual(post(move, body_bytes=b"", Host=host)[0], 403)
+                self.assertEqual(post(move, body_bytes=b"", **{"Content-Length": "123456789"})[0], 400)
                 self.assertEqual(post({k: v for k, v in move.items() if k != "id"})[0], 202)
                 self.assertEqual(self.gui.revision, 0)
                 base = dict(jsonrpc="2.0", id=3)

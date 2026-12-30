@@ -383,6 +383,46 @@ add_executable(kr_tests
   test_phase_dc_mech_moisture_gasket.cpp
   test_phase_dd_fastpath_progressive_trust.cpp
   test_portable_from_chars.cpp
+  test_ai_autopilot_and_house_memory.cpp
+  test_ai_quiet_watch_incremental_codesign.cpp
+  test_ai_tool_orchestrator.cpp
+  test_amd_bvh_rayquery.cpp
+  test_bvh_batch_filter.cpp
+  test_gpu_vendor_scoped_kernels.cpp
+  test_hip_exact_raster.cpp
+  test_hip_explain_unrouted.cpp
+  test_hip_wave_tables.cpp
+  test_item211_part2_and_83_84_amd_gpu.cpp
+  test_item212_amd_exact_raster.cpp
+  test_item217_hip_placer.cpp
+  test_item300_stickhub_and_board_mins.cpp
+  test_phase_cf_backdrill_hyp.cpp
+  test_phase_cf_dense_shove_replay.cpp
+  test_phase_cf_si_screens_regional_stacks.cpp
+  test_phase_cn_emc_pdn_magnetics.cpp
+  test_phase_cn_hs_rf_thermal.cpp
+  test_phase_cn_power_protection.cpp
+  test_phase_cn_sensing_leakage.cpp
+  test_phase_cp_dru_author.cpp
+  test_phase_cp_subcircuit_synth.cpp
+  test_phase_cq_amd_rdna.cpp
+  test_phase_cq_cr_calibrate_voice.cpp
+  test_phase_cs_land_pattern_crules.cpp
+  test_phase_ct_p1_loop_3d.cpp
+  test_phase_cu_rt_baker.cpp
+  test_phase_cv_cw_scribble_sketch.cpp
+  test_phase_cv_p0_copper_dfx.cpp
+  test_phase_cv_p0_timing.cpp
+  test_phase_cv_p1p2_si_console_dock.cpp
+  test_phase_cw_final_rom_msri_reqif.cpp
+  test_phase_cw_p1_pdn_swizzle_multiboard.cpp
+  test_phase_cx_git_kicad11.cpp
+  test_phase_cx_p0_power_guard.cpp
+  test_phase_da_stream_framing_lifecycle.cpp
+  test_phase_db_eigenmode.cpp
+  test_phase_db_mesh_waveport_flex.cpp
+  test_phase_dc_dataset_spec_play.cpp
+  test_phase_dd_spatial_rules_brief.cpp
 )
 if(KR_HAS_CONCURRENT_LAN)
   target_sources(kr_tests PRIVATE test_phase_cv_cw_concurrent_lan.cpp)
@@ -397,6 +437,21 @@ else()
   target_compile_options(kr_test_item202_metal_scoped_gpu PRIVATE -Wall -Wextra $<$<BOOL:${KR_WERROR}>:-Werror>)
 endif()
 add_test(NAME item202_metal_scoped_gpu COMMAND kr_test_item202_metal_scoped_gpu)
+foreach(_standalone_test IN ITEMS
+    item202_intel_cuda_scoped_gpu
+    items_213_216_amd_gpu
+    phase_cs_layer_advisor
+    phase_cs_style_session_backoff)
+  add_executable(kr_test_${_standalone_test} test_${_standalone_test}.cpp)
+  kr_link_core(kr_test_${_standalone_test})
+  target_include_directories(kr_test_${_standalone_test} PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+  if(MSVC)
+    target_compile_options(kr_test_${_standalone_test} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
+  else()
+    target_compile_options(kr_test_${_standalone_test} PRIVATE -Wall -Wextra $<$<BOOL:${KR_WERROR}>:-Werror>)
+  endif()
+  add_test(NAME ${_standalone_test} COMMAND kr_test_${_standalone_test})
+endforeach()
 add_executable(kr_mock_xyce mock_xyce.cpp)
 set_target_properties(kr_mock_xyce PROPERTIES OUTPUT_NAME Xyce
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mock-xyce")
@@ -1029,6 +1084,24 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_pyhyperem COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pyhyperem.py)
   set_tests_properties(python_pyhyperem PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_verify_items_587_588_live_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_verify_items_587_588_live_llm.py)
+  add_test(NAME python_drc_defect_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_drc_defect_parity.py)
+  add_test(NAME python_dsn_board_min_enforcer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dsn_board_min_enforcer.py)
+  add_test(NAME python_em3d_palace_amr COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_amr.py)
+  add_test(NAME python_em3d_palace_parallel COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_parallel.py)
+  add_test(NAME python_item137_linux_release_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item137_linux_release_record.py)
+  add_test(NAME python_item137_prompt_bundle_and_tutorial COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item137_prompt_bundle_and_tutorial.py)
+  add_test(NAME python_item171_live_zone_undo COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item171_live_zone_undo.py)
+  add_test(NAME python_item405_intel_spice_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item405_intel_spice_record.py)
+  add_test(NAME python_item820_plugin_mcp_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item820_plugin_mcp_parity.py)
+  add_test(NAME python_item92_live_hidpi_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item92_live_hidpi_tabs.py)
+  add_test(NAME python_items_280_279_291_records COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_items_280_279_291_records.py)
+  add_test(NAME python_package_linux_ai_runtime COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_package_linux_ai_runtime.py)
+  add_test(NAME python_phase_cx_p0_live_mcp COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_phase_cx_p0_live_mcp.py)
+  add_test(NAME python_route_selected_region COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_route_selected_region.py)
+  set_tests_properties(python_route_selected_region PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_select_v03_defaults COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_select_v03_defaults.py)
+  add_test(NAME python_tscircuit_circuit_json COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_tscircuit_circuit_json.py)
+  add_test(NAME python_verify_large_boards_item232 COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_verify_large_boards_item232.py)
   foreach(backend vulkan cuda)
     if(TARGET kr_advice_${backend})
       string(TOUPPER "${backend}" unit)

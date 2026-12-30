@@ -9,12 +9,14 @@
 #include <iomanip>
 #include <memory>
 #include <set>
-#include <spawn.h>
 #include <sstream>
 #include <stdexcept>
-#include <sys/wait.h>
 #include <tuple>
+#ifndef _WIN32
+#include <spawn.h>
+#include <sys/wait.h>
 #include <unistd.h>
+#endif
 
 namespace kr::ai_bench {
 namespace {
@@ -28,6 +30,11 @@ bool positive(double v) {
 // Only generated numeric node IDs and validated numbers reach the solver.
 // Anonymous files avoid named scratch paths and pipe backpressure.
 std::vector<double> simulate(const std::string& deck, std::size_t count) {
+#ifdef _WIN32
+    (void)deck;
+    (void)count;
+    throw std::runtime_error("ngspice_unavailable");
+#else
     using File = std::unique_ptr<FILE, int (*)(FILE*)>;
     File input(std::tmpfile(), std::fclose), output(std::tmpfile(), std::fclose);
     require(input && output && std::fwrite(deck.data(), 1, deck.size(), input.get()) == deck.size() &&
@@ -71,6 +78,7 @@ std::vector<double> simulate(const std::string& deck, std::size_t count) {
     }
     require(result.size() == count, "incomplete_spice_result");
     return result;
+#endif
 }
 
 struct Topology {

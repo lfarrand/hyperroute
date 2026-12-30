@@ -120,7 +120,7 @@ long long available(const Pool &pool, long long need, Day now, const Event *outa
 
 Risk assess(const Pool &pool, long long need, Day now, const std::vector<int> &horizons) {
     Risk r;
-    double n = pool.size(), hhi = 0, lifecycle = 0, variability = 0;
+    double n = static_cast<double>(pool.size()), hhi = 0, lifecycle = 0, variability = 0;
     for (size_t i = 0; i < labels.size(); ++i) {
         std::map<std::string, double> share;
         for (auto p : pool)
