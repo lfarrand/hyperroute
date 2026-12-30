@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 861.
+- Items in the plan: 862.
 
 - Done: 719.
 
-- Not done: 142.
+- Not done: 143.
 
 - In progress: 53.
 
-- Open: 88.
+- Open: 89.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Item 862 — Full KiCad 10 & Altium Designer Teardrop Parity).** Added open `P1` **Item 862** in Wave 41 (Phase CS) requested by Lee on 2026-12-30 extending HyperRoute's existing `--add-teardrops` engine to complete KiCad 10 and Altium Designer parity across CLI, GUI, routing plans, KiCad IPC plugin, and Altium `.PcbDoc` I/O: all KiCad 10 parameters and per-pad/per-via overrides, enforced `prefer_zone_connections`, Altium `Arc`/`Track`/`Zone` styles, percentage vs absolute sizing, adaptive symmetric/asymmetric shrink-to-fit, routed `arc` entries into vias/pads, track-to-track T-junctions and width-change tapers, via-type/layer/net-class/selected-region/impedance-guard scopes, `Add`/`Update`/`Remove` with locked-teardrop preservation and single-step Undo, and live non-mutating GUI preview. Existing item statuses (`1` to `861`) are unchanged.
 
 **30 December 2026 (Phase CS, Wave 41, items 845 to 861).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High and Codex Faradyne Astra 6.3 High) of `https://github.com/DingoOz/TraceMaker` (`v0.13.0` / `26a6daedf5`, `GPL-3.0-or-later`) against HyperRoute `merge-train-29` (`2829a362f`) and items `1` to `844` add **17 strictly deduplicated clean-room open items** in **Phase CS** (Wave 41, items **845 to 861**; [notes](docs/research/tracemaker-gap-audit-2026-12-30/NOTES.md)): four `P0` items (**845** fail-closed physical DRC comparison refusing clean verdicts on incomplete reports or moved physical faults on surviving UUIDs, **846** opt-in relaxed-clearance rescue with off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization, **847** planar Leiserson-Maley cut-capacity, cell via-room, and whole-board obligatory-crossing bottleneck certificates, **848** deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and thermal-spoke corridor protection), nine `P1` items (**849** seeded broken-board DRC defect-injection parity suite and weekly upstream KiCad drift CI job, **850** approved manufacturer 2D land-pattern footprint auditor with handedness-aware rigid alignment, **851** staggered-via differential-pair side-exchange crossover preserving forward travel, **852** counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections, **853** crowded-source search reversal, 100k-expansion two-sided reachability abort, and deterministic `--search-mem-mb` cap, **854** native inner copper layer editor and disposable-copy approved stackup/layer-count advisor, **855** exact dual-LP weighted HPWL lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier, **856** deterministic UCB1 bandit placement routability closure loop with dynamic decoupling hinge and movable keepouts, **857** versioned declarative component-rule catalogue with strict overrides and per-instance evidence-to-measurement ledger), and four `P2` items (**858** live viewer stall-freeze rejected-path inspector, zstd-framed event/heatmap replay log, and zero-curses CLI TUI, **859** bidirectional tscircuit Simple Route JSON converter and optional GIL-released `pybind11` module, **860** `--max-neck-mm` escape boundary splitting, trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links, **861** stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off). Zero GPL-3.0 code or fixtures were imported; existing item statuses (`1` to `844`) are unchanged.
 
@@ -2658,7 +2660,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 844 -->
     - **844** Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export (follows 815, 822, 827, 828, 829).
 
-41. **Wave 41.** Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, and session/SRJ/stall-freeze UX.
+41. **Wave 41.** Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, full KiCad 10 & Altium teardrop parity, and session/SRJ/stall-freeze UX.
     <!-- 845 -->
     - **845** Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs.
     <!-- 846 -->
@@ -2693,6 +2695,8 @@ Beside the waves: item 7 in a separate visible editor session.
     - **860** Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links (follows 534, 598).
     <!-- 861 -->
     - **861** Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off (follows 202, 295, 785, 819, 820).
+    <!-- 862 -->
+    - **862** Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview (follows 582, 536, 815).
 
 <!-- plan_graph: end order -->
 
