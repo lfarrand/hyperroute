@@ -2662,6 +2662,14 @@ item's work can be done on a cloud machine.
 | 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | open |
 | 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | open |
 | 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | open |
+| 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | open |
+| 823 | Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, spice_sim, capacitor_eol_aging, tests | 642, 771, 799, 812, 817 | open |
+| 824 | Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards | CI, PC | ai_remediation_loop, ai_portfolio_selector, ai_autofix_studio_bridge, tests | 280, 627, 746, 786, 812, 815 | open |
+| 825 | Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates | CI, PC, Mac | ai_vlm_board_critique, ai_visual_lasso, inductor_stray_nearfield, cascaded_tdr_correlator, tests | 752, 798, 802, 814, 815 | open |
+| 826 | Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview | CI | ai_copilot_controller, constraint_workbook, gui_app, tests | 598, 654, 748, 812, 819 | open |
+| 827 | Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews | CI | fab_profile_audit, assembly_variant, ai_autofix_studio_bridge, tests | 607, 616, 703, 812, 815 | open |
+| 828 | Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator | CI | ai_engineering_workflows, dft_coverage, ai_spatial_tools, tests | 610, 757, 758, 812, 822 | open |
+| 829 | Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card | CI, PC, Mac | ai_project_memory, ai_house_style_learner, ai_provenance_ledger, gui_local_ai_panel, tests | 634, 738, 753, 813, 818 | open |
 
 ### Order of work
 
@@ -2720,6 +2728,7 @@ stays in the item table.
 | 35 | GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider | 782, 783, 784, 785, 786, 787, 788, 789, 790, 791 | Phase CM (items 782 to 791, all 10/10 done 2026-12-30 in Merge Train 29). Clean-room HyperRoute capabilities for GPU rendering, offline EasyEDA migration, parametric 3D enclosure CAD, compact MCP tooling, fast interactive placement, hierarchical schematic navigation, multi-board workspace, order approval gate, first-run onboarding, and optional AMD-signed FastFlowLM XDNA2 NPU local LLM provider with roofline backend selection. |
 | 36 | Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation | 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809 | Phase CN (items 792 to 809, 18 strictly deduplicated open items from two independent Parallel CLI full-site audits of nearfieldnotes.com; see [notes](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)). Keep every check offline, deterministic, and fail-closed (`unassessed` on missing part curves or stackup data). |
 | 37 | First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling | 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821 | Phase CO (items 810 to 821, 12 open items covering Lee's 2026-12-30 first-class Local AI UX roadmap, switching all runtime builds from upstream prebuilt llama.cpp binaries to `https://github.com/lfarrand/llama.cpp`, and automatic Windows AppContainer RX ACL provisioning for bundled DLLs). Keep all inference 100% local, zero-network, CPU-verifier-gated, and `release_approved: false` until Lee's offline Ed25519 `--signoff`. |
+| 38 | Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory | 822, 823, 824, 825, 826, 827, 828, 829 | Phase CP (items 822 to 829, 8 open items requested by Lee on 2026-12-30 pushing Local AI beyond Phase CO). Keep every feature 100% offline, deterministic-CPU-verifier-gated, copy-previewed with single Undo, and zero-network-verified. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3399,6 +3408,24 @@ Beside the waves: item 7 in a separate visible editor session.
     - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
     <!-- 821 -->
     - **821** Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs (follows 755, 773, 810).
+
+38. **Wave 38.** Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory.
+    <!-- 822 -->
+    - **822** Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists (follows 772, 792, 812).
+    <!-- 823 -->
+    - **823** Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating (follows 642, 771, 799, 812, 817).
+    <!-- 824 -->
+    - **824** Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards (follows 280, 627, 746, 786, 812, 815).
+    <!-- 825 -->
+    - **825** Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates (follows 752, 798, 802, 814, 815).
+    <!-- 826 -->
+    - **826** Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview (follows 598, 654, 748, 812, 819).
+    <!-- 827 -->
+    - **827** Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews (follows 607, 616, 703, 812, 815).
+    <!-- 828 -->
+    - **828** Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator (follows 610, 757, 758, 812, 822).
+    <!-- 829 -->
+    - **829** Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card (follows 634, 738, 753, 813, 818).
 
 <!-- plan_graph: end order -->
 
@@ -4158,6 +4185,34 @@ flowchart LR
     i819["819 Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration"]
     %% 820
     i820["820 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure"]
+  end
+  %% Lane: Hardware-to-firmware and closed-loop subcircuit AI
+  subgraph hardware_to_firmware_and_closed_loop_subcircuit_ai ["Lane: Hardware-to-firmware and closed-loop subcircuit AI"]
+    %% 822
+    i822["822 Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists"]
+    %% 823
+    i823["823 Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating"]
+  end
+  %% Lane: Autonomous Pareto board optimizer and bench multimodal diagnosis
+  subgraph autonomous_pareto_board_optimizer_and_bench_multimodal_diagnosis ["Lane: Autonomous Pareto board optimizer and bench multimodal diagnosis"]
+    %% 824
+    i824["824 Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards"]
+    %% 825
+    i825["825 Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates"]
+  end
+  %% Lane: Interactive rule authoring and offline cost-cliff advisor
+  subgraph interactive_rule_authoring_and_offline_cost_cliff_advisor ["Lane: Interactive rule authoring and offline cost-cliff advisor"]
+    %% 826
+    i826["826 Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview"]
+    %% 827
+    i827["827 Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews"]
+  end
+  %% Lane: Interactive bring-up test scripts and air-gapped institutional vault
+  subgraph interactive_bring_up_test_scripts_and_air_gapped_institutional_vault ["Lane: Interactive bring-up test scripts and air-gapped institutional vault"]
+    %% 828
+    i828["828 Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator"]
+    %% 829
+    i829["829 Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -5418,6 +5473,66 @@ flowchart LR
   %% 821 follows 773
   %% 821 follows 810
   i810 --> i821
+  %% 822 follows 772
+  %% 822 follows 792
+  i792 --> i822
+  %% 822 follows 812
+  i812 --> i822
+  %% 823 follows 642
+  %% 823 follows 771
+  %% 823 follows 799
+  i799 --> i823
+  %% 823 follows 812
+  i812 --> i823
+  %% 823 follows 817
+  i817 --> i823
+  %% 824 follows 280
+  i280 --> i824
+  %% 824 follows 627
+  %% 824 follows 746
+  i746 --> i824
+  %% 824 follows 786
+  %% 824 follows 812
+  i812 --> i824
+  %% 824 follows 815
+  i815 --> i824
+  %% 825 follows 752
+  %% 825 follows 798
+  i798 --> i825
+  %% 825 follows 802
+  i802 --> i825
+  %% 825 follows 814
+  i814 --> i825
+  %% 825 follows 815
+  i815 --> i825
+  %% 826 follows 598
+  %% 826 follows 654
+  %% 826 follows 748
+  %% 826 follows 812
+  i812 --> i826
+  %% 826 follows 819
+  i819 --> i826
+  %% 827 follows 607
+  %% 827 follows 616
+  %% 827 follows 703
+  %% 827 follows 812
+  i812 --> i827
+  %% 827 follows 815
+  i815 --> i827
+  %% 828 follows 610
+  %% 828 follows 757
+  %% 828 follows 758
+  %% 828 follows 812
+  i812 --> i828
+  %% 828 follows 822
+  i822 --> i828
+  %% 829 follows 634
+  %% 829 follows 738
+  %% 829 follows 753
+  %% 829 follows 813
+  i813 --> i829
+  %% 829 follows 818
+  i818 --> i829
 ```
 
 <!-- plan_graph: end graph -->
@@ -5843,6 +5958,10 @@ file before the next writer starts. File order does not add a technical prerequi
 | Canvas-first visual VLM, ghost diff, and quiet co-design | `src/ai_vlm_board_critique.cpp`, `src/ai_autofix_studio_bridge.cpp`, `src/ai_watch_review_pack.cpp`, `src/ai_prompt_refiner.cpp`, `src/gui_app.cpp` | **814**, **815**, **816** | Live visual lasso VLM inspection via mtmd, on-canvas ghost diff-before-apply with DRC/SPICE/thermal deltas, quiet Watch Mode pills, and incremental multi-turn co-design. |
 | Offline datasheet RAG and workspace house-style memory | `src/ai_bom_datasheet_indexer.cpp`, `src/ai_house_style_learner.cpp`, `src/ai_project_memory.cpp`, `src/gui_schematic_editor.cpp` | **817**, **818** | Drop-a-folder PDF datasheet RAG with exact page and bounding-box citations, plus inspectable per-workspace house-style memory and Item-634-gated idle LoRA updates. |
 | Low-latency Slot-0 scheduling, KiCad parity, and QA closure | `src/ai_kv_offload_manager.cpp`, `src/ai_moe_offload_planner.cpp`, `src/ai_flm_npu_provider.cpp`, `kicad_plugin/hyperroute_ipc/ai_copilot.py`, `tools/hyperroute_mcp_server.py` | **819**, **820** | Persistent Slot-0 warm-up, lossless Lite-to-Pro speculative decoding, zero-interference GPU arbitration, 1:1 KiCad 10 IPC AI parity, offline MCP onboarding, and full-app QA regression closure. |
+| Hardware-to-firmware and closed-loop subcircuit AI | `src/ai_schematic_copilot.cpp`, `src/ai_bom_datasheet_indexer.cpp`, `src/spice_sim.cpp` | **822**, **823** | Hardware-to-firmware pinmux/devicetree co-pilot with anti-smoke bring-up checklists, and closed-loop datasheet-to-verified-subcircuit and SPICE synthesis. |
+| Autonomous Pareto board optimizer and bench multimodal diagnosis | `src/ai_remediation_loop.cpp`, `src/ai_portfolio_selector.cpp`, `src/ai_vlm_board_critique.cpp`, `src/ai_autofix_studio_bridge.cpp` | **824**, **825** | Copy-verified multi-step Pareto board optimizer gallery, and offline bench-to-board FLIR/photo/scope/TDR/EMC multimodal VLM diagnosis. |
+| Interactive rule authoring and offline cost-cliff advisor | `src/ai_copilot_controller.cpp`, `src/constraint_workbook.cpp`, `src/fab_profile_audit.cpp`, `src/gui_app.cpp` | **826**, **827** | Sub-200 ms selection/hover explainer, GBNF plain-English-to-.kicad_dru rule authoring, and offline fab cost-cliff, DFM/DFA, and supply-chain optimization. |
+| Interactive bring-up test scripts and air-gapped institutional vault | `src/ai_engineering_workflows.cpp`, `src/ai_project_memory.cpp`, `src/ai_house_style_learner.cpp`, `src/ai_provenance_ledger.cpp`, `src/gui_local_ai_panel.cpp` | **828**, **829** | Clickable bring-up guide with test-point coverage and offline Python/SCPI bench scripts, plus encrypted air-gapped .hrvault institutional memory and Local AI Trust Card. |
 
 ### Scope and dependency record
 
@@ -29598,6 +29717,154 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 **Done when.** Fresh Windows ZIP extractions and installer deployments launch the sandboxed `lfarrand/llama.cpp` + ONNX Runtime worker cleanly on first launch without manual `icacls` intervention, while preserving strict least-privilege read-only/RX AppContainer isolation.
 
 **Kill criterion.** Stop if any ACL provisioning grants write access on executables/DLLs to the AppContainer, grants network capabilities, or silently falls back to unsandboxed execution when ACL repair fails.
+
+## Phase CP (Wave 38): Next-Generation Local AI Co-Engineering (items 822 to 829)
+
+Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities extending beyond Phase CO (`810`–`821`) across hardware-to-firmware verification, closed-loop datasheet-to-subcircuit synthesis, autonomous Pareto optimization, multimodal bench diagnosis, natural-language `.kicad_dru` rule authoring, offline cost-cliff optimization, interactive lab bring-up scripts, and air-gapped `.hrvault` institutional memory. Every item stays 100% local, zero-network, deterministic-CPU-verifier-gated, and single-Undo reversible.
+
+### 822. Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Next-Generation Local AI #1; leverages Round 7 `STM32_open_pin_data` / `Zephyr` `.dts` corpora).
+
+**Depends on.** 411, 772, 792, 812.
+
+**Why.** Pinmux/DMA collisions, non-5V-tolerant inputs, boot-strap pull-up conflicts, swapped `TX/RX`/`SDA/SCL`, cross-domain back-powering, and schematic-vs-devicetree drift are among the costliest first-spin hardware bring-up failures.
+
+**Scope.** Point the local Copilot at a project's schematic/PCB netlist alongside local firmware trees (`*.dts`, `*.dtsi`, `*.ioc`, `board.h`, `pinmux.c`, `sdkconfig`). Backed by deterministic C++ netlist/pin-table checkers and local MCU pinmux databases, detect pinmux/DMA conflicts, boot-strap hazards, voltage-domain mismatches (integrating Item `792`), missing pull-ups, and swapped serial lines; generate and diff verified Zephyr `.dts` / C pin-header blocks; and output a clickable **First Power-On Anti-Smoke Bring-Up Checklist** anchored to real board test points and expected rail current/voltage bounds.
+
+**Tests.** Deterministic fixture tests covering intentional TX/RX swap, DMA collision, 5V-on-3.3V-non-tolerant pin, boot-strap conflict, and `.dts` pin drift; verify 100% exact detection, clean generated `.dts`/`.h` diffs, valid clickable test-point anchors, and zero fabricated MCU alternate functions when a chip database is absent (`unassessed`).
+
+**Done when.** The HW-to-FW Co-Pilot catches pinmux, voltage-domain, serial-polarity, and devicetree mismatches deterministically offline and produces verified pin-header/DTS updates plus a clickable anti-smoke checklist.
+
+**Kill criterion.** Stop if the co-pilot invents alternate-function pin mappings not backed by an indexed local MCU database or silently passes unverified firmware configs.
+
+### 823. Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Next-Generation Local AI #2).
+
+**Depends on.** 642, 771, 799, 812, 817.
+
+**Why.** Copying application circuits from datasheets, sizing feedback/compensation networks, checking aged MLCC DC-bias derating, and proving loop stability in SPICE takes hours per rail and is error-prone when done manually.
+
+**Scope.** Combine Item `817` bounding-box datasheet RAG, Item `812` C++ tool calling, Item `799` Day-1/Year-N MLCC DC-bias & electrolytic aging, and live offline `ngspice` simulation into a closed-loop subcircuit designer. From a dropped IC PDF + engineering goal (e.g., `24 V -> 5 V @ 3 A`, `< 30 mV` ripple, `>= 55 deg` phase margin), extract exact cited pinouts, `V_FB`, `f_SW`, and abs-max limits; size `L`, `C_out`, divider, and compensation analytically; simulate transient step response and AC loop stability in `ngspice`; and emit a drop-in KiCad schematic sub-sheet, recommended placement cluster, and BOM with clickable PDF page citations — refusing any candidate that fails simulation or rating checks.
+
+**Tests.** End-to-end offline synthesis fixtures for buck, LDO, and op-amp active-filter stages verifying exact `ngspice` ripple/stability convergence, Year-N aged-capacitor corner verification, 100% PDF page/bbox citations, fail-closed refusal when specs are missing or loop phase margin fails, and valid KiCad 10 ERC on the emitted sub-sheet.
+
+**Done when.** Dropping a local IC datasheet PDF and target spec produces a live-`ngspice`-verified, rating-checked KiCad sub-sheet + placement cluster + cited BOM with zero unverified guesses.
+
+**Kill criterion.** Stop if any synthesized sub-sheet is emitted without passing offline simulation and derating checks or if missing datasheet parameters are silently fabricated.
+
+### 824. Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #3).
+
+**Depends on.** 280, 627, 746, 786, 812, 815.
+
+**Why.** Fixing dense power, EMC, thermal, or open-net bottlenecks often requires coordinated multi-step moves (rotating an IC, pulling decoupling caps tight, adding stitching vias, widening a pour, and rerouting) rather than isolated single-object tweaks.
+
+**Scope.** Build a bounded, deterministic multi-step remediation planner running exclusively on isolated board copies. Given a user goal (*Optimize Power & EMC*, *Close Remaining Opens*, *Reduce Thermal Hotspots*), orchestrate Item `812` C++ tools, Tier-2 GNN congestion maps, Fast Placement (`Item 786`), autorouting, and authoritative DRC/EMC/SI/thermal/cost scorecards across 3–5 concrete candidate trajectories. Present a **Pareto comparison gallery** (before/after previews, exact DRC/thermal/completion/via/cost deltas) where the user accepts one winning trajectory via Item `815` Ghost Diff with single-step Undo, while automatically pruning every candidate that introduces a single new DRC violation.
+
+**Tests.** Deterministic multi-board tests verifying bounded step budgets, zero mutation of the live board during exploration, strict pruning of any DRC-regressing trajectory, non-dominated Pareto ranking consistency, and byte-identical single-step Undo after applying a chosen trajectory.
+
+**Done when.** The autonomous explorer produces verified multi-step Pareto board candidates with exact CPU physics/DRC deltas and guarantees zero new DRC violations plus single-step Undo.
+
+**Kill criterion.** Stop if any candidate reaches the gallery with a new DRC violation, if exploration exceeds its deterministic step/expansion budget, or if the live board is mutated prior to explicit user approval.
+
+### 825. Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #4).
+
+**Depends on.** 752, 798, 802, 814, 815.
+
+**Why.** Real lab bring-up produces FLIR thermal images, microscope/phone assembly photos, oscilloscope ringing captures, and TDR/near-field scans that currently sit completely disconnected from the live schematic and PCB layout.
+
+**Scope.** Extend HyperRoute's offline `mtmd` VLM pipeline (`Item 814`) and C++ geometric registration (`Items 798`, `802`) so users can drop bench images or waveform captures onto an open board. Align thermal/optical photos to PCB fiducials/outline coordinates (or correlate TDR/scope/near-field anomalies back to trace coordinates and nets), cross-probe the offending component/net in both Schematic and PCB, diagnose the physical root cause (gate ringing, solder bridge/tombstone/polarity defect, split-plane crossing, hot LDO/inductor), and generate a copy-verified **Rev B ECO Ghost Diff** (`Item 815`) with deterministic fallback when `mtmd` weights are absent.
+
+**Tests.** Fixture tests covering fiducial/homography thermal-image alignment accuracy (`<= 0.5 mm` on test boards), optical defect localization, TDR/scope waveform anomaly-to-net cross-probing, deterministic non-VLM fallback, and verified Rev B ECO proposal generation without network calls.
+
+**Done when.** Dropped FLIR, optical, scope, and TDR/near-field captures register accurately onto PCB/schematic coordinates offline and produce cross-probed root-cause diagnoses plus verified Rev B ECO previews.
+
+**Kill criterion.** Stop if registration silently misaligns without reporting residual error (`mm`) or if VLM diagnoses claim board defects on coordinates/nets that fail cross-check against the real PCB.
+
+### 826. Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #5).
+
+**Depends on.** 598, 654, 748, 812, 819.
+
+**Why.** Engineers routinely wonder *why* a specific trace, via, or clearance triggered a rule, and writing KiCad 10 `.kicad_dru` S-expression syntax by hand for reinforced creepage, differential impedance, and edge keepouts is tedious and error-prone.
+
+**Scope.** Add: (a) a `< 200 ms` selection/hover explainer combining deterministic constraint precedence (`Item 598`) and cached Slot-0 board context (`Item 819`) to explain the exact governing rule, impedance, current density, temperature rise, and return-path quality for any selected copper or DRC marker; and (b) a GBNF-constrained plain-English-to-`.kicad_dru` rule author that compiles natural-language constraints into valid KiCad 10 S-expression rules, highlights every affected net/pad/layer live on canvas BEFORE writing, and validates syntax and rule application against `kicad-cli` (or the native DRU parser offline).
+
+**Tests.** Deterministic tests verifying exact constraint-precedence attribution on multi-rule boards, `< 200 ms` warm explainer response budget, GBNF grammar validity on complex creepage/diff-pair/keepout prompts, live affected-net preview counts matching KiCad 10 DRC, and fail-closed refusal of ambiguous or invalid rule expressions.
+
+**Done when.** Selecting any board object yields an accurate `< 200 ms` rule/physics explanation, and plain-English constraints compile into `kicad-cli`-verified `.kicad_dru` rules with exact pre-save canvas impact previews.
+
+**Kill criterion.** Stop if generated `.kicad_dru` syntax fails KiCad 10 validation or silently alters unrelated nets outside the previewed impact set.
+
+### 827. Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #6).
+
+**Depends on.** 607, 616, 703, 812, 815.
+
+**Why.** Minor unintentional layout choices (one stray bottom-side passive triggering double-sided PCBA, two short traces below standard 5-mil fab pricing, one microvia on an otherwise mechanical-drill board, or one obsolete/extended BOM part) silently multiply prototype cost and lead time.
+
+**Scope.** Combine offline fab capability/pricing-tier profiles (`fab_profile_audit`) with local BOM/supply-chain snapshots (`assembly_variant`, zero live network egress) to automatically rank the board's top fabrication and assembly **cost & lead-time cliffs** with exact offending object lists and dollar/tier impacts. Generate concrete copy-verified remediations (e.g., flip isolated B.Cu passive to F.Cu, widen sub-tier trace stubs, replace non-standard drill, swap obsolete part to pin-compatible local-catalog alternate) previewable via Item `815` Ghost Diff with strict zero-new-DRC gating.
+
+**Tests.** Fixture tests across double-sided single-stray-part, sub-5-mil trace-stub, unnecessary-microvia, and obsolete-BOM-part boards verifying exact cliff detection, deterministic cost-tier delta calculation, zero-DRC Ghost Diff remediation, and fail-closed `unassessed` status when no local fab/BOM snapshot is supplied.
+
+**Done when.** The optimizer identifies exact DFM/DFA/BOM cost cliffs offline from local profiles/snapshots and offers copy-verified zero-DRC Ghost Diff fixes with exact before/after tier deltas.
+
+**Kill criterion.** Stop if the optimizer fabricates live pricing/stock without a timestamped local snapshot, makes network calls, or proposes cost reductions that violate DRC or electrical derating limits.
+
+### 828. Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #7).
+
+**Depends on.** 610, 757, 758, 812, 822.
+
+**Why.** Designing a board is only half the workflow; engineers still spend days writing bring-up procedures, hunting for unprobed nets on the physical PCB, and scripting power-supply/DMM/scope/bus checks.
+
+**Scope.** Inspect the finished schematic, PCB, BOM, power tree, and firmware pinout (`Item 822`) to generate: (a) a clickable interactive **Bring-Up & Smoke-Test Guide** where each step highlights the exact test point / pin (`TP4_3V3`, `GND_REF`) on the PCB canvas with expected resistance-to-ground, current-limit ramp, voltage window, and ripple limits; (b) a **pogo-pin / bed-of-nails test-point coverage audit** (`Item 610`) proposing exact zero-DRC test-pad placements for uncovered critical nets; and (c) ready-to-run **offline Python/SCPI bench validation scripts** (programmable PSU ramp, DMM/scope checks, UART/I2C/SPI/SWD/JTAG smoke tests) parameterized cleanly from the real board netlist and verified for syntax/safety (explicit current limits and over-voltage trip guards).
+
+**Tests.** Fixture tests verifying 100% test-point coordinate anchor resolution, uncovered-net detection + zero-DRC test-pad placement checks, `ast.parse`/unit verification of generated Python/SCPI scripts (confirming mandatory current-limit/OVP safety guards before enabling rails), and deterministic offline execution.
+
+**Done when.** Every completed board can emit a canvas-linked bring-up guide, a verified test-point coverage/placement audit, and syntax-verified, safety-guarded Python/SCPI lab scripts completely offline.
+
+**Kill criterion.** Stop if any generated power-up script omits current-limit/OVP protection or references nonexistent test points, connectors, or rail voltages.
+
+### 829. Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #8).
+
+**Depends on.** 634, 738, 753, 813, 818.
+
+**Why.** A hardware engineer or team's tenth board should benefit automatically from every lesson, bring-up fix, and proven golden sub-circuit learned on boards one through nine — while keeping 100% of proprietary schematics and IP air-gapped on local storage.
+
+**Scope.** Implement an encrypted/authenticated, 100% local **`.hrvault`** institutional memory store (`ai_project_memory`, `ai_house_style_learner`, `ai_provenance_ledger`) that indexes user-selected past KiCad projects, local Rev A→Rev B Git commit diffs, lab bring-up notes, and golden sub-circuits offline. During active design, surface proven reusable fixes/blocks with exact source-project & commit provenance (never silently copying without explicit preview/approval). Add a plain-English **"Local AI Trust Card"** in `gui_local_ai_panel.cpp` displaying the active model name, exact SHA-256, Ed25519 signature status, active OS sandbox state, verified `0` network calls, vault index scope (with one-click exclude/wipe), and last Item `634` zero-regression check.
+
+**Tests.** Tests verifying encrypted/authenticated `.hrvault` creation, Rev A→Rev B diff indexing and retrieval with exact commit provenance, tamper rejection, one-click project exclusion/wipe leaving zero residual entries, Trust Card accuracy across signed/unsigned/sandboxed states, and zero network activity.
+
+**Done when.** Engineers can index their own past boards and Rev A→B fixes into an air-gapped `.hrvault`, retrieve proven reusable fixes with exact provenance, and inspect/wipe all local AI trust and memory state via the Local AI Trust Card.
+
+**Kill criterion.** Stop if `.hrvault` indexes any project without explicit user opt-in, retains deleted entries after wipe, emits network calls, or displays a green Trust Card on unverified/unsandboxed state.
 
 ## 5. Findings for later stages, and left out on purpose
 
