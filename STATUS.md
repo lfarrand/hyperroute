@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 821.
+- Items in the plan: 829.
 
 - Done: 719.
 
-- Not done: 102.
+- Not done: 110.
 
 - In progress: 53.
 
-- Open: 48.
+- Open: 56.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CP, Wave 38, items 822 to 829).** Added **8 open items** in **Phase CP** (Wave 38, items **822 to 829**) approved by Lee on 2026-12-30 for next-generation Local AI co-engineering beyond Phase CO: two `P0` items (**822** hardware-to-firmware pinmux, devicetree, power-sequencing, and clickable anti-smoke bring-up co-pilot; **823** closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live `ngspice` stability gating) and six `P1` items (**824** autonomous copy-verified multi-step Optimize-My-Board Pareto explorer; **825** bench-to-board multimodal VLM `mtmd` lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates; **826** `< 200 ms` selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 `.kicad_dru` authoring; **827** offline fab cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff previews; **828** clickable bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab script generator; and **829** private air-gapped `.hrvault` institutional memory indexing past boards, Rev A→B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card). Existing item statuses (`1` to `821`) are unchanged.
 
 **30 December 2026 (Phase CO, Wave 37, items 810 to 821).** Added **12 open items** in **Phase CO** (Wave 37, items **810 to 821**) capturing Lee's 2026-12-30 first-class Local AI experience roadmap, switching all runtime builds from upstream prebuilt `llama.cpp` binaries to source builds of `https://github.com/lfarrand/llama.cpp`, and ensuring fresh Windows extractions launch cleanly inside AppContainer: five `P0` items (**810** default `lfarrand/llama.cpp` + `mtmd` + ONNX Runtime release bundling closing `CL4-001`, **811** instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot setup, **812** deterministic GBNF C++ tool-calling engineering orchestrator inside `hyperroute-ai-worker` with clickable citations and calibrated abstention, **813** `v8` Option B multi-tier zero-regression qualification on the fresh Round 5 sealed panel and two-key offline Ed25519 `.hrpack` signing, **821** automatic Windows AppContainer `Read & Execute (RX)` ACL provisioning and preflight repair for bundled AI runtime DLLs so fresh user extractions work on first launch) and seven `P1` items (**814** canvas-first visual lasso + local VLM `mtmd` overlays, **815** on-canvas Ghost Diff-Before-Apply with exact CPU DRC/SPICE/thermal deltas, **816** quiet high-signal Watch Mode hazard pills + incremental multi-turn co-design, **817** drop-a-datasheet-folder offline local RAG with page/bounding-box citations, **818** inspectable per-workspace house-style memory UI + Auto-Fix reranking + Item-634-gated idle LoRA, **819** `<= 200 ms` persistent Slot-0 prefix warm-up + lossless Lite-to-Pro speculative decoding + zero-interference GPU/NPU arbitration, and **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure). Existing item statuses (`1` to `809`) are unchanged.
 
@@ -2599,6 +2601,24 @@ Beside the waves: item 7 in a separate visible editor session.
     - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
     <!-- 821 -->
     - **821** Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs (follows 755, 773, 810).
+
+38. **Wave 38.** Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory.
+    <!-- 822 -->
+    - **822** Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists (follows 772, 792, 812).
+    <!-- 823 -->
+    - **823** Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating (follows 642, 771, 799, 812, 817).
+    <!-- 824 -->
+    - **824** Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards (follows 280, 627, 746, 786, 812, 815).
+    <!-- 825 -->
+    - **825** Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates (follows 752, 798, 802, 814, 815).
+    <!-- 826 -->
+    - **826** Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview (follows 598, 654, 748, 812, 819).
+    <!-- 827 -->
+    - **827** Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews (follows 607, 616, 703, 812, 815).
+    <!-- 828 -->
+    - **828** Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator (follows 610, 757, 758, 812, 822).
+    <!-- 829 -->
+    - **829** Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card (follows 634, 738, 753, 813, 818).
 
 <!-- plan_graph: end order -->
 
