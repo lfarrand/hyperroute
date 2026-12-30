@@ -30,12 +30,13 @@ kernel void studio_sample(device const Node* nodes [[buffer(0)]],
 
 id<MTLBuffer> upload(id<MTLDevice> device, Bytes data) {
     if (data.empty()) return [device newBufferWithLength:16 options:MTLResourceStorageModeShared];
-    if (data.size()>device.maxBufferLength) return nil;
-    return [device newBufferWithBytes:data.data() length:data.size()
-                             options:MTLResourceStorageModeShared];
+    if (data.size() > device.maxBufferLength) return nil;
+    return [device newBufferWithBytes:data.data()
+                               length:data.size()
+                              options:MTLResourceStorageModeShared];
 }
 
-}  // namespace
+} // namespace
 
 Dispatch make_metal_dispatch(const char* source, Bytes nodes, Bytes triangles,
                              std::uint32_t tile_pixels) {
@@ -44,30 +45,34 @@ Dispatch make_metal_dispatch(const char* source, Bytes nodes, Bytes triangles,
         if (!device || ![device supportsFamily:MTLGPUFamilyApple7]) return {};
         auto queue = [device newCommandQueue];
         auto options = [MTLCompileOptions new];
-        if (@available(macOS 15.0, *)) options.mathMode = MTLMathModeSafe;
-        else return {};
+        if (@available(macOS 15.0, *))
+            options.mathMode = MTLMathModeSafe;
+        else
+            return {};
         NSString* program = [NSString stringWithFormat:@"%s%s%s", prelude, source, kernel];
         NSError* error = nil;
         auto library = [device newLibraryWithSource:program options:options error:&error];
         if (!library) {
-            NSLog(@"Studio kernel compilation failed: %@",error.localizedDescription);
+            NSLog(@"Studio kernel compilation failed: %@", error.localizedDescription);
             return {};
         }
         auto function = [library newFunctionWithName:@"studio_sample"];
         if (!function) return {};
         auto pipeline = [device newComputePipelineStateWithFunction:function error:&error];
-        auto tree = upload(device,nodes);
-        auto faces = upload(device,triangles);
-        struct alignas(16) Pixel { float x, y, z; };
-        auto tile = std::min(tile_pixels,1048576u);
-        auto buffer = [device newBufferWithLength:tile*sizeof(Pixel)
-                                         options:MTLResourceStorageModeShared];
+        auto tree = upload(device, nodes);
+        auto faces = upload(device, triangles);
+        struct alignas(16) Pixel {
+            float x, y, z;
+        };
+        auto tile = std::min(tile_pixels, 1048576u);
+        auto buffer = [device newBufferWithLength:tile * sizeof(Pixel)
+                                          options:MTLResourceStorageModeShared];
         if (!pipeline || !queue || !tree || !faces || !buffer) return {};
         return [=](Bytes params, std::span<Vec3> image, const StudioCancel& cancel) {
-            for (std::uint32_t offset=0; offset<image.size(); offset+=tile) {
+            for (std::uint32_t offset = 0; offset < image.size(); offset += tile) {
                 @autoreleasepool {
                     if (cancel && cancel()) return false;
-                    auto count = std::min<std::size_t>(tile,image.size()-offset);
+                    auto count = std::min<std::size_t>(tile, image.size() - offset);
                     auto command = [queue commandBuffer];
                     auto encoder = [command computeCommandEncoder];
                     if (!encoder) return false;
@@ -77,17 +82,17 @@ Dispatch make_metal_dispatch(const char* source, Bytes nodes, Bytes triangles,
                     [encoder setBytes:params.data() length:params.size() atIndex:2];
                     [encoder setBytes:&offset length:sizeof(offset) atIndex:3];
                     [encoder setBuffer:buffer offset:0 atIndex:4];
-                    [encoder dispatchThreads:MTLSizeMake(count,1,1)
-                        threadsPerThreadgroup:MTLSizeMake(pipeline.threadExecutionWidth,1,1)];
+                    [encoder dispatchThreads:MTLSizeMake(count, 1, 1)
+                        threadsPerThreadgroup:MTLSizeMake(pipeline.threadExecutionWidth, 1, 1)];
                     [encoder endEncoding];
                     [command commit];
                     [command waitUntilCompleted];
                     if (command.status != MTLCommandBufferStatusCompleted || (cancel && cancel()))
                         return false;
                     const auto* pixels = static_cast<const Pixel*>(buffer.contents);
-                    for (std::size_t i=0; i<count; ++i) {
+                    for (std::size_t i = 0; i < count; ++i) {
                         auto c = pixels[i];
-                        image[offset+i] = {c.x,c.y,c.z};
+                        image[offset + i] = {c.x, c.y, c.z};
                     }
                 }
             }
@@ -96,4 +101,4 @@ Dispatch make_metal_dispatch(const char* source, Bytes nodes, Bytes triangles,
     }
 }
 
-}  // namespace kr::studio_detail
+} // namespace kr::studio_detail
