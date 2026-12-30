@@ -1,0 +1,452 @@
+{
+ "active": null,
+ "base_commit": "5e8b444d46e00b65d0ba8b0e43c88f3407a4b1b7",
+ "data": {
+  "allowed_train_owners": 153,
+  "dense_choice_tasks": {
+   "call_calc_circuit_formula": 48,
+   "call_ngspice": 48,
+   "capacitance": 104,
+   "declaration": 40,
+   "eco": 16,
+   "eco_net": 28,
+   "measurement": 192,
+   "missing_field": 48,
+   "missing_pin": 48,
+   "missing_value": 48,
+   "net": 48,
+   "net_index": 48,
+   "next_calc_circuit_formula": 48,
+   "next_ngspice": 48,
+   "normalize": 144,
+   "passive": 48,
+   "pin": 48,
+   "power": 48,
+   "query": 48,
+   "resistance": 48,
+   "rf": 27,
+   "scope_license": 48,
+   "scope_missing": 48,
+   "terminal": 96,
+   "traversal": 144,
+   "two_pad_hops": 128,
+   "voltage": 48
+  },
+  "eligible_before_dev_holdback": 6617,
+  "excluded_rows": 46,
+  "excluded_source": "MadsRudolph/vinyl-adc",
+  "measurement_dev": {
+   "owners": 1,
+   "rows": 96
+  },
+  "native_training_pairs": {
+   "generator_sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5",
+   "resolved_raw": 31,
+   "total": 32
+  },
+  "repairs": {
+   "boards": 8,
+   "kicad": "10.0.9",
+   "new_errors": 0,
+   "originals_with_existing_errors": 8,
+   "segment_removals": 35,
+   "verified": 80,
+   "width_increases": 45
+  },
+  "sequence_tasks": {
+   "citation": 32,
+   "copy": 144,
+   "fix": 80,
+   "summary": 80
+  },
+  "sha256": {
+   "choices": "ce08ade8b4460aae4b62d459670c428fe63bc6f35f0ccfc7512b3a514ea51014",
+   "dev": "3eddcd9992a5d51443e28b74b11be3f43f9dbe5e9d586d1b16f9b7a715311b58",
+   "repairs": "8101bb9a32563014235d3f4381c4dd17f9b3b8a0f43b4434b59e85fc68ddb6e0",
+   "sequence": "cb2cb58e3bfaf6af548cbcc83fa5aaea324d2f4bf8f3368b693ec91d950bfb73",
+   "val": "a70da4735b1660b3e0d7dbd393670ccc158ba910c88569b91d3a5238edc027f8"
+  },
+  "validation": {
+   "known": 192,
+   "missing": 24,
+   "owners": 7,
+   "rows": 216
+  }
+ },
+ "frozen": [],
+ "production": null,
+ "ready_for_evaluation": false,
+ "release_approved": false,
+ "schema_version": 1,
+ "scope": "dev and validation only",
+ "tiers": {
+  "Lite": {
+   "all_exports_zero_field_losses": false,
+   "all_exports_zero_validation_losses": false,
+   "frozen": false,
+   "native": {
+    "Q8_0": {
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 0.0,
+       "citations_resolved": 0,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "reason": "invalid JSON, citation or badge",
+      "verdict": "FAIL"
+     },
+     "fix": {
+      "metrics": {
+       "proposed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ]
+      },
+      "reason": "Auto-Fix failed verification",
+      "verdict": "FAIL"
+     },
+     "prefix": {
+      "metrics": {
+       "edited_cache_hit": false,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "reason": "cached TTFT over budget",
+      "verdict": "FAIL"
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     }
+    }
+   },
+   "scores": {
+    "Q4_K_M": {
+     "dev": {
+      "agreement": 72,
+      "exact": 73,
+      "gained": 4,
+      "guess": 0,
+      "known_correct": 73,
+      "losses_by_task": {
+       "measurement": 19
+      },
+      "lost": 19,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 145,
+      "exact": 184,
+      "gained": 53,
+      "guess": 3,
+      "known_correct": 163,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 3,
+       "call_ngspice": 4,
+       "next_calc_circuit_formula": 2,
+       "terminal": 4,
+       "traversal": 1
+      },
+      "lost": 14,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 11,
+       "terminal": 17,
+       "traversal": 9
+      }
+     }
+    },
+    "Q6_K": {
+     "dev": {
+      "agreement": 77,
+      "exact": 78,
+      "gained": 4,
+      "guess": 0,
+      "known_correct": 78,
+      "losses_by_task": {
+       "measurement": 14
+      },
+      "lost": 14,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 142,
+      "exact": 183,
+      "gained": 54,
+      "guess": 0,
+      "known_correct": 159,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 2,
+       "call_ngspice": 5,
+       "next_calc_circuit_formula": 1,
+       "next_ngspice": 2,
+       "terminal": 5,
+       "traversal": 1
+      },
+      "lost": 16,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 16,
+       "traversal": 10
+      }
+     }
+    },
+    "Q8_0": {
+     "dev": {
+      "agreement": 77,
+      "exact": 77,
+      "gained": 3,
+      "guess": 0,
+      "known_correct": 77,
+      "losses_by_task": {
+       "measurement": 14
+      },
+      "lost": 14,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 144,
+      "exact": 188,
+      "gained": 56,
+      "guess": 0,
+      "known_correct": 164,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 2,
+       "call_ngspice": 3,
+       "next_calc_circuit_formula": 1,
+       "pin": 1,
+       "terminal": 5,
+       "traversal": 1
+      },
+      "lost": 13,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 16,
+       "traversal": 10
+      }
+     }
+    },
+    "base": {
+     "dev": {
+      "agreement": 96,
+      "exact": 88,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 88,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 216,
+      "exact": 145,
+      "gained": 0,
+      "guess": 12,
+      "known_correct": 133,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 216,
+      "over": 10,
+      "target_correct": {
+       "capacitance": 7,
+       "terminal": 16,
+       "traversal": 6
+      }
+     }
+    },
+    "dpo1": {
+     "dev": {
+      "agreement": 78,
+      "exact": 77,
+      "gained": 3,
+      "guess": 0,
+      "known_correct": 77,
+      "losses_by_task": {
+       "measurement": 14
+      },
+      "lost": 14,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 145,
+      "exact": 190,
+      "gained": 57,
+      "guess": 0,
+      "known_correct": 166,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 1,
+       "call_ngspice": 2,
+       "next_calc_circuit_formula": 1,
+       "pin": 1,
+       "terminal": 6,
+       "traversal": 1
+      },
+      "lost": 12,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 15,
+       "traversal": 10
+      }
+     }
+    },
+    "mlx8": {
+     "dev": {
+      "agreement": 75,
+      "exact": 75,
+      "gained": 3,
+      "guess": 0,
+      "known_correct": 75,
+      "losses_by_task": {
+       "measurement": 16
+      },
+      "lost": 16,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 145,
+      "exact": 187,
+      "gained": 55,
+      "guess": 0,
+      "known_correct": 163,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 2,
+       "call_ngspice": 2,
+       "next_calc_circuit_formula": 1,
+       "pin": 1,
+       "terminal": 6,
+       "traversal": 1
+      },
+      "lost": 13,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 15,
+       "traversal": 9
+      }
+     }
+    },
+    "sft1": {
+     "dev": {
+      "agreement": 79,
+      "exact": 77,
+      "gained": 3,
+      "guess": 0,
+      "known_correct": 77,
+      "losses_by_task": {
+       "measurement": 14
+      },
+      "lost": 14,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 147,
+      "exact": 187,
+      "gained": 53,
+      "guess": 0,
+      "known_correct": 163,
+      "losses_by_task": {
+       "call_ngspice": 3,
+       "next_calc_circuit_formula": 1,
+       "pin": 1,
+       "terminal": 5,
+       "traversal": 1
+      },
+      "lost": 11,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 11,
+       "terminal": 16,
+       "traversal": 9
+      }
+     }
+    }
+   },
+   "training": {
+    "choice_sha256": "2051f1f68b4dc4b327934a073282d2933ee44b1228506179da52b4bf8711d4e4",
+    "owners": 138,
+    "peak": 6979946282,
+    "rows": 1735,
+    "sequence": 336,
+    "steps": 642
+   }
+  }
+ },
+ "worker": {
+  "auto_detect": true,
+  "host": "Apple M5 Max",
+  "memory_gib": 128,
+  "onnx_score": {
+   "inputs": [
+    "nodes",
+    "adjacency"
+   ],
+   "matched": 2,
+   "observations": [
+    [
+     2.5,
+     4,
+     3.5,
+     5
+    ],
+    [
+     3,
+     4,
+     1,
+     2
+    ]
+   ],
+   "operation": "FP32 CPU MatMul"
+  },
+  "probe": {
+   "devices": [
+    "metal",
+    "cpu"
+   ],
+   "fixture": false,
+   "llamacpp": true,
+   "mtmd": true,
+   "onnxruntime": true,
+   "sandbox_enforced": true
+  },
+  "self_test": {
+   "event": "self_test",
+   "fixture": false,
+   "grounded_json": true,
+   "id": "2",
+   "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+   "missing_input_refused": true,
+   "protocol_version": 1,
+   "runtime_ok": true,
+   "sandbox_enforced": true
+  },
+  "sha256": "f26b856eb0010b0f47d11c5114bd0aa092e787bd0db065cf85ae4fe92a5ceaeb"
+ }
+}
