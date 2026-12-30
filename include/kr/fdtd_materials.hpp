@@ -39,14 +39,20 @@ struct FdtdCopper {
     FdtdRoughness roughness = FdtdRoughness::Smooth;
     double rms_m = 0;
     std::vector<FdtdSnowball> snowballs{};
+    // exp(+jwt). Roughness scales the resistance of the finite foil stack.
+    // Its excess reactance follows from that loss over the full positive
+    // frequency axis, with no added ideal inductance.
     std::complex<double> target(double hz) const;
 };
 
-// Series of parallel RL branches, Z = dc + sum(delta*s*tau/(1+s*tau)).
-// delta is in ohms per square. An empty, zero-resistance sheet is PEC.
+// Foster sheet, Z = dc + s*inductance_h + sum(delta*s*tau/(1+s*tau)).
+// dc and delta are ohms per square, inductance_h is henries per square.
+// Positive time constants and nonnegative elements ensure passivity.
+// An empty sheet with zero resistance and inductance is PEC.
 struct FdtdSurface {
     double dc = 0;
     std::vector<FdtdDebye> branches{};
+    double inductance_h = 0;
     std::complex<double> at(double hz) const;
 };
 FdtdSurface fit_fdtd_surface(const FdtdCopper&, double low_hz, double high_hz, unsigned poles = 16);

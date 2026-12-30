@@ -64,23 +64,28 @@ FdtdMedium fit_djordjevic_sarkar(double er, double loss, double ref, double low,
     return fit;
 }
 
-Complex FdtdCopper::target(double hz) const {
-    check(positive(hz) && nonnegative(rms_m), "Invalid copper frequency or roughness");
+namespace {
+struct SheetLoss {
+    Complex smooth;
+    double excess;
+};
+SheetLoss copper_loss(const FdtdCopper& cu, double hz) {
+    check(positive(hz) && nonnegative(cu.rms_m), "Invalid copper frequency or roughness");
     auto skin = [&](FdtdFoil f) {
         validate(f);
         return 1 / std::sqrt(std::numbers::pi * hz * mu * f.mu_r * f.sigma_s_m);
     };
-    double depth = skin(foil);
+    double depth = skin(cu.foil);
     constexpr Complex unit(1, 1);
-    Complex z = unit / (depth * foil.sigma_s_m) / std::tanh(unit * (foil.thickness_m / depth));
-    for (auto f : plating) {
+    Complex z = unit / (depth * cu.foil.sigma_s_m) / std::tanh(unit * (cu.foil.thickness_m / depth));
+    for (auto f : cu.plating) {
         depth = skin(f);
         auto characteristic = unit / (depth * f.sigma_s_m);
         auto t = std::tanh(unit * (f.thickness_m / depth));
         z = characteristic * (z + characteristic * t) / (characteristic + z * t);
     }
-    double k = 1, r = rms_m / depth;
-    switch (roughness) {
+    double k = 0, r = cu.rms_m / depth;
+    switch (cu.roughness) {
     case FdtdRoughness::Smooth:
         break;
     case FdtdRoughness::HammerstadJensen:
@@ -90,7 +95,7 @@ Complex FdtdCopper::target(double hz) const {
         if (r) k += std::exp(-std::pow(0.5 / r, 1.6));
         break;
     case FdtdRoughness::HuraySnowball:
-        for (auto [radius, ratio] : snowballs) {
+        for (auto [radius, ratio] : cu.snowballs) {
             check(positive(radius) && nonnegative(ratio), "Invalid snowball");
             double u = depth / radius;
             k += 1.5 * ratio / (1 + u + 0.5 * u * u);
@@ -99,12 +104,30 @@ Complex FdtdCopper::target(double hz) const {
     default:
         throw std::invalid_argument("Invalid roughness model");
     }
-    return z * k;
+    return {z, z.real() * k};
+}
+} // namespace
+
+Complex FdtdCopper::target(double hz) const {
+    auto [smooth, excess] = copper_loss(*this, hz);
+    if (roughness == FdtdRoughness::Smooth) return smooth;
+    // Kramers-Kronig for exp(+jwt), applied only to the added resistance.
+    // Pair frequencies f*exp(±u) about the principal value singularity.
+    // X = integral_0^inf [R(f*exp(u))-R(f*exp(-u))] / (pi*sinh(u)) du.
+    // The high-frequency resistance grows as sqrt(f), so the tail falls
+    // as exp(-u/2). Midpoints avoid subtracting at u = 0.
+    constexpr double step = 0.125;
+    double x = 0;
+    for (double u = step / 2; u < 48; u += step) {
+        double ratio = std::exp(u);
+        x += (copper_loss(*this, hz * ratio).excess - copper_loss(*this, hz / ratio).excess) / std::sinh(u);
+    }
+    return smooth + Complex(excess, x * step / std::numbers::pi);
 }
 
 Complex FdtdSurface::at(double hz) const {
-    check(nonnegative(hz) && nonnegative(dc), "Invalid sheet");
-    Complex z = dc;
+    check(nonnegative(hz) && nonnegative(dc) && nonnegative(inductance_h), "Invalid sheet");
+    Complex z(dc, turn * hz * inductance_h);
     for (auto p : branches) {
         validate(p);
         Complex t(0, turn * hz * p.tau_s);
@@ -115,52 +138,60 @@ Complex FdtdSurface::at(double hz) const {
 
 FdtdSurface fit_fdtd_surface(const FdtdCopper& foil, double low, double high, unsigned count) {
     check(positive(low) && positive(high) && high > low && count >= 2 && count <= 64, "Invalid sheet band");
-    // Fit relative resistance and reactance together. Emphasize attenuation:
-    // a real frequency-dependent roughness factor alone is not causal.
+    // Pin R0 to the exact DC sheet resistance. Fit both components with
+    // equal relative weight, including an inductor for the high pole tail.
     constexpr unsigned samples = 97;
-    const double phase_weight = foil.roughness == FdtdRoughness::Smooth ? 0.5 : 0.035;
     using Column = std::array<double, 2 * samples>;
-    std::vector<Column> basis(count);
-    Column residual{};
+    std::vector<Column> basis(count + 1);
+    Column target{};
     double conductance = foil.foil.sigma_s_m * foil.foil.thickness_m;
     for (auto layer : foil.plating) conductance += layer.sigma_s_m * layer.thickness_m;
     FdtdSurface fit{1 / conductance};
-    for (unsigned j = 0; j < count; ++j)
-        fit.branches.push_back({0, 10 / (turn * low * std::pow(100 * high / low, double(j) / (count - 1)))});
+    check(positive(fit.dc), "Invalid sheet conductance");
+    for (unsigned j = 0; j < count; ++j) {
+        double tau = 10 / (turn * low * std::pow(100 * high / low, double(j) / (count - 1)));
+        check(positive(tau), "Invalid sheet pole");
+        fit.branches.push_back({0, tau});
+    }
     for (unsigned i = 0; i < samples; ++i) {
         double f = low * std::pow(high / low, double(i) / (samples - 1));
-        auto target = foil.target(f);
-        check(positive(target.real()) && positive(target.imag()), "Invalid surface impedance");
-        residual[2 * i] = 1 - fit.dc / target.real();
-        residual[2 * i + 1] = phase_weight;
+        auto z = foil.target(f);
+        check(positive(z.real()) && positive(z.imag()), "Invalid surface impedance");
+        target[2 * i] = 1 - fit.dc / z.real();
+        target[2 * i + 1] = 1;
         for (unsigned j = 0; j < count; ++j) {
             Complex t(0, turn * f * fit.branches[j].tau_s);
-            auto z = t / (1.0 + t);
-            basis[j][2 * i] = z.real() / target.real();
-            basis[j][2 * i + 1] = phase_weight * z.imag() / target.imag();
+            auto branch = t / (1.0 + t);
+            basis[j][2 * i] = branch.real() / z.real();
+            basis[j][2 * i + 1] = branch.imag() / z.imag();
+        }
+        basis.back()[2 * i + 1] = turn * f / z.imag();
+    }
+    // Cyclic nonnegative least squares. Precompute the inner products so
+    // each coordinate projection costs one short row of the Gram matrix.
+    auto dot = [](const auto& a, const auto& b) { return std::inner_product(a.begin(), a.end(), b.begin(), 0.0); };
+    std::vector<double> weights(count + 1), rhs(count + 1);
+    std::vector<std::vector<double>> gram(count + 1, weights);
+    for (unsigned j = 0; j <= count; ++j) {
+        rhs[j] = dot(basis[j], target);
+        for (unsigned k = 0; k <= j; ++k) gram[j][k] = gram[k][j] = dot(basis[j], basis[k]);
+        check(positive(gram[j][j]) && std::isfinite(rhs[j]), "Invalid sheet basis");
+    }
+    for (unsigned sweep = 0; sweep < 12000; ++sweep) {
+        for (unsigned j = 0; j <= count; ++j) {
+            double change = (rhs[j] - dot(gram[j], weights)) / gram[j][j];
+            weights[j] = std::max(0.0, weights[j] + change);
         }
     }
-    // Nonnegative least squares by cyclic coordinate minimisation. Keeping
-    // the residual up to date makes each projection a scalar dot product.
-    auto dot = [](const Column& a, const Column& b) {
-        return std::inner_product(a.begin(), a.end(), b.begin(), 0.0);
-    };
-    for (unsigned sweep = 0; sweep < 1200; ++sweep) {
-        for (unsigned j = 0; j < count; ++j) {
-            const auto& col = basis[j];
-            auto& weight = fit.branches[j].delta;
-            double next = std::max(0.0, weight + dot(col, residual) / dot(col, col));
-            for (unsigned i = 0; i < residual.size(); ++i) residual[i] -= (next - weight) * col[i];
-            weight = next;
-        }
-    }
+    for (unsigned j = 0; j < count; ++j) fit.branches[j].delta = weights[j];
+    fit.inductance_h = weights.back();
     return fit;
 }
 
 namespace {
 enum Kind { Dielectric, Magnetic, Conductor };
 struct Weight {
-    double volume, change, dc_sheet;
+    double volume, change, dc_sheet, inductance;
 };
 struct Geometry {
     const FieldMesh& mesh;
@@ -337,7 +368,7 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
                 n / (grid.mesh.x.size() * grid.mesh.y.size())};
         double volume = e ? grid.length(p, d) * grid.dual(p, a) * grid.dual(p, b)
                           : grid.dual(p, d) * grid.length(p, a) * grid.length(p, b);
-        double change = 0, sheet_loss = 0, conductivity = 0;
+        double change = 0, sheet_loss = 0, conductivity = 0, inductance = 0;
         site.begin = poles.size();
         for (auto& r : materials.regions) {
             if (e && !r.electric) continue;
@@ -375,6 +406,9 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
             auto it = sheets.find({p, d});
             if (it != sheets.end())
                 for (auto [surface, area] : it->second) {
+                    // The ideal series inductor adds H-field storage
+                    // directly to the mass, with no ADE pole or heat.
+                    inductance += surface->inductance_h * area / volume;
                     sheet_loss += surface->dc * area / volume;
                     for (auto pole : surface->branches)
                         relax(Conductor, pole.delta * pole.tau_s * area / volume, pole.tau_s);
@@ -382,7 +416,7 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
         }
         site.end = poles.size();
         site.damping = (conductivity + sheet_loss) * dt;
-        double mass = std::abs(dt / site.drive) + change;
+        double mass = std::abs(dt / site.drive) + change + inductance;
         check(positive(mass), "Invalid constitutive coefficient");
         double denominator = mass + site.damping / 2;
         for (auto i = site.begin; i < site.end; ++i) denominator += poles[i].strength * poles[i].a / 2;
@@ -400,7 +434,7 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
             for (auto j = site.begin; j < site.end; ++j)
                 channel(j, true, kinds[j], poles[j].strength * poles[j].loss / dt);
         }
-        weights.push_back({volume, change, sheet_loss});
+        weights.push_back({volume, change, sheet_loss, inductance});
         electric += e;
     }
 
@@ -413,7 +447,8 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
         for (std::size_t i = 0; i < sites.size(); ++i) {
             auto index = sites[i].index;
             auto value = result.fields[index % nodes][index / nodes];
-            result.energy.front().joules += 0.5 * weights[i].volume * weights[i].change * value * value;
+            result.energy.front().joules +=
+                0.5 * weights[i].volume * (weights[i].change + weights[i].inductance) * value * value;
         }
         if (settings) {
             settings->energy_limit_j = energy_limit;
@@ -515,9 +550,10 @@ struct Solver final : detail::FieldKernel, detail::FdtdCoupling {
         budget.internal_j = budget.polarization_j = budget.magnetization_j = 0;
         for (std::size_t i = 0; i < sites.size(); ++i) {
             const auto& s = sites[i];
-            auto [volume, change, dc] = weights[i];
+            auto [volume, change, dc, inductance] = weights[i];
             double f = fields[s.index];
             extra += 0.5 * change * volume * f * f;
+            budget.internal_j += 0.5 * inductance * volume * f * f;
             double surface = dc * dt;
             sheet += surface * volume * s.mid * s.mid;
             magnetic += (s.damping - surface) * volume * s.mid * s.mid;
@@ -626,7 +662,7 @@ bool legacy(const FdtdMaterials& m) {
 #endif
     check(valid, "Unsupported material backend");
     for (auto& [id, z] : m.surfaces)
-        if (z.dc || !z.branches.empty()) return false;
+        if (z.dc || z.inductance_h || !z.branches.empty()) return false;
     for (auto& r : m.regions)
         if (r.magnetic.infinity != 1 || r.magnetic_conductivity || !r.magnetic.debye.empty() ||
             !r.magnetic.lorentz.empty() || r.electric)
