@@ -125,6 +125,8 @@ TEST_CASE("CP never guesses an MCU mapping or approves unknown firmware syntax")
     SECTION("bad controller") { e.fw[0].text = "uart1-tx-gpios = <&io 1 GPIO_ACTIVE_HIGH>;"; }
     SECTION("bad AF") { e.fw[4].text = "PINMUX(SPI1_MISO, PA5, AF16);"; }
     SECTION("unknown DMA") { e.fw[4].text = "PINMUX(SPI1_MISO, PA5, AF7, DMA2_CH4);"; }
+    SECTION("missing delimiter") { e.fw[2].text = "PA3.Signal I2C1_SDA"; }
+    SECTION("malformed assignment") { e.fw[2].text = "PA3.Signal==I2C1_SDA"; }
     SECTION("unknown flag") { e.fw[4].text = "PINMUX(SPI1_MISO, PA5, AF7, X);"; }
     SECTION("inactive file") { e.fw[3].file = "board.h.old"; }
     auto r = e.report();
@@ -187,6 +189,27 @@ TEST_CASE("CP preserves grouped Zephyr pins and requires an indexed peripheral f
     }
 }
 
+TEST_CASE("CP fails closed on incomplete flags, invalid clamp data and duplicate pull evidence") {
+    Example e;
+    SECTION("implicit defaults cannot satisfy required flags") {
+        e.board.pins.at(sda).active_low = true;
+        e.board.pins.at(sda).bias = Pull::up;
+        auto r = e.report();
+        REQUIRE(codes(r) == std::vector<std::string>{"firmware.polarity", "firmware.bias"});
+        REQUIRE(r.patches.size() == 2);
+        CHECK(r.patches.front().snippet.find("drive-open-drain;") != std::string::npos);
+    }
+    SECTION("invalid clamp") {
+        e.db.at("MCU-A").at("PA1").clamp_above_supply_v = nan_value;
+        CHECK(codes(e.report()) == std::vector<std::string>{"voltage.unassessed"});
+    }
+    SECTION("duplicate pull") {
+        e.board.pulls.push_back(e.board.pulls.front());
+        CHECK(codes(e.report()) == std::vector<std::string>{"pull.unassessed"});
+    }
+    blocked(e);
+}
+
 TEST_CASE("CP separates DMA, alternate function and physical pad conflicts") {
     Example e;
     SECTION("exclusive DMA") {
@@ -224,7 +247,10 @@ TEST_CASE("CP flags swap polarity and fitted pull impedance at the actual MCU pi
     e.board.pins.at(remote).signal.clear();
     e.board.pulls.clear();
     REQUIRE(codes(e.report()) == std::vector<std::string>{"i2c.missing_pull", "i2c.missing_pull"});
-    e.board.pulls = {{pull, {"R1", "2"}, 1500}, {pull, {"R1", "2"}, 1500}};
+    e.board.fitted["R3"] = "1k5";
+    e.board.pins[{"R3", "1"}] = {"SDA"};
+    e.board.pins[{"R3", "2"}] = {"VCC"};
+    e.board.pulls = {{pull, {"R1", "2"}, 1500}, {{"R3", "1"}, {"R3", "2"}, 1500}};
     auto r = e.report();
     REQUIRE(codes(r) == std::vector<std::string>{"i2c.impedance", "i2c.missing_pull"});
     CHECK(r.findings[0].severity == Severity::warning);
@@ -370,6 +396,8 @@ TEST_CASE("CP counts only physical pogo access and proposes clearance-checked co
     CHECK(single.proposals[0].margin_mm == 1.25);
     l.pitch_mm = 2.54;
     CHECK(audit(e.board, l).covered.size() == 1);
+    e.board.pins.at(gnd).accessible->x_mm = -2;
+    CHECK_FALSE(audit(e.board, l).covered.contains("GND"));
     CHECK(audit({}, {}).fraction() == 0);
 }
 
