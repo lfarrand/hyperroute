@@ -75,9 +75,53 @@
     "tokenizer.json": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
     "tokenizer_config.json": "5aa5069e1b0c0d623ce38e0df387e506b843e5c4d612a36d2e79e46a400e6450"
    },
+   "refinement_adapter": "8a9e606102cfc01bd5608ca76207ecf7e21ea887da3ce2b282fccfdc5caa00c9",
    "sft1": {
     "adapter_config.json": "56137a86a105ae83b9fbc9a9ecfab2939e44803a07c9bbb49241b3f7c66429af",
     "adapters.safetensors": "b830c2ef7dbadd7e21c20efbf954946b55d1f10788ea4fa6995a310fa6c426b2"
+   }
+  },
+  "Pro": {
+   "Q4_K_M.gguf": "8a040722d394b37f1c8c11bfc6ef5e373991c8715806b59e02eb74ffa9ed5b59",
+   "Q6_K.gguf": "63f0dcb998a8534da491120ca361376352e7488c9569fbebba0a8d11bf11c39f",
+   "Q8_0.gguf": "3738af8b1b428e19e1b8ecf5826d8340f0acf9f3e728674d1dd9eddefba6a97c",
+   "attention_overrides": 144,
+   "base": {
+    "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+    "config.json": "f7c4eadfbbf522470667b797a3c89be2524832d2d599797248dc304fff447c30",
+    "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+    "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+    "model-00001-of-00005.safetensors": "31d6a825ae35f11fb85b195b4c42c146c051e446433125a215336abdf95cbf5f",
+    "model-00002-of-00005.safetensors": "5991236cea6fe21f3d43cab0f0e84448734fbbe0789816202989f2ddc9d18282",
+    "model-00003-of-00005.safetensors": "c5185c4794be2d8a9784d5753c9922db38df478ce11f9ed0b415b7304d896836",
+    "model-00004-of-00005.safetensors": "b5ee7de71fbf17db3d5704e0c8f2bc7d005ca9e1d7ca2aeb19827b0cfcaa917a",
+    "model-00005-of-00005.safetensors": "20c2d6366ab85c90786ccdd829cd2b9e7d30ef3b2ebbb998280e7e4014b542ff",
+    "model.safetensors.index.json": "f9fdbcb91c23971c13ec5d5f2573d2349e8f61f2f049371ec699281748fdb1bc",
+    "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+    "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+    "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+   },
+   "base_revision": "b968826d9c46dd6066d109eabc6255188de91218",
+   "cal.txt": "c539ed3c151312eada1a8a7c79a9767e8cc32bf0a056e7826ffdae70a5e766fa",
+   "dpo1": {
+    "adapter_config.json": "56137a86a105ae83b9fbc9a9ecfab2939e44803a07c9bbb49241b3f7c66429af",
+    "adapters.safetensors": "24051fc2453f986656dc0100cbdea50ecfb296233db3f05ec0090be9a55edd76"
+   },
+   "imatrix.gguf": "1bc55aa97a7b39aeaf1395fd413ea4648342fe92e62247a49ec0858b18d3f96f",
+   "mlx8": {
+    "README.md": "748c964f9b7e5f2c3770ce013bbc0153be7c54311d9692c343b6188eefe77ac6",
+    "chat_template.jinja": "a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8",
+    "config.json": "5e8849ef4e02c6a3169c672c9fdbe6278274e15c6167b4130376241fa5aee45d",
+    "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+    "model-00001-of-00002.safetensors": "8ea926d2885d05f7630f7c44607f2f926a7863f0fc1f7746b125fecd47143a04",
+    "model-00002-of-00002.safetensors": "5ffafe9d05034bb74b12b42c33939253559523c5216100957c1869af5f77d468",
+    "model.safetensors.index.json": "203ef3f208e78c201352c4a639142276ddf6ac223edf15be452520f46328f4d3",
+    "tokenizer.json": "be75606093db2094d7cd20f3c2f385c212750648bd6ea4fb2bf507a6a4c55506",
+    "tokenizer_config.json": "5aa5069e1b0c0d623ce38e0df387e506b843e5c4d612a36d2e79e46a400e6450"
+   },
+   "sft1": {
+    "adapter_config.json": "56137a86a105ae83b9fbc9a9ecfab2939e44803a07c9bbb49241b3f7c66429af",
+    "adapters.safetensors": "be2c115f73cfa7e362db6bddd84860440223df9520bb444a02d40fcbad3cc9b1"
    }
   }
  },

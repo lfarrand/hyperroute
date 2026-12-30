@@ -92,6 +92,12 @@ validation columns count all 216 choices. The last two columns count
 | Fast | Q8_0 | 201 | 21 / 6 | 83 | 2 |
 | Fast | Q6_K | 201 | 21 / 6 | 81 | 2 |
 | Fast | Q4_K_M | 201 | 22 / 7 | 90 | 1 |
+| Pro | base | 156 | 0 / 0 | 55 | 0 |
+| Pro | BF16 adapter | 192 | 39 / 3 | 63 | 5 |
+| Pro | MLX 8-bit | 193 | 40 / 3 | 63 | 5 |
+| Pro | Q8_0 | 192 | 39 / 3 | 63 | 5 |
+| Pro | Q6_K | 192 | 38 / 2 | 59 | 7 |
+| Pro | Q4_K_M | 196 | 40 / 0 | 61 | 4 |
 
 A follow-up Lite screen continued from its first DPO adapter with two
 passes over 2,934 training choices at 0.000018. The second pass had the
@@ -113,3 +119,6 @@ A timing miss there has no bearing on answer accuracy.
 |---|---|---:|---:|---|---|
 | Lite | Q8_0 | 0/3 | 0 | FAIL | PASS |
 | Fast | Q8_0 | 0/3 | 3 | PASS | PASS |
+| Pro | Q4_K_M | 3/3 | 0 | FAIL | PASS |
+| Pro | Q6_K | 3/3 | 0 | FAIL | PASS |
+| Pro | Q8_0 | 3/3 | 0 | FAIL | PASS |

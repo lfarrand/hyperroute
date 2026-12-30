@@ -748,7 +748,452 @@
     "sequence": 336,
     "steps": 642
    }
+  },
+  "Pro": {
+   "all_exports_zero_field_losses": false,
+   "all_exports_zero_validation_losses": false,
+   "frozen": false,
+   "native": {
+    "Q4_K_M": {
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "fix": {
+      "metrics": {
+       "proposed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ]
+      },
+      "reason": "Auto-Fix failed verification",
+      "verdict": "FAIL"
+     },
+     "prefix": {
+      "metrics": {
+       "edited_cache_hit": false,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     }
+    },
+    "Q6_K": {
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "fix": {
+      "metrics": {
+       "proposed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ]
+      },
+      "reason": "Auto-Fix failed verification",
+      "verdict": "FAIL"
+     },
+     "prefix": {
+      "metrics": {
+       "edited_cache_hit": false,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     }
+    },
+    "Q8_0": {
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "fix": {
+      "metrics": {
+       "proposed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ]
+      },
+      "reason": "Auto-Fix failed verification",
+      "verdict": "FAIL"
+     },
+     "prefix": {
+      "metrics": {
+       "edited_cache_hit": false,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     }
+    }
+   },
+   "scores": {
+    "Q4_K_M": {
+     "dev": {
+      "agreement": 79,
+      "exact": 61,
+      "gained": 10,
+      "guess": 0,
+      "known_correct": 61,
+      "losses_by_task": {
+       "measurement": 4
+      },
+      "lost": 4,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 172,
+      "exact": 196,
+      "gained": 40,
+      "guess": 0,
+      "known_correct": 172,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 23,
+       "traversal": 8
+      }
+     }
+    },
+    "Q6_K": {
+     "dev": {
+      "agreement": 73,
+      "exact": 59,
+      "gained": 11,
+      "guess": 0,
+      "known_correct": 59,
+      "losses_by_task": {
+       "measurement": 7
+      },
+      "lost": 7,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 170,
+      "exact": 192,
+      "gained": 38,
+      "guess": 0,
+      "known_correct": 168,
+      "losses_by_task": {
+       "query": 1,
+       "traversal": 1
+      },
+      "lost": 2,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 23,
+       "traversal": 7
+      }
+     }
+    },
+    "Q8_0": {
+     "dev": {
+      "agreement": 73,
+      "exact": 63,
+      "gained": 13,
+      "guess": 0,
+      "known_correct": 63,
+      "losses_by_task": {
+       "measurement": 5
+      },
+      "lost": 5,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 169,
+      "exact": 192,
+      "gained": 39,
+      "guess": 0,
+      "known_correct": 168,
+      "losses_by_task": {
+       "query": 1,
+       "traversal": 2
+      },
+      "lost": 3,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 23,
+       "traversal": 7
+      }
+     }
+    },
+    "base": {
+     "dev": {
+      "agreement": 96,
+      "exact": 55,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 55,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 216,
+      "exact": 156,
+      "gained": 0,
+      "guess": 12,
+      "known_correct": 144,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 8,
+       "terminal": 23,
+       "traversal": 6
+      }
+     }
+    },
+    "dpo1": {
+     "dev": {
+      "agreement": 73,
+      "exact": 63,
+      "gained": 13,
+      "guess": 0,
+      "known_correct": 63,
+      "losses_by_task": {
+       "measurement": 5
+      },
+      "lost": 5,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 169,
+      "exact": 192,
+      "gained": 39,
+      "guess": 0,
+      "known_correct": 168,
+      "losses_by_task": {
+       "query": 1,
+       "traversal": 2
+      },
+      "lost": 3,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 23,
+       "traversal": 7
+      }
+     }
+    },
+    "mlx8": {
+     "dev": {
+      "agreement": 73,
+      "exact": 63,
+      "gained": 13,
+      "guess": 0,
+      "known_correct": 63,
+      "losses_by_task": {
+       "measurement": 5
+      },
+      "lost": 5,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 168,
+      "exact": 193,
+      "gained": 40,
+      "guess": 0,
+      "known_correct": 169,
+      "losses_by_task": {
+       "query": 1,
+       "traversal": 2
+      },
+      "lost": 3,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 23,
+       "traversal": 7
+      }
+     }
+    },
+    "sft1": {
+     "dev": {
+      "agreement": 72,
+      "exact": 63,
+      "gained": 13,
+      "guess": 0,
+      "known_correct": 63,
+      "losses_by_task": {
+       "measurement": 5
+      },
+      "lost": 5,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 169,
+      "exact": 194,
+      "gained": 40,
+      "guess": 0,
+      "known_correct": 170,
+      "losses_by_task": {
+       "query": 1,
+       "traversal": 1
+      },
+      "lost": 2,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 23,
+       "traversal": 8
+      }
+     }
+    }
+   },
+   "training": {
+    "choice_sha256": "2051f1f68b4dc4b327934a073282d2933ee44b1228506179da52b4bf8711d4e4",
+    "owners": 138,
+    "peak": 25378088638,
+    "rows": 1735,
+    "sequence": 336,
+    "steps": 642
+   }
   }
+ },
+ "untrained_moe_gguf": {
+  "cpu_one": {
+   "dev": {
+    "agreement": 93,
+    "exact": 87,
+    "gained": 2,
+    "guess": 0,
+    "known_correct": 87,
+    "losses_by_task": {},
+    "lost": 0,
+    "n": 96,
+    "over": 0
+   },
+   "val": {
+    "agreement": 204,
+    "exact": 149,
+    "gained": 3,
+    "guess": 8,
+    "known_correct": 133,
+    "losses_by_task": {
+     "capacitance": 1,
+     "next_ngspice": 1,
+     "query": 4,
+     "resistance": 1
+    },
+    "lost": 7,
+    "n": 216,
+    "over": 43,
+    "target_correct": {
+     "capacitance": 4,
+     "terminal": 20,
+     "traversal": 1
+    }
+   }
+  },
+  "metal": {
+   "dev": {
+    "agreement": 96,
+    "exact": 85,
+    "gained": 0,
+    "guess": 0,
+    "known_correct": 85,
+    "losses_by_task": {},
+    "lost": 0,
+    "n": 96,
+    "over": 0
+   },
+   "val": {
+    "agreement": 216,
+    "exact": 153,
+    "gained": 0,
+    "guess": 9,
+    "known_correct": 138,
+    "losses_by_task": {},
+    "lost": 0,
+    "n": 216,
+    "over": 41,
+    "target_correct": {
+     "capacitance": 5,
+     "terminal": 19,
+     "traversal": 0
+    }
+   }
+  },
+  "sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5"
  },
  "worker": {
   "auto_detect": true,
