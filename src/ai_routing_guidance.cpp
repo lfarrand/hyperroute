@@ -115,7 +115,7 @@ struct Measurement {
 
 std::optional<Measurement> measure(const PlacerBoard& board, std::span<const Guide::Edge> edges,
                                    std::span<const Guide::DecouplingPair> pairs,
-                                   const Measurement* baseline = nullptr) {
+                                   const Measurement* baseline, const Guide::PlacementProgress* progress) {
     Measurement result;
     auto& totals = result.totals;
     std::map<std::string_view, Box> nets;
@@ -147,6 +147,7 @@ std::optional<Measurement> measure(const PlacerBoard& board, std::span<const Gui
     const auto changed = [&](std::size_t i) { return !baseline || now[i] != baseline->segments[i]; };
     if (baseline) totals.crossings = baseline->totals.crossings;
     for (std::size_t i = 0; i < now.size(); ++i) {
+        if (progress && progress->cancel) return std::nullopt;
         if (!changed(i)) continue;
         for (std::size_t j = 0; j < now.size(); ++j) {
             if (i == j || (j < i && changed(j))) continue;
@@ -208,13 +209,15 @@ std::vector<Vec2> pull_sites(const PlacerBoard& board, const Guide::DecouplingPa
 
 std::vector<AiRoutingGuidance::GhostMove> AiRoutingGuidance::propose_placement_improvements(
     const PlacerBoard& board, std::span<const Edge> ratsnest, std::span<const DecouplingPair> pairs,
-    const PlacerOptions& options) {
+    const PlacerOptions& options, PlacementProgress* progress) {
+    const auto stopped = [&] { return progress && (progress->cancel || progress->checked >= progress->budget); };
+    if (stopped()) return {};
     if (!validate_placer_board(board, options)) return {};
     for (const auto& e : ratsnest)
         if (!valid_edge(board, e)) return {};
     for (const auto& pair : pairs)
         if (!valid_pair(board, pair)) return {};
-    const auto initial = measure(board, ratsnest, pairs);
+    const auto initial = measure(board, ratsnest, pairs, nullptr, progress);
     if (!initial) return {};
     const Metrics before = initial->totals;
     const auto movable = classify_movable_mask(board, options.mode);
@@ -228,7 +231,8 @@ std::vector<AiRoutingGuidance::GhostMove> AiRoutingGuidance::propose_placement_i
             part.pos_um = change.after.pos_um;
             part.angle_deg = change.after.angle_deg;
         }
-        const auto score = measure(trial, ratsnest, pairs, &*initial);
+        const auto score = measure(trial, ratsnest, pairs, &*initial, progress);
+        if (progress) ++progress->checked;
         const auto improves = [&] {
             if (!score) return false;
             const auto& after = score->totals;
@@ -255,6 +259,7 @@ std::vector<AiRoutingGuidance::GhostMove> AiRoutingGuidance::propose_placement_i
     };
 
     for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        if (stopped()) break;
         if (!movable[i]) continue;
         const auto& a = board.parts[i];
         const auto normalize = [](double angle) {
@@ -262,6 +267,7 @@ std::vector<AiRoutingGuidance::GhostMove> AiRoutingGuidance::propose_placement_i
             return degrees < 0 ? degrees + 360 : degrees;
         };
         for (const int turn : {90, 180, 270}) {
+            if (stopped()) break;
             const double angle = normalize(normalize(a.angle_deg) + turn);
             if (options.quarter_turns_only && std::fmod(angle, 90.0) != 0) continue;
             const auto& allowed = a.allowed_rotations_deg;
@@ -271,6 +277,7 @@ std::vector<AiRoutingGuidance::GhostMove> AiRoutingGuidance::propose_placement_i
         }
         if (a.footprint.empty()) continue;
         for (std::size_t j = i + 1; j < board.parts.size(); ++j) {
+            if (stopped()) break;
             const auto& b = board.parts[j];
             if (!movable[j] || a.side != b.side || a.footprint != b.footprint) continue;
             consider(Move::Swap, {{i, pose(a), {b.pos_um, a.angle_deg}},
@@ -278,13 +285,17 @@ std::vector<AiRoutingGuidance::GhostMove> AiRoutingGuidance::propose_placement_i
         }
     }
     for (std::size_t i = 0; i < pairs.size(); ++i) {
+        if (stopped()) break;
         const auto cap = pairs[i].power.a.part;
         if (!movable[cap]) continue;
         const auto& a = board.parts[cap];
-        for (Vec2 site : pull_sites(board, pairs[i], options))
+        for (Vec2 site : pull_sites(board, pairs[i], options)) {
+            if (stopped()) break;
             consider(Move::Pull, {{cap, pose(a), {site, a.angle_deg}}}, i);
+        }
     }
 
+    if (progress && progress->cancel) return {};
     // Exact ties retain the enumeration order (part, turn, partner, then pair and face).
     std::stable_sort(cards.begin(), cards.end(), [](const GhostMove& a, const GhostMove& b) {
         return std::tie(a.crossing_delta, a.loop_inductance_delta_nh, a.hpwl_delta_mm) <

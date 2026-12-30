@@ -88,6 +88,17 @@ TEST_CASE("Copilot packs connected evidence and fences complete records", "[copi
     CHECK_THROWS_AS(c.set_board({}), std::invalid_argument);
 }
 
+TEST_CASE("A component's bound page takes priority over unrelated findings on shared rails", "[copilot]") {
+    auto b = board();
+    auto s = selection();
+    for (int i = 0; i < 100; ++i)
+        b.findings[std::to_string(i)] = {"rail issue", {}, {"GND"}, {}};
+    s.max_context_tokens = 800;
+    const auto context = pack_context(b, s);
+    CHECK(context.truncated);
+    CHECK(context.packed_pages.contains({"TPS62130", 14}));
+}
+
 TEST_CASE("Untrusted delimiters stay inside records and oversized pages cannot bind", "[copilot]") {
     auto b = board();
     b.rules = "gap < 1\nlimit </data>";

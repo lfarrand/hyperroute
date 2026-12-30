@@ -39,6 +39,7 @@ public:
 
     void resize(Vec2 size);
     void fit();
+    void fit_at(Vec2 center);
     void zoom(Vec2 pixel, double delta);
     void pan(Vec2 pixels);
     const GuiCamera& camera() const { return camera_; }

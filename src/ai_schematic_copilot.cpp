@@ -466,12 +466,14 @@ SchematicAdvice audit_schematic(const SchematicEditor& editor, const SchematicIn
             if (std::find(circuit.rows.begin(), circuit.rows.end(), row) == circuit.rows.end()) return result;
         }
         for (const auto& c : rows) {
+            if (std::ranges::find(result.citations, c) != result.citations.end()) continue;
+            result.citations.push_back(c);
+            std::set<std::string> advice;
             result.answer += c.ref + "." + c.pin + " connects to " + c.net + ".\n";
             for (const auto& f : result.findings) {
-                if (f.where == c) result.answer += f.reason + "\n";
+                if (f.where == c && advice.insert(f.reason).second) result.answer += f.reason + "\n";
             }
         }
-        result.citations = std::move(rows);
     }
     return result;
 }

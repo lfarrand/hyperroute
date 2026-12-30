@@ -5,6 +5,7 @@
 #include "gui_ai_worker.hpp"
 #include "gui_pdf_fixture.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/ai_hrpack_bundle.hpp"
 #include <algorithm>
 #include "imgui_internal.h"
 #include "kr/gui_telemetry_tokens.hpp"
@@ -208,6 +209,84 @@ TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cance
     }
 }
 
+TEST_CASE("A worker without inference cannot pass the production self-test", "[gui_cl]") {
+    gui_ai::Worker worker(gui_path(KR_NATIVE_WORKER), false);
+    if (!worker.caps.llamacpp && !worker.caps.onnxruntime) {
+        const auto report = worker.test();
+        REQUIRE(report.outcome != local_ai_manager::Outcome::Pass);
+        REQUIRE_FALSE(report.probes.empty());
+        CHECK(report.probes.front().reason.find("No inference runtime") != std::string::npos);
+    }
+}
+
+TEST_CASE_METHOD(Workspace, "Quick Start citation fits before centering U4", "[gui_cl]") {
+    auto board = power_board;
+    board.replace(board.find("U1"), 2, "U4");
+    std::ofstream(path) << board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiPanel panel;
+    panel.sync(doc, view);
+    panel.ask("U4");
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+        panel.poll();
+    REQUIRE(panel.transcript()->buffer().find("[ref:U4]") != std::string::npos);
+    std::optional<BoardSearchHit> hit;
+    REQUIRE(panel.follow(0, doc, view, hit));
+    REQUIRE(panel.wants_board());
+    REQUIRE(hit);
+    view.resize({800, 600});
+    panel.focus_after_resize(view);
+    CHECK(view.camera().scale > .001);
+    CHECK(std::abs(view.camera().center.x - 20000) < .01);
+    CHECK(std::abs(view.camera().center.y - 10000) < .01);
+    CHECK_FALSE(view.draw_order().empty());
+}
+
+TEST_CASE_METHOD(Workspace, "Import verified binary HRPK0001 including multi-chunk weights", "[gui_cl]") {
+    const auto source = root / "source", archive = root / "test.hrpack";
+    fs::create_directory(source);
+    std::size_t bytes = 0;
+    SECTION("small") { bytes = 32; }
+    SECTION("over two MiB") { bytes = (2u << 20) + 1; }
+    std::ofstream(source / "model.gguf", std::ios::binary) << std::string(bytes, 'x');
+    std::string pinned;
+    ai_hrpack::create_hrpack(source, archive,
+        {"Test", "1", "Fast4B", {"GGUF"}, "MIT", "test", true, true, 65536},
+        [&](auto, auto data) { pinned = data; return std::string(64, '\xaa'); });
+    GuiLocalAiHost host;
+    host.verify = [&](auto id, auto data, auto hex) {
+        return id == "test" && data == pinned && hex == std::string(128, 'a');
+    };
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    const auto dest = root / "local-ai" / "bundles" / input_sha256(pinned) / "model.gguf";
+    GuiLocalAiPanel untrusted;
+    untrusted.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    CHECK_FALSE(untrusted.install(archive, true));
+    CHECK_FALSE(fs::exists(dest));
+    std::fstream patch(archive, std::ios::in | std::ios::out | std::ios::binary);
+    patch.seekp(-1, std::ios::end);
+    patch.put('y').flush();
+    CHECK_FALSE(panel.install(archive));
+    CHECK_FALSE(fs::exists(dest));
+    patch.seekp(-1, std::ios::end);
+    patch.put('x');
+    patch.close();
+    REQUIRE(panel.install(archive));
+    CHECK(fs::file_size(dest) == bytes);
+    CHECK(panel.status().find("Ed25519 and SHA-256 verified") != std::string::npos);
+    GuiLocalAiPanel reopened(host);
+    reopened.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    REQUIRE(reopened.install(archive));
+    std::fstream(dest, std::ios::binary | std::ios::in | std::ios::out).put('z');
+    CHECK_FALSE(reopened.install(archive));
+    CHECK(reopened.status().find("SHA-256 mismatch") != std::string::npos);
+}
+
 TEST_CASE_METHOD(Workspace, "Compressed datasheet rows resolve to live PDF pages", "[gui_local_ai_panel]") {
     std::ofstream(path) << power_board;
     GuiDocument doc;
@@ -269,6 +348,20 @@ TEST_CASE_METHOD(Workspace, "Board tools and engineering workflows use the live 
     e.red_team();
     REQUIRE(e.review);
     CHECK(e.review->findings.size() == 8);
+    using D = ai_workflows::Discipline;
+    CHECK(e.checks.at(D::PowerTree).detail.starts_with("1 of 1"));
+    CHECK(e.checks.at(D::DecouplingPlacement).detail.find("10 mm") != std::string::npos);
+    CHECK(e.checks.at(D::BomAndObsolescence).detail.starts_with("4 of 4"));
+    CHECK_FALSE(e.checks.contains(D::CrystalStartupMargin));
+    auto clock = power_board;
+    for (auto pos = clock.find("\"SW\""); pos != std::string::npos; pos = clock.find("\"SW\""))
+        clock.replace(pos, 4, "\"CLK\"");
+    clock.replace(clock.find("\"L1\""), 4, "\"J2\"");
+    gui_ai::Engineering other;
+    other.design.board = clock;
+    other.red_team();
+    CHECK(other.checks.at(D::CrystalStartupMargin).detail.starts_with("1 of 1"));
+    CHECK(other.checks.at(D::ConnectorAmpacity).detail.find(" A at ") != std::string::npos);
     CHECK(e.review->signoff_verdict == ai_workflows::Verdict::IncompleteUnassessed);
     e.insert.intent = ai_workflows::Intent::AddResetSupervisor;
     e.insert.output = "RESET";
@@ -474,6 +567,11 @@ TEST_CASE("Tier budgets keep the viewport reserve and gate Q4 by parity", "[gui_
     CHECK(plan.split.n_cpu_moe == 35);
     CHECK(plan.split.gpu_vram_used == 7'960'000'000);
     CHECK(plan.split.system_ram_used == 11'200'000'000);
+    plan.cpu_layers = 40;
+    plan.calculate(host, false);
+    CHECK(plan.split.n_cpu_moe == 40);
+    CHECK(plan.split.gpu_vram_used == 6'360'000'000);
+    CHECK(plan.split.system_ram_used == 12'800'000'000);
     using enum ai_kv_quant::KvQuantType;
     plan.flash = true;
     plan.precision = Q4_0;
@@ -492,9 +590,11 @@ TEST_CASE("Tier budgets keep the viewport reserve and gate Q4 by parity", "[gui_
 }
 
 TEST_CASE_METHOD(Workspace, "Board BOM scanner ingests matched project PDFs and regenerates grounded turns", "[gui_cl]") {
-    std::ofstream(path, std::ios::binary) << power_board;
+    std::ofstream(path, std::ios::binary) << std::string(power_board).replace(
+        power_board.find("\"Bypass\"") + 8, 0, " (property \"Value\" \"BAD\")");
     fs::create_directory(root / "datasheets");
-    std::ofstream(root / "datasheets" / "BX4508.pdf", std::ios::binary)
+    std::ofstream(root / "datasheets" / "BAD.pdf", std::ios::binary) << "broken";
+    std::ofstream(root / "BX4508.pdf", std::ios::binary)
         << file_bytes(tree(compressed, "/Filter /FlateDecode"));
     GuiDocument doc;
     doc.open(path);
@@ -510,6 +610,7 @@ TEST_CASE_METHOD(Workspace, "Board BOM scanner ingests matched project PDFs and 
     while (panel.status().empty() && std::chrono::steady_clock::now() < end) frame.render(panel, doc, view);
     INFO(panel.status());
     REQUIRE(panel.status().starts_with("1 matched"));
+    CHECK(panel.status().find("Skipped datasheets/BAD.pdf (unreadable or corrupt)") != std::string::npos);
     auto* drawer = ImGui::FindWindowByName("Local copilot");
     REQUIRE(drawer);
     const int first = 1;
@@ -571,7 +672,9 @@ TEST_CASE_METHOD(Workspace, "Watch debounces the board and exports a verified re
     CHECK(read("review.json") == pack.json);
     CHECK(read("review.md") == pack.markdown);
     CHECK(read("manifest.json") == pack.manifest);
-    CHECK_THROWS(gui_ai::write_review(input, root));
+    CHECK(gui_ai::write_review(input, root).filename() == dir.filename().string() + "-rev2");
+    CHECK(gui_ai::write_review(input, root).filename() == dir.filename().string() + "-rev3");
+    CHECK(read("manifest.json") == pack.manifest);
 }
 
 TEST_CASE_METHOD(Workspace, "Ghost placement is revision bound with private preview and one undo", "[gui_cl]") {
@@ -579,6 +682,14 @@ TEST_CASE_METHOD(Workspace, "Ghost placement is revision bound with private prev
     GuiDocument doc;
     doc.open(path);
     gui_ai::PlacementCards cards;
+    AiRoutingGuidance::PlacementProgress progress;
+    progress.cancel = true;
+    cards.suggest(doc.snapshot(), &progress);
+    CHECK(progress.checked == 0);
+    progress.cancel = false;
+    progress.budget = 1;
+    cards.suggest(doc.snapshot(), &progress);
+    CHECK(progress.checked == 1);
     // The sample header violates the connector edge constraint.
     cards.suggest(doc.snapshot());
     CHECK(cards.moves.empty());

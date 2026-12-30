@@ -9,6 +9,7 @@
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 
+#include <algorithm>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
@@ -350,6 +351,10 @@ TEST_CASE("CLI guidance is opt-in and a zero blend is byte-identical", "[ai-guid
         REQUIRE(code == expected);
         if (code != kr::kExitOk) return std::string{};
         const auto text = kr::read_file(report);
+        const bool ignored = std::ranges::find(flags, "--ai-guide-alpha") != flags.end() &&
+                             std::ranges::find(flags, "--ai-guide") == flags.end();
+        CHECK((err.str().find("warning: --ai-guide-alpha") != std::string::npos) == ignored);
+        CHECK((text.find("--ai-guide-alpha has no effect") != std::string::npos) == ignored);
         kr::detail::JsonValue json;
         std::string error;
         REQUIRE(kr::detail::StrictJsonParser(text).parse(json, error));

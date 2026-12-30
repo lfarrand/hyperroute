@@ -78,6 +78,156 @@ def _decode(line):
     return frame
 
 
+class _WindowsWorker:
+    """Launch with only two inherited pipe handles, no capabilities and one job."""
+
+    def __init__(self, command):
+        import ctypes as c
+        from ctypes import wintypes as w
+        from contextlib import ExitStack
+        import msvcrt
+
+        kernel = c.WinDLL("kernel32", use_last_error=True)
+        userenv = c.WinDLL("userenv", use_last_error=True)
+        advapi = c.WinDLL("advapi32", use_last_error=True)
+        ptr, size, word = c.c_void_p, c.c_size_t, w.DWORD
+
+        def api(lib, name, result, *args):
+            function = getattr(lib, name)
+            function.restype, function.argtypes = result, args
+            return function
+
+        def check(ok):
+            if not ok:
+                raise c.WinError(c.get_last_error())
+            return ok
+
+        def hr(code):
+            if code < 0:
+                raise c.WinError(code)
+
+        class Limits(c.Structure):
+            _fields_ = [("time", c.c_int64 * 2), ("flags", word), ("minimum", size),
+                        ("maximum", size), ("active", word), ("affinity", size),
+                        ("priority", word), ("scheduling", word)]
+
+        class Job(c.Structure):
+            _fields_ = [("basic", Limits), ("io", c.c_uint64 * 6), ("memory", size),
+                        ("job_memory", size), ("peaks", size * 2)]
+
+        class Capabilities(c.Structure):
+            _fields_ = [("sid", ptr), ("array", ptr), ("count", word), ("reserved", word)]
+
+        class Startup(c.Structure):
+            _fields_ = [("cb", word), ("strings", ptr * 3), ("geometry", word * 7),
+                        ("flags", word), ("show", w.WORD), ("reserved", w.WORD),
+                        ("data", ptr), ("stdin", ptr), ("stdout", ptr), ("stderr", ptr),
+                        ("attributes", ptr)]
+
+        class Process(c.Structure):
+            _fields_ = [("process", ptr), ("thread", ptr), ("pid", word), ("tid", word)]
+
+        close = api(kernel, "CloseHandle", w.BOOL, ptr)
+        self._wait = api(kernel, "WaitForSingleObject", word, ptr, word)
+        self._terminate = api(kernel, "TerminateJobObject", w.BOOL, ptr, word)
+        self._exit = api(kernel, "GetExitCodeProcess", w.BOOL, ptr, ptr)
+        self._guard = threading.Lock()
+        self._resources = ExitStack()
+        with ExitStack() as temporary, ExitStack() as owned:
+            name = "HyperRoute.NativeAI"
+            sid = ptr()
+            create = api(userenv, "CreateAppContainerProfile", w.LONG, w.LPCWSTR, w.LPCWSTR,
+                         w.LPCWSTR, ptr, word, ptr)
+            result = create(name, name, name, None, 0, c.byref(sid))
+            if result & 0xffffffff == 0x800700b7:  # ERROR_ALREADY_EXISTS
+                result = api(userenv, "DeriveAppContainerSidFromAppContainerName", w.LONG,
+                             w.LPCWSTR, ptr)(name, c.byref(sid))
+            hr(result)
+            temporary.callback(api(advapi, "FreeSid", ptr, ptr), sid)
+            text, folder = w.LPWSTR(), w.LPWSTR()
+            check(api(advapi, "ConvertSidToStringSidW", w.BOOL, ptr, ptr)(sid, c.byref(text)))
+            temporary.callback(api(kernel, "LocalFree", ptr, ptr), text)
+            hr(api(userenv, "GetAppContainerFolderPath", w.LONG, w.LPCWSTR, ptr)(text, c.byref(folder)))
+            temporary.callback(api(c.WinDLL("ole32"), "CoTaskMemFree", None, ptr), folder)
+            system = c.create_unicode_buffer(32768)
+            check(api(kernel, "GetWindowsDirectoryW", word, w.LPWSTR, word)(system, len(system)))
+            env = c.create_unicode_buffer(f"LOCALAPPDATA={folder.value}\0SystemRoot={system.value}\0")
+
+            self._job = ptr(check(api(kernel, "CreateJobObjectW", ptr, ptr, ptr)(None, None)))
+            owned.callback(close, self._job)
+            limits = Job()
+            limits.basic.flags = 0x2000 | 0x8  # KILL_ON_JOB_CLOSE | ACTIVE_PROCESS
+            limits.basic.active = 1
+            if c.sizeof(size) == 8:
+                limits.basic.flags |= 0x100  # PROCESS_MEMORY
+                limits.memory = 16 << 30
+            check(api(kernel, "SetInformationJobObject", w.BOOL, ptr, word, ptr, word)(
+                self._job, 9, c.byref(limits), c.sizeof(limits)))
+
+            rx, tx = os.pipe()
+            temporary.callback(os.close, rx)
+            self.stdin = owned.enter_context(os.fdopen(tx, "wb"))
+            rx_out, tx_out = os.pipe()
+            temporary.callback(os.close, tx_out)
+            self.stdout = owned.enter_context(os.fdopen(rx_out, "rb"))
+            handles = (ptr * 2)(msvcrt.get_osfhandle(rx), msvcrt.get_osfhandle(tx_out))
+            for handle in handles:
+                os.set_handle_inheritable(handle, True)
+            init = api(kernel, "InitializeProcThreadAttributeList", w.BOOL, ptr, word, word, ptr)
+            length = size()
+            init(None, 3, 0, c.byref(length))
+            attributes = c.create_string_buffer(length.value)
+            check(init(attributes, 3, 0, c.byref(length)))
+            temporary.callback(api(kernel, "DeleteProcThreadAttributeList", None, ptr), attributes)
+            update = api(kernel, "UpdateProcThreadAttribute", w.BOOL, ptr, word, size, ptr, size, ptr, ptr)
+            sandbox = Capabilities(sid)
+            # HANDLE_LIST, JOB_LIST, SECURITY_CAPABILITIES are atomic at creation.
+            for key, value in ((0x20002, handles), (0x2000d, self._job), (0x20009, sandbox)):
+                check(update(attributes, 0, key, c.byref(value), c.sizeof(value), None, None))
+            startup = Startup(cb=c.sizeof(Startup), flags=subprocess.STARTF_USESTDHANDLES,
+                              stdin=handles[0], stdout=handles[1], attributes=c.addressof(attributes))
+            proc = Process()
+            exe = Path(command[0]).resolve(strict=True)
+            line = c.create_unicode_buffer(subprocess.list2cmdline(command))
+            launch = api(kernel, "CreateProcessW", w.BOOL, w.LPCWSTR, w.LPWSTR, ptr, ptr, w.BOOL,
+                         word, ptr, w.LPCWSTR, ptr, ptr)
+            flags = subprocess.CREATE_NO_WINDOW | 0x400 | 0x80000  # Unicode env, extended startup
+            check(launch(str(exe), line, None, None, True, flags, env, str(exe.parent),
+                         c.byref(startup), c.byref(proc)))
+            close(proc.thread)
+            self._handle = proc.process
+            owned.callback(close, self._handle)
+            self._resources = owned.pop_all()
+
+    def poll(self):
+        from ctypes import WinError, byref, get_last_error, wintypes
+        status = self._wait(self._handle, 0)
+        if status == 258:
+            return None
+        code = wintypes.DWORD()
+        if status or not self._exit(self._handle, byref(code)):
+            raise WinError(get_last_error())
+        self.returncode = code.value
+        return self.returncode
+
+    def wait(self):
+        if self._wait(self._handle, 0xffffffff):
+            import ctypes
+            raise ctypes.WinError(ctypes.get_last_error())
+        return self.poll()
+
+    def kill(self):
+        with self._guard:
+            if self._resources and self.poll() is None and not self._terminate(self._job, 1):
+                import ctypes
+                raise ctypes.WinError(ctypes.get_last_error())
+
+    def close(self):
+        with self._guard:
+            resources, self._resources = self._resources, None
+            resources.close()
+
+
 class NativeWorkerBridge:
     """One persistent v1 process. Requests serialize, cancel can run on any thread."""
 
@@ -107,6 +257,9 @@ class NativeWorkerBridge:
         return LOCAL if self._sandbox else WARNING
 
     def _start(self):
+        if os.name == "nt" and "--sandbox" in self.command:
+            self._process = _WindowsWorker(self.command)
+            return
         # Do not inherit proxies, IPC credentials, search paths or loader overrides.
         env = {k: os.environ[k] for k in ("SystemRoot", "WINDIR", "TEMP", "TMP", "TMPDIR")
                if k in os.environ}
@@ -129,6 +282,8 @@ class NativeWorkerBridge:
             except BrokenPipeError:
                 pass  # A timed-out child may have left a partial write.
             proc.stdout.close()
+            if isinstance(proc, _WindowsWorker):
+                proc.close()
 
     @staticmethod
     def _write(proc, op, key, fields):
@@ -529,6 +684,8 @@ class PluginCopilotController:
             raise ValueError("Stale board. Refresh the selection and preview again.")
 
     def _focus_ref(self, kind, key):
+        if kind in ("finding", "datasheet"):
+            return f"See {kind} {key} in the supplied evidence. Board selection is unchanged."
         ids = [part["id"] for part in self.live.footprints() if part["ref"] == key]
         if kind != "ref" or len(ids) != 1:
             raise ValueError("This citation needs a host navigation handler.")
@@ -554,8 +711,8 @@ class PluginCopilotController:
         target = self.resolve(citation)
         if not target:
             return False
-        focus(*target)
-        return True
+        message = focus(*target)
+        return message if isinstance(message, str) else True
 
     def ground(self, text):
         """Return plain text and a separate badge. A cited page certifies a link only."""
@@ -724,7 +881,7 @@ class CopilotDialog(wx.Dialog if wx else object):
             row.Add(control, 0, wx.RIGHT, gap)
             return control
 
-        watch = wx.WrapSizer(wx.HORIZONTAL)
+        watch = wx.WrapSizer(wx.HORIZONTAL, flags=0)
         self.watch = wx.StaticText(self, label="Watch")
         watch.Add(self.watch, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
         self.snooze = button(watch, "Snooze 10 min", self._snooze)
@@ -732,7 +889,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         self._wake = wx.Timer(self)
         self.Bind(wx.EVT_TIMER, self.refresh_watch, self._wake)
         add(watch)
-        actions = wx.WrapSizer(wx.HORIZONTAL)
+        actions = wx.WrapSizer(wx.HORIZONTAL, flags=0)
         self.stop = button(actions, "Stop", self._stop)
         self.regenerate = button(actions, "Regenerate", self._regenerate)
         self.explain = button(actions, "? Explain Violation", self._explain)
@@ -748,7 +905,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.answer.SetMinSize(self.FromDIP(minimum) if hasattr(self, "FromDIP") else
                                tuple(round(n * scale) for n in minimum))
         add(self.answer, 1)
-        self.links = wx.WrapSizer(wx.HORIZONTAL)
+        self.links = wx.WrapSizer(wx.HORIZONTAL, flags=0)
         add(self.links)
         self.progress = wx.Gauge(self)
         add(self.progress)
@@ -810,7 +967,9 @@ class CopilotDialog(wx.Dialog if wx else object):
 
     def _jump(self, citation):
         try:
-            self.controller.jump(citation, self.controller.focus)
+            result = self.controller.jump(citation, self.controller.focus)
+            if isinstance(result, str):
+                self.state.SetLabelText(result)
         except Exception as exc:
             self.state.SetLabelText(str(exc))
 
@@ -870,14 +1029,15 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.locality.SetLabel(self.controller.worker.badge)
         self.provenance.SetLabel(badge)
         self.answer.ChangeValue(text)
-        self.ask.Enable()
+        ready = self.controller.worker.badge == LOCAL
+        self.ask.Enable(ready)
         self.explain.Enable(bool(self.controller.finding))
         self.preview.Enable(self.controller.patch is not None)
         self.apply.Enable(self._showing_preview and badge == SOLVER
                           and (not self._move_preview or bool(self.controller.commit_move)))
-        self.state.SetLabel("Ready")
+        self.state.SetLabel("Ready" if ready else "Ask unavailable · Check worker installation and sandbox")
         self.stop.Disable()
-        self.regenerate.Enable(self._last_request is not None)
+        self.regenerate.Enable(bool(self._last_request and (ready or self._last_request[1])))
         self.move.Enable(self.controller.ghost is not None)
         self.undo.Enable(self.controller._undo_move is not None)
         self.export.Enable()
@@ -889,6 +1049,11 @@ class CopilotDialog(wx.Dialog if wx else object):
 
     def _stream(self, question, explain):
         if self._busy or self._closing:
+            return
+        if not explain and self.controller.worker.badge != LOCAL:
+            self.ask.Disable()
+            self.locality.SetLabel(self.controller.worker.badge)
+            self.state.SetLabel("Ask unavailable · Check worker installation and sandbox")
             return
         if explain or question.strip():
             self._last_request = (question, explain)

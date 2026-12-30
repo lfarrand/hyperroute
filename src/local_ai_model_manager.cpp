@@ -595,7 +595,7 @@ void copy_payload(const fs::path& source, const fs::path& stage, const Manifest&
     }
 }
 
-void verify_files(const fs::path& dir, const Manifest& m) {
+void verify_files(const fs::path& dir, const Manifest& m, std::size_t metadata_files) {
     for (const auto& file : m.files) {
         const auto path = payload(dir, file);
         check(file_digest(path, file.bytes) == file.sha256, "SHA-256 mismatch for " + file.path);
@@ -608,7 +608,7 @@ void verify_files(const fs::path& dir, const Manifest& m) {
         check(fs::is_regular_file(status), "Unexpected non-regular entry");
         ++count;
     }
-    check(count == m.files.size() + 1, "Unexpected pack contents");
+    check(count == m.files.size() + metadata_files, "Unexpected pack contents");
 }
 
 struct Cleanup {
@@ -673,6 +673,22 @@ Manager::Manager(fs::path root, Hardware hardware, VerifyEd25519 verify, Infer i
     fs::remove_all(root_ / "staging" / "removed");
 }
 
+fs::path Manager::install_bundle(std::string_view digest, const Manifest& m,
+                                 const std::function<void(const fs::path&)>& extract) {
+    check(hex_string(digest, 64), "Invalid signed header digest");
+    RegistryLock lock(root_);
+    const auto parent = root_ / "bundles";
+    ensure_directory(parent);
+    const auto destination = parent / digest;
+    if (fs::exists(fs::symlink_status(destination))) {
+        directory(destination);
+        verify_files(destination, m, 0);
+    } else {
+        extract(destination);
+    }
+    return destination;
+}
+
 Result Manager::install(const fs::path& source, std::string_view json, bool allow) try {
     const auto m = parse_manifest(json, verify_);
     gate(m, hardware_, allow, false);
@@ -707,7 +723,7 @@ Result Manager::activate(std::string_view id, std::string_view version, bool all
 
 Result Manager::promote(const fs::path& dir, const Manifest& m, std::string_view json, bool staged) {
     check(read_json(dir / "manifest.json") == json, "Manifest changed during import");
-    verify_files(dir, m);
+    verify_files(dir, m, 1);
     latest_ = native_test_ ? native_test_(dir, m) : self_test(dir, infer_);
     if (latest_->outcome == Outcome::Pass) {
         check(latest_->probes.size() == 3, "Incomplete self-test");

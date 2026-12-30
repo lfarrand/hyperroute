@@ -190,6 +190,16 @@ TEST_CASE_METHOD(Project, "PDF provenance, boundaries and input fields fail clos
 #endif
 }
 
+TEST_CASE_METHOD(Project, "The same PDF dropped and scanned has one binding", "[ai_project_memory]") {
+    ProjectMemoryStore store(root);
+    store.ingest("bom-scan", sheet);
+    store.ingest("pdf-drop", sheet);
+    const auto r = store.query(board, {});
+    REQUIRE(r.bindings.size() == 1);
+    CHECK(r.bindings.at("pdf-drop") == Strings{"U1", "U3"});
+    CHECK(r.ambiguous_refs.empty());
+}
+
 TEST_CASE_METHOD(Project, "Ambiguous and unverified matches never select a PDF", "[ai_project_memory]") {
     ProjectMemoryStore store(root);
     store.ingest("rf", sheet);

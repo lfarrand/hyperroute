@@ -128,13 +128,13 @@ Context pack_context(const BoardSnapshot& b, const Selection& s) {
     }
     for (const auto& net : nets)
         if (b.nets.contains(net)) focus("net " + data(net));
-    for (const auto& [id, f] : b.findings)
-        if (s.findings.contains(id) || overlaps(f.refs, s.refs) || overlaps(f.nets, nets))
-            focus("finding " + data(id) + " " + data(f.summary));
     for (const auto& [key, excerpt] : s.datasheets)
         if (key.second > 0 && !key.first.empty() &&
             focus("datasheet " + data(key.first) + "#p" + std::to_string(key.second) + " " + data(excerpt)))
             ctx.packed_pages.insert(key);
+    for (const auto& [id, f] : b.findings)
+        if (s.findings.contains(id) || overlaps(f.refs, s.refs) || overlaps(f.nets, nets))
+            focus("finding " + data(id) + " " + data(f.summary));
     for (const auto& file : b.files) focus("file " + data(file));
     return ctx;
 }

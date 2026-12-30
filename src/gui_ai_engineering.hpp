@@ -14,7 +14,7 @@ struct PlacementCards {
     std::uint64_t revision = 0, committed = 0;
     std::string preview_hash;
     std::size_t selected = 0;
-    void suggest(const GuiSnapshot&);
+    void suggest(const GuiSnapshot&, AiRoutingGuidance::PlacementProgress* = nullptr);
     void preview(GuiDocument&, std::size_t);
     bool apply(GuiDocument&);
     bool undo(GuiDocument&);
@@ -40,6 +40,12 @@ struct Engineering {
     std::map<std::string, ai_workflows::Part> parts;
     std::optional<ai_workflows::InsertionPlan> plan;
     std::optional<ai_workflows::Review> review;
+    // Geometry and coverage checks cannot certify electrical margins or lifecycle.
+    struct BoardCheck {
+        ai_workflows::Location at;
+        std::string label, detail;
+    };
+    std::map<ai_workflows::Discipline, BoardCheck> checks;
     std::optional<ai_workflows::RepairReport> repairs;
     std::map<std::string, GuiCommand> changes;
     std::string tool, result, detail, note, cli, focus, preview_hash;

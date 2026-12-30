@@ -284,6 +284,31 @@ class HTTPTest(unittest.TestCase):
         self.server.worker.submit(lambda: None).result(timeout=180)
         return self.request("/api/job/" + pending["id"])
 
+    def test_default_requires_sandbox_and_verified_model(self):
+        with mock.patch.dict(os.environ, KR_AI_WORKER="native", HYPERROUTE_AI_PACK_PATH=__file__,
+                             HYPERROUTE_AI_PACK_SHA256="a" * 64), mock.patch.object(ui, "_bridge") as factory:
+            worker = factory.return_value.return_value
+            caps = dict(sandbox_enforced=False, llamacpp=True)
+            worker.probe_capabilities.return_value = caps
+            self.assertNotIn('id="localAI" checked', ui.studio_html("token"))
+            worker._prepare_model.assert_not_called()
+            caps["sandbox_enforced"] = True
+            worker._prepare_model.side_effect = RuntimeError("digest mismatch")
+            self.assertNotIn('id="localAI" checked', ui.studio_html("token"))
+            worker._prepare_model.side_effect = None
+            self.assertIn('id="localAI" checked', ui.studio_html("token"))
+            self.assertEqual(worker.shutdown.call_count, 3)
+
+    def test_native_worker_without_pack_and_safety_gate(self):
+        self.server.controller.runner = circuit
+        with mock.patch.dict(os.environ, KR_AI_WORKER="hyperroute-ai-worker.exe",
+                             HYPERROUTE_AI_PACK_PATH="", HYPERROUTE_AI_PACK_SHA256=""):
+            self.assertNotIn('id="localAI" checked', ui.studio_html("token"))
+            starter = next(t for t in self.request("/api/templates") if "Dual LED" in t["title"])
+            self.assertEqual(self.translate(starter["prompt"])["status"], "verified")
+            with mock.patch.object(ui, "_translate", side_effect=AssertionError):
+                self.assertEqual(self.translate("240V AC mains dimmer")["status"], "refused")
+
     def test_local_ai_round_trip_and_generated_evidence(self):
         self.server.controller.runner = circuit
         with mock.patch.dict(os.environ, KR_AI_WORKER=""):
@@ -304,7 +329,7 @@ class HTTPTest(unittest.TestCase):
         prompt = "5 V LED with a 330 ohm resistor"
         with mock.patch.dict(os.environ, KR_AI_WORKER="local-worker"), mock.patch.object(translator, "_stdio", stdio):
             page = self.request("/")
-            for text in ('id="localAI" checked', 'local_ai:$("localAI").checked', 'run("refine"',
+            for text in ('id="localAI">', 'local_ai:$("localAI").checked', 'run("refine"',
                          'job.provenance', 'job.translator_note', '$("localAI").checked = job.local_ai'):
                 self.assertIn(text, page)
             off = self.translate(prompt, enabled=False)
@@ -354,22 +379,28 @@ class HTTPTest(unittest.TestCase):
         self.server.controller.runner = mock.Mock(side_effect=circuit)
         with mock.patch.dict(os.environ, KR_AI_WORKER=""), mock.patch.object(translator.shutil, "which", return_value=None):
             for prompt in ("5V LED with RF transceiver", "LED and Wi‑Fi", "LED with Bluetooth",
-                           "LED high voltage", "LED with 90V supply", "LED <svg onload=x>",
+                           "LED <svg onload=x>",
                            "three LEDs", "LED with two 330 ohm resistors", "3.3V I2C with 1k pull-ups",
                            "5V LED with a 100nF capacitor", "2xLEDs"):
                 with self.subTest(prompt=prompt):
                     job = self.translate(prompt)
                     self.assertEqual(job["status"], "error", job)
                     self.assertFalse(job["preview"])
+            for prompt in ("LED high voltage", "LED with 90V supply"):
+                job = self.translate(prompt)
+                self.assertEqual(job["status"], "refused", job)
+                self.assertFalse(job["preview"])
             self.server.controller.runner.assert_not_called()
             first = self.translate("5V LED")
             self.assertEqual(first["provenance"], "Deterministic Fallback")
             self.assertEqual(first["status"], "verified")
             self.assertIn("unavailable", first["translator_note"])
-            for edit in ("add wireless", "add three LEDs", "add 230V", "move LED to interior",
+            for edit in ("add wireless", "add three LEDs", "move LED to interior",
                          "change to 2 layers", "make it fly", "add <img>"):
                 self.assertEqual(self.translate(edit, edit=True)["status"], "error")
                 self.assertEqual(self.request("/api/job/current"), first)
+
+            self.assertEqual(self.translate("add 230V", edit=True)["status"], "refused")
 
     def test_rejected_proposal_and_substituted_bom(self):
         def substitute(worker, request):

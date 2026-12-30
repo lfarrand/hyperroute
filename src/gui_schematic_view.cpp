@@ -421,12 +421,26 @@ void GuiSchematicView::dialogs() {
     }
 }
 
+static float schematic_side_width(float width) {
+    const auto& style = ImGui::GetStyle();
+    const float em = ImGui::GetFontSize();
+    const float inset = 2 * style.WindowPadding.x + style.ScrollbarSize + 4;
+    const float tabs = ImGui::CalcTextSize("ComponentsSheetsERCAI Coach").x + 8 * style.FramePadding.x +
+                       4 * style.ItemInnerSpacing.x + inset;
+    return std::max(tabs, std::clamp(width * 0.22f, 13 * em, 19 * em));
+}
+
+static bool inspector_fits(float width, bool library) {
+    return !library || width > 2 * schematic_side_width(width) + 19 * ImGui::GetFontSize();
+}
+
 void GuiSchematicView::toolbar() {
     auto& e = editor_;
     const auto& io = ImGui::GetIO();
     const bool keys = !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
-    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    const float toolbar_width = ImGui::GetContentRegionAvail().x;
+    const float right = ImGui::GetCursorScreenPos().x + toolbar_width;
     const float grid_width = 8 * ImGui::GetFontSize();
     const auto button_width = [](const char* label) {
         return ImGui::CalcTextSize(label).x + 2 * ImGui::GetStyle().FramePadding.x;
@@ -491,8 +505,12 @@ void GuiSchematicView::toolbar() {
     }
     ImGui::BeginDisabled(split_);
     if (ImGui::Button(drawer_open_ ? "Hide library" : "Library")) drawer_open_ = !drawer_open_;
-    place(button_width(inspect_ ? "Hide inspector" : "Inspector"));
-    if (ImGui::Button(inspect_ ? "Hide inspector" : "Inspector")) inspect_ = !inspect_;
+    const bool fits = inspector_fits(toolbar_width, drawer_open_);
+    const char* inspector = !fits ? "Inspector (narrow)" : inspect_ ? "Hide inspector" : "Show inspector";
+    place(button_width(inspector));
+    ImGui::BeginDisabled(!fits);
+    if (ImGui::Button(inspector)) inspect_ = !inspect_;
+    ImGui::EndDisabled();
     ImGui::EndDisabled();
     place(button_width(split_ ? "Edit schematic" : "Split PCB Cross-Probe"), true);
     ImGui::BeginDisabled(e.path().empty() || e.dirty());
@@ -1011,13 +1029,14 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const float height = std::max(8 * em, region.y - ImGui::GetFrameHeightWithSpacing());
         const auto& style = ImGui::GetStyle();
         const float inset = 2 * style.WindowPadding.x + style.ScrollbarSize + 4;
-        const float tabs = ImGui::CalcTextSize("ComponentsSheetsERCAI Coach").x + 8 * style.FramePadding.x +
-                           4 * style.ItemInnerSpacing.x + inset;
-        const float side = std::max(tabs, std::clamp(region.x * 0.22f, 13 * em, 19 * em));
+        const float side = schematic_side_width(region.x);
         const bool compact = region.x < em * 72;
-        const bool right = inspect_ && (!drawer_open_ || region.x > 2 * side + 19 * em);
+        const bool right = inspect_ && inspector_fits(region.x, drawer_open_);
         const float rail = ImGui::CalcTextSize("Esc").x + 2 * style.FramePadding.x + inset;
-        ImGui::BeginChild("##Tools", {compact ? std::max(rail, 4.5f * em) : std::max(rail, 11 * em), height}, ImGuiChildFlags_Borders);
+        ImGui::BeginChild("##Tools", {compact ? std::max(rail, 4.5f * em) : std::max(rail, 11 * em), height},
+                          ImGuiChildFlags_Borders, ImGuiWindowFlags_AlwaysVerticalScrollbar);
+        const float slots = static_cast<float>(std::size(tools));
+        const float row = std::floor((ImGui::GetContentRegionAvail().y - (slots - 1) * style.ItemSpacing.y) / slots);
         for (const auto& t : tools) {
             const auto label = compact ? std::string(t.badge) : std::string(t.badge) + "    " + t.name;
             const bool active = editor_.tool() == t.tool;
@@ -1026,7 +1045,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color(theme.accent_primary_hover));
                 ImGui::PushStyleColor(ImGuiCol_Text, color(theme.text_on_accent));
             }
-            if (ImGui::Button(label.c_str(), {-1, std::max(2.25f * em, ImGui::GetFrameHeight())})) attempt([&] { activate(t.tool); });
+            if (ImGui::Button(label.c_str(), {-1, std::max(ImGui::GetFrameHeight(), std::min(row, 2.25f * em))})) attempt([&] { activate(t.tool); });
             if (active) ImGui::PopStyleColor(3);
             if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s  [%s]", t.name, t.badge);
         }

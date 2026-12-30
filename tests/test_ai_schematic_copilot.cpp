@@ -284,6 +284,11 @@ TEST_CASE("Grounded queries check every tuple and tolerate only rated inputs", "
     const auto result = audit_schematic(e, s.intent, "Why?", select);
     CHECK(has(result, "domain"));
     CHECK(result.answer.find("5 V") != std::string::npos);
+    const auto repeated = audit_schematic(e, s.intent, "Why?", [](auto, const auto&) {
+        return std::vector<CopilotCitation>(4, {"U2", "1", "DATA"});
+    });
+    CHECK(repeated.citations == result.citations);
+    CHECK(repeated.answer == result.answer);
     CHECK(result.to_json() == audit_schematic(e, s.intent, "Why?", select).to_json());
     detail::JsonValue parsed;
     std::string error;

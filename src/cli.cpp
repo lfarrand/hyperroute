@@ -4180,7 +4180,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
-    bool ai_guide = false;
+    bool ai_guide = false, guide_alpha_explicit = false;
     double guide_alpha = 0.35;
     std::vector<RuleFloor> floors;
     std::vector<fs::path> list_file_inputs;
@@ -5555,6 +5555,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 err << "error: --ai-guide-alpha needs a finite number\n";
                 return kExitUsage;
             }
+            guide_alpha_explicit = true;
             guide_alpha = std::clamp(guide_alpha, 0.0, 1.0);
             continue;
         }
@@ -10210,6 +10211,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     std::optional<AiRoutingGuidance::NetOrder> guidance;
+    if (guide_alpha_explicit && !ai_guide) {
+        dsn_rule_notes.emplace_back("--ai-guide-alpha has no effect without --ai-guide");
+        err << "warning: " << dsn_rule_notes.back() << "\n";
+    }
     if (ai_guide && guide_alpha > 0) {
         guidance = guided_order(board, guide_alpha);
         if (guidance->reordered_nets)

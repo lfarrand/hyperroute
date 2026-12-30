@@ -474,11 +474,15 @@ void GuiApp::render_frame() {
         if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
             focus_search_next_frame_ = true;
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_Equal, true) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, true)) {
+        // Route zoom through the focused modal and text fields as well as the main window.
+        const auto zoom_key = [&](ImGuiKey key) {
+            return ImGui::Shortcut(io.KeyMods | key, ImGuiInputFlags_RouteAlways | ImGuiInputFlags_Repeat);
+        };
+        if (zoom_key(ImGuiKey_Equal) || zoom_key(ImGuiKey_KeypadAdd)) {
             step_ui_zoom(+1, true);
-        } else if (ImGui::IsKeyPressed(ImGuiKey_Minus, true) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract, true)) {
+        } else if (zoom_key(ImGuiKey_Minus) || zoom_key(ImGuiKey_KeypadSubtract)) {
             step_ui_zoom(-1, true);
-        } else if (ImGui::IsKeyPressed(ImGuiKey_0, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad0, false)) {
+        } else if (zoom_key(ImGuiKey_0) || zoom_key(ImGuiKey_Keypad0)) {
             reset_ui_zoom(true);
         }
         if (io.MouseWheel != 0.0f) {
@@ -1689,6 +1693,7 @@ void GuiApp::render_canvas(float width, float height) {
     else if (pcb_.draw_order().empty()) ImGui::TextWrapped("No visible board objects.");
     else if (size.x > 0 && size.y > 0) {
         pcb_.resize({size.x, size.y});
+        local_ai_.focus_after_resize(pcb_);
         const auto& io = ImGui::GetIO();
         const Vec2 pixel{io.MousePos.x - origin.x, io.MousePos.y - origin.y};
         ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);

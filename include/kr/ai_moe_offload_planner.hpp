@@ -69,7 +69,7 @@ struct PackRecommendation {
     int pro8b_bits_per_weight = 0;
 };
 
-[[nodiscard]] OffloadPlan plan_moe_offload(const MoeModelSpec& model, const Hardware& host);
+[[nodiscard]] OffloadPlan plan_moe_offload(const MoeModelSpec& model, const Hardware& host, int minimum_cpu_layers = 0);
 // On a 16 GB discrete card the recommender reserves at least 8 GB for rendering.
 [[nodiscard]] PackRecommendation recommend_4tier_pack(const Hardware& host);
 [[nodiscard]] std::string to_json(const OffloadPlan& plan);

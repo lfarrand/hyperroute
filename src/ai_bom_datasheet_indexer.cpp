@@ -70,8 +70,9 @@ void scan(const fs::path& root, const fs::path& relative, Files& files, unsigned
         const auto child = relative / path.filename();
         std::error_code error;
         const auto status = it->symlink_status(error);
-        if (fs::is_directory(status)) scan(root, child, files, depth + 1);
-        else if (fs::is_regular_file(status) && name.size() > 4 && name[name.size()-4] == '.' &&
+        if (fs::is_directory(status)) {
+            if (!relative.empty() || name == "datasheets") scan(root, child, files, depth + 1);
+        } else if (fs::is_regular_file(status) && name.size() > 4 && name[name.size()-4] == '.' &&
                  normalize(utf8(path.extension())) == "PDF")
             files.emplace(utf8(child), File{path, normalize(utf8(path.stem()))});
     }
@@ -187,7 +188,7 @@ Index index(const fs::path& root, std::span<const Component> parts,
     const bool network = base.size() >= 2 && separator(base[0]) && separator(base[1]);
     if (!base.empty() && !network && base.find(fs::path("://").native()) == base.npos &&
         std::find(root.begin(), root.end(), "..") == root.end() && local(root))
-        scan(root, "datasheets", files, 0);
+        scan(root, {}, files, 0);
     Index out;
     std::map<std::string, std::vector<std::size_t>> groups;
     for (const auto& part : parts) {

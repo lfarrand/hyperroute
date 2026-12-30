@@ -36,7 +36,7 @@ struct Index {
     std::vector<ai_memory::DatasheetSpec> records; // one per matched filename and BOM MPN
 };
 
-// Read only local regular PDFs below project_root/datasheets. No project
+// Read only local regular PDFs in project_root and below project_root/datasheets. No project
 // memory is written. Callers can ingest the cited records under stable IDs.
 Index index(const std::filesystem::path& project_root, std::span<const Component> components,
             const pdf_datasheet::OcrPageCallback& ocr = {}, pdf_datasheet::Limits limits = {});
