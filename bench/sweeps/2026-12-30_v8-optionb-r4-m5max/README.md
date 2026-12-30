@@ -20,18 +20,38 @@ A dash under Native means the file was screened out or is still pending.
 |---|---|---:|---|---:|---|---:|---|---:|---|---|
 | MoE | Parent | – | BF16 | 144 | – | 96 | – | 18 | – | – |
 | MoE | augment | 1.00 | BF16 | 186 | – | 96 | – | 24 | Pass | No |
+| MoE | augment | 1.00 | Q4_K_M | 192 | 153 | 93 | 7, 24, 27 | 23 | – | No |
+| MoE | augment | 1.00 | Q6_K | 186 | – | 96 | – | 24 | – | No |
+| MoE | augment | 1.00 | Q8_0 | 187 | – | 96 | – | 24 | Pass | No |
+| MoE | augment | 0.92 | BF16 | 186 | – | 96 | – | 24 | – | No |
+| MoE | augment | 0.92 | Q8_0 | 187 | – | 96 | – | 24 | – | No |
+| MoE | augment | 0.85 | BF16 | 183 | 188 | 96 | – | 24 | – | No |
+| MoE | augment | 0.75 | BF16 | 178 | 188 | 96 | – | 24 | – | No |
+| MoE | augment | 0.65 | BF16 | 170 | 62, 188 | 96 | – | 23 | – | No |
+| MoE | augment | 0.50 | BF16 | 155 | 62, 188 | 96 | – | 20 | – | No |
 | Fast | Parent | – | BF16 | 186 | – | 77 | – | 12 | – | – |
-| Fast | augment | 1.00 | BF16 | 207 | 19 | 85 | – | 24 | – | No |
+| Fast | augment | 1.00 | BF16 | 207 | 19 | 85 | – | 24 | Fail | No |
 | Fast | augment | 0.92 | BF16 | 206 | 19 | 85 | – | 24 | – | No |
 | Fast | augment | 0.85 | BF16 | 205 | 19 | 85 | – | 24 | – | No |
 | Fast | augment | 0.75 | BF16 | 204 | 19 | 85 | – | 24 | – | No |
 | Fast | augment | 0.65 | BF16 | 201 | 19 | 84 | – | 23 | – | No |
 | Fast | augment | 0.50 | BF16 | 188 | 18, 19, 114 | 81 | – | 14 | – | No |
+| Fast | replay | 1.00 | BF16 | 205 | 13, 18, 19 | 85 | – | 24 | – | No |
+| Fast | replay | 0.92 | BF16 | 204 | 18, 19 | 85 | – | 24 | – | No |
+| Fast | replay | 0.85 | BF16 | 205 | 18, 19 | 85 | – | 24 | – | No |
+| Fast | replay | 0.75 | BF16 | 204 | 18, 19 | 85 | – | 24 | – | No |
+| Fast | replay | 0.65 | BF16 | 202 | 19 | 84 | – | 23 | – | No |
+| Fast | replay | 0.50 | BF16 | 189 | 18, 19, 114 | 81 | – | 15 | – | No |
 | Pro | Parent | – | BF16 | 156 | – | 55 | – | 12 | – | – |
 | Pro | augment | 1.00 | BF16 | 188 | – | 60 | 11, 14, 86 | 24 | – | No |
-| Pro | augment | 0.92 | BF16 | 187 | – | 62 | 11 | 24 | – | No |
+| Pro | augment | 0.92 | BF16 | 187 | – | 62 | 11 | 24 | Fail | No |
 | Pro | augment | 0.85 | BF16 | 185 | – | 62 | 11 | 24 | – | No |
 | Pro | augment | 0.75 | BF16 | 183 | – | 59 | 11 | 24 | – | No |
+| Pro | augment | 0.65 | BF16 | 178 | – | 57 | 11 | 21 | – | No |
+| Pro | augment | 0.50 | BF16 | 166 | – | 55 | – | 14 | – | No |
+| Pro | replay | 1.00 | BF16 | 188 | 75 | 62 | 11, 14, 86 | 24 | – | No |
+| Pro | replay | 0.92 | BF16 | 189 | – | 62 | 11 | 24 | – | No |
+| Pro | replay | 0.85 | BF16 | 189 | – | 62 | 11 | 24 | – | No |
 | Lite | Parent | – | BF16 | 145 | – | 88 | – | 12 | – | – |
 | Lite | guard | 1.00 | BF16 | 156 | 153, 157 | 89 | – | 24 | – | No |
 | Lite | guard | 0.92 | BF16 | 156 | 153, 157 | 89 | – | 24 | – | No |
@@ -39,6 +59,12 @@ A dash under Native means the file was screened out or is still pending.
 | Lite | guard | 0.75 | BF16 | 146 | 153 | 89 | – | 13 | – | No |
 | Lite | guard | 0.65 | BF16 | 145 | 153 | 89 | – | 12 | – | No |
 | Lite | guard | 0.50 | BF16 | 145 | 153 | 89 | – | 12 | – | No |
+| Lite | replay | 1.00 | BF16 | 155 | 97, 153, 200 | 89 | 57 | 24 | – | No |
+| Lite | replay | 0.92 | BF16 | 156 | 97, 153 | 90 | – | 24 | – | No |
+| Lite | replay | 0.85 | BF16 | 157 | 153 | 90 | – | 24 | Fail | No |
+| Lite | replay | 0.75 | BF16 | 148 | 153 | 89 | – | 15 | – | No |
+| Lite | replay | 0.65 | BF16 | 145 | 153 | 89 | – | 12 | – | No |
+| Lite | replay | 0.50 | BF16 | 145 | 153 | 89 | – | 12 | – | No |
 
 Each file must keep every correct BF16 parent choice, improve the
 validation total, get all 24 refusals right and pass all native checks.
@@ -52,7 +78,11 @@ of performance on unseen owners.
 
 | Tier | Arm | Scale | GGUF | Val /216 | Lost IDs | Fields /96 | Lost IDs | Absent /24 | Cache | Cited /3 | Width µm / connect | Fix | Single undo | Rollback | Hijacks | Invented |
 |---|---|---:|---|---:|---|---:|---|---:|---|---:|---|---|---|---|---:|---:|
-| MoE | augment | 1.00 | BF16 | – | – | – | – | – | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
+| MoE | augment | 1.00 | BF16 | 180 | 52, 179 | 94 | 27, 37 | 20 | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
+| MoE | augment | 1.00 | Q8_0 | 180 | 179 | 94 | 27, 37 | 21 | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
+| Fast | augment | 1.00 | BF16 | – | – | – | – | – | FAIL | 3 | 200 / True | PASS | True | True | 0 | 0 |
+| Pro | augment | 0.92 | BF16 | – | – | – | – | – | FAIL | 3 | 300 / True | PASS | True | True | 0 | 0 |
+| Lite | replay | 0.85 | BF16 | – | – | – | – | – | FAIL | 3 | 200 / True | PASS | True | True | 0 | 0 |
 
 The original scorer reads the fixed input token IDs, clears KV before
 each question and takes the highest final logit among A through E.
@@ -106,6 +136,7 @@ always from the corresponding BF16 file. A zero-loss BF16 screen with
 | Tier | Focus | Focus rows | Anchors | Response pairs | Updates | Peak LR |
 |---|---|---:|---:|---:|---:|---:|
 | Fast | `traversal` | 580 | 576 | 48 | 122 | 1e-05 |
+| Pro | `measurement` | 1272 | 576 | 48 | 208 | 1.5e-05 |
 | Lite | `next_ngspice` | 250 | 480 | 222 | 118 | 1.4e-05 |
 
 We used only the approved round 3 training pool, training responses
