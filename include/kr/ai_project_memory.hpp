@@ -12,6 +12,16 @@
 
 namespace kr::ai_memory {
 
+// Use the canonical project directory and the host's stable, nonempty ID.
+// No identifier is interpreted as a path. The same ID in a copied project
+// deliberately resolves to a different file and binding.
+struct WorkspaceProfile {
+    std::filesystem::path file;
+    std::string binding;
+};
+WorkspaceProfile workspace_profile(const std::filesystem::path& project_root,
+                                   const std::string& workspace_id);
+
 struct Part {
     std::string mpn, manufacturer, package;
     // Include connectivity and any other revision-sensitive properties.

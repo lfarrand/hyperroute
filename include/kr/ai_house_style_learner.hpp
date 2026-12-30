@@ -70,11 +70,39 @@ struct RankedFix {
     bool operator==(const RankedFix&) const = default;
 };
 
+// Stable inspector identity is (kind, key). Preference and Observed use
+// Preferences field names and decimal micrometres. Feedback exposes legacy
+// aggregates. AutoFix uses a stable pattern ID and accepted/tweaked/rejected.
+// Part and Erratum hold local display text, never executable prompt context.
+enum class EntryKind { Preference, Observed, Notes, Feedback, ApprovedPart, Erratum, AutoFix };
+
+struct MemoryEntry {
+    EntryKind kind;
+    std::string key, value;
+    Counts counts{};
+    bool operator==(const MemoryEntry&) const = default;
+};
+
+struct AutoFixCandidate {
+    FixCandidate fix;
+    std::string pattern;
+};
+
 // One instance per workspace. The host controls consent independently of
 // untrusted profile files. No automatic reads, writes or background tracking.
 class Learner {
 public:
     explicit Learner(const std::filesystem::path& workspace);
+    // Inspector sessions use this overload. Opt in, then load before editing.
+    // One writer per workspace. Mutations persist before returning success.
+    Learner(const std::filesystem::path& workspace, const std::string& workspace_id);
+    std::vector<MemoryEntry> list_entries() const;
+    bool upsert_entry(const MemoryEntry& entry);
+    bool delete_entry(EntryKind kind, std::string_view key);
+    std::string export_json() const { return audit_json(); }
+    bool reset_workspace() { return reset_all(); }
+    std::vector<RankedFix> rerank_autofix_candidates(const std::vector<AutoFixCandidate>& candidates) const;
+
     void set_learning_opt_in(bool enabled) { learning_opt_in_ = enabled; }
     bool learning_opt_in() const { return learning_opt_in_; }
 
@@ -100,8 +128,13 @@ public:
     bool reset_all();  // Clear memory and remove the workspace file, retaining consent.
 
 private:
+    bool persist_edit(const MemoryEntry& entry, bool erase);
+    bool edit(const MemoryEntry& entry, bool erase);
     std::filesystem::path file_;
+    std::string binding_;
+    std::map<std::pair<EntryKind, std::string>, std::string> records_;
     bool learning_opt_in_ = false;
+    mutable bool profile_seen_ = false; // scoped writes replace only a profile we read or created
     Preferences explicit_, observed_;
     std::string notes_;
     std::map<std::pair<FixStrategyKind, Discipline>, Counts> feedback_;
