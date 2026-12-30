@@ -299,11 +299,15 @@ std::string shape_json(const Shape& shape) {
     return out + R"(,"holes":)" + array_json(shape.holes, shape_json) + "}";
 }
 
-std::string entity_json(const Entity& e) {
-    return std::string{R"({"kind":")"} + kinds[static_cast<std::size_t>(e.kind)] +
+std::string entity_fields(const Entity& e) {
+    return std::string{R"({"kind":")"} + kinds.at(static_cast<std::size_t>(e.kind)) +
         R"(","refdes":")" + e.refdes + R"(","net_name":")" + e.net_name +
         R"(","pin":")" + e.pin + R"(","value":")" + e.value +
-        R"(","layer_mask":")" + std::to_string(e.layer_mask) + R"(","shape_mm":)" + shape_json(e.shape_mm) + "}";
+        R"(","layer_mask":")" + std::to_string(e.layer_mask) + R"(","shape_mm":)" + shape_json(e.shape_mm);
+}
+
+std::string entity_json(const Entity& e) {
+    return entity_fields(e) + "}";
 }
 
 std::string witness_json(const Witness& w) {
@@ -333,8 +337,7 @@ Manifest enclosed_manifest(const Crop& crop, const GroundTruth& truth) {
 std::string LassoInspectionRequest::geometry_context() const {
     const auto& c = tile.crop;
     auto row = [](const Entity& e) {
-        auto json = entity_json(e);
-        json.pop_back();
+        auto json = entity_fields(e);
         if (e.pad_mm) json += R"(,"pad_mm":)" + point(*e.pad_mm);
         if (e.temperature_c) json += R"(,"temperature_c":)" + number(*e.temperature_c);
         if (e.clearance_mm > 0) json += R"(,"clearance_mm":)" + number(e.clearance_mm);

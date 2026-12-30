@@ -205,7 +205,7 @@ TEST_CASE("Spatial inspection groups touching hot cells and anchors every issue"
     for (std::size_t i = 0; i < rows.size(); ++i)
         CHECK(rows[i].explanation == repeat.findings()[i].explanation);
 
-    auto polys = result.project(s.canvas);
+    auto polys = result.project(s.canvas, {40, 18});
     REQUIRE(polys.size() == 4);
     CHECK(polys[0].findings == std::vector<std::size_t>{0, 1, 2});
     CHECK(polys[0].world_mm[0].x == 1.5);
@@ -216,18 +216,34 @@ TEST_CASE("Spatial inspection groups touching hot cells and anchors every issue"
         REQUIRE(polys[i].label);
         const Box a = *polys[i].label;
         CHECK(polys[i].hit({a.x0, a.y0}));
+        for (const auto& p : polys) {
+            const auto covered = [&](Vec2 vertex) { return a.contains(vertex); };
+            CHECK_FALSE(std::any_of(p.screen.begin(), p.screen.end(), covered));
+        }
         for (std::size_t j = 0; j < i; ++j) {
             const Box b = *polys[j].label;
             CHECK((a.x1 < b.x0 || a.x0 > b.x1 || a.y1 < b.y0 || a.y0 > b.y1));
         }
     }
     const auto dense = result.project(s.canvas, {95, 100});
-    CHECK(dense[1].label.has_value());
-    CHECK_FALSE(dense[2].label.has_value());
+    CHECK_FALSE(dense[0].label);
+    CHECK(dense[0].hit({60, 70}));
+    const auto packed = result.project(s.canvas);
+    REQUIRE(packed[0].label);
+    CHECK(packed[0].label->y0 > 60); // skipped the hot cells at the top right
+    CHECK_FALSE(packed.back().label);
     CHECK_THROWS(result.project(s.canvas, {0, 1}));
     s.canvas.frame.transform.origin_x_mm = 40;
     CHECK(result.project(s.canvas).empty());
     s.canvas.frame.transform.origin_x_mm = 0;
+    s.canvas.frame.transform = {-1, -1, 35, false, true};
+    const auto moved = result.project(s.canvas);
+    REQUIRE_FALSE(moved.empty());
+    CHECK(moved[0].hit(s.canvas.world_to_screen({2, 2})));
+    CHECK(kr::norm(s.canvas.screen_to_world(moved[0].screen[0]) - moved[0].world_mm[0]) < 1e-10);
+    s.canvas.frame.layer_mask = 2;
+    CHECK(result.project(s.canvas).empty());
+    s.canvas.frame.layer_mask = 1;
     s.canvas.frame.board_sha256 = "stale";
     CHECK(result.project(s.canvas).empty());
 }
@@ -285,7 +301,8 @@ TEST_CASE("Vision accepts only verified object relations and drops invented poly
         [0,1,2,{"refdes":"U9"}],[0,1,2,[[0,0]]],[3,1,6],[4,11,11],[0,1,1],[1,-1,4],[0,1.0,2]])");
     CHECK(forged.source() == InspectionSource::Vision);
     CHECK(forged.project(s.canvas).empty());
-    CHECK(run("[[0,1,2]] trailing").source() == InspectionSource::Spatial);
+    CHECK(run("[[0,1,2]] trailing").source() == InspectionSource::Rejected);
+    CHECK(run(R"({"polygon":[[1,1],[2,2],[3,3]]})").project(s.canvas).empty());
 }
 
 TEST_CASE("Vision cancellation sends the active ID once and drains the terminal event", "[lasso]") {
@@ -312,6 +329,22 @@ TEST_CASE("Vision cancellation sends the active ID once and drains the terminal 
     CHECK(inspect_lasso(s.capture(), s.cancel, stream).findings().size() == 6);
     stream.read = [](auto) -> std::optional<proto::Response> { throw std::runtime_error("offline"); };
     CHECK(inspect_lasso(s.capture(), s.cancel, stream).source() == InspectionSource::Spatial);
+    stream.read = [](auto) {
+        auto response = reply(proto::Event::done);
+        response.cancelled = true;
+        return response;
+    };
+    CHECK(inspect_lasso(s.capture(), s.cancel, stream).source() == InspectionSource::Cancelled);
+    stream.read = [](auto) {
+        auto response = reply(proto::Event::done);
+        response.id = "stale";
+        return response;
+    };
+    CHECK(inspect_lasso(s.capture(), s.cancel, stream).source() == InspectionSource::Rejected);
+    stream.read = [](auto) { return reply(proto::Event::done); };
+    stream.timeout = std::chrono::milliseconds(0);
+    CHECK(inspect_lasso(s.capture(), s.cancel, stream).source() == InspectionSource::Spatial);
+    CHECK(sent.back() == proto::Operation::cancel);
     stream.id.clear();
     CHECK(inspect_lasso(s.capture(), s.cancel, stream).source() == InspectionSource::Spatial);
     CHECK(fs::is_empty(scratch.path));
@@ -328,13 +361,20 @@ TEST_CASE("Local worker reports capabilities and falls back without a projector"
     REQUIRE(caps->event == proto::Event::capabilities);
     CHECK_FALSE(caps->fixture);
     CHECK(caps->sandbox_enforced);
+    CHECK((!caps->mtmd || caps->llamacpp));
     Scene s;
     Scratch scratch;
+    std::string worker_error;
     VisionStream stream{"stream", scratch.path, [&](const auto& request) { worker.send(request); },
-                         [&](auto timeout) { return worker.read(timeout); }};
+                         [&](auto timeout) {
+                             auto event = worker.read(timeout);
+                             if (event) worker_error = event->error;
+                             return event;
+                         }};
     const auto result = inspect_lasso(s.capture(), s.cancel, stream);
     CHECK(result.source() == InspectionSource::Spatial);
     CHECK(result.findings().size() == 6);
+    CHECK(worker_error == "vision_unavailable");
     CHECK(worker.shutdown());
 }
 #endif
