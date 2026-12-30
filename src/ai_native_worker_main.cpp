@@ -4,6 +4,15 @@
 #include "kr/input_sha256.hpp"
 #include "strict_json.hpp"
 
+// The standalone worker deliberately links neither kr_core nor the legacy
+// worker. Compile the three independent planners here for this executable only.
+#include "ai_kv_offload_manager.cpp"
+#include "ai_kv_quant_planner.cpp"
+#include "ai_moe_offload_planner.cpp"
+
+#include <map>
+#include <cstring>
+
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -23,10 +32,14 @@
 #include <fcntl.h>
 #include <io.h>
 #include <share.h>
+#include <cfgmgr32.h>
+#include <wincrypt.h>
 #elif defined(__APPLE__)
 #include <dlfcn.h>
+#include <CommonCrypto/CommonCryptor.h>
 #elif defined(__linux__)
 #include <cerrno>
+#include <dlfcn.h>
 #include <linux/audit.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
@@ -38,6 +51,7 @@
 
 #ifdef KR_HAS_LLAMACPP
 #include <llama.h>
+#include <gguf.h>
 #ifdef KR_HAS_LLAMACPP_MTMD
 #include <mtmd-helper.h>
 #endif
@@ -232,12 +246,241 @@ bool verify(Stream& stream, const std::vector<Token>& draft, Sample sample, Emit
     return true;
 }
 
+namespace kv = kr::ai_kv_offload;
+namespace quant = kr::ai_kv_quant;
+namespace moe = kr::ai_moe;
+namespace fs = std::filesystem;
+
+moe::Hardware hardware() {
+    moe::Hardware host;
+#ifdef _WIN32
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory)) host.ram_total_gb = memory.ullTotalPhys / 1e9;
+#elif defined(__APPLE__) || defined(__linux__)
+    const auto pages = sysconf(_SC_PHYS_PAGES), size = sysconf(_SC_PAGESIZE);
+    if (pages > 0 && size > 0) host.ram_total_gb = static_cast<double>(pages) * size / 1e9;
+#endif
+    return host;
+}
+
+ModelPlan requested_plan(const Request& r) {
+    ModelPlan plan;
+    plan.kv_type = r.kv_type;
+    if (r.flash_attn || r.kv_type != "f16") plan.flash_attn_mode = r.flash_attn.value_or(true) ? "on" : "off";
+    plan.n_cpu_moe = std::max(0, r.n_cpu_moe);
+    return plan;
+}
+
+void cache_size(ModelPlan& plan, const Request& r, quant::ModelAttentionSpec spec) {
+    using enum quant::KvQuantType;
+    auto type = r.kv_type == "q4_0" ? Q4_0 : r.kv_type == "q8_0" ? Q8_0 : FP16;
+    if (spec.n_q_heads != spec.n_kv_heads) spec.attention_kind = quant::AttentionKind::GQA;
+    auto size = quant::calculate_kv_cache(spec, r.context_size, r.kv_slots, type, type);
+    if (size) {
+        plan.kv_bytes = size->bytes;
+        plan.fp16_bytes = size->fp16_bytes;
+    }
+}
+
+// One ephemeral key per disk snapshot. Slot0Manager checks the ciphertext
+// against its in-process SHA-256 before any decryption or backend call.
+class DiskKey {
+#ifdef _WIN32
+    HCRYPTPROV provider = 0;
+    HCRYPTKEY key = 0;
+#else
+    std::array<unsigned char, 32> key{};
+    std::array<unsigned char, 24> nonce{};
+#endif
+  public:
+    ~DiskKey() {
+#ifdef _WIN32
+        if (key) CryptDestroyKey(key);
+        if (provider) CryptReleaseContext(provider, 0);
+#else
+        volatile unsigned char* bytes = key.data();
+        for (std::size_t i = 0; i < key.size(); ++i) bytes[i] = 0;
+#endif
+    }
+
+    kv::Snapshot transform(std::span<const char> input, bool encrypt) {
+        if (input.empty() || input.size() > UINT32_MAX - 16) return {};
+        kv::Snapshot output(input.size() + 16);
+#ifdef _WIN32
+        if (encrypt) {
+            if (!CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) ||
+                !CryptGenKey(provider, CALG_AES_256, 0, &key)) return {};
+            BYTE iv[16];
+            if (!CryptGenRandom(provider, sizeof(iv), iv) || !CryptSetKeyParam(key, KP_IV, iv, 0)) return {};
+        }
+        DWORD length = static_cast<DWORD>(input.size());
+        std::memcpy(output.data(), input.data(), input.size());
+        auto* bytes = reinterpret_cast<BYTE*>(output.data());
+        if (encrypt ? !CryptEncrypt(key, 0, TRUE, 0, bytes, &length, static_cast<DWORD>(output.size()))
+                    : !CryptDecrypt(key, 0, TRUE, 0, bytes, &length)) return {};
+        output.resize(length);
+#elif defined(__APPLE__)
+        if (encrypt) {
+            arc4random_buf(key.data(), key.size());
+            arc4random_buf(nonce.data(), nonce.size());
+        }
+        std::size_t length = 0;
+        if (CCCrypt(encrypt ? kCCEncrypt : kCCDecrypt, kCCAlgorithmAES, kCCOptionPKCS7Padding,
+                    key.data(), key.size(), nonce.data(), input.data(), input.size(), output.data(),
+                    output.size(), &length) != kCCSuccess) return {};
+        output.resize(length);
+#elif defined(__linux__)
+        // Optional system library. A missing backend must never write plaintext.
+        static void* lib = dlopen("libsodium.so.23", RTLD_NOW | RTLD_LOCAL);
+        if (!lib) return {};
+        using Transform = int (*)(unsigned char*, const unsigned char*, unsigned long long,
+                                  const unsigned char*, const unsigned char*);
+        auto init = reinterpret_cast<int (*)()>(dlsym(lib, "sodium_init"));
+        auto random = reinterpret_cast<void (*)(void*, std::size_t)>(dlsym(lib, "randombytes_buf"));
+        auto run = reinterpret_cast<Transform>(dlsym(lib, encrypt ? "crypto_secretbox_easy" : "crypto_secretbox_open_easy"));
+        if (!init || !random || !run || init() < 0 || (!encrypt && input.size() <= 16)) return {};
+        if (encrypt) {
+            random(key.data(), key.size());
+            random(nonce.data(), nonce.size());
+        }
+        if (run(reinterpret_cast<unsigned char*>(output.data()), reinterpret_cast<const unsigned char*>(input.data()),
+                input.size(), nonce.data(), key.data())) return {};
+        if (!encrypt) output.resize(input.size() - 16);
+#else
+        (void)encrypt;
+        return {};
+#endif
+        return output;
+    }
+};
+
+#ifdef _WIN32
+fs::path local_app_data() {
+    std::wstring value(32768, L'\0');
+    const auto size = GetEnvironmentVariableW(L"LOCALAPPDATA", value.data(), static_cast<DWORD>(value.size()));
+    if (!size || size >= value.size()) return {};
+    value.resize(size);
+    return fs::path(value);
+}
+#endif
+
+fs::path private_directory() {
+#ifdef _WIN32
+    auto root = local_app_data() / "HyperRoute";
+    if (!root.is_absolute()) return {};
+    fs::create_directories(root);
+    auto path = root / ("kv-" + std::to_string(GetCurrentProcessId()));
+    return fs::create_directory(path) ? path : fs::path{};
+#else
+    auto path = (fs::canonical(fs::temp_directory_path()) / "hr-kv-XXXXXX").string();
+    return mkdtemp(path.data()) ? fs::path(path) : fs::path{};
+#endif
+}
+
+// Ownership moves from the live decoder to this manager only while idle.
+// A restore hands it back. Losing the board identity destroys the snapshot.
+struct IdlePrefix {
+    kv::KvPrefixKey key;
+    fs::path directory;
+    DiskKey cipher;
+    bool attached = false, manager_loaded = false;
+    std::unique_ptr<kv::Slot0Manager> manager;
+
+    ~IdlePrefix() {
+        attached = false;
+        manager.reset();
+        std::error_code ec;
+        if (!directory.empty()) fs::remove(directory, ec);
+    }
+
+    template<class DecoderState>
+    void save(DecoderState& state, const Request& r, const std::string& digest, const ModelPlan& plan) {
+        require(state.slots.front().board == r.board_sha256, "stale_board");
+        require(state.slots.front().warm != 0, "prefix_not_warmed");
+        const bool disk = r.storage != "ram";
+        if (disk) {
+            directory = private_directory();
+            require(!directory.empty(), "kv_storage_unavailable");
+        }
+        key = {digest, r.board_sha256, kr::input_sha256(""), kr::input_sha256(""), plan.kv_type};
+        kv::Backend backend;
+        backend.prefill = [this](const auto&) {
+            // Attach an already prewarmed sequence once. Never re-label a
+            // failed checksum as a fresh prefill.
+            if (manager_loaded) return false;
+            manager_loaded = attached = true;
+            return true;
+        };
+        backend.save = [this, &state, disk]() -> kv::Snapshot {
+            try {
+                auto bytes = state.save_prefix();
+                if (disk) return cipher.transform(bytes, true);
+                return bytes;
+            } catch (...) { return {}; }
+        };
+        backend.free_gpu = [this, &state] {
+            if (attached) state.free_contexts();
+            attached = false;
+        };
+        backend.restore = [this, &state, disk](std::span<const char> bytes) {
+            try {
+                auto plain = disk ? cipher.transform(bytes, false) : kv::Snapshot{};
+                if (disk) bytes = plain;
+                if (!bytes.empty() && state.restore_prefix(bytes)) {
+                    attached = true;
+                    return true;
+                }
+            } catch (...) {}
+            state.free_contexts();
+            return false;
+        };
+        backend.gpu_bytes = [this, &state]() -> std::uint64_t {
+            return attached ? state.prefix_bytes() : 0;
+        };
+        manager = std::make_unique<kv::Slot0Manager>(kv::Policy{UINT64_MAX, 0, directory}, std::move(backend));
+        auto lease = manager->acquire_slot0(key, kv::Consumer::CopilotDrawer, 0);
+        require(lease.id && manager->release(lease, 0) &&
+                (disk ? manager->offload_to_disk() : manager->offload_to_ram()), "kv_evict_failed");
+    }
+
+    void restore() {
+        auto lease = manager->acquire_slot0(key, kv::Consumer::CopilotDrawer, 1);
+        require(lease.id && (lease.result == kv::Acquisition::RestoredFromDisk ||
+                             lease.result == kv::Acquisition::RestoredFromRam), "kv_restore_failed");
+        manager->release(lease, 1);
+        attached = false;
+    }
+
+    void describe(Response& out) const {
+        const auto stats = manager->telemetry();
+        out.snapshot_bytes = stats.ram_kv_bytes + stats.disk_kv_bytes;
+        out.kv_residency = stats.disk_kv_bytes ? "nvme" : "ram";
+    }
+};
+
 struct Fixture {
     std::vector<Prefix<std::string>> slots{1};
     std::size_t next = 0;
     int context = 4096;
     std::string draft;
     bool vision = false;
+
+    std::size_t prefix_bytes() const { return slots.front().tokens.size(); }
+    kv::Snapshot save_prefix() const {
+        const auto& slot = slots.front();
+        return {slot.tokens.begin(), slot.tokens.begin() + static_cast<std::ptrdiff_t>(slot.warm)};
+    }
+    void free_contexts() {
+        for (auto& slot : slots) slot = {};
+        next = 0;
+    }
+    bool restore_prefix(std::span<const char> bytes) {
+        auto& slot = slots.front();
+        slot.tokens.assign(bytes.begin(), bytes.end());
+        slot.warm = slot.tokens.size();
+        return true;
+    }
 
     void run(const Request& r, Stream& stream) {
         if (r.op == Operation::prewarm_board) {
@@ -538,6 +781,88 @@ std::vector<std::string> devices() {
     return names;
 }
 
+moe::Hardware hardware_for(ggml_backend_dev_t gpu) {
+    auto host = hardware();
+    if (gpu) {
+        std::size_t free = 0, total = 0;
+        ggml_backend_dev_memory(gpu, &free, &total);
+        host.vram_total_gb = total / 1e9;
+        host.unified_memory = device_name(gpu) == "metal" ||
+                              ggml_backend_dev_type(gpu) == GGML_BACKEND_DEVICE_TYPE_IGPU;
+        host.vram_3d_reserve_gb = host.vram_total_gb * 0.2;
+    }
+    return host;
+}
+
+// Inspect only the verified snapshot. Omitted options keep the original load
+// path. Sparse blocks need not be consecutive or start at layer zero.
+struct ExpertPlacement {
+    std::vector<std::string> patterns;
+    std::vector<llama_model_tensor_buft_override> overrides;
+
+    void prepare(std::FILE* file, const Request& r, ggml_backend_dev_t gpu, ModelPlan& plan) {
+        std::unique_ptr<gguf_context, decltype(&gguf_free)> meta(
+            gguf_init_from_file_ptr(file, {true, nullptr}), gguf_free);
+        require(meta && std::fseek(file, 0, SEEK_SET) == 0, "model_metadata_failed");
+        auto* g = meta.get();
+        const auto arch = gguf_find_key(g, "general.architecture");
+        require(arch >= 0 && gguf_get_kv_type(g, arch) == GGUF_TYPE_STRING, "model_metadata_failed");
+        const auto prefix = std::string(gguf_get_val_str(g, arch)) + ".";
+        auto field = [&](const char* key, std::uint32_t fallback = 0) {
+            const auto i = gguf_find_key(g, (prefix + key).c_str());
+            return i >= 0 && gguf_get_kv_type(g, i) == GGUF_TYPE_UINT32 ? gguf_get_val_u32(g, i) : fallback;
+        };
+        const auto layers = field("block_count"), heads = field("attention.head_count");
+        const auto width = field("attention.key_length", heads ? field("embedding_length") / heads : 0);
+        cache_size(plan, r, {layers, heads, field("attention.head_count_kv", heads), width});
+        std::map<int, std::uint64_t> blocks;
+        std::uint64_t shared = 0;
+        double parameters = 0;
+        for (std::int64_t i = 0; i < gguf_get_n_tensors(g); ++i) {
+            std::string_view name = gguf_get_tensor_name(g, i);
+            const auto bytes = gguf_get_tensor_size(g, i);
+            const auto* ne = gguf_get_tensor_ne(g, i);
+            parameters += static_cast<double>(ne[0]) * ne[1] * ne[2] * ne[3];
+            if (name.starts_with("blk.") && name.find("_exps.") != name.npos) {
+                int id = -1;
+                const auto end = name.data() + name.size();
+                auto parsed = std::from_chars(name.data() + 4, end, id);
+                if (parsed.ec == std::errc{} && id >= 0 && std::string_view(parsed.ptr, end).starts_with(".ffn_")) {
+                    blocks[id] += bytes;
+                    continue;
+                }
+            }
+            shared += bytes;
+        }
+        if (r.n_cpu_moe < 0 && !blocks.empty()) {
+            const auto peak = std::max_element(blocks.begin(), blocks.end(),
+                [](auto& a, auto& b) { return a.second < b.second; })->second;
+            const auto experts = field("expert_count"), active = field("expert_used_count");
+            require(experts && active && active <= experts && plan.kv_bytes, "moe_metadata_failed");
+            const double total = parameters / 1e9;
+            const double bits = 8.0 * (shared + peak * blocks.size()) / parameters;
+            const moe::MoeModelSpec model{total, total * (static_cast<double>(active) / experts),
+                static_cast<int>(layers), static_cast<int>(blocks.size()), static_cast<int>(experts),
+                static_cast<int>(active), bits, shared, peak, plan.kv_bytes};
+            const auto placement = moe::plan_moe_offload(model, hardware_for(gpu));
+            require(placement.status == moe::Status::Ok, "moe_plan_unavailable");
+            plan.n_cpu_moe = placement.n_cpu_moe;
+        }
+        require(static_cast<std::size_t>(plan.n_cpu_moe) <= blocks.size(), "invalid_moe_layer_count");
+        if (!plan.n_cpu_moe) return;
+        auto cpu = ggml_backend_dev_by_type(GGML_BACKEND_DEVICE_TYPE_CPU);
+        require(cpu != nullptr, "cpu_unavailable");
+        for (const auto& [id, bytes] : blocks) {
+            if (patterns.size() == static_cast<std::size_t>(plan.n_cpu_moe)) break;
+            patterns.push_back("^blk\\." + std::to_string(id) + "\\.ffn_.*_exps\\.");
+            plan.cpu_expert_bytes += bytes;
+        }
+        for (const auto& pattern : patterns)
+            overrides.push_back({pattern.c_str(), ggml_backend_dev_buffer_type(cpu)});
+        overrides.push_back({nullptr, nullptr});
+    }
+};
+
 using Weights = std::unique_ptr<llama_model, decltype(&llama_model_free)>;
 using File = std::unique_ptr<std::FILE, decltype(&std::fclose)>;
 File verified_file(const std::string& path, const std::string& digest) {
@@ -572,8 +897,7 @@ File verified_file(const std::string& path, const std::string& digest) {
     return snapshot;
 }
 
-Weights load_weights(const std::string& path, const std::string& digest, llama_model_params params) {
-    auto snapshot = verified_file(path, digest);
+Weights load_weights(File snapshot, llama_model_params params) {
     auto* raw = snapshot.get();
 #ifdef __linux__
     const auto fd_path = std::string("/proc/self/fd/") + std::to_string(fileno(raw));
@@ -661,6 +985,9 @@ struct TextOutput {
 struct Model {
     std::string backend;
     ggml_backend_dev_t selected[2]{};
+    ModelPlan plan;
+    ExpertPlacement placement;
+    llama_context_params context_params{};
     Weights weights{nullptr, llama_model_free}, draft{nullptr, llama_model_free};
     Decoder target, proposer;
     std::vector<Prefix<Tokens>> slots;
@@ -688,13 +1015,29 @@ struct Model {
         require(backend == "cpu" || selected[0], "backend_unavailable");
         params.devices = selected;
         params.n_gpu_layers = selected[0] ? 999 : 0;
-        weights = load_weights(r.pack_path, r.sha256, params);
-        if (!r.draft_model_path.empty()) draft = load_weights(r.draft_model_path, r.draft_sha256, params);
+        plan = requested_plan(r);
+        auto file = verified_file(r.pack_path, r.sha256);
+        if (r.n_cpu_moe != 0) placement.prepare(file.get(), r, selected[0], plan);
+        if (!placement.overrides.empty()) params.tensor_buft_overrides = placement.overrides.data();
+        weights = load_weights(std::move(file), params);
+        params.tensor_buft_overrides = nullptr;
+        if (!r.draft_model_path.empty()) draft = load_weights(verified_file(r.draft_model_path, r.draft_sha256), params);
+        const auto heads = static_cast<std::uint32_t>(llama_model_n_head(weights.get()));
+        if (heads && !plan.kv_bytes) {
+            cache_size(plan, r, {static_cast<std::uint32_t>(llama_model_n_layer(weights.get())), heads,
+                       static_cast<std::uint32_t>(llama_model_n_head_kv(weights.get())),
+                       static_cast<std::uint32_t>(llama_model_n_embd(weights.get())) / heads});
+        }
         auto cp = llama_context_default_params();
         cp.n_ctx = static_cast<std::uint32_t>(context * r.kv_slots);
         cp.n_seq_max = static_cast<std::uint32_t>(r.kv_slots);
         cp.offload_kqv = selected[0] != nullptr;
         cp.swa_full = true;
+        cp.type_k = cp.type_v = r.kv_type == "q8_0" ? GGML_TYPE_Q8_0 :
+                                r.kv_type == "q4_0" ? GGML_TYPE_Q4_0 : GGML_TYPE_F16;
+        if (plan.flash_attn_mode != "auto")
+            cp.flash_attn_type = plan.flash_attn_mode == "on" ? LLAMA_FLASH_ATTN_TYPE_ENABLED :
+                                                               LLAMA_FLASH_ATTN_TYPE_DISABLED;
         cp.n_threads = cp.n_threads_batch = 1;
         if (draft) {
             auto* a = llama_model_get_vocab(weights.get());
@@ -710,12 +1053,60 @@ struct Model {
             }
             for (auto* model : {weights.get(), draft.get()})
                 require(!llama_model_is_recurrent(model) && !llama_model_is_hybrid(model), "rollback_unavailable");
-            proposer.init(draft.get(), cp);
         }
+        context_params = cp;
+        init_contexts();
+    }
+
+    void init_contexts() {
+        auto cp = context_params;
+        if (draft) proposer.init(draft.get(), cp);
         // Keep the target's physical math shape invariant across proposal lengths.
         // Multi-row kernels can round close logits differently from greedy decode.
         cp.n_ubatch = 1;
         target.init(weights.get(), cp);
+    }
+
+    std::size_t target_size = 0;
+
+    std::size_t prefix_bytes() const {
+        return target.ctx ? llama_state_seq_get_size(target.ctx.get(), 0) +
+                            (draft ? llama_state_seq_get_size(proposer.ctx.get(), 0) : 0) : 0;
+    }
+
+    kv::Snapshot save_prefix() {
+        auto& slot = slots.front();
+        const int keep = static_cast<int>(slot.warm);
+        slot.tokens.resize(slot.warm);
+        if (!target.trim(0, keep) || (draft && !proposer.trim(0, keep))) return {};
+        target_size = llama_state_seq_get_size(target.ctx.get(), 0);
+        const auto extra = draft ? llama_state_seq_get_size(proposer.ctx.get(), 0) : 0;
+        if (!target_size || (draft && !extra) || extra > SIZE_MAX - target_size) return {};
+        kv::Snapshot bytes(target_size + extra);
+        auto* data = reinterpret_cast<std::uint8_t*>(bytes.data());
+        if (llama_state_seq_get_data(target.ctx.get(), data, target_size, 0) != target_size ||
+            (draft && llama_state_seq_get_data(proposer.ctx.get(), data + target_size, extra, 0) != extra))
+            return {};
+        return bytes;
+    }
+
+    void free_contexts() {
+        target.batch.reset();
+        target.ctx.reset();
+        proposer.batch.reset();
+        proposer.ctx.reset();
+        // Other sequences share the allocation. Never claim a hit after free.
+        for (std::size_t i = 1; i < slots.size(); ++i) slots[i] = {};
+        next = 0;
+    }
+
+    bool restore_prefix(std::span<const char> bytes) {
+        if (!target_size || bytes.size() < target_size) return false;
+        init_contexts();
+        const auto* data = reinterpret_cast<const std::uint8_t*>(bytes.data());
+        const auto extra = bytes.size() - target_size;
+        return llama_state_seq_set_data(target.ctx.get(), data, target_size, 0) == target_size &&
+               (!draft || (extra && llama_state_seq_set_data(proposer.ctx.get(), data + target_size, extra, 0) == extra));
     }
 
     void clear(std::size_t index) {
@@ -885,6 +1276,60 @@ struct Model {
 };
 #endif
 
+#ifdef _WIN32
+// Ask Configuration Manager for *present ComputeAccelerators* only. A display
+// adapter, a package on disk or a DirectML provider alone proves nothing.
+bool xdna2_present() {
+    static const auto dll = LoadLibraryExW(L"cfgmgr32.dll", nullptr, LOAD_LIBRARY_SEARCH_SYSTEM32);
+    if (!dll) return false;
+    auto size = reinterpret_cast<decltype(&CM_Get_Device_ID_List_SizeA)>(
+        GetProcAddress(dll, "CM_Get_Device_ID_List_SizeA"));
+    auto list = reinterpret_cast<decltype(&CM_Get_Device_ID_ListA)>(GetProcAddress(dll, "CM_Get_Device_ID_ListA"));
+    constexpr auto accelerators = "{f01a9d53-3ff6-48d2-9f97-c8a7004be10c}";
+    constexpr auto flags = CM_GETIDLIST_FILTER_CLASS | CM_GETIDLIST_FILTER_PRESENT;
+    ULONG n = 0;
+    if (!size || !list || size(&n, accelerators, flags) != CR_SUCCESS || !n || n > max_line) return false;
+    std::vector<char> ids(n + 1);
+    if (list(accelerators, ids.data(), n, flags) != CR_SUCCESS) return false;
+    for (const char* id = ids.data(); *id; id += std::strlen(id) + 1)
+        if (is_xdna2(id)) return true;
+    return false;
+}
+#endif
+
+NpuInfo probe_npu(bool sandbox, bool strict_fp32) {
+#ifdef _WIN32
+    auto info = npu_policy(xdna2_present(), strict_fp32);
+    if (!info.detected || strict_fp32) return info;
+    if (!sandbox) {
+        info.fallback_reason = "sandbox_unavailable";
+        return info;
+    }
+#if defined(KR_HAS_ONNXRUNTIME) && ORT_API_VERSION >= 22
+    try {
+        const auto dll = discover_vitisai(LR"(C:\Program Files\WindowsApps)", vitisai_override());
+        if (dll.empty()) {
+            info.fallback_reason = "vitisai_ep_not_found";
+            return info;
+        }
+        auto root = local_app_data();
+        if (!root.is_absolute() || root.native().find(L' ') != std::wstring::npos)
+            root = LR"(C:\ProgramData)";
+        auto staged = stage_vitisai(dll, root / "HyperRoute" / "vitisai_ep").u8string();
+        info.staged_path.assign(staged.begin(), staged.end());
+    } catch (const std::exception&) {
+        info.fallback_reason = "vitisai_staging_failed";
+    }
+#else
+    info.fallback_reason = "ort_plugin_api_unavailable";
+#endif
+    return info;
+#else
+    (void)sandbox;
+    return npu_policy(false, strict_fp32);
+#endif
+}
+
 #ifdef KR_HAS_ONNXRUNTIME
 // One [1,N] float input and one scalar float output. Keep every runtime
 // allocation owned even when a later operation rejects the model schema.
@@ -895,7 +1340,54 @@ template <class T> struct OrtOwner {
         if (ptr) release(ptr);
     }
 };
-float score(const Request& r) {
+#if defined(_WIN32) && ORT_API_VERSION >= 22
+void bind_npu(const OrtApi* api, OrtEnv* env, OrtSessionOptions* options, NpuInfo& info) {
+    if (info.staged_path.empty() || !info.fallback_reason.empty()) return;
+    constexpr auto provider = "VitisAIExecutionProvider";
+    auto failed = [&](OrtStatus* status, const char* reason) {
+        if (!status) return false;
+        api->ReleaseStatus(status);
+        info.fallback_reason = reason;
+        return true;
+    };
+    auto path = fs::path(std::u8string(info.staged_path.begin(), info.staged_path.end()));
+    if (failed(api->RegisterExecutionProviderLibrary(env, provider, path.c_str()), "vitisai_registration_failed"))
+        return;
+    const OrtEpDevice* const* devices = nullptr;
+    std::size_t count = 0;
+    if (failed(api->GetEpDevices(env, &devices, &count), "ort_device_enumeration_failed")) return;
+    for (std::size_t i = 0; i < count; ++i) {
+        const auto* name = api->EpDevice_EpName(devices[i]);
+        auto* hardware = api->EpDevice_Device(devices[i]);
+        if (!name || std::string_view(name) != provider || !hardware ||
+            api->HardwareDevice_Type(hardware) != OrtHardwareDeviceType_NPU) continue;
+        if (options && failed(api->SessionOptionsAppendExecutionProvider_V2(options, env, devices + i, 1,
+                                                                           nullptr, nullptr, 0),
+                              "vitisai_session_failed")) return;
+        info.ep = provider;
+        return;
+    }
+    info.fallback_reason = "vitisai_npu_unavailable";
+}
+
+void check_registration(NpuInfo& info) {
+    if (info.staged_path.empty()) return;
+    auto* api = OrtGetApiBase()->GetApi(ORT_API_VERSION);
+    if (!api) {
+        info.fallback_reason = "ort_plugin_api_unavailable";
+        return;
+    }
+    OrtOwner<OrtEnv> env{api->ReleaseEnv};
+    if (auto* status = api->CreateEnv(ORT_LOGGING_LEVEL_ERROR, "worker", &env.ptr)) {
+        api->ReleaseStatus(status);
+        info.fallback_reason = "ort_environment_failed";
+        return;
+    }
+    bind_npu(api, env.ptr, nullptr, info);
+}
+#endif
+
+float score(const Request& r, NpuInfo& info) {
     require(!r.features.empty(), "missing_input");
     std::ifstream file(pack_file(r.pack_path, r.sha256), std::ios::binary);
     file.seekg(0, std::ios::end);
@@ -920,6 +1412,15 @@ float score(const Request& r) {
     call(api->SetIntraOpNumThreads(options.ptr, 1));
     call(api->SetInterOpNumThreads(options.ptr, 1));
     call(api->SetDeterministicCompute(options.ptr, true));
+    // Legacy FP32 models stay on CPU. Only the trusted host can attest
+    // that the digest names the validated INT8 QDQ graph.
+    if (!r.int8_qdq && !r.strict_fp32) {
+        info.precision_mode = "FP32_CPU";
+        info.fallback_reason = "int8_qdq_model_required";
+    }
+#if defined(_WIN32) && ORT_API_VERSION >= 22
+    bind_npu(api, env.ptr, options.ptr, info);
+#endif
     call(api->CreateSessionFromArray(env.ptr, data.data(), data.size(), options.ptr, &session.ptr));
     std::size_t inputs = 0, outputs = 0;
     call(api->SessionGetInputCount(session.ptr, &inputs));
@@ -944,12 +1445,12 @@ float score(const Request& r) {
     const char* y = output_name.get();
     const OrtValue* tensor = input.ptr;
     call(api->Run(session.ptr, nullptr, &x, &tensor, 1, &y, 1, &output.ptr));
-    OrtOwner<OrtTensorTypeAndShapeInfo> info{api->ReleaseTensorTypeAndShapeInfo};
-    call(api->GetTensorTypeAndShape(output.ptr, &info.ptr));
+    OrtOwner<OrtTensorTypeAndShapeInfo> shape_info{api->ReleaseTensorTypeAndShapeInfo};
+    call(api->GetTensorTypeAndShape(output.ptr, &shape_info.ptr));
     ONNXTensorElementDataType type{};
     std::size_t count = 0;
-    call(api->GetTensorElementType(info.ptr, &type));
-    call(api->GetTensorShapeElementCount(info.ptr, &count));
+    call(api->GetTensorElementType(shape_info.ptr, &type));
+    call(api->GetTensorShapeElementCount(shape_info.ptr, &count));
     require(type == ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT && count == 1, "invalid_tensor_schema");
     void* values = nullptr;
     call(api->GetTensorMutableData(output.ptr, &values));
@@ -966,6 +1467,70 @@ struct Engine {
 #ifdef KR_HAS_LLAMACPP
     std::unique_ptr<Model> model;
 #endif
+    ModelPlan plan;
+    std::string digest = kr::input_sha256("fixture");
+    std::unique_ptr<IdlePrefix> idle;
+
+    void resume(const Request& r) {
+        const bool explicit_restore = r.op == Operation::restore_kv;
+        if (explicit_restore) require(idle != nullptr, "kv_not_evicted");
+        if (idle) {
+            auto saved = std::move(idle);
+            const bool matching = r.board_sha256 == saved->key.board_sha256;
+            if (matching && (explicit_restore || r.op == Operation::infer_stream)) {
+                saved->restore();
+                if (fixture) fake.slots.front().board = r.board_sha256;
+                return;
+            }
+#ifdef KR_HAS_LLAMACPP
+            if (model) model->slots.front() = {};
+#endif
+            if (explicit_restore) throw Failure{"stale_board"};
+        }
+#ifdef KR_HAS_LLAMACPP
+        if (model && (!model->target.ctx || !model->target.batch)) {
+            model->slots.front() = {};
+            try {
+                model->init_contexts();
+            } catch (...) {
+                model->free_contexts();
+                throw;
+            }
+        }
+#endif
+    }
+
+    void evict(const Request& r, Response& out) {
+        require(!idle, "kv_already_evicted");
+        auto saved = std::make_unique<IdlePrefix>();
+        if (fixture) saved->save(fake, r, digest, plan);
+#ifdef KR_HAS_LLAMACPP
+        else if (model) saved->save(*model, r, digest, plan);
+#endif
+        else throw Failure{"model_not_loaded"};
+        idle = std::move(saved);
+        idle->describe(out);
+    }
+
+    void describe(Response& out) const {
+        auto host = hardware();
+#ifdef KR_HAS_LLAMACPP
+        for (std::size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+            auto device = ggml_backend_dev_get(i);
+            auto name = device_name(device);
+            if (!name.empty() && name != "cpu") {
+                host = hardware_for(device);
+                break;
+            }
+        }
+#endif
+        constexpr std::array tiers{"MicroOnnx", "Fast4B", "Pro8B", "ProMoe30B_A3B"};
+        out.recommended_tier = tiers.at(static_cast<std::size_t>(moe::recommend_4tier_pack(host).primary));
+        out.kv_quant_supported = out.moe_offload_supported = out.llamacpp;
+        out.plan = plan;
+        if (idle) idle->describe(out);
+    }
+
     Engine(bool testing, bool enforced) : fixture(testing), sandbox(enforced) {}
 
     Response handle(const Request& r) {
@@ -985,6 +1550,19 @@ struct Engine {
             out.onnxruntime = true;
             if (!out.llamacpp) out.devices.emplace_back("cpu");
 #endif
+            describe(out);
+            out.npu = probe_npu(sandbox && !fixture, r.strict_fp32);
+#if defined(_WIN32) && defined(KR_HAS_ONNXRUNTIME) && ORT_API_VERSION >= 22
+            check_registration(out.npu);
+#endif
+        } else if (r.op == Operation::evict_kv || r.op == Operation::restore_kv) {
+            out.event = Event::done;
+            if (r.op == Operation::evict_kv) evict(r, out);
+            else {
+                resume(r);
+                out.kv_residency = "resident";
+                out.prewarmed = true;
+            }
         } else if (r.op == Operation::self_test) {
             out.event = Event::self_test;
             self_test(out);
@@ -994,6 +1572,9 @@ struct Engine {
                 require(r.draft_model_path.empty() || r.draft_model_path == "fixture" ||
                         r.draft_model_path == "fixture-partial" || r.draft_model_path == "fixture-zero",
                         "incompatible_draft");
+                idle.reset();
+                plan = requested_plan(r);
+                cache_size(plan, r, {4, 4, 2, 64});
                 fake = Fixture{};
                 fake.draft = r.draft_model_path;
                 fake.slots.resize(static_cast<std::size_t>(r.kv_slots));
@@ -1004,6 +1585,9 @@ struct Engine {
                 require(sandbox && !fixture, "backend_unavailable");
                 auto loaded = std::make_unique<Model>(r);
                 out.backend = loaded->backend;
+                idle.reset();
+                digest = r.sha256;
+                plan = loaded->plan;
                 model = std::move(loaded);
 #else
                 throw Failure{"backend_unavailable"};
@@ -1030,11 +1614,20 @@ struct Engine {
 #ifdef KR_HAS_ONNXRUNTIME
             require(sandbox && !fixture, "backend_unavailable");
             out.event = Event::score;
-            out.score = score(r);
+            out.npu = probe_npu(sandbox && r.int8_qdq, r.strict_fp32);
+            try {
+                out.score = score(r, out.npu);
+            } catch (const Failure& failure) {
+                if (out.npu.ep.empty() || std::string_view(failure.code) != "onnx_failed") throw;
+                out.npu.ep.clear();
+                out.npu.fallback_reason = "vitisai_execution_failed";
+                out.score = score(r, out.npu);
+            }
 #else
             throw Failure{"backend_unavailable"};
 #endif
         }
+        out.plan = plan;
         return out;
     }
     void invalidate(const Request& r) {
@@ -1050,12 +1643,13 @@ struct Engine {
 #ifdef KR_HAS_LLAMACPP
         else if (model) {
             for (std::size_t i = 0; i < model->slots.size(); ++i)
-                if (stale(model->slots[i], i)) model->clear(i);
+                if (model->target.ctx && stale(model->slots[i], i)) model->clear(i);
         }
 #endif
     }
 
     void run(const Request& r, Stream& stream) {
+        resume(r);
         invalidate(r);
         if (r.op != Operation::prewarm_board) validate_prompt(r);
         if (r.op == Operation::infer_vision) {
@@ -1166,7 +1760,9 @@ class Session {
             cancel = true;
             return true; // Single terminal done event for the cancelled request.
         }
-        if (!warming_board.empty() && !r.board_sha256.empty()) {
+        const bool inference = r.op == Operation::infer_stream || r.op == Operation::infer_vision ||
+                               r.op == Operation::prewarm_board;
+        if (!warming_board.empty() && inference) {
             // Keep reading cancellation requests while a matching question waits.
             if (r.op == Operation::infer_stream && warming_board == r.board_sha256) {
                 require(!waiting && active != r.id, "busy");
@@ -1181,7 +1777,7 @@ class Session {
         }
         require(active.empty(), "busy");
         if (thread.joinable()) thread.join();
-        if (!r.board_sha256.empty()) {
+        if (inference) {
             cancel = false;
             thread = std::thread(&Session::infer, this, r);
             if (r.op == Operation::prewarm_board) warming_board = r.board_sha256;
