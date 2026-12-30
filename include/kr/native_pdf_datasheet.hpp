@@ -28,8 +28,13 @@ struct Location {
     double x_pt, y_pt;
 };
 
+using Box = std::array<double, 4>; // x0, y0, x1, y1 in unrotated PDF user space
+
 struct TextSpan : Location {
     std::string text;
+    // Union of transformed glyph advance cells (descent to ascent), not ink outlines.
+    // Absent for unsupported metrics, invisible text and baseline-only OCR.
+    std::optional<Box> box = std::nullopt;
 };
 
 enum class PinRole { Power, Ground, Input, Output, Bidirectional, Passive, NC, Unknown };
