@@ -847,15 +847,15 @@ struct Package {
         std::string h;
         for (int v : {20, 0, 0, 0, 33}) word(h, v);
         word(h, ~crc, 4);
-        word(h, payload.size(), 4);
-        word(h, payload.size(), 4);
-        word(h, name.size());
+        word(h, static_cast<uint32_t>(payload.size()), 4);
+        word(h, static_cast<uint32_t>(payload.size()), 4);
+        word(h, static_cast<uint32_t>(name.size()));
         word(h, 0);
         directory += "PK\1\2";
         word(directory, 20);
         directory += h;
         directory.append(10, '\0');
-        word(directory, data.size(), 4);
+        word(directory, static_cast<uint32_t>(data.size()), 4);
         directory += name;
         data += "PK\3\4";
         data += h;
@@ -868,10 +868,10 @@ struct Package {
         data += directory;
         data += "PK\5\6";
         word(data, 0, 4);
-        word(data, count);
-        word(data, count);
-        word(data, directory.size(), 4);
-        word(data, offset, 4);
+        word(data, static_cast<uint32_t>(count));
+        word(data, static_cast<uint32_t>(count));
+        word(data, static_cast<uint32_t>(directory.size()), 4);
+        word(data, static_cast<uint32_t>(offset), 4);
         word(data, 0);
         return std::move(data);
     }
