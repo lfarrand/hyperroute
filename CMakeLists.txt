@@ -930,6 +930,7 @@ if(KR_BUILD_GUI)
     src/gui_multiboard_systems_page.cpp
     src/gui_onboarding_wizard.cpp
     src/gui_enclosure_studio.cpp
+    src/gui_fast_placement_panel.cpp
     src/gui_schematic_subsheet_nav.cpp
     src/gui_board_search.cpp
     src/gui_board_search.hpp
@@ -1243,12 +1244,14 @@ if(KR_BUILD_TESTS)
       src/gui_multiboard_systems_page.cpp
       src/gui_onboarding_wizard.cpp
       src/gui_enclosure_studio.cpp
+      src/gui_fast_placement_panel.cpp
       src/gui_schematic_subsheet_nav.cpp
       tests/test_gui_local_ai_panel.cpp
       tests/test_order_file_gate.cpp
       tests/test_gui_multiboard_systems_page.cpp
       tests/test_gui_onboarding_wizard.cpp
       tests/test_enclosure_code_mode.cpp
+      tests/test_gui_fast_placement_panel.cpp
       tests/test_gui_schematic_subsheet_nav.cpp)
     target_compile_definitions(kr_gui_tests PRIVATE KR_HAS_IMGUI=1)
     kr_gui_local_ai(kr_gui_tests)
@@ -1463,6 +1466,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE src/gui_enclosure_studio.cpp tests/test_enclosure_code_mode.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_enclosure_code_mode.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE src/gui_fast_placement_panel.cpp tests/test_gui_fast_placement_panel.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_gui_fast_placement_panel.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()
   target_sources(kr_tests PRIVATE src/gui_schematic_subsheet_nav.cpp tests/test_gui_schematic_subsheet_nav.cpp)
   # Exercise the host signature callbacks with a real key when available.
