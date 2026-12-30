@@ -1,0 +1,5844 @@
+{
+  "label": "ub-2 Linux — deterministic connectivity, expansion, via, 1t==Nt SHA-256 determinism, and KiCad 10.0.9 DRC ablation record (no PC wall-clock speed claim)",
+  "commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "kicad": "10.0.9",
+  "threads": 12,
+  "options": {
+    "C": "--conflict-repair",
+    "R": "--post-smooth-recovery",
+    "T": "--route-tidy",
+    "P": "--pour-layer-cost"
+  },
+  "inputs": {
+    "ecc83-pp": {
+      "dsn_sha256": "9ea0098433ffb3409fc8716f2231371069c158e60cc494615df1d38875053647",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 0
+    },
+    "interf_u": {
+      "dsn_sha256": "8cf9a9f236752ee90050d9a12b05f5cbe535ef9483cba4f1d8c685e59be609e9",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 0
+    },
+    "pic_programmer": {
+      "dsn_sha256": "c197d2f655f8805ecb98c802bae8905cccf7d6bcd7acb8e9248aa23803270f4a",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 0
+    },
+    "StickHub": {
+      "dsn_sha256": "e8ea5f90c2958b034eb4ca23128b86e424e6381c9619735f054df2c4341490e1",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 0
+    },
+    "multichannel_mixer-unrouted": {
+      "dsn_sha256": "694dd32d2bd8da9ff82b643072b78ad732795027ef2ce89110bf726d39dd8e1c",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "complex_hierarchy": {
+      "dsn_sha256": "18153a7a6e6ea9042d6d81772ddb624ee3b4c697c64c7b00d6c5d2abbe58bcba",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 1
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "dsn_sha256": "4716c9ef71f598551bda3a7d4c9fd582f2dd51501063319a3c7764bf32a384e4",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 0
+    },
+    "video": {
+      "dsn_sha256": "b330761854914c34ca72397b79b0bdbf66cca03bab5cb869bb7f78fe22fac8d4",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 0
+    },
+    "cap_chain": {
+      "dsn_sha256": "fa4d3871b2cc392e3bf516b8057b7e12d2bcb63567d1977e5f1bfc0a10e111c1",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "esp_prog": {
+      "dsn_sha256": "1f99ab8ca5f1538c2545b203951483dfc6ceaff917468840df7624386e2caadd",
+      "rules": [],
+      "stripped_drc": 1
+    },
+    "fb_t2q_fresh": {
+      "dsn_sha256": "bcdda108f10442b19c0714091a27a261f3679e5fc1ad302d941c98de3c7e2016",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "stripped_drc": 0
+    },
+    "fb_t2q_human": {
+      "dsn_sha256": "48f183edf9cd65c15980d158672cb1d73eed3bcb7fb15245a14c3197352cca8a",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "stripped_drc": 0
+    },
+    "fb_t2q_pairs": {
+      "dsn_sha256": "6e8c7456d1d650f353d89be06bce5f4f98fb71e8768ebdbed11d6b0d48fef5b0",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "stripped_drc": 0
+    },
+    "fb_t2q_pairs2": {
+      "dsn_sha256": "cef8fcda653266ee6470e60738d7de913f4c2875dd0ed76d138ba046ca5882a2",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "stripped_drc": 0
+    },
+    "flat_hierarchy": {
+      "dsn_sha256": "448f1756efe474cfb6cbe191f846ac7a16ba86cb1674ddcbe00a809026e02436",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 2
+    },
+    "glasgow_revC": {
+      "dsn_sha256": "4286252a0e76126cb86f4a60b15182fe51b21012a9749cbbc72e8088e76d9500",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "stripped_drc": 74
+    },
+    "haasoscope_pro_max_test": {
+      "dsn_sha256": "452e2cb4f71e2de2c2d8230c700f99a79532a504b3969c0377a89cecf2b023f2",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "lvds_converter_dualclk": {
+      "dsn_sha256": "9345c1490b399ba0454b234abf7f58912fed46e3d429c2b3b0fef8943344697b",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "orangecrab_ext_pll": {
+      "dsn_sha256": "d009f11c76772db1e1832d2172eb9db0013636fb0a8d7c552e614ea2f017cf6a",
+      "rules": [],
+      "stripped_drc": 205
+    },
+    "qfn_csi_underpad_diff": {
+      "dsn_sha256": "ef6f4d448d7179e9b5b76f937751b90c324fbefd37c7fe5e39668218e1887b2c",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "qfn_diffpair_escape": {
+      "dsn_sha256": "0758f40be7564e3efd05830763a811649d07fad1dfe6beff14d79adefe0e7ae8",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "qfn_interior_pads": {
+      "dsn_sha256": "468c8537c005997eb52c85185942915c9d0858bd74488ad8b4b7f2b82ea9a3bd",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "qfn_underpad_coupling": {
+      "dsn_sha256": "93adfd0f723f14c0c071ed836ce1ec80a5c201bb456b87ca166a5609cf950a61",
+      "rules": [],
+      "stripped_drc": 0
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "dsn_sha256": "902519b83c54a5c20da930f7f99a910acf97a4b234674039d4733593c473267d",
+      "rules": [],
+      "stripped_drc": 104
+    },
+    "sonde_u": {
+      "dsn_sha256": "998953a89d77b49d7d5641d1b440fd22b9cc71b3bad1fec3ddbebce96cc55f91",
+      "rules": [],
+      "stripped_drc": 35
+    },
+    "splitflap_driver": {
+      "dsn_sha256": "05e594c5b6dbdf1e24d62ecc38b632b0192683bc3bd35ced0a87695795dc09e2",
+      "rules": [],
+      "stripped_drc": 5
+    },
+    "tigard": {
+      "dsn_sha256": "ceb6568f584487d171e5bc2b6207b7743fa1acebb2b99426d81d77af4bde4c13",
+      "rules": [],
+      "stripped_drc": 48
+    },
+    "ulx3s": {
+      "dsn_sha256": "ce9f188d04930f798fb343c2304649416317d106417c9573c174f1c4df025f61",
+      "rules": [],
+      "stripped_drc": 283
+    },
+    "watchy": {
+      "dsn_sha256": "6aa658a694f09f9fecb5d5a75cf26059c4bd46c9956d2f8cda8ca81674545c31",
+      "rules": [],
+      "stripped_drc": 219
+    }
+  },
+  "arms": {
+    "default": {
+      "flags": [
+        "--pass-rollback"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 32889047,
+          "recovery_expansions": 0,
+          "total_expansions": 32889047,
+          "new_drc": 0,
+          "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 222,
+          "vias": 50,
+          "expansions": 8840897,
+          "recovery_expansions": 0,
+          "total_expansions": 8840897,
+          "new_drc": 0,
+          "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1434,
+          "vias": 927,
+          "expansions": 1003230893,
+          "recovery_expansions": 0,
+          "total_expansions": 1003230893,
+          "new_drc": 0,
+          "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 0,
+          "total_expansions": 155665937,
+          "new_drc": 0,
+          "ses_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 115,
+          "expansions": 127439869,
+          "recovery_expansions": 0,
+          "total_expansions": 127439869,
+          "new_drc": 0,
+          "ses_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 0,
+          "total_expansions": 155665937,
+          "new_drc": 0,
+          "ses_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 117590150,
+          "recovery_expansions": 0,
+          "total_expansions": 117590150,
+          "new_drc": 0,
+          "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 739,
+          "vias": 266,
+          "expansions": 233218779,
+          "recovery_expansions": 0,
+          "total_expansions": 233218779,
+          "new_drc": 0,
+          "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 336,
+          "vias": 173,
+          "expansions": 2046280318,
+          "recovery_expansions": 0,
+          "total_expansions": 2046280318,
+          "new_drc": 0,
+          "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 542,
+          "vias": 124,
+          "expansions": 220780953,
+          "recovery_expansions": 0,
+          "total_expansions": 220780953,
+          "new_drc": 0,
+          "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 179,
+          "vias": 79,
+          "expansions": 98788999,
+          "recovery_expansions": 0,
+          "total_expansions": 98788999,
+          "new_drc": 0,
+          "ses_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 689,
+          "vias": 256,
+          "expansions": 502891487,
+          "recovery_expansions": 0,
+          "total_expansions": 502891487,
+          "new_drc": 0,
+          "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6729,
+        "vias": 3145,
+        "expansions": 5007410822,
+        "recovery_expansions": 0,
+        "total_expansions": 5007410822,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 0,
+      "passes": true
+    },
+    "C": {
+      "flags": [
+        "--pass-rollback",
+        "--conflict-repair"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 34477904,
+          "recovery_expansions": 0,
+          "total_expansions": 34477904,
+          "new_drc": 0,
+          "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 1588857,
+            "recovery_expansions": 0,
+            "total_expansions": 1588857,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 223,
+          "vias": 51,
+          "expansions": 9565523,
+          "recovery_expansions": 0,
+          "total_expansions": 9565523,
+          "new_drc": 0,
+          "ses_sha256": "30a684bea76e776dceb48c4d209bae2e31588a52e566ec1f2b97a5db9c297172",
+          "delta": {
+            "routed": 1,
+            "vias": 1,
+            "expansions": 724626,
+            "recovery_expansions": 0,
+            "total_expansions": 724626,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1434,
+          "vias": 927,
+          "expansions": 1005264607,
+          "recovery_expansions": 0,
+          "total_expansions": 1005264607,
+          "new_drc": 0,
+          "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2033714,
+            "recovery_expansions": 0,
+            "total_expansions": 2033714,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 0,
+          "total_expansions": 157666801,
+          "new_drc": 0,
+          "ses_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 0,
+            "total_expansions": 2000864,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 119,
+          "vias": 121,
+          "expansions": 129440571,
+          "recovery_expansions": 0,
+          "total_expansions": 129440571,
+          "new_drc": 0,
+          "ses_sha256": "0599fc7793543e0d1dd9292113f84cddc4b740f8065690966658fb315bb3a17d",
+          "delta": {
+            "routed": 1,
+            "vias": 6,
+            "expansions": 2000702,
+            "recovery_expansions": 0,
+            "total_expansions": 2000702,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 0,
+          "total_expansions": 157666801,
+          "new_drc": 0,
+          "ses_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 0,
+            "total_expansions": 2000864,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 119594707,
+          "recovery_expansions": 0,
+          "total_expansions": 119594707,
+          "new_drc": 0,
+          "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2004557,
+            "recovery_expansions": 0,
+            "total_expansions": 2004557,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 739,
+          "vias": 266,
+          "expansions": 233921969,
+          "recovery_expansions": 0,
+          "total_expansions": 233921969,
+          "new_drc": 0,
+          "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 703190,
+            "recovery_expansions": 0,
+            "total_expansions": 703190,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 336,
+          "vias": 173,
+          "expansions": 2048212857,
+          "recovery_expansions": 0,
+          "total_expansions": 2048212857,
+          "new_drc": 0,
+          "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 1932539,
+            "recovery_expansions": 0,
+            "total_expansions": 1932539,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 542,
+          "vias": 124,
+          "expansions": 221110690,
+          "recovery_expansions": 0,
+          "total_expansions": 221110690,
+          "new_drc": 0,
+          "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 329737,
+            "recovery_expansions": 0,
+            "total_expansions": 329737,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 179,
+          "vias": 79,
+          "expansions": 99053691,
+          "recovery_expansions": 0,
+          "total_expansions": 99053691,
+          "new_drc": 0,
+          "ses_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 264692,
+            "recovery_expansions": 0,
+            "total_expansions": 264692,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 689,
+          "vias": 256,
+          "expansions": 504900337,
+          "recovery_expansions": 0,
+          "total_expansions": 504900337,
+          "new_drc": 0,
+          "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2008850,
+            "recovery_expansions": 0,
+            "total_expansions": 2008850,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6731,
+        "vias": 3152,
+        "expansions": 5025004014,
+        "recovery_expansions": 0,
+        "total_expansions": 5025004014,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 2,
+      "passes": true
+    },
+    "R": {
+      "flags": [
+        "--pass-rollback",
+        "--post-smooth-recovery"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 32889047,
+          "recovery_expansions": 9424,
+          "total_expansions": 32898471,
+          "new_drc": 0,
+          "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 9424,
+            "total_expansions": 9424,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 223,
+          "vias": 50,
+          "expansions": 8840897,
+          "recovery_expansions": 3238,
+          "total_expansions": 8844135,
+          "new_drc": 0,
+          "ses_sha256": "46cb5882b462d44e3015d31c62174337d01f9422abc994d213473dc277920b4e",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 3238,
+            "total_expansions": 3238,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1435,
+          "vias": 929,
+          "expansions": 1003230893,
+          "recovery_expansions": 28191,
+          "total_expansions": 1003259084,
+          "new_drc": 0,
+          "ses_sha256": "2a3b90e651287995b55af7422bea018bf8a283fb6d4e7c76aa2ec483dd3c7247",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 0,
+            "recovery_expansions": 28191,
+            "total_expansions": 28191,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 24418,
+          "total_expansions": 155690355,
+          "new_drc": 0,
+          "ses_sha256": "cc8674909eac082fb2446149dc3114d60e83027d61576c9a40638a85e4cea2b2",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 24418,
+            "total_expansions": 24418,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 120,
+          "vias": 115,
+          "expansions": 127439869,
+          "recovery_expansions": 6782,
+          "total_expansions": 127446651,
+          "new_drc": 0,
+          "ses_sha256": "a284fc9b03c8de35918a805a7665f74283de5fa4b49e1d3fde576326a6b2fb1a",
+          "delta": {
+            "routed": 2,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 6782,
+            "total_expansions": 6782,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 24418,
+          "total_expansions": 155690355,
+          "new_drc": 0,
+          "ses_sha256": "d4676660193cf4a8305e7db265dedcb97bd193dd634526553944217cc49a805b",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 24418,
+            "total_expansions": 24418,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 117590150,
+          "recovery_expansions": 52702,
+          "total_expansions": 117642852,
+          "new_drc": 0,
+          "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 52702,
+            "total_expansions": 52702,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 743,
+          "vias": 267,
+          "expansions": 233218779,
+          "recovery_expansions": 116607,
+          "total_expansions": 233335386,
+          "new_drc": 0,
+          "ses_sha256": "aec8f2f3e4f71bbdf46be8f5b3a8771ec4c608879dad3c7c3c592beb417f5e02",
+          "delta": {
+            "routed": 4,
+            "vias": 1,
+            "expansions": 0,
+            "recovery_expansions": 116607,
+            "total_expansions": 116607,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 338,
+          "vias": 177,
+          "expansions": 2046280318,
+          "recovery_expansions": 108630,
+          "total_expansions": 2046388948,
+          "new_drc": 0,
+          "ses_sha256": "2a375c66e225c3ac7eaa00f9672eac6086421d79ad404e0a4badca9298ed7a34",
+          "delta": {
+            "routed": 2,
+            "vias": 4,
+            "expansions": 0,
+            "recovery_expansions": 108630,
+            "total_expansions": 108630,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 550,
+          "vias": 124,
+          "expansions": 220780953,
+          "recovery_expansions": 250000,
+          "total_expansions": 221030953,
+          "new_drc": 0,
+          "ses_sha256": "ffbe3a2f0997666ac4bb82ec20622c08a0177ef9d42853276a80aa928042cdc4",
+          "delta": {
+            "routed": 8,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 250000,
+            "total_expansions": 250000,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 183,
+          "vias": 79,
+          "expansions": 98788999,
+          "recovery_expansions": 10847,
+          "total_expansions": 98799846,
+          "new_drc": 0,
+          "ses_sha256": "c6eecc3bf7d91645f21bc0e25f2784adf5157ffe7ea3206e12541050a08ecc6e",
+          "delta": {
+            "routed": 4,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 10847,
+            "total_expansions": 10847,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 690,
+          "vias": 258,
+          "expansions": 502891487,
+          "recovery_expansions": 250000,
+          "total_expansions": 503141487,
+          "new_drc": 0,
+          "ses_sha256": "473fdb596d917867d65367878e50b9f92817fc6ae6ffd872eb837655dbaa8665",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 0,
+            "recovery_expansions": 250000,
+            "total_expansions": 250000,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6754,
+        "vias": 3154,
+        "expansions": 5007410822,
+        "recovery_expansions": 885257,
+        "total_expansions": 5008296079,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 25,
+      "passes": true
+    },
+    "T": {
+      "flags": [
+        "--pass-rollback",
+        "--route-tidy"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 32889047,
+          "recovery_expansions": 0,
+          "total_expansions": 32889047,
+          "new_drc": 0,
+          "ses_sha256": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 222,
+          "vias": 50,
+          "expansions": 8840897,
+          "recovery_expansions": 0,
+          "total_expansions": 8840897,
+          "new_drc": 0,
+          "ses_sha256": "099fca0e5874224b1936823edec982ecb3af4d06b37f6cd8dcf619681de7c113",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1434,
+          "vias": 927,
+          "expansions": 1003230893,
+          "recovery_expansions": 0,
+          "total_expansions": 1003230893,
+          "new_drc": 0,
+          "ses_sha256": "98f36ea0806e3dc2c32b62c073fb2c62ad1624837c2570674e137ffd0bc52c83",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 0,
+          "total_expansions": 155665937,
+          "new_drc": 0,
+          "ses_sha256": "a526bde18edc987ed5e06580b325d58d4bddf4ae0e51850bc0b00b1f063b3f17",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 115,
+          "expansions": 127439869,
+          "recovery_expansions": 0,
+          "total_expansions": 127439869,
+          "new_drc": 0,
+          "ses_sha256": "68c07a63064ec1116f44bbfd0fc36fecb43ae3708ca684e196f3777b25fc62a8",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 0,
+          "total_expansions": 155665937,
+          "new_drc": 0,
+          "ses_sha256": "63ac311540f4e0218842e4da0f75b7e88b33007f8db882d5a10e823c033d5cc5",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 117590150,
+          "recovery_expansions": 0,
+          "total_expansions": 117590150,
+          "new_drc": 0,
+          "ses_sha256": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 739,
+          "vias": 266,
+          "expansions": 233218779,
+          "recovery_expansions": 0,
+          "total_expansions": 233218779,
+          "new_drc": 0,
+          "ses_sha256": "8a3887f36e35a10346eab9a34d680d3e9a0e9f9d6a48cc6a531df54dafb69f9e",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 336,
+          "vias": 173,
+          "expansions": 2046280318,
+          "recovery_expansions": 0,
+          "total_expansions": 2046280318,
+          "new_drc": 0,
+          "ses_sha256": "cfd0a8b179517ea116832944b9b34487b59e5a25fae12fe816288e0b45bfd8ad",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 542,
+          "vias": 124,
+          "expansions": 220780953,
+          "recovery_expansions": 0,
+          "total_expansions": 220780953,
+          "new_drc": 0,
+          "ses_sha256": "7ac1d47f34c939ecfc8f500e0974a639ac73e4f555e5f69e930e161f5d1641f1",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 179,
+          "vias": 79,
+          "expansions": 98788999,
+          "recovery_expansions": 0,
+          "total_expansions": 98788999,
+          "new_drc": 0,
+          "ses_sha256": "4094ab322a303e21d70190ad6caa905e6643c432272d2b0d51b26df4219967b6",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 689,
+          "vias": 256,
+          "expansions": 502891487,
+          "recovery_expansions": 0,
+          "total_expansions": 502891487,
+          "new_drc": 0,
+          "ses_sha256": "2e8430a25a443f7da82b32802cef6900aa29e96f44ea26300af14e31cec8130b",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6729,
+        "vias": 3145,
+        "expansions": 5007410822,
+        "recovery_expansions": 0,
+        "total_expansions": 5007410822,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 0,
+      "passes": true
+    },
+    "P": {
+      "flags": [
+        "--pass-rollback",
+        "--pour-layer-cost"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 32889047,
+          "recovery_expansions": 0,
+          "total_expansions": 32889047,
+          "new_drc": 0,
+          "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 222,
+          "vias": 50,
+          "expansions": 8840897,
+          "recovery_expansions": 0,
+          "total_expansions": 8840897,
+          "new_drc": 0,
+          "ses_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1434,
+          "vias": 927,
+          "expansions": 1003230893,
+          "recovery_expansions": 0,
+          "total_expansions": 1003230893,
+          "new_drc": 0,
+          "ses_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 0,
+          "total_expansions": 155665937,
+          "new_drc": 0,
+          "ses_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 115,
+          "expansions": 127439869,
+          "recovery_expansions": 0,
+          "total_expansions": 127439869,
+          "new_drc": 0,
+          "ses_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 0,
+          "total_expansions": 155665937,
+          "new_drc": 0,
+          "ses_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 117590150,
+          "recovery_expansions": 0,
+          "total_expansions": 117590150,
+          "new_drc": 0,
+          "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 739,
+          "vias": 266,
+          "expansions": 233218779,
+          "recovery_expansions": 0,
+          "total_expansions": 233218779,
+          "new_drc": 0,
+          "ses_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 336,
+          "vias": 173,
+          "expansions": 2046280318,
+          "recovery_expansions": 0,
+          "total_expansions": 2046280318,
+          "new_drc": 0,
+          "ses_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 542,
+          "vias": 124,
+          "expansions": 220780953,
+          "recovery_expansions": 0,
+          "total_expansions": 220780953,
+          "new_drc": 0,
+          "ses_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 179,
+          "vias": 79,
+          "expansions": 98788999,
+          "recovery_expansions": 0,
+          "total_expansions": 98788999,
+          "new_drc": 0,
+          "ses_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 689,
+          "vias": 256,
+          "expansions": 502891487,
+          "recovery_expansions": 0,
+          "total_expansions": 502891487,
+          "new_drc": 0,
+          "ses_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6729,
+        "vias": 3145,
+        "expansions": 5007410822,
+        "recovery_expansions": 0,
+        "total_expansions": 5007410822,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 0,
+      "passes": true
+    },
+    "CRTP": {
+      "flags": [
+        "--pass-rollback",
+        "--conflict-repair",
+        "--post-smooth-recovery",
+        "--route-tidy",
+        "--pour-layer-cost"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 34477904,
+          "recovery_expansions": 9424,
+          "total_expansions": 34487328,
+          "new_drc": 0,
+          "ses_sha256": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 1588857,
+            "recovery_expansions": 9424,
+            "total_expansions": 1598281,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 224,
+          "vias": 51,
+          "expansions": 9565523,
+          "recovery_expansions": 690,
+          "total_expansions": 9566213,
+          "new_drc": 0,
+          "ses_sha256": "5422912dfb211bfa9741da7d058ea1982fc0c42d948b5f80a1076169b0bf6add",
+          "delta": {
+            "routed": 2,
+            "vias": 1,
+            "expansions": 724626,
+            "recovery_expansions": 690,
+            "total_expansions": 725316,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1435,
+          "vias": 929,
+          "expansions": 1005264607,
+          "recovery_expansions": 28191,
+          "total_expansions": 1005292798,
+          "new_drc": 0,
+          "ses_sha256": "5df8d22647e1a5861a36da022bc81e826a0846535323ac26720bd0ba28e131c8",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 2033714,
+            "recovery_expansions": 28191,
+            "total_expansions": 2061905,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 24418,
+          "total_expansions": 157691219,
+          "new_drc": 0,
+          "ses_sha256": "aa72f3f907a9718084096453a806cb3519801769a7c074c9093545503b6699b4",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 24418,
+            "total_expansions": 2025282,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 121,
+          "vias": 121,
+          "expansions": 129440571,
+          "recovery_expansions": 6813,
+          "total_expansions": 129447384,
+          "new_drc": 0,
+          "ses_sha256": "a622c4698e5b5eea683f3035a4e41754c0f7ae620af3bb97fabeaacb74f79181",
+          "delta": {
+            "routed": 3,
+            "vias": 6,
+            "expansions": 2000702,
+            "recovery_expansions": 6813,
+            "total_expansions": 2007515,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 24418,
+          "total_expansions": 157691219,
+          "new_drc": 0,
+          "ses_sha256": "3ef7ef9c1b8d66f8792c5b6650b5740bd56d0871a79e7a624e533f18f7d0db4e",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 24418,
+            "total_expansions": 2025282,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 119594707,
+          "recovery_expansions": 52702,
+          "total_expansions": 119647409,
+          "new_drc": 0,
+          "ses_sha256": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2004557,
+            "recovery_expansions": 52702,
+            "total_expansions": 2057259,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 743,
+          "vias": 267,
+          "expansions": 233921969,
+          "recovery_expansions": 116607,
+          "total_expansions": 234038576,
+          "new_drc": 0,
+          "ses_sha256": "ca2f013373356379ec7110f13fafe4a2632e79f51bbd7d51f87c320075289f88",
+          "delta": {
+            "routed": 4,
+            "vias": 1,
+            "expansions": 703190,
+            "recovery_expansions": 116607,
+            "total_expansions": 819797,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 338,
+          "vias": 177,
+          "expansions": 2048212857,
+          "recovery_expansions": 108630,
+          "total_expansions": 2048321487,
+          "new_drc": 0,
+          "ses_sha256": "05163fb9750039f1e0774baebd528b81142076af0c1f4e1736304cc2f2591ff4",
+          "delta": {
+            "routed": 2,
+            "vias": 4,
+            "expansions": 1932539,
+            "recovery_expansions": 108630,
+            "total_expansions": 2041169,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 550,
+          "vias": 124,
+          "expansions": 221110690,
+          "recovery_expansions": 250000,
+          "total_expansions": 221360690,
+          "new_drc": 0,
+          "ses_sha256": "7e43eabaf5222cab2def289d4ee8a60eca2f4905129b42366894ac6b414ed36e",
+          "delta": {
+            "routed": 8,
+            "vias": 0,
+            "expansions": 329737,
+            "recovery_expansions": 250000,
+            "total_expansions": 579737,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 183,
+          "vias": 79,
+          "expansions": 99053691,
+          "recovery_expansions": 10847,
+          "total_expansions": 99064538,
+          "new_drc": 0,
+          "ses_sha256": "6d174387a3c50a269408b640823cd62fa1e33a93f3bf21dd924888fb5b87d6fa",
+          "delta": {
+            "routed": 4,
+            "vias": 0,
+            "expansions": 264692,
+            "recovery_expansions": 10847,
+            "total_expansions": 275539,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 690,
+          "vias": 258,
+          "expansions": 504900337,
+          "recovery_expansions": 250000,
+          "total_expansions": 505150337,
+          "new_drc": 0,
+          "ses_sha256": "1ca870f6f04193c6e15c721e3c0959f54e0f2b1abd093d7ee57de11ece5cb2d1",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 2008850,
+            "recovery_expansions": 250000,
+            "total_expansions": 2258850,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6756,
+        "vias": 3161,
+        "expansions": 5025004014,
+        "recovery_expansions": 882740,
+        "total_expansions": 5025886754,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 27,
+      "passes": true
+    },
+    "RTP": {
+      "flags": [
+        "--pass-rollback",
+        "--post-smooth-recovery",
+        "--route-tidy",
+        "--pour-layer-cost"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 32889047,
+          "recovery_expansions": 9424,
+          "total_expansions": 32898471,
+          "new_drc": 0,
+          "ses_sha256": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 9424,
+            "total_expansions": 9424,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 223,
+          "vias": 50,
+          "expansions": 8840897,
+          "recovery_expansions": 3238,
+          "total_expansions": 8844135,
+          "new_drc": 0,
+          "ses_sha256": "4eaf24232185b54e807e46c47e687dbe7d4531420980e05b22749d111b9d546c",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 3238,
+            "total_expansions": 3238,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1435,
+          "vias": 929,
+          "expansions": 1003230893,
+          "recovery_expansions": 28191,
+          "total_expansions": 1003259084,
+          "new_drc": 0,
+          "ses_sha256": "5df8d22647e1a5861a36da022bc81e826a0846535323ac26720bd0ba28e131c8",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 0,
+            "recovery_expansions": 28191,
+            "total_expansions": 28191,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 24418,
+          "total_expansions": 155690355,
+          "new_drc": 0,
+          "ses_sha256": "aa72f3f907a9718084096453a806cb3519801769a7c074c9093545503b6699b4",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 24418,
+            "total_expansions": 24418,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 120,
+          "vias": 115,
+          "expansions": 127439869,
+          "recovery_expansions": 6782,
+          "total_expansions": 127446651,
+          "new_drc": 0,
+          "ses_sha256": "121af20b4f6000e3830a8bac460f9a808a2e25a9b78117379c50e69eb12c96d3",
+          "delta": {
+            "routed": 2,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 6782,
+            "total_expansions": 6782,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 155665937,
+          "recovery_expansions": 24418,
+          "total_expansions": 155690355,
+          "new_drc": 0,
+          "ses_sha256": "3ef7ef9c1b8d66f8792c5b6650b5740bd56d0871a79e7a624e533f18f7d0db4e",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 24418,
+            "total_expansions": 24418,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 117590150,
+          "recovery_expansions": 52702,
+          "total_expansions": 117642852,
+          "new_drc": 0,
+          "ses_sha256": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 52702,
+            "total_expansions": 52702,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 743,
+          "vias": 267,
+          "expansions": 233218779,
+          "recovery_expansions": 116607,
+          "total_expansions": 233335386,
+          "new_drc": 0,
+          "ses_sha256": "ca2f013373356379ec7110f13fafe4a2632e79f51bbd7d51f87c320075289f88",
+          "delta": {
+            "routed": 4,
+            "vias": 1,
+            "expansions": 0,
+            "recovery_expansions": 116607,
+            "total_expansions": 116607,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 338,
+          "vias": 177,
+          "expansions": 2046280318,
+          "recovery_expansions": 108630,
+          "total_expansions": 2046388948,
+          "new_drc": 0,
+          "ses_sha256": "05163fb9750039f1e0774baebd528b81142076af0c1f4e1736304cc2f2591ff4",
+          "delta": {
+            "routed": 2,
+            "vias": 4,
+            "expansions": 0,
+            "recovery_expansions": 108630,
+            "total_expansions": 108630,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 550,
+          "vias": 124,
+          "expansions": 220780953,
+          "recovery_expansions": 250000,
+          "total_expansions": 221030953,
+          "new_drc": 0,
+          "ses_sha256": "7e43eabaf5222cab2def289d4ee8a60eca2f4905129b42366894ac6b414ed36e",
+          "delta": {
+            "routed": 8,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 250000,
+            "total_expansions": 250000,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 183,
+          "vias": 79,
+          "expansions": 98788999,
+          "recovery_expansions": 10847,
+          "total_expansions": 98799846,
+          "new_drc": 0,
+          "ses_sha256": "6d174387a3c50a269408b640823cd62fa1e33a93f3bf21dd924888fb5b87d6fa",
+          "delta": {
+            "routed": 4,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 10847,
+            "total_expansions": 10847,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 690,
+          "vias": 258,
+          "expansions": 502891487,
+          "recovery_expansions": 250000,
+          "total_expansions": 503141487,
+          "new_drc": 0,
+          "ses_sha256": "1ca870f6f04193c6e15c721e3c0959f54e0f2b1abd093d7ee57de11ece5cb2d1",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 0,
+            "recovery_expansions": 250000,
+            "total_expansions": 250000,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6754,
+        "vias": 3154,
+        "expansions": 5007410822,
+        "recovery_expansions": 885257,
+        "total_expansions": 5008296079,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 25,
+      "passes": true
+    },
+    "CTP": {
+      "flags": [
+        "--pass-rollback",
+        "--conflict-repair",
+        "--route-tidy",
+        "--pour-layer-cost"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 34477904,
+          "recovery_expansions": 0,
+          "total_expansions": 34477904,
+          "new_drc": 0,
+          "ses_sha256": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 1588857,
+            "recovery_expansions": 0,
+            "total_expansions": 1588857,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 223,
+          "vias": 51,
+          "expansions": 9565523,
+          "recovery_expansions": 0,
+          "total_expansions": 9565523,
+          "new_drc": 0,
+          "ses_sha256": "2ce882b287c5222c4ef5ddbe0a75414d8a2957885920e4ca833095506fa7d451",
+          "delta": {
+            "routed": 1,
+            "vias": 1,
+            "expansions": 724626,
+            "recovery_expansions": 0,
+            "total_expansions": 724626,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1434,
+          "vias": 927,
+          "expansions": 1005264607,
+          "recovery_expansions": 0,
+          "total_expansions": 1005264607,
+          "new_drc": 0,
+          "ses_sha256": "98f36ea0806e3dc2c32b62c073fb2c62ad1624837c2570674e137ffd0bc52c83",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2033714,
+            "recovery_expansions": 0,
+            "total_expansions": 2033714,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 0,
+          "total_expansions": 157666801,
+          "new_drc": 0,
+          "ses_sha256": "a526bde18edc987ed5e06580b325d58d4bddf4ae0e51850bc0b00b1f063b3f17",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 0,
+            "total_expansions": 2000864,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 119,
+          "vias": 121,
+          "expansions": 129440571,
+          "recovery_expansions": 0,
+          "total_expansions": 129440571,
+          "new_drc": 0,
+          "ses_sha256": "25682b51b859eb5a7af04ac2de23b076f7bc01412b7605c4527d5adb357fa7e8",
+          "delta": {
+            "routed": 1,
+            "vias": 6,
+            "expansions": 2000702,
+            "recovery_expansions": 0,
+            "total_expansions": 2000702,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 115,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 0,
+          "total_expansions": 157666801,
+          "new_drc": 0,
+          "ses_sha256": "63ac311540f4e0218842e4da0f75b7e88b33007f8db882d5a10e823c033d5cc5",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 0,
+            "total_expansions": 2000864,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 119594707,
+          "recovery_expansions": 0,
+          "total_expansions": 119594707,
+          "new_drc": 0,
+          "ses_sha256": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2004557,
+            "recovery_expansions": 0,
+            "total_expansions": 2004557,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 739,
+          "vias": 266,
+          "expansions": 233921969,
+          "recovery_expansions": 0,
+          "total_expansions": 233921969,
+          "new_drc": 0,
+          "ses_sha256": "8a3887f36e35a10346eab9a34d680d3e9a0e9f9d6a48cc6a531df54dafb69f9e",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 703190,
+            "recovery_expansions": 0,
+            "total_expansions": 703190,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 336,
+          "vias": 173,
+          "expansions": 2048212857,
+          "recovery_expansions": 0,
+          "total_expansions": 2048212857,
+          "new_drc": 0,
+          "ses_sha256": "cfd0a8b179517ea116832944b9b34487b59e5a25fae12fe816288e0b45bfd8ad",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 1932539,
+            "recovery_expansions": 0,
+            "total_expansions": 1932539,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 542,
+          "vias": 124,
+          "expansions": 221110690,
+          "recovery_expansions": 0,
+          "total_expansions": 221110690,
+          "new_drc": 0,
+          "ses_sha256": "7ac1d47f34c939ecfc8f500e0974a639ac73e4f555e5f69e930e161f5d1641f1",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 329737,
+            "recovery_expansions": 0,
+            "total_expansions": 329737,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 179,
+          "vias": 79,
+          "expansions": 99053691,
+          "recovery_expansions": 0,
+          "total_expansions": 99053691,
+          "new_drc": 0,
+          "ses_sha256": "4094ab322a303e21d70190ad6caa905e6643c432272d2b0d51b26df4219967b6",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 264692,
+            "recovery_expansions": 0,
+            "total_expansions": 264692,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 689,
+          "vias": 256,
+          "expansions": 504900337,
+          "recovery_expansions": 0,
+          "total_expansions": 504900337,
+          "new_drc": 0,
+          "ses_sha256": "2e8430a25a443f7da82b32802cef6900aa29e96f44ea26300af14e31cec8130b",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2008850,
+            "recovery_expansions": 0,
+            "total_expansions": 2008850,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6731,
+        "vias": 3152,
+        "expansions": 5025004014,
+        "recovery_expansions": 0,
+        "total_expansions": 5025004014,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 2,
+      "passes": true
+    },
+    "CRP": {
+      "flags": [
+        "--pass-rollback",
+        "--conflict-repair",
+        "--post-smooth-recovery",
+        "--pour-layer-cost"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 34477904,
+          "recovery_expansions": 9424,
+          "total_expansions": 34487328,
+          "new_drc": 0,
+          "ses_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 1588857,
+            "recovery_expansions": 9424,
+            "total_expansions": 1598281,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 224,
+          "vias": 51,
+          "expansions": 9565523,
+          "recovery_expansions": 690,
+          "total_expansions": 9566213,
+          "new_drc": 0,
+          "ses_sha256": "fbb2ed60b9a1cb59c3e29dd400e676bf676a115d838ec55113dfd29ac8bdc928",
+          "delta": {
+            "routed": 2,
+            "vias": 1,
+            "expansions": 724626,
+            "recovery_expansions": 690,
+            "total_expansions": 725316,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1435,
+          "vias": 929,
+          "expansions": 1005264607,
+          "recovery_expansions": 28191,
+          "total_expansions": 1005292798,
+          "new_drc": 0,
+          "ses_sha256": "2a3b90e651287995b55af7422bea018bf8a283fb6d4e7c76aa2ec483dd3c7247",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 2033714,
+            "recovery_expansions": 28191,
+            "total_expansions": 2061905,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 24418,
+          "total_expansions": 157691219,
+          "new_drc": 0,
+          "ses_sha256": "cc8674909eac082fb2446149dc3114d60e83027d61576c9a40638a85e4cea2b2",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 24418,
+            "total_expansions": 2025282,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 121,
+          "vias": 121,
+          "expansions": 129440571,
+          "recovery_expansions": 6813,
+          "total_expansions": 129447384,
+          "new_drc": 0,
+          "ses_sha256": "0968b5d9108f629a216b8fee65702d640aba239c7d3fd45f7bd79fd24490b7a5",
+          "delta": {
+            "routed": 3,
+            "vias": 6,
+            "expansions": 2000702,
+            "recovery_expansions": 6813,
+            "total_expansions": 2007515,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 24418,
+          "total_expansions": 157691219,
+          "new_drc": 0,
+          "ses_sha256": "d4676660193cf4a8305e7db265dedcb97bd193dd634526553944217cc49a805b",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 24418,
+            "total_expansions": 2025282,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 119594707,
+          "recovery_expansions": 52702,
+          "total_expansions": 119647409,
+          "new_drc": 0,
+          "ses_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2004557,
+            "recovery_expansions": 52702,
+            "total_expansions": 2057259,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 743,
+          "vias": 267,
+          "expansions": 233921969,
+          "recovery_expansions": 116607,
+          "total_expansions": 234038576,
+          "new_drc": 0,
+          "ses_sha256": "aec8f2f3e4f71bbdf46be8f5b3a8771ec4c608879dad3c7c3c592beb417f5e02",
+          "delta": {
+            "routed": 4,
+            "vias": 1,
+            "expansions": 703190,
+            "recovery_expansions": 116607,
+            "total_expansions": 819797,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 338,
+          "vias": 177,
+          "expansions": 2048212857,
+          "recovery_expansions": 108630,
+          "total_expansions": 2048321487,
+          "new_drc": 0,
+          "ses_sha256": "2a375c66e225c3ac7eaa00f9672eac6086421d79ad404e0a4badca9298ed7a34",
+          "delta": {
+            "routed": 2,
+            "vias": 4,
+            "expansions": 1932539,
+            "recovery_expansions": 108630,
+            "total_expansions": 2041169,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 550,
+          "vias": 124,
+          "expansions": 221110690,
+          "recovery_expansions": 250000,
+          "total_expansions": 221360690,
+          "new_drc": 0,
+          "ses_sha256": "ffbe3a2f0997666ac4bb82ec20622c08a0177ef9d42853276a80aa928042cdc4",
+          "delta": {
+            "routed": 8,
+            "vias": 0,
+            "expansions": 329737,
+            "recovery_expansions": 250000,
+            "total_expansions": 579737,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 183,
+          "vias": 79,
+          "expansions": 99053691,
+          "recovery_expansions": 10847,
+          "total_expansions": 99064538,
+          "new_drc": 0,
+          "ses_sha256": "c6eecc3bf7d91645f21bc0e25f2784adf5157ffe7ea3206e12541050a08ecc6e",
+          "delta": {
+            "routed": 4,
+            "vias": 0,
+            "expansions": 264692,
+            "recovery_expansions": 10847,
+            "total_expansions": 275539,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 690,
+          "vias": 258,
+          "expansions": 504900337,
+          "recovery_expansions": 250000,
+          "total_expansions": 505150337,
+          "new_drc": 0,
+          "ses_sha256": "473fdb596d917867d65367878e50b9f92817fc6ae6ffd872eb837655dbaa8665",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 2008850,
+            "recovery_expansions": 250000,
+            "total_expansions": 2258850,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6756,
+        "vias": 3161,
+        "expansions": 5025004014,
+        "recovery_expansions": 882740,
+        "total_expansions": 5025886754,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 27,
+      "passes": true
+    },
+    "CRT": {
+      "flags": [
+        "--pass-rollback",
+        "--conflict-repair",
+        "--post-smooth-recovery",
+        "--route-tidy"
+      ],
+      "boards": {
+        "ecc83-pp": {
+          "connections": 20,
+          "routed": 20,
+          "vias": 0,
+          "expansions": 51955,
+          "recovery_expansions": 0,
+          "total_expansions": 51955,
+          "new_drc": 0,
+          "ses_sha256": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "interf_u": {
+          "connections": 200,
+          "routed": 198,
+          "vias": 86,
+          "expansions": 34477904,
+          "recovery_expansions": 9424,
+          "total_expansions": 34487328,
+          "new_drc": 0,
+          "ses_sha256": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 1588857,
+            "recovery_expansions": 9424,
+            "total_expansions": 1598281,
+            "new_drc": 0
+          }
+        },
+        "pic_programmer": {
+          "connections": 125,
+          "routed": 125,
+          "vias": 4,
+          "expansions": 3247439,
+          "recovery_expansions": 0,
+          "total_expansions": 3247439,
+          "new_drc": 0,
+          "ses_sha256": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "StickHub": {
+          "connections": 226,
+          "routed": 224,
+          "vias": 51,
+          "expansions": 9565523,
+          "recovery_expansions": 690,
+          "total_expansions": 9566213,
+          "new_drc": 0,
+          "ses_sha256": "5422912dfb211bfa9741da7d058ea1982fc0c42d948b5f80a1076169b0bf6add",
+          "delta": {
+            "routed": 2,
+            "vias": 1,
+            "expansions": 724626,
+            "recovery_expansions": 690,
+            "total_expansions": 725316,
+            "new_drc": 0
+          }
+        },
+        "multichannel_mixer-unrouted": {
+          "connections": 160,
+          "routed": 160,
+          "vias": 38,
+          "expansions": 4342918,
+          "recovery_expansions": 0,
+          "total_expansions": 4342918,
+          "new_drc": 0,
+          "ses_sha256": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "complex_hierarchy": {
+          "connections": 112,
+          "routed": 112,
+          "vias": 1,
+          "expansions": 1029658,
+          "recovery_expansions": 0,
+          "total_expansions": 1029658,
+          "new_drc": 0,
+          "ses_sha256": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "kit-dev-coldfire-xilinx_5213": {
+          "connections": 534,
+          "routed": 534,
+          "vias": 359,
+          "expansions": 251654514,
+          "recovery_expansions": 0,
+          "total_expansions": 251654514,
+          "new_drc": 0,
+          "ses_sha256": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "video": {
+          "connections": 1458,
+          "routed": 1435,
+          "vias": 929,
+          "expansions": 1005264607,
+          "recovery_expansions": 28191,
+          "total_expansions": 1005292798,
+          "new_drc": 0,
+          "ses_sha256": "5df8d22647e1a5861a36da022bc81e826a0846535323ac26720bd0ba28e131c8",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 2033714,
+            "recovery_expansions": 28191,
+            "total_expansions": 2061905,
+            "new_drc": 0
+          }
+        },
+        "cap_chain": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 0,
+          "expansions": 3252,
+          "recovery_expansions": 0,
+          "total_expansions": 3252,
+          "new_drc": 0,
+          "ses_sha256": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "esp_prog": {
+          "connections": 46,
+          "routed": 45,
+          "vias": 14,
+          "expansions": 882569,
+          "recovery_expansions": 0,
+          "total_expansions": 882569,
+          "new_drc": 0,
+          "ses_sha256": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_fresh": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 24418,
+          "total_expansions": 157691219,
+          "new_drc": 0,
+          "ses_sha256": "aa72f3f907a9718084096453a806cb3519801769a7c074c9093545503b6699b4",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 24418,
+            "total_expansions": 2025282,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_human": {
+          "connections": 139,
+          "routed": 121,
+          "vias": 121,
+          "expansions": 129440571,
+          "recovery_expansions": 6813,
+          "total_expansions": 129447384,
+          "new_drc": 0,
+          "ses_sha256": "a622c4698e5b5eea683f3035a4e41754c0f7ae620af3bb97fabeaacb74f79181",
+          "delta": {
+            "routed": 3,
+            "vias": 6,
+            "expansions": 2000702,
+            "recovery_expansions": 6813,
+            "total_expansions": 2007515,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs": {
+          "connections": 139,
+          "routed": 116,
+          "vias": 124,
+          "expansions": 157666801,
+          "recovery_expansions": 24418,
+          "total_expansions": 157691219,
+          "new_drc": 0,
+          "ses_sha256": "3ef7ef9c1b8d66f8792c5b6650b5740bd56d0871a79e7a624e533f18f7d0db4e",
+          "delta": {
+            "routed": 1,
+            "vias": 0,
+            "expansions": 2000864,
+            "recovery_expansions": 24418,
+            "total_expansions": 2025282,
+            "new_drc": 0
+          }
+        },
+        "fb_t2q_pairs2": {
+          "connections": 139,
+          "routed": 118,
+          "vias": 103,
+          "expansions": 119594707,
+          "recovery_expansions": 52702,
+          "total_expansions": 119647409,
+          "new_drc": 0,
+          "ses_sha256": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 2004557,
+            "recovery_expansions": 52702,
+            "total_expansions": 2057259,
+            "new_drc": 0
+          }
+        },
+        "flat_hierarchy": {
+          "connections": 127,
+          "routed": 127,
+          "vias": 2,
+          "expansions": 5283367,
+          "recovery_expansions": 0,
+          "total_expansions": 5283367,
+          "new_drc": 0,
+          "ses_sha256": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "glasgow_revC": {
+          "connections": 811,
+          "routed": 743,
+          "vias": 267,
+          "expansions": 233921969,
+          "recovery_expansions": 116607,
+          "total_expansions": 234038576,
+          "new_drc": 0,
+          "ses_sha256": "ca2f013373356379ec7110f13fafe4a2632e79f51bbd7d51f87c320075289f88",
+          "delta": {
+            "routed": 4,
+            "vias": 1,
+            "expansions": 703190,
+            "recovery_expansions": 116607,
+            "total_expansions": 819797,
+            "new_drc": 0
+          }
+        },
+        "haasoscope_pro_max_test": {
+          "connections": 544,
+          "routed": 338,
+          "vias": 177,
+          "expansions": 2048212857,
+          "recovery_expansions": 108630,
+          "total_expansions": 2048321487,
+          "new_drc": 0,
+          "ses_sha256": "05163fb9750039f1e0774baebd528b81142076af0c1f4e1736304cc2f2591ff4",
+          "delta": {
+            "routed": 2,
+            "vias": 4,
+            "expansions": 1932539,
+            "recovery_expansions": 108630,
+            "total_expansions": 2041169,
+            "new_drc": 0
+          }
+        },
+        "lvds_converter_dualclk": {
+          "connections": 54,
+          "routed": 54,
+          "vias": 17,
+          "expansions": 1547820,
+          "recovery_expansions": 0,
+          "total_expansions": 1547820,
+          "new_drc": 0,
+          "ses_sha256": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "orangecrab_ext_pll": {
+          "connections": 735,
+          "routed": 550,
+          "vias": 124,
+          "expansions": 221110690,
+          "recovery_expansions": 250000,
+          "total_expansions": 221360690,
+          "new_drc": 0,
+          "ses_sha256": "7e43eabaf5222cab2def289d4ee8a60eca2f4905129b42366894ac6b414ed36e",
+          "delta": {
+            "routed": 8,
+            "vias": 0,
+            "expansions": 329737,
+            "recovery_expansions": 250000,
+            "total_expansions": 579737,
+            "new_drc": 0
+          }
+        },
+        "qfn_csi_underpad_diff": {
+          "connections": 4,
+          "routed": 4,
+          "vias": 3,
+          "expansions": 1511886,
+          "recovery_expansions": 0,
+          "total_expansions": 1511886,
+          "new_drc": 0,
+          "ses_sha256": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_diffpair_escape": {
+          "connections": 1,
+          "routed": 1,
+          "vias": 0,
+          "expansions": 4,
+          "recovery_expansions": 0,
+          "total_expansions": 4,
+          "new_drc": 0,
+          "ses_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_interior_pads": {
+          "connections": 3,
+          "routed": 3,
+          "vias": 0,
+          "expansions": 38,
+          "recovery_expansions": 0,
+          "total_expansions": 38,
+          "new_drc": 0,
+          "ses_sha256": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "qfn_underpad_coupling": {
+          "connections": 0,
+          "routed": 0,
+          "vias": 0,
+          "expansions": 0,
+          "recovery_expansions": 0,
+          "total_expansions": 0,
+          "new_drc": 0,
+          "ses_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "rp2350_fpga_eensy_prePlane": {
+          "connections": 227,
+          "routed": 183,
+          "vias": 79,
+          "expansions": 99053691,
+          "recovery_expansions": 10847,
+          "total_expansions": 99064538,
+          "new_drc": 0,
+          "ses_sha256": "6d174387a3c50a269408b640823cd62fa1e33a93f3bf21dd924888fb5b87d6fa",
+          "delta": {
+            "routed": 4,
+            "vias": 0,
+            "expansions": 264692,
+            "recovery_expansions": 10847,
+            "total_expansions": 275539,
+            "new_drc": 0
+          }
+        },
+        "sonde_u": {
+          "connections": 66,
+          "routed": 66,
+          "vias": 3,
+          "expansions": 1221785,
+          "recovery_expansions": 0,
+          "total_expansions": 1221785,
+          "new_drc": 0,
+          "ses_sha256": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "splitflap_driver": {
+          "connections": 201,
+          "routed": 201,
+          "vias": 96,
+          "expansions": 9764432,
+          "recovery_expansions": 0,
+          "total_expansions": 9764432,
+          "new_drc": 0,
+          "ses_sha256": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "tigard": {
+          "connections": 290,
+          "routed": 290,
+          "vias": 108,
+          "expansions": 16395620,
+          "recovery_expansions": 0,
+          "total_expansions": 16395620,
+          "new_drc": 0,
+          "ses_sha256": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        },
+        "ulx3s": {
+          "connections": 827,
+          "routed": 690,
+          "vias": 258,
+          "expansions": 504900337,
+          "recovery_expansions": 250000,
+          "total_expansions": 505150337,
+          "new_drc": 0,
+          "ses_sha256": "1ca870f6f04193c6e15c721e3c0959f54e0f2b1abd093d7ee57de11ece5cb2d1",
+          "delta": {
+            "routed": 1,
+            "vias": 2,
+            "expansions": 2008850,
+            "recovery_expansions": 250000,
+            "total_expansions": 2258850,
+            "new_drc": 0
+          }
+        },
+        "watchy": {
+          "connections": 192,
+          "routed": 178,
+          "vias": 73,
+          "expansions": 7190299,
+          "recovery_expansions": 0,
+          "total_expansions": 7190299,
+          "new_drc": 0,
+          "ses_sha256": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+          "delta": {
+            "routed": 0,
+            "vias": 0,
+            "expansions": 0,
+            "recovery_expansions": 0,
+            "total_expansions": 0,
+            "new_drc": 0
+          }
+        }
+      },
+      "totals": {
+        "routed": 6756,
+        "vias": 3161,
+        "expansions": 5025004014,
+        "recovery_expansions": 882740,
+        "total_expansions": 5025886754,
+        "new_drc": 0,
+        "connections": 7523
+      },
+      "losses": [],
+      "gain": 27,
+      "passes": true
+    }
+  },
+  "eligible": [
+    "C",
+    "R",
+    "T",
+    "P"
+  ],
+  "combined": "CRTP",
+  "leave_one_out": {
+    "C": "RTP",
+    "R": "CTP",
+    "T": "CRP",
+    "P": "CRT"
+  },
+  "winner": "CRTP",
+  "determinism": {
+    "ecc83-pp": {
+      "sha256_1t": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750",
+      "sha256_nt": "963c919732fc279edd2a30e27fe59b4c82e6a15cbfb16328a45d180a5ee3b750"
+    },
+    "interf_u": {
+      "sha256_1t": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0",
+      "sha256_nt": "0c5f008c3f350983e7d03ae3c36cecc61eac659b4997be9990378592fcfe1aa0"
+    },
+    "pic_programmer": {
+      "sha256_1t": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402",
+      "sha256_nt": "597d1c96ee44e902ae7c347cc545572195583092db1c5de6819a9124e457f402"
+    },
+    "StickHub": {
+      "sha256_1t": "5422912dfb211bfa9741da7d058ea1982fc0c42d948b5f80a1076169b0bf6add",
+      "sha256_nt": "5422912dfb211bfa9741da7d058ea1982fc0c42d948b5f80a1076169b0bf6add"
+    },
+    "multichannel_mixer-unrouted": {
+      "sha256_1t": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f",
+      "sha256_nt": "fd9733ad6dbb3a8bab25eda585f4e65251ac36b13cf1ca549db70fe10e644b5f"
+    },
+    "complex_hierarchy": {
+      "sha256_1t": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185",
+      "sha256_nt": "89a6865c2031d752b00a121db944f94899331911a3fd5b5285c3e54b13dae185"
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "sha256_1t": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc",
+      "sha256_nt": "77f19b1b4ed73bb59ee72f606cf0388ba4646d2543db65b1084ee7e7e6f1efcc"
+    },
+    "video": {
+      "sha256_1t": "5df8d22647e1a5861a36da022bc81e826a0846535323ac26720bd0ba28e131c8",
+      "sha256_nt": "5df8d22647e1a5861a36da022bc81e826a0846535323ac26720bd0ba28e131c8"
+    },
+    "cap_chain": {
+      "sha256_1t": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970",
+      "sha256_nt": "9db648a043f31c05921de0e3c26fd74eb7ec71c5999d5d284772958744539970"
+    },
+    "esp_prog": {
+      "sha256_1t": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14",
+      "sha256_nt": "5312c7fe55482daa370a593488ac4c7e769eb01bf64fa69272ca0d2fce718f14"
+    },
+    "fb_t2q_fresh": {
+      "sha256_1t": "aa72f3f907a9718084096453a806cb3519801769a7c074c9093545503b6699b4",
+      "sha256_nt": "aa72f3f907a9718084096453a806cb3519801769a7c074c9093545503b6699b4"
+    },
+    "fb_t2q_human": {
+      "sha256_1t": "a622c4698e5b5eea683f3035a4e41754c0f7ae620af3bb97fabeaacb74f79181",
+      "sha256_nt": "a622c4698e5b5eea683f3035a4e41754c0f7ae620af3bb97fabeaacb74f79181"
+    },
+    "fb_t2q_pairs": {
+      "sha256_1t": "3ef7ef9c1b8d66f8792c5b6650b5740bd56d0871a79e7a624e533f18f7d0db4e",
+      "sha256_nt": "3ef7ef9c1b8d66f8792c5b6650b5740bd56d0871a79e7a624e533f18f7d0db4e"
+    },
+    "fb_t2q_pairs2": {
+      "sha256_1t": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2",
+      "sha256_nt": "85182a07a083b24cbfa2ba4a8a9cf72c56f2766938a461390efa38f5a95b10a2"
+    },
+    "flat_hierarchy": {
+      "sha256_1t": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef",
+      "sha256_nt": "462e4bda9f03ca5a4363644e9d1230060615ade18296c35fc98032927fc880ef"
+    },
+    "glasgow_revC": {
+      "sha256_1t": "ca2f013373356379ec7110f13fafe4a2632e79f51bbd7d51f87c320075289f88",
+      "sha256_nt": "ca2f013373356379ec7110f13fafe4a2632e79f51bbd7d51f87c320075289f88"
+    },
+    "haasoscope_pro_max_test": {
+      "sha256_1t": "05163fb9750039f1e0774baebd528b81142076af0c1f4e1736304cc2f2591ff4",
+      "sha256_nt": "05163fb9750039f1e0774baebd528b81142076af0c1f4e1736304cc2f2591ff4"
+    },
+    "lvds_converter_dualclk": {
+      "sha256_1t": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2",
+      "sha256_nt": "97c2e6a447f8b17330876ba22f5eefbd75320cd0ca8dc3a799266680e7034dd2"
+    },
+    "orangecrab_ext_pll": {
+      "sha256_1t": "7e43eabaf5222cab2def289d4ee8a60eca2f4905129b42366894ac6b414ed36e",
+      "sha256_nt": "7e43eabaf5222cab2def289d4ee8a60eca2f4905129b42366894ac6b414ed36e"
+    },
+    "qfn_csi_underpad_diff": {
+      "sha256_1t": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6",
+      "sha256_nt": "d48cbee97f4994c62964f31da9371755dd354b3b23bf0f7f77718b5cc24a42f6"
+    },
+    "qfn_diffpair_escape": {
+      "sha256_1t": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+      "sha256_nt": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+    },
+    "qfn_interior_pads": {
+      "sha256_1t": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b",
+      "sha256_nt": "c0748c4f4219749bea7c7b091d6e80a079e49368533b7091fcf78064c6a4e23b"
+    },
+    "qfn_underpad_coupling": {
+      "sha256_1t": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+      "sha256_nt": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "sha256_1t": "6d174387a3c50a269408b640823cd62fa1e33a93f3bf21dd924888fb5b87d6fa",
+      "sha256_nt": "6d174387a3c50a269408b640823cd62fa1e33a93f3bf21dd924888fb5b87d6fa"
+    },
+    "sonde_u": {
+      "sha256_1t": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a",
+      "sha256_nt": "3827b302e461976e4ef5db37a59f0051ce98a134048c95f2b81811bf991c191a"
+    },
+    "splitflap_driver": {
+      "sha256_1t": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1",
+      "sha256_nt": "5bebb2bc52af9d8589890a118a9b6dec81d586a1e618fa8b23e929b6ceab7eb1"
+    },
+    "tigard": {
+      "sha256_1t": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2",
+      "sha256_nt": "e999eceb311c91509ba8f84c1c9bda9cfc584ac80ffb98d701ac0b6e55b97be2"
+    },
+    "ulx3s": {
+      "sha256_1t": "1ca870f6f04193c6e15c721e3c0959f54e0f2b1abd093d7ee57de11ece5cb2d1",
+      "sha256_nt": "1ca870f6f04193c6e15c721e3c0959f54e0f2b1abd093d7ee57de11ece5cb2d1"
+    },
+    "watchy": {
+      "sha256_1t": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff",
+      "sha256_nt": "7e90b95a86b588f5fcfb4fc605acca8bea6e7fa8f8d52c0df4bbc4e9161f18ff"
+    }
+  },
+  "net_clean_connections": 27,
+  "min_gain": 10,
+  "sealed_opened": false,
+  "verdict": "CANDIDATE_READY_FOR_SEALED_CHECK"
+}
