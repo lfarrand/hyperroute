@@ -2791,6 +2791,14 @@ item's work can be done on a cloud machine.
 | 948 | Bounded elastomer gasket-squeeze contact and fastener/mounting-hole bearing-strain screening for PCB enclosures | CI | gui_enclosure_studio, board_reliability_mech, tests | 286, 671, 694, 784, 940, 942 | open |
 | 949 | Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking) | CI | field_dataset_pipeline, em3d_field_slices, tests | 543, 727, 928, 938 | open |
 | 950 | Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode | CI | multiphysics_spec_oplog, collab_oplog, gui_physics_play, tests | 286, 516, 558, 785, 923, 940, 949 | open |
+| 951 | Spatial lasso/region micro-snapshot AI context, live Probe-to-Ask measurement HUD chips, and side-by-side datasheet pinout vs. schematic/footprint overlay verification | CI | gui_local_ai_panel, gui_ai_engineering, native_pdf_datasheet, tests | 785, 839, 920, 922 | open |
+| 952 | Instant sub-10ms deterministic zero-LLM fast-path board query router and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning | CI, PC | ai_native_worker_main, ai_kv_offload_manager, gui_ai_worker, tests | 767, 768, 785, 843, 920, 921 | open |
+| 953 | Progressive Draft-Fast to Verify-Deep multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC, ngspice, and EM proof upgrades | CI, PC | gui_ai_worker, ai_native_worker_main, gui_local_ai_panel, tests | 755, 842, 843, 920, 923 | open |
+| 954 | Editable personal and team house-rules playbook (.hrstyle.json), 1-click post-edit/rejection rule capture into .hrintent.json, and offline Git/Time Machine change-impact auto-brief | CI | gui_ai_engineering, gui_local_ai_panel, gui_app, tests | 840, 914, 918, 922, 923 | open |
+| 955 | Guided pre-tapeout Design Review Board walkthrough mode writing accepted fixes and reasoned waivers directly into Hazard Explorer (897) and Release Dossier | CI | gui_local_ai_panel, gui_ai_engineering, gui_app, tests | 724, 842, 897, 922, 923 | open |
+| 956 | Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting | CI | gui_ai_engineering, gui_local_ai_panel, gui_app, tests | 404, 825, 829, 906, 922, 924 | open |
+| 957 | Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer | CI | native_pdf_datasheet, gui_local_ai_panel, gui_ai_engineering, tests | 737, 839, 840, 922, 924 | open |
+| 958 | Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding | CI, PC | local_ai_model_manager, gui_ai_worker, gui_local_ai_panel, tests | 769, 811, 821, 920, 922, 923, 925 | open |
 
 ### Order of work
 
@@ -2863,6 +2871,7 @@ stays in the item table.
 | 49 | First-Class Local AI Polish & Unified UX Wave 3: streaming worker & hover pre-computation, split trusted/untrusted tokenization & context compaction, unified calm UI shell, visual candidate carousel & editable plans, actionable abstention quick-fill, and offline pack lifecycle / laptop awareness (queued after Merge Train 30 lands) | 920, 921, 922, 923, 924, 925 | Phase DA (items 920 to 925, approved by Lee on 2026-12-30 to polish Phases CO, CP, and CR into a calm, instantaneous, zero-sprawl Local AI experience once Merge Train 30 lands). Strictly offline by default (Item 286), CPU-verified on every board edit, and zero model-weight auto-release (`release_approved: false` until Lee's offline Ed25519 sign-off). |
 | 50 | Ansys HFSS Full-Wave 3D EM Workstation Parity: Palace AMR/curvilinear/PROM fast sweeps, layered ECAD/hierarchical meshing, 3D FEM Eigenmode, 2D eigenmode Wave Ports & Modal/Terminal de-embedding, surface RWG-MoM/CMA, periodic Floquet/finite arrays, two-way RF electrothermal/CTE detuning, 3D EM Optimetrics/adjoint sensitivity, MPI/GPU Palace FEM, pyhyperem SDK, product-scale SBR, bent flex EM, Fields Calculator, and open black-box .hremcomp components | 926, 927, 928, 929, 930, 931, 932, 933, 934, 935, 936, 937, 938, 939 | Phase DB (items 926 to 939, synthesized from the 2026-12-30 Parallel CLI Ansys HFSS clean-room gap audit — see [notes](research/ansys-hfss-gap-audit-2026-12-30/NOTES.md)). Strictly clean-room and offline-first (`Item 286`): out-of-process Gmsh/Palace/Bempp-cl bridges and native C++20 solvers, zero proprietary `.a3dcomp` decryption or military whole-aircraft RCS. |
 | 51 | Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification: unified offline materials DB, Class A/B/C solver eval + singularity/resonance guards, continuum via/TSV/package thermo-viscoelastic & build-stage FEM, transient Fickian moisture warpage, nonlinear/pulsed/interposer thermal FEM, 2D/axisym MQS eddy/shield/magnet FEM, piezo/MLCC-singing & enclosure acoustics, filled TSV RC, gasket/hole mechanics, composable dataset pipeline, and declarative op-log Play mode | 940, 941, 942, 943, 944, 945, 946, 947, 948, 949, 950 | Phase DC (items 940 to 950, synthesized from two independent 2026-12-30 Parallel CLI audits of `outside5sigma.com/applied-multiphysics/` — see [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)). Strictly clean-room native C++20/offline Python (`Item 286`), zero `GPL-3.0-or-later` code or browser/cloud dependencies. |
+| 52 | Post-DA Local AI Experience Wave 4 (queued once Phase DA lands): spatial lasso/probe-to-ask context & datasheet pinout overlay, sub-10ms deterministic zero-LLM fast path & cosmetic-edit prefix delta-invalidation, progressive Draft-Fast to Verify-Deep escalation, .hrstyle.json house rules & post-rejection rule capture + Git/Time Machine impact briefs, Design Review Board walkthrough, offline Bench Bring-Up fault-isolation copilot, pinned PDF thumbnail citations, and blast-radius ribbon / Privacy Lock inspector / crash-safe persistence | 951, 952, 953, 954, 955, 956, 957, 958 | Phase DD (items 951 to 958, Lee 2026-12-30). Strictly queued after Phase DA (`920` to `925`) lands; 100% offline (`Item 286`), zero network calls, zero hidden prompt state, atomic single-undo edits, and unchanged routing defaults. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3828,6 +3837,24 @@ Beside the waves: item 7 in a separate visible editor session.
     - **949** Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking) (follows 543, 727, 928, 938).
     <!-- 950 -->
     - **950** Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode (follows 516, 558, 785, 923, 940, 949).
+
+52. **Wave 52.** Post-DA Local AI Experience Wave 4 (queued once Phase DA lands): spatial lasso/probe-to-ask context & datasheet pinout overlay, sub-10ms deterministic zero-LLM fast path & cosmetic-edit prefix delta-invalidation, progressive Draft-Fast to Verify-Deep escalation, .hrstyle.json house rules & post-rejection rule capture + Git/Time Machine impact briefs, Design Review Board walkthrough, offline Bench Bring-Up fault-isolation copilot, pinned PDF thumbnail citations, and blast-radius ribbon / Privacy Lock inspector / crash-safe persistence.
+    <!-- 951 -->
+    - **951** Spatial lasso/region micro-snapshot AI context, live Probe-to-Ask measurement HUD chips, and side-by-side datasheet pinout vs. schematic/footprint overlay verification (follows 785, 839, 920, 922).
+    <!-- 952 -->
+    - **952** Instant sub-10ms deterministic zero-LLM fast-path board query router and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning (follows 767, 768, 785, 843, 920, 921).
+    <!-- 953 -->
+    - **953** Progressive Draft-Fast to Verify-Deep multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC, ngspice, and EM proof upgrades (follows 755, 842, 843, 920, 923).
+    <!-- 954 -->
+    - **954** Editable personal and team house-rules playbook (.hrstyle.json), 1-click post-edit/rejection rule capture into .hrintent.json, and offline Git/Time Machine change-impact auto-brief (follows 840, 914, 918, 922, 923).
+    <!-- 955 -->
+    - **955** Guided pre-tapeout Design Review Board walkthrough mode writing accepted fixes and reasoned waivers directly into Hazard Explorer (897) and Release Dossier (follows 724, 842, 897, 922, 923).
+    <!-- 956 -->
+    - **956** Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting (follows 825, 829, 906, 922, 924).
+    <!-- 957 -->
+    - **957** Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer (follows 737, 839, 840, 922, 924).
+    <!-- 958 -->
+    - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (follows 769, 811, 821, 920, 922, 923, 925).
 
 <!-- plan_graph: end order -->
 
@@ -4944,6 +4971,28 @@ flowchart LR
     i949["949 Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking)"]
     %% 950
     i950["950 Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode"]
+  end
+  %% Lane: Local AI fast-path query router, semantic prefix delta, progressive verification, and VRAM/privacy polish
+  subgraph local_ai_fast_path_query_router_semantic_prefix_delta_progressive_verification_and_vram_privacy_polish ["Lane: Local AI fast-path query router, semantic prefix delta, progressive verification, and VRAM/privacy polish"]
+    %% 952
+    i952["952 Instant sub-10ms deterministic zero-LLM fast-path board query router and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning"]
+    %% 953
+    i953["953 Progressive Draft-Fast to Verify-Deep multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC, ngspice, and EM proof upgrades"]
+    %% 958
+    i958["958 Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding"]
+  end
+  %% Lane: Spatial canvas AI, house rules, Design Review Board, Bench Bring-Up copilot, and pinned PDF citations
+  subgraph spatial_canvas_ai_house_rules_design_review_board_bench_bring_up_copilot_and_pinned_pdf_citations ["Lane: Spatial canvas AI, house rules, Design Review Board, Bench Bring-Up copilot, and pinned PDF citations"]
+    %% 951
+    i951["951 Spatial lasso/region micro-snapshot AI context, live Probe-to-Ask measurement HUD chips, and side-by-side datasheet pinout vs. schematic/footprint overlay verification"]
+    %% 954
+    i954["954 Editable personal and team house-rules playbook (.hrstyle.json), 1-click post-edit/rejection rule capture into .hrintent.json, and offline Git/Time Machine change-impact auto-brief"]
+    %% 955
+    i955["955 Guided pre-tapeout Design Review Board walkthrough mode writing accepted fixes and reasoned waivers directly into Hazard Explorer (897) and Release Dossier"]
+    %% 956
+    i956["956 Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting"]
+    %% 957
+    i957["957 Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -7035,6 +7084,82 @@ flowchart LR
   i940 --> i950
   %% 950 follows 949
   i949 --> i950
+  %% 951 follows 785
+  %% 951 follows 839
+  i839 --> i951
+  %% 951 follows 920
+  i920 --> i951
+  %% 951 follows 922
+  i922 --> i951
+  %% 952 follows 767
+  %% 952 follows 768
+  %% 952 follows 785
+  %% 952 follows 843
+  i843 --> i952
+  %% 952 follows 920
+  i920 --> i952
+  %% 952 follows 921
+  i921 --> i952
+  %% 953 follows 755
+  %% 953 follows 842
+  i842 --> i953
+  %% 953 follows 843
+  i843 --> i953
+  %% 953 follows 920
+  i920 --> i953
+  %% 953 follows 923
+  i923 --> i953
+  %% 954 follows 840
+  i840 --> i954
+  %% 954 follows 914
+  i914 --> i954
+  %% 954 follows 918
+  i918 --> i954
+  %% 954 follows 922
+  i922 --> i954
+  %% 954 follows 923
+  i923 --> i954
+  %% 955 follows 724
+  %% 955 follows 842
+  i842 --> i955
+  %% 955 follows 897
+  i897 --> i955
+  %% 955 follows 922
+  i922 --> i955
+  %% 955 follows 923
+  i923 --> i955
+  %% 956 follows 825
+  i825 --> i956
+  %% 956 follows 829
+  i829 --> i956
+  %% 956 follows 906
+  i906 --> i956
+  %% 956 follows 922
+  i922 --> i956
+  %% 956 follows 924
+  i924 --> i956
+  %% 957 follows 737
+  %% 957 follows 839
+  i839 --> i957
+  %% 957 follows 840
+  i840 --> i957
+  %% 957 follows 922
+  i922 --> i957
+  %% 957 follows 924
+  i924 --> i957
+  %% 958 follows 769
+  %% 958 follows 811
+  i811 --> i958
+  %% 958 follows 821
+  i821 --> i958
+  %% 958 follows 920
+  i920 --> i958
+  %% 958 follows 922
+  i922 --> i958
+  %% 958 follows 923
+  i923 --> i958
+  %% 958 follows 925
+  i925 --> i958
 ```
 
 <!-- plan_graph: end graph -->
@@ -7493,6 +7618,8 @@ file before the next writer starts. File order does not add a technical prerequi
 | Surface MoM/CMA, RF electrothermal detuning, 3D EM Optimetrics, SBR, bent flex, Fields Calculator, black-box EM, and pyhyperem SDK | `src/thermal_dc.cpp`, `src/antenna_coopt.cpp`, `src/fdtd_radiation.cpp`, `src/rigid_flex_fold.cpp`, `src/em3d_field_slices.cpp`, `src/worker_server.cpp` | **930**, **932**, **933**, **935**, **936**, **937**, **938**, **939** | Native 3D RWG-MoM/CMA (+ optional Bempp-cl), two-way RF loss/thermal/CTE detuning, general 3D EM Optimetrics + exact reciprocity/adjoint dS/dp, pyhyperem offline Python EM SDK + opt-in local IPC daemon, BVH GO+PO+PTD SBR for 24/60/77 GHz product enclosures, bent rigid-flex curvilinear EM cutouts, programmable 3D Fields Calculator, and zero-leakage .hremcomp black-box EM components. |
 | Continuum materials, blind solver verification, packaging micro-mechanics, moisture warpage, and nonlinear/pulsed thermal | `src/stackup_dispersion.cpp`, `src/board_reliability_mech.cpp`, `src/msl_reflow_audit.cpp`, `src/package_codesign.cpp`, `src/pex_extract.cpp`, `tools/physics_verify_matrix.py` | **940**, **941**, **942**, **943**, **944**, **947** | Unified offline multiphysics materials DB with provenance/range guards, Class A/B/C verification harness with singular-peak/resonance probe checks and CI tier-slip gates, continuum via/TSV/solder/package thermo-viscoelastic and sequential build-stage FEM, transient Fickian moisture uptake and warpage, nonlinear/radiative/pulsed thermal FEM with bump/interposer resistance extraction, and concentric filled TSV R/C extraction. |
 | MQS magnetics, piezo/enclosure vibro-acoustics, gasket/hole mechanics, composable field datasets, and declarative multiphysics Play mode | `src/nfc_coil_synth.cpp`, `src/inductive_sensor_synth.cpp`, `src/gui_enclosure_studio.cpp`, `src/collab_oplog.cpp`, `src/em3d_field_slices.cpp`, `src/em3d_contract.cpp` | **945**, **946**, **948**, **949**, **950** | Native 2D/axisymmetric MQS eddy-current/coil-proximity/shield-leakage/magnet-force FEM, termination-dependent piezo and MLCC singing plus enclosure cavity/vent/diaphragm vibro-acoustics, elastomer gasket squeeze and mounting-hole bearing-strain screening, symmetry-unfolding and dual-side discontinuous 3D dataset pipeline, and declarative hash-chained RFC 6902 multiphysics spec with stage invalidation and Play mode. |
+| Local AI fast-path query router, semantic prefix delta, progressive verification, and VRAM/privacy polish | `src/ai_native_worker_main.cpp`, `src/ai_kv_offload_manager.cpp`, `src/gui_ai_worker.cpp`, `src/local_ai_model_manager.cpp` | **952**, **953**, **958** | Sub-10ms deterministic zero-LLM board query fast path and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning, progressive Draft-Fast to Verify-Deep asynchronous solver escalation, and diff-first blast-radius ribbon, clickable Privacy Lock sandbox inspector, crash-safe persistence, and smooth low-spec VRAM yielding. |
+| Spatial canvas AI, house rules, Design Review Board, Bench Bring-Up copilot, and pinned PDF citations | `src/gui_local_ai_panel.cpp`, `src/gui_ai_engineering.cpp`, `src/gui_app.cpp`, `src/native_pdf_datasheet.cpp` | **951**, **954**, **955**, **956**, **957** | Spatial lasso micro-snapshot context, live Probe-to-Ask measurement chips, and datasheet pinout overlay verification; editable .hrstyle.json house rules, 1-click post-rejection rule capture into .hrintent.json, and Git/Time Machine impact auto-briefs; guided pre-tapeout Design Review Board walkthrough; offline Bench Bring-Up fault-isolation copilot; and pinned PDF clipped page/table/figure thumbnail citations. |
 
 ### Scope and dependency record
 
@@ -33612,6 +33739,152 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Humans and Local AI tools author, patch, undo, and cache multiphysics studies through one hash-chained declarative spec with zero redundant re-meshing/re-solving and interactive offline parameter-slider exploration.
 
 **Kill criterion.** Stop if a plot-only edit invalidates a cached mesh or solution, if an AI mutation bypasses schema validation or hash-chaining, or if undo fails to restore the exact prior canonical spec hash.
+
+### Phase DD (Wave 52, items 951 to 958): Post-DA Local AI Experience Wave 4 (Queued Once Phase DA Lands)
+
+### 951. Spatial lasso/region micro-snapshot AI context, live Probe-to-Ask measurement HUD chips, and side-by-side datasheet pinout vs. schematic/footprint overlay verification
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar A).
+
+**Depends on.** 785, 839, 920, 922.
+
+**Why.** Typing full reference designators or dumping entire multi-thousand-net boards into a prompt slows iteration and buries relevant geometry; hardware engineers work spatially on the canvas and inspect pins visually against IC datasheets.
+
+**Scope.** Add three zero-typing spatial workflows wired directly into the Quiet Canvas shell (`922`): (1) 2D PCB, schematic, and 3D lasso/box region selection ("Ask About This Area") assembling a deterministic compact micro-snapshot (only enclosed/neighboring components, nets, return planes, nearby copper, and linked datasheet pin tables) keeping context small and latency `< 200 ms` even on 5,000-net boards; (2) live Probe-to-Ask HUD action chips attached to two-pad clicks, ruler measurements, and cross-section slices (*"Why is this loop 18 nH?"*, *"Check 400 V creepage here"*, *"Simulate this RC stage"*) grounded directly in live geometry and deterministic solvers; and (3) IC-click side-by-side overlay comparing extracted datasheet pin tables (`839`) against symbol pins and footprint pads with deterministic `OK / Swapped / Wrong Rail / Missing Thermal Via` badges before routing begins.
+
+**Tests.** Synthetic 5,000-net spatial lasso bounding token budget and deterministic selection order, Probe-to-Ask grounding tests verifying zero fabricated numbers against solver readouts, seeded swapped-TX/RX and missing-thermal-via IC pinout overlay detection (`100%` recall, `0` false clears), and offline zero-network replay.
+
+**Done when.** Engineers lasso any board region, trigger grounded Probe-to-Ask chips from live measurements, and visually verify IC datasheet pinouts against symbols and footprints inside the unified canvas shell offline.
+
+**Kill criterion.** Stop if a region micro-snapshot leaks unrelated out-of-region nets beyond declared neighbor hops, if a Probe-to-Ask chip quotes a number not backed by a solver readout, or if a swapped pin passes pinout verification silently.
+
+### 952. Instant sub-10ms deterministic zero-LLM fast-path board query router and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar B1/B2).
+
+**Depends on.** 767, 768, 785, 843, 920, 921.
+
+**Why.** Waking a multi-billion-parameter LLM to answer deterministic lookups (*"Which net is U3 pin 14 on?"*, *"List all 0402 100nF caps"*, *"Which traces exceed 25 mV drop?"*) wastes seconds and GPU power, while invalidating the entire Slot-0 board prefix on cosmetic edits (silkscreen move, text nudge, viewport pan) causes unnecessary prefill stalls.
+
+**Scope.** Build a deterministic query classifier and fast-path executor in `gui_ai_worker` / `ai_native_worker_main` answering pure factual board, BOM, netlist, and cached-solver queries directly from C++ indices in `< 10 ms` without invoking the LLM, clearly badged `Direct · <N> ms` vs. `Local AI` (escalating cleanly to the LLM on synthesis/trade-off prompts). Split the Slot-0 board-fact hash into electrical-topology vs. cosmetic-annotation digests so silkscreen/text/viewport edits preserve the resident KV prefix with zero re-prefill, and expose configurable KV compression tuning (`Q8_0` / cross-layer sharing if validated by the M5 Max LastKV benchmark) with strict zero-regression parity gates.
+
+**Tests.** Query-router dispatch tests across 30 factual vs. synthesis prompts verifying `< 10 ms` direct execution with zero worker inference calls on factual queries, cosmetic-edit Slot-0 prefix preservation (`reused_tokens == full_prefix`, `0` re-prefills) vs. electrical-edit mandatory invalidation (`0` stale hits), and bit-identical offline determinism.
+
+**Done when.** Pure factual board queries resolve deterministically in `< 10 ms` without waking the LLM, cosmetic edits preserve Slot-0 KV prefixes cleanly, and any electrical edit still invalidates cached context fail-closed.
+
+**Kill criterion.** Stop if a cosmetic-invalidation exemption ever leaves a stale net/clearance/component-value fact in Slot-0 after an electrical edit, or if the fast-path router silently fabricates answers for ambiguous natural-language queries instead of escalating to the LLM.
+
+### 953. Progressive Draft-Fast to Verify-Deep multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC, ngspice, and EM proof upgrades
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar B3).
+
+**Depends on.** 755, 842, 843, 920, 923.
+
+**Why.** Waiting for a 30B MoE model plus full KiCad DRC and SPICE/EM checks before showing any feedback feels sluggish, while relying on a fast 4B draft alone risks subtle high-speed or safety oversights on critical nets.
+
+**Scope.** Implement a progressive two-stage execution state machine (`Draft -> Checking -> Verified | Revised | Retracted`) in `gui_ai_worker` and `gui_local_ai_panel`: render Lite/Fast's initial answer or Ghost Diff preview immediately (`< 200 ms`) clearly marked `Draft`, while asynchronously queuing Pro/MoE review and deterministic KiCad DRC / `ngspice` / EM verification whenever uncertainty is elevated or proposed edits touch critical power/RF/high-speed nets. Smoothly upgrade the pill to `Verified (0 DRC · 49.8 Ω)` when checks pass, surface a revised candidate if deep verification finds a better fix, or retract/block auto-apply fail-closed if verification finds a violation — never blocking canvas interaction or `Esc` cancellation.
+
+**Tests.** Asynchronous state-transition tests covering clean upgrade (`Draft -> Verified`), violation retraction (`Draft -> Retracted`, apply button locked), `Esc` cancel mid-verification leaving zero partial board mutations, stale-board revision cancellation when the user edits during deep verification, and deterministic offline replay.
+
+**Done when.** Fast drafts appear without blocking the engineer and upgrade cleanly to solver-verified proofs in the background, failing closed whenever deep checks catch a defect or the board revision advances.
+
+**Kill criterion.** Stop if an unverified `Draft` is visually indistinguishable from a `Verified` proof, if a violated draft can still be applied as `Verified`, or if background escalation stalls the UI thread.
+
+### 954. Editable personal and team house-rules playbook (.hrstyle.json), 1-click post-edit/rejection rule capture into .hrintent.json, and offline Git/Time Machine change-impact auto-brief
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar C).
+
+**Depends on.** 840, 914, 918, 922, 923.
+
+**Why.** Engineers repeat the same fab-house, passive-package, silkscreen, and routing preferences across sessions, yet hidden prompt memory is opaque and untrustworthy; meanwhile reviewing a branch or colleague's commit still requires manually piecing together electrical deltas.
+
+**Scope.** Define a versioned plain-JSON engineering style playbook (`.hrstyle.json`, project-overriding user scope: preferred fab house & stackup, go-to decoupling/ESD/LDO parts, testpoint & silkscreen rules, naming conventions) loaded strictly offline and cited explicitly in every AI rationale whenever applied. After a user rejects or manually tweaks a Ghost Diff, offer a quiet 1-click *"Remember for this project"* chip compiling the observed preference into an explicit, reviewable deterministic `.hrintent.json` rule rather than opaque chat history. Integrate with local Git (`914`) and Visual Design Time Machine (`918`) to generate an instant offline change-impact auto-brief for any commit/branch diff listing moved nets, impedance shifts, broken return paths, and thermal/DRC margin deltas with clickable jump-to-board links.
+
+**Tests.** `.hrstyle.json` schema validation, project-over-user precedence, explicit citation audit verifying applied rules name `.hrstyle.json`, post-rejection capture round-trip producing valid deterministic `.hrintent.json` rules with single undo, and real local-Git two-commit change-impact brief verifying exact net/impedance/DRC deltas offline.
+
+**Done when.** Engineering taste lives in transparent `.hrstyle.json` / `.hrintent.json` files with 1-click capture from user edits and instant offline commit/branch change-impact briefs.
+
+**Kill criterion.** Stop if any preference is stored in opaque uninspectable prompt state, if `.hrstyle.json` overrides a hard DRC/safety constraint silently, or if a change-impact brief fabricates a delta not backed by Git/solver diffs.
+
+### 955. Guided pre-tapeout Design Review Board walkthrough mode writing accepted fixes and reasoned waivers directly into Hazard Explorer (897) and Release Dossier
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar D1).
+
+**Depends on.** 724, 842, 897, 922, 923.
+
+**Why.** Pre-tapeout sign-off spans dozens of independent checkers (power tree, boot straps, high-speed return paths, thermal margins, DFM, testability); reviewing them as flat unsorted warning tables makes critical systemic misses easy to overlook.
+
+**Scope.** Build an interactive offline **Design Review Board** walkthrough mode inside `gui_local_ai_panel` / `gui_ai_engineering` stepping sequentially through six structured engineering review domains: (1) Power Tree & Sequencing, (2) Reset / Clock / Boot Straps, (3) High-Speed Impedance & Return Paths, (4) Thermal & Current Margins, (5) Fabrication / Assembly DFM, and (6) Testability & Bring-Up Access. For each checkpoint, pan and highlight the exact circuit on 2D/3D/schematic views, show deterministic Glass-Box solver proofs (`842`), and let the engineer click `Accept`, `Apply Ghost Fix` (atomic undo), or `Waive with Reason` — writing every signed decision, waiver rationale, and board SHA-256 directly into the Item `897` Hazard Explorer and Item `724` Release Dossier.
+
+**Tests.** End-to-end 6-stage walkthrough fixture verifying every stage links to real solver checks, `Apply Ghost Fix` updates findings and clears on re-check, `Waive with Reason` requires non-empty text and invalidates automatically if affected copper changes, Release Dossier export parity, and offline determinism.
+
+**Done when.** Engineers complete a structured 6-domain pre-tapeout review offline with canvas auto-panning, solver proofs, atomic fixes, and revision-bound waivers persisted directly to Hazard Explorer and the Release Dossier.
+
+**Kill criterion.** Stop if a domain can be marked `Passed` with unresolved hard errors and no reasoned waiver, if a waiver survives a subsequent breaking copper edit silently, or if any walkthrough summary diverges from underlying solver verdicts.
+
+### 956. Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar D2).
+
+**Depends on.** 404, 825, 829, 906, 922, 924.
+
+**Why.** Hardware engineering does not end at Gerber export; once first-article boards arrive on the lab bench, diagnosing a sagging rail, hot regulator, or dead bus requires cross-referencing schematic nets, BOM ratings, circuit behavior, and physical probe pad coordinates simultaneously.
+
+**Scope.** Build an offline **Bring-Up Mode** in `gui_ai_engineering` / `gui_local_ai_panel` where an engineer clicks a net/testpoint or enters observed bench measurements (e.g., *"TP4 reads 1.82 V instead of 3.3 V, U2 is 68 °C"*, continuity/short checks, scope waveforms). Combine schematic topology, BOM absolute-maximum ratings, and sandboxed `ngspice` (`906`) single-fault injection (open feedback resistor, shorted decoupling cap, reversed diode, current-limited LDO, cold solder joint) to rank the top physical fault hypotheses with supporting simulated vs. measured evidence, highlight the exact highest-information next probe pads on both 2D and 3D views (matching `825` bench guidance), and abstain explicitly when insufficient circuit data exists (`924`).
+
+**Tests.** Seeded bench-fault fixtures (shorted C_out, open FB divider resistor, current-limited rail) verifying live sandboxed `ngspice` ranks the true injected fault in the top 3 with exact probe-pad coordinates highlighted on 2D/3D, missing-SPICE-model explicit abstention, and zero network syscalls.
+
+**Done when.** Engineers enter live bench measurements offline and receive simulation-backed ranked fault hypotheses with 2D/3D probe-pad guidance and honest uncertainty bounds.
+
+**Kill criterion.** Stop if a fault hypothesis cites simulated voltages/currents that were not actually produced by sandboxed `ngspice`, if probe coordinates do not match real accessible pads/testpoints, or if an unmodeled IC triggers confident speculation instead of abstention.
+
+### 957. Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar D3).
+
+**Depends on.** 737, 839, 840, 922, 924.
+
+**Why.** Plain text page-number citations force engineers to hunt through 800-page MCU reference manuals and PMIC datasheets in external PDF viewers to verify a single table row or layout-guideline diagram.
+
+**Scope.** Extend `native_pdf_datasheet` (`737`/`839`) and the Co-Engineer drawer (`922`) with drag-and-drop project PDF library pinning (MCU manuals, PMIC datasheets, connector drawings, app notes) indexed strictly offline with SHA-256 provenance and deterministic bounding-box anchors for extracted tables, pinouts, electrical-characteristic rows, and layout figures. Clicking any citation chip in an AI answer or Glass-Box proof renders the exact clipped PDF page/table/figure thumbnail inline in the Co-Engineer drawer (with full-page zoom and highlight box), failing closed when a cited PDF is missing or modified since indexing.
+
+**Tests.** Local synthetic multi-page PDF fixture verifying offline indexing, exact bounding-box thumbnail crop rendering, stale/modified PDF hash invalidation warning, zero broken citations across 20 queries, zero external network access, and deterministic index rebuild.
+
+**Done when.** Drag-and-dropped project PDFs index offline and every datasheet citation inside the Co-Engineer drawer opens the exact highlighted page, table, or figure thumbnail inline with hash-verified provenance.
+
+**Kill criterion.** Stop if a citation chip resolves to the wrong page or outdated PDF bytes silently, if PDF parsing leaves the sandbox or opens network links embedded in PDFs, or if unindexed numbers are presented as verified PDF citations.
+
+### 958. Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar E).
+
+**Depends on.** 769, 811, 821, 920, 922, 923, 925.
+
+**Why.** Engineers trust local AI when every edit's blast radius is visually unmistakable, offline isolation is inspectable in one click, heavy 3D renders never fight the LLM for VRAM, and an unexpected restart never wipes active engineering context or unapplied Ghost Diffs.
+
+**Scope.** Deliver four calm-trust polish mechanisms across `gui_local_ai_panel`, `gui_ai_worker`, and `local_ai_model_manager`: (1) a compact **Blast-Radius Ribbon** on every proposed AI edit (`+2 vias · 0 new DRC · 50.1 Ω · 12 mm² touched · 1-click Undo`) paired with soft dimming of untouched board geometry so changes stand out immediately; (2) a clickable **`100% Offline · 0 bytes sent` Privacy Lock** popover displaying live OS sandbox enforcement (AppContainer/Seatbelt/seccomp), active `.hrpack` SHA-256 & signature state, and zero-network socket counters; (3) atomic crash-safe local persistence of active conversations, pinned PDF citations, and unapplied Ghost Diffs across app restarts (with stale-board rebase/refusal checks on reload); and (4) cooperative VRAM yielding that smoothly spills Slot-0 KV or pauses background inference with plain-English RAM headroom indicators whenever heavy 3D/Studio renders open on constrained machines.
+
+**Tests.** Blast-radius metric parity against actual Ghost Diff geometry, Privacy Lock live sandbox & signature readout tests, kill-and-restart persistence test restoring conversation + pinned citations + Ghost Diff cleanly (and marking stale if board changed on disk), simulated low-VRAM 3D-render yield/restore lifecycle without OOM, and offline zero-network verification.
+
+**Done when.** Proposed edits display exact blast-radius ribbons with dimmed surroundings, privacy isolation is live-inspectable in one click, sessions survive restarts safely, and VRAM yields gracefully under 3D load.
+
+**Kill criterion.** Stop if the blast-radius ribbon under-reports touched copper/vias or DRC deltas, if Privacy Lock reports `Offline` while sandbox enforcement is degraded, or if a restored Ghost Diff can apply silently to a board modified on disk since the crash.
 
 ## 5. Findings for later stages, and left out on purpose
 
