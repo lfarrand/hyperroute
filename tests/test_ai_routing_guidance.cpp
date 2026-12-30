@@ -5,6 +5,13 @@
 
 #include "kr/ai_routing_guidance.hpp"
 #include "strict_json.hpp"
+#include "fixtures.hpp"
+#include "kr/cli.hpp"
+#include "kr/dsn_reader.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <sstream>
 
 #include <algorithm>
 #include <functional>
@@ -318,3 +325,51 @@ TEST_CASE("Preview JSON is reproducible and includes both poses and exact metric
 }
 
 }  // namespace
+
+TEST_CASE("CLI guidance is opt-in and a zero blend is byte-identical", "[ai-guidance][cli]") {
+    namespace fs = std::filesystem;
+    krtest::BoardSpec board;
+    board.comps = {{"TP1", "A", 3000, 2500}, {"TP1", "B", 6000, 2500}, {"TP1", "C", 3000, 7000},
+                   {"TP1", "D", 9500, 7000}, {"TP1", "E", 16000, 7000}};
+    board.nets = {{"short", {"A-1", "B-1"}}, {"fanout", {"C-1", "D-1", "E-1"}}};
+    const auto dir = fs::temp_directory_path() / ("guide-" + std::to_string(reinterpret_cast<uintptr_t>(&board)));
+    REQUIRE(fs::create_directory(dir));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+    } cleanup{dir};
+    const auto input = (dir / "in.dsn").string(), output = (dir / "out.ses").string();
+    const auto report = (dir / "out.json").string();
+    std::ofstream(input) << krtest::make_dsn(board);
+    auto run = [&](std::vector<std::string> flags, int expected = kr::kExitOk) {
+        std::vector<std::string> args{"--input", input, "--output", output, "--report", report};
+        args.insert(args.end(), flags.begin(), flags.end());
+        std::ostringstream out, err;
+        const int code = kr::run_cli(args, out, err);
+        INFO(err.str());
+        REQUIRE(code == expected);
+        if (code != kr::kExitOk) return std::string{};
+        const auto text = kr::read_file(report);
+        kr::detail::JsonValue json;
+        std::string error;
+        REQUIRE(kr::detail::StrictJsonParser(text).parse(json, error));
+        REQUIRE(json.obj_val.at("verifier_violations").arr_val.empty());
+        const auto at = text.find("\"ai_guidance\":");
+        return at == text.npos ? std::string{} : text.substr(at, text.find('}', at) - at + 1);
+    };
+    REQUIRE(run({}).empty());
+    const auto baseline = kr::read_file(output);
+    REQUIRE(run({"--ai-guide", "--ai-guide-alpha", "0"}).empty());
+    CHECK(kr::read_file(output) == baseline);
+    CHECK(run({"--ai-guide-alpha", "1"}).empty());
+    CHECK(run({"--ai-guide-alpha", "-1", "--ai-guide"}).empty());
+    CHECK(run({"--ai-guide"}).find("\"alpha\":0.35") != std::string::npos);
+    const auto guided = run({"--ai-guide-alpha", "2", "--ai-guide"});
+    CHECK(guided.find("\"reordered_nets\":2") != std::string::npos);
+    CHECK(guided.find("\"net_order\":[1,0]") != std::string::npos);
+    const auto session = kr::read_file(output);
+    CHECK(run({"--ai-guide", "--ai-guide-alpha", "1"}) == guided);
+    CHECK(kr::read_file(output) == session);
+    run({"--ai-guide-alpha", "nan"}, kr::kExitUsage);
+    run({"--ai-guide-alpha"}, kr::kExitUsage);
+}
