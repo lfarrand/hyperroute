@@ -5,9 +5,11 @@
 #include "kr/gpu_capability.hpp"
 
 #include <compare>
+#include <cstddef>
 #include <cstdint>
 #include <span>
 #include <string>
+#include <string_view>
 #include <vector>
 
 // Item 202. Opt-in hardware parity checks, independent of the router and its default build.
@@ -101,7 +103,11 @@ inline constexpr auto traversal_class = gpu::ResultClass::Filter;
 // unavailable workload keeps its CPU answer and cannot claim Metal provenance.
 Answers reference(const Batch&);
 Report finish(const Batch&, Trial);
+// run(b) honours HR_GPU_ENGINE. The explicit overload takes an engine
+// name or the empty string for automatic selection. Only the Metal module
+// is implemented here. Build it with KR_ENABLE_METAL and Objective-C++ ARC.
 Report run(const Batch&);
+Report run(const Batch&, std::string_view requested);
 
 namespace detail {
 Trial dispatch(const Batch&);
