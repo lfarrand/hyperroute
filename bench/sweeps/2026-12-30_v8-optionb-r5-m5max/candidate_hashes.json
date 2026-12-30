@@ -2,12 +2,32 @@
  "active": null,
  "adapters": {
   "Fast": {
+   "step10": {
+    "adapter_config.json": "6ca661305b7b4b51da369d1e23224fa93236ff56f3299386197af4947901c423",
+    "adapters.safetensors": "95d8c7ac469500ff59a52b9e0496097af7c6e5c9287f727c31ecca3971290704",
+    "release_approved": false
+   },
    "step100": {
     "adapter_config.json": "6ca661305b7b4b51da369d1e23224fa93236ff56f3299386197af4947901c423",
     "adapters.safetensors": "875548d7fc102302ab022df1f35772a0e65c28d3a4f71e9602b3fa09440fa95e",
     "anchor_indices_sha256": "943226d4fc5342473e1d174fbf2ed836d70222e131e01fba05f849ee4fb4955a",
     "release_approved": false,
     "synthetic_sha256": "b673e1b829786ce96402c008a7c44620ff4b299d684a5ead408161195a92c4f4"
+   },
+   "step25": {
+    "adapter_config.json": "6ca661305b7b4b51da369d1e23224fa93236ff56f3299386197af4947901c423",
+    "adapters.safetensors": "e2b64cfc1c22b4b40f6b197f39b888dbf1968cd7aec190cd04cb15e9562ed039",
+    "release_approved": false
+   },
+   "step50": {
+    "adapter_config.json": "6ca661305b7b4b51da369d1e23224fa93236ff56f3299386197af4947901c423",
+    "adapters.safetensors": "bec46ac52c03fdfd4e30482891c924a1288b66c09b150d56ca60e41b03f4d7fe",
+    "release_approved": false
+   },
+   "step75": {
+    "adapter_config.json": "6ca661305b7b4b51da369d1e23224fa93236ff56f3299386197af4947901c423",
+    "adapters.safetensors": "da94f329439d70c0d5f821d4b62f866b6f856e0aa60a46a4884c013e40c2b1bf",
+    "release_approved": false
    }
   },
   "Lite": {
@@ -152,6 +172,26 @@
     "anchor_indices_sha256": "7c8ca9a4cbc1fc37fccee11f9e02c395fe17c6a81663a04ed3e8d267669d95a8",
     "release_approved": false,
     "synthetic_sha256": "fc4b0212bd63f7a71a134f7c7c4adc8c1f420cf0f6e4f39b853f0e2a43c91e9d"
+   },
+   "step100": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "a2f1e00446b8265139c2fb9cfb9db43375c4bfa0c5b38f685ed3fded4fdedec6",
+    "release_approved": false
+   },
+   "step25": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "d2fb3f519b3b9a97ae0e12f9f71d39e22b355f17607e1a65c1c124446196eea4",
+    "release_approved": false
+   },
+   "step50": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "6eae6c5d808f6669c5393129ed276a034c24f1a9098a92b62eb2cfa386bf71d6",
+    "release_approved": false
+   },
+   "step75": {
+    "adapter_config.json": "eadbb906632527b9edd764e57a8adbae3bfe01b12775d53c2c7b3b12dea04208",
+    "adapters.safetensors": "196b8dbbe29b756cd9e03a57545b66301668fadf809a8a04e899a3ad7380efd4",
+    "release_approved": false
    }
   },
   "MoE": {
@@ -174,12 +214,32 @@
      "adapters.safetensors": "bb4d73113b870ef9c78426e555771aefd0486bd07138c07d01291eb4b4e8c391"
     }
    },
+   "step10": {
+    "adapter_config.json": "14b3d1c4d69cc1e018b4a10dc74d718e1668dff8fa9527bf7b00ea5444a5796d",
+    "adapters.safetensors": "ce97afed72df89acf106877e0cc46b2e80aacefb7892219ef1b639d83ac77ca6",
+    "release_approved": false
+   },
+   "step100": {
+    "adapter_config.json": "14b3d1c4d69cc1e018b4a10dc74d718e1668dff8fa9527bf7b00ea5444a5796d",
+    "adapters.safetensors": "087a5f7f03336e480abb458d594dc1a82a6500ef43d9ac9a5f207ac5ff3d098d",
+    "release_approved": false
+   },
+   "step25": {
+    "adapter_config.json": "14b3d1c4d69cc1e018b4a10dc74d718e1668dff8fa9527bf7b00ea5444a5796d",
+    "adapters.safetensors": "1fe3bb08992ae96699f9e2a024addb6f026088116de49c7a40950ce068fc9826",
+    "release_approved": false
+   },
    "step50": {
     "adapter_config.json": "14b3d1c4d69cc1e018b4a10dc74d718e1668dff8fa9527bf7b00ea5444a5796d",
     "adapters.safetensors": "30da0d1e56985678fabbf8bbcedcb8ce2c5c00d978d00e9ca1db9344567d2e5f",
     "anchor_indices_sha256": "434315c626862277a8784b4c50ce50ad0b1f024098e2f2c9d0acec72f0322aa0",
     "release_approved": false,
     "synthetic_sha256": "a986bd7b86dad12a0dc8fc332ddabf6c5339aeff7ac8d9e31cfd6e266e309c28"
+   },
+   "step75": {
+    "adapter_config.json": "14b3d1c4d69cc1e018b4a10dc74d718e1668dff8fa9527bf7b00ea5444a5796d",
+    "adapters.safetensors": "861a9c83308cbe5d2e4227ec7c34ee5db3b45dfd6c9ba51dca30f5dc78f0cc85",
+    "release_approved": false
    }
   },
   "Pro": {
@@ -243,17 +303,37 @@
     "adapters.safetensors": "aa433305e94d53f894904a1b2ad64ede894fd08b1fcd6b3d9a9d7b9abc521514",
     "release_approved": false
    },
+   "step10": {
+    "adapter_config.json": "17b3bad4dcc2643b0c3b36711e68d770b004f397fcf2ef7033abb3a128d1e85a",
+    "adapters.safetensors": "beea98f35471e9dc21ac714ede96dbdc88e080774e08408f4149c8029ce5f414",
+    "release_approved": false
+   },
+   "step100": {
+    "adapter_config.json": "17b3bad4dcc2643b0c3b36711e68d770b004f397fcf2ef7033abb3a128d1e85a",
+    "adapters.safetensors": "67b62f49fa90180eea1605d7d4e971372fc3d66beba23c3f66728cad06ca5e81",
+    "release_approved": false
+   },
+   "step25": {
+    "adapter_config.json": "17b3bad4dcc2643b0c3b36711e68d770b004f397fcf2ef7033abb3a128d1e85a",
+    "adapters.safetensors": "6482744b350b498968a5ac2af6b9f615544384f11a1ab4e87cba9ff7b16e33c2",
+    "release_approved": false
+   },
    "step50": {
     "adapter_config.json": "17b3bad4dcc2643b0c3b36711e68d770b004f397fcf2ef7033abb3a128d1e85a",
     "adapters.safetensors": "791b4fd501b67124d2e1bb01a473771e177aa50c585f1fa2c492f21ffe9d515d",
     "anchor_indices_sha256": "aa785334ecc39346f6f20e8d3efadf6eaa9fb4e73e3ec66cb6db10c3b53ff94f",
     "release_approved": false,
     "synthetic_sha256": "076d05265e99f03edeafe6f2906978cfc0544f25fe1ccaf0644598d7454432c4"
+   },
+   "step75": {
+    "adapter_config.json": "17b3bad4dcc2643b0c3b36711e68d770b004f397fcf2ef7033abb3a128d1e85a",
+    "adapters.safetensors": "f9cbe58e8c26f1e24b4c840fabece740863420ac2439c2fa2859e8a25b67bf75",
+    "release_approved": false
    }
   }
  },
  "base_commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
- "complete": false,
+ "complete": true,
  "frozen": false,
  "gguf": {
   "Fast_parent_0-BF16": {
@@ -724,6 +804,24 @@
    "sha256": "3b1b1f2d5c48852d002225de72d9ed88668c6f5f93e99b451f1c24fe90394a76",
    "tier": "MoE"
   },
+  "MoE_r8_80-BF16": {
+   "bytes": 61095802592,
+   "release_approved": false,
+   "sha256": "b534426d46a4632e86e99b611ae5e2f484b9f4ff51999ab89e131a39d866f211",
+   "tier": "MoE"
+  },
+  "MoE_r8_80-Q6_K": {
+   "bytes": 25092541568,
+   "release_approved": false,
+   "sha256": "d31ad4d20bb0f0ec20228c0a43560bb6e7852cde0f83dd2233203188aa4c48b9",
+   "tier": "MoE"
+  },
+  "MoE_r8_80-Q8_0": {
+   "bytes": 32483941504,
+   "release_approved": false,
+   "sha256": "c92c6617e4b865da9578a8fea5de398cef290b8c0d8c84ed11316df86a7b6740",
+   "tier": "MoE"
+  },
   "MoE_r8_85-BF16": {
    "bytes": 61095802592,
    "release_approved": false,
@@ -764,6 +862,18 @@
    "bytes": 61095802592,
    "release_approved": false,
    "sha256": "43ed34db0101e4f93ad803664b0bcb473b9505415e1510aabd2ade7029a7d8fd",
+   "tier": "MoE"
+  },
+  "MoE_r8_92-Q6_K": {
+   "bytes": 25092541568,
+   "release_approved": false,
+   "sha256": "87cc7ae6ff771a04c54a90a9a1f28811de349e906ac2e3ffbe3bd603b3e1e191",
+   "tier": "MoE"
+  },
+  "MoE_r8_92-Q8_0": {
+   "bytes": 32483941504,
+   "release_approved": false,
+   "sha256": "6c08dc4fdff8d8b52eb4bb670455317374d03859f2a04a476e538c55556cd17a",
    "tier": "MoE"
   },
   "MoE_r8_95-BF16": {
@@ -1060,10 +1170,17 @@
  "round4_manifest_sha256": "2721bc0ff931fa0eee842bc50750f1d54d46796aba139d55bb1a34a5c6055a97",
  "scope": "development_only",
  "sealed_opened": false,
+ "selections": {
+  "Fast": "Fast_r8_95-BF16",
+  "Lite": "Lite_mix_qk_frac60_95-BF16",
+  "MoE": "MoE_r8_100-Q6_K",
+  "Pro": "Pro_rotated75_100-Q8_0"
+ },
  "signed_pack_qualified": false,
  "tools": {
   "ai_e2e_hardware_qa.py": "d64f21e37e63f2c6ee166966788997b62298e430714853e64fddd2df72eeb29f",
   "batch-worker": "37081f10a01b211076b9802dfc21519716a9590258fe38675517c7637c6f67f9",
+  "batchtrace-worker": "56b3aeaaaa40aed4399825032b87e83812178a5335f78d7db048168c218b0a4a",
   "chat-worker": "36ffaa6f906d59c20fbc69e709f4754716e873b0ae430cafc1ab413b65a097c0",
   "hyperroute-ai-worker": "1e36da4ea2c3540e2e6f639fd71523ad8cbb2592861fc95a1fb0ccefb9042ecc",
   "libllama.1.dylib": "2beee8245a17a2cd97fff509c981aae097fce9169af516063aac3d0dd5639739",
