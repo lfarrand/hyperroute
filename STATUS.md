@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 862.
+- Items in the plan: 869.
 
 - Done: 719.
 
-- Not done: 143.
+- Not done: 150.
 
 - In progress: 53.
 
-- Open: 89.
+- Open: 96.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CT, Wave 42, items 863 to 869 — Altium Designer Interactive Unified-Environment Parity).** Audited Altium Designer's top capabilities against `merge-train-29` (`409` headers) and items `1` to `862`, and added **7 strictly deduplicated open items** in **Phase CT** (Wave 42, items **863 to 869**) requested by Lee on 2026-12-30 closing the remaining interactive GUI, Z-axis clearance, multi-channel room cloning, real-time 3D drag collision, 3D PDF jobset, and local ActiveBOM/`DbLib`/Collab parity gaps: three `P0` items (**863** unified non-modal Schematic+PCB GUI Constraint Matrix & interactive custom query-expression rule editor with live syntax validation and canvas highlighting, **864** 3D Z-axis inter-layer copper clearance & dielectric withstand rule across stackup prepreg/core thicknesses and blind/buried via depths, **865** parameterized multi-channel `Repeat(Sheet, 1, N)` compiler, bounded queryable PCB Rooms, full `Copy Room Formats` cloning placement/tracks/vias/polygon pours, and reusable Design Snippets library) and four `P1` items (**866** automatic interactive redundant loop removal & live GUI interactive router with stackup impedance width/gap binding, **867** instant `2`/`3` hotkey native 2D/3D canvas toggle with real-time `< 16 ms` 3D STEP/enclosure collision checking while dragging, interactive rigid-flex fold scrubbing, and GUI MCAD IDX panel, **868** interactive GUI `.hrjob` Output Job editor per variant, live-updating associative drawing studio, and deterministic 3D assembly PDF/HTML jobset export, and **869** unified GUI ActiveBOM & local SQLite/CSV/Git `DbLib` managed component workbench plus local Git-backed Collaborative Review / `CausalOpLog` UI). Existing item statuses (`1` to `862`) are unchanged.
 
 **30 December 2026 (Item 862 — Full KiCad 10 & Altium Designer Teardrop Parity).** Added open `P1` **Item 862** in Wave 41 (Phase CS) requested by Lee on 2026-12-30 extending HyperRoute's existing `--add-teardrops` engine to complete KiCad 10 and Altium Designer parity across CLI, GUI, routing plans, KiCad IPC plugin, and Altium `.PcbDoc` I/O: all KiCad 10 parameters and per-pad/per-via overrides, enforced `prefer_zone_connections`, Altium `Arc`/`Track`/`Zone` styles, percentage vs absolute sizing, adaptive symmetric/asymmetric shrink-to-fit, routed `arc` entries into vias/pads, track-to-track T-junctions and width-change tapers, via-type/layer/net-class/selected-region/impedance-guard scopes, `Add`/`Update`/`Remove` with locked-teardrop preservation and single-step Undo, and live non-mutating GUI preview. Existing item statuses (`1` to `861`) are unchanged.
 
@@ -2697,6 +2699,22 @@ Beside the waves: item 7 in a separate visible editor session.
     - **861** Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off (follows 202, 295, 785, 819, 820).
     <!-- 862 -->
     - **862** Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview (follows 582, 536, 815).
+
+42. **Wave 42.** Altium Designer interactive unified-environment parity: non-modal Constraint Matrix & live query editor, 3D Z-axis inter-layer clearance, Multi-Channel Repeat()/Rooms/Copy Room Formats/Snippets, interactive loop removal & router GUI, instant 2D/3D drag collision & MCAD panel, GUI Output Jobs/Drawings/3D PDF, and ActiveBOM/local DbLib/Collab UI.
+    <!-- 863 -->
+    - **863** Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting (follows 598, 599, 654, 826).
+    <!-- 864 -->
+    - **864** 3D Z-axis inter-layer copper clearance and dielectric withstand rule using stackup prepreg/core thicknesses across overlapping copper and blind/buried via depths (follows 650, 662).
+    <!-- 865 -->
+    - **865** Parameterized multi-channel schematic Repeat(Sheet, 1, N) compiler, bounded queryable PCB Rooms, full Copy Room Formats (placement, traces, arcs, vias, and polygon pours), and reusable Design Snippets library (follows 604, 787).
+    <!-- 866 -->
+    - **866** Interactive automatic redundant loop removal (preserving RF/power rings and locked copper) and live GUI interactive router (Walkaround, HugAndPush, PushAndShove, Gloss) with stackup impedance width/gap binding (follows 650, 656, 741, 745).
+    <!-- 867 -->
+    - **867** Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel (follows 612, 613, 784, 788).
+    <!-- 868 -->
+    - **868** Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export (follows 605, 606, 789).
+    <!-- 869 -->
+    - **869** Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI (follows 463, 602, 615, 616, 685).
 
 <!-- plan_graph: end order -->
 
