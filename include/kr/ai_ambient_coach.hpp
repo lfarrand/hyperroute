@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/ai_watch_review_pack.hpp"
+
 #include <cstddef>
 #include <functional>
 #include <optional>
@@ -64,6 +66,12 @@ struct Finding {
     std::optional<Citation> datasheet;
     std::string consequence;  // For other rules, one trusted sentence without the final period.
 };
+
+// Feed verified coach findings into the same debounced pass as the board
+// checks. Render only AiWatchController::inline_pills in ambient mode.
+// Coach::refresh remains the expandable, explicitly opened inspection list.
+void submit_watch_findings(AiWatchController::Pass& pass, const View& view,
+                           std::span<const Finding> findings);
 
 struct MemoryNote {
     std::string board_sha256, net_name, ref, text;

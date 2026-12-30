@@ -5,8 +5,10 @@
 #include "kr/geometry.hpp"
 
 #include <array>
+#include <compare>
 #include <cstdint>
 #include <functional>
+#include <map>
 #include <optional>
 #include <set>
 #include <stop_token>
@@ -23,6 +25,20 @@ struct ReviewCitation {
     unsigned page = 0;
 };
 
+// Project-local identity. Preserve case in electrical names and keep fields
+// separate so separators in a hierarchical net cannot alias another target.
+struct HazardKey {
+    std::string kind, net, ref, layer;
+    auto operator<=>(const HazardKey&) const = default;
+};
+
+struct PillSilence {
+    std::string geometry_fingerprint;
+    std::optional<std::uint64_t> until_revision;
+    std::optional<std::string> session;
+};
+using PillMemory = std::map<HazardKey, PillSilence>;
+
 struct WatchAdvisory {
     std::string rule, object, net, note;
     Vec2 location;  // micrometres, like all Vec2 and Box values below
@@ -32,6 +48,10 @@ struct WatchAdvisory {
     ReviewCitation citation;
     // Estimated old / target loop inductance at fixed stackup and return geometry.
     std::optional<double> improvement_ratio;
+    // Supply a local, material geometry ID, independent of prose and board
+    // revision. If absent, submit uses the location on a 50 um grid.
+    std::string layer = {}, geometry_fingerprint = {};
+    HazardKey fingerprint() const;
 };
 
 struct WatchPreferences {
@@ -93,7 +113,10 @@ public:
                        double required_mm);
     };
 
-    explicit AiWatchController(WatchPreferences preferences = {});
+    explicit AiWatchController(WatchPreferences preferences = {}, PillMemory memory = {},
+                               std::string session = {});
+    // Call on pointer capture/release, even for a drag with no new edits.
+    bool set_dragging(bool dragging, std::uint64_t now_ms);
     // Dirty covers both old and new geometry. All times are host logical milliseconds.
     bool edit(std::uint64_t revision, std::uint64_t now_ms, Box dirty);
     std::optional<Pass> begin_pass(std::uint64_t now_ms);
@@ -101,16 +124,31 @@ public:
     // Empty object matches the whole rule. No expiry means dismissal.
     void mute(std::string rule, std::string object = {},
               std::optional<std::uint64_t> until_ms = {});
+    // Full evidence for explicit review and export. Only inline_pills feeds
+    // the passive overlay. Replace the entire overlay on each read.
     WatchReport report(std::uint64_t now_ms) const;
+
+    std::vector<WatchAdvisory> inline_pills(std::uint64_t now_ms) const;
+    void dismiss(const WatchAdvisory& pill);
+    void snooze(const WatchAdvisory& pill, std::optional<std::uint64_t> until_revision = {},
+                bool this_session_only = false);
+    void clear_silence(const HazardKey& key);
+    // Store with project memory and restore with a fresh session identifier.
+    const PillMemory& pill_memory() const { return memory_; }
 
 private:
     WatchPreferences preferences_;
+    PillMemory memory_;
+    std::string session_;
+    bool dragging_ = false;
     std::optional<std::uint64_t> latest_;
     std::uint64_t published_ = 0, edited_ms_ = 0;
     Box dirty_;
     std::optional<std::stop_source> active_;
     std::set<Finding> findings_;
     std::vector<Mute> mutes_;
+    std::vector<WatchAdvisory> ranked_;
+    bool suppressed(const WatchAdvisory& a, std::uint64_t now_ms) const;
 };
 
 struct ReviewFinding {

@@ -8,6 +8,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -158,6 +159,69 @@ private:
                             const OfflineVerifier& verify);
     std::deque<Revision> revisions_;
     RevisionId active_ = 0;
+    bool in_callback_ = false;
+};
+
+// Editable projection of the five host artifacts. Map keys are stable,
+// case-sensitive IDs. The host keeps source text and binds Code Mode
+// parameters and model IDs to its scripts and local simulation library.
+// A buck swap uses the replacement part ID as the local model lookup key.
+// A zero budget means no cost ceiling.
+struct CoDesignState {
+    std::map<std::string, std::string> components, nets, bom_parts, spice_models, connector_edges;
+    std::map<std::string, double> clearance_mm, enclosure_parameters;
+    int max_cost_cents = 0;
+    // Absolute JSON Pointers to leaves or subtrees. /components/<ref> and
+    // /nets/<net> protect that identity across artifacts. Escape ~ and /.
+    std::set<std::string> user_locked, manually_edited;
+    std::string to_json() const;
+};
+
+using CoDesignValue = std::variant<std::string, double, int>;
+struct CoDesignReplace {
+    std::string path;
+    CoDesignValue before, after;
+};
+
+struct CoDesignTurn {
+    RevisionId base_revision = 0;
+    std::string prompt, base_digest, candidate_digest;
+    std::vector<CoDesignReplace> operations;
+    std::vector<std::string> conflicts;  // Protected operation paths.
+    std::string to_json() const;
+    std::string diff_digest() const;
+};
+
+struct DiffConfirmation {
+    bool allow_override_manual = false;
+    std::string diff_digest = {};
+};
+
+enum class TurnResult { Applied, NoChange, ManualConflict, StaleDiff, VerificationFailed };
+// Echo revision and digest. Zero ERC and DRC errors and passing SPICE
+// checks are required before the candidate can become current.
+using CoDesignVerifier = std::function<VerificationProof(const CoDesignState&, RevisionId,
+                                                         const std::string& digest)>;
+
+class CoDesignEngine {
+public:
+    explicit CoDesignEngine(CoDesignState initial);
+    const CoDesignState& current() const { return current_; }
+    // Record an editor-originated replacement of an existing leaf. Manual
+    // changes survive conversational undo and invalidate outstanding previews.
+    void record_manual(std::string path, CoDesignValue value);
+    CoDesignTurn preview(std::string_view prompt) const;
+    TurnResult apply(const CoDesignTurn& turn, const CoDesignVerifier& verify,
+                     const DiffConfirmation& confirmation = {});
+    bool undo();
+
+private:
+    struct Entry {
+        std::vector<CoDesignReplace> changes;
+        std::string diff_digest;
+    };
+    CoDesignState current_;
+    std::vector<Entry> history_;
     bool in_callback_ = false;
 };
 

@@ -52,6 +52,10 @@ std::string number(double value) {
     return {buffer, result.ptr};
 }
 
+std::string grid(Vec2 point) {
+    return number(std::round(point.x / 50)) + "," + number(std::round(point.y / 50));
+}
+
 // Clip the segment against the open interior. Edge-following tracks and
 // single-point corner contacts have no distance over the void.
 bool clip_axis(double start, double delta, double low, double high, double& enter, double& leave) {
@@ -65,13 +69,29 @@ bool clip_axis(double start, double delta, double low, double high, double& ente
 
 }  // namespace
 
-AiWatchController::AiWatchController(WatchPreferences preferences)
-    : preferences_(std::move(preferences)) {
+HazardKey WatchAdvisory::fingerprint() const {
+    return {rule, net, object, layer};
+}
+
+AiWatchController::AiWatchController(WatchPreferences preferences, PillMemory memory, std::string session)
+    : preferences_(std::move(preferences)), memory_(std::move(memory)), session_(std::move(session)) {
+    std::erase_if(memory_, [&](const auto& entry) {
+        return entry.second.session && entry.second.session != session_;
+    });
     const auto& p = preferences_;
     if (!(p.min_confidence >= 0 && p.min_confidence <= 1) ||
         !(p.decoupling_target_mm > 0 && p.hot_exclusion_mm >= 0 && p.clearance_warning_mm >= 0) ||
         !std::isfinite(p.decoupling_target_mm + p.hot_exclusion_mm + p.clearance_warning_mm))
         throw std::invalid_argument("Invalid Watch thresholds");
+}
+
+bool AiWatchController::set_dragging(bool dragging, std::uint64_t now_ms) {
+    if (now_ms < edited_ms_ || dragging == dragging_) return false;
+    dragging_ = dragging;
+    edited_ms_ = now_ms;
+    if (active_) active_->request_stop();
+    active_.reset();
+    return true;
 }
 
 bool AiWatchController::edit(std::uint64_t revision, std::uint64_t now_ms, Box dirty) {
@@ -89,7 +109,8 @@ AiWatchController::Pass::Pass(std::uint64_t revision, Box dirty, std::stop_token
     : revision_(revision), dirty_(dirty), stop_(std::move(stop)), preferences_(std::move(preferences)) {}
 
 std::optional<AiWatchController::Pass> AiWatchController::begin_pass(std::uint64_t now_ms) {
-    if (dirty_.empty() || active_ || now_ms < edited_ms_ || now_ms - edited_ms_ < preferences_.debounce_ms)
+    if (dragging_ || dirty_.empty() || active_ || now_ms < edited_ms_ ||
+        now_ms - edited_ms_ < preferences_.debounce_ms)
         return {};
     return Pass(*latest_, dirty_, active_.emplace().get_token(), preferences_);
 }
@@ -97,7 +118,8 @@ std::optional<AiWatchController::Pass> AiWatchController::begin_pass(std::uint64
 bool AiWatchController::Finding::operator<(const Finding& other) const {
     auto key = [](const Finding& f) {
         const auto& a = f.advisory;
-        return std::tie(a.rule, a.object, a.net, a.location.x, a.location.y, a.note, a.critical,
+        return std::tie(a.rule, a.object, a.net, a.layer, a.geometry_fingerprint,
+                        a.location.x, a.location.y, a.note, a.critical,
                         a.evidence, a.confidence, a.citation.file, a.citation.page, a.improvement_ratio,
                         f.bounds.x0, f.bounds.y0, f.bounds.x1, f.bounds.y1);
     };
@@ -107,6 +129,7 @@ bool AiWatchController::Finding::operator<(const Finding& other) const {
 void AiWatchController::Pass::submit(Box bounds, WatchAdvisory advisory) {
     if (cancelled() || !overlaps(bounds, dirty_) || !trusted(advisory, preferences_.min_confidence))
         return;
+    if (advisory.geometry_fingerprint.empty()) advisory.geometry_fingerprint = grid(advisory.location);
     findings_.insert({bounds, std::move(advisory)});
 }
 
@@ -118,7 +141,8 @@ void AiWatchController::Pass::decoupling(std::string capacitor, std::string vdd_
     if (distance > target && std::isfinite(distance)) {
         submit(bounds, {"decoupling", capacitor, {}, "Distance to " + vdd_pin + " is " +
                         number(std::round(distance * 100) / 100) + " mm. Move within " + number(target) + " mm.",
-                        cap, false, WatchEvidence::SolverVerified, 1, {}, distance / target});
+                        cap, false, WatchEvidence::SolverVerified, 1, {}, distance / target,
+                        {}, grid(cap) + "/" + grid(pin)});
     }
 }
 
@@ -133,7 +157,8 @@ void AiWatchController::Pass::return_path(std::string net, Vec2 start, Vec2 end,
         !clip_axis(start.x, delta.x, ground_void.x0, ground_void.x1, enter, leave) ||
         !clip_axis(start.y, delta.y, ground_void.y0, ground_void.y1, enter, leave)) return;
     submit(bounds, {"return-path", net, net, "Ground-plane split interrupts the return path.",
-                    start + delta * enter, true, WatchEvidence::SolverVerified, 1, {}, {}});
+                    start + delta * enter, true, WatchEvidence::SolverVerified, 1, {}, {}, {},
+                    grid(start + delta * enter) + "/" + grid(start + delta * leave)});
 }
 
 void AiWatchController::Pass::thermal(std::string hot, std::string sensitive, Vec2 source, Vec2 victim) {
@@ -143,7 +168,8 @@ void AiWatchController::Pass::thermal(std::string hot, std::string sensitive, Ve
     if (distance < preferences_.hot_exclusion_mm) {
         submit(bounds, {"thermal", sensitive, {}, "Only " + number(std::round(distance * 100) / 100) + " mm from " + hot +
                         ". Keep at least " + number(preferences_.hot_exclusion_mm) + " mm away.",
-                        victim, false, WatchEvidence::SolverVerified, 1, {}, {}});
+                        victim, false, WatchEvidence::SolverVerified, 1, {}, {}, {},
+                        grid(source) + "/" + grid(victim)});
     }
 }
 
@@ -155,7 +181,8 @@ void AiWatchController::Pass::clearance(std::string object, Vec2 at, double prev
         current_mm <= required_mm + preferences_.clearance_warning_mm) {
         submit(bounds, {"clearance", object, {}, "Clearance fell from " + number(previous_mm) +
                         " to " + number(current_mm) + " mm. Minimum " + number(required_mm) + " mm.",
-                        at, false, WatchEvidence::SolverVerified, 1, {}, {}});
+                        at, false, WatchEvidence::SolverVerified, 1, {}, {}, {},
+                        grid(at) + "/" + number(std::round(current_mm / 0.005))});
     }
 }
 
@@ -164,6 +191,27 @@ bool AiWatchController::publish(Pass&& pass) {
     std::erase_if(findings_, [&](const Finding& f) { return overlaps(f.bounds, dirty_); });
     findings_.merge(pass.findings_);
     published_ = pass.revision_;
+    // Rank once per publication. The ordered set breaks ties deterministically.
+    ranked_.clear();
+    for (const auto& f : findings_)
+        if (f.advisory.confidence >= 0.9 && !f.advisory.note.empty()) ranked_.push_back(f.advisory);
+    std::stable_sort(ranked_.begin(), ranked_.end(), [](const auto& a, const auto& b) {
+        return std::tie(a.confidence, a.critical, a.improvement_ratio) >
+               std::tie(b.confidence, b.critical, b.improvement_ratio);
+    });
+    std::set<HazardKey> seen;
+    std::erase_if(ranked_, [&](const auto& a) {
+        const auto key = a.fingerprint();
+        if (!seen.insert(key).second) return true;
+        const auto muted = memory_.find(key);
+        if (muted != memory_.end() && muted->second.geometry_fingerprint != a.geometry_fingerprint)
+            memory_.erase(muted);
+        return false;
+    });
+    std::erase_if(memory_, [&](const auto& entry) {
+        const auto until = entry.second.until_revision;
+        return until && *until <= published_;
+    });
     dirty_ = {};
     active_.reset();
     return true;
@@ -174,18 +222,22 @@ void AiWatchController::mute(std::string rule, std::string object, std::optional
     mutes_.push_back({std::move(rule), std::move(object), until_ms});
 }
 
+bool AiWatchController::suppressed(const WatchAdvisory& a, std::uint64_t now_ms) const {
+    const auto& disabled = preferences_.disabled_rules;
+    return std::find(disabled.begin(), disabled.end(), a.rule) != disabled.end() ||
+           std::any_of(mutes_.begin(), mutes_.end(), [&](const Mute& m) {
+               return m.rule == a.rule && (m.object.empty() || m.object == a.object) &&
+                      (!m.until || now_ms < *m.until);
+           });
+}
+
 WatchReport AiWatchController::report(std::uint64_t now_ms) const {
     WatchReport result;
     result.revision = published_;
     result.badge.stale_revision = !dirty_.empty();
-    const auto& disabled = preferences_.disabled_rules;
     for (const auto& f : findings_) {
         const auto& a = f.advisory;
-        if (std::find(disabled.begin(), disabled.end(), a.rule) != disabled.end() ||
-            std::any_of(mutes_.begin(), mutes_.end(), [&](const Mute& m) {
-                return m.rule == a.rule && (m.object.empty() || m.object == a.object) &&
-                       (!m.until || now_ms < *m.until);
-            })) {
+        if (suppressed(a, now_ms)) {
             ++result.badge.suppressed_count;
         } else {
             result.advisories.push_back(a);
@@ -194,6 +246,36 @@ WatchReport AiWatchController::report(std::uint64_t now_ms) const {
         }
     }
     return result;
+}
+
+void AiWatchController::dismiss(const WatchAdvisory& pill) {
+    snooze(pill);
+}
+
+void AiWatchController::snooze(const WatchAdvisory& pill, std::optional<std::uint64_t> until_revision,
+                               bool this_session_only) {
+    if (this_session_only && session_.empty())
+        throw std::invalid_argument("Supply a session ID for a session snooze");
+    memory_[pill.fingerprint()] = {pill.geometry_fingerprint, until_revision,
+                                   this_session_only ? std::optional(session_) : std::nullopt};
+}
+
+void AiWatchController::clear_silence(const HazardKey& key) {
+    memory_.erase(key);
+}
+
+std::vector<WatchAdvisory> AiWatchController::inline_pills(std::uint64_t now_ms) const {
+    if (dragging_ || !dirty_.empty()) return {};
+    std::vector<WatchAdvisory> pills;
+    for (const auto& a : ranked_) {
+        if (suppressed(a, now_ms)) continue;
+        const auto muted = memory_.find(a.fingerprint());
+        if (muted != memory_.end() && muted->second.geometry_fingerprint == a.geometry_fingerprint &&
+            (!muted->second.until_revision || published_ < *muted->second.until_revision)) continue;
+        pills.push_back(a);
+        if (pills.size() == 3) break;
+    }
+    return pills;
 }
 
 namespace {
