@@ -13,15 +13,15 @@ using CmaPoint = std::array<double, 3>;
 using CmaTriangle = std::array<std::size_t, 3>;
 struct PecSurface {
     std::vector<CmaPoint> vertices_m;
-    std::vector<CmaTriangle> triangles; // Consistent winding. Free edges carry no normal current.
+    std::vector<CmaTriangle> triangles;  // Consistent winding. Free edges carry no normal current.
     bool finite_dielectric_stack = false;
 };
 
 struct CmaMode {
     double lambda, significance, angle_deg;
     double correlation = 1;
-    bool ambiguous = false; // Refine the frequency step or inspect the degenerate subspace.
-    std::vector<double> current; // Unit regularized radiation norm, lexicographic interior edges.
+    bool ambiguous = false;       // Refine the frequency step or inspect the degenerate subspace.
+    std::vector<double> current;  // Unit regularized radiation norm, lexicographic interior edges.
     std::vector<CmaPoint> centroid_current_a_m;
     // Unit delta-gap voltage across each edge. Rank feeds by magnitude.
     std::vector<std::complex<double>> feed_mwc;
@@ -43,7 +43,7 @@ std::vector<CmaSample> sweep_cma(const PecSurface&, const std::vector<double>& f
 
 // Total scattering cross section for a unit plane wave. Direction and transverse
 // electric field are real unit vectors. Lossless PEC extinction equals scattering.
-double pec_scattering_m2(const PecSurface&, double frequency_hz,
-                         CmaPoint direction = {0,0,1}, CmaPoint polarization = {1,0,0});
+double pec_scattering_m2(const PecSurface&, double frequency_hz, CmaPoint direction = {0, 0, 1},
+                         CmaPoint polarization = {1, 0, 0});
 
-} // namespace kr
+}  // namespace kr
