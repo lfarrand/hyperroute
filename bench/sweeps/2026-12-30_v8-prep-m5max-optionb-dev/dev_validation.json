@@ -80,6 +80,317 @@
  "schema_version": 1,
  "scope": "dev and validation only",
  "tiers": {
+  "Fast": {
+   "all_exports_zero_field_losses": false,
+   "all_exports_zero_validation_losses": false,
+   "frozen": false,
+   "native": {
+    "Q8_0": {
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 0.0,
+       "citations_resolved": 0,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 3
+      },
+      "reason": "invalid JSON, citation or badge",
+      "verdict": "FAIL"
+     },
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "prefix": {
+      "metrics": {
+       "edited_cache_hit": false,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "reason": "cached TTFT over budget",
+      "verdict": "FAIL"
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     }
+    }
+   },
+   "scores": {
+    "Q4_K_M": {
+     "dev": {
+      "agreement": 81,
+      "exact": 90,
+      "gained": 14,
+      "guess": 0,
+      "known_correct": 90,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 186,
+      "exact": 201,
+      "gained": 22,
+      "guess": 0,
+      "known_correct": 177,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 1,
+       "capacitance": 2,
+       "next_ngspice": 1,
+       "resistance": 2,
+       "traversal": 1
+      },
+      "lost": 7,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 10,
+       "terminal": 24,
+       "traversal": 11
+      }
+     }
+    },
+    "Q6_K": {
+     "dev": {
+      "agreement": 88,
+      "exact": 81,
+      "gained": 6,
+      "guess": 0,
+      "known_correct": 81,
+      "losses_by_task": {
+       "measurement": 2
+      },
+      "lost": 2,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 187,
+      "exact": 201,
+      "gained": 21,
+      "guess": 0,
+      "known_correct": 177,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 2,
+       "capacitance": 1,
+       "next_calc_circuit_formula": 1,
+       "next_ngspice": 1,
+       "traversal": 1
+      },
+      "lost": 6,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 10,
+       "terminal": 24,
+       "traversal": 11
+      }
+     }
+    },
+    "Q8_0": {
+     "dev": {
+      "agreement": 86,
+      "exact": 83,
+      "gained": 8,
+      "guess": 0,
+      "known_correct": 83,
+      "losses_by_task": {
+       "measurement": 2
+      },
+      "lost": 2,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 187,
+      "exact": 201,
+      "gained": 21,
+      "guess": 0,
+      "known_correct": 177,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 1,
+       "capacitance": 1,
+       "net": 1,
+       "next_ngspice": 1,
+       "traversal": 2
+      },
+      "lost": 6,
+      "n": 216,
+      "over": 1,
+      "target_correct": {
+       "capacitance": 10,
+       "terminal": 24,
+       "traversal": 10
+      }
+     }
+    },
+    "base": {
+     "dev": {
+      "agreement": 96,
+      "exact": 77,
+      "gained": 0,
+      "guess": 0,
+      "known_correct": 77,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 216,
+      "exact": 186,
+      "gained": 0,
+      "guess": 12,
+      "known_correct": 174,
+      "losses_by_task": {},
+      "lost": 0,
+      "n": 216,
+      "over": 2,
+      "target_correct": {
+       "capacitance": 11,
+       "terminal": 24,
+       "traversal": 10
+      }
+     }
+    },
+    "dpo1": {
+     "dev": {
+      "agreement": 87,
+      "exact": 82,
+      "gained": 7,
+      "guess": 0,
+      "known_correct": 82,
+      "losses_by_task": {
+       "measurement": 2
+      },
+      "lost": 2,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 189,
+      "exact": 203,
+      "gained": 21,
+      "guess": 0,
+      "known_correct": 179,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 1,
+       "capacitance": 1,
+       "next_ngspice": 1,
+       "traversal": 1
+      },
+      "lost": 4,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 10,
+       "terminal": 24,
+       "traversal": 11
+      }
+     }
+    },
+    "mlx8": {
+     "dev": {
+      "agreement": 86,
+      "exact": 83,
+      "gained": 8,
+      "guess": 0,
+      "known_correct": 83,
+      "losses_by_task": {
+       "measurement": 2
+      },
+      "lost": 2,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 188,
+      "exact": 202,
+      "gained": 21,
+      "guess": 0,
+      "known_correct": 178,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 1,
+       "capacitance": 1,
+       "net": 1,
+       "next_ngspice": 1,
+       "traversal": 1
+      },
+      "lost": 5,
+      "n": 216,
+      "over": 1,
+      "target_correct": {
+       "capacitance": 10,
+       "terminal": 24,
+       "traversal": 11
+      }
+     }
+    },
+    "sft1": {
+     "dev": {
+      "agreement": 87,
+      "exact": 82,
+      "gained": 7,
+      "guess": 0,
+      "known_correct": 82,
+      "losses_by_task": {
+       "measurement": 2
+      },
+      "lost": 2,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 187,
+      "exact": 201,
+      "gained": 21,
+      "guess": 0,
+      "known_correct": 177,
+      "losses_by_task": {
+       "call_calc_circuit_formula": 1,
+       "capacitance": 1,
+       "net": 1,
+       "next_ngspice": 1,
+       "traversal": 2
+      },
+      "lost": 6,
+      "n": 216,
+      "over": 1,
+      "target_correct": {
+       "capacitance": 10,
+       "terminal": 24,
+       "traversal": 10
+      }
+     }
+    }
+   },
+   "training": {
+    "choice_sha256": "2051f1f68b4dc4b327934a073282d2933ee44b1228506179da52b4bf8711d4e4",
+    "owners": 138,
+    "peak": 14782439422,
+    "rows": 1735,
+    "sequence": 336,
+    "steps": 642
+   }
+  },
   "Lite": {
    "all_exports_zero_field_losses": false,
    "all_exports_zero_validation_losses": false,
@@ -129,6 +440,46 @@
        "hijacks": 0
       },
       "verdict": "PASS"
+     }
+    }
+   },
+   "refinement_screen": {
+    "details": {
+     "parent": "sft2",
+     "peak": 8995562178,
+     "rows": 2934
+    },
+    "scores": {
+     "dev": {
+      "agreement": 78,
+      "exact": 83,
+      "gained": 5,
+      "guess": 0,
+      "known_correct": 83,
+      "losses_by_task": {
+       "measurement": 10
+      },
+      "lost": 10,
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "agreement": 151,
+      "exact": 203,
+      "gained": 61,
+      "guess": 1,
+      "known_correct": 180,
+      "losses_by_task": {
+       "terminal": 3
+      },
+      "lost": 3,
+      "n": 216,
+      "over": 0,
+      "target_correct": {
+       "capacitance": 12,
+       "terminal": 17,
+       "traversal": 12
+      }
      }
     }
    },

@@ -71,3 +71,45 @@ conversion used the matrix. The Q4_K_M recipe requests Q6_K for Q, K, V,
 attention output, token embedding and output where present. Tied models
 share the embedding and output. The digest file records each deployable
 file separately. A digest identifies an experiment and conveys no approval.
+
+## Development results
+
+Each comparison uses the unchanged BF16 parent of the same tier. The
+validation columns count all 216 choices. The last two columns count
+96 field choices from the independent development owner.
+
+| Tier | Weights | Validation | Gains / losses | Fields | Field losses |
+|---|---|---:|---:|---:|---:|
+| Lite | base | 145 | 0 / 0 | 88 | 0 |
+| Lite | BF16 adapter | 190 | 57 / 12 | 77 | 14 |
+| Lite | MLX 8-bit | 187 | 55 / 13 | 75 | 16 |
+| Lite | Q8_0 | 188 | 56 / 13 | 77 | 14 |
+| Lite | Q6_K | 183 | 54 / 16 | 78 | 14 |
+| Lite | Q4_K_M | 184 | 53 / 14 | 73 | 19 |
+| Fast | base | 186 | 0 / 0 | 77 | 0 |
+| Fast | BF16 adapter | 203 | 21 / 4 | 82 | 2 |
+| Fast | MLX 8-bit | 202 | 21 / 5 | 83 | 2 |
+| Fast | Q8_0 | 201 | 21 / 6 | 83 | 2 |
+| Fast | Q6_K | 201 | 21 / 6 | 81 | 2 |
+| Fast | Q4_K_M | 201 | 22 / 7 | 90 | 1 |
+
+A follow-up Lite screen continued from its first DPO adapter with two
+passes over 2,934 training choices at 0.000018. The second pass had the
+fewest combined losses. Another 64 preference updates at 0.0000015
+reached 203/216 with three validation losses and 83/96 with ten field
+losses. This failed before export. The Lite rows above use the first run.
+
+## Native Item 766 checks
+
+The worker ran the board, its cached prefix and a board edit using the
+repository grammar and resolver. The independent repair check requires
+both width and open-pin errors to clear, a single undo, and rollback
+of an edit that introduces a clearance error. These probes use the
+repository test fixtures with real weights. Signed-pack setup remains
+unassessed. The JSON includes cache checks made on a shared machine.
+A timing miss there has no bearing on answer accuracy.
+
+| Tier | GGUF | Resolved | Invalid badges | Repair | Abstention |
+|---|---|---:|---:|---|---|
+| Lite | Q8_0 | 0/3 | 0 | FAIL | PASS |
+| Fast | Q8_0 | 0/3 | 3 | PASS | PASS |
