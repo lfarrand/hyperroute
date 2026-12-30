@@ -20,6 +20,13 @@ enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onn
                        prewarm_board, load_vision, infer_vision, evict_kv, restore_kv };
 enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error };
 
+struct NamedTensor {
+    std::string name;
+    std::vector<std::int64_t> shape;
+    std::vector<float> data;
+    bool operator==(const NamedTensor&) const = default;
+};
+
 struct Request {
     Operation op = Operation::probe_capabilities;
     std::string id, pack_path, sha256, draft_model_path, draft_sha256;
@@ -28,6 +35,7 @@ struct Request {
     std::string board_sha256, prompt, grammar;
     int max_tokens = 256;
     std::vector<float> features;
+    std::vector<NamedTensor> tensors;
     int speculative_k = 4; // zero selects target-only decoding
     std::string prefix_text;
     int slot_id = 0;
@@ -70,6 +78,7 @@ struct Response {
     bool kv_cache_hit = false, cancelled = false;
     int reused_tokens = 0, generated_tokens = 0;
     float score = 0;
+    std::vector<float> scores;
     bool prewarmed = false, prewarm_cancelled = false, speculative_enabled = false, mtmd = false;
     int speculative_draft_tokens = 0, speculative_accepted_tokens = 0;
     double speculative_acceptance_rate = 0, tokens_per_sec = 0;
