@@ -40,7 +40,7 @@ substituting the [Ubuntu build string](../2026-12-26_item296-train18/README.md)
 omitting the indicated number of new `HR_OUTLINE_V1` custom-pad records (U + N).
 No diagnostic edits went into a route or a strict result.
 
-SES shows the first 12 hex digits of the matching SHA-256. Nets counts identical net records.
+SES shows the first 12 hex digits of the matching SHA-256. The Nets column counts identical net records.
 Threads checks the 1, 4, 12 and 16 thread requests, including full bytes and expansions.
 Workers can be fewer than requested. DRC gives errors before import, after import and new.
 The two JSON files include all hashes, individual runs and differences. Per-net hashes use
@@ -96,7 +96,7 @@ object IDs, sizes and the [source manifest](../../corpus/complex/sources.json).
 [Board details](complex19_arm64_determinism.json) give each size, full SHA-256, project options,
 rule notes, exact refusal text and results for each completed run.
 
-Project rules admitted 15 boards. Four refused DSN routing before running the router.
+The project-rule check accepted 15 boards and refused four before routing.
 No session or DRC result is claimed for those four. The short reasons below refer to
 the project constraints that the DSN path cannot enforce.
 
@@ -116,7 +116,9 @@ after check. The historical session does not establish determinism for this inpu
 
 ### Default settings
 
-8 of 15 accepted boards have all four runs recorded.
+13 boards produced sessions in all four runs. All 13 matched on both default
+determinism checks. KiCad counted 16,941/17,218 connections at defaults and reported zero
+new errors in all 39 default runs and all 13 historical-settings runs.
 Repeat compares two single-thread runs. Threads compares the first run with four threads.
 Both require identical session bytes and expansion counts. DRC shows the first run's
 before/after/new counts. A plus marks a lower bound where KiCad capped a category.
@@ -125,13 +127,13 @@ For `EDA-03613-V3-1` the capped category is `malformed_courtyard` in both report
 | Board | Routed | Vias | Expansions | SES | Repeat | Threads | DRC |
 | --- | ---: | ---: | ---: | --- | --- | --- | --- |
 | `obc-adcs-board` | 927/938 | 431 | 483,129,595 | `bee53777019b` | yes | yes | 26/26/0 |
-| `artix-dc-scm` | pending | — | — | — | — | — | — |
+| `artix-dc-scm` | 1,692/1,710 | 832 | 1,552,697,827 | `db683e6c7ce5` | yes | yes | 0/0/0 |
 | `Marble` | pending | — | — | — | — | — | — |
 | `EDA-03613-V3-1` | 622/622 | 343 | 99,940,163 | `5dc2d33e30fc` | yes | yes | 201+/201+/0 |
 | `ddr5-testbed` | 253/255 | 127 | 41,854,056 | `1da8d79d0834` | yes | yes | 0/0/0 |
 | `ducktop2-center` | refused | — | — | — | — | — | — |
-| `haasoscope_pro_adc_fpga_board` | pending | — | — | — | — | — | — |
-| `linecard` | pending | — | — | — | — | — | — |
+| `haasoscope_pro_adc_fpga_board` | 1,817/1,820 | 716 | 1,029,035,979 | `01ab21f09dad` | yes | yes | 0/0/0 |
+| `linecard` | 2,640/2,643 | 775 | 707,541,251 | `616b5d7d6a2d` | yes | yes | 0/0/0 |
 | `switch-engine` | refused | — | — | — | — | — | — |
 | `lpddr5-testbed` | 799/863 | 288 | 227,743,447 | `5eb7a4079f83` | yes | yes | 1/1/0 |
 | `oculink-to-10gbe-adapter` | 1,310/1,311 | 370 | 152,356,885 | `28f2689006b2` | yes | yes | 6/6/0 |
@@ -139,28 +141,53 @@ For `EDA-03613-V3-1` the capped category is `malformed_courtyard` in both report
 | `bmc-reference-osm` | refused | — | — | — | — | — | — |
 | `satnogs-comms` | input.invalid | — | — | — | — | — | — |
 | `sdi-mipi-video-converter` | refused | — | — | — | — | — | — |
-| `sodimm-ddr5-tester` | pending | — | — | — | — | — | — |
-| `thunderbolt-to-10gbe-adapter` | pending | — | — | — | — | — | — |
+| `sodimm-ddr5-tester` | 1,898/1,915 | 852 | 1,355,178,989 | `2eece858a9af` | yes | yes | 5/5/0 |
+| `thunderbolt-to-10gbe-adapter` | 1,858/1,883 | 536 | 784,164,159 | `b40d9551570d` | yes | yes | 2/2/0 |
 | `thunderbolt-gpu-adapter` | 1,047/1,074 | 315 | 302,005,372 | `0149c3a00df9` | yes | yes | 70/70/0 |
 | `DFTBoard` | 1,094/1,187 | 543 | 1,544,747,132 | `979064b02914` | yes | yes | 180/180/0 |
 
 ### Comparing the historical settings
 
 The Windows x86-64 record [complex-boards/0001](../../../bench/history/complex-boards/0001_2026-12-28_item-585-complex-boards_930db4d.json) at `930db4da9ce4a39011fdd5e6e58258bc2a6ccea4`
-used `--threads 8 --max-iterations 1 --repair-rounds 0`. Each accepted board had a separate
-Mac run with those options. Pairs below show Mac / PC. The JSON also compares the default
+used `--threads 8 --max-iterations 1 --repair-rounds 0`. We also attempted each board that passed
+the rule check with those options. Pairs below show Mac / PC. The JSON also compares the default
 runs directly to the old record, where both the settings and the code differ.
 
 | Board | Routed | Vias | Expansions | SES equal | New DRC |
 | --- | ---: | ---: | ---: | --- | ---: |
 | `obc-adcs-board` | 837 / 837 | 325 / 325 | 159,395,494 / 159,395,494 | yes | 0 / 0 |
+| `artix-dc-scm` | 1579 / 1579 | 710 / 710 | 424,520,815 / 424,520,815 | yes | 0 / 0 |
 | `EDA-03613-V3-1` | 596 / 596 | 308 / 308 | 66,408,914 / 66,408,914 | yes | 0 / 0 |
 | `ddr5-testbed` | 228 / 228 | 82 / 82 | 83,954,072 / 83,954,072 | yes | 0 / 0 |
+| `haasoscope_pro_adc_fpga_board` | 1709 / 1709 | 596 / 596 | 465,073,952 / 465,073,952 | yes | 0 / 0 |
+| `linecard` | 2553 / 2553 | 766 / 766 | 451,507,808 / 451,507,808 | yes | 0 / 0 |
 | `lpddr5-testbed` | 736 / 736 | 219 / 219 | 110,207,539 / 110,207,539 | yes | 0 / 0 |
 | `oculink-to-10gbe-adapter` | 1272 / 1271 | 356 / 356 | 171,669,079 / 171,668,976 | no | 0 / 0 |
 | `iMX8MPLUS-SOM-EVB_Rev_B` | 893 / 893 | 626 / 626 | 206,700,511 / 206,700,511 | yes | 0 / 0 |
+| `sodimm-ddr5-tester` | 1814 / 1813 | 794 / 794 | 717,561,162 / 717,561,135 | no | 0 / 1 |
+| `thunderbolt-to-10gbe-adapter` | 1819 / 1818 | 526 / 526 | 622,450,656 / 622,508,256 | no | 0 / 1 |
 | `thunderbolt-gpu-adapter` | 1017 / 1016 | 307 / 307 | 168,678,066 / 168,669,256 | no | 0 / 0 |
 | `DFTBoard` | 1008 / 1008 | 397 / 397 | 262,312,548 / 262,312,548 | yes | 0 / 0 |
+
+
+Of 13 comparable sessions, 9 matched the historical SHA-256 and expansion
+count. The remaining 4 each connected one extra pair with unchanged via count.
+The net changes below run from the PC record to the Mac replay. The former
+`track_dangling` on `sodimm-ddr5-tester` and `copper_edge_clearance` on
+`thunderbolt-to-10gbe-adapter` were absent. The [plan](../../../docs/PLAN.md)
+describes the intervening custom-pad and slot fixes in items 593 and 594.
+
+| Board | Net and routed count, PC → Mac | Expansion change |
+| --- | --- | ---: |
+| `oculink-to-10gbe-adapter` | `/Power/+12V_IN` 6 → 7 of 7 | +103 |
+| `sodimm-ddr5-tester` | `/Supply/12V_aux_fused` 3 → 4 of 4 | +27 |
+| `thunderbolt-to-10gbe-adapter` | `GND` 827 → 828 of 828 | -57,600 |
+| `thunderbolt-gpu-adapter` | `GND` 499 → 500 of 500 | +8,810 |
+
+The revisions and exports differ, so this comparison cannot isolate an architecture effect.
+Converting line endings to CRLF in memory reproduced 5 of the 13 Windows DSN hashes.
+For 8 others the cause of the hash difference remains unresolved. The JSON records both
+hashes for each board. All comparisons use the original sessions.
 
 ## Repeating the checks
 
@@ -176,17 +203,21 @@ export KR_NO_SWIG=0 KR_ROUTER="$B/hyperroute" KR_REQUIRE_LIVE=1
 "$K" -m unittest discover -s tests/python -p test_bench_repeat.py
 for s in pc krt-boards
 do
-  "$K" tools/bench_history.py repeat --series "$s" --router "$KR_ROUTER" --route-timeout 3600     --out "$OUT/repeat-$s" --json "$OUT/repeat-$s.json"
+  "$K" tools/bench_history.py repeat --series "$s" --router "$KR_ROUTER" --route-timeout 3600 \
+    --out "$OUT/repeat-$s" --json "$OUT/repeat-$s.json"
 done
-"$K" tools/bench.py --demos --router "$KR_ROUTER" --threads 1,4,12   --route-timeout 21600 --out "$OUT/demos" --json "$OUT/demos.json"
-"$K" tools/bench.py --boards bench/corpus/krt --router "$KR_ROUTER" --threads 1,4,12   --route-timeout 21600 --out "$OUT/krt" --json "$OUT/krt.json"
+"$K" tools/bench.py --demos --router "$KR_ROUTER" --threads 1,4,12 \
+  --route-timeout 21600 --out "$OUT/demos" --json "$OUT/demos.json"
+"$K" tools/bench.py --boards bench/corpus/krt --router "$KR_ROUTER" --threads 1,4,12 \
+  --route-timeout 21600 --out "$OUT/krt" --json "$OUT/krt.json"
 ```
 
 Use the pinned record paths above if newer records have since landed.
 For each complex path, call `kicad_roundtrip.project_rules` with its routing defaults.
 Keep any `UnsupportedDsnRule` message. For accepted boards use a fresh output directory per run
 with `"$K" tools/kicad_roundtrip.py run "$board" "$out" "$KR_ROUTER" --threads "$t"`
-for 1, 1 and 4, then the historical options above. No complex run has a time cap.
+for 1, 1 and 4, then the historical options above. The complex runs had no time cap. Two interrupted
+first attempts on `Marble` produced no session and were excluded.
 
 All three cases in `tests/test_golden.cpp` passed (164 assertions, zero hash mismatches).
 The full golden group passed 29 cases with 1,762 assertions. All 18 repeat tests passed,
