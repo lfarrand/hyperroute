@@ -2780,6 +2780,17 @@ item's work can be done on a cloud machine.
 | 937 | Bent rigid-flex 3D curved EM cutout export and conformal curvilinear meshing (Omega mesher analog) | CI, PC | rigid_flex_fold, em3d_contract, tests | 558, 560, 668, 673, 926, 929 | open |
 | 938 | Programmable 3D Electromagnetic Fields Calculator (symbolic vector calculus, Poynting flux, surface/volume loss, line V/I integrals, and stored-energy Q post-processor) | CI | em3d_field_calc, em3d_field_slices, tests | 543, 545, 560, 727 | open |
 | 939 | Open clean-room black-box EM component container (.hremcomp) encapsulating tangential Huygens equivalent surface currents, passive multiport .sNp, and mechanical keepout envelope | CI | em3d_blackbox, tests | 286, 543, 558, 563, 711, 893, 936 | open |
+| 940 | Unified offline multiphysics material property database with temperature/frequency/cure curves, provenance/license ledger, and fail-closed range diagnostics | CI | stackup_dispersion, multiphysics_materials, tests | 45, 286, 650, 671, 919 | open |
+| 941 | Cross-physics blind pre-registered solver verification harness (Class A/B/C), 4-band grading, singular-peak and sharp-resonance field comparison guards, and CI tier-slip gates | CI | em3d_verify, fdtd_uncertainty, physics_verify_matrix, tests | 155, 286, 541, 559, 566, 568, 724 | open |
+| 942 | 2D/axisymmetric and 3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow, and Prony/WLF viscoelastic micro-mechanics FEM for vias, TSVs, solder joints, and package warpage | CI | board_reliability_mech, package_micromech_fem, tests | 45, 286, 662, 668, 669, 671, 940 | open |
+| 943 | Transient Fickian moisture diffusion (w = C/C_sat continuity), multi-stage soak/bake schedules, and hygro-thermo-mechanical package/board warpage and reflow delamination screening | CI | msl_reflow_audit, moisture_hygro_fem, tests | 45, 286, 669, 671, 676, 940, 942 | open |
+| 944 | Nonlinear k(T), Stefan-Boltzmann radiative, and transient/pulsed Z_th(t) thermal FEM, spatial complex K/W thermal transfer matrices, and bump/interposer package thermal network extraction | CI | thermal_dc, thermal_transient_nl, package_codesign, tests | 45, 150, 152, 155, 286, 666, 668, 669, 670, 940 | open |
+| 945 | Native 2D planar and axisymmetric magneto-quasi-static (MQS) eddy-current, coil proximity R_ac(f)/L(f), low-frequency shield-can leakage, and permanent-magnet retention/stray-bias FEM solver | CI | magnetics_mqs_fem, nfc_coil_synth, inductive_sensor_synth, tests | 286, 559, 560, 562, 610, 694, 713, 714, 731, 798, 940 | open |
+| 946 | Electronics piezoelectric (termination-dependent admittance and Class-2 MLCC acoustic singing) and coupled enclosure acoustic cavity/vent/diaphragm vibro-acoustic FEM screening | CI | vibro_acoustic_piezo, gui_enclosure_studio, board_reliability_mech, tests | 286, 404, 554, 556, 563, 670, 671, 694, 713, 784, 940, 942 | open |
+| 947 | Concentric filled through-silicon via (TSV) axial resistance and barrier/thin-liner coaxial capacitance extractor for advanced package stacks | CI | pex_extract, package_codesign, tests | 286, 403, 559, 560, 669, 940 | open |
+| 948 | Bounded elastomer gasket-squeeze contact and fastener/mounting-hole bearing-strain screening for PCB enclosures | CI | gui_enclosure_studio, board_reliability_mech, tests | 286, 671, 694, 784, 940, 942 | open |
+| 949 | Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking) | CI | field_dataset_pipeline, em3d_field_slices, tests | 543, 727, 928, 938 | open |
+| 950 | Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode | CI | multiphysics_spec_oplog, collab_oplog, gui_physics_play, tests | 286, 516, 558, 785, 923, 940, 949 | open |
 
 ### Order of work
 
@@ -2851,6 +2862,7 @@ stays in the item table.
 | 48 | Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion | 919 | Phase CZ (item 919, requested by Lee on 2026-12-30 to close the remaining PEC-only, non-magnetic, and single-pole Debye material approximations inside HyperRoute's native 3D Yee FDTD Maxwell solver). Strictly passive, causal, binary64-verified across CPU reference and accelerated kernels with zero change to existing PEC/vacuum defaults. |
 | 49 | First-Class Local AI Polish & Unified UX Wave 3: streaming worker & hover pre-computation, split trusted/untrusted tokenization & context compaction, unified calm UI shell, visual candidate carousel & editable plans, actionable abstention quick-fill, and offline pack lifecycle / laptop awareness (queued after Merge Train 30 lands) | 920, 921, 922, 923, 924, 925 | Phase DA (items 920 to 925, approved by Lee on 2026-12-30 to polish Phases CO, CP, and CR into a calm, instantaneous, zero-sprawl Local AI experience once Merge Train 30 lands). Strictly offline by default (Item 286), CPU-verified on every board edit, and zero model-weight auto-release (`release_approved: false` until Lee's offline Ed25519 sign-off). |
 | 50 | Ansys HFSS Full-Wave 3D EM Workstation Parity: Palace AMR/curvilinear/PROM fast sweeps, layered ECAD/hierarchical meshing, 3D FEM Eigenmode, 2D eigenmode Wave Ports & Modal/Terminal de-embedding, surface RWG-MoM/CMA, periodic Floquet/finite arrays, two-way RF electrothermal/CTE detuning, 3D EM Optimetrics/adjoint sensitivity, MPI/GPU Palace FEM, pyhyperem SDK, product-scale SBR, bent flex EM, Fields Calculator, and open black-box .hremcomp components | 926, 927, 928, 929, 930, 931, 932, 933, 934, 935, 936, 937, 938, 939 | Phase DB (items 926 to 939, synthesized from the 2026-12-30 Parallel CLI Ansys HFSS clean-room gap audit — see [notes](research/ansys-hfss-gap-audit-2026-12-30/NOTES.md)). Strictly clean-room and offline-first (`Item 286`): out-of-process Gmsh/Palace/Bempp-cl bridges and native C++20 solvers, zero proprietary `.a3dcomp` decryption or military whole-aircraft RCS. |
+| 51 | Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification: unified offline materials DB, Class A/B/C solver eval + singularity/resonance guards, continuum via/TSV/package thermo-viscoelastic & build-stage FEM, transient Fickian moisture warpage, nonlinear/pulsed/interposer thermal FEM, 2D/axisym MQS eddy/shield/magnet FEM, piezo/MLCC-singing & enclosure acoustics, filled TSV RC, gasket/hole mechanics, composable dataset pipeline, and declarative op-log Play mode | 940, 941, 942, 943, 944, 945, 946, 947, 948, 949, 950 | Phase DC (items 940 to 950, synthesized from two independent 2026-12-30 Parallel CLI audits of `outside5sigma.com/applied-multiphysics/` — see [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)). Strictly clean-room native C++20/offline Python (`Item 286`), zero `GPL-3.0-or-later` code or browser/cloud dependencies. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3792,6 +3804,30 @@ Beside the waves: item 7 in a separate visible editor session.
     - **938** Programmable 3D Electromagnetic Fields Calculator (symbolic vector calculus, Poynting flux, surface/volume loss, line V/I integrals, and stored-energy Q post-processor) (follows 543, 545, 560, 727).
     <!-- 939 -->
     - **939** Open clean-room black-box EM component container (.hremcomp) encapsulating tangential Huygens equivalent surface currents, passive multiport .sNp, and mechanical keepout envelope (follows 543, 558, 563, 711, 893, 936).
+
+51. **Wave 51.** Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification: unified offline materials DB, Class A/B/C solver eval + singularity/resonance guards, continuum via/TSV/package thermo-viscoelastic & build-stage FEM, transient Fickian moisture warpage, nonlinear/pulsed/interposer thermal FEM, 2D/axisym MQS eddy/shield/magnet FEM, piezo/MLCC-singing & enclosure acoustics, filled TSV RC, gasket/hole mechanics, composable dataset pipeline, and declarative op-log Play mode.
+    <!-- 940 -->
+    - **940** Unified offline multiphysics material property database with temperature/frequency/cure curves, provenance/license ledger, and fail-closed range diagnostics (follows 650, 671, 919).
+    <!-- 941 -->
+    - **941** Cross-physics blind pre-registered solver verification harness (Class A/B/C), 4-band grading, singular-peak and sharp-resonance field comparison guards, and CI tier-slip gates (follows 541, 559, 566, 568, 724).
+    <!-- 942 -->
+    - **942** 2D/axisymmetric and 3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow, and Prony/WLF viscoelastic micro-mechanics FEM for vias, TSVs, solder joints, and package warpage (follows 662, 668, 669, 671, 940).
+    <!-- 943 -->
+    - **943** Transient Fickian moisture diffusion (w = C/C_sat continuity), multi-stage soak/bake schedules, and hygro-thermo-mechanical package/board warpage and reflow delamination screening (follows 669, 671, 676, 940, 942).
+    <!-- 944 -->
+    - **944** Nonlinear k(T), Stefan-Boltzmann radiative, and transient/pulsed Z_th(t) thermal FEM, spatial complex K/W thermal transfer matrices, and bump/interposer package thermal network extraction (follows 666, 668, 669, 670, 940).
+    <!-- 945 -->
+    - **945** Native 2D planar and axisymmetric magneto-quasi-static (MQS) eddy-current, coil proximity R_ac(f)/L(f), low-frequency shield-can leakage, and permanent-magnet retention/stray-bias FEM solver (follows 559, 560, 562, 610, 694, 713, 714, 731, 798, 940).
+    <!-- 946 -->
+    - **946** Electronics piezoelectric (termination-dependent admittance and Class-2 MLCC acoustic singing) and coupled enclosure acoustic cavity/vent/diaphragm vibro-acoustic FEM screening (follows 554, 556, 563, 670, 671, 694, 713, 784, 940, 942).
+    <!-- 947 -->
+    - **947** Concentric filled through-silicon via (TSV) axial resistance and barrier/thin-liner coaxial capacitance extractor for advanced package stacks (follows 559, 560, 669, 940).
+    <!-- 948 -->
+    - **948** Bounded elastomer gasket-squeeze contact and fastener/mounting-hole bearing-strain screening for PCB enclosures (follows 671, 694, 784, 940, 942).
+    <!-- 949 -->
+    - **949** Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking) (follows 543, 727, 928, 938).
+    <!-- 950 -->
+    - **950** Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode (follows 516, 558, 785, 923, 940, 949).
 
 <!-- plan_graph: end order -->
 
@@ -4880,6 +4916,34 @@ flowchart LR
     i938["938 Programmable 3D Electromagnetic Fields Calculator (symbolic vector calculus, Poynting flux, surface/volume loss, line V/I integrals, and stored-energy Q post-processor)"]
     %% 939
     i939["939 Open clean-room black-box EM component container (.hremcomp) encapsulating tangential Huygens equivalent surface currents, passive multiport .sNp, and mechanical keepout envelope"]
+  end
+  %% Lane: Continuum materials, blind solver verification, packaging micro-mechanics, moisture warpage, and nonlinear/pulsed thermal
+  subgraph continuum_materials_blind_solver_verification_packaging_micro_mechanics_moisture_warpage_and_nonlinear_pulsed_thermal ["Lane: Continuum materials, blind solver verification, packaging micro-mechanics, moisture warpage, and nonlinear/pulsed thermal"]
+    %% 940
+    i940["940 Unified offline multiphysics material property database with temperature/frequency/cure curves, provenance/license ledger, and fail-closed range diagnostics"]
+    %% 941
+    i941["941 Cross-physics blind pre-registered solver verification harness (Class A/B/C), 4-band grading, singular-peak and sharp-resonance field comparison guards, and CI tier-slip gates"]
+    %% 942
+    i942["942 2D/axisymmetric and 3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow, and Prony/WLF viscoelastic micro-mechanics FEM for vias, TSVs, solder joints, and package warpage"]
+    %% 943
+    i943["943 Transient Fickian moisture diffusion (w = C/C_sat continuity), multi-stage soak/bake schedules, and hygro-thermo-mechanical package/board warpage and reflow delamination screening"]
+    %% 944
+    i944["944 Nonlinear k(T), Stefan-Boltzmann radiative, and transient/pulsed Z_th(t) thermal FEM, spatial complex K/W thermal transfer matrices, and bump/interposer package thermal network extraction"]
+    %% 947
+    i947["947 Concentric filled through-silicon via (TSV) axial resistance and barrier/thin-liner coaxial capacitance extractor for advanced package stacks"]
+  end
+  %% Lane: MQS magnetics, piezo/enclosure vibro-acoustics, gasket/hole mechanics, composable field datasets, and declarative multiphysics Play mode
+  subgraph mqs_magnetics_piezo_enclosure_vibro_acoustics_gasket_hole_mechanics_composable_field_datasets_and_declarative_multiphysics_play_mode ["Lane: MQS magnetics, piezo/enclosure vibro-acoustics, gasket/hole mechanics, composable field datasets, and declarative multiphysics Play mode"]
+    %% 945
+    i945["945 Native 2D planar and axisymmetric magneto-quasi-static (MQS) eddy-current, coil proximity R_ac(f)/L(f), low-frequency shield-can leakage, and permanent-magnet retention/stray-bias FEM solver"]
+    %% 946
+    i946["946 Electronics piezoelectric (termination-dependent admittance and Class-2 MLCC acoustic singing) and coupled enclosure acoustic cavity/vent/diaphragm vibro-acoustic FEM screening"]
+    %% 948
+    i948["948 Bounded elastomer gasket-squeeze contact and fastener/mounting-hole bearing-strain screening for PCB enclosures"]
+    %% 949
+    i949["949 Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking)"]
+    %% 950
+    i950["950 Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -6892,6 +6956,85 @@ flowchart LR
   i893 --> i939
   %% 939 follows 936
   i936 --> i939
+  %% 940 follows 650
+  %% 940 follows 671
+  %% 940 follows 919
+  i919 --> i940
+  %% 941 follows 541
+  %% 941 follows 559
+  %% 941 follows 566
+  %% 941 follows 568
+  %% 941 follows 724
+  %% 942 follows 662
+  %% 942 follows 668
+  %% 942 follows 669
+  %% 942 follows 671
+  %% 942 follows 940
+  i940 --> i942
+  %% 943 follows 669
+  %% 943 follows 671
+  %% 943 follows 676
+  %% 943 follows 940
+  i940 --> i943
+  %% 943 follows 942
+  i942 --> i943
+  %% 944 follows 666
+  %% 944 follows 668
+  %% 944 follows 669
+  %% 944 follows 670
+  %% 944 follows 940
+  i940 --> i944
+  %% 945 follows 559
+  %% 945 follows 560
+  %% 945 follows 562
+  %% 945 follows 610
+  %% 945 follows 694
+  %% 945 follows 713
+  %% 945 follows 714
+  %% 945 follows 731
+  %% 945 follows 798
+  i798 --> i945
+  %% 945 follows 940
+  i940 --> i945
+  %% 946 follows 554
+  %% 946 follows 556
+  %% 946 follows 563
+  %% 946 follows 670
+  %% 946 follows 671
+  %% 946 follows 694
+  %% 946 follows 713
+  %% 946 follows 784
+  %% 946 follows 940
+  i940 --> i946
+  %% 946 follows 942
+  i942 --> i946
+  %% 947 follows 559
+  %% 947 follows 560
+  %% 947 follows 669
+  %% 947 follows 940
+  i940 --> i947
+  %% 948 follows 671
+  %% 948 follows 694
+  %% 948 follows 784
+  %% 948 follows 940
+  i940 --> i948
+  %% 948 follows 942
+  i942 --> i948
+  %% 949 follows 543
+  %% 949 follows 727
+  %% 949 follows 928
+  i928 --> i949
+  %% 949 follows 938
+  i938 --> i949
+  %% 950 follows 516
+  %% 950 follows 558
+  %% 950 follows 785
+  %% 950 follows 923
+  i923 --> i950
+  %% 950 follows 940
+  i940 --> i950
+  %% 950 follows 949
+  i949 --> i950
 ```
 
 <!-- plan_graph: end graph -->
@@ -7348,6 +7491,8 @@ file before the next writer starts. File order does not add a technical prerequi
 | Unified Local AI GUI shell, multi-option agency, and actionable quick-fill | `src/gui_local_ai_panel.cpp`, `src/gui_ai_engineering.cpp`, `src/gui_app.cpp` | **922**, **923**, **924** | Quiet Canvas default with anchored inline popovers and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips, multi-option Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply Time Machine checklists, and 1-click actionable abstention quick-fill cards. |
 | 3D FEM adaptive meshing, layered ECAD, eigenmode, wave ports, Floquet, and MPI/GPU dispatch | `tools/em3d_palace.py`, `src/em3d_contract.cpp`, `src/em3d_verify.cpp`, `src/patch_array_synth.cpp`, `src/gpu_capability.cpp` | **926**, **927**, **928**, **929**, **931**, **934** | Palace MFEM physics-driven AMR/2nd-order curvilinear/dispersive materials/PROM fast sweeps, layered ECAD 2.5D-to-3D + hierarchical sub-domain instance-cached meshing, 3D FEM Eigenmode cavities/SIWs, automated 2D Wave Ports/de-embedding/Modal-Terminal S-parameters, periodic Floquet + finite-array active S-parameters, and deterministic MPI/GPU Palace FEM orchestration. |
 | Surface MoM/CMA, RF electrothermal detuning, 3D EM Optimetrics, SBR, bent flex, Fields Calculator, black-box EM, and pyhyperem SDK | `src/thermal_dc.cpp`, `src/antenna_coopt.cpp`, `src/fdtd_radiation.cpp`, `src/rigid_flex_fold.cpp`, `src/em3d_field_slices.cpp`, `src/worker_server.cpp` | **930**, **932**, **933**, **935**, **936**, **937**, **938**, **939** | Native 3D RWG-MoM/CMA (+ optional Bempp-cl), two-way RF loss/thermal/CTE detuning, general 3D EM Optimetrics + exact reciprocity/adjoint dS/dp, pyhyperem offline Python EM SDK + opt-in local IPC daemon, BVH GO+PO+PTD SBR for 24/60/77 GHz product enclosures, bent rigid-flex curvilinear EM cutouts, programmable 3D Fields Calculator, and zero-leakage .hremcomp black-box EM components. |
+| Continuum materials, blind solver verification, packaging micro-mechanics, moisture warpage, and nonlinear/pulsed thermal | `src/stackup_dispersion.cpp`, `src/board_reliability_mech.cpp`, `src/msl_reflow_audit.cpp`, `src/package_codesign.cpp`, `src/pex_extract.cpp`, `tools/physics_verify_matrix.py` | **940**, **941**, **942**, **943**, **944**, **947** | Unified offline multiphysics materials DB with provenance/range guards, Class A/B/C verification harness with singular-peak/resonance probe checks and CI tier-slip gates, continuum via/TSV/solder/package thermo-viscoelastic and sequential build-stage FEM, transient Fickian moisture uptake and warpage, nonlinear/radiative/pulsed thermal FEM with bump/interposer resistance extraction, and concentric filled TSV R/C extraction. |
+| MQS magnetics, piezo/enclosure vibro-acoustics, gasket/hole mechanics, composable field datasets, and declarative multiphysics Play mode | `src/nfc_coil_synth.cpp`, `src/inductive_sensor_synth.cpp`, `src/gui_enclosure_studio.cpp`, `src/collab_oplog.cpp`, `src/em3d_field_slices.cpp`, `src/em3d_contract.cpp` | **945**, **946**, **948**, **949**, **950** | Native 2D/axisymmetric MQS eddy-current/coil-proximity/shield-leakage/magnet-force FEM, termination-dependent piezo and MLCC singing plus enclosure cavity/vent/diaphragm vibro-acoustics, elastomer gasket squeeze and mounting-hole bearing-strain screening, symmetry-unfolding and dual-side discontinuous 3D dataset pipeline, and declarative hash-chained RFC 6902 multiphysics spec with stage invalidation and Play mode. |
 
 ### Scope and dependency record
 
@@ -33267,6 +33412,206 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Teams export and consume open, zero-leakage `.hremcomp` black-box EM components offline with exact free-space equivalence and fail-closed integrity verification.
 
 **Kill criterion.** Stop if any internal copper polygon, internal stackup dielectric, or restricted net name survives into `.hremcomp`, if a non-passive `.sNp` passes import, or if internal re-scattering approximations are omitted from the report.
+
+### Phase DC (Wave 51, items 940 to 950): Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics, and Blind Verification
+
+### 940. Unified offline multiphysics material property database with temperature/frequency/cure curves, provenance/license ledger, and fail-closed range diagnostics
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, dual independent Parallel CLI gap audits of `outside5sigma.com/applied-multiphysics/` — Phase DC #1, `AMP-GAP-02`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 45, 286, 650, 671, 919.
+
+**Why.** `stackup_dispersion` (`650`) models RF electrical `Dk`/`Df` only, while `thermal_dc` (`45`), `ecxml_thermal_cfd` (`670`), `board_reliability_mech` (`671`), and `fdtd_cpu` (`919`) carry separate scalar constants without temperature/frequency/cure curves, uncertainty bounds, primary-source citations, or out-of-range extrapolation refusal.
+
+**Scope.** Build a versioned offline multiphysics material library (`multiphysics_materials.{hpp,cpp}`, canonical `kr.materials.v1` JSON) covering PCB, packaging, and enclosure materials (bulk and plated Cu, Al, AlN, FR-4/BT/ABF/PTFE/polyimide laminates, SAC305/SnPb solders, underfills, EMC, Si/SiC/GaN, air, ferrites). Store scalars and curves (`k(T)`, `cp(T)`, `E(T)`, `CTE(T)` below/above `T_g`, `Dk(f,T)`, `Df(f,T)`, `sigma(T)`, `D_m(T)`, `C_sat`, `beta_m`, orthotropic `C_ij`, Prony viscoelastic terms), process form (`bulk`/`plated`/`cured`), uncertainty bounds, primary-source citations, and redistribution license metadata. Expose `resolve_property(material, prop, context)` returning explicit diagnostic failure codes (`missing_temperature`, `out_of_measured_range`, `process_form_mismatch`, `property_absent`) instead of silent fallback constants, wired into `45`, `650`, `671`, `919`, and `942–948`.
+
+**Tests.** Baseline material schema checks, monotone linear/log-log interpolation within `1e-12`, below/above `T_g` piecewise CTE continuity, fail-closed refusal on all four missing-data modes, zero-network guarantee (`286`), and compatibility with `650` fixtures.
+
+**Done when.** All thermal, mechanical, moisture, magnetics, and EM solvers resolve temperature/frequency/cure-dependent material curves from one provenance-tracked offline library with explicit uncertainty/license ledgers and fail-closed range diagnostics.
+
+**Kill criterion.** Stop if any solver silently extrapolates outside `[T_min, T_max]` or `[f_min, f_max]` without an explicit opt-in override and report warning, if any bundled record lacks source/license metadata, or if legacy `45`/`650` fixtures drift.
+
+### 941. Cross-physics blind pre-registered solver verification harness (Class A/B/C), 4-band grading, singular-peak and sharp-resonance field comparison guards, and CI tier-slip gates
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, dual independent Parallel CLI gap audits of `outside5sigma.com/applied-multiphysics/` — Phase DC #2, `G01` + `AMP-GAP-06`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 155, 286, 541, 559, 566, 568, 724.
+
+**Why.** Solver validation is split across thermal (`155`), RF (`541`), and per-board signoff gates (`566`/`724`), and neither `541` nor `559` guards against point-probe blow-up at ideal metallic singularities or sharp-resonance depth distortion where a `1%` frequency shift causes `> 10%` sample error.
+
+**Scope.** Build a unified offline evaluation harness (`tools/multiphysics_eval.py`, `physics_eval_harness.{hpp,cpp}`) spanning **Class A** (exact analytic & NAFEMS benchmarks across EM, thermal, mechanics, moisture, magnetics, acoustics), **Class B** (published hardware measurements with hash-locked blind pre-registered tolerances and non-deleted misses), and **Class C** (cross-solver parity checks). Bind every field comparison to its physical probe support (radius/ring/volume average), excitation, reference class, and frequency window; separate resonance displacement from complex sample residuals (flagging unresolved linewidths, mismatched support, and singular corner point-probes while keeping raw errors visible); grade targets into four bands (`<= 0.1%`, `<= 1%`, `<= 10%`, `> 10%`, converting dB to linear ratios); compute $h$-refinement convergence order and Richardson uncertainty; and add a `--check-tier-slip` CI gate failing on any band regression.
+
+**Tests.** Narrow shifted-pole RLC fixture (pole shift within `1%` of linewidth while keeping raw sample error visible), ideal wedge singularity vs. finite-volume average (`<= 2%` after refinement), Class A/B/C schema & dB-to-linear checks, seeded tier-slip detection (exit code `2`), refusal of absent tolerances or singular nodal-max pass badges, and deterministic JSONL/Markdown output.
+
+**Done when.** One offline command runs Class A/B/C multiphysics benchmarks with singularity/resonance probe guards, 4-band accuracy scorecards, provenance ledgers, and CI tier-slip gating.
+
+**Kill criterion.** Stop if curve alignment can hide raw error, if a singular point probe earns a converged `pass` badge, if a seeded `> 1%` band regression fails to trigger `--check-tier-slip`, or if Class B tolerances can be edited without changing the locked hash.
+
+### 942. 2D/axisymmetric and 3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow, and Prony/WLF viscoelastic micro-mechanics FEM for vias, TSVs, solder joints, and package warpage
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, dual independent Parallel CLI gap audits of `outside5sigma.com/applied-multiphysics/` — Phase DC #3, `AMP-GAP-03` + `G04` + `G10`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 45, 286, 662, 668, 669, 671, 940.
+
+**Why.** `board_reliability_mech` (`671`) uses smeared rectangular Classical Lamination Theory and closed-form screening formulas at a single reference temperature, missing local Z-axis barrel/pad stress in plated vias and Cu TSVs, die-corner peel/shear stress, sequential layer-bonding/cooling build-up curvature history, and viscoelastic relaxation across polymer `T_g`.
+
+**Scope.** Build a deterministic clean-room C++20 continuum elasticity and thermo-viscoelastic FEM solver (`package_micromech_fem.{hpp,cpp}`) supporting 2D plane-stress/plane-strain, 2D axisymmetric (`r-z`), and 3D solids (`tri3`/`tri6`/`tet4`/`tet10`) with isotropic/orthotropic/anisotropic `C_ij`, exact nodal reaction forces, thermal free strain $\alpha(T)\Delta T$ (below/above `T_g`), hygroscopic strain from `943`, linear viscoelastic Prony-series + WLF shift relaxation, and sequential build-stage layer activation carrying prior strain through bonding, cooling, and release across finite elastic bond layers (explicitly excluding chemical cure kinetics and fracture prediction). Provide turnkey cells for plated-via/Cu-TSV axisymmetric and 3D periodic arrays (reporting offset/ring-averaged radial/hoop stress and pad protrusion, never singular corner maxima), C4/BGA bumps, die-underfill-substrate warpage, and glass-core build-up stacks.
+
+**Tests.** NAFEMS `LE1`/`LE10`/`LE11` and Lame concentric compound cylinder within `1%` (`0.1%` quadratic), bimetal strip within `0.1%`, axisymmetric vs. 3D periodic via cell agreement within `5%`, simultaneous-activation limit matching `671` within `1%`, reversed build-order curvature shift, Prony/WLF analytical relaxation within `0.1%`, reaction equilibrium `< 1e-9`, missing activation-temperature refusal, and `1t == Nt` determinism.
+
+**Done when.** Engineers evaluate local via/TSV/pad stress, sequential build-stage bow, and thermo-viscoelastic package warpage offline with NAFEMS-verified continuum accuracy and non-singular offset reporting.
+
+**Kill criterion.** Stop if NAFEMS `LE1`/`LE11` or Lame stress exceeds `1%` on refined quadratic meshes, if a corner singularity drives a verdict, if sequential stages silently reset prior strain, or if elastic stress is presented as a fatigue-life certification.
+
+### 943. Transient Fickian moisture diffusion (w = C/C_sat continuity), multi-stage soak/bake schedules, and hygro-thermo-mechanical package/board warpage and reflow delamination screening
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, dual independent Parallel CLI gap audits of `outside5sigma.com/applied-multiphysics/` — Phase DC #4, `AMP-GAP-01` + `G02`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 45, 286, 669, 671, 676, 940, 942.
+
+**Why.** `msl_reflow_audit` (`676`) checks static J-STD-020F exposure clocks and `671` computes thermal CTE bow only, missing asymmetric moisture ingress, partial dry-bake residual wetness, hygroscopic swelling bow (head-in-pillow / non-wet opens), and reflow vapor-pressure delamination.
+
+**Scope.** Build a deterministic 2D planar, 2D axisymmetric, and 3D transient Fickian moisture diffusion FEM solver (`moisture_hygro_fem.{hpp,cpp}`) formulated in normalized continuous wetness $w = C / C_{\text{sat}} \in [0, 1]$ so $C_{\text{sat}}\partial w/\partial t = \nabla\cdot(D(T)C_{\text{sat}}\nabla w)$ conserves flux and enforces continuous $w$ across multi-material interfaces while preserving exact concentration jumps $C = w C_{\text{sat}}$. Support multi-stage soak and bake schedules (`saturation`, `sealed`, Robin `surface-transfer` BCs), report mass uptake and residual interfacial wetness vs. time, couple hygroscopic free strain $\varepsilon_{\text{hygro}} = \beta_m C_{\text{sat}}(w - w_{\text{ref}})$ into `942` for signed hygro-thermal bow, keep J-STD-020F handling limits independent (`676`), and fail closed (`unassessed`) whenever $D(T)$, $C_{\text{sat}}$, or $\beta_m$ is missing from `940`.
+
+**Tests.** Analytical Crank slab and composite two-material interface Fickian uptake within `0.5%` (verifying $C$ jump equals $C_{\text{sat},1}/C_{\text{sat},2}$), sealed-face mass drift `< 0.1%`, multi-stage `85 C / 85% RH` soak + `125 C` bake conservation within `0.2%`, reversed asymmetric stack sign-flip and `< 5%` refined bow shift, missing-$\beta_m$ refusal, and `1t == Nt` determinism.
+
+**Done when.** Engineers simulate multi-stage moisture soak/bake profiles and coupled hygro-thermal package/rigid-flex warpage offline deterministically with explicit provenance and zero silent fallback constants.
+
+**Kill criterion.** Stop if interfacial flux conservation across a `10:1` $C_{\text{sat}}$ jump violates `0.5%`, if wetness goes out of `[0, 1 + 1e-9]`, if missing swelling data become zero strain, or if a moisture simulation can override J-STD-020F handling rules.
+
+### 944. Nonlinear k(T), Stefan-Boltzmann radiative, and transient/pulsed Z_th(t) thermal FEM, spatial complex K/W thermal transfer matrices, and bump/interposer package thermal network extraction
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, dual independent Parallel CLI gap audits of `outside5sigma.com/applied-multiphysics/` — Phase DC #5, `AMP-GAP-04` + `G03` + `G05`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 45, 150, 152, 155, 286, 666, 668, 669, 670, 940.
+
+**Why.** `thermal_dc` (`45`) models steady linear constant-`k` conduction only, missing `30–60%` high-temperature `k(T)` degradation in Si/SiC/GaN, nonlinear $T^4$ radiation, pulsed $Z_{\text{th}}(t)$ and sinusoidal spatial source-to-sensor temperature ripple/phase lag, and die-bump-interposer thermal resistance matrices (`669` currently takes user-supplied resistances).
+
+**Scope.** Build a deterministic 2D/axisymmetric/3D nonlinear and transient thermal FEM engine (`thermal_transient_nl.{hpp,cpp}`) reading `k(T)`, `cp(T)`, and `sigma(T)` from `940`. Implement damped Newton-Raphson for nonlinear `k(T)` and exact Jacobian Stefan-Boltzmann $T^4$ radiation, BDF2/Crank-Nicolson time stepping for pulsed $Z_{\text{th}}(t)$, small-signal frequency-domain spatial thermal transfer matrices (complex `K/W` gain and phase between named board source/sensor footprints with explicit linearization limits), and bounded die-bump-underfill-interposer sub-cell extraction producing multi-die thermal resistance matrices and open-bump/hotspot sensitivity maps (leaving enclosure CFD flow to `670`/`901`, with strict `< 1%` global energy balance).
+
+**Tests.** NAFEMS `T2`/`T3`/`T4`, semi-infinite convection, and Kirchhoff nonlinear `k(T)` within `0.1%–1%`; pulsed $Z_{\text{th}}(t)$ within `0.5%`; spatial sinusoidal transfer gain within `2%` and phase within `2 deg` with reciprocal source/sensor swap and low-frequency match to `45` within `1%`; multi-die bump-array symmetry within `2%`, open-bump hotspot shift, missing-heat-capacity refusal, and `1t == Nt` determinism.
+
+**Done when.** HyperRoute computes nonlinear `k(T)`, radiative, pulsed $Z_{\text{th}}(t)$, spatial frequency-domain thermal transfer matrices, and bump/interposer package thermal networks offline with `< 1%` energy balance and NAFEMS verification.
+
+**Kill criterion.** Stop if NAFEMS `T2`/`T3`/`T4` error exceeds `1%`, if energy balance exceeds `1%`, if heat capacity or jet film coefficients are guessed without data, or if board and package paths are double-counted.
+
+### 945. Native 2D planar and axisymmetric magneto-quasi-static (MQS) eddy-current, coil proximity R_ac(f)/L(f), low-frequency shield-can leakage, and permanent-magnet retention/stray-bias FEM solver
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, dual independent Parallel CLI gap audits of `outside5sigma.com/applied-multiphysics/` — Phase DC #6, `AMP-GAP-05` + `G06` + `G12`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 286, 559, 560, 562, 610, 694, 713, 714, 731, 798, 940.
+
+**Why.** Wound inductors, planar transformers, WPT coils, high-`mu` EMI shield cans, and permanent-magnet retention/sensor assemblies operate in DC-to-10 MHz magneto-quasi-static regimes where GHz FDTD (`919`) is Courant-limited and voxel PEEC (`562`) struggles with curved multi-turn windings, thin axisymmetric shells, and permanent-magnet forces.
+
+**Scope.** Build a deterministic clean-room C++20 2D planar ($A_z$) and 2D axisymmetric ($r A_\phi$) magnetostatic and harmonic eddy-current FEM solver (`magnetics_mqs_fem.{hpp,cpp}`) solving $\nabla\times(\nu\nabla\times\mathbf{A}) + j\omega\sigma\mathbf{A} = \mathbf{J}_s$ with stranded and solid multi-turn winding constraints. Compute frequency-dependent AC resistance $R_{\text{ac}}(f)$ and proximity ratio $F_R(f)$, self/mutual inductance $L(f), M(f)$, DC and low-frequency shield-can magnetic attenuation and residual field across sensor footprints (bounded strictly to declared linear permeability ranges), and coaxial permanent-magnet retention forces cross-checked by both energy derivative and surrounding air Maxwell stress-tensor integration plus static stray bias at Hall/inductive sensors.
+
+**Tests.** Analytical hollow-cylinder eddy shielding, Dowell 1D multi-layer proximity $R_{\text{ac}}(f)/R_{\text{dc}}$, Helmholtz coaxial rings `B(z)`, coaxial inductance, and two-disc-magnet polarity reversal / dipole far-field limit (`<= 3%` energy-vs-stress parity, `<= 5%` far limit); cross-check vs. `em3d_pypeec.py` (`562`) at DC/low-frequency within `1%`; skin-depth mesh guard (`>= 3` elements per $\delta$); permeability/remanence missing-data refusal; and `1t == Nt` determinism.
+
+**Done when.** Engineers quantify coil proximity losses `R(f)/L(f)`, DC/low-frequency shield-can leakage, and permanent-magnet retention/stray bias offline with analytical verification and skin-depth/saturation guards.
+
+**Kill criterion.** Stop if analytical eddy/Dowell benchmarks exceed `1%` error on skin-resolved meshes, if under-resolved skin depth (`h > delta/2`) or saturated permeability passes silently, or if a Maxwell stress integration surface crosses magnetic material.
+
+### 946. Electronics piezoelectric (termination-dependent admittance and Class-2 MLCC acoustic singing) and coupled enclosure acoustic cavity/vent/diaphragm vibro-acoustic FEM screening
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, dual independent Parallel CLI gap audits of `outside5sigma.com/applied-multiphysics/` — Phase DC #7, `AMP-GAP-07` + `G07` + `G08` + `G09`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 286, 404, 554, 556, 563, 670, 671, 694, 713, 784, 940, 942.
+
+**Why.** Class-2 BaTiO3/X7R MLCCs under SMPS ripple excite audible `20 Hz–20 kHz` PCB bending ("singing capacitors"), piezo buzzers/resonators shift frequency with electrical termination, and sealed or vented enclosures (`694`/`784`) suffer acoustic cavity and flexible-cover resonances unaddressed across items `1–939`.
+
+**Scope.** Build an electronics-scoped coupled piezoelectric and vibro-acoustic FEM module (`vibro_acoustic_piezo.{hpp,cpp}`): (1) linear piezoelectric coupling (`elastic <-> electrostatics`) for mounted MLCC stacks, buzzers, and ceramic resonators comparing open, short, reactive, and driven terminations, exporting passive small-signal admittance $Y(f)$ inside the validated band, and screening MLCC-to-PCB audible bending overlap; (2) 2D/3D quiescent-air Helmholtz pressure acoustics deriving sealed/vented air cavities from `694`/`784` enclosures to extract box modes, vent duct transfer, perforated Helmholtz damping, and fan-tone overlaps; and (3) monolithic compliant-diaphragm / PCB-to-air acoustic-structure interaction verifying interface power conservation. Explicitly exclude underwater sonar and sub-micron SAW/phononic nanofab.
+
+**Tests.** Analytical 1D piezo thickness-mode $f_s$/$f_p$ within `0.5%` with reversed-poling sign flip and passive load check, PZT cube eigenmodes within `1%`, 3D rigid box modes $f_{lmn}$ within `0.5%` (including multiplicity), Helmholtz vent/duct transfer within `2%`, piston-air-spring coupled resonance within `3%` with `<= 1%` interface power balance, MLCC antinode-to-node placement shift reducing coupling `> 10 dB`, missing piezo-tensor / unsealed-mesh refusals, and `1t == Nt` determinism.
+
+**Done when.** Engineers screen MLCC acoustic singing, termination-dependent piezo admittance, and enclosure cavity/vent/diaphragm vibro-acoustic resonances offline deterministically with energy conservation and strict material provenance.
+
+**Kill criterion.** Stop if analytical piezo $f_s$/$f_p$ or 3D box-mode errors exceed `0.5%`, if acoustic-structure coupling creates net energy, if unsealed meshes or invented piezo tensors pass silently, or if eigenvector amplitudes are reported as absolute SPL without source data.
+
+### 947. Concentric filled through-silicon via (TSV) axial resistance and barrier/thin-liner coaxial capacitance extractor for advanced package stacks
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, independent Parallel CLI gap audit of `outside5sigma.com/applied-multiphysics/` — Phase DC #8, `G13`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 286, 403, 559, 560, 669, 940.
+
+**Why.** `package_codesign` (`669`) tracks TSV connectivity and `pex_extract` (`403`) models plated PCB barrels with antipads, but neither resolves the distinct axial multi-layer conduction (`Cu` + barrier) and radial thin-oxide liner capacitance of a concentric filled through-silicon via.
+
+**Scope.** Add an opt-in concentric filled-TSV R/C extractor (`package_codesign` / `pex_extract`) accepting explicit conductive core/barrier layers, thin dielectric liner radii, substrate conductivity reference, and stated end-effect assumptions. Compute DC axial resistance and quasi-static radial liner capacitance, attach verified terms cleanly to a single package section without double-counting supplied parasitics, enforce minimum radial mesh resolution across thin liners, and keep semiconductor depletion explicitly `unassessed` outside the grounded-substrate approximation.
+
+**Tests.** Analytical parallel axial conductance and logarithmic coaxial liner capacitance within `1%` in the long-via limit after refinement, monotonic capacitance increase for thinner liners, missing substrate-reference refusal (`unassessed`), thin-liner under-resolution refusal, duplicate attachment refusal, and `1t == Nt` determinism.
+
+**Done when.** Concentric filled TSVs extract verified axial resistance and radial liner capacitance offline with thin-liner mesh guards and zero parasitic double-counting.
+
+**Kill criterion.** Stop if a bare package terminal synthesizes RC without liner/stack parameters, if a liner thinner than mesh resolution is silently dropped, or if measured and computed parasitics can be double-applied to the same section.
+
+### 948. Bounded elastomer gasket-squeeze contact and fastener/mounting-hole bearing-strain screening for PCB enclosures
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, independent Parallel CLI gap audit of `outside5sigma.com/applied-multiphysics/` — Phase DC #9, `G11`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 286, 671, 694, 784, 940, 942.
+
+**Why.** Geometric clearance checks and enclosure manufacturing DFM (`911`) cannot verify elastomer seal compression reaction forces in a lid groove or local bearing strain around fastener-loaded PCB mounting holes.
+
+**Scope.** Provide two bounded continuum mechanics screening cells (`gui_enclosure_studio` / `board_reliability_mech` / `942`): (1) a 2D/axisymmetric Neo-Hookean/Mooney-Rivlin elastomer gasket in a rigid groove under prescribed lid travel reporting contact gap, reaction force, and rigid-wall penetration; and (2) a pin-loaded reinforced PCB mounting hole under prescribed fastener preload/bearing displacement reporting finite-distance strain and stress concentration. Require measured constitutive curves (`940`) and explicit contact/tolerance declarations; report screening limits clearly and never imply IP ingress certification or failure verdicts from singular contact edges.
+
+**Tests.** Free uniaxial elastomer analytical curve within `3%`, zero-travel and frictionless-release controls, symmetric groove contact keeping rigid penetration `< 0.5%` of gasket thickness, wide-plate circular-hole Kirsch stress concentration converging within `5%` of `3.0`, missing constitutive-law refusal, and `1t == Nt` determinism.
+
+**Done when.** Engineers screen enclosure gasket squeeze forces and PCB fastener mounting-hole bearing strain offline with analytical verification, penetration limits, and explicit non-IP-certification scope bounds.
+
+**Kill criterion.** Stop if missing elastomer constitutive data yield a verdict, if rigid penetration exceeds `0.5%` of gasket thickness, if a singular contact edge drives failure, or if contact pressure alone is labelled an IP ingress rating.
+
+### 949. Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking)
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, independent Parallel CLI gap audit of `outside5sigma.com/applied-multiphysics/` — Phase DC #10, `AMP-GAP-08`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 543, 727, 928, 938.
+
+**Why.** `em3d_field_slices` (`727`) plots pre-computed 2D EM magnitude slices and `em3d_field_calc` (`938`) evaluates EM expressions only, lacking cross-physics symmetry unfolding, discontinuous material-interface rendering, memory-bounded multi-frequency field retention, streaming sweep/residual plots, and eigenmode crossing tracking.
+
+**Scope.** Build a unified cross-physics post-processing dataset engine (`field_dataset_pipeline.{hpp,cpp}`) supporting acyclic dataset chains (`solution -> mirror / revolve / periodic_array / difference_join -> cutplane / cutline / cutpoint`) with exact vector parity (`+1/-1` per symmetry plane for `E`, `H`, `J`, `u`, `q`), geometric overlap refusal, and discontinuous per-domain material-interface field storage preserving distinct left/right normal values across boundaries without nodal averaging. Add memory-budgeted selective field retention (`max_field_mb`, keeping scalars/S-parameters at all steps while retaining volumetric fields only for pinned/endpoint/strided steps), incremental streaming sweep/residual plot events, and MAC/overlap eigenmode tracking across parametric sweeps.
+
+**Tests.** Quarter-symmetry mirror and axisymmetric revolve matching full-body 3D field integrals within `1e-12` (with odd/even vector parity sign checks), two-dielectric interface preserving exact `E_n1 / E_n2 = eps_2 / eps_1` jump with zero smearing, overlapping-copy refusal, `max_field_mb` cap enforcement on a 64-step sweep, modal-crossing tracking on a 2-mode cylindrical cavity sweep, and deterministic replay.
+
+**Done when.** All 3D HyperRoute physics solvers feed one composable dataset pipeline that accurately unfolds symmetric solves, preserves discontinuous material-interface jumps, bounds sweep RAM, streams convergence plots, and tracks crossing modes.
+
+**Kill criterion.** Stop if nodal averaging smears a stepped normal boundary field by `> 1e-6`, if mirror/revolve parity flips a vector sign on an odd symmetry component, or if volumetric sweep storage exceeds `max_field_mb`.
+
+### 950. Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, independent Parallel CLI gap audit of `outside5sigma.com/applied-multiphysics/` — Phase DC #11, `AMP-GAP-09`; [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)).
+
+**Depends on.** 286, 516, 558, 785, 923, 940, 949.
+
+**Why.** `collab_oplog` (`516`) tracks PCB copper edits only and `em3d_contract` (`558`) handles EM cutouts; across HyperRoute's expanding multiphysics stack, humans and the Local AI co-engineer (`785`/`923`) need one declarative typed study spec with reversible auditable patches, fine-grained stage invalidation, and rapid parameter-slider intuition views.
+
+**Scope.** Define a canonical versioned multiphysics study schema (`kr.multiphysics.spec.v1`, `multiphysics_spec_oplog.{hpp,cpp}`) encapsulating typed SI parameters, board/geometry bindings, material references (`940`), physics/coupling declarations, mesh/study settings, dataset pipelines (`949`), explicit `assumptions`, and `missing` items. Implement an append-only hash-chained RFC 6902 JSON-Patch operation log recording `actor` (`user` or `local_ai:<tool>`), mandatory `reason` for AI mutations, `patch`, `inverse`, `before`/`after` SHA-256 hashes, validation status, and exact stage invalidation (`geometry`, `mesh`, `solution`, `plots`) so plot edits never re-solve and BC edits never re-mesh. Add an offline GUI exploration panel (`gui_physics_play.hpp`, Play presets for heat-spreading plate, via/TSV stress cell, cavity resonance, and coil proximity) with bounded sliders, hover BC tooltips, live energy/equilibrium readouts, and single-click undo.
+
+**Tests.** Hash-chain integrity and corruption detection, patch/undo round-trip restoring byte-identical canonical spec hashes, stage-invalidation matrix (plot edit invalidates `plots` only; BC edit invalidates `solution+plots` only; geometry edit invalidates all four), empty-`reason` AI mutation refusal, and deterministic Play-panel slider sweep fixture.
+
+**Done when.** Humans and Local AI tools author, patch, undo, and cache multiphysics studies through one hash-chained declarative spec with zero redundant re-meshing/re-solving and interactive offline parameter-slider exploration.
+
+**Kill criterion.** Stop if a plot-only edit invalidates a cached mesh or solution, if an AI mutation bypasses schema validation or hash-chaining, or if undo fails to restore the exact prior canonical spec hash.
 
 ## 5. Findings for later stages, and left out on purpose
 
