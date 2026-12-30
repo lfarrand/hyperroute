@@ -7,6 +7,7 @@
 #include "kr/region_infer.hpp"
 
 #include <cstddef>
+#include <future>
 #include <memory>
 #include <optional>
 #include <string>
@@ -92,6 +93,14 @@ private:
 struct FastPlacementPanelState {
     FastPlacePreset preset = FastPlacePreset::InteractiveFast;
     bool place_silk = false;
+    void start(const GuiFastPlacementController& controller);
+    void poll(GuiFastPlacementController& controller);
+    void cancel() { discard = true; }
+    bool busy() const { return pending.valid(); }
+    bool discard = false;
+    std::string error;
+private:
+    std::future<GuiFastPlacementController> pending;
 };
 
 // Draw inside the host's window. Returns true when the applied layout changes.

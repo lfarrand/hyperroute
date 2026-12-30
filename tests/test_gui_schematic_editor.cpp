@@ -68,8 +68,8 @@ TEST_CASE_METHOD(Workspace, "Built-in symbols have their own library identity on
     REQUIRE(e.objects().size() == 1);
     CHECK(e.objects().front().reference == "R1");
     const auto& contents = e.document().files().begin()->second;
-    CHECK(contents.find("HyperRoute:R") != std::string::npos);
-    CHECK(contents.find("Device:R") == std::string::npos);
+    CHECK(contents.find("Device:R") != std::string::npos);
+    CHECK(contents.find("HyperRoute:R") == std::string::npos);
 }
 
 TEST_CASE_METHOD(Workspace, "Schematic palette creates named, rotated and mirrored parts", "[gui_schematic_editor]") {

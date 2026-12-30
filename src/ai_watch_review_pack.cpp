@@ -117,7 +117,7 @@ void AiWatchController::Pass::decoupling(std::string capacitor, std::string vdd_
     const double target = preferences_.decoupling_target_mm;
     if (distance > target && std::isfinite(distance)) {
         submit(bounds, {"decoupling", capacitor, {}, "Distance to " + vdd_pin + " is " +
-                        number(distance) + " mm. Move within " + number(target) + " mm.",
+                        number(std::round(distance * 100) / 100) + " mm. Move within " + number(target) + " mm.",
                         cap, false, WatchEvidence::SolverVerified, 1, {}, distance / target});
     }
 }
@@ -141,7 +141,7 @@ void AiWatchController::Pass::thermal(std::string hot, std::string sensitive, Ve
     if (cancelled() || !overlaps(bounds, dirty_)) return;
     const double distance = norm(source - victim) / 1000;
     if (distance < preferences_.hot_exclusion_mm) {
-        submit(bounds, {"thermal", sensitive, {}, "Only " + number(distance) + " mm from " + hot +
+        submit(bounds, {"thermal", sensitive, {}, "Only " + number(std::round(distance * 100) / 100) + " mm from " + hot +
                         ". Keep at least " + number(preferences_.hot_exclusion_mm) + " mm away.",
                         victim, false, WatchEvidence::SolverVerified, 1, {}, {}});
     }

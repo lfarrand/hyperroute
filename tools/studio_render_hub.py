@@ -7,8 +7,7 @@ The public page contains no project data. All API calls require a bearer token.
 POST /api/render returns image/png. X-Studio-Metadata holds compact JSON with
 the request parameters and the PNG digest. POST /api/cancel takes the job ID.
 A runner(board_snapshot, settings, cancel_event) returns complete PNG bytes.
-For a standalone build, point --executable at the binary compiled with
-KR_STUDIO_RENDER_MAIN. A generated local token is shown once at startup.
+Use --executable to select the HyperRoute CLI. A generated local token is shown once at startup.
 """
 
 import argparse
@@ -210,7 +209,7 @@ class Handler(BaseHTTPRequestHandler):
                 self.headers.get("Sec-Fetch-Site", "same-origin") not in ("same-origin", "none")):
             self.reply(403, {"error": "Origin refused"})
             return False
-        if self.command == "GET" and self.path == "/":
+        if self.command == "GET" and self.path in ("/", "/favicon.ico"):
             return True
         supplied = self.headers.get("Authorization", "").encode("latin-1")
         if not hmac.compare_digest(supplied, ("Bearer " + self.server.token).encode()):
@@ -223,6 +222,8 @@ class Handler(BaseHTTPRequestHandler):
             return
         if self.path == "/":
             self.reply(200, PAGE.encode(), "text/html; charset=utf-8")
+        elif self.path == "/favicon.ico":
+            self.reply(204, b"", "image/x-icon")
         elif self.path == "/health":
             self.reply(200, {"ok": True})
         elif self.path == "/api/boards":
@@ -257,6 +258,9 @@ class Handler(BaseHTTPRequestHandler):
                     if event:
                         event.set()
                 return self.reply(200 if event else 404, {"cancelled": bool(event)})
+            if isinstance(data, dict) and "spp" in data and (
+                    type(data["spp"]) is not int or not 1 <= data["spp"] <= 256):
+                return self.reply(400, {"error": "Samples must be a whole number from 1 to 256."})
             options = settings(data)
         except (ValueError, RecursionError):
             return self.reply(400, {"error": "Invalid request"})
@@ -301,6 +305,7 @@ class Handler(BaseHTTPRequestHandler):
 PAGE = """<!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>HyperRoute Studio</title>
+
 <style>
 *{box-sizing:border-box}body{margin:0 auto;padding:clamp(16px,4vw,48px);max-width:1300px;
 background:#101a20;color:#f2f6f7;font:16px system-ui}h1{font-weight:500;letter-spacing:-.04em}
@@ -311,6 +316,11 @@ input,select{margin-top:6px;width:100%}button,a{cursor:pointer;text-decoration:n
 #render,#connect{background:#8ae6ca;color:#0d2924}button:disabled{opacity:.5}
 img{width:100%;border-radius:12px}output{display:block;overflow-wrap:anywhere}
 [hidden]{display:none}#photo{min-height:25vh;background:#192931;border-radius:12px}
+@media(prefers-color-scheme:light){
+ body{background:#f5f9fa;color:#18323c}label{color:#264955}
+ input,select,button,a{background:white;color:#162c34;border-color:#78939d}
+ #photo{background:#e1ecef}#render,#connect{background:#006753;color:white}
+}
 </style>
 <h1>HyperRoute Studio</h1>
 <section><label>Access token<input id="token" type="password" autocomplete="off"></label>
@@ -335,15 +345,31 @@ async function api(route,body){
  if(!r.ok)throw Error((await r.json()).error || 'Request failed');
  return r;
 }
+function disconnect(){
+ el('board').replaceChildren();
+ el('render').disabled=true;
+ el('save').hidden=el('preview').hidden=true;
+ say('Connect to load your boards.');
+}
+el('token').oninput=disconnect;
 el('connect').onclick=async()=>{
+ disconnect();
+ if(!el('token').value){say('Bearer token required');return}
+ el('token').disabled=el('connect').disabled=true;
  try{
   const {boards}=await (await api('boards')).json();
   el('board').replaceChildren(...boards.map(name=>new Option(name,name)));
   el('render').disabled=!boards.length || !!job;
   say(boards.length?'Choose a board and camera.':'No boards in this project.');
  }catch(e){say(e.message)}
+ finally{el('token').disabled=el('connect').disabled=false}
 };
 el('render').onclick=async()=>{
+ const samples=Number(el('spp').value);
+ if(!Number.isInteger(samples)||samples<1||samples>256){
+  say('Samples must be a whole number from 1 to 256.');el('spp').focus();return;
+ }
+ el('token').disabled=el('connect').disabled=true;
  const [width,height]=el('size').value.split('x').map(Number);
  job=Array.from(crypto.getRandomValues(new Uint32Array(4))).join('-');
  el('render').disabled=true;el('cancel').disabled=false;say('Rendering…');
@@ -355,7 +381,7 @@ el('render').onclick=async()=>{
   url=URL.createObjectURL(image);el('preview').src=url;el('save').href=url;
   el('save').hidden=el('preview').hidden=false;say('SHA-256 '+r.headers.get('X-Content-SHA256'));
  }catch(e){say(e.message)}
- finally{job=null;el('render').disabled=false;el('cancel').disabled=true}
+ finally{job=null;el('token').disabled=el('connect').disabled=el('render').disabled=false;el('cancel').disabled=true}
 };
 el('cancel').onclick=async()=>{try{await api('cancel',{id:job})}catch(e){say(e.message)}};
 </script></html>"""

@@ -3,7 +3,7 @@
 # Copyright (C) 2026 Lee Farrand
 """Offline Describe Your Board studio. Run with --browser or visit the printed URL."""
 import argparse
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import CancelledError, ThreadPoolExecutor
 import hashlib
 import html
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -250,6 +250,11 @@ class StudioServer(ThreadingHTTPServer):
             number = stage if isinstance(stage, int) else STAGE_NUMBER.get(stage)
             with self.lock:
                 job = self.jobs[job_id]
+                if job.get("cancelling"):
+                    raise CancelledError("Generation cancelled.")
+                if stage == "commit":
+                    job["committing"] = True
+                    return
                 if number in range(7):
                     job["stage"] = number
                 job.update(percent=pct, message=message)
@@ -278,7 +283,7 @@ class StudioServer(ThreadingHTTPServer):
                     refusal = str(exc)
                 if translation:
                     if translation["provenance"] == "local_ai_gbnf":
-                        provenance = "Local AI (GBNF)"
+                        provenance = "Local AI (offline)"
                     else:
                         note = "Local worker unavailable or translation declined. Using the deterministic parser."
                     prompt = _build_text(translation, prior)
@@ -309,6 +314,8 @@ class StudioServer(ThreadingHTTPServer):
                     # The revision is already committed. Rendering must not desynchronise undo.
                     job["warnings"].append(f"Preview unavailable: {exc}")
                     job["status"] = "review"
+        except CancelledError:
+            job = {"id": job_id, "status": "cancelled", "previous": self.current}
         except Exception as exc:
             job = {"id": job_id, "status": "error", "warnings": [str(exc)], "previous": self.current}
         with self.lock:
@@ -323,6 +330,12 @@ class StudioServer(ThreadingHTTPServer):
 
     def action(self, path, data):
         with self.lock:
+            if path == "/api/cancel":
+                job = self.jobs.get(self.running)
+                if not job or data.get("id") != self.running or job.get("committing"):
+                    return 409, {"error": "This job has already finished."}
+                job["cancelling"] = True
+                return 200, {"cancelling": True}
             if path == "/api/stop":
                 return 200, {"stopped": True}
             if self.running:
@@ -554,8 +567,8 @@ header{font-size:16px}header small{font-size:12px}textarea{min-height:95px}}
 </head>
 <body>
 <header>
-<img width="34" height="34" alt="" src="/favicon.ico"><button id="theme" type="button">Theme</button>
-HyperRoute <small>Local studio · Offline</small><button id="stop">Stop studio</button>
+<img width="34" height="34" alt="" src="/favicon.ico">HyperRoute <small>Local studio · Offline</small>
+<button id="theme" type="button">Theme</button><button id="stop">Stop studio</button>
 </header>
 <main>
 <aside>
@@ -564,8 +577,10 @@ HyperRoute <small>Local studio · Offline</small><button id="stop">Stop studio</
 <textarea id="prompt" required maxlength="8000" placeholder="Describe the PCB you want to build..."></textarea>
 <small>Start with a template or write your own brief.</small>
 <div class="row" id="chips">@CHIPS@</div>
-<label class="row"><input type="checkbox" id="localAI"@CHECKED@>Local AI Translator (Offline GBNF)</label>
+<label class="row"><input type="checkbox" id="localAI"@CHECKED@>Local AI translator (offline)</label>
+<p role="alert" id="error"></p>
 <button id="generate">Generate PCB</button>
+<button type="button" id="cancel" hidden>Cancel generation</button>
 </form>
 <hr>
 <form id="refine">
@@ -577,7 +592,7 @@ HyperRoute <small>Local studio · Offline</small><button id="stop">Stop studio</
 </form>
 <ol id="changes"></ol>
 <p class="hint">Every revision gets its own folder. Your open board stays unchanged.</p>
-<p role="alert" id="error"></p>
+
 </aside>
 <article>
 <ol id="steps" aria-label="Generation progress">@STAGES@</ol>
@@ -712,7 +727,16 @@ function busy(state) {
   $("undo").disabled = state || !current.can_undo;
   $("open").disabled = $("folder").disabled = state || !current.project;
 }
+$("cancel").onclick=async()=>{
+  try {
+    await api("cancel",{id:$("cancel").dataset.job});
+    $("cancel").disabled=true;
+  } catch (error) { $("error").textContent=error.message; }
+};
 function progress(job) {
+  $("cancel").hidden=job.status!=="running" || job.committing;
+  $("cancel").disabled=Boolean(job.cancelling);
+  $("cancel").dataset.job=job.id;
   const steps = [...$("steps").children];
   steps.forEach((step,i) => {
     step.classList.toggle("reached", i < job.stage);
@@ -722,18 +746,21 @@ function progress(job) {
   banner.className = job.status;
   banner.replaceChildren();
   const labels = {verified:"VERIFIED · 0 DRC · 100% Routed",review:"REVIEW REQUIRED",
-    refused:"REFUSED · Safety Gate", error:"Generation failed",running:"Working · "+(steps[job.stage-1]?.textContent || "Setup")};
-  add(banner, "strong", labels[job.status]);
+    cancelled:"Generation cancelled",refused:"REFUSED · Safety Gate", error:"Generation failed",running:"Working · "+(steps[job.stage-1]?.textContent || "Setup")};
+  add(banner, "strong", job.cancelling ? "Cancelling after this step…" : labels[job.status]);
   if (job.provenance) {
     banner.append(" ");
     add(banner, "span", job.provenance).className="badge";
   }
   if (job.translator_note) add(banner, "div", job.translator_note);
   if (job.status==="running" && job.message) add(banner, "div", job.percent+"% · "+job.message);
-  const retained=current.id && ["running","error"].includes(job.status);
+  const retained=current.id && ["running","error","cancelled"].includes(job.status);
   $("preview").classList.toggle("retained",Boolean(retained));
   if (retained) add(banner,"div","Showing the previous revision.");
-  if (job.status==="error") $("error").textContent=[...new Set(job.warnings || [])].join(" ");
+  if (job.status==="error") {
+    $("error").textContent=[...new Set(job.warnings || [])].join(" ");
+    add(banner,"div",$("error").textContent);
+  }
   else for (const warning of job.warnings || []) add(banner,"div",warning);
   if (job.status==="review") {
     const drc=job.result.drc_summary, route=job.result.routing_summary;

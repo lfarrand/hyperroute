@@ -43,15 +43,6 @@ void offline(const Str& value) {
             "remote or external resource");
 }
 
-void check_strings(const Json& v) {
-    offline(v.str_val);
-    for (auto& item : v.arr_val) check_strings(item);
-    for (auto& [k, item] : v.obj_val) {
-        offline(k);
-        check_strings(item);
-    }
-}
-
 Json parse(View bytes) {
     if (bytes.starts_with("\xef\xbb\xbf")) bytes.remove_prefix(3);
     require(std::count_if(bytes.begin(), bytes.end(),
@@ -61,7 +52,6 @@ Json parse(View bytes) {
     Str error;
     if (!detail::StrictJsonParser(bytes).parse(v, error))
         throw std::invalid_argument("EasyEDA JSON: " + error);
-    check_strings(v);
     return v;
 }
 
@@ -471,15 +461,26 @@ struct Design {
         }
         require(type == "3" && board.copper_layers.empty(), "expected one Standard PCB and schematic sheets");
         auto input = read_easyeda_input(bytes, path);
+        std::set<Str> unresolved;
+        for (const auto& part : input.records.unresolved_parts) unresolved.insert(part.designator);
         if (input.board.input)
-            for (auto& issue : input.board.input->issues)
+            for (const auto& issue : input.board.input->issues) {
+                if (issue.fact == InputFact::Geometry && issue.state == InputState::Absent &&
+                    unresolved.contains(issue.object)) {
+                    report.losses.push_back(issue.message);
+                    continue;
+                }
                 require(issue.fact != InputFact::Outline && issue.fact != InputFact::Layers &&
                             issue.fact != InputFact::Spans &&
                             (issue.fact != InputFact::Geometry || issue.state == InputState::Unsupported),
                         issue.message);
+            }
         board = std::move(input.records);
-        require(board.doc_check.kind == EasyEdaDocumentKind::StandardPcb && board.unresolved_parts.empty(),
-                "malformed PCB or unresolved package");
+        require(board.doc_check.kind == EasyEdaDocumentKind::StandardPcb, "malformed PCB");
+        for (const auto& part : board.unresolved_parts) {
+            report.losses.push_back("Missing footprint geometry for " + part.designator + ". Supply the package before fabrication.");
+        }
+        std::erase_if(board.components, [](const auto& c) { return !c.resolved; });
         for (auto& diag : board.diagnostics) report.losses.push_back(diag);
         for (auto& u : board.unknown_shapes)
             report.losses.push_back("Unsupported " + u.command + " " + u.g_id);
@@ -514,6 +515,44 @@ struct Design {
                 "Review non-copper graphics. Only silk text, lines and component fields migrated.");
     }
 
+    // Reuse the reader's surviving V3 records after revision resolution.
+    // Map named fields to the V2 positions used by the footprint writer.
+    static Json pro_row(const ProAuditEntry& entry) {
+        if (entry.raw.starts_with('[')) return parse(entry.raw);
+        View data(entry.raw);
+        const auto delimiter = data.find("||");
+        require(delimiter != View::npos, "invalid Pro record");
+        data.remove_prefix(delimiter + 2);
+        if (data.ends_with('|')) data.remove_suffix(1);
+        const auto body = parse(data);
+        Json row;
+        row.kind = Json::Kind::Array;
+        auto& fields = row.arr_val;
+        fields.resize(16);
+        fields[1].str_val = entry.id;
+        const auto assign = [&](size_t i, const Str& key) { fields[i] = get(body, key); };
+        if (entry.type == "LAYER") assign(2, "layerType");
+        else if (entry.type == "COMPONENT") {
+            assign(3, "layerId");
+            assign(7, "attrs");
+        } else if (entry.type == "PAD_NET") {
+            assign(2, "padNum");
+            assign(3, "padNet");
+            assign(4, "padId");
+        } else if (entry.type == "PAD") {
+            assign(3, "netName");
+            assign(4, "layerId");
+            assign(5, "num");
+            assign(6, "centerX");
+            assign(7, "centerY");
+            assign(8, "padAngle");
+            assign(9, "hole");
+            assign(10, "defaultPad");
+            assign(15, "plated");
+        } else throw std::invalid_argument("Unsupported Pro record " + entry.type);
+        return row;
+    }
+
     // Inspect the original footprint rows as well as the routed projection.
     // The latter does not retain the local pad axes or SLOT/OVAL variants.
     void pro_pads(const EasyEdaProBoard& native, const Json& manifest) {
@@ -522,11 +561,11 @@ struct Design {
         Files roles, sides;
         std::map<ExternalPin, Str> pin_nets, id_nets;
         for (auto& e : native.audit) {
-            if (e.type == "PAD") definitions[e.document].push_back(parse(e.raw));
+            if (e.type == "PAD") definitions[e.document].push_back(pro_row(e));
             if (e.document != native.pcb_id ||
                 (e.type != "PAD_NET" && e.type != "LAYER" && e.type != "COMPONENT" && e.type != "ATTR"))
                 continue;
-            auto r = parse(e.raw);
+            auto r = pro_row(e);
             if (e.type == "PAD_NET") {
                 auto id = r.arr_val.size() > 4 ? field(r, 4) : Str{};
                 auto& table = id.empty() ? pin_nets : id_nets;
@@ -647,6 +686,10 @@ struct Design {
         }
         for (auto& e : native.audit) {
             if (e.type == "PAD" || e.type == "COMPONENT") continue;
+            if (native.generation == ProGeneration::LogV3) {
+                if (e.fidelity != ProFidelity::Exact) report.losses.push_back(e.type + " " + e.id + " " + e.detail);
+                continue;
+            }
             if (e.document == native.pcb_id && e.type == "POLY" && e.fidelity == ProFidelity::Unsupported &&
                 field(parse(e.raw), 4) == "11") {
                 auto r = parse(e.raw);
@@ -691,9 +734,13 @@ struct Design {
     }
 
     void pro(const Str& archive) {
+        if (is_easyeda_pro_log(archive)) {
+            pro_board(archive, {});
+            return;
+        }
         Files members;
         gerber_zip::read(archive, [&](Str path, Str data) {
-            offline(data);
+            offline(path);
             require(members.emplace(path, std::move(data)).second, "duplicate ZIP entry");
         });
         Json manifest;
@@ -720,7 +767,8 @@ struct Design {
                 require(symbols.emplace(key, pro_symbol(rows(data), report, key)).second, "duplicate symbol");
             else if (path.ends_with(".epcb") || path.ends_with(".efoo")) {
                 (void)rows(data);
-            } else if (!path.ends_with(".esch") && path != "project.json")
+            } else if (!path.ends_with(".esch") && path != "project.json" && !path.starts_with("PCB/") &&
+                       !path.starts_with("FOOTPRINT/") && !is_easyeda_pro_log(data))
                 report.losses.push_back("Unused member " + path);
         }
         for (auto& [path, data] : members) {
@@ -1167,6 +1215,7 @@ void project_files(const Str& name, const EasyEdaRuleSet& rules, Files& files, R
                                  ",\"version\":1},\"net_settings\":{\"classes\":[" + settings +
                                  "}],\"meta\":{\"version\":4}}}\n";
     for (Str lib : {"sym", "fp"}) {
+        if (lib == "sym" && !files.contains(name + ".kicad_sym")) continue;
         auto ext = lib == "sym" ? ".kicad_sym" : ".pretty";
         files[lib + "-lib-table"] = "(" + lib + "_lib_table (version 7)\n (lib (name " + q(name) +
                                     ") (type \"KiCad\") (uri " + q("${KIPRJMOD}/" + name + ext) +
@@ -1202,7 +1251,9 @@ EasyEdaProject convert_easyeda_project(const Files& inputs, const Str& name) {
     auto& r = d.report;
     for (auto& [path, bytes] : inputs) {
         offline(path);
-        bool pro = lower(path).ends_with(".epro");
+        const auto ext = lower(fs::path(path).extension().string());
+        const bool pro = ext == ".epro" || ext == ".epro2" || ext == ".eprj3" ||
+                         ext == ".eprj2" || bytes.starts_with("PK\x03\x04") || is_easyeda_pro_log(bytes);
         require(bytes.size() <= remaining &&
                     bytes.size() <= (pro ? gerber_zip::max_archive : gerber_zip::max_file),
                 "input size limit");
@@ -1216,7 +1267,7 @@ EasyEdaProject convert_easyeda_project(const Files& inputs, const Str& name) {
             d.standard(path, bytes);
         }
     }
-    require(!d.sheets.empty() && !d.board.components.empty(), "expected sheets and populated PCB");
+    require(!d.board.components.empty(), "expected a populated PCB");
     std::map<Str, Str> packages;
     std::set<Str> module_names;
     for (auto& c : d.board.components) {
@@ -1234,7 +1285,10 @@ EasyEdaProject convert_easyeda_project(const Files& inputs, const Str& name) {
                 r.mismatches.push_back("Package " + ref + " schematic " + p.package + " PCB " +
                                        packages.at(ref));
     Files files;
-    auto links = schematics(d, name, files);
+    Links links;
+    if (d.sheets.empty()) {
+        r.losses.push_back("PCB only. No schematic was supplied for pin-net verification.");
+    } else links = schematics(d, name, files);
     write_board(d, links, name, files);
     project_files(name, d.board.rules, files, r);
     r.losses.push_back("Review silk placement and fonts, missing artwork, component fields and lock states.");
@@ -1295,8 +1349,17 @@ EasyEdaConversionReport convert_easyeda_project_files(const std::vector<fs::path
 #include <iostream>
 int main(int argc, char** argv) {
     try {
-        if (argc < 4) throw std::invalid_argument("usage: easyeda-convert OUTPUT NAME INPUT...");
-        kr::convert_easyeda_project_files({argv + 3, argv + argc}, argv[1], argv[2]);
+        constexpr auto usage = "Usage: kr_easyeda_to_kicad OUTPUT NAME INPUT...\n"
+            "Use a new output directory and a project name. Supply Standard JSON files or one Pro "
+            "ZIP (.epro, .epro2) or DOCHEAD log (.eprj2, .eprj3).\n"
+            "Example: kr_easyeda_to_kicad converted demo board.json\n";
+        if (argc == 2 && std::string_view(argv[1]) == "--help") {
+            std::cout << usage;
+            return 0;
+        }
+        if (argc < 4) throw std::invalid_argument(usage);
+        const auto report = kr::convert_easyeda_project_files({argv + 3, argv + argc}, argv[1], argv[2]);
+        for (const auto& loss : report.losses) std::cerr << "Review: " << loss << '\n';
         return 0;
     } catch (const std::exception& error) {
         std::cerr << error.what() << '\n';

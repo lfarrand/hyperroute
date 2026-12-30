@@ -49,6 +49,9 @@ public:
     ~GuiLocalAiPanel();
     void initialize(const std::filesystem::path& preferences, const std::filesystem::path& worker = {});
     bool verified() const;
+    std::string active_pack() const;
+    local_ai_manager::Hardware detected_hardware() const;
+    std::string npu_summary() const;
     local_ai_manager::SelfTestReport self_test();
     bool install(const std::filesystem::path& file, bool experimental = false);
     void ask(std::string question);

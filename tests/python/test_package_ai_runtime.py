@@ -187,6 +187,19 @@ class PackageTests(unittest.TestCase):
                 check()
 
     @unittest.skipUnless(os.getenv("KR_NATIVE_WORKER"), "CTest supplies the compiled worker")
+    def test_helper_usage(self):
+        worker = Path(os.environ["KR_NATIVE_WORKER"])
+        for stem in ("hyperroute-ai", "kr_multiboard", "kr_ai_package_probe"):
+            exe = worker.with_name(stem + worker.suffix)
+            if not exe.exists():
+                self.skipTest("Build the runtime helpers to check their usage")
+            for flag in ("--help", "--version", "--unknown"):
+                with self.subTest(stem=stem, flag=flag):
+                    result = subprocess.run([exe, flag], input=b"", capture_output=True, timeout=10)
+                    self.assertEqual(result.returncode == 0, flag != "--unknown")
+                    self.assertIn(stem.encode(), result.stdout + result.stderr)
+
+    @unittest.skipUnless(os.getenv("KR_NATIVE_WORKER"), "CTest supplies the compiled worker")
     def test_live_worker(self):
         worker = Path(os.environ["KR_NATIVE_WORKER"])
         runtime = json.loads(Path(os.environ["KR_AI_MANIFEST"]).read_bytes())

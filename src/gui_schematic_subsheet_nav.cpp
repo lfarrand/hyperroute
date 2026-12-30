@@ -502,10 +502,10 @@ SubSheetCommand move_resize_subsheet_block(const Editor& editor, const std::stri
 #ifdef KR_HAS_IMGUI
 namespace {
 void geometry_fields(SubSheetDialog& d) {
-    ImGui::InputDouble("X (mm)", &d.at.x);
-    ImGui::InputDouble("Y (mm)", &d.at.y);
-    ImGui::InputDouble("Width (mm)", &d.size.x);
-    ImGui::InputDouble("Height (mm)", &d.size.y);
+    ImGui::InputDouble("X (mm)", &d.at.x, 0, 0, "%.3f");
+    ImGui::InputDouble("Y (mm)", &d.at.y, 0, 0, "%.3f");
+    ImGui::InputDouble("Width (mm)", &d.size.x, 0, 0, "%.3f");
+    ImGui::InputDouble("Height (mm)", &d.size.y, 0, 0, "%.3f");
 }
 
 NewSubSheet dialog_spec(const SubSheetDialog& d) {
@@ -538,25 +538,31 @@ std::optional<SubSheetCommand> draw_subsheet_breadcrumbs(Editor& editor, SubShee
     if (ImGui::SmallButton("Parent") || (keyboard && (ImGui::IsKeyPressed(ImGuiKey_Backspace, false) ||
         ImGui::IsKeyPressed(ImGuiKey_Escape, false) || (io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_UpArrow, false)))))
         nav.navigate_parent(editor);
+    const auto beside = [](const char* label) {
+        const auto& style = ImGui::GetStyle();
+        const float end = ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x;
+        if (ImGui::GetItemRectMax().x + style.ItemSpacing.x + 2 * style.FramePadding.x +
+            ImGui::CalcTextSize(label).x < end) ImGui::SameLine();
+    };
     for (const auto& crumb : build_breadcrumbs(editor.viewer())) {
-        ImGui::SameLine();
+        beside(crumb.label.c_str());
         if (crumb.depth) {
             ImGui::TextUnformatted(">");
             ImGui::SameLine();
         }
         ImGui::PushID(static_cast<int>(crumb.sheet_index));
-        if (crumb.is_current) ImGui::TextUnformatted(crumb.label.c_str());
+        if (crumb.is_current) ImGui::TextWrapped("%s", crumb.label.c_str());
         else if (ImGui::SmallButton(crumb.label.c_str())) nav.navigate_to_breadcrumb(editor, crumb.depth);
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", crumb.file_name.c_str());
         ImGui::PopID();
     }
-    ImGui::SameLine();
+    beside("New Sub-Sheet");
     if (ImGui::SmallButton("New Sub-Sheet")) {
         d = {};
         d.at = editor.sheet().camera.center;
         ImGui::OpenPopup("New Sub-Sheet");
     }
-    ImGui::SameLine();
+    beside("Sync Sheet Pins / Resize");
     if (ImGui::SmallButton("Sync Sheet Pins / Resize")) {
         d = {};
         ImGui::OpenPopup("Sync Sheet Pins / Resize");
@@ -607,6 +613,7 @@ std::optional<SubSheetCommand> draw_subsheet_breadcrumbs(Editor& editor, SubShee
         } catch (const std::exception& error) {
             d.error = error.what();
         }
+        if (d.error.empty() && (creating || d.preview)) ImGui::SameLine();
         if (ImGui::Button("Cancel")) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
     }

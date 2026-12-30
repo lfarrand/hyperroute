@@ -121,10 +121,11 @@ std::vector<EnclosurePreviewTriangle> GuiEnclosureStudio::preview(double w, doub
     if (!solid_ || w <= 0 || h <= 0) return frame;
     auto& body = solid_->body();
     auto [lo, hi] = body.verification.bounds;
-    double diagonal = 0;
-    for (int i = 0; i < 3; ++i) diagonal += (hi[i] - lo[i]) * (hi[i] - lo[i]);
-    double scale = zoom_ * .92 * std::min(w, h) / std::sqrt(diagonal);
-    double c = std::cos(yaw_), s = std::sin(yaw_), ct = std::cos(pitch_), st = std::sin(pitch_);
+    const double c = std::cos(yaw_), s = std::sin(yaw_), ct = std::cos(pitch_), st = std::sin(pitch_);
+    const double dx = hi[0] - lo[0], dy = hi[1] - lo[1], dz = hi[2] - lo[2];
+    const double projected_w = dx * std::abs(c) + dy * std::abs(s);
+    const double projected_h = (dx * std::abs(s) + dy * std::abs(c)) * std::abs(st) + dz * std::abs(ct);
+    const double scale = zoom_ * .92 * std::min(w / projected_w, h / projected_h);
     for (auto& face : solid_->faces()) {
         auto [nx, ny, nz] = face.normal;
         double facing = (nx * s + ny * c) * ct + nz * st;
@@ -158,6 +159,10 @@ void GuiEnclosureStudio::draw(const KiCadPcb& board, const GuiThemeTokens& theme
         rebuild(board);
     revision_ = revision;
     ImGui::PushID(this);
+    const auto available = ImGui::GetContentRegionAvail();
+    const bool wide = available.x >= 48 * ImGui::GetFontSize();
+    // Keep a usable viewport even for boards with a long list of clashes.
+    ImGui::BeginChild("##EnclosureControls", wide ? ImVec2(available.x * .46f, 0) : ImVec2(0, available.y * .52f));
     int choice = int(preset_);
     if (ImGui::Combo("Preset", &choice, "Snap-fit Case\0Bosses + Vents\0DIN Rail\0Custom Script\0"))
         select(EnclosurePreset(choice), board);
@@ -189,8 +194,10 @@ void GuiEnclosureStudio::draw(const KiCadPcb& board, const GuiThemeTokens& theme
     ImGui::PushStyleColor(ImGuiCol_Text, color(fg));
     ImGui::TextWrapped("%s", badge().c_str());
     ImGui::PopStyleColor();
+    if (solid_ && !solid_->collisions().empty())
+        ImGui::TextWrapped("Parts overlap the enclosure. Check interference depths before exporting.");
     if (solid_)
-        for (auto& clash : solid_->collisions())
+        for (const auto& clash : solid_->collisions())
             ImGui::Text("%s  %.3f mm", clash.reference.c_str(), clash.interference_mm);
     ImGui::BeginDisabled(!ready || !hook);
     constexpr std::array names{"STEP", "3MF", "STL", "OBJ"};
@@ -207,6 +214,9 @@ void GuiEnclosureStudio::draw(const KiCadPcb& board, const GuiThemeTokens& theme
     }
     ImGui::EndDisabled();
     if (!export_error_.empty()) ImGui::TextWrapped("%s", export_error_.c_str());
+    ImGui::EndChild();
+    if (wide) ImGui::SameLine();
+    ImGui::BeginGroup();
     ImGui::TextDisabled("Drag to orbit  /  Scroll to zoom");
     auto p = ImGui::GetCursorScreenPos(), size = ImGui::GetContentRegionAvail();
     size.x = std::max(size.x, 1.f);
@@ -246,6 +256,7 @@ void GuiEnclosureStudio::draw(const KiCadPcb& board, const GuiThemeTokens& theme
     }
     draw->Flags = flags;
     draw->PopClipRect();
+    ImGui::EndGroup();
     ImGui::PopID();
 }
 #endif

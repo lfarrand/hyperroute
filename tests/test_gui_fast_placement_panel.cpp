@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_fast_placement_panel.hpp"
+#include "kr/gui_document.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/silk_refdes_placer.hpp"
 
@@ -8,11 +9,14 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <iostream>
 #include <locale>
+#include <random>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
 
 #ifdef KR_HAS_IMGUI
 #include "imgui.h"
@@ -324,6 +328,38 @@ TEST_CASE("Fast placement on four channels with 43 parts and 20 suggested pins",
     benchmark(std::move(pcb), c.suggested_pins(), 43);
 }
 
+TEST_CASE("Applied placement is one undoable and saveable board edit", "[fast_place]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::canonical(fs::temp_directory_path()) / ("kr-placed-" + std::to_string(std::random_device{}()));
+    REQUIRE(fs::create_directory(dir));
+    struct Cleanup {
+        fs::path dir;
+        ~Cleanup() { std::error_code ec; fs::remove_all(dir, ec); }
+    } cleanup{dir};
+    const auto file = dir / "placed.kicad_pcb";
+    fs::copy_file(fs::path(KR_SOURCE_DIR) / "rules/pic_programmer-rules.kicad_pcb", file);
+    GuiDocument doc;
+    doc.open(file);
+    const auto before = doc.snapshot();
+    GuiFastPlacementController controller;
+    controller.load(read_kicad_pcb(before.design->board, UnknownBoardToken::Preserve));
+    controller.pin_selected(controller.suggested_pins());
+    REQUIRE(controller.preview());
+    REQUIRE(controller.apply());
+    const auto& placed = controller.apply_to_kicad_pcb();
+    doc.apply_placement(placed, before.revision);
+    REQUIRE(doc.dirty());
+    CHECK_THROWS(doc.apply_placement(placed, before.revision));
+    doc.undo();
+    CHECK(doc.snapshot().design->board == before.design->board);
+    doc.redo();
+    CHECK(doc.snapshot().design->board == placed.raw_text);
+    doc.save();
+    doc.open(file);
+    CHECK_FALSE(doc.dirty());
+    CHECK(doc.snapshot().design->board == placed.raw_text);
+}
+
 TEST_CASE("Fast placement on the native pic_programmer fixture", "[fast_place]") {
     const auto root = std::filesystem::path(KR_SOURCE_DIR);
     auto pcb = read_kicad_pcb_file((root / "rules" / "pic_programmer-rules.kicad_pcb").string());
@@ -344,6 +380,32 @@ TEST_CASE("Fast placement on the native pic_programmer fixture", "[fast_place]")
 }
 
 #ifdef KR_HAS_IMGUI
+TEST_CASE("A cancelled placement job cannot replace a newly loaded board", "[fast_place]") {
+    GuiFastPlacementController c;
+    c.load(channel_board());
+    c.pin_selected(c.suggested_pins());
+    FastPlacementPanelState state;
+    const auto finish = [&] {
+        const auto limit = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (state.busy() && std::chrono::steady_clock::now() < limit) {
+            state.poll(c);
+            std::this_thread::yield();
+        }
+        REQUIRE_FALSE(state.busy());
+        REQUIRE(state.error.empty());
+    };
+    state.start(c);
+    REQUIRE(state.busy());
+    state.cancel();
+    c.load(channel_board());
+    finish();
+    CHECK_FALSE(c.has_preview());
+    c.pin_selected(c.suggested_pins());
+    state.start(c);
+    finish();
+    CHECK(c.has_preview());
+}
+
 TEST_CASE("The placement panel renders the active document without applying its preview", "[fast_place]") {
     GuiFastPlacementController c;
     c.load(channel_board());

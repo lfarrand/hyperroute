@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/studio_gpu_path_tracer.hpp"
+#include "kr/gui_xray_view.hpp"
+#include "kr/placement_io.hpp"
 #include "kr/cli.hpp"
 #include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
@@ -34,6 +37,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
+#include <thread>
 #include <unordered_map>
 
 #include "kr/audit_report.hpp"
@@ -298,6 +302,11 @@ Options:
                          obstacles so signal tracks never slice through kept zones (default off)
   --save-hr FILE         convert --pcb-in to FILE.hr without routing
   --export-kicad FILE    export --pcb-in FILE.hr as a .kicad_pcb without routing
+  --studio-render FILE   render a KiCad board to --output FILE.png
+  --camera NAME          Studio (default), Iso, Top or Bottom
+  --width N              image width in pixels (1..4096, default 1024)
+  --height N             image height (1..4096, default 700, maximum 8388608 pixels)
+  --spp N                samples per pixel (1..256, default 32)
   --inspect-hr FILE      verify an entire .hr file and print JSON counts
   --pcb-in FILE          optional native .hr or .kicad_pcb input for stackup copper-thickness reporting
                          and lossless zone/track/via write-back with --pcb-out
@@ -554,7 +563,7 @@ Options:
   --preview-conflicts NET  show one open connection and its conflicts in --report FILE.json
                          (display only, never added to the session or board)
   --ai-guide             blend short-net order with local fanout demand and report ai_guidance
-  --ai-guide-alpha N     clamp the blend to 0..1 (default 0.35 with --ai-guide, otherwise off)
+  --ai-guide-alpha N     blend weight in 0..1 (default 0.35 with --ai-guide, otherwise off)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
@@ -3910,8 +3919,76 @@ static AiRoutingGuidance::NetOrder guided_order(const Board& board, double alpha
     return AiRoutingGuidance::compute_guided_net_order(nets, alpha);
 }
 
+static int run_studio(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    StudioSettings s;
+    s.width = 1024;
+    s.height = 700;
+    s.sample_count = 32;
+    s.use_gpu = true;
+    s.camera = StudioCamera::Studio;
+    std::string input, output;
+    std::set<std::string> seen;
+    const auto number = [](const std::string& text, unsigned limit, auto& dest) {
+        unsigned value = 0;
+        const auto end = text.data() + text.size();
+        const auto parsed = std::from_chars(text.data(), end, value);
+        if (parsed.ec != std::errc{} || parsed.ptr != end || !value || value > limit)
+            throw std::invalid_argument("Invalid studio size or sample count");
+        dest = value;
+    };
+    try {
+        for (std::size_t i = 0; i < args.size(); i += 2) {
+            const auto& a = args[i];
+            if (i + 1 == args.size() || !seen.insert(a).second || args[i + 1].starts_with("--"))
+                throw std::invalid_argument("Missing value or repeated option " + a);
+            const auto& value = args[i + 1];
+            if (a == "--studio-render") input = value;
+            else if (a == "--output") output = value;
+            else if (a == "--width") number(value, 4096, s.width);
+            else if (a == "--height") number(value, 4096, s.height);
+            else if (a == "--spp") number(value, 256, s.sample_count);
+            else if (a == "--camera") {
+                if (value == "Top") s.camera = StudioCamera::Top;
+                else if (value == "Bottom") s.camera = StudioCamera::Bottom;
+                else if (value == "Iso") s.camera = StudioCamera::Iso;
+                else if (value != "Studio") throw std::invalid_argument("Unknown studio camera");
+            } else throw std::invalid_argument("Unexpected studio option " + a);
+        }
+        if (lower_extension(input) != ".kicad_pcb" || fs::path(output).extension() != ".png" ||
+            same_file(input, output) || s.width * s.height > 8388608)
+            throw std::invalid_argument("Use --studio-render BOARD.kicad_pcb --output FILE.png (up to 8388608 pixels)");
+    } catch (const std::invalid_argument& e) {
+        err << "error: " << e.what() << '\n';
+        return kExitUsage;
+    }
+    try {
+        auto design = std::make_shared<GuiDesign>();
+        design->board = read_file(input);
+        auto scene = build_scene_3d_geometry({1, design}).value();
+        auto board = read_kicad_pcb(design->board, UnknownBoardToken::Preserve);
+        auto placement = extract_placement_board(board);
+        auto heights = resolve_part_heights(board, placement, {});
+        StudioMeshReport report;
+        auto geometry = std::make_shared<Scene3DGeometry>(
+            enrich_scene_with_component_meshes(scene, report, &placement, &heights, nullptr, &board));
+        StudioRenderer renderer(make_studio_gpu_backend());
+        renderer.submit(geometry, s);
+        StudioProgress status;
+        while ((status = renderer.progress()).busy)
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        if (!status.frame) throw std::runtime_error(status.error);
+        write_studio_still(*status.frame, output);
+        out << "fallback_body_count=" << report.fallback_body_count << '\n';
+        return 0;
+    } catch (const std::exception& e) {
+        err << "error: studio render failed: " << e.what() << '\n';
+        return 1;
+    }
+}
+
 static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
                         JobResult* job) {
+    if (std::find(args.begin(), args.end(), "--studio-render") != args.end()) return run_studio(args, out, err);
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     if (!args.empty() && (args.front() == "--prompt" || args.front() == "--prompt-out" ||
                           args.front() == "--prompt-edit"))
@@ -5556,7 +5633,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return kExitUsage;
             }
             guide_alpha_explicit = true;
-            guide_alpha = std::clamp(guide_alpha, 0.0, 1.0);
+            if (guide_alpha < 0 || guide_alpha > 1) {
+                err << "error: --ai-guide-alpha must be between 0 and 1\n";
+                return kExitUsage;
+            }
             continue;
         }
         if (a == "--explain-unrouted") {
@@ -10211,8 +10291,9 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
     std::optional<AiRoutingGuidance::NetOrder> guidance;
+    constexpr auto unused_alpha = "--ai-guide-alpha has no effect without --ai-guide";
     if (guide_alpha_explicit && !ai_guide) {
-        dsn_rule_notes.emplace_back("--ai-guide-alpha has no effect without --ai-guide");
+        dsn_rule_notes.emplace_back(unused_alpha);
         err << "warning: " << dsn_rule_notes.back() << "\n";
     }
     if (ai_guide && guide_alpha > 0) {
@@ -10993,7 +11074,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             << ", estimated pour connections " << row.estimated << ", verified pour connections " << row.verified
             << (row.refill_checked ? " (KiCad refill)" : " (no verified fill)") << "\n";
     }
-    for (const auto& n : res.notes) err << "note: " << n << "\n";
+    for (const auto& n : res.notes) if (n != unused_alpha) err << "note: " << n << "\n";
     for (const auto& f : via_protection_findings) {
         res.notes.push_back(f.code + ": " + f.message);
         err << "note: " << res.notes.back() << " " << help_url(f.code) << "\n";

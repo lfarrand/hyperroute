@@ -21,7 +21,8 @@ public:
     using Color = std::uint32_t;  // RGB
     static constexpr Color part_color = 0xffffff;
 
-    void open(const std::filesystem::path& schematic);
+    void open(const std::filesystem::path& schematic, const GuiDocument* board = nullptr);
+    void open(const schematic::Viewer& viewer, const GuiDocument& board);
     void from_pin(Pin pin, bool add = false, bool part = false);
     void from_board(const GuiPcbObject& object, bool add = false);
     void pick_board(Vec2 pixel, bool add);

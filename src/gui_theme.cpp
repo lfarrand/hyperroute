@@ -407,6 +407,7 @@ std::string serialize_gui_user_prefs_json(const GuiUserPrefs& prefs) {
       << "  \"theme_mode\": " << json_escape_str(gui_theme_mode_label(prefs.theme_mode)) << ",\n"
       << "  \"show_advanced\": " << (prefs.show_advanced ? "true" : "false") << ",\n"
       << "  \"ui_zoom\": " << zoom_buf << ",\n"
+      << "  \"onboarding\": " << json_escape_str(prefs.onboarding) << ",\n"
       << "  \"router_binary\": " << json_escape_str(prefs.router_binary) << ",\n"
       << "  \"recent_inputs\": [";
     for (std::size_t i = 0; i < prefs.recent_inputs.size(); ++i) {
@@ -458,6 +459,12 @@ bool parse_gui_user_prefs_json(std::string_view json_text, GuiUserPrefs& out, st
                 return false;
             }
             parsed.ui_zoom = gui_clamp_zoom(static_cast<float>(v.num_val));
+        } else if (k == "onboarding") {
+            if (v.kind != detail::JsonValue::Kind::String) {
+                error = "onboarding must be a string";
+                return false;
+            }
+            parsed.onboarding = v.str_val;
         } else if (k == "router_binary") {
             if (v.kind != detail::JsonValue::Kind::String) {
                 error = "router_binary must be a string";
