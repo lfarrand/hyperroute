@@ -98,6 +98,7 @@ struct ParallelRunAuditOptions {
     double adjacent_layer_max_xy_gap_um = 0.0;    // 0 => broadside XY copper overlap only.
     double min_reported_length_um = 100.0;        // Minimum pair length to list (lowered if a rule is smaller).
     bool include_shielded_adjacent = true;        // Record adjacent overlaps separated by a plane as shielded.
+    bool geometry_only = false;  // Skip field extraction for live SI screens.
 };
 
 struct BackwardCouplingEstimate {
