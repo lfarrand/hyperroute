@@ -3,6 +3,7 @@
 #include "gui_app.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -10,6 +11,7 @@
 #include <fstream>
 #include <map>
 #include <sstream>
+#include <thread>
 
 #include "gui_dialogs.hpp"
 #include "kr/easyeda_project_converter.hpp"
@@ -2824,7 +2826,19 @@ GuiOnboardingWizard::Check detail::ipc_check(bool install, const fs::path& resou
         fs::create_directory(stage / "bin");
         fs::copy_file(router, stage / "bin" / binary.filename());
         fs::copy_file(resources / "kicad_plugin" / "hyperroute_ipc" / "plugin.json", stage / "plugin.json");
-        fs::rename(stage, dest);
+        std::error_code publish_error;
+        fs::rename(stage, dest, publish_error);
+#ifdef _WIN32
+        // A freshly copied executable can briefly keep the directory locked.
+        // Follow checkpoint publication's bounded backoff, never replacing a plugin.
+        for (int retry = 1; retry <= 4 && publish_error == std::errc::permission_denied; ++retry) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10 * retry));
+            std::error_code probe_error;
+            if (fs::exists(dest, probe_error) || probe_error) break;
+            fs::rename(stage, dest, publish_error);
+        }
+#endif
+        if (publish_error) throw fs::filesystem_error("Cannot install plugin", stage, dest, publish_error);
     } catch (...) {
         std::error_code ec;
         fs::remove_all(stage, ec);
