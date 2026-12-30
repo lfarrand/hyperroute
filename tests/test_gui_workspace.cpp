@@ -245,6 +245,10 @@ TEST_CASE("IPC registration resolves bare commands and installs the standard plu
     REQUIRE(kr::detail::ipc_check(true, resources, command, dest).status == Status::Ready);
     CHECK(fs::file_size(dest / "bin" / kr::gui_sibling_binary(command).filename()) == fs::file_size(router));
     CHECK(kr::detail::ipc_check(false, resources, "hyperroute", dest).status == Status::Ready);
+    // A partially installed plugin must never be replaced by a second install.
+    fs::remove(dest / "plugin.json");
+    CHECK_THROWS_AS(kr::detail::ipc_check(true, resources, command, dest), std::runtime_error);
+    CHECK_FALSE(fs::exists(dest / "plugin.json"));
 }
 
 TEST_CASE("IPC staging preserves the original copy failure during rollback", "[onboarding]") {
