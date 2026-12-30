@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <sstream>
 
 namespace kr {
 namespace {
@@ -353,6 +354,7 @@ void GuiSchematicView::replace_document() {
         else if (request == Request::New || editor_.dirty()) editor_.new_schematic();
         split_ = false;
         drag_.reset();
+        coach_ = {};
         sync_.clear();
         search_.clear();
         draft_.id.clear();
@@ -510,6 +512,127 @@ void GuiSchematicView::toolbar() {
     ImGui::PopTextWrapPos();
 }
 
+void GuiSchematicCoach::update(const GuiSchematicEditor& editor, bool ask) {
+    const auto& nets = editor.netlist();
+    const auto current = editor.document().revision();
+    if (sheet != nets.root_sha256 || intent.root != nets.root_file || revision != current) {
+        if (intent.root != nets.root_file || (revision == current && sheet != nets.root_sha256)) intent = {};
+        sheet = nets.root_sha256;
+        revision = current;
+        intent.root = nets.root_file;
+        intent.contacts = [project = gui_path_text(gui_path(intent.root).stem())](std::string_view text) {
+            SchematicIntent::Contacts points;
+            const auto resolved = schematic::resolve_sheet(parse_kicad_sexpr(text), project);
+            for (const auto& pin : resolved.pins)
+                points[{pin.reference, pin.number}] = {pin.contact.x, pin.contact.y};
+            return points;
+        };
+    } else if (!ask) return;
+    preview.reset();
+    advice = {};
+    answer.clear();
+    error.clear();
+    try {
+        advice = audit_schematic(editor.document(), intent, ask ? question : "", [](auto prompt, const auto& rows) {
+            std::istringstream words{std::string(prompt)};
+            std::set<std::string> terms;
+            for (std::string word; words >> word;) {
+                if (word.ends_with('?') || word.ends_with(',')) word.pop_back();
+                terms.insert(word);
+            }
+            std::vector<CopilotCitation> hits;
+            for (const auto& row : rows)
+                if (terms.contains(row.ref) || terms.contains(row.net) || terms.contains(row.ref + "." + row.pin))
+                    hits.push_back(row);
+            return hits;
+        });
+        if (ask) answer = advice.citations.empty() ? "No verified connection. Use a reference, pin or net." : advice.answer;
+    } catch (const std::exception& ex) { error = ex.what(); }
+}
+
+void GuiSchematicCoach::draw(GuiSchematicEditor& editor) {
+    update(editor);
+    ImGui::SeparatorText("Support circuits");
+    ImGui::TextWrapped("Root sheet  /  revision %llu", static_cast<unsigned long long>(revision));
+    ImGui::SetNextItemWidth(-1);
+    const bool submit = ImGui::InputTextWithHint("##CoachQuestion", "Ask about U1, U1.2 or a net", &question,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
+    if (ImGui::Button("Ask") || submit) update(editor, true);
+    if (!answer.empty()) ImGui::TextWrapped("%s", answer.c_str());
+    if (!error.empty()) { ImGui::TextWrapped("%s", error.c_str()); return; }
+    if (ImGui::TreeNode("Circuit limits")) {
+        ImGui::PushItemWidth(ImGui::GetContentRegionAvail().x * .48f);
+        ImGui::InputText("Bus net", &bus);
+        ImGui::InputText("Pull-up rail", &rail);
+        ImGui::InputDouble("Supply V", &pull.voltage_v);
+        ImGui::InputDouble("Load pF", &pull.capacitance_pf);
+        int speed = static_cast<int>(pull.speed);
+        constexpr const char* speeds[]{"100 kHz", "400 kHz", "1 MHz"};
+        if (ImGui::Combo("I2C", &speed, speeds, 3)) pull.speed = static_cast<I2cSpeed>(speed);
+        ImGui::InputText("Reference", &ref);
+        ImGui::InputText("Pin", &pin);
+        ImGui::InputDouble("Driver V", &limits.driver_v);
+        ImGui::InputDouble("Input max V", &limits.max_input_v);
+        ImGui::InputText("TVS value", &limits.tvs_value);
+        ImGui::InputText("Buck output", &output);
+        ImGui::InputDouble("Feedback V", &reference_v);
+        ImGui::PopItemWidth();
+        if (ImGui::Button("Check limits")) {
+            if (!bus.empty()) {
+                pull.rail = rail;
+                intent.buses[bus] = pull;
+            }
+            if (!ref.empty() && !pin.empty()) {
+                limits.external = !limits.tvs_value.empty();
+                intent.pins[{ref, pin}] = limits;
+                if (!output.empty()) intent.feedback[{ref, pin}] = {output, reference_v};
+                else intent.feedback.erase({ref, pin});
+            }
+            update(editor, true);
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Clear limits")) {
+            intent.buses.clear();
+            intent.pins.clear();
+            intent.feedback.clear();
+            update(editor, true);
+        }
+        ImGui::TreePop();
+    }
+    if (advice.findings.empty()) ImGui::TextWrapped("No findings for the supplied circuit limits.");
+    int index = 0;
+    for (const auto& finding : advice.findings) {
+        ImGui::PushID(++index);
+        ImGui::Separator();
+        const auto& at = finding.where;
+        ImGui::TextWrapped("%s  /  %s.%s  /  %s", finding.code.c_str(), at.ref.c_str(), at.pin.c_str(), at.net.c_str());
+        ImGui::TextWrapped("%s", finding.reason.c_str());
+        if (finding.patch) {
+            if (ImGui::Button("Preview")) preview = finding.patch;
+            ImGui::SameLine();
+            ImGui::TextUnformatted("Verified · one undo");
+            if (preview == finding.patch) {
+                for (const auto& op : preview->operations) {
+                    using PatchKind = SchematicPatchProposal::Operation::Kind;
+                    if (op.kind == PatchKind::add_wire)
+                        ImGui::TextWrapped("Wire (%.2f, %.2f) to (%.2f, %.2f)", op.x_mm, op.y_mm, op.end_x_mm, op.end_y_mm);
+                    else ImGui::TextWrapped("%s %s  %s", op.kind == PatchKind::add_symbol ? "Add" :
+                        op.kind == PatchKind::add_net_label ? "Label" : "Set", op.ref.c_str(), op.value.c_str());
+                }
+                if (ImGui::Button("Apply")) {
+                    ImGui::PopID();
+                    if (!editor.apply_coach(intent, *preview)) error = "Preview expired. Review the current sheet.";
+                    preview.reset();
+                    return;
+                }
+                ImGui::SameLine();
+                if (ImGui::Button("Cancel")) preview.reset();
+            }
+        }
+        ImGui::PopID();
+    }
+}
+
 void GuiSchematicView::drawer() {
     auto& e = editor_;
     if (!ImGui::BeginTabBar("##Browse")) return;
@@ -581,6 +704,10 @@ void GuiSchematicView::drawer() {
             ImGui::Separator();
             ImGui::PopID();
         }
+        ImGui::EndTabItem();
+    }
+    if (tab("AI Coach", 3)) {
+        attempt([&] { coach_.draw(e); });
         ImGui::EndTabItem();
     }
     tab_ = -1;
@@ -857,8 +984,8 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const float height = std::max(8 * em, region.y - ImGui::GetFrameHeightWithSpacing());
         const auto& style = ImGui::GetStyle();
         const float inset = 2 * style.WindowPadding.x + style.ScrollbarSize + 4;
-        const float tabs = ImGui::CalcTextSize("ComponentsSheetsERC").x + 6 * style.FramePadding.x +
-                           3 * style.ItemInnerSpacing.x + inset;
+        const float tabs = ImGui::CalcTextSize("ComponentsSheetsERCAI Coach").x + 8 * style.FramePadding.x +
+                           4 * style.ItemInnerSpacing.x + inset;
         const float side = std::max(tabs, std::clamp(region.x * 0.22f, 13 * em, 19 * em));
         const bool compact = region.x < em * 72;
         const bool right = inspect_ && (!drawer_open_ || region.x > 2 * side + 19 * em);

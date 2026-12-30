@@ -460,3 +460,222 @@ TEST_CASE_METHOD(Workspace, "PDF drops require a matching selected part and relo
     ImGui::DestroyContext(ctx);
 }
 } // namespace
+
+TEST_CASE("Tier budgets keep the viewport reserve and gate Q4 by parity", "[gui_cl]") {
+    GuiPackPlan plan;
+    const ai_moe::Hardware host{128, 16};
+    for (int tier = 0; tier < 4; ++tier) {
+        plan.tier = static_cast<ai_moe::Tier>(tier);
+        plan.calculate(host, false);
+        REQUIRE(plan.split.status == ai_moe::Status::Ok);
+        CHECK(plan.cache.has_value() == (tier != 0));
+    }
+    CHECK(plan.split.n_cpu_moe == 35);
+    CHECK(plan.split.gpu_vram_used == 7'960'000'000);
+    CHECK(plan.split.system_ram_used == 11'200'000'000);
+    using enum ai_kv_quant::KvQuantType;
+    plan.flash = true;
+    plan.precision = Q4_0;
+    plan.calculate(host, false);
+    CHECK(plan.precision == FP16);
+    auto bytes = plan.cache->bytes;
+    for (auto type : {Q8_0, Q4_0}) {
+        plan.precision = type;
+        plan.calculate(host, true);
+        CHECK(plan.cache->bytes < bytes);
+        bytes = plan.cache->bytes;
+    }
+    plan.flash = false;
+    plan.calculate(host, true);
+    CHECK(plan.precision == FP16);
+}
+
+TEST_CASE_METHOD(Workspace, "Board BOM scanner ingests matched project PDFs and regenerates grounded turns", "[gui_cl]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    fs::create_directory(root / "datasheets");
+    std::ofstream(root / "datasheets" / "BX4508.pdf", std::ios::binary)
+        << file_bytes(tree(compressed, "/Filter /FlateDecode"));
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    Frame frame;
+    GuiLocalAiPanel panel;
+    panel.toggle();
+    panel.sync(doc, view);
+    CHECK_FALSE(panel.regenerate());
+    panel.index_project(doc, view);
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (panel.status().empty() && std::chrono::steady_clock::now() < end) frame.render(panel, doc, view);
+    INFO(panel.status());
+    REQUIRE(panel.status().starts_with("1 matched"));
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    const int first = 1;
+    ImGui::ActivateItemByID(ImHashStr("Open page 2", 0, ImHashData(&first, sizeof(first), drawer->ID)));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    REQUIRE_FALSE(frame.ctx->OpenPopupStack.empty());
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    frame.render(panel, doc, view);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+    frame.render(panel, doc, view);
+    CHECK(frame.ctx->OpenPopupStack.empty());
+    CHECK(panel.open());
+    ai_memory::ProjectMemoryStore store(root);
+    store.reload();
+    CHECK(store.json().find("BX4508") != std::string::npos);
+    panel.ask("U1");
+    CHECK_FALSE(panel.regenerate());
+    panel.stop();
+    REQUIRE(panel.regenerate());
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+        frame.render(panel, doc, view);
+    CHECK(panel.transcript()->state() == ai_copilot::TurnState::Finished);
+    CHECK_FALSE(panel.transcript()->citations().empty());
+}
+
+TEST_CASE_METHOD(Workspace, "Watch debounces the board and exports a verified review without overwriting", "[gui_cl]") {
+    std::ofstream(path) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    gui_ai::LiveWatch watch;
+    watch.tick(doc, 0);
+    watch.tick(doc, 249);
+    REQUIRE_FALSE(watch.task.valid());
+    watch.tick(doc, 250);
+    REQUIRE(watch.task.valid());
+    watch.task.wait();
+    watch.tick(doc, 251);
+    REQUIRE(watch.report.advisories.size() == 1);
+    const auto row = watch.report.advisories.front();
+    CHECK(row.evidence == WatchEvidence::SolverVerified);
+    CHECK(row.object == "C1");
+    watch.controller.mute(row.rule, row.object, 500);
+    CHECK(watch.controller.report(499).advisories.empty());
+    CHECK(watch.controller.report(500).advisories.size() == 1);
+    watch.controller.mute(row.rule, row.object);
+    CHECK(watch.controller.report(501).advisories.empty());
+    DesignReviewInput input;
+    input.watch = watch.report;
+    input.board = "board <test>";
+    input.revision_sha256 = input_sha256(doc.snapshot().design->board);
+    auto dir = gui_ai::write_review(input, root);
+    auto pack = export_design_review_pack(input);
+    auto read = [&](const char* name) {
+        std::ifstream in(dir / name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    CHECK(read("review.html") == pack.html);
+    CHECK(read("review.json") == pack.json);
+    CHECK(read("review.md") == pack.markdown);
+    CHECK(read("manifest.json") == pack.manifest);
+    CHECK_THROWS(gui_ai::write_review(input, root));
+}
+
+TEST_CASE_METHOD(Workspace, "Ghost placement is revision bound with private preview and one undo", "[gui_cl]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    gui_ai::PlacementCards cards;
+    // The sample header violates the connector edge constraint.
+    cards.suggest(doc.snapshot());
+    CHECK(cards.moves.empty());
+    auto unrouted = power_board;
+    const auto header = unrouted.find(" (footprint \"Header\"");
+    unrouted.erase(header, unrouted.find(" (gr_rect") - header);
+    std::ofstream(path, std::ios::binary) << unrouted;
+    doc.open(path);
+    cards.suggest(doc.snapshot());
+    REQUIRE_FALSE(cards.moves.empty());
+    cards.preview(doc, 0);
+    REQUIRE(doc.preview());
+    CHECK(doc.preview()->board != unrouted);
+    CHECK_FALSE(doc.dirty());
+    REQUIRE(cards.apply(doc));
+    CHECK(doc.dirty());
+    REQUIRE(cards.undo(doc));
+    CHECK(doc.snapshot().design->board == unrouted);
+    CHECK_THROWS(cards.preview(doc, 0));
+    CHECK_FALSE(cards.undo(doc));
+}
+
+TEST_CASE_METHOD(Workspace, "Coach verifies a live pin and applies a single reversible patch", "[gui_cl]") {
+    SchematicProjectSpec spec;
+    spec.project_name = "support";
+    spec.root_sheet.file_name = "support.kicad_sch";
+    auto lib = *builtin_schematic_lib_symbol("Device:R");
+    lib.lib_id = "Test:Power";
+    lib.pins[0].name = "VDD";
+    spec.root_sheet.lib_symbols.push_back(lib);
+    SchematicSymbol chip;
+    chip.lib_id = lib.lib_id;
+    chip.reference = "U1";
+    chip.value = "Controller";
+    chip.x_mm = chip.y_mm = 50.8;
+    spec.root_sheet.symbols.push_back(chip);
+    spec.root_sheet.global_labels.push_back({"+3V3", "passive", 50.8, 46.99, 0, 1.27, "left", {}});
+    spec.root_sheet.global_labels.push_back({"GND", "passive", 50.8, 54.61, 0, 1.27, "left", {}});
+    const auto file = root / spec.root_sheet.file_name;
+    std::ofstream(file, std::ios::binary) << generate_schematic_project(spec).front().content;
+    GuiSchematicEditor editor;
+    editor.open(file);
+    GuiSchematicCoach coach;
+    coach.question = "Where is U1.1?";
+    coach.update(editor, true);
+    INFO(coach.error);
+    INFO(coach.advice.to_json());
+    REQUIRE(coach.advice.citations.size() == 1);
+    REQUIRE_FALSE(coach.advice.findings.empty());
+    REQUIRE(coach.advice.findings.front().patch);
+    auto patch = *coach.advice.findings.front().patch;
+    REQUIRE(editor.apply_coach(coach.intent, patch));
+    CHECK(editor.dirty());
+    CHECK_FALSE(editor.apply_coach(coach.intent, patch));
+    editor.undo();
+    CHECK_FALSE(editor.dirty());
+    CHECK_FALSE(editor.apply_coach(coach.intent, patch));
+    coach.question = "U99";
+    coach.update(editor, true);
+    CHECK(coach.advice.citations.empty());
+}
+
+TEST_CASE_METHOD(Workspace, "Pack manager uses the host slot only after idle offload is enabled", "[gui_cl]") {
+    namespace offload = ai_kv_offload;
+    std::uint64_t allocated = 0;
+    offload::Backend backend{
+        [&](const auto&) { allocated = 4; return true; },
+        [] { return offload::Snapshot{'t', 'e', 's', 't'}; },
+        [&](auto bytes) { allocated = bytes.size(); return true; },
+        [&] { allocated = 0; },
+        [&] { return allocated; }
+    };
+    GuiLocalAiHost host;
+    host.slot = std::make_shared<offload::Slot0Manager>(offload::Policy{128, 1, root}, backend);
+    const auto hash = input_sha256("cache");
+    const auto lease = host.slot->acquire_slot0({hash, hash, hash, hash, "FP16"}, offload::Consumer::CopilotDrawer, 1);
+    REQUIRE(host.slot->release(lease, 2));
+    GuiDocument doc;
+    GuiPcb view;
+    Frame frame;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    panel.toggle();
+    // Let the drawer claim keyboard focus before activating another control.
+    for (int i = 0; i < 3; ++i) frame.render(panel, doc, view);
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    ImGui::ActivateItemByID(drawer->GetID("Pack manager"));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    auto* setup = ImGui::FindWindowByName("Local AI setup & pack manager");
+    REQUIRE(setup);
+    CHECK(host.slot->telemetry().residency == offload::Residency::GpuResident);
+    ImGui::ActivateItemByID(setup->GetID("Idle offload to RAM / NVMe"));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    CHECK(host.slot->telemetry().residency == offload::Residency::RamOffloaded);
+    REQUIRE(host.slot->offload_to_disk());
+    frame.render(panel, doc, view);
+    CHECK(host.slot->telemetry().residency == offload::Residency::DiskOffloaded);
+}

@@ -10,6 +10,8 @@
 namespace kr {
 
 // Canvas input and output are in sheet mm. No frame clock or display state is required.
+struct SchematicIntent;
+struct SchematicPatchProposal;
 class GuiSchematicEditor {
 public:
     using Point = schematic::Point;
@@ -75,6 +77,7 @@ public:
     void move(Point delta);
     void edit(const Object& replacement);
     void erase();
+    bool apply_coach(const SchematicIntent&, const SchematicPatchProposal&);
     void undo();
     void redo();
     // A pending gesture has made no changes until the caller confirms this exact list.
