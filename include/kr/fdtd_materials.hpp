@@ -1,0 +1,113 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+#include "kr/fdtd_accel.hpp"
+
+#include <map>
+#include <memory>
+
+namespace kr {
+
+struct FdtdDebye {
+    double delta, tau_s;
+};
+struct FdtdLorentz {
+    double delta, omega_rad_s, gamma_per_s;
+};
+struct FdtdMedium {
+    double infinity = 1;
+    std::vector<FdtdDebye> debye{};
+    std::vector<FdtdLorentz> lorentz{};
+    std::complex<double> at(double hz) const; // exp(+jwt)
+};
+
+// Quadrature of the log-uniform relaxation spectrum between the two
+// break frequencies. The complex value at reference_hz is anchored exactly.
+FdtdMedium fit_djordjevic_sarkar(double er, double tan_delta, double reference_hz, double low_hz, double high_hz,
+                                 unsigned poles = 8);
+
+enum class FdtdRoughness { Smooth, HammerstadJensen, Groisse, HuraySnowball };
+struct FdtdSnowball {
+    double radius_m, surface_ratio;
+};
+struct FdtdFoil {
+    double sigma_s_m = 5.8e7, thickness_m = 35e-6, mu_r = 1;
+};
+struct FdtdCopper {
+    FdtdFoil foil{};
+    std::vector<FdtdFoil> plating{}; // innermost first
+    FdtdRoughness roughness = FdtdRoughness::Smooth;
+    double rms_m = 0;
+    std::vector<FdtdSnowball> snowballs{};
+    std::complex<double> target(double hz) const;
+};
+
+// Series of parallel RL branches, Z = dc + sum(delta*s*tau/(1+s*tau)).
+// delta is in ohms per square. An empty, zero-resistance sheet is PEC.
+struct FdtdSurface {
+    double dc = 0;
+    std::vector<FdtdDebye> branches{};
+    std::complex<double> at(double hz) const;
+};
+FdtdSurface fit_fdtd_surface(const FdtdCopper&, double low_hz, double high_hz, unsigned poles = 16);
+
+// Half-open cell ranges. Regions may touch but cannot overlap. If supplied,
+// the electric medium replaces the cell's mesh permittivity. Use zero mesh
+// loss tangent on cells modelled by an electric ADE in a port solve.
+struct FdtdRegion {
+    std::array<std::size_t, 3> first, end;
+    FdtdMedium magnetic{};
+    double magnetic_conductivity = 0; // ohm/m
+    std::optional<FdtdMedium> electric{};
+};
+
+struct FdtdMaterials {
+    std::vector<FdtdRegion> regions;
+    std::map<std::size_t, FdtdSurface> surfaces;  // FieldCell::conductor, exposed foil and link faces
+    FdtdBackend backend = FdtdBackend::reference; // reference, planes (NEON where available), metal
+};
+
+// Peak-phasor losses for FdtdHuygens::port_pattern. Add any external
+// load losses separately. Empty unless a port budget is requested.
+struct FdtdMaterialPower {
+    double hz, conductor_w = 0, magnetic_w = 0, dielectric_w = 0;
+};
+struct FdtdMaterialBudget {
+    std::vector<FdtdMaterialPower> spectrum;
+    double conductor_j = 0, magnetic_j = 0, dielectric_j = 0;
+    double conductor_w = 0; // mean over the last step, not a spectral power
+    double internal_j = 0, magnetization_j = 0, polarization_j = 0;
+    std::size_t vector_pairs = 0, metal_steps = 0;
+    std::string device;
+};
+struct FdtdMaterialResult {
+    FdtdResult run;
+    FdtdMaterialBudget budget;
+};
+FdtdMaterialResult solve_fdtd_materials(const FieldMesh&, const FdtdRequest&, const FdtdMaterials&);
+// Keep the original drive gap free of electric overrides. The baseline
+// JSON export describes PEC, so use the bins directly for material solves.
+FdtdReflection solve_fdtd_material_port(const FieldMesh&, const FdtdRequest&, const FdtdPort&,
+                                        const FdtdMaterials&, FdtdMaterialBudget* budget = nullptr);
+
+namespace detail {
+// Flat ABI also read by the software binary64 shader. q follows the field,
+// p is its Lorentz velocity divided by resonance frequency.
+struct MaterialPole {
+    double strength, a, b, x, loss, q = 0, p = 0, rate = 0;
+};
+struct MaterialSite {
+    std::uint64_t index, begin, end;
+    Difference u, v;
+    double drive, inverse, damping, psi_u = 0, psi_v = 0, mid = 0;
+};
+#ifdef KR_FDTD_METAL
+struct MaterialDevice {
+    virtual ~MaterialDevice() = default;
+    virtual void step(std::span<double>, std::span<MaterialSite>, std::span<MaterialPole>) = 0;
+};
+std::unique_ptr<MaterialDevice> open_material_device(std::size_t nodes, std::size_t electric, std::size_t sites,
+                                                     std::size_t poles, std::string& name);
+#endif
+} // namespace detail
+} // namespace kr
