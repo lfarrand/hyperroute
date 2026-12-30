@@ -589,6 +589,84 @@ the last board available. **Undo Previous Revision** returns to the preceding pr
 Use **Stop studio** to end the local session. Files remain under `HyperRoute/Boards`
 in your home directory unless you set `--output`.
 
+## Local AI Quick Start
+
+### Run with zero cloud access
+
+1. Install a trusted model pack and a build of `hyperroute-ai-worker` with the
+   matching runtime. Run the local self-test. Look for **100% LOCAL · ZERO NETWORK**
+   in the KiCad 10 copilot. The OS sandbox blocks network access. Inference has
+   zero telemetry and sends no board data to a cloud service. If the worker cannot
+   confirm isolation, keep AI off and check your installation.
+2. For native text generation, set `HYPERROUTE_AI_PACK_PATH` to the verified
+   local GGUF file and `HYPERROUTE_AI_PACK_SHA256` to that file's SHA-256.
+   In [Prompt Studio](#prompt-studio), set `KR_AI_WORKER` to the worker executable
+   before launch. Check **Local AI Translator (Offline GBNF)** and try
+   “5 V LED with a 330 ohm resistor”. The grammar limits what the model may change.
+   **Local AI (GBNF)** identifies a translation. **Deterministic Fallback** means
+   the rule parser ran. Read the status note and check the parts and proof separately.
+3. In the copilot, use Ctrl+K or Command+K to focus the question, Enter to ask
+   and Esc to stop a stream. **Regenerate** repeats the last request on the current
+   selection. Open a citation to check its source. **Watch** counts solver findings
+   quietly. Snooze it for ten minutes or dismiss the current findings. When the host
+   supplies a placement preview, check the wire length, crossing and loop inductance
+   changes before applying the group. **Undo Placement** reverses that group.
+
+Read each claim's evidence badge. **Solver-Verified** means a local check supports
+it. **Datasheet-Cited** points to a specific page. **Board-Read** reports a fact
+from the current board. Treat estimates and unresolved references as unverified.
+Keep the hash-chained review ledger with its entry count and final digest stored
+separately so reviewers can detect changes or missing entries. **Export Design
+Review Pack** saves a local HTML, Markdown and JSON snapshot under
+`HyperRoute/Reviews` in your home directory by default. Keep the displayed
+SHA-256 of `SHA256SUMS` separately to check the exported files.
+
+### Choose a starting tier
+
+Allow extra memory for the board, other applications and longer conversations.
+
+| Tier | Suggested hardware | Good first use |
+| --- | --- | --- |
+| Lite | CPU with 6–8 GB RAM | Short questions on small selections |
+| Fast 4B | GPU with 8–16 GB VRAM or Apple Silicon with 16 GB unified memory | Interactive board review |
+| Pro 8B | GPU with 16–24 GB VRAM or Apple Silicon with 32+ GB unified memory | Longer reviews with more context |
+| Sparse MoE Expert (~30B-A3B) | GPU with 12–16 GB VRAM and 32–128 GB system RAM | Use `--n-cpu-moe` on a compatible backend to keep some expert layers in RAM |
+
+On a Windows 11 Copilot+ PC with an AMD XDNA2 NPU, use a qualified INT8 QDQ
+model with `VitisAIExecutionProvider` if your runtime supports it. For a large
+conversation, try `Q8_0` for the key/value (KV) cache first. Use `Q4_0` if memory
+is tight and your model passes the quality checks. Where supported, offload idle
+state to RAM or local NVMe storage. Resuming can take longer.
+
+### Share signed packs on an air-gapped team
+
+Obtain the publisher's public keys and revocations in `trust.json` through an
+independent trusted channel. Start with a local `releases` folder containing
+the signed `catalog.json` and its `.hrpack` archives. Mirror it on the staging
+machine, then copy the entire `team-packs` folder by USB or over an isolated LAN.
+Run the last two commands on each workstation. Replace `my-pack` with the catalog ID.
+
+```sh
+python3 tools/hrpack_registry.py mirror --source releases --dest team-packs --trust trust.json
+python3 tools/hrpack_registry.py verify --source team-packs --trust trust.json
+python3 tools/hrpack_registry.py install --source team-packs --pack-id my-pack --store models --trust trust.json
+```
+
+These local paths need no internet access. The registry checks Ed25519 signatures
+and payload hashes. Stop if verification fails. The installed archive and the GGUF
+file inside a model release have different digests.
+
+### Reproduce a route with optional guidance
+
+The core autorouter is bit-for-bit deterministic for the same inputs and settings.
+Opening the copilot leaves the route unchanged. The optional Tier-2 GNN supplies
+fixed scores (priors) for net order and search costs. It cannot relax clearance or
+open a forbidden cell. To reproduce a guided run, keep the exact FP32 or INT8
+priors, their order, the model digest and the guidance weight with the job.
+A zero weight restores baseline order and costs. In this release, `--ai-guide`
+names the [offline guidance contract](ARCHITECTURE.md#routing-guidance-and-ghost-moves).
+The standalone router has no command-line switch for it yet.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.

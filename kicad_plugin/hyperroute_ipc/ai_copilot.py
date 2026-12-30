@@ -7,12 +7,17 @@ and (optionally) a verified route preview to PluginCopilotController. The dialog
 owns its worker. No KiCad or window system is needed to import this module.
 """
 import copy
+import hashlib
+import html
 import json
 import math
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
+import tempfile
+import time
 import threading
 import unicodedata
 
@@ -313,16 +318,176 @@ def _fence(data):
             "<board-data>\n" + encoded + "\n</board-data>")
 
 
-class PluginCopilotController:
-    """The host supplies findings, indexed local pages and previews, never the model."""
+def _ghost_summary(card, refs):
+    """Validate a native AiRoutingGuidance card bound to the host's part order."""
+    kind = card["kind"]
+    changes = card["changes"]
+    labels = {"rotate": "Rotation", "pull": "Proximity", "swap": "Swap"}
+    if (kind not in labels or len(changes) != (2 if kind == "swap" else 1)
+            or len({c["part"] for c in changes}) != len(changes)
+            or type(card["undo_group_id"]) is not int or card["undo_group_id"] < 1):
+        raise ValueError("Invalid placement group.")
+    lines = ["Ghost Placement · " + labels[kind] + " · One Undo step"]
 
-    def __init__(self, live, worker, *, finding=None, datasheets=(), patch=None):
+    def number(value):
+        if type(value) not in (float, int) or not math.isfinite(value):
+            raise ValueError("Invalid placement measurement.")
+        return value
+
+    def pose(point):
+        return "(%s, %s) µm, %s°" % tuple(number(point[k]) for k in ("x_um", "y_um", "angle_deg"))
+
+    for change in changes:
+        part = change["part"]
+        if type(part) is not int or not 0 <= part < len(refs):
+            raise ValueError("Unknown placement part.")
+        lines.append(f"{refs[part]} · {pose(change['before'])} → {pose(change['after'])}")
+    for metric, field, label, unit in (("hpwl_mm", "hpwl_delta_mm", "HPWL", " mm"),
+                                        ("crossings", "crossing_delta", "Crossings", ""),
+                                        ("loop_inductance_nh", "loop_inductance_delta_nh", "Loop inductance", " nH")):
+        before, after, delta = (number(v) for v in (card["before"][metric], card["after"][metric], card[field]))
+        if (metric == "crossings" and any(type(v) is not int for v in (before, after, delta))
+                or not math.isclose(after - before, delta, rel_tol=1e-12, abs_tol=1e-12)):
+            raise ValueError("Inconsistent placement delta.")
+        lines.append(f"{label} · {before} → {after}{unit} (Δ {delta:+}{unit})")
+    return "\n".join(lines)
+
+
+def _write_review(root, data):
+    """Export an inert, self-contained snapshot. Hash the exact UTF-8 bytes."""
+    raw = json.dumps(data, sort_keys=True, ensure_ascii=False, allow_nan=False, indent=2) + "\n"
+    title = "HyperRoute Design Review"
+    sections = [
+        ("Board SHA-256", data["board_sha256"]),
+        ("Selection", "References · " + ", ".join(data["refs"]) + "\nNets · " + ", ".join(data["nets"])),
+        ("Selected finding", json.dumps(data["finding"], ensure_ascii=False, indent=2) if data["finding"] else ""),
+        ("Solver-verified advisories", "\n".join(
+            f"{a['object']} · {a['rule']} · {a.get('note', '')}" for a in data["watch"])),
+        ("Indexed datasheets", "\n".join(data["datasheets"])),
+        ("Ghost placement", data.get("placement_preview", "")),
+    ]
+    page = ('<!doctype html><html lang="en"><meta charset="utf-8">'
+            '<meta http-equiv="Content-Security-Policy" '
+            "content=\"default-src 'none'; base-uri 'none'; form-action 'none'\">"
+            f'<title>{title}</title><h1>{title}</h1>')
+    markdown = f"# {title}\n"
+    for heading, body in sections:
+        body = body or "None"
+        page += f"<h2>{heading}</h2><pre>{html.escape(body)}</pre>"
+        # Indent each line so even Markdown fences and image links stay inert.
+        markdown += f"\n## {heading}\n\n" + "".join("    " + line + "\n" for line in body.splitlines())
+    page += "</html>\n"
+    root.mkdir(parents=True, exist_ok=True)
+    folder = Path(tempfile.mkdtemp(prefix="review-", dir=root))
+    try:
+        manifest = ""
+        for name, text in (("review.html", page), ("review.md", markdown), ("review.json", raw)):
+            payload = text.encode("utf-8")
+            (folder / name).write_bytes(payload)
+            manifest += hashlib.sha256(payload).hexdigest() + "  " + name + "\n"
+        (folder / "SHA256SUMS").write_bytes(manifest.encode("ascii"))
+        return folder, hashlib.sha256(manifest.encode("ascii")).hexdigest()
+    except OSError:
+        shutil.rmtree(folder, ignore_errors=True)
+        raise
+
+
+class PluginCopilotController:
+    """The host supplies findings, indexed local pages and previews, never the model.
+
+    Bind a native ghost card to board_sha256 and solver_verified, with part_refs
+    in placer order. commit_move(card, undo=...) must recheck that fingerprint
+    and return True only after one atomic transaction. focus(kind, key) opens
+    a resolved local target. Without a host handler only refs can be selected.
+    """
+
+    def __init__(self, live, worker, *, finding=None, datasheets=(), patch=None,
+                 advisories=(), ghost=None, part_refs=(), commit_move=None, focus=None, review_dir=None):
         self.live, self.worker = live, worker
         self.finding = copy.deepcopy(finding)
         self.pages = frozenset(p for p in datasheets if _PAGE.fullmatch(p))
         self.patch = patch
-        self._reviewed = None
+        self._reviewed = self._undo_move = None
+        self.focus = focus or self._focus_ref
+        self.review_dir = Path(review_dir) if review_dir else Path.home() / "HyperRoute" / "Reviews"
+        self.ghost, self.part_refs = copy.deepcopy(ghost), tuple(part_refs)
+        self.commit_move = commit_move
+        self._dismissed = set()
+        self._snoozed_until = 0
         self.sync_selection()
+        self.publish_watch(self.board_sha256, advisories)
+
+    def publish_watch(self, digest, advisories):
+        """Only host solver findings for this revision may light the quiet badge."""
+        if digest == self.board_sha256:
+            self._watch = {(a["rule"], a["object"]): copy.deepcopy(a) for a in advisories
+                           if a.get("evidence") == "SolverVerified" and a.get("board_sha256", digest) == digest
+                           and a.get("rule") and a.get("object") and 0.9 <= a.get("confidence", 1) <= 1}
+
+    def watch_summary(self):
+        if time.monotonic() < self._snoozed_until:
+            return "Watch · Snoozed", []
+        rows = [self._watch[key] for key in sorted(self._watch.keys() - self._dismissed)]
+        return f"Watch · {len(rows)} solver-verified", rows
+
+    def snooze_watch(self):
+        self._snoozed_until = time.monotonic() + 600
+
+    def dismiss_watch(self):
+        self._dismissed.update(self._watch)
+
+    def _check_move(self):
+        self._fresh()
+        card = self.ghost
+        if (not card or card.get("solver_verified") is not True or card.get("board_sha256") != self.board_sha256
+                or not set(self.part_refs) <= self.entities["ref"]):
+            raise ValueError("A current solver-verified placement is required.")
+        return _ghost_summary(card, self.part_refs)
+
+    def preview_move(self):
+        self.discard_patch()
+        text = self._check_move()
+        self._reviewed = (copy.deepcopy(self.ghost), self.part_refs, self.commit_move)
+        return text, SOLVER
+
+    def apply_move(self):
+        """The host must recheck the digest and commit the complete group or roll it back."""
+        reviewed, self._reviewed = self._reviewed, None
+        self._check_move()
+        if not self.commit_move or reviewed != (self.ghost, self.part_refs, self.commit_move):
+            raise ValueError("Preview this exact move before applying.")
+        if self.commit_move(copy.deepcopy(self.ghost), undo=False) is not True:
+            raise RuntimeError("Placement transaction failed.")
+        self.ghost = None
+        self._undo_move = None
+        return self._after_move("Applied placement · One Undo step", reviewed)
+
+    def _after_move(self, outcome, reviewed=None):
+        # A failed read after an atomic commit must not imply that it rolled back.
+        try:
+            if reviewed:
+                self._undo_move = (self.live.fingerprint(), reviewed)
+            self.sync_selection()
+        except Exception:
+            return outcome + ". Refresh the board before continuing.", SOLVER
+        return outcome, SOLVER
+
+    def undo_move(self):
+        if not self._undo_move or self.live.fingerprint() != self._undo_move[0]:
+            raise ValueError("No current placement to undo.")
+        digest, (card, _, commit) = self._undo_move
+        if commit(dict(copy.deepcopy(card), board_sha256=digest), undo=True) is not True:
+            raise RuntimeError("Placement undo failed.")
+        self._undo_move = None
+        return self._after_move("Placement undone")
+
+    def export_review_pack(self):
+        self._fresh()
+        data = dict(self.context, watch=list(self._watch.values()))
+        if self.ghost:
+            data["placement_preview"] = self._check_move()
+        folder, digest = _write_review(self.review_dir, data)
+        return f"Design Review Pack saved in {folder}\nSHA-256 of SHA256SUMS · {digest}", UNKNOWN
 
     def sync_selection(self):
         # LiveBoard caches footprints during a routing job. Use a fresh cache
@@ -340,6 +505,13 @@ class PluginCopilotController:
             self.finding = None
         if getattr(self, "board_sha256", digest) != digest:
             self.pages = frozenset()
+            self.ghost = None
+            if self._undo_move and self._undo_move[0] != digest:
+                self._undo_move = None
+            self._watch = {}
+            self._dismissed.clear()
+            self._snoozed_until = 0
+            self.discard_patch()
         self.board_sha256 = digest
         self.entities = {"ref": all_refs, "net": all_nets, "datasheet": self.pages,
                          "finding": {self.finding["id"]} if self.finding else set()}
@@ -356,13 +528,33 @@ class PluginCopilotController:
         if self.live.fingerprint() != self.board_sha256:
             raise ValueError("Stale board. Refresh the selection and preview again.")
 
+    def _focus_ref(self, kind, key):
+        ids = [part["id"] for part in self.live.footprints() if part["ref"] == key]
+        if kind != "ref" or len(ids) != 1:
+            raise ValueError("This citation needs a host navigation handler.")
+        self.live.focus_connection(ids, None)
+
+    def resolve(self, citation):
+        match = _CITATION.fullmatch(citation)
+        if not match:
+            return None
+        kind, key = match.groups()
+        if kind == "datasheet" and re.fullmatch(r"p[1-9]\d*", key):
+            matches = [page for page in self.pages if page.endswith("#" + key)]
+            if len(matches) != 1:
+                return None
+            key = matches[0]
+        if key and key in self.entities.get(kind, ()):
+            return kind, key
+        return None
+
     def jump(self, citation, focus):
         """Only dispatch a resolved entity to the host's selection/page handler."""
         self._fresh()
-        match = _CITATION.fullmatch(citation)
-        if not match or not match[2] or match[2] not in self.entities.get(match[1], ()):
+        target = self.resolve(citation)
+        if not target:
             return False
-        focus(*match.groups())
+        focus(*target)
         return True
 
     def ground(self, text):
@@ -370,9 +562,9 @@ class PluginCopilotController:
         resolved, missing = set(), set()
 
         def check(match):
-            kind, key = match.groups()
-            if key and key in self.entities.get(kind, ()):
-                resolved.add(kind)
+            target = self.resolve(match[0])
+            if target:
+                resolved.add(target[0])
                 return match[0]
             missing.add(match[0])
             return match[0] + " (UNRESOLVED)"
@@ -501,6 +693,8 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.controller = controller
         self._busy = self._closing = self._committing = False
         self._cancelled = threading.Event()
+        self._last_request = None
+        self._move_preview = False
         root = wx.BoxSizer(wx.VERTICAL)
         # wx uses logical points on Retina and device pixels on Windows.
         # FromDIP already scales layout. Only convert manually on older ports.
@@ -510,6 +704,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         def add(widget, stretch=0):
             root.Add(widget, stretch, wx.EXPAND | wx.ALL, gap)
 
+        self._gap = gap
         self.locality = wx.StaticText(self, label=controller.worker.badge)
         self.provenance = wx.StaticText(self, label=UNKNOWN)
         add(self.locality)
@@ -517,16 +712,35 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.selection = wx.StaticText(self, label="PCB selection", style=wx.ST_ELLIPSIZE_END)
         add(self.selection)
         add(wx.StaticText(self, label="Ask about the PCB selection"))
-        self.question = wx.TextCtrl(self, name="Board question")
+        self.question = wx.TextCtrl(self, name="Board question", style=wx.TE_PROCESS_ENTER)
+        self.question.Bind(wx.EVT_TEXT_ENTER, self._ask)
         add(self.question)
+        self.state = wx.StaticText(self, label="Ready")
+        add(self.state)
+
+        def button(row, label, handler):
+            control = wx.Button(self, label=label)
+            control.Bind(wx.EVT_BUTTON, handler)
+            row.Add(control, 0, wx.RIGHT, gap)
+            return control
+
+        watch = wx.WrapSizer(wx.HORIZONTAL)
+        self.watch = wx.StaticText(self, label="Watch")
+        watch.Add(self.watch, 0, wx.ALIGN_CENTER_VERTICAL | wx.RIGHT, gap)
+        self.snooze = button(watch, "Snooze 10 min", self._snooze)
+        self.dismiss = button(watch, "Dismiss", self._dismiss)
+        self._wake = wx.Timer(self)
+        self.Bind(wx.EVT_TIMER, self.refresh_watch, self._wake)
+        add(watch)
         actions = wx.WrapSizer(wx.HORIZONTAL)
-        self.explain = wx.Button(self, label="? Explain Violation")
-        self.preview = wx.Button(self, label="Preview Auto-Fix")
-        self.apply = wx.Button(self, label="Apply")
-        for button, handler in ((self.explain, self._explain), (self.preview, self._preview),
-                                (self.apply, self._apply)):
-            actions.Add(button, 0, wx.RIGHT, gap)
-            button.Bind(wx.EVT_BUTTON, handler)
+        self.stop = button(actions, "Stop", self._stop)
+        self.regenerate = button(actions, "Regenerate", self._regenerate)
+        self.explain = button(actions, "? Explain Violation", self._explain)
+        self.preview = button(actions, "Preview Auto-Fix", self._preview)
+        self.move = button(actions, "Ghost Placement", self._move)
+        self.apply = button(actions, "Apply", self._apply)
+        self.undo = button(actions, "Undo Placement", self._undo)
+        self.export = button(actions, "Export Design Review Pack", self._export)
         add(actions)
         self.answer = wx.TextCtrl(self, style=wx.TE_MULTILINE | wx.TE_READONLY,
                                   name="Answer and fix preview")
@@ -534,6 +748,8 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.answer.SetMinSize(self.FromDIP(minimum) if hasattr(self, "FromDIP") else
                                tuple(round(n * scale) for n in minimum))
         add(self.answer, 1)
+        self.links = wx.WrapSizer(wx.HORIZONTAL)
+        add(self.links)
         self.progress = wx.Gauge(self)
         add(self.progress)
         self._pulse = wx.Timer(self)
@@ -561,6 +777,43 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.question.SetFocus()
         self._start("Checking local worker…", self._probe)
 
+    def refresh_watch(self, event=None):
+        label, rows = self.controller.watch_summary()
+        self.watch.SetLabel(label)
+        notes = "\n".join(f"{a['object']} · {a['rule']} · {a.get('note', '')}" for a in rows)
+        self.watch.SetToolTip(notes)
+        self.watch.SetName(label + " " + notes)
+        self.snooze.Enable(bool(rows) and not self._busy)
+        self.dismiss.Enable(bool(rows) and not self._busy)
+        self.Layout()
+
+    def _snooze(self, event):
+        self.controller.snooze_watch()
+        self._wake.StartOnce(600000)
+        self.refresh_watch()
+
+    def _dismiss(self, event):
+        self.controller.dismiss_watch()
+        self.refresh_watch()
+
+    def _citations(self, text):
+        for cite in dict.fromkeys(m[0] for m in _CITATION.finditer(text)):
+            target = self.controller.resolve(cite)
+            if target:
+                kind, key = target
+                description = f"Show {kind} {key} in the local design"
+                link = wx.Button(self, label=cite)
+                link.SetToolTip(description)
+                link.SetName(description)
+                link.Bind(wx.EVT_BUTTON, lambda event, c=cite: self._jump(c))
+                self.links.Add(link, 0, wx.RIGHT, self._gap)
+
+    def _jump(self, citation):
+        try:
+            self.controller.jump(citation, self.controller.focus)
+        except Exception as exc:
+            self.state.SetLabelText(str(exc))
+
     def _probe(self):
         self.controller.worker.probe_capabilities()
         if self.controller.worker.badge != LOCAL:
@@ -568,17 +821,23 @@ class CopilotDialog(wx.Dialog if wx else object):
                     "Finding explanations remain available offline."), UNKNOWN
         return "Select objects in KiCad, then ask a question.", UNKNOWN
 
-    def _start(self, message, operation):
+    def _start(self, message, operation, *, streaming=False):
         if self._busy or self._closing:
             return
         self._busy = True
-        self._committing = operation == self.controller.apply_patch
-        self._showing_preview = operation == self.controller.preview_patch
-        if not self._committing:
+        self._committing = operation in (self.controller.apply_patch, self.controller.apply_move,
+                                         self.controller.undo_move, self.controller.export_review_pack)
+        self._move_preview = operation == self.controller.preview_move
+        self._showing_preview = self._move_preview or operation == self.controller.preview_patch
+        if operation not in (self.controller.apply_patch, self.controller.apply_move):
             self.controller.discard_patch()
         self._partial = ""
         self._cancelled.clear()
-        for button in (self.ask, self.explain, self.preview, self.apply):
+        self.links.Clear(delete_windows=True)
+        self.state.SetLabel("Streaming…" if streaming else message)
+        self.stop.Enable(streaming)
+        for button in (self.ask, self.explain, self.preview, self.apply, self.regenerate,
+                       self.move, self.undo, self.export, self.snooze, self.dismiss):
             button.Disable()
         self.provenance.SetLabel(UNKNOWN)
         self.answer.ChangeValue(message)
@@ -614,15 +873,42 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.ask.Enable()
         self.explain.Enable(bool(self.controller.finding))
         self.preview.Enable(self.controller.patch is not None)
-        self.apply.Enable(self._showing_preview and badge == SOLVER)
-        self.Layout()
+        self.apply.Enable(self._showing_preview and badge == SOLVER
+                          and (not self._move_preview or bool(self.controller.commit_move)))
+        self.state.SetLabel("Ready")
+        self.stop.Disable()
+        self.regenerate.Enable(self._last_request is not None)
+        self.move.Enable(self.controller.ghost is not None)
+        self.undo.Enable(self.controller._undo_move is not None)
+        self.export.Enable()
+        self._citations(text)
+        self.refresh_watch()
 
     def _ask(self, event):
-        question = self.question.GetValue()
-        self._start("Reading selection…", lambda: self.controller.ask(question, self._token))
+        self._stream(self.question.GetValue(), False)
+
+    def _stream(self, question, explain):
+        if self._busy or self._closing:
+            return
+        if explain or question.strip():
+            self._last_request = (question, explain)
+        self._start("Checking violation…" if explain else "Reading selection…",
+                    lambda: self.controller.ask(question, self._token, explain=explain), streaming=True)
+
+    def _stop(self, event):
+        if self._busy and not self._committing and not self._cancelled.is_set():
+            self._cancelled.set()
+            self.state.SetLabel("Stopping…")
+            self.stop.Disable()
+            self.controller.worker.cancel()
+
+    def _regenerate(self, event):
+        if self._last_request:
+            self._stream(*self._last_request)
 
     def _token(self, token):
         if self._cancelled.is_set():
+            # Stop can race the selection read before a stream id exists.
             self.controller.worker.cancel()
         else:
             wx.CallAfter(self._append, token)
@@ -633,22 +919,31 @@ class CopilotDialog(wx.Dialog if wx else object):
             self.answer.ChangeValue(self.controller.ground(self._partial)[0])
 
     def _explain(self, event):
-        self._start("Checking violation…", lambda: self.controller.ask("", self._token, explain=True))
+        self._stream("", True)
+
+    def _move(self, event):
+        self._start("Checking placement…", self.controller.preview_move)
+
+    def _undo(self, event):
+        self._start("Undoing placement…", self.controller.undo_move)
+
+    def _export(self, event):
+        self._start("Saving review…", self.controller.export_review_pack)
 
     def _preview(self, event):
         self._start("Verifying fix…", self.controller.preview_patch)
 
     def _apply(self, event):
         # Once the user commits, a cancellation must never hide the actual outcome.
-        self._start("Applying reviewed fix…", self.controller.apply_patch)
+        operation = self.controller.apply_move if self._move_preview else self.controller.apply_patch
+        self._start("Applying reviewed fix…", operation)
 
     def _cancel(self, event):
         if self._busy:
-            if not self._committing:
-                self._cancelled.set()
-                self.controller.worker.cancel()
+            self._stop(event)
             return
         self._closing = True
+        self._wake.Stop()
         self.controller.discard_patch()
         try:
             self.controller.worker.shutdown()
