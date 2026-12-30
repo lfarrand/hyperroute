@@ -1,0 +1,378 @@
+{
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "host": "ub-3",
+  "os": "Ubuntu 26.04.1 x86_64",
+  "cpu": "Intel N100",
+  "machine_state": "in use",
+  "device": {
+    "name": "Intel(R) Graphics (ADL-N)",
+    "vendor_id": "0x8086",
+    "device_id": "0x46d1",
+    "api": "1.4.354",
+    "driver": "Mesa 26.2.4-1ubuntu1~26.04.1",
+    "driver_version": 109060100,
+    "subgroupSize": 32,
+    "shaderFloat64": false,
+    "shaderInt64": true,
+    "storageBuffer8BitAccess": true,
+    "heap_bytes": [
+      11996156928
+    ],
+    "maxStorageBufferRange": 4294967295
+  },
+  "spice": {
+    "requested": "Vulkan FP64 direct",
+    "native_refusal": "NoFloat64",
+    "diagnostic": "Vulkan shaderFloat64 is unavailable",
+    "native_fallback": "CPU LDL^T",
+    "qualification_fallback": "CPU sparse-lu",
+    "step_s": 1e-12,
+    "probes": [
+      "1",
+      "2"
+    ],
+    "disabled_cpu": true,
+    "below_threshold": "Small",
+    "ladders": [
+      {
+        "nodes": 14000,
+        "refusal": "shaderFloat64_unsupported",
+        "native_cpu_replay_peak_v": 0.0,
+        "interleaved_stamp_peak_v": 8.673617379884035e-19,
+        "native_vs_sparse_lu_peak_v": 4.336808689942018e-19,
+        "returned_vs_sparse_lu_peak_v": 0.0,
+        "sparse_lu_sha256": "c5ba8201b6570142021cf8b5f84f95b1c8ecce740fb84100ba68b81e112a8122",
+        "native_sha256": "a0474eff1c92e63e4ced3a3f9d58b94ebdf72c2b8573a2a852109b55f6ac2614",
+        "identical_runs": 5
+      },
+      {
+        "nodes": 35000,
+        "refusal": "shaderFloat64_unsupported",
+        "native_cpu_replay_peak_v": 0.0,
+        "interleaved_stamp_peak_v": 8.673617379884035e-19,
+        "native_vs_sparse_lu_peak_v": 4.336808689942018e-19,
+        "returned_vs_sparse_lu_peak_v": 0.0,
+        "sparse_lu_sha256": "c5ba8201b6570142021cf8b5f84f95b1c8ecce740fb84100ba68b81e112a8122",
+        "native_sha256": "a0474eff1c92e63e4ced3a3f9d58b94ebdf72c2b8573a2a852109b55f6ac2614",
+        "identical_runs": 5
+      }
+    ]
+  },
+  "fdtd": {
+    "requested": "Vulkan binary64",
+    "diagnostic": "Intel(R) Graphics (ADL-N): needs float64",
+    "fallback": "scalar CPU binary64",
+    "field_grid": [
+      9,
+      5,
+      9
+    ],
+    "field_steps": 16,
+    "cpml": [
+      2,
+      1,
+      2
+    ],
+    "line_grid": [
+      25,
+      2,
+      2
+    ],
+    "line_steps": 800,
+    "ghz": [
+      64,
+      80,
+      96
+    ],
+    "runs": [
+      {
+        "separate_cpml": false,
+        "refusal": "shaderFloat64_unsupported",
+        "valid_bins": 3,
+        "max_field_error": 0.0,
+        "max_s11_error": 0.0,
+        "seeded_after_zero_equal": true,
+        "unseeded_all_zero": true,
+        "field_sha256": "84d440fd4f244f035a94a97f940acbd92028ce98d1e01429166053dc596f8ac7",
+        "reflection_sha256": "c64b7024208a34c25a27e729885845bf4cc7dc8f74504e105b7adeaa4abcb5b7",
+        "identical_runs": 5
+      },
+      {
+        "separate_cpml": true,
+        "refusal": "shaderFloat64_unsupported",
+        "valid_bins": 3,
+        "max_field_error": 0.0,
+        "max_s11_error": 0.0,
+        "seeded_after_zero_equal": true,
+        "unseeded_all_zero": true,
+        "field_sha256": "84d440fd4f244f035a94a97f940acbd92028ce98d1e01429166053dc596f8ac7",
+        "reflection_sha256": "c64b7024208a34c25a27e729885845bf4cc7dc8f74504e105b7adeaa4abcb5b7",
+        "identical_runs": 5
+      }
+    ]
+  },
+  "cuda": {
+    "nvcc": "12.4.131",
+    "ccbin": "GCC 13.4.0",
+    "glibc_headers": "2.36",
+    "cudss": "0.8.0.10",
+    "cublas": "12.4.5.8",
+    "fmad": false,
+    "diagnostic_bytes": 0,
+    "yee_probe": "CUDA Yee: CUDA driver version is insufficient for CUDA runtime version",
+    "targets": [
+      {
+        "sm": 80,
+        "yee_ptx_sha256": "88ba3b8fb5bd501e7173091c725d4f3af7b61d4319eb13a8fbdc33cf482f2b14",
+        "yee_sass_dump_sha256": "7f464b4d41cd0dcac0350f9448545007bc2d29ae0c609c46829c43681a314555",
+        "cuDSS_adapter_compiled_and_linked": true,
+        "cuDSS_probe": "NoDevice"
+      },
+      {
+        "sm": 89,
+        "yee_ptx_sha256": "89ccd71d164be180fb78db43ba43455ea0adf2074acd5bef36acb7f46822ac15",
+        "yee_sass_dump_sha256": "42c81f68c523abbbd42818aefbaa1ca0ed8191411ef45ee5afb98d3e299503bf",
+        "cuDSS_adapter_compiled_and_linked": true,
+        "cuDSS_probe": "NoDevice"
+      },
+      {
+        "sm": 90,
+        "yee_ptx_sha256": "042946d711df4d08c2baa9a14607aae12a154c8414060c5a75c83bca86cb00c6",
+        "yee_sass_dump_sha256": "4089a1e2c073da9c25547900abc036fbae350c326834e1977f07976373b07f3b",
+        "cuDSS_adapter_compiled_and_linked": true,
+        "cuDSS_probe": "NoDevice"
+      }
+    ]
+  },
+  "placement": {
+    "reuse-target": {
+      "connections_routed": 3,
+      "connections": 3,
+      "connections_off_board": 0,
+      "vias": 0,
+      "expansions": 1878,
+      "total_length_mm": 40.5012,
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "gpu_placement": {
+        "device": "Intel(R) Graphics (ADL-N)",
+        "driver": "109060100",
+        "variant": "vulkan-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 7,
+        "routed_connections": 3,
+        "total_connections": 3,
+        "vias": 0,
+        "wirelength_um": 40501.21933088198,
+        "error": ""
+      },
+      "input_sha256": "64ee4a4afc0cc18e47bfb367932d6b741545c7003bdd661fb647b43bdf72a073",
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "ca55599de1c978f379aaad7f903040e5608a89ef761eff4466d01527a9338471",
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0,
+      "default_cpu": {
+        "connections_routed": 3,
+        "connections": 3,
+        "connections_off_board": 0,
+        "vias": 0,
+        "expansions": 21123,
+        "total_length_mm": 31.576,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+        "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439",
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "matched_pinned_base": true,
+        "rebuilt_hashes": {
+          "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+          "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439"
+        }
+      },
+      "cpu_legality": {
+        "starts_passing": 8,
+        "courtyard_overlaps": 0,
+        "hard_rule_violations": 0,
+        "off_board_pads": 0
+      },
+      "identical_pcb_and_report_runs": 5,
+      "runner_report_sha256": "ca55599de1c978f379aaad7f903040e5608a89ef761eff4466d01527a9338471"
+    },
+    "ecc83-pp": {
+      "connections_routed": 20,
+      "connections": 20,
+      "connections_off_board": 0,
+      "vias": 0,
+      "expansions": 100801,
+      "total_length_mm": 285.57,
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "gpu_placement": {
+        "device": "Intel(R) Graphics (ADL-N)",
+        "driver": "109060100",
+        "variant": "vulkan-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 4,
+        "routed_connections": 20,
+        "total_connections": 20,
+        "vias": 0,
+        "wirelength_um": 285569.95833955414,
+        "error": ""
+      },
+      "input_sha256": "b265ccde5067df023f198150e9b25dc96eea8dd7d092bc0e27dcfec9d24bee8e",
+      "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+      "report_sha256": "66c8a3419c0c8d16e4b14662ba24257ad057116a968655f1212b7eadfb9cca51",
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0,
+      "default_cpu": {
+        "connections_routed": 20,
+        "connections": 20,
+        "connections_off_board": 0,
+        "vias": 1,
+        "expansions": 224752,
+        "total_length_mm": 276.0231,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+        "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a",
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "matched_pinned_base": true,
+        "rebuilt_hashes": {
+          "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+          "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a"
+        }
+      },
+      "cpu_legality": {
+        "starts_passing": 8,
+        "courtyard_overlaps": 0,
+        "hard_rule_violations": 0,
+        "off_board_pads": 0
+      },
+      "identical_pcb_and_report_runs": 5,
+      "project_sha256": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+      "runner_report_sha256": "66c8a3419c0c8d16e4b14662ba24257ad057116a968655f1212b7eadfb9cca51"
+    },
+    "dense": {
+      "connections_routed": 10,
+      "connections": 10,
+      "connections_off_board": 0,
+      "vias": 2,
+      "expansions": 93112,
+      "total_length_mm": 44.3617,
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "gpu_placement": {
+        "device": "Intel(R) Graphics (ADL-N)",
+        "driver": "109060100",
+        "variant": "vulkan-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 2,
+        "routed_connections": 10,
+        "total_connections": 10,
+        "vias": 2,
+        "wirelength_um": 44361.73157302029,
+        "error": ""
+      },
+      "input_sha256": "8def8d904355256f3bdf4c5ffea173b672bd72a31a83b5cb59c30bd7e35ab623",
+      "pcb_sha256": "eb122c29484d17577b88178059a06d5fa989a315f03c83c6d04322acfac42ec5",
+      "report_sha256": "b192ae8c53c460da810f0666d47ed762d9c2abb5824e1a17d69dd549cb40ef59",
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0,
+      "default_cpu": {
+        "connections_routed": 10,
+        "connections": 10,
+        "connections_off_board": 0,
+        "vias": 2,
+        "expansions": 17964,
+        "total_length_mm": 21.9735,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "pcb_sha256": "a1552b0aee65bfb29f24e8528f9dea2b7ac9038140f58ebe4831d6d4307fc067",
+        "report_sha256": "adf9208cef80ed6f67cd40266c65844546d1da590b38fc350c3ca5ecc76225e2",
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "matched_pinned_base": true,
+        "rebuilt_hashes": {
+          "pcb_sha256": "a1552b0aee65bfb29f24e8528f9dea2b7ac9038140f58ebe4831d6d4307fc067",
+          "report_sha256": "adf9208cef80ed6f67cd40266c65844546d1da590b38fc350c3ca5ecc76225e2"
+        }
+      },
+      "cpu_legality": {
+        "starts_passing": 8,
+        "courtyard_overlaps": 0,
+        "hard_rule_violations": 0,
+        "off_board_pads": 0
+      },
+      "identical_pcb_and_report_runs": 5,
+      "input_text": "(kicad_pcb\n  (version 20260206)\n  (generator \"pcbnew\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (1 \"F.Mask\" user) (3 \"B.Mask\" user)\n    (25 \"Edge.Cuts\" user) (29 \"B.CrtYd\" user) (31 \"F.CrtYd\" user)\n    (33 \"B.Fab\" user) (35 \"F.Fab\" user))\n  (gr_rect (start 1 2) (end 51 32)\n    (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\"))\n  (footprint \"Test:Pair\" (layer \"F.Cu\") (locked yes)\n    (uuid \"00000000-0000-4000-8000-000000000010\") (at 5 5)\n    (property \"Reference\" \"U0\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000011\") (at 8 5)\n    (property \"Reference\" \"U1\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000012\") (at 11 5)\n    (property \"Reference\" \"U2\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000013\") (at 14 5)\n    (property \"Reference\" \"U3\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000014\") (at 17 5)\n    (property \"Reference\" \"U4\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"B.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000015\") (at 20 5)\n    (property \"Reference\" \"U5\" (at 0 -2) (layer \"B.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"B.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"B.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"B.Cu\" \"B.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"B.Cu\" \"B.Mask\") (net \"B\")))\n)\n",
+      "floorplan_text": "{\n  \"schema_version\": 1,\n  \"blocks\": [\n    {\n      \"name\": \"left\",\n      \"refs\": [\n        \"U1\"\n      ],\n      \"hard_fence_um\": {\n        \"x0\": 2000,\n        \"y0\": -30000,\n        \"x1\": 24000,\n        \"y1\": -3000\n      },\n      \"hard_fence_exclusive\": false\n    }\n  ]\n}\n",
+      "floorplan_sha256": "b8665d8aa00311aedaf882b2100f1b574a6c9abb5068e0fcac7b2862865737f9",
+      "runner_report_sha256": "b192ae8c53c460da810f0666d47ed762d9c2abb5824e1a17d69dd549cb40ef59"
+    }
+  },
+  "verification": {
+    "kicad": "10.0.9",
+    "severity": "error",
+    "refill_zones": true,
+    "catch2": "3.7.1",
+    "gcc": [
+      "13.4.0",
+      "14.3.0",
+      "15.2.0"
+    ],
+    "core": "GCC 15.2.0 Release",
+    "clang": "21.1.8",
+    "new_tests": {
+      "13": {
+        "cases": 7,
+        "assertions": 5021
+      },
+      "14": {
+        "cases": 7,
+        "assertions": 5021
+      },
+      "15": {
+        "cases": 7,
+        "assertions": 5021
+      },
+      "clang_asan_ubsan": {
+        "cases": 7,
+        "assertions": 5021
+      }
+    },
+    "existing_regression": {
+      "cases": 27,
+      "assertions": 1061
+    },
+    "llvm_cov": {
+      "file": "src/fdtd_spice_intel_cuda_qual.cpp",
+      "lines": 162,
+      "missed": 0,
+      "percent": 100.0
+    },
+    "glslangValidator": "16.2.0",
+    "spirv-val": "2026.1",
+    "validated": [
+      "spice",
+      "fdtd_yee",
+      "placer_density"
+    ],
+    "vulkan_headers": "1.4.354",
+    "validation_layer": "VK_LAYER_KHRONOS_validation 1.4.341",
+    "validation_errors": 0,
+    "external_network_calls": 0
+  },
+  "untested": [
+    "Intel Vulkan FP64 execution",
+    "NVIDIA hardware, including cuDSS solves and CUDA Yee, Mur and CPML updates",
+    "Performance and automatic selection"
+  ]
+}
