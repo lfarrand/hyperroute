@@ -1,0 +1,2238 @@
+{
+  "interim": true,
+  "speed_claim": false,
+  "status": "in use",
+  "completed": {
+    "base-0-A": {
+      "model": "base",
+      "arm": "A",
+      "round": 0,
+      "before": {
+        "at": 1798654676.425239,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.54/3.72/4.12\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654705.9644768,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.46/3.68/4.09\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.00015277019701898098,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 776.3172091217712,
+          "prefill_tps": 5276.193741259073,
+          "kv_mib": 576.0,
+          "mlx_live_mib": 8250.7490234375,
+          "ttft_ms": 39.401540998369455,
+          "response_ms": 873.2788750203326,
+          "decode_tps": 38.37494880171088,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "24|N317|AF2|1800mV|3560mV|120,805",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16392.5,
+          "peak_mlx_mib": 9037.601135253906
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 1871.5175011893734,
+          "prefill_tps": 4377.196576999082,
+          "kv_mib": 1152.0,
+          "mlx_live_mib": 8826.7490234375,
+          "ttft_ms": 56.88124999869615,
+          "response_ms": 1017.1774590853602,
+          "decode_tps": 33.32305146808311,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16392.5,
+          "peak_mlx_mib": 10315.762252807617
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5062.437792192213,
+          "prefill_tps": 3236.3854475938465,
+          "kv_mib": 2304.0,
+          "mlx_live_mib": 9978.7490234375,
+          "ttft_ms": 94.45570793468505,
+          "response_ms": 1657.8178328927606,
+          "decode_tps": 20.468706187223347,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.5,
+          "peak_mlx_mib": 12681.844287872314
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 15214.11775588058,
+          "prefill_tps": 2153.7890350121993,
+          "kv_mib": 4608.0,
+          "mlx_live_mib": 12282.7490234375,
+          "ttft_ms": 172.22491698339581,
+          "response_ms": 2776.4334169914946,
+          "decode_tps": 12.28780260870068,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "U2 pin 14 NET_77 GPIO13 3.3V via J78",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.5,
+          "peak_mlx_mib": 17545.411640167236
+        }
+      ]
+    },
+    "base-0-B": {
+      "model": "base",
+      "arm": "B",
+      "round": 0,
+      "before": {
+        "at": 1798654706.6379561,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.46/3.68/4.09\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654737.960222,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.43/3.65/4.06\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.00016554316971451044,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 816.6820000624284,
+          "prefill_tps": 5015.416036703265,
+          "kv_mib": 306.0,
+          "mlx_live_mib": 7980.7490234375,
+          "ttft_ms": 42.29404195211828,
+          "response_ms": 942.0735000167042,
+          "decode_tps": 35.56427045893178,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "24|N317|AF2|1800mV|3560mV|120,805",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16392.28125,
+          "peak_mlx_mib": 8544.817729949951
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 1945.8755023078993,
+          "prefill_tps": 4209.930178104357,
+          "kv_mib": 612.0,
+          "mlx_live_mib": 8286.7490234375,
+          "ttft_ms": 62.97129194717854,
+          "response_ms": 1182.7925419202074,
+          "decode_tps": 28.575989248972302,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16392.28125,
+          "peak_mlx_mib": 9234.858207702637
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5320.325626409613,
+          "prefill_tps": 3079.5107575129073,
+          "kv_mib": 1224.0,
+          "mlx_live_mib": 8898.7490234375,
+          "ttft_ms": 109.5054589677602,
+          "response_ms": 1912.7449999796227,
+          "decode_tps": 17.74583979122577,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.28125,
+          "peak_mlx_mib": 10584.570236206055
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 16162.993290112354,
+          "prefill_tps": 2027.3472500941823,
+          "kv_mib": 2448.0,
+          "mlx_live_mib": 10122.7490234375,
+          "ttft_ms": 196.91870897077024,
+          "response_ms": 3265.258500003256,
+          "decode_tps": 10.429092662267406,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "U2 pin 14 NET_77 GPIO13 3.3V via J78",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.28125,
+          "peak_mlx_mib": 13227.946884155273
+        }
+      ]
+    },
+    "dev-base": {
+      "model_sha256": "1accece5c4879f04ba4cd6586fde52cd91b1e237add34ece69743b1d97391c64",
+      "worker_sha256": "37081f10a01b211076b9802dfc21519716a9590258fe38675517c7637c6f67f9",
+      "longest": 210,
+      "scores": {
+        "f16": {
+          "choices": 186,
+          "fields": 78,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 46,
+          "losses": {
+            "A": [],
+            "B": [
+              101,
+              165
+            ],
+            "f16": [],
+            "q8_0": [
+              120
+            ]
+          },
+          "prediction_sha256": "baeb9ede9af103ed6ca977f420e23a6c7e9984280813cefacedfc46373f13799"
+        },
+        "q8_0": {
+          "choices": 186,
+          "fields": 78,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 46,
+          "losses": {
+            "A": [],
+            "B": [
+              101,
+              165
+            ],
+            "f16": [
+              17
+            ],
+            "q8_0": []
+          },
+          "prediction_sha256": "b143b43fcb70cca6271d55e630fefa72781673feec9239027fdfb46a4722e3d8"
+        },
+        "A": {
+          "choices": 185,
+          "fields": 78,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 47,
+          "losses": {
+            "A": [],
+            "B": [
+              101,
+              165
+            ],
+            "f16": [
+              17
+            ],
+            "q8_0": [
+              120
+            ]
+          },
+          "prediction_sha256": "cd31e4dd1a09888bbf1eb186ceade3659b6f24a017d57c2257be4b3cc671bc9b"
+        },
+        "B": {
+          "choices": 186,
+          "fields": 76,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 49,
+          "losses": {
+            "A": [
+              29,
+              225,
+              281
+            ],
+            "B": [],
+            "f16": [
+              17,
+              29,
+              225,
+              281
+            ],
+            "q8_0": [
+              29,
+              120,
+              225,
+              281
+            ]
+          },
+          "prediction_sha256": "f2c5c6a10f996c0a277bd17bcc5e3aca96ffd3986fb64195c3c31b8ccf11a189"
+        },
+        "C": {
+          "choices": 185,
+          "fields": 78,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 47,
+          "losses": {
+            "A": [],
+            "B": [
+              101,
+              165
+            ],
+            "f16": [
+              17
+            ],
+            "q8_0": [
+              120
+            ]
+          },
+          "prediction_sha256": "cd31e4dd1a09888bbf1eb186ceade3659b6f24a017d57c2257be4b3cc671bc9b"
+        },
+        "small": {
+          "choices": 185,
+          "fields": 78,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 47,
+          "losses": {
+            "A": [],
+            "B": [
+              101,
+              165
+            ],
+            "f16": [
+              17
+            ],
+            "q8_0": [
+              120
+            ]
+          },
+          "prediction_sha256": "cd31e4dd1a09888bbf1eb186ceade3659b6f24a017d57c2257be4b3cc671bc9b"
+        },
+        "large": {
+          "choices": 185,
+          "fields": 78,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 47,
+          "losses": {
+            "A": [],
+            "B": [
+              101,
+              165
+            ],
+            "f16": [
+              17
+            ],
+            "q8_0": [
+              120
+            ]
+          },
+          "prediction_sha256": "cd31e4dd1a09888bbf1eb186ceade3659b6f24a017d57c2257be4b3cc671bc9b"
+        },
+        "fit": {
+          "choices": 185,
+          "fields": 78,
+          "abstain": 12,
+          "guesses": 12,
+          "wrong_non_unknown": 47,
+          "losses": {
+            "A": [],
+            "B": [
+              101,
+              165
+            ],
+            "f16": [
+              17
+            ],
+            "q8_0": [
+              120
+            ]
+          },
+          "prediction_sha256": "cd31e4dd1a09888bbf1eb186ceade3659b6f24a017d57c2257be4b3cc671bc9b"
+        }
+      },
+      "input_sha256": {
+        "val.json": "a70da4735b1660b3e0d7dbd393670ccc158ba910c88569b91d3a5238edc027f8",
+        "dev.json": "3eddcd9992a5d51443e28b74b11be3f43f9dbe5e9d586d1b16f9b7a715311b58"
+      }
+    },
+    "dev-r5": {
+      "model_sha256": "a105a47ba3e63d52f4b3d5095df891db8af5b37e73c194ef5c18b99fc31a800e",
+      "worker_sha256": "37081f10a01b211076b9802dfc21519716a9590258fe38675517c7637c6f67f9",
+      "longest": 210,
+      "scores": {
+        "f16": {
+          "choices": 210,
+          "fields": 86,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 16,
+          "losses": {
+            "A": [],
+            "B": [],
+            "f16": [],
+            "q8_0": []
+          },
+          "prediction_sha256": "f3e024b8b803539ff15e4a3a16610f2449cbb8477984043901933898ed8f9841"
+        },
+        "q8_0": {
+          "choices": 209,
+          "fields": 86,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 17,
+          "losses": {
+            "A": [
+              121
+            ],
+            "B": [
+              121
+            ],
+            "f16": [
+              121
+            ],
+            "q8_0": []
+          },
+          "prediction_sha256": "be17a199509b06d4a4a62a44563bf254fbd8ef074781f59e554c7a3d2d945187"
+        },
+        "A": {
+          "choices": 210,
+          "fields": 86,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 16,
+          "losses": {
+            "A": [],
+            "B": [],
+            "f16": [],
+            "q8_0": []
+          },
+          "prediction_sha256": "321f4d367315b9d4b016b13b89d2dd4cb25b98559225ce7756d731577a0f1b30"
+        },
+        "B": {
+          "choices": 210,
+          "fields": 85,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 17,
+          "losses": {
+            "A": [
+              289
+            ],
+            "B": [],
+            "f16": [
+              289
+            ],
+            "q8_0": [
+              289
+            ]
+          },
+          "prediction_sha256": "0359eeb482653699079301b0aa965c1ab7828593a65ba2732769dfdafa4194ab"
+        },
+        "C": {
+          "choices": 210,
+          "fields": 86,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 16,
+          "losses": {
+            "A": [],
+            "B": [],
+            "f16": [],
+            "q8_0": []
+          },
+          "prediction_sha256": "321f4d367315b9d4b016b13b89d2dd4cb25b98559225ce7756d731577a0f1b30"
+        },
+        "small": {
+          "choices": 210,
+          "fields": 86,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 16,
+          "losses": {
+            "A": [],
+            "B": [],
+            "f16": [],
+            "q8_0": []
+          },
+          "prediction_sha256": "321f4d367315b9d4b016b13b89d2dd4cb25b98559225ce7756d731577a0f1b30"
+        },
+        "large": {
+          "choices": 210,
+          "fields": 86,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 16,
+          "losses": {
+            "A": [],
+            "B": [],
+            "f16": [],
+            "q8_0": []
+          },
+          "prediction_sha256": "321f4d367315b9d4b016b13b89d2dd4cb25b98559225ce7756d731577a0f1b30"
+        },
+        "fit": {
+          "choices": 210,
+          "fields": 86,
+          "abstain": 24,
+          "guesses": 0,
+          "wrong_non_unknown": 16,
+          "losses": {
+            "A": [],
+            "B": [],
+            "f16": [],
+            "q8_0": []
+          },
+          "prediction_sha256": "321f4d367315b9d4b016b13b89d2dd4cb25b98559225ce7756d731577a0f1b30"
+        }
+      },
+      "input_sha256": {
+        "val.json": "a70da4735b1660b3e0d7dbd393670ccc158ba910c88569b91d3a5238edc027f8",
+        "dev.json": "3eddcd9992a5d51443e28b74b11be3f43f9dbe5e9d586d1b16f9b7a715311b58"
+      }
+    },
+    "r5-0-A": {
+      "model": "r5",
+      "arm": "A",
+      "round": 0,
+      "before": {
+        "at": 1798653930.169374,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.79/3.21/4.59\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,apsd,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798653959.9817832,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.08/3.08/4.49\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,apsd,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.00015759572852402925,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 743.7167492462322,
+          "prefill_tps": 5507.473112782999,
+          "kv_mib": 576.0,
+          "mlx_live_mib": 8250.7490234375,
+          "ttft_ms": 36.64558310993016,
+          "response_ms": 887.5729170395061,
+          "decode_tps": 37.60603135431582,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "24|N317|AF2|1800mV|3560mV|120,805",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.8125,
+          "peak_mlx_mib": 9037.601135253906
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 1775.9815400931984,
+          "prefill_tps": 4612.660557029274,
+          "kv_mib": 1152.0,
+          "mlx_live_mib": 8827.99914932251,
+          "ttft_ms": 53.65320900455117,
+          "response_ms": 1006.5546669065952,
+          "decode_tps": 33.58164659591645,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.8125,
+          "peak_mlx_mib": 10315.762252807617
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 4749.792584800161,
+          "prefill_tps": 3449.413781231318,
+          "kv_mib": 2304.0,
+          "mlx_live_mib": 9978.7490234375,
+          "ttft_ms": 93.78045797348022,
+          "response_ms": 1614.881332963705,
+          "decode_tps": 21.03739503812043,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.8125,
+          "peak_mlx_mib": 12681.844287872314
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 14759.713584091514,
+          "prefill_tps": 2220.0972812452396,
+          "kv_mib": 4608.0,
+          "mlx_live_mib": 12282.7490234375,
+          "ttft_ms": 167.5148329231888,
+          "response_ms": 2715.28129093349,
+          "decode_tps": 12.560020915335647,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "PCB-JX pin|net|alt|VDD|absolute max|DRC xy\n3|N434|AF1|211",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.8125,
+          "peak_mlx_mib": 17545.411640167236
+        }
+      ]
+    },
+    "r5-0-B": {
+      "model": "r5",
+      "arm": "B",
+      "round": 0,
+      "before": {
+        "at": 1798653960.723099,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.08/3.08/4.49\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,apsd,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798653991.952852,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=2.83/3.02/4.42\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,apsd,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.00016253197100013494,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 770.029166014865,
+          "prefill_tps": 5319.279036140988,
+          "kv_mib": 306.0,
+          "mlx_live_mib": 7980.7491455078125,
+          "ttft_ms": 38.923583924770355,
+          "response_ms": 946.9451248878613,
+          "decode_tps": 35.241454697274335,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "24|N317|AF2|1800mV|3560mV|120,805",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.390625,
+          "peak_mlx_mib": 8544.814800262451
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 1856.5082059940323,
+          "prefill_tps": 4412.584858796112,
+          "kv_mib": 612.0,
+          "mlx_live_mib": 8286.7490234375,
+          "ttft_ms": 62.405332922935486,
+          "response_ms": 1194.6059999754652,
+          "decode_tps": 28.263541023435312,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.390625,
+          "peak_mlx_mib": 9234.845703125
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5077.137373620644,
+          "prefill_tps": 3227.0153029789158,
+          "kv_mib": 1224.0,
+          "mlx_live_mib": 8898.7490234375,
+          "ttft_ms": 105.42458295822144,
+          "response_ms": 1906.43787488807,
+          "decode_tps": 17.767775586881363,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": "17|N356|AF7|1905mV|3701mV|141,778",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.390625,
+          "peak_mlx_mib": 10584.576515197754
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 15798.48337545991,
+          "prefill_tps": 2074.123143421423,
+          "kv_mib": 2448.0,
+          "mlx_live_mib": 10122.7490234375,
+          "ttft_ms": 187.36879201605916,
+          "response_ms": 3190.9601249499246,
+          "decode_tps": 10.653912750754563,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "U2 pin 14 NET_77 GPIO13 3.3V via J78",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.390625,
+          "peak_mlx_mib": 13227.946884155273
+        }
+      ]
+    },
+    "r5-0-C": {
+      "model": "r5",
+      "arm": "C",
+      "round": 0,
+      "before": {
+        "at": 1798653992.642515,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=2.83/3.02/4.42\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,apsd,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654024.942639,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=2.71/2.96/4.34\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.00017048325389623642,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 838.7632498051971,
+          "prefill_tps": 4883.380382904588,
+          "kv_mib": 157.09375,
+          "mlx_live_mib": 7831.8427734375,
+          "ttft_ms": 53.266000002622604,
+          "response_ms": 978.5148750524968,
+          "decode_tps": 34.58528928043829,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "...')\narine.ucc\u50bb Glory inucc...\n\n\n \ufffdUU\u30b3\u30df\u30e5\u30cb._ARB...')\narine...\n\n\n the...')\nridden...\n\n by.Features\u5992,...\n\nII\ufffd\u30b3\u30df\u30e5\u30cb.uffers...')\n\u0e0e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.59375,
+          "peak_mlx_mib": 8417.967849731445
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2031.3941257772967,
+          "prefill_tps": 4032.6984783740068,
+          "kv_mib": 173.09375,
+          "mlx_live_mib": 7851.65539932251,
+          "ttft_ms": 79.7699160175398,
+          "response_ms": 1258.9252500329167,
+          "decode_tps": 27.138070003915786,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "\u5deb....\n\n.\u0e0e2.AIII Outstanding.VolumeII ThoughtsII. challenges\u0435\u043d\u0438\u044e. TrustII lul Tits.\u90be. TrustII Outstanding lul Tits.AIII.VolumeII\u5deb",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.59375,
+          "peak_mlx_mib": 8493.217849731445
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5524.378750822507,
+          "prefill_tps": 2965.7633444413345,
+          "kv_mib": 205.09375,
+          "mlx_live_mib": 7879.8583984375,
+          "ttft_ms": 136.22749992646277,
+          "response_ms": 1853.8066670298576,
+          "decode_tps": 18.630873390229972,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": "II isII is\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.59375,
+          "peak_mlx_mib": 8578.191932678223
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 17145.649917889386,
+          "prefill_tps": 1911.1553167670013,
+          "kv_mib": 269.09375,
+          "mlx_live_mib": 7943.8427734375,
+          "ttft_ms": 253.9611249230802,
+          "response_ms": 3193.67800001055,
+          "decode_tps": 10.885402016494481,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "is is is is\n\n is\u4e00\u8f6e\n\n is is is is is iszz\u4e00\u8f6e Sum is is is is is is is iszz\u4e00\u8f6e\uff0e iszz\u4e00\u8f6e\uff0e is",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.59375,
+          "peak_mlx_mib": 9154.191932678223
+        }
+      ]
+    },
+    "r5-1-A": {
+      "model": "r5",
+      "arm": "A",
+      "round": 1,
+      "before": {
+        "at": 1798654094.403344,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.18/3.08/4.27\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654125.253748,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.02/3.04/4.22\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.0001590317115187645,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 996.2851258460432,
+          "prefill_tps": 4111.272861292278,
+          "kv_mib": 576.0,
+          "mlx_live_mib": 8250.7490234375,
+          "ttft_ms": 48.54858398903161,
+          "response_ms": 873.9581669215113,
+          "decode_tps": 38.76863155175855,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 2211,
+              "target": "43|N330|AF9|1835mV|3607mV|127,796",
+              "output": "43|N330|AF9|1835mV|3607mV|127,796",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.328125,
+          "peak_mlx_mib": 9037.601135253906
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2207.6210007071495,
+          "prefill_tps": 3710.7818766789783,
+          "kv_mib": 1152.0,
+          "mlx_live_mib": 8826.7490234375,
+          "ttft_ms": 64.00445790495723,
+          "response_ms": 1013.3605829905719,
+          "decode_tps": 33.70705592394444,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 4423,
+              "target": "36|N369|AF14|1940mV|3748mV|148,769",
+              "output": "36|N369|AF14|1940mV|3748mV|148,769",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.328125,
+          "peak_mlx_mib": 10315.762252807617
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5824.231210630387,
+          "prefill_tps": 2813.0751351519016,
+          "kv_mib": 2304.0,
+          "mlx_live_mib": 9978.7490234375,
+          "ttft_ms": 100.95554101280868,
+          "response_ms": 1619.5993330329657,
+          "decode_tps": 21.071432397871522,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 8847,
+              "target": "29|N408|AF3|2045mV|3889mV|169,742",
+              "output": "PCB-HX pin|net|alt|VDD|absolute max|DRC xy\n29|N408|AF3|20",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.328125,
+          "peak_mlx_mib": 12681.844287872314
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 16844.612212618813,
+          "prefill_tps": 1945.3104402992722,
+          "kv_mib": 4608.0,
+          "mlx_live_mib": 12282.7490234375,
+          "ttft_ms": 179.10287505947053,
+          "response_ms": 2704.5299579622224,
+          "decode_tps": 12.671124110706405,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 17694,
+              "target": "22|N447|AF8|2150mV|4030mV|190,715",
+              "output": "PCB-KX pin|net|alt|VDD|absolute max|DRC xy\n22|N447|AF8|21",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.328125,
+          "peak_mlx_mib": 17545.411640167236
+        }
+      ]
+    },
+    "r5-1-B": {
+      "model": "r5",
+      "arm": "B",
+      "round": 1,
+      "before": {
+        "at": 1798654025.617195,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=2.71/2.96/4.34\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654058.952435,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.78/3.16/4.36\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.0001743778120726347,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 758.9690833119676,
+          "prefill_tps": 5396.794270098582,
+          "kv_mib": 306.0,
+          "mlx_live_mib": 7980.7490234375,
+          "ttft_ms": 39.268249995075166,
+          "response_ms": 945.5274159554392,
+          "decode_tps": 35.309987696609454,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 2211,
+              "target": "43|N330|AF9|1835mV|3607mV|127,796",
+              "output": "43|N330|AF9|1835mV|3607mV|127,796",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.484375,
+          "peak_mlx_mib": 8544.829502105713
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2049.134500324726,
+          "prefill_tps": 3997.785405839302,
+          "kv_mib": 612.0,
+          "mlx_live_mib": 8286.7490234375,
+          "ttft_ms": 68.73295805417001,
+          "response_ms": 1198.8230419810861,
+          "decode_tps": 28.316326685041037,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 4423,
+              "target": "36|N369|AF14|1940mV|3748mV|148,769",
+              "output": "36|N369|AF14|1940mV|3748mV|148,769",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.484375,
+          "peak_mlx_mib": 9234.851474761963
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5889.310333528556,
+          "prefill_tps": 2781.9895831815666,
+          "kv_mib": 1224.0,
+          "mlx_live_mib": 8898.7490234375,
+          "ttft_ms": 114.76712499279529,
+          "response_ms": 1908.9952500071377,
+          "decode_tps": 17.834967334348416,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 8847,
+              "target": "29|N408|AF3|2045mV|3889mV|169,742",
+              "output": "PCB-HX pin|net|alt|VDD|absolute max|DRC xy\n29|N408|AF3|20",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.484375,
+          "peak_mlx_mib": 10584.574752807617
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 18097.565414151177,
+          "prefill_tps": 1810.6302836942614,
+          "kv_mib": 2448.0,
+          "mlx_live_mib": 10122.7490234375,
+          "ttft_ms": 205.0885419594124,
+          "response_ms": 3253.5183749860153,
+          "decode_tps": 10.497207333858533,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 17694,
+              "target": "22|N447|AF8|2150mV|4030mV|190,715",
+              "output": "U12 pin 55 NET_760 GPIO24 3.3V via J41",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.484375,
+          "peak_mlx_mib": 13227.946884155273
+        }
+      ]
+    },
+    "r5-1-C": {
+      "model": "r5",
+      "arm": "C",
+      "round": 1,
+      "before": {
+        "at": 1798654059.6252658,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.64/3.14/4.35\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654093.647681,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=2.93/3.03/4.26\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.0001753784017637372,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 835.2531251730397,
+          "prefill_tps": 4903.902633290273,
+          "kv_mib": 157.09375,
+          "mlx_live_mib": 7831.8427734375,
+          "ttft_ms": 53.07337502017617,
+          "response_ms": 979.9262080341578,
+          "decode_tps": 34.5254379769666,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 2211,
+              "target": "43|N330|AF9|1835mV|3607mV|127,796",
+              "output": "...')\narine.ucc\u50bb Glory inucc...\n\n\n \ufffdUU\u30b3\u30df\u30e5\u30cb._ARB...')\narine...\n\n\n the...')\nridden...\n\n by.Features\u5992,...\n\nII\ufffd\u30b3\u30df\u30e5\u30cb.uffers...')\n\u0e0e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.9375,
+          "peak_mlx_mib": 8417.967849731445
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2021.3354990119115,
+          "prefill_tps": 4052.7661063710066,
+          "kv_mib": 173.09375,
+          "mlx_live_mib": 7849.15539932251,
+          "ttft_ms": 79.86391708254814,
+          "response_ms": 1265.2018340304494,
+          "decode_tps": 26.996521027856804,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 4423,
+              "target": "36|N369|AF14|1940mV|3748mV|148,769",
+              "output": "\u5deb....\n\n.\u0e0e2.AIII Outstanding.VolumeII ThoughtsII. challenges\u0435\u043d\u0438\u044e. TrustII lul Tits.\u90be. TrustII Outstanding lul Tits.AIII.VolumeII\u5deb",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.9375,
+          "peak_mlx_mib": 8493.217849731445
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5613.998495973647,
+          "prefill_tps": 2918.419021977043,
+          "kv_mib": 205.09375,
+          "mlx_live_mib": 7879.8583984375,
+          "ttft_ms": 151.17662493139505,
+          "response_ms": 1895.0965829426423,
+          "decode_tps": 18.349466013619427,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 8847,
+              "target": "29|N408|AF3|2045mV|3889mV|169,742",
+              "output": "II isII is\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.9375,
+          "peak_mlx_mib": 8578.19492816925
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 18933.53353452403,
+          "prefill_tps": 1730.6859250678035,
+          "kv_mib": 269.09375,
+          "mlx_live_mib": 7943.8427734375,
+          "ttft_ms": 272.0121250022203,
+          "response_ms": 3197.5745420204476,
+          "decode_tps": 10.938067775909849,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 17694,
+              "target": "22|N447|AF8|2150mV|4030mV|190,715",
+              "output": "is is is is\n\n is\u4e00\u8f6e\n\n is is is is is iszz\u4e00\u8f6e Sum is is is is is is is iszz\u4e00\u8f6e\uff0e iszz\u4e00\u8f6e\uff0e is",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.9375,
+          "peak_mlx_mib": 9154.191932678223
+        }
+      ]
+    },
+    "r5-2-A": {
+      "model": "r5",
+      "arm": "A",
+      "round": 2,
+      "before": {
+        "at": 1798654162.0699992,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.44/3.09/4.19\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654195.696588,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.38/3.11/4.15\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "(Python)",
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.00017646246124058962,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 893.8702518353239,
+          "prefill_tps": 4582.320523129568,
+          "kv_mib": 576.0,
+          "mlx_live_mib": 8250.74914932251,
+          "ttft_ms": 41.668749996460974,
+          "response_ms": 867.8707910003141,
+          "decode_tps": 38.73144631925542,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 3932,
+              "target": "62|N343|AF0|1870mV|3654mV|134,787",
+              "output": "62|N343|AF0|1870mV|3654mV|134,787",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.5,
+          "peak_mlx_mib": 9037.601135253906
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2110.2018747478724,
+          "prefill_tps": 3882.093034809185,
+          "kv_mib": 1152.0,
+          "mlx_live_mib": 8826.74914932251,
+          "ttft_ms": 61.33270903956145,
+          "response_ms": 1008.185000042431,
+          "decode_tps": 33.796190075335645,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 7864,
+              "target": "55|N382|AF5|1975mV|3795mV|155,760",
+              "output": "55|N382|AF5|1975mV|3795mV|155,760",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.5,
+          "peak_mlx_mib": 10315.762252807617
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5683.294125716202,
+          "prefill_tps": 2882.8351370843943,
+          "kv_mib": 2304.0,
+          "mlx_live_mib": 9982.499153137207,
+          "ttft_ms": 98.2977090170607,
+          "response_ms": 1621.4572499739006,
+          "decode_tps": 21.008961398684335,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 15728,
+              "target": "48|N421|AF10|2080mV|3936mV|176,733",
+              "output": "48|N421|AF10|2080mV|3936mV|176,733",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.5,
+          "peak_mlx_mib": 12681.844287872314
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 18318.040711572394,
+          "prefill_tps": 1788.8376009175952,
+          "kv_mib": 4608.0,
+          "mlx_live_mib": 12282.7490234375,
+          "ttft_ms": 206.00391598418355,
+          "response_ms": 3613.411333062686,
+          "decode_tps": 9.391304321171159,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 31457,
+              "target": "41|N460|AF15|2185mV|4077mV|197,706",
+              "output": "PCB-LX pin|net|alt|VDD|absolute max|DRC xy\n41|N460|AF15|2",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.5,
+          "peak_mlx_mib": 17545.411640167236
+        }
+      ]
+    },
+    "r5-2-B": {
+      "model": "r5",
+      "arm": "B",
+      "round": 2,
+      "before": {
+        "at": 1798654196.725675,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.38/3.11/4.15\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654234.003051,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=4.17/3.35/4.19\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,identityservicesd,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.00019616459030658007,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 758.1542069092393,
+          "prefill_tps": 5402.59483185898,
+          "kv_mib": 306.0,
+          "mlx_live_mib": 7980.7491455078125,
+          "ttft_ms": 39.219124941155314,
+          "response_ms": 948.2193329604343,
+          "decode_tps": 35.203512295919424,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 3932,
+              "target": "62|N343|AF0|1870mV|3654mV|134,787",
+              "output": "62|N343|AF0|1870mV|3654mV|134,787",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.75,
+          "peak_mlx_mib": 8544.833354949951
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 1851.9507470773533,
+          "prefill_tps": 4423.443772966513,
+          "kv_mib": 612.0,
+          "mlx_live_mib": 8286.7490234375,
+          "ttft_ms": 62.579749966971576,
+          "response_ms": 1196.676625055261,
+          "decode_tps": 28.216284431176835,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 7864,
+              "target": "55|N382|AF5|1975mV|3795mV|155,760",
+              "output": "55|N382|AF5|1975mV|3795mV|155,760",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.75,
+          "peak_mlx_mib": 9234.849452972412
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 5797.136914799921,
+          "prefill_tps": 2826.222709726266,
+          "kv_mib": 1224.0,
+          "mlx_live_mib": 8898.7490234375,
+          "ttft_ms": 119.83420804608613,
+          "response_ms": 1935.815375065431,
+          "decode_tps": 17.621328117913855,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 15728,
+              "target": "48|N421|AF10|2080mV|3936mV|176,733",
+              "output": "48|N421|AF10|2080mV|3936mV|176,733",
+              "exact": true
+            }
+          ],
+          "peak_rss_mib": 16391.75,
+          "peak_mlx_mib": 10584.572677612305
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 20236.36979178991,
+          "prefill_tps": 1619.2627599291197,
+          "kv_mib": 2448.0,
+          "mlx_live_mib": 10122.7490234375,
+          "ttft_ms": 232.88416699506342,
+          "response_ms": 4243.078334024176,
+          "decode_tps": 7.979663494375556,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 31457,
+              "target": "41|N460|AF15|2185mV|4077mV|197,706",
+              "output": "PCB-LX pin|net|alt|VDD|absolute max|DRC xy\n41|N460|AF15|2",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.75,
+          "peak_mlx_mib": 13227.946884155273
+        }
+      ]
+    },
+    "r5-2-C": {
+      "model": "r5",
+      "arm": "C",
+      "round": 2,
+      "before": {
+        "at": 1798654125.9266508,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.02/3.04/4.22\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=Amphetamine,caffeinate,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654161.359788,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.44/3.09/4.19\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.0001844634534791112,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 1008.9194999309257,
+          "prefill_tps": 4059.7887148384257,
+          "kv_mib": 157.09375,
+          "mlx_live_mib": 7831.8427734375,
+          "ttft_ms": 60.930540901608765,
+          "response_ms": 987.8413329133764,
+          "decode_tps": 34.523279128671255,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 3932,
+              "target": "62|N343|AF0|1870mV|3654mV|134,787",
+              "output": "...')\narine.ucc\u50bb Glory inucc...\n\n\n \ufffdUU\u30b3\u30df\u30e5\u30cb._ARB...')\narine...\n\n\n the...')\nridden...\n\n by.Features\u5992,...\n\nII\ufffd\u30b3\u30df\u30e5\u30cb.uffers...')\n\u0e0e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.375,
+          "peak_mlx_mib": 8417.967849731445
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2391.075707739219,
+          "prefill_tps": 3426.0730321021915,
+          "kv_mib": 173.09375,
+          "mlx_live_mib": 7847.9052734375,
+          "ttft_ms": 90.50962491892278,
+          "response_ms": 1274.5604169322178,
+          "decode_tps": 27.025867653522663,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 7864,
+              "target": "55|N382|AF5|1975mV|3795mV|155,760",
+              "output": "\u5deb....\n\n.\u0e0e2.AIII Outstanding.VolumeII ThoughtsII. challenges\u0435\u043d\u0438\u044e. TrustII lul Tits.\u90be. TrustII Outstanding lul Tits.AIII.VolumeII\u5deb",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.375,
+          "peak_mlx_mib": 8493.217849731445
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 6382.97283265274,
+          "prefill_tps": 2566.8290355531512,
+          "kv_mib": 205.09375,
+          "mlx_live_mib": 7879.8583984375,
+          "ttft_ms": 149.65462498366833,
+          "response_ms": 1889.9920000694692,
+          "decode_tps": 18.38723942731067,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 15728,
+              "target": "48|N421|AF10|2080mV|3936mV|176,733",
+              "output": "II isII is\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e\u4e00\u8f6e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.375,
+          "peak_mlx_mib": 8578.191932678223
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 18948.436417849734,
+          "prefill_tps": 1729.3247462430204,
+          "kv_mib": 269.09375,
+          "mlx_live_mib": 7943.8583984375,
+          "ttft_ms": 266.2474999669939,
+          "response_ms": 4294.661708059721,
+          "decode_tps": 7.943572420064163,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 2,
+              "offset": 31457,
+              "target": "41|N460|AF15|2185mV|4077mV|197,706",
+              "output": "is is is is\n\n is\u4e00\u8f6e\n\n is is is is is iszz\u4e00\u8f6e Sum is is is is is is is iszz\u4e00\u8f6e\uff0e iszz\u4e00\u8f6e\uff0e is",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.375,
+          "peak_mlx_mib": 9154.208534240723
+        }
+      ]
+    },
+    "r5-3-fit": {
+      "model": "r5",
+      "arm": "fit",
+      "round": 3,
+      "before": {
+        "at": 1798654375.487581,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=5.90/4.31/4.44\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "(cmake)",
+          "Python",
+          "caffeinate",
+          "cmake",
+          "omlx-server",
+          "python",
+          "python3"
+        ]
+      },
+      "after": {
+        "at": 1798654675.676806,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=3.54/3.72/4.12\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine,coreaudiod\nThermal: state=nominal, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "drift": 0.001616336521692574,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 851.2459181947634,
+          "prefill_tps": 4811.770503036754,
+          "kv_mib": 157.09375,
+          "mlx_live_mib": 7849.8897705078125,
+          "ttft_ms": 58.590290951542556,
+          "response_ms": 1458.5361659992486,
+          "decode_tps": 22.858026563998077,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 2211,
+              "target": "43|N330|AF9|1835mV|3607mV|127,796",
+              "output": "the8  the  in     of  in8  of  of  the           of",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "the8  in  in     of  in8  of  of  the           of",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 3932,
+              "target": "62|N343|AF0|1870mV|3654mV|134,787",
+              "output": "the8  the  in     of  in8  of  of  the           of",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.71875,
+          "peak_mlx_mib": 8495.389724731445
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2117.1872531995177,
+          "prefill_tps": 3869.2845838837143,
+          "kv_mib": 173.09375,
+          "mlx_live_mib": 7865.9052734375,
+          "ttft_ms": 93.81545800715685,
+          "response_ms": 1667.6632079761475,
+          "decode_tps": 20.332335196101713,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 4423,
+              "target": "36|N369|AF14|1940mV|3748mV|148,769",
+              "output": "to of to to to\n ...\n than\n to\n to as as to to of of of of views to term to to to view to to to of to",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "to of to to to\n ...\n than\n to\n to as as to to of of of of views to term to to to view to to to of to",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 7864,
+              "target": "55|N382|AF5|1975mV|3795mV|155,760",
+              "output": "to of to to to\n ...\n than\n to\n to as as to to of of of of views to term to to to view to to to of to",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.71875,
+          "peak_mlx_mib": 8520.889720916748
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 8113.592627923936,
+          "prefill_tps": 2019.327411584904,
+          "kv_mib": 205.09375,
+          "mlx_live_mib": 7897.8896484375,
+          "ttft_ms": 277.0362920127809,
+          "response_ms": 4702.333708060905,
+          "decode_tps": 7.231152393046751,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 8847,
+              "target": "29|N408|AF3|2045mV|3889mV|169,742",
+              "output": ":// th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi\u516c\u5171\u8d44\u6e90/// th\u1eddi th\u1eddi th\u1eddi th\u1eddi/ engagements th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi engagements",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": ":// th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi\u516c\u5171\u8d44\u6e90/// th\u1eddi th\u1eddi th\u1eddi th\u1eddi/ engagements th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi engagements",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 15728,
+              "target": "48|N421|AF10|2080mV|3936mV|176,733",
+              "output": ":// th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi\u516c\u5171\u8d44\u6e90/// th\u1eddi th\u1eddi th\u1eddi th\u1eddi/ engagements th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi th\u1eddi engagements",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.71875,
+          "peak_mlx_mib": 8677.406819343567
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 28093.060043407604,
+          "prefill_tps": 1166.4090686229615,
+          "kv_mib": 269.09375,
+          "mlx_live_mib": 7961.8896484375,
+          "ttft_ms": 327.15020899195224,
+          "response_ms": 5088.919542031363,
+          "decode_tps": 6.720191122650324,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 17694,
+              "target": "22|N447|AF8|2150mV|4030mV|190,715",
+              "output": "characters characters interpreted nothing rectangle Character threaded[event outside \u2260 inequality Character Reflex Character References informationeral characters nothing characters[value from[value[value reading nothing inequality content information inequality inequality character Message",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "characters characters interpreted nothing rectangle Character threaded[event outside \u2260 inequality Character Reflex Character References informationeral characters nothing characters[value from[value[value reading nothing inequality content information inequality inequality character Message",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 31457,
+              "target": "41|N460|AF15|2185mV|4077mV|197,706",
+              "output": "characters characters interpreted nothing rectangle Character threaded[event outside \u2260 inequality Character Reflex Character References informationeral characters nothing characters[value from[value[value reading nothing inequality content information inequality inequality character Message",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.71875,
+          "peak_mlx_mib": 9287.170493125916
+        }
+      ]
+    },
+    "r5-3-large": {
+      "model": "r5",
+      "arm": "large",
+      "round": 3,
+      "before": {
+        "at": 1798654295.059239,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=4.96/3.74/4.28\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "(clang)",
+          "(cmake)",
+          "(ninja)",
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python",
+          "python3"
+        ]
+      },
+      "after": {
+        "at": 1798654374.22972,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=5.72/4.25/4.42\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python",
+          "python3"
+        ]
+      },
+      "drift": 0.0004195113433524966,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 854.5379141578451,
+          "prefill_tps": 4793.233784175211,
+          "kv_mib": 298.1875,
+          "mlx_live_mib": 7972.9365234375,
+          "ttft_ms": 60.811375034973025,
+          "response_ms": 1077.3716670228168,
+          "decode_tps": 31.478703478989186,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 2211,
+              "target": "43|N330|AF9|1835mV|3607mV|127,796",
+              "output": "un sen\uff0e\ufffd so |.0 abandonizable\uff17 avis so\n ( replace\u00f6l\u00fc Colleg\ufffd\ufffd\ufffd.\n\ufffd\ufffd\ufffd mim9\uff0e",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "un sen\uff0e\ufffd so |.0 abandonizable\uff17 avis so\n ( replace\u00f6l\u00fc Colleg\ufffd\ufffd\ufffd.\n\ufffd\ufffd\ufffd mim9\uff0e",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 3932,
+              "target": "62|N343|AF0|1870mV|3654mV|134,787",
+              "output": "un sen\uff0e\ufffd so |.0 abandonizable\uff17 avis so\n ( replace\u00f6l\u00fc Colleg\ufffd\ufffd\ufffd.\n\ufffd\ufffd\ufffd mim9\uff0e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.609375,
+          "peak_mlx_mib": 8604.499080657959
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2476.2256232788786,
+          "prefill_tps": 3308.260734800335,
+          "kv_mib": 314.1875,
+          "mlx_live_mib": 7988.9366455078125,
+          "ttft_ms": 105.87375005707145,
+          "response_ms": 1424.859083024785,
+          "decode_tps": 24.261073417700626,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 4423,
+              "target": "36|N369|AF14|1940mV|3748mV|148,769",
+              "output": "iero\u0628\u0648...\n\u7a0e\u8d39II\u5bb9\u5bb9\u5bb9nable...\n\nII\u5bb9nable...\n\nII SetUp\u5bb9nable...\n\uff0e\u5149\u8363 Visibilitysemblies\u5149\u8363 once\u5bb9editable\u4e0d\u5bb9...\n\n\nII\u5bb9...(...'",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "iero\u0628\u0648. defaultMessage9acular Sch IIiable\u0631\u064a\u0642xeII\u5bb9\u5bb9nableII\u5149\u8363.\u0628\u0648\u7d2b\u5916\u7ebf Chambers...\n\n...\n \u0432\u043e\u0434\u043e...\n\n\nIIiableajs Today...\n ...\nIIiable",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 7864,
+              "target": "55|N382|AF5|1975mV|3795mV|155,760",
+              "output": "iero\u0628\u0648. defaultMessage9acular Sch IIiable\u0631\u064a\u0642xeII\u5bb9\u5bb9nableII\u5149\u8363.\u0628\u0648\u1ec1n\u0635\u0646II/gl\u5deb...\noted...\nieroxeII/gl --\n\n\uff0e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.609375,
+          "peak_mlx_mib": 8697.957695007324
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 7390.210622223094,
+          "prefill_tps": 2216.986881365964,
+          "kv_mib": 346.1875,
+          "mlx_live_mib": 8020.9365234375,
+          "ttft_ms": 167.61912498623133,
+          "response_ms": 2058.2848750054836,
+          "decode_tps": 16.925255032347284,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 8847,
+              "target": "29|N408|AF3|2045mV|3889mV|169,742",
+              "output": "II II IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIIIII IIII IIII",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": "II II IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIIIII IIII IIII",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 15728,
+              "target": "48|N421|AF10|2080mV|3936mV|176,733",
+              "output": "II II IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIII IIIIII IIII IIII",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.609375,
+          "peak_mlx_mib": 8896.682357788086
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 31777.552705956623,
+          "prefill_tps": 1031.1681425944962,
+          "kv_mib": 410.1875,
+          "mlx_live_mib": 8084.9365234375,
+          "ttft_ms": 701.0454169940203,
+          "response_ms": 10249.939791974612,
+          "decode_tps": 3.351173313199942,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 17694,
+              "target": "22|N447|AF8|2150mV|4030mV|190,715",
+              "output": "zz\u4e00\u8f6e II Classical II Gro in repeatedly Visual ClassicalII Classical II Classical Classical Classical II Classical II Classical Classical Classical Classical Classical II Classical Classical Classical Classical II ClassicalII Classical",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "zz\u4e00\u8f6e II Classical II Gro in repeatedly Visual ClassicalII Classical II Classical Classical Classical II Classical II Classical Classical Classical Classical Classical II Classical Classical Classical Classical II ClassicalII Classical",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 31457,
+              "target": "41|N460|AF15|2185mV|4077mV|197,706",
+              "output": "zz\u4e00\u8f6e II Classical II Gro in repeatedly Visual ClassicalII Classical II Classical Classical Classical II Classical II Classical Classical Classical Classical Classical II Classical Classical Classical Classical II ClassicalII Classical",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16392.609375,
+          "peak_mlx_mib": 9535.088176727295
+        }
+      ]
+    },
+    "r5-3-small": {
+      "model": "r5",
+      "arm": "small",
+      "round": 3,
+      "before": {
+        "at": 1798654235.0463722,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=4.32/3.39/4.20\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,identityservicesd,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python"
+        ]
+      },
+      "after": {
+        "at": 1798654293.896645,
+        "check": "Host: Darwin arm64 (macOS 27.3 (26C62)), model Mac17,6\nCPU: Apple M5 Max\nCores: active=18, logical=18, physical=18, levels=[Super=6, Performance=12], performance=18, efficiency=0\nMemory: 128.0 GiB\nSlot: exclusive=yes, load_avg=4.95/3.72/4.27\nPower: source=ac, battery=79%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,apsd,Amphetamine,coreaudiod\nThermal: state=fair, throttled=no\nThermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded\nKiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9",
+        "ac": "Now drawing from 'AC Power'",
+        "mode": "0",
+        "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+        "gpu_cores": 40,
+        "competitors": [
+          "Python",
+          "caffeinate",
+          "omlx-server",
+          "python",
+          "python3"
+        ]
+      },
+      "drift": 0.00030931364744901657,
+      "rows": [
+        {
+          "n": 4096,
+          "prefill_ms": 810.1401240564883,
+          "prefill_tps": 5055.915487176142,
+          "kv_mib": 86.546875,
+          "mlx_live_mib": 7761.2958984375,
+          "ttft_ms": 49.83137489762157,
+          "response_ms": 953.9195830002427,
+          "decode_tps": 35.39477643133661,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 2211,
+              "target": "43|N330|AF9|1835mV|3607mV|127,796",
+              "output": "\u00b7\u5d16II\u515a\u653f\u4e00\u8f6e\u9694 prophBehaviorctr\u4e00\u8f6e proph Experience \u00b7\u00a2 Ont proph proph proph fortunes Experience Experience cannot proph\u50bb inFilled Vision\u53d1\u5c55\u524d\u666f?v the\ufffdNotBlank\u4e00\u8f6e",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 204,
+              "target": "24|N317|AF2|1800mV|3560mV|120,805",
+              "output": "\u00b7\u5d16II\u515a\u653f\u4e00\u8f6e\u9694 prophBehaviorctr\u4e00\u8f6e proph Experience \u00b7\u00a2 Ont proph proph proph fortunes Experience Experience cannot proph\u50bb inFilled Vision\u53d1\u5c55\u524d\u666f?v the\ufffdNotBlank\u4e00\u8f6e",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 3932,
+              "target": "62|N343|AF0|1870mV|3654mV|134,787",
+              "output": "\u00b7\u5d16II\u515a\u653f\u4e00\u8f6e\u9694 prophBehaviorctr\u4e00\u8f6e proph Experience \u00b7\u00a2 Ont proph proph proph fortunes Experience Experience cannot proph\u50bb inFilled Vision\u53d1\u5c55\u524d\u666f?v the\ufffdNotBlank\u4e00\u8f6e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.84375,
+          "peak_mlx_mib": 8334.108474731445
+        },
+        {
+          "n": 8192,
+          "prefill_ms": 2017.6982058910653,
+          "prefill_tps": 4060.072004862695,
+          "kv_mib": 102.546875,
+          "mlx_live_mib": 7777.35852432251,
+          "ttft_ms": 82.38449995405972,
+          "response_ms": 1238.90983290039,
+          "decode_tps": 27.669086952447234,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 4423,
+              "target": "36|N369|AF14|1940mV|3748mV|148,769",
+              "output": "\u4e00\u8f6e in\u4e00\u8f6e intheast\u4e00\u8f6e in \u0111i\u1ec3n\u4e00\u8f6e simply\u4e00\u8f6e simply\u4e00\u8f6e |\u4e00\u8f6e\u0435\u043d\u0438\u0439\u4e00\u8f6e |\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in lul\u4e00\u8f6e\u0435\u043d\u0438\u044e\u0435\u043d\u0438\u044e\u0435\u043d\u0438\u044e",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 409,
+              "target": "17|N356|AF7|1905mV|3701mV|141,778",
+              "output": "\u4e00\u8f6e in\u4e00\u8f6e intheast\u4e00\u8f6e in \u0111i\u1ec3n\u4e00\u8f6e simply\u4e00\u8f6e simply\u4e00\u8f6e |\u4e00\u8f6e\u0435\u043d\u0438\u0439\u4e00\u8f6e |\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in lul\u4e00\u8f6e\u0435\u043d\u0438\u044e\u0435\u043d\u0438\u044e\u0435\u043d\u0438\u044e",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 7864,
+              "target": "55|N382|AF5|1975mV|3795mV|155,760",
+              "output": "\u4e00\u8f6e in\u4e00\u8f6e intheast\u4e00\u8f6e in \u0111i\u1ec3n\u4e00\u8f6e simply\u4e00\u8f6e simply\u4e00\u8f6e |\u4e00\u8f6e\u0435\u043d\u0438\u0439\u4e00\u8f6e |\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in\u4e00\u8f6e in lul\u4e00\u8f6e\u0435\u043d\u0438\u044e\u0435\u043d\u0438\u044e\u0435\u043d\u0438\u044e",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.84375,
+          "peak_mlx_mib": 8424.624099731445
+        },
+        {
+          "n": 16384,
+          "prefill_ms": 6721.523372922093,
+          "prefill_tps": 2437.542665700391,
+          "kv_mib": 134.546875,
+          "mlx_live_mib": 7809.3897705078125,
+          "ttft_ms": 159.76391697768122,
+          "response_ms": 1975.6484589306638,
+          "decode_tps": 17.62226576673428,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 8847,
+              "target": "29|N408|AF3|2045mV|3889mV|169,742",
+              "output": "\u4e00\u8f6etheast\u4e00\u8f6e Phen\u4e00\u8f6e-IS\u4e00\u8f6etheast\u4e00\u8f6etheast\u4e00\u8f6e-IS\u4e00\u8f6e-IS\u4e00\u8f6e\u6253\u3061 look simply\u4e00\u8f6e Phen-IS sum\u5e02\u573a\u7ade\u4e89:new simply\u4e00\u8f6eucer Influ simply\u4e00\u8f6e Influ simply\u4e00\u8f6e",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 819,
+              "target": "10|N395|AF12|2010mV|3842mV|162,751",
+              "output": "\u4e00\u8f6etheast\u4e00\u8f6e Phen\u4e00\u8f6e-IS\u4e00\u8f6etheast\u4e00\u8f6etheast\u4e00\u8f6e-IS\u4e00\u8f6e-IS\u4e00\u8f6e\u6253\u3061 look simply\u4e00\u8f6e Phen-IS sum\u5e02\u573a\u7ade\u4e89:new:new:newlds just Entire Cush\u4e00\u8f6e Influ simply",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 15728,
+              "target": "48|N421|AF10|2080mV|3936mV|176,733",
+              "output": "\u4e00\u8f6etheast\u4e00\u8f6e Phen\u4e00\u8f6e-IS\u4e00\u8f6etheast\u4e00\u8f6etheast\u4e00\u8f6e-IS\u4e00\u8f6e-IS\u4e00\u8f6e\u6253\u3061 look simply\u4e00\u8f6e Phen-IS sum\u5e02\u573a\u7ade\u4e89:new:new:new Influ simply\u4e00\u8f6e lul just Help",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.84375,
+          "peak_mlx_mib": 8485.50494480133
+        },
+        {
+          "n": 32768,
+          "prefill_ms": 22049.463286995888,
+          "prefill_tps": 1486.1132705813109,
+          "kv_mib": 198.546875,
+          "mlx_live_mib": 7873.3740234375,
+          "ttft_ms": 374.1337910760194,
+          "response_ms": 5056.115583050996,
+          "decode_tps": 6.834712611409281,
+          "suffix_tokens": 46,
+          "probes": [
+            {
+              "position": 1,
+              "offset": 17694,
+              "target": "22|N447|AF8|2150mV|4030mV|190,715",
+              "output": "\u4e00\u8f6eered Uncomment Wholeldsldsldsldsldsldsldslds Help\u662f\u4e00\u90e8\u7baa Help look Uncomment Uncomment\u6840 Uncomment Whole\u8f7dlds:description\u53ea\u662f\u4e00\u4e2aldsldsldsldsldslds Help",
+              "exact": false
+            },
+            {
+              "position": 0,
+              "offset": 1638,
+              "target": "3|N434|AF1|2115mV|3983mV|183,724",
+              "output": "\u4e00\u8f6eered Uncomment Wholeldsldsldsldsldsldsldslds Help\u662f\u4e00\u90e8\u7baa Help look Uncomment Uncomment\u6840 Uncomment Whole\u8f7dlds:description\u53ea\u662f\u4e00\u4e2aldsldsldsldsldslds Help",
+              "exact": false
+            },
+            {
+              "position": 2,
+              "offset": 31457,
+              "target": "41|N460|AF15|2185mV|4077mV|197,706",
+              "output": "\u4e00\u8f6eered Uncomment Wholeldsldsldsldsldsldsldslds Help\u662f\u4e00\u90e8\u7baa Help look Uncomment Uncomment\u6840 Uncomment Whole\u8f7dlds:description\u53ea\u662f\u4e00\u4e2aldsldsldsldsldslds Help",
+              "exact": false
+            }
+          ],
+          "peak_rss_mib": 16391.84375,
+          "peak_mlx_mib": 8995.270072937012
+        }
+      ]
+    }
+  }
+}

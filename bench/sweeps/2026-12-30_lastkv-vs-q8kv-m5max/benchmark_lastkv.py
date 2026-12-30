@@ -237,9 +237,14 @@ def environment():
                     r"(llama|python|clang|cmake|hyperroute|mlx|ninja|ffmpeg|caffeinate)", Path(x).name, re.I)}))
 
 
+def interactive():
+    if ctypes.CDLL(None).pthread_set_qos_class_self_np(0x21, 0):
+        raise RuntimeError("Could not set QOS_CLASS_USER_INTERACTIVE")
+
+
 def worker(root, model, arm, probe):
     mx.set_cache_limit(1024*MIB)
-    assert ctypes.CDLL(None).pthread_set_qos_class_self_np(0x21, 0) == 0
+    interactive()
     tok = AutoTokenizer.from_pretrained(root/"models/Qwen3-4B", local_files_only=True)
     net = Fast(root/FILES[model], arm)
     if arm == "fit":
@@ -526,6 +531,7 @@ def slot_run(root, exe, tok, kind, digest, position):
 
 
 def slot(root, folder, sdk):
+    interactive()
     exe = build_slot_worker(root, sdk, folder)
     digest = sha(root/FILES["r5"])
     tok = AutoTokenizer.from_pretrained(root/"models/Qwen3-4B", local_files_only=True)
@@ -573,7 +579,45 @@ def self_check(root):
             assert tok.decode(ids[offset:offset+100]).count(answer) == 1
             assert len(query(tok, label)) == 46
             assert len(tok.encode(answer, add_special_tokens=False)) <= 33
-    print("Mask, Q8_0 and synthetic record checks passed.")
+    target = "12|N1|AF2|1900mV|3050mV|4,8"
+    assert field_hits("heading\n" + target, target) == [1]*6
+    assert field_hits("12|N2|AF2|19", target) == [1, 0, 1, 0, 0, 0]
+    assert field_hits("", target) == [0]*6
+    print("Mask, Q8_0, field scoring and synthetic record checks passed.")
+
+
+def field_hits(output, target):
+    # Score a data line even if a header was echoed. Never join fragments
+    # from different lines. Count a coordinate pair as one field.
+    expected = target.split("|")
+    assert len(expected) == 6
+    lines = [line.split("|") for line in output.splitlines() if "|" in line]
+    candidate = lines[-1] if lines else []
+    return [int(i < len(candidate) and candidate[i] == value) for i, value in enumerate(expected)]
+
+
+def retrieval(root, folder):
+    """Functional control. Retrieve by exact identifier without access to target values."""
+    mx.set_cache_limit(1024*MIB)
+    tok = AutoTokenizer.from_pretrained(root/"models/Qwen3-4B", local_files_only=True)
+    ids, records = board(tok)
+    net = Fast(root/FILES["r5"], "B")
+    rows = []
+    for n, probes in records.items():
+        lines = tok.decode(ids[:n]).splitlines()
+        for pos, (label, target, _) in enumerate(probes):
+            hits = [i for i, line in enumerate(lines) if line.startswith(label+" ")]
+            assert len(hits) == 1
+            i = hits[0]
+            chunk = "\n".join(lines[max(0, i-2):i+4])
+            prefix = tok.encode("<|im_start|>user\nBoard database. Copy records literally, "
+                                "without units conversion.\n"+chunk, add_special_tokens=False)
+            assert len(prefix) < 512
+            _, cache = net.step(mx.array([prefix]), 0, [])
+            text, _ = generate(net, cache, len(prefix), query(tok, label), tok)
+            rows.append(dict(n=n, position=pos, prefix_tokens=len(prefix),
+                             exact=text == target, output=text, field_hits=field_hits(text, target)))
+    (folder/"retrieval.json").write_text(json.dumps(rows))
 
 
 def stats(values):
@@ -598,7 +642,10 @@ def collect(folder):
                 assert all(r["kv_mib"]*MIB == expected for r in samples)
                 probes = [p for r in samples for p in r["probes"]]
                 assert sorted(p["position"] for p in probes) == [0, 1, 2]
-                row.update(kv_mib=expected/MIB, peak_rss_mib=max(r["peak_rss_mib"] for r in samples),
+                for probe in probes:
+                    probe["field_hits"] = field_hits(probe["output"], probe["target"])
+                row["field_totals"] = [sum(p["field_hits"][i] for p in probes) for i in range(6)]
+                row.update(kv_mib=samples[0]["kv_mib"], peak_rss_mib=max(r["peak_rss_mib"] for r in samples),
                            peak_mlx_mib=max(r["peak_mlx_mib"] for r in samples),
                            exact=[int(p["exact"]) for p in sorted(probes, key=lambda p: p["position"])])
             else:
@@ -613,7 +660,8 @@ def collect(folder):
 
     report = dict(status="in use", speed_claim=False, release_approved=False,
                   decision="NO-GO", mlx=mx.__version__, source="2829a362f608ff4308aba81e9cd347aa33ee9af8",
-                  donor=35, window_sink=ARMS, development={}, summary={}, blocks=[])
+                  donor=35, window_sink=ARMS, development={}, summary={}, blocks=[],
+                  field_order=["pin", "net", "alt", "supply", "absolute_max", "drc_xy"])
     for model in FILES:
         report["development"][model] = read("dev-"+model)
         table = report["summary"][model] = {}
@@ -625,6 +673,8 @@ def collect(folder):
             for ref in ("A", "B"):
                 for row, baseline in zip(rows, table[ref]):
                     row["lost_vs_"+ref] = sum(a and not b for a, b in zip(baseline["exact"], row["exact"]))
+    report["retrieval_r5_q8"] = read("retrieval")
+    assert len(report["retrieval_r5_q8"]) == 12
     report["summary"]["slot"] = {}
     for arm in "AB":
         blocks = [read(f"slot-{r}-{arm}") for r in range(3)]
@@ -639,6 +689,8 @@ def collect(folder):
 
 
 def main():
+    if not __debug__:
+        sys.exit("Run without -O to enforce all checks.")
     parser = argparse.ArgumentParser()
     parser.add_argument("root", type=Path)
     parser.add_argument("folder", type=Path)
@@ -647,12 +699,15 @@ def main():
     parser.add_argument("--slot", type=Path)
     parser.add_argument("--check", action="store_true")
     parser.add_argument("--collect", action="store_true")
+    parser.add_argument("--retrieve", action="store_true")
     args = parser.parse_args()
     if args.collect:
         return collect(args.folder)
     if args.check:
         return self_check(args.root)
     args.folder.mkdir(parents=True, exist_ok=True)
+    if args.retrieve:
+        return retrieval(args.root, args.folder)
     if args.slot:
         return slot(args.root, args.folder, args.slot)
     if args.dev:
