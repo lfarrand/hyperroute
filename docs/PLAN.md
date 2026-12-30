@@ -2619,7 +2619,7 @@ item's work can be done on a cloud machine.
 | 776 | Multi-hardware Local AI release qualification dossier and fail-closed Go/No-Go verifier | CI | tools/ai_release_dossier.py, tests | 766, 770, 773 | done 2026-12-29 |
 | 777 | End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features | CI, PC | gui_local_ai_panel, gui_schematic_editor, prompt_studio_ui, ai_copilot, tests | 761, 765, 767, 768, 769, 771, 772, 774, 775 | done 2026-12-30 |
 | 778 | Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | PC | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 763, 770 | done 2026-12-30 |
-| 779 | Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | Mac | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 764, 770 | in progress |
+| 779 | Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | Mac | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 764, 770 | done 2026-12-30 |
 | 780 | Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off | PC, Mac | tools/hrpack_registry.py, tools/ai_e2e_hardware_qa.py, tools/ai_release_dossier.py | 773, 776, 778, 779 | in progress |
 | 781 | Local AI User Guide, First-Run documentation, and end-to-end verification sign-off | CI | docs/USER_GUIDE.md, docs/ARCHITECTURE.md, tests | 771, 772, 773, 775, 777 | done 2026-12-30 |
 | 782 | Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub | CI, PC, Mac | studio_render, live_view_3d, package_3d, gui_app, cli, tests | 442, 453, 517, 728 | done 2026-12-30 |
@@ -2686,7 +2686,7 @@ stays in the item table.
 | 31 | Live GUI-to-worker wiring, speculative/VLM worker, v6 sweeps, and KiCad plugin parity | 761, 762, 763, 764, 765, 766 | Phase CI (items 761 to 766, all done 2026-12-29/2026-12-30 in Merge Train 29). |
 | 32 | Quantized KV-cache, Slot-0 offload, and sparse MoE hardware planning | 767, 768, 769, 770 | Phase CJ (items 767 to 770, all done 2026-12-29 in Merge Train 29). |
 | 33 | PDF 1.5+ BOM indexer, schematic Copilot, runtime packaging, Watch Mode, and Go/No-Go dossier | 771, 772, 773, 774, 775, 776 | Phase CK (items 771 to 776, all done 2026-12-29 in Merge Train 29). |
-| 34 | Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification | 777, 778, 779, 780, 781 | Phase CL (items 777, 778, and 781 done 2026-12-30 in Merge Train 29; 779 and 780 in progress). |
+| 34 | Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification | 777, 778, 779, 780, 781 | Phase CL (items 777, 778, 779, and 781 done 2026-12-30 in Merge Train 29; 780 in progress). |
 | 35 | GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider | 782, 783, 784, 785, 786, 787, 788, 789, 790, 791 | Phase CM (items 782 to 791, all 10/10 done 2026-12-30 in Merge Train 29). Clean-room HyperRoute capabilities for GPU rendering, offline EasyEDA migration, parametric 3D enclosure CAD, compact MCP tooling, fast interactive placement, hierarchical schematic navigation, multi-board workspace, order approval gate, first-run onboarding, and optional AMD-signed FastFlowLM XDNA2 NPU local LLM provider with roofline backend selection. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
@@ -3289,7 +3289,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 777 -->
     <!-- 778 -->
     <!-- 779 -->
-    - **779** Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress; follows 625, 634, 764, 770).
     <!-- 780 -->
     - **780** Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off (in progress; follows 773, 776, 778, 779).
     <!-- 781 -->
@@ -3950,7 +3949,6 @@ flowchart LR
   subgraph phase_cl_v7_sweeps_and_qualification ["Lane: Phase CL v7 sweeps and qualification"]
     %% 778
     %% 779
-    i779["779 Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress)"]
     %% 780
     i780["780 Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off (in progress)"]
   end
@@ -5058,7 +5056,6 @@ flowchart LR
   %% 780 follows 776
   %% 780 follows 778
   %% 780 follows 779
-  i779 --> i780
   %% 781 follows 771
   %% 781 follows 772
   %% 781 follows 773
@@ -28504,9 +28501,9 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 779. Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus
 
-**Status:** in progress
+**Status:** done 2026-12-30
 
-**Progress (2026-12-30, Merge Train 29).** Running on Apple M5 Max using Lee's approved Round 3, Group A, and Round 4 permissive sources (`release_approved: false` retained on all weights).
+**Progress (2026-12-30, Merge Train 29).** Archived Apple M5 Max `v7` qualification and live Metal telemetry across 154 approved owners in `bench/sweeps/2026-12-30_ai-train-m5max-mlx-v7/` (`release_approved: false`, empty production/active pointers, zero weights in Git). All 8 dense exports were honestly rejected by 1 to 16 individual regressions despite reaching `246/250` (`98.4%`) on Fast MLX and `241/250` on Pro `Q4_K_M-imatrix` with `0` unsupported displays; `Q8_0` KV-cache parity passed while `Q4_0` KV-cache failed across both RX 7900 XTX and M5 Max.
 
 **Depends on.** 625, 634, 764, 770.
 
