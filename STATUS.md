@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 791.
+- Items in the plan: 809.
 
 - Done: 719.
 
-- Not done: 72.
+- Not done: 90.
 
 - In progress: 53.
 
-- Open: 18.
+- Open: 36.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CN, Wave 36, items 792 to 809).** Two independent Parallel CLI full-site audits of `https://nearfieldnotes.com` (`281` canonical pages, `90` technical notes, `79` glossary entries) against `merge-train-29` (`a24c8cc8f`, items `1` to `791`) add **18 strictly deduplicated open items** in **Phase CN** (Wave 36, items **792 to 809**; [notes](docs/research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)): five `P0` items (**792** cross-domain parasitic back-powering & POR reset-hold, **793** 2D/3D intra-pad shunt copper spreading & sense-chain accuracy budgets, **794** mains MOV broken-neutral runaway & fuse/PPTC/eFuse fault coordination, **795** connector shell ESD `Q/C` cap stress & board return corridors, **796** high-Z 2D surface flux/humidity leakage), nine `P1` items (**797** floating bootstrap charge balance & nonlinear ZVS, **798** inductor stray-field `M dI/dt`, ferrite DC-bias collapse & registered near-field scan comparison, **799** dual-mechanism electrolytic/MLCC aging & Day-1/Year-N rail corners, **800** 3-terminal feedthrough capacitor ESL & via audit, **801** high-speed reach, USB4 redriver/retimer rules, CMC 3rd-harmonic & ESD `C_j`/snapback, **802** whole-route cascaded & measured TDR correlation to PCB coordinates, **803** RF feed tee/open-stub notches, switch polarity & trace-vs-U.FL crossover, **804** broadband PoC choke-ladder isolation & bias saturation, **805** transient plated-joint soldering & electrically isolated AlN thermal jumpers), and four `P2` items (**806** coupled MIPI C-PHY 3-wire trios, **807** nonuniform spread-spectrum & tracking-CDR eye replay, **808** I2C/I3C pull-ups, optocoupler CTR aging, real 0-ohm jumper ratings & logic-capture integrity, **809** series-cell mission energy/balancing, SIMO scheduling, reciprocal thermoelectric elements & UHF RFID forward/backscatter links). Existing item statuses (`1` to `791`) are unchanged.
 
 **30 December 2026 (Merge Train 29, onto `origin/main` `ab7ba1b75`, Phase CL 5/5 & Phase CM 10/10).** Merge Train 29 reconciles the plan to **791 items** (`719` done, `53` in progress, `18` open, `1` blocked). It completes **135 items** across Phases CA–CC, CD, CE, CG–CK, **all 5/5 Phase CL**, and **all 10/10 Phase CM** (**648 to 738** and **748 to 791**): all **75/75** Phase CA–CC items (**648 to 722**), all **10/10** Phase CD HUD, verification scorecard, 3D telemetry, and preflight co-sim items (**723 to 732**), all **6/6** Phase CE Local AI First-Class UX engines (**733 to 738**), all **7/7** Phase CG live runtime, `.hrpack` bundle, ambient coach, and desktop HUD items (**748 to 754**), all **6/6** Phase CH bundled `hyperroute-ai-worker`, native PDF extractor, spatial tools, engineering workflows, `.hrpack` registry CLI, and first-run QA items (**755 to 760**), all **6/6** Phase CI live GUI-to-worker wiring, speculative/VLM worker, RX 7900 XTX and M5 Max `v6` sweeps (Fast 4B qualified across every GGUF tier at `9/9` sealed owners, `p = 0.001953125`, `0` sealed regressions; `release_approved: false`), KiCad 10 IPC Plugin AI Copilot parity, and multi-hardware QA runner items (**761 to 766**), all **4/4** Phase CJ quantized KV-cache, Slot-0 offload, sparse MoE planner, and benchmark items (**767 to 770**), all **6/6** Phase CK PDF 1.5+ BOM datasheet indexer, Schematic Copilot and GBNF translator, CMake AI runtime auto-detect/bundler, AI placement/routing steering, Watch Mode Review Pack, and multi-hardware Go/No-Go dossier items (**771 to 776**), **all 5/5** Phase CL items (**777** full `777a`+`777b`+`777c` wiring with live KV/MoE plan, Slot-0 prewarm/offload/restore, and XDNA2 NPU binding; **778** RX 7900 XTX live runtime compile, KV parity, and honest fail-closed blocked release dossier in `bench/sweeps/2026-12-30_ai-live-qual-ub5-rx7900xtx/`; **779** M5 Max `v7` MLX/Metal qualification and live Metal telemetry across 154 approved owners in `bench/sweeps/2026-12-30_ai-train-m5max-mlx-v7/`, honestly rejecting all 8 dense exports on 1–16 individual regressions despite `246/250` (`98.4%`) Fast MLX and `241/250` Pro `Q4_K_M-imatrix` with `0` unsupported displays, confirming `Q8_0` KV parity PASS / `Q4_0` KV FAIL across both RX 7900 XTX and M5 Max, `release_approved: false`; **780** adversarial Local AI QA auditing 19 verified findings and remediating all 18 code defects `CL4-002` to `CL4-019` across worker, GUI, Schematic Copilot, Prompt-to-PCB Studio, CLI, and KiCad 10 IPC Plugin — including `onnx_score` multi-input Tier-2 GNN tensors, Windows AppContainer NVMe KV offload, and honest non-fixture `self_test` — with `CL4-001` honestly noted as release-build `KR_AI_RUNTIME_AUTO_DETECT=ON` config and `release_approved: false` retained; and **781** Local AI User Guide, architecture docs, and desktop/schematic test sign-off), and **all 10/10** Phase CM items (**782** native GPU/Metal & CPU reference studio path tracer + authenticated local render hub; **783** full offline EasyEDA Standard/Pro `.epro` to KiCad 10 project converter + live `kicad-cli` ERC/DRC cleanup checklist; **784** sandboxed Code-Mode parametric 3D solid CAD enclosure engine, STEP/STL/3MF export, and GUI CAD Studio; **785** local offline JSON-RPC 2.0 `stdio` MCP server with compact progressive "tools/list" discovery; **786** interactive GUI Pin Key Parts & Auto-Place Rest fast placement solver; **787** Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumbs, and reversible sheet-block/pin authoring; **788** GUI Multi-Board Systems workspace with manifest SHA-256 status, mate alignment, 3D exploded/ghost/cutaway preview, continuity matrix, and ECO propagation; **789** interactive GUI Order File Check & Approval Gate with per-file preview, release diff, hash-drift refusal, and signed SHA-256 manifest; **790** unified 3-step First-Run Onboarding Wizard; and **791** optional AMD-signed FastFlowLM `flm` XDNA2 NPU local LLM provider and roofline backend selector), plus the PR `#487` Round 2 first-time-user QA fixes, GUI whitespace/padding polish, Brand Identity assets, cross-platform GCC 13/14 & Apple Clang `-Werror` pre-flight fixes, and Round 4 AI training-source audits (`docs/research/ai-training-sources-round4-neon-2026-12-30/` and `docs/research/ai-training-sources-round4-codex-2026-12-30/`). **Phase CF (Wave 28, items 739 to 747)** remains `open`. **Item 625 owner training approvals (Lee, 2026-12-29 and 2026-12-30):** explicitly approved for training (`training_approved: true` on permissive rows only, mandatory third-party asset stripping and `conflict_check` exclusions enforced; `CameraNexus/sitina1` moved to exclusion; `bench/corpus/` excluded; `release_approved: false` strictly retained on all model weights): Round 3 verified permissive sources, all 11 Group A permissive-core boards, and all 79 unique Round 4 `candidate_permissive` sources across 76 unique owners.
 
@@ -2531,6 +2533,44 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 789 -->
     <!-- 790 -->
     <!-- 791 -->
+
+36. **Wave 36.** Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation.
+    <!-- 792 -->
+    - **792** Cross-power-domain parasitic back-powering, discharge leak, I2C bus lock, and reset-hold (POR) audit (follows 732).
+    <!-- 793 -->
+    - **793** 2D/3D intra-pad shunt copper spreading-resistance, low-side PWM sample-window, and sense-chain accuracy budget audit (follows 664).
+    <!-- 794 -->
+    - **794** Mains MOV sustained overvoltage (broken-neutral TOV) thermal runaway and fuse/PPTC/eFuse fault clearing and residual-heat audit (follows 666).
+    <!-- 795 -->
+    - **795** Connector shell ESD bonding (Direct vs HybridRC Q/C cap stress), tab inductance spike, and board ESD return-corridor partition audit (follows 692).
+    <!-- 796 -->
+    - **796** High-impedance node surface flux-residue and humidity leakage 2D sheet-conductance solver (follows 460, 461, 730).
+    <!-- 797 -->
+    - **797** Floating bootstrap gate-drive cyclic charge balance, UVLO droop, and nonlinear Qoss/Eoss ZVS commutation boundary audit (follows 554, 564).
+    <!-- 798 -->
+    - **798** Power inductor construction stray-field pickup (V = M dI/dt), ferrite-bead DC-bias collapse, spiral plane cutouts, and registered near-field scan comparison (follows 562, 727).
+    <!-- 799 -->
+    - **799** Dual-mechanism end-of-life capacitor aging (electrolytic seal cap and self-heating, MLCC decade aging) and Day-1/Year-N rail ripple and droop verification (follows 407, 554, 555, 666).
+    <!-- 800 -->
+    - **800** Three-terminal feedthrough capacitor (NFM/X2Y) 2-port ESL model, ground-via placement sensitivity, and shared-return insertion-loss audit (follows 555).
+    <!-- 801 -->
+    - **801** High-speed channel reach budget, active repeater (redriver/retimer) topology rules, differential CMC 3rd-harmonic loss, and ESD/TVS Cj(V) and snapback audit (follows 408, 650, 651, 652).
+    <!-- 802 -->
+    - **802** Whole-route cascaded synthetic TDR profiler with spec-exact rise-time edge filtering and measured TDR capture correlation back to PCB features (follows 408, 541, 542, 567, 650, 661).
+    <!-- 803 -->
+    - **803** Dual-antenna RF feed tee and open-stub quarter-wave notch, coaxial switch-connector orientation, and trace-vs-U.FL coax jumper crossover audit (follows 537, 650, 710, 713).
+    <!-- 804 -->
+    - **804** Broadband Power-over-Coax (PoC) multi-stage choke-ladder isolation, anti-resonance hole, and DC bias-current saturation audit (follows 710, 713).
+    <!-- 805 -->
+    - **805** Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization (follows 703).
+    <!-- 806 -->
+    - **806** Coupled MIPI C-PHY 3-wire trio extraction (Z_AB, Z_BC, Z_CA), intra-trio skew audit, and combo D-PHY/C-PHY validator (follows 650, 652).
+    <!-- 807 -->
+    - **807** Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift (follows 651, 652, 667).
+    <!-- 808 -->
+    - **808** I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison (follows 566, 665).
+    <!-- 809 -->
+    - **809** Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget (follows 666, 712, 714, 719).
 
 <!-- plan_graph: end order -->
 

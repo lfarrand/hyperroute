@@ -2632,6 +2632,24 @@ item's work can be done on a cloud machine.
 | 789 | Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest | CI | tools/release_jobset.py, tools/fab_output_check.py, gui_dialogs, gui_app, tests | 508, 605, 606, 724 | done 2026-12-30 |
 | 790 | Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup) | CI | gui_main, gui_dialogs, gui_local_ai_panel, ai_copilot, tests | 754, 765, 773, 785 | done 2026-12-30 |
 | 791 | Optional AMD-signed FastFlowLM (flm) XDNA2 NPU local LLM provider and roofline backend selector | CI, PC | ai_native_worker_protocol, ai_native_worker_main, ai_moe_offload_planner, gui_local_ai_panel, tests | 620, 733, 755, 769, 777 | done 2026-12-30 |
+| 792 | Cross-power-domain parasitic back-powering, discharge leak, I2C bus lock, and reset-hold (POR) audit | CI | pin_voltage_limits, spice_sim, mcu_cosim_bridge, audit_report, tests | 204, 404, 732 | open |
+| 793 | 2D/3D intra-pad shunt copper spreading-resistance, low-side PWM sample-window, and sense-chain accuracy budget audit | CI | sense_tap, thermal_dc, monte_carlo_yield, audit_report, tests | 45, 194, 664 | open |
+| 794 | Mains MOV sustained overvoltage (broken-neutral TOV) thermal runaway and fuse/PPTC/eFuse fault clearing and residual-heat audit | CI | protection_audit, insulation, component_derating, spice_sim, tests | 203, 246, 404, 666 | open |
+| 795 | Connector shell ESD bonding (Direct vs HybridRC Q/C cap stress), tab inductance spike, and board ESD return-corridor partition audit | CI | emc_audit, cable_shield_audit, passive_ratings, audit_report, tests | 342, 406, 692 | open |
+| 796 | High-impedance node surface flux-residue and humidity leakage 2D sheet-conductance solver | CI | insulation_surface, pin_voltage_limits, reliability_preflight_audit, tests | 247, 460, 461, 730 | open |
+| 797 | Floating bootstrap gate-drive cyclic charge balance, UVLO droop, and nonlinear Qoss/Eoss ZVS commutation boundary audit | CI | gate_loop, switching_stress, mlcc_charge, region_infer, tests | 102, 193, 554, 564 | open |
+| 798 | Power inductor construction stray-field pickup (V = M dI/dt), ferrite-bead DC-bias collapse, spiral plane cutouts, and registered near-field scan comparison | CI | emc_audit, pdn_impedance, pex_extract, em3d_field_slices, tests | 343, 403, 406, 562, 727 | open |
+| 799 | Dual-mechanism end-of-life capacitor aging (electrolytic seal cap and self-heating, MLCC decade aging) and Day-1/Year-N rail ripple and droop verification | CI | component_derating, passive_ratings, pdn_impedance, pdn_cavity, tests | 342, 343, 407, 554, 555, 666 | open |
+| 800 | Three-terminal feedthrough capacitor (NFM/X2Y) 2-port ESL model, ground-via placement sensitivity, and shared-return insertion-loss audit | CI | pdn_impedance, decoupling_placement, vmin_signoff, tests | 188, 328, 343, 555 | open |
+| 801 | High-speed channel reach budget, active repeater (redriver/retimer) topology rules, differential CMC 3rd-harmonic loss, and ESD/TVS Cj(V) and snapback audit | CI | serdes_com, protocol_compliance, xsignal, stackup_dispersion, emc_audit, tests | 342, 406, 408, 650, 651, 652 | open |
+| 802 | Whole-route cascaded synthetic TDR profiler with spec-exact rise-time edge filtering and measured TDR capture correlation back to PCB features | CI | fdtd_multiport_tdr, stackup_dispersion, em3d_pad_cutout, via_transition_synth, xsignal, tests | 408, 541, 542, 567, 650, 661 | open |
+| 803 | Dual-antenna RF feed tee and open-stub quarter-wave notch, coaxial switch-connector orientation, and trace-vs-U.FL coax jumper crossover audit | CI | rf_frontend_audit, antenna_feed_audit, coax_launch_synth, stackup_dispersion, tests | 537, 650, 710, 713 | open |
+| 804 | Broadband Power-over-Coax (PoC) multi-stage choke-ladder isolation, anti-resonance hole, and DC bias-current saturation audit | CI | rf_frontend_audit, pdn_impedance, coax_launch_synth, dc_cases, tests | 117, 343, 710, 713 | open |
+| 805 | Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization | CI | thermal_dc, thermal_contacts, dual_limit_drc, assembly_placement_audit, tests | 45, 156, 169, 247, 703 | open |
+| 806 | Coupled MIPI C-PHY 3-wire trio extraction (Z_AB, Z_BC, Z_CA), intra-trio skew audit, and combo D-PHY/C-PHY validator | CI | protocol_compliance, stackup_dispersion, diff_channel_audit, tests | 189, 650, 652 | open |
+| 807 | Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift | CI | emc_system_receiver, serdes_com, protocol_compliance, tests | 651, 652, 667 | open |
+| 808 | I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison | CI | mixed_signal_cosim, vmin_signoff, insulation, spice_sim, tests | 188, 246, 404, 566, 665 | open |
+| 809 | Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget | CI | dc_cases, thermal_dc, thermal_contacts, component_derating, rf_matching_synth, tests | 44, 45, 117, 169, 343, 666, 712, 714, 719 | open |
 
 ### Order of work
 
@@ -2688,6 +2706,7 @@ stays in the item table.
 | 33 | PDF 1.5+ BOM indexer, schematic Copilot, runtime packaging, Watch Mode, and Go/No-Go dossier | 771, 772, 773, 774, 775, 776 | Phase CK (items 771 to 776, all done 2026-12-29 in Merge Train 29). |
 | 34 | Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification | 777, 778, 779, 780, 781 | Phase CL (items 777, 778, 779, and 781 done 2026-12-30 in Merge Train 29; 780 in progress). |
 | 35 | GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider | 782, 783, 784, 785, 786, 787, 788, 789, 790, 791 | Phase CM (items 782 to 791, all 10/10 done 2026-12-30 in Merge Train 29). Clean-room HyperRoute capabilities for GPU rendering, offline EasyEDA migration, parametric 3D enclosure CAD, compact MCP tooling, fast interactive placement, hierarchical schematic navigation, multi-board workspace, order approval gate, first-run onboarding, and optional AMD-signed FastFlowLM XDNA2 NPU local LLM provider with roofline backend selection. |
+| 36 | Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation | 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809 | Phase CN (items 792 to 809, 18 strictly deduplicated open items from two independent Parallel CLI full-site audits of nearfieldnotes.com; see [notes](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)). Keep every check offline, deterministic, and fail-closed (`unassessed` on missing part curves or stackup data). |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3303,6 +3322,44 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 789 -->
     <!-- 790 -->
     <!-- 791 -->
+
+36. **Wave 36.** Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation.
+    <!-- 792 -->
+    - **792** Cross-power-domain parasitic back-powering, discharge leak, I2C bus lock, and reset-hold (POR) audit (follows 732).
+    <!-- 793 -->
+    - **793** 2D/3D intra-pad shunt copper spreading-resistance, low-side PWM sample-window, and sense-chain accuracy budget audit (follows 664).
+    <!-- 794 -->
+    - **794** Mains MOV sustained overvoltage (broken-neutral TOV) thermal runaway and fuse/PPTC/eFuse fault clearing and residual-heat audit (follows 666).
+    <!-- 795 -->
+    - **795** Connector shell ESD bonding (Direct vs HybridRC Q/C cap stress), tab inductance spike, and board ESD return-corridor partition audit (follows 692).
+    <!-- 796 -->
+    - **796** High-impedance node surface flux-residue and humidity leakage 2D sheet-conductance solver (follows 460, 461, 730).
+    <!-- 797 -->
+    - **797** Floating bootstrap gate-drive cyclic charge balance, UVLO droop, and nonlinear Qoss/Eoss ZVS commutation boundary audit (follows 554, 564).
+    <!-- 798 -->
+    - **798** Power inductor construction stray-field pickup (V = M dI/dt), ferrite-bead DC-bias collapse, spiral plane cutouts, and registered near-field scan comparison (follows 562, 727).
+    <!-- 799 -->
+    - **799** Dual-mechanism end-of-life capacitor aging (electrolytic seal cap and self-heating, MLCC decade aging) and Day-1/Year-N rail ripple and droop verification (follows 407, 554, 555, 666).
+    <!-- 800 -->
+    - **800** Three-terminal feedthrough capacitor (NFM/X2Y) 2-port ESL model, ground-via placement sensitivity, and shared-return insertion-loss audit (follows 555).
+    <!-- 801 -->
+    - **801** High-speed channel reach budget, active repeater (redriver/retimer) topology rules, differential CMC 3rd-harmonic loss, and ESD/TVS Cj(V) and snapback audit (follows 408, 650, 651, 652).
+    <!-- 802 -->
+    - **802** Whole-route cascaded synthetic TDR profiler with spec-exact rise-time edge filtering and measured TDR capture correlation back to PCB features (follows 408, 541, 542, 567, 650, 661).
+    <!-- 803 -->
+    - **803** Dual-antenna RF feed tee and open-stub quarter-wave notch, coaxial switch-connector orientation, and trace-vs-U.FL coax jumper crossover audit (follows 537, 650, 710, 713).
+    <!-- 804 -->
+    - **804** Broadband Power-over-Coax (PoC) multi-stage choke-ladder isolation, anti-resonance hole, and DC bias-current saturation audit (follows 710, 713).
+    <!-- 805 -->
+    - **805** Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization (follows 703).
+    <!-- 806 -->
+    - **806** Coupled MIPI C-PHY 3-wire trio extraction (Z_AB, Z_BC, Z_CA), intra-trio skew audit, and combo D-PHY/C-PHY validator (follows 650, 652).
+    <!-- 807 -->
+    - **807** Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift (follows 651, 652, 667).
+    <!-- 808 -->
+    - **808** I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison (follows 566, 665).
+    <!-- 809 -->
+    - **809** Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget (follows 666, 712, 714, 719).
 
 <!-- plan_graph: end order -->
 
@@ -3967,6 +4024,63 @@ flowchart LR
     %% 790
   %% Lane: FastFlowLM XDNA2 NPU provider
     %% 791
+  %% Lane: Power-domain protection and gate drive
+  subgraph power_domain_protection_and_gate_drive ["Lane: Power-domain protection and gate drive"]
+    %% 792
+    i792["792 Cross-power-domain parasitic back-powering, discharge leak, I2C bus lock, and reset-hold (POR) audit"]
+    %% 794
+    i794["794 Mains MOV sustained overvoltage (broken-neutral TOV) thermal runaway and fuse/PPTC/eFuse fault clearing and residual-heat audit"]
+    %% 797
+    i797["797 Floating bootstrap gate-drive cyclic charge balance, UVLO droop, and nonlinear Qoss/Eoss ZVS commutation boundary audit"]
+  end
+  %% Lane: Precision sensing and surface leakage
+  subgraph precision_sensing_and_surface_leakage ["Lane: Precision sensing and surface leakage"]
+    %% 793
+    i793["793 2D/3D intra-pad shunt copper spreading-resistance, low-side PWM sample-window, and sense-chain accuracy budget audit"]
+    %% 796
+    i796["796 High-impedance node surface flux-residue and humidity leakage 2D sheet-conductance solver"]
+    %% 808
+    i808["808 I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison"]
+  end
+  %% Lane: EMC shell ESD and replay
+  subgraph emc_shell_esd_and_replay ["Lane: EMC shell ESD and replay"]
+    %% 795
+    i795["795 Connector shell ESD bonding (Direct vs HybridRC Q/C cap stress), tab inductance spike, and board ESD return-corridor partition audit"]
+    %% 807
+    i807["807 Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift"]
+  end
+  %% Lane: Magnetics, aging and feedthrough PDN
+  subgraph magnetics_aging_and_feedthrough_pdn ["Lane: Magnetics, aging and feedthrough PDN"]
+    %% 798
+    i798["798 Power inductor construction stray-field pickup (V = M dI/dt), ferrite-bead DC-bias collapse, spiral plane cutouts, and registered near-field scan comparison"]
+    %% 799
+    i799["799 Dual-mechanism end-of-life capacitor aging (electrolytic seal cap and self-heating, MLCC decade aging) and Day-1/Year-N rail ripple and droop verification"]
+    %% 800
+    i800["800 Three-terminal feedthrough capacitor (NFM/X2Y) 2-port ESL model, ground-via placement sensitivity, and shared-return insertion-loss audit"]
+  end
+  %% Lane: High-speed reach, TDR and C-PHY
+  subgraph high_speed_reach_tdr_and_c_phy ["Lane: High-speed reach, TDR and C-PHY"]
+    %% 801
+    i801["801 High-speed channel reach budget, active repeater (redriver/retimer) topology rules, differential CMC 3rd-harmonic loss, and ESD/TVS Cj(V) and snapback audit"]
+    %% 802
+    i802["802 Whole-route cascaded synthetic TDR profiler with spec-exact rise-time edge filtering and measured TDR capture correlation back to PCB features"]
+    %% 806
+    i806["806 Coupled MIPI C-PHY 3-wire trio extraction (Z_AB, Z_BC, Z_CA), intra-trio skew audit, and combo D-PHY/C-PHY validator"]
+  end
+  %% Lane: RF feed topology and PoC
+  subgraph rf_feed_topology_and_poc ["Lane: RF feed topology and PoC"]
+    %% 803
+    i803["803 Dual-antenna RF feed tee and open-stub quarter-wave notch, coaxial switch-connector orientation, and trace-vs-U.FL coax jumper crossover audit"]
+    %% 804
+    i804["804 Broadband Power-over-Coax (PoC) multi-stage choke-ladder isolation, anti-resonance hole, and DC bias-current saturation audit"]
+  end
+  %% Lane: Thermal joints, jumpers and specialty power
+  subgraph thermal_joints_jumpers_and_specialty_power ["Lane: Thermal joints, jumpers and specialty power"]
+    %% 805
+    i805["805 Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization"]
+    %% 809
+    i809["809 Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget"]
+  end
   %% Boards, editor, power, release and demos
     %% 144
     %% 234
@@ -5098,6 +5212,50 @@ flowchart LR
   %% 791 follows 755
   %% 791 follows 769
   %% 791 follows 777
+  %% 792 follows 732
+  %% 793 follows 664
+  %% 794 follows 666
+  %% 795 follows 692
+  %% 796 follows 460
+  %% 796 follows 461
+  %% 796 follows 730
+  %% 797 follows 554
+  %% 797 follows 564
+  %% 798 follows 562
+  %% 798 follows 727
+  %% 799 follows 407
+  %% 799 follows 554
+  %% 799 follows 555
+  %% 799 follows 666
+  %% 800 follows 555
+  %% 801 follows 408
+  %% 801 follows 650
+  %% 801 follows 651
+  %% 801 follows 652
+  %% 802 follows 408
+  %% 802 follows 541
+  %% 802 follows 542
+  %% 802 follows 567
+  %% 802 follows 650
+  %% 802 follows 661
+  %% 803 follows 537
+  %% 803 follows 650
+  %% 803 follows 710
+  %% 803 follows 713
+  %% 804 follows 710
+  %% 804 follows 713
+  %% 805 follows 703
+  %% 806 follows 650
+  %% 806 follows 652
+  %% 807 follows 651
+  %% 807 follows 652
+  %% 807 follows 667
+  %% 808 follows 566
+  %% 808 follows 665
+  %% 809 follows 666
+  %% 809 follows 712
+  %% 809 follows 714
+  %% 809 follows 719
 ```
 
 <!-- plan_graph: end graph -->
@@ -5511,6 +5669,13 @@ file before the next writer starts. File order does not add a technical prerequi
 | Multi-board systems workspace | `src/multiboard.cpp`, `src/multiboard_eco_prop.cpp`, `src/assembly_view_3d.cpp` | **788** | Multi-board manifest status, mate alignment, 3D stacked/exploded preview, continuity matrix, and cross-board ECO. |
 | Order approval gate and onboarding | `tools/release_jobset.py`, `tools/fab_output_check.py`, `src/gui_dialogs.cpp`, `src/gui_main.cpp` | **789**, **790** | Explicit per-file order approval gate with signed SHA-256 manifest and unified 3-step first-run onboarding wizard. |
 | FastFlowLM XDNA2 NPU provider | `include/kr/ai_native_worker_protocol.hpp`, `src/ai_native_worker_main.cpp`, `src/ai_moe_offload_planner.cpp`, `src/gui_local_ai_panel.cpp` | **791** | Optional AMD-signed FastFlowLM (flm) localhost XDNA2 NPU LLM provider and roofline backend selector. |
+| Power-domain protection and gate drive | `src/pin_voltage_limits.cpp`, `src/protection_audit.cpp`, `src/gate_loop.cpp`, `src/switching_stress.cpp` | **792**, **794**, **797** | Back-powering and reset-hold checks, mains MOV runaway and fuse/PPTC/eFuse coordination, and bootstrap/ZVS charge balance. |
+| Precision sensing and surface leakage | `src/sense_tap.cpp`, `src/insulation_surface.cpp`, `src/monte_carlo_yield.cpp`, `src/mixed_signal_cosim.cpp` | **793**, **796**, **808** | Intra-pad shunt spreading and sense budgets, 2D surface flux/humidity leakage, and I2C/I3C, optocoupler, 0-ohm, and logic-capture integrity checks. |
+| EMC shell ESD and replay | `src/emc_audit.cpp`, `src/cable_shield_audit.cpp`, `src/emc_system_receiver.cpp` | **795**, **807** | Connector shell ESD bonding and return corridors, plus nonuniform spread-spectrum and CDR eye replay. |
+| Magnetics, aging and feedthrough PDN | `src/pdn_impedance.cpp`, `src/component_derating.cpp`, `src/decoupling_placement.cpp` | **798**, **799**, **800** | Inductor stray-field pickup and near-field scan comparison, dual-mechanism capacitor aging corners, and 3-terminal feedthrough ESL audits. |
+| High-speed reach, TDR and C-PHY | `src/serdes_com.cpp`, `src/protocol_compliance.cpp`, `src/fdtd_multiport_tdr.cpp` | **801**, **802**, **806** | Channel reach, redriver/retimer and ESD/CMC loading, whole-route cascaded and measured TDR correlation, and coupled MIPI C-PHY trios. |
+| RF feed topology and PoC | `src/rf_frontend_audit.cpp`, `src/antenna_feed_audit.cpp`, `src/coax_launch_synth.cpp` | **803**, **804** | Unswitched RF tees, switch-connector polarity, trace-vs-U.FL crossover, and broadband PoC choke-ladder isolation. |
+| Thermal joints, jumpers and specialty power | `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/dual_limit_drc.cpp`, `src/dc_cases.cpp`, `src/rf_matching_synth.cpp` | **805**, **809** | Transient plated-joint soldering and AlN thermal jumpers, plus series-cell battery, SIMO scheduling, thermoelectric, and UHF RFID link models. |
 
 ### Scope and dependency record
 
@@ -28718,6 +28883,334 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 **Done when.** `flm` integration is strictly opt-in and loopback-only with zero network egress, roofline backend selection recommends XDNA2 NPU only when it beats or preserves power/VRAM headroom over available GPU/CPU backends, all grounding/Item 634 refusal checks remain enforced, and live XDNA2 hardware verification is recorded.
 
 **Kill criterion.** Stop if `flm` discovery can contact any non-loopback host, silently switches away from a faster verified GPU without policy consent, or bypasses HyperRoute's grounding and verifier gates.
+
+## Phase CN (Wave 36): Near Field Notes Physics, Protection, Sensing, Magnetics, Aging, SI/RF, Thermal, and Measurement Correlation (items 792 to 809)
+
+Synthesized from two independent Parallel CLI full-site audits of `https://nearfieldnotes.com` (`281` canonical pages, `90` technical notes, `79` glossary entries) against HyperRoute items `1` to `791` ([notes](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)). Every item is strictly offline, deterministic, and fail-closed (`unassessed` whenever required part curves, pin ratings, or stackup parameters are missing — never a silent pass).
+
+### 792. Cross-power-domain parasitic back-powering, discharge leak, I2C bus lock, and reset-hold (POR) audit
+
+**Status:** open
+
+**Priority / Source.** `P0` (Near Field Notes Note 33 `back-powering`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 204, 404, 732.
+
+**Why.** Cutting a switched sensor rail while bus pull-ups remain on an always-on domain drives current through supply-relative pin ESD clamp diodes (`VDD + 0.3 V`), draining coin-cell batteries in days with quick-output-discharge switches, locking idle I2C lines below `V_IL`, or holding the switched rail above POR so power-cycling cannot reset a hung device — while passing both ERC and DRC cleanly.
+
+**Scope.** Model power domains (always-on vs load-switched rails), load-switch discharge resistances, bus pull-ups, isolation FETs, MCU sleep-retained internal pull-ups (via `src/mcu_cosim_bridge.cpp`), and per-pin abs-max clamp ratings (`supply_relative` vs `fixed_voltage`). Solve the deterministic DC nodal clamp network for every switched-off power state, emitting structured findings (`backpower.discharge_leak`, `backpower.bus_held_low`, `backpower.reset_hold_prevented`, `backpower.drive_low_short`, or `backpower.unassessed` when pin clamp ratings are missing) with ranked topology fixes.
+
+**Tests.** Reproduce the `3.0 V / 4.7 kOhm / 150 Ohm` reference fixture (`~0.94 mA` leak, `0.78 V` bus lock, `2.59 V` no-discharge reset-hold failure, `1.26 mA` drive-low short, `0.36 mA` retained MCU pull-up, and `0 uA` with switched pull-ups or gated N-FET isolation), plus fail-closed missing-rating tests.
+
+**Done when.** Reproduces all five off-rail regimes within `+-2%`, never passes an unrated pin silently, runs deterministically offline, and meets coverage gates.
+
+**Kill criterion.** Stop if missing pin abs-max ratings can yield a false pass or if generic diode defaults certify a part without explicit datasheet metadata.
+
+### 793. 2D/3D intra-pad shunt copper spreading-resistance, low-side PWM sample-window, and sense-chain accuracy budget audit
+
+**Status:** open
+
+**Priority / Source.** `P0` (Near Field Notes Notes 5 `shunt-taps`, 19 `sense-position`, and 45 `current-sense-errors`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 45, 194, 664.
+
+**Why.** Geometric pad-proximity checks (`src/sense_tap.cpp`) pass outer-edge (`+9%`) and inner-corner (`+7%`) Kelvin taps on sub-milliohm shunts and miss `+41%` to `+76%` copper-spreading errors plus `+0.39%/C` copper TCR drift when sense vias sit millimeters outside the alloy element, as well as low-side PWM blanking-window clipping and uncalibrated offset/gain/ADC-settling budgets.
+
+**Scope.** For declared low-value shunts (`<= 10 mOhm`, 2- and 4-terminal), solve local 2D/3D finite-volume DC potential (`div(sigma(T) grad phi) = 0`) over actual pad, copper pour/trace, copper weight, via, and solder geometry, sampling exact sense-tap entry points at ambient and elevated temperature with mesh-refinement verification (`<= 0.5%` delta). Pair with an end-to-end sense-chain accuracy budget (offset `V_os/R_s`, gain RSS vs worst-case straight sum for overcurrent trips, thermal drift, startup-zero and 1-point gain calibration residuals, ADC source-impedance settling `R_src <= R_max`, and low-side PWM conducting-window duty/voltage cap).
+
+**Tests.** Reproduce the `0.5 mOhm` 2512 shunt benchmark (inner-edge midpoint `~10.1 A`, corner `~10.7 A`, outer edge `~10.9 A`, 2 mm vias `~14.1 A` 2 oz / `~17.6 A` 1 oz / `~15.1 A` at `+60 C`, 4-terminal `10.0–10.1 A`), verify mesh convergence `<= 0.5%`, and check PWM window and calibration budgets.
+
+**Done when.** Reproduces intra-pad spreading within `+-2%`, flags non-equipotential taps and insufficient low-side settling windows, and fails closed (`unassessed`) when copper weight or pours are missing.
+
+**Kill criterion.** Stop if coarse meshes shift `R_eff` by `> 1%` or if missing copper-weight metadata silently assumes 2 oz copper.
+
+### 794. Mains MOV sustained overvoltage (broken-neutral TOV) thermal runaway and fuse/PPTC/eFuse fault clearing and residual-heat audit
+
+**Status:** open
+
+**Priority / Source.** `P0` (Near Field Notes Notes 35 `movs` and 37 `fuses`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 203, 246, 404, 666.
+
+**Why.** Under a broken neutral (`180 VAC` on a `120 VAC` leg), an undersized or thermally unprotected MOV conducts too little current (`~0.14 A`) to trip a breaker yet reaches `300 C` in under a minute; meanwhile low-voltage PPTCs continuously leak `160–197 mA` as `~123 C` heaters when tripped, and eFuses over dense thermal vias can sit below thermal shutdown indefinitely while `PGTH` wired to `V_IN` stays blind to output shorts.
+
+**Scope.** Add an IEC 62368-1 Annex G.8 MOV voltage-ratio screen (`V_MOV >= 1.25 * V_line`), mandatory thermal-disconnect check (`TMOV`/coupled PTC) for `1.25x..2.0x` ratings, deterministic NIST power-law + lumped thermal-ODE TOV runaway screen across nominal and low-tolerance corners, and IEC 61000-4-5 surge vs bulk-capacitor clamping check. Add low-voltage chip-fuse (`I^2 t`, breaking capacity, derating), PPTC (ambient hold derating, post-trip `R1_max` drop, tripped residual current across `T_amb`), and eFuse (PCB-via-aware `theta_JA` vs `T_SD` plus `PGTH` output-vs-input tap check) fault coordination. Keep all outputs clearly labeled as offline pre-screens, never safety certifications.
+
+**Tests.** Reproduce the `130 V` vs `150 V` MOV broken-neutral heating curves (`~18 s` to `180 C`, `~43 s` to `300 C` vs `~30 C`), `2 kV` bulk-cap clamping (`429 V -> 303 V`), PPTC `160 mA @ 23 C / 197 mA @ 0 C` residual fault current, and eFuse thermal-via TSD / `PGTH` input-tap detection.
+
+**Done when.** Both mains MOV and low-voltage protection suites reproduce their reference fixtures deterministically offline and flag missing disconnect or blind `PGTH` wiring cleanly.
+
+**Kill criterion.** Stop if the tool presents any pre-screen as mains regulatory compliance or passes unparameterized protective devices without curves.
+
+### 795. Connector shell ESD bonding (Direct vs HybridRC Q/C cap stress), tab inductance spike, and board ESD return-corridor partition audit
+
+**Status:** open
+
+**Priority / Source.** `P0` (Near Field Notes Note 2 `usb-c-shell`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 342, 406, 692.
+
+**Why.** Both direct and `1 MOhm || 4.7 nF` RC-bonded shells inject the same `30 A` IEC 61000-4-2 contact pulse into board ground, leaving `Q_esd / C = 249 V` across an 8 kV RC capacitor (destroying 50 V MLCCs), creating `37.5 V` inductive shell bumps on single-tab bonds, and sending `11 A` across central SoCs when the power/earth exit sits on the opposite board edge.
+
+**Scope.** Classify external I/O connector shells (`DirectGround`, `HybridRC`, `Floating`, `Unknown`). Check `HybridRC` residual capacitor voltage `V_cap = Q_esd / C` (`4 kV` and `8 kV` contact charge) and bleed constant `R*C` against rated capacitor voltage (`emc.shell_rc_cap_overvoltage`, fail-closed if voltage rating absent); check direct-bond shell tab count and local stitching via inductance spike `L_eff * dI/dt`; and run a 2D ground-plane current-partition screen from each external shell to declared earth/power exits to quantify ESD current passing beneath sensitive IC courtyards (`emc.esd_return_crosses_sensitive_ic`).
+
+**Tests.** Flag `1 MOhm || 4.7 nF / 50 V` at 4 kV (`124 V`) and 8 kV (`249 V`) while passing `4.7 nF / 1 kV`; verify 1-tab vs 4-tab inductive spike scaling; verify charge conservation within `1%` and `>= 3x` interior IC current reduction for same-edge vs opposite-edge power exits.
+
+**Done when.** Detects under-rated RC shell caps, floating or single-tab shells, and cross-board ESD return corridors deterministically with fail-closed rating checks.
+
+**Kill criterion.** Stop if missing capacitor voltage ratings default to passing or if total partitioned return current violates charge conservation beyond `1%`.
+
+### 796. High-impedance node surface flux-residue and humidity leakage 2D sheet-conductance solver
+
+**Status:** open
+
+**Priority / Source.** `P0` (Near Field Notes Notes 34 `humidity-leakage`, 53 `sar-adc`, and 65 `wheatstone-bridge`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 247, 460, 461, 730.
+
+**Why.** Above `~250 kOhm`, humid no-clean weak-organic-acid flux residue (`~939 MOhm/sq`) shunts exposed pads and creates `+2%` to `+41%` divider and bridge errors or stalls 32 kHz watch crystals — and larger packages such as `0805` can leak more than `0603` because pad width grows faster than pad gap.
+
+**Scope.** Identify high-impedance nodes (`R_Thevenin >= 250 kOhm`, dividers, bridge inputs, 32 kHz crystals), extract exact exposed (non-solder-masked) pad/test-point geometry and milled `Edge.Cuts` slots in a local ROI, and solve the 2D finite-difference Laplace sheet equation (`div(g_s grad V) = 0`) per electrode basis to obtain a symmetric conductance matrix `N_sq(i, j)` (keeping solder-masked copper insulated while supporting explicit driven guard rings and slots). Stamp the leakage matrix into the divider/bridge/ADC circuit under declared contaminant `R_sheet` scenarios (refusing invented RH-to-ohms laws).
+
+**Tests.** Recover analytical `R_sheet * L / W` within `2%` after refinement; reproduce `0201..1206` square counts (`4.16, 2.92, 2.48, 3.16, 1.94 sq`) confirming `0805 > 0603` leakage; reproduce `3.063 V +-2 mV` (`+2.09%`) on a `3 V` `9 MOhm / 1 MOhm` `0402` divider, `+4.86%` with an exposed `0.3 mm` test point, and `2.6x` reduction from a milled slot.
+
+**Done when.** Reproduces package ordering, slot/guard mitigation, and divider voltage shift deterministically offline with symmetric current balance.
+
+**Kill criterion.** Stop if the solver fabricates unstated humidity-to-sheet-resistance conversions or fails mesh refinement convergence.
+
+### 797. Floating bootstrap gate-drive cyclic charge balance, UVLO droop, and nonlinear Qoss/Eoss ZVS commutation boundary audit
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Notes 64 `bootstrap-gate-drive` and 10 `zvs`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 102, 193, 554, 564.
+
+**Why.** Ideal gate-drive voltage sources hide floating `V_BS` bootstrap starvation under DC-biased MLCC capacitance loss, high duty cycles, startup, or skipped refreshes, while fixed-`C_oss` models miscalculate nonlinear `Q_oss(V) = integral C(v) dv` and `E_oss(V) = integral v C(v) dv` zero-voltage-switching boundaries and dead-time body-diode losses.
+
+**Scope.** Extend `src/gate_loop.cpp` and `src/switching_stress.cpp` to solve cyclic floating `V_BS` charge balance using DC-biased `C_boot(V_DRV)` (from `src/mlcc_charge.cpp`), bootstrap diode drop/recovery, series resistor, high-side gate charge (`Q_g` typ and max), quiescent/leakage draw over `t_on_max`, and low-side refresh window `t_off_min`, flagging UVLO violations and 100%-duty starvation without a charge pump. Add nonlinear `C_oss(V)` integration (`Q_oss`, `E_oss`) to compute ZVS commutation current and dead-time operating boundaries, residual `V_DS`, and body-diode dwell loss.
+
+**Tests.** Verify `236 nC` and `354 nC` bootstrap droop on DC-biased `220 nF` capacitors, skipped-refresh and 100%-duty UVLO flags, and nonlinear `Q_oss`/`E_oss` ZVS transition energy (`~0.67 A` for `2 * 16.7 nC` in `50 ns`, `48 V` loss drop from `2.6 uJ` to `0.45 uJ`).
+
+**Done when.** Cyclic charge balance, UVLO margins, and ZVS operating envelopes match reference fixtures within `2%` and fail closed when `C_oss(V)` or `Q_g` curves are absent.
+
+**Kill criterion.** Stop if nominal un-biased capacitance silently replaces DC-biased `C_boot(V)` or if fixed `C_oss` replaces nonlinear integration without warning.
+
+### 798. Power inductor construction stray-field pickup (V = M dI/dt), ferrite-bead DC-bias collapse, spiral plane cutouts, and registered near-field scan comparison
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Notes 12 `inductor-types`, 36 `inductor-types-2`, and 89 `cable-return`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 343, 403, 406, 562, 727.
+
+**Why.** Switching-inductor stray magnetic coupling varies by `208x` across package constructions (`0.036 mV` center-post pot core to `7.5 mV` unshielded drum), intact ground planes beneath PCB planar spirals collapse inductance by `93%`, ferrite beads lose `86%` of 100 MHz impedance at `25%` of rated DC current while ringing `+10 dB` with MLCCs, and engineers lack a board-registered way to compare local near-field probe scans against simulated field maps.
+
+**Scope.** Add an `InductorConstruction` taxonomy and signed victim-loop mutual-inductance pickup screen (`V = -M dI/dt`, optionally delegating to `tools/em3d_pypeec.py` for 3D cutouts), flag intact planes beneath planar spirals (`rf_power.spiral_plane_inductance_collapse`), and audit ferrite-bead DC-bias derating (`I_dc > 0.20 * I_rated` without qualified `Z(f, I_dc)`) and downstream MLCC LC peaking (`> 3 dB`). Add local import of calibrated near-field probe scan tables (XY transform, height, axis, aperture, RBW, frequency, floor, board revision) for side-by-side residual comparison against probe-weighted simulated slices (`src/em3d_field_slices.cpp`), clearly marking magnitude-only or uncalibrated scans as relative localization only.
+
+**Tests.** Verify `1 nH * 1 A/us = 1 mV`, loop-sign reversal, exact 10-build relative coupling ordering, `-86%` bead collapse and `+10 dB` MLCC ringing detection, spiral-over-plane detection, and registered scan peak recovery within 1 grid cell with revision/height mismatch rejection.
+
+**Done when.** Magnetic pickup, ferrite-bead DC-bias/ringing, planar-spiral cutout, and board-registered near-field scan comparison all pass deterministic unit fixtures offline.
+
+**Kill criterion.** Stop if uncalibrated or mismatched-revision scans can pass as absolute field correlation or if ferrite thermal current is treated as saturation current.
+
+### 799. Dual-mechanism end-of-life capacitor aging (electrolytic seal cap and self-heating, MLCC decade aging) and Day-1/Year-N rail ripple and droop verification
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Notes 68 `capacitor-aging` and 13 `capacitor-types`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 342, 343, 407, 554, 555, 666.
+
+**Why.** Uncapped `10 C` electrolytic lifetime math overstates rubber-seal longevity beyond `13–15` years, misses manufacturer `5 C` ripple self-heating factors, ignores Class 2 MLCC logarithmic relaxation aging (`3–5%/decade` after reflow), and leaves Day-1 DC-bias ripple jumps (`+61%`) and Year-10 electrolytic `2x` ESR load-step droop (`+83%` to `+99%`) unchecked in rail sign-off.
+
+**Scope.** Extend `src/component_derating.cpp` with electrolytic self-heating models (`5 C` Chemi-Con and `10 C` Panasonic), `40 C` ambient clamp, `60–95 C` validity warnings, and `13–15 yr` seal caps; add Class 2 MLCC logarithmic aging `C(t) = C_bias(48 h) * (1 - (k/100) * log10(t / 48 h))` with small-signal vs `1 Vrms` bias warning; and add automated 3-corner (`Nominal`, `Day-1 DC-Biased`, `Year-N Aged` with `-20% C / 2x ESR` electrolytics) rail ripple, PDN impedance, and transient droop checks plus multi-timescale pulse holdup screening (MLCC / polymer / electrolytic / supercap / LIC).
+
+**Tests.** Reproduce `EEU-FC1E221` lifetime (`3.65 yr @ 65 C`, `14.61 yr @ 45 C`, `15.0 yr` seal cap at `40 C`, `7.31 yr` under `5 C` self-heating), `C0805C106K8PACTU` X5R `5%/dec` decay (`6.24 -> 5.53 -> 5.22 uF`), and 5 V buck 3-corner ripple (`14.3 -> 23.0 -> 27.1 mV`) and load-step droop (`99 -> 114 -> 182 mV`).
+
+**Done when.** Three-corner aged rail verification runs deterministically via `--aging-years N` and flags end-of-life ripple/droop breaches that pass at nominal labels.
+
+**Kill criterion.** Stop if electrolytic life estimates exceed the stated elastomer seal cap without an explicit manufacturer qualification record.
+
+### 800. Three-terminal feedthrough capacitor (NFM/X2Y) 2-port ESL model, ground-via placement sensitivity, and shared-return insertion-loss audit
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Note 80 `three-terminal-capacitor`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 188, 328, 343, 555.
+
+**Why.** A 3-terminal feedthrough capacitor (`~21 pH` shunt ESL) matches six ordinary MLCCs only when wired in a cut-trace feedthrough with symmetrical pad-adjacent ground vias; a single ground via `2 mm` away makes it `2.8x` worse (`31 dB` vs `40 dB`) than one standard 2-terminal capacitor, while continuous-plane shunt mounting yields `< 3%` ESL gain at higher cost and series DC current limits.
+
+**Scope.** Recognize 4-pad 3-terminal feedthrough footprints, classify copper wiring (`ThroughCut` vs `NonThroughShunt`), measure per-side ground-via counts and stub inductance (`L_via` + stub trace), assemble the 2-port T-network (`L_arm, R_dc`, shunt `C, ESR, L_gnd + L_side_vias`), sweep `10–1000 MHz` `|S21|` against a 2-terminal baseline, and emit `pdn.three_term_via_starved`, `pdn.three_term_non_through_plane`, and `pdn.three_term_dc_current_exceeded` (including shared-return insertion-loss degradation).
+
+**Tests.** Match an independent 2-port network calculation within `0.1 dB`, reproduce `100 MHz` `|S21|` across dual-via cut-trace (`55.0 dB`), dual-2-via (`58.7 dB`), uncut non-through (`52.8 dB`), and single-via `2 mm` stub (`31.0 dB` flagged), and verify DC current/IR drop limits.
+
+**Done when.** Detects via-starved, non-through-plane, and DC-overloaded 3-terminal capacitors accurately from real `.kicad_pcb` copper geometry.
+
+**Kill criterion.** Stop if a 3-terminal footprint is silently reduced to a 2-terminal shunt capacitor or ignores stub/via inductance.
+
+### 801. High-speed channel reach budget, active repeater (redriver/retimer) topology rules, differential CMC 3rd-harmonic loss, and ESD/TVS Cj(V) and snapback audit
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Notes 42 `retimers`, 50 `diode-types`, and 88 `common-mode-choke`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 342, 406, 408, 650, 651, 652.
+
+**Why.** High-speed 10–20 Gb/s channels silently fail when passive trace lengths exceed laminate reach (`70 mm` laptop / `45 mm` FR-4 for USB4), when a linear redriver is placed last before a USB4 port (forbidden by USB4 v2.0), when a high-`C_j` power TVS (`2,364 pF`) collapses a 480 Mb/s USB 2.0 eye to `13 mV`, when a snapback ESD diode latches onto a power rail (`V_hold <= V_rail`), or when a common-mode choke attenuates the 3rd harmonic (`720 MHz` on USB 2.0) or degrades mode conversion.
+
+**Scope.** Walk `xsignal` chains through traces, vias, CMCs, ESD/TVS clamps, and active repeaters (`Redriver` vs `Retimer`), splitting retimer links into independently qualified recovered-clock segments while checking host->repeater input eye, port compliance, far-end cable eye, USB4 redriver-before-port prohibition (`si.usb4_redriver_last_before_port`), and max-2-retimer limits. Check attached ESD/TVS diode `C_j(V_op)` ceilings on high-speed data lines, snapback `V_hold_min > V_rail_max` on power rails, and differential CMC 3rd-harmonic attenuation and asymmetric mode conversion (`S_cd21` / `S_dd21`).
+
+**Tests.** Reproduce USB4 reach ordering (`~70 / ~210 / 410+ mm` at `1.4 dB/in`; `~45 / 145 mm` on FR-4), reject standalone redriver before a USB4 port, flag `SMBJ5.0A` (`2,364 pF`) vs pass `TPD1E01B04` (`0.18 pF`), flag `V_hold = 5.0 V` on `5.25 V` VBUS, and flag CMC 3rd-harmonic DM attenuation at `720 MHz`.
+
+**Done when.** Multi-hop repeater topology, ESD/TVS capacitance and snapback, and CMC mixed-mode checks run deterministically offline and fail closed on missing device capacitance/S-parameter data.
+
+**Kill criterion.** Stop if a retimer segment merges upstream jitter without checking its own input eye or if missing diode `C_j` produces a silent pass.
+
+### 802. Whole-route cascaded synthetic TDR profiler with spec-exact rise-time edge filtering and measured TDR capture correlation back to PCB features
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Note 16 `tdr`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 408, 541, 542, 567, 650, 661.
+
+**Why.** Single-cutout FDTD TDR (`src/fdtd_multiport_tdr.cpp`) ties rise time to solver bandwidth rather than protocol edge specs, even though the exact same USB-A pin reads `67 Ohm` at `15 ps` and `83 Ohm` at `50 ps` (passing USB 3.0 `90 +- 15 Ohm`), and engineers need measured VNA/TDR captures registered directly onto routed `(x, y, layer)` board features with propagation uncertainty bounds.
+
+**Scope.** Decompose routed single-ended and differential `xsignal` chains into cascaded 2D transmission-line segments (`stackup_dispersion.cpp`) and 3D/lumped discontinuity blocks (pads, vias, plane slots, or user `.s2p`/`.s4p` fixtures), apply selectable Gaussian/raised-cosine edge filters parameterized by exact standard rise time (`20–80%` or `10–90%` with `1.52x` smooth-edge conversion), and invert to `Z_TDR(t)`. Map echo time `t` via cumulative per-layer group delay onto exact `(x_mm, y_mm, layer, object_uuid)` PCB features, and support importing local calibrated TDR/S11 captures for aligned overlay with explicit spatial resolution (`Delta x = t_rise / (2 tau)`) and velocity uncertainty bands.
+
+**Tests.** Reproduce CM5-style USB3 pin impedance across edges (`~67 Ohm @ 15 ps`, `~73 Ohm @ 25 ps`, `~83 Ohm @ 50 ps`), distinguish capacitive dips (`0.35 pF`) from inductive bumps (`0.8 nH`, `0.5 mm` plane slot), and recover synthetic routed feature locations within `<= 1` resolution cell (`+-1.5 mm`).
+
+**Done when.** `--tdr-net` and GUI TDR inspector map cascaded synthetic and imported measured TDR discontinuities directly onto PCB coordinates with explicit edge-rate and resolution metadata.
+
+**Kill criterion.** Stop if a single rise-time edge is hard-coded across protocols or if velocity uncertainty is hidden when mapping reflections to board landmarks.
+
+### 803. Dual-antenna RF feed tee and open-stub quarter-wave notch, coaxial switch-connector orientation, and trace-vs-U.FL coax jumper crossover audit
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Notes 32 `switch-connector` and 25 `ufl-jumper`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 537, 650, 710, 713.
+
+**Why.** Unswitched RF tees feeding both a PCB antenna and an external connector waste `> 54%` power when plugged in and create a `-32 dB` quarter-wave notch (`0.5%` delivered at `5.5 GHz` for a `6 mm` stub) when unplugged; reversed coaxial switch connectors sever the wrong port; and routing `5.5 GHz` traces past `2.0 cm` on 4-layer FR-4 loses more power than a U.FL coaxial jumper.
+
+**Scope.** Detect degree `>= 3` junctions on declared RF nets lacking an explicit switch, diplexer, or DNP `0 Ohm` selector; compute both dual-loaded split (`Gamma`) and unplugged open-stub frequency sweep (`f_notch = c / (4 * L_eff * sqrt(eps_eff))`) emitting `rf.unswitched_antenna_tee` and `rf.open_stub_band_notch`; check coaxial switch-connector pin polarity (`rf.switch_connector_reversed`); and compute stackup-aware trace-vs-U.FL coax jumper break-even lengths `d_even = (A sqrt(f)) / (alpha(f) - B sqrt(f))` (only for positive denominator, noting cable model frequency limits) alongside DDR/USB3/inductor proximity warnings (`rf.feedline_exceeds_coax_breakeven`).
+
+**Tests.** Reproduce Note 32's `6 mm` tee (`~45%/39%/14%` split, `~5.63 GHz` unplugged notch), detect reversed `MHF-SW23` pin wiring, and reproduce Note 25's break-even lengths (`4.1 / 2.8 / 2.0 cm` 4L; `13.3 / 5.4 / 3.1 cm` 2L) within `+-5%`.
+
+**Done when.** Detects unswitched RF tees, band-killing stubs, reversed switch connectors, and above-breakeven RF feedlines deterministically offline.
+
+**Kill criterion.** Stop if break-even calculations divide by non-positive loss differences or extrapolate cable loss outside declared frequency bounds without warning.
+
+### 804. Broadband Power-over-Coax (PoC) multi-stage choke-ladder isolation, anti-resonance hole, and DC bias-current saturation audit
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Note 27 `car-camera-coax`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 117, 343, 710, 713.
+
+**Why.** Automotive GMSL/FPD-Link Power-over-Coax lines span 1 MHz to 3+ GHz where a single 22 uH choke self-resonates at `27 MHz` and collapses to `31 Ohm` at `3 GHz`, while multi-stage choke ladders suffer narrow inter-stage anti-resonance impedance holes and DC-bias saturation if ordered or damped poorly.
+
+**Scope.** Model both ends of a PoC link (ordered choke ladder with per-stage `L(I_dc)`, `ESR`, winding `C_p`, damping resistors, DC-blocking capacitors, coax cable attenuation/DC resistance, and source/camera terminations). Sweep shunt branch impedance (`>= 1 kOhm` target coverage across forward/reverse bands), AC insertion/return loss, and DC voltage/current/saturation margins in parallel, flagging narrow impedance holes, reversed choke ordering (smallest HF choke must sit nearest the coax), saturated ferrite beads, and shorted blocking caps.
+
+**Tests.** Match an ideal lossless through, hand-calculated RLC resonance, and independent two-ended SPICE deck within `0.2 dB`; reproduce single `22 uH` `31 Ohm @ 3 GHz` collapse vs 4-choke `>= 1 kOhm` over `86%` of band and detect an injected `251 Ohm` anti-resonance hole and DC bias saturation.
+
+**Done when.** PoC links are jointly verified for broadband branch isolation, signal through-loss, and DC bias saturation with incomplete frequency coverage failing closed.
+
+**Kill criterion.** Stop if incomplete choke S-parameter/bias frequency coverage can be reported as a passing PoC design.
+
+### 805. Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization
+
+**Status:** open
+
+**Priority / Source.** `P1` (Near Field Notes Notes 7 `thermal-relief` and 79 `thermal-jumper`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 45, 156, 169, 247, 703.
+
+**Why.** Geometric thermal-spoke counts do not predict whether a hand/rework iron can melt SAC305 (`217 C`) through a 4-layer solid ground pad (`536–596 C` required vs `402 C` with spokes) or flag wasted thermal reliefs on unsoldered vias (`5–7.5 K/W` penalty), and HyperRoute's thermal solver cannot model electrically isolated aluminum-nitride (`AlN`) thermal jumpers that drop non-ground hot pads by `47 C` without joining DC nets.
+
+**Scope.** Add a local transient heat-conduction check (`src/thermal_dc.cpp` / `src/dual_limit_drc.cpp`) over actual pad, barrel, copper-weight, spoke, and iron contact-resistance (`4–12 K/W`, default `7 K/W`) envelopes to report far-side liquidus crossing time and required tip temperature (`assembly.solid_pad_unsolderable`) alongside `thermal.unnecessary_via_relief` for unsoldered vias (explicitly labeling omitted latent-heat/wetting effects). Add an electrically isolated `ThermalJumperElement` bridge (`R_th`, solder interface resistance, parasitic `C`, `V_iso`) conserving heat (`Q = Delta T / R_th` within `1%`) while leaving DC connectivity and DRC clearances strictly unchanged, plus a distributed perimeter placement advisor (`4x0603` vs `1x0612`).
+
+**Tests.** Match lumped analytic RC transient to `2%`, reproduce 2L/4L solid-vs-spoked tip thresholds (`~402 C` vs `~536 C` on 4L within `+-15 C`), flag thermal-relieved vias, verify `Q = Delta T / R_th` energy conservation within `1%` with unchanged DC connectivity, and reproduce the `116 -> 94 -> 80 -> 69 C` (`4x0603` beating `1x0612 @ 85 C`) cooling progression within `+-3 C`.
+
+**Done when.** Both transient solderability checks and isolated AlN thermal-jumper modeling/recommendation pass deterministic convergence and electrical-isolation tests.
+
+**Kill criterion.** Stop if a thermal jumper alters electrical net connectivity or if steady-state spoke counts substitute for transient liquidus calculations.
+
+### 806. Coupled MIPI C-PHY 3-wire trio extraction (Z_AB, Z_BC, Z_CA), intra-trio skew audit, and combo D-PHY/C-PHY validator
+
+**Status:** open
+
+**Priority / Source.** `P2` (Near Field Notes Note 29 `csi-trios`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 189, 650, 652.
+
+**Why.** `src/protocol_compliance.cpp` (Item 652) accepts a single pre-supplied worst-pair number for MIPI C-PHY, but routing 3-wire trios at tight `0.5W` spacing collapses adjacent-pair impedance (`Z_AB = Z_BC = 80 Ohm` vs outer `Z_CA = 94 Ohm`) and breaks crossing skew (`+-2 ps`).
+
+**Scope.** Bind ordered 3-conductor trios `(A, B, C)`, extract coupled per-unit-length `L, C` matrices (or accept a qualified 6-port model), drive all six 3-level wire states, compute pairwise impedances `(Z_AB, Z_BC, Z_CA)`, intra-trio crossing skew, inter-trio spacing (`>= 2.5W` intra / `5W` inter), and common-mode return continuity, validate combo 10-pin/9-pin D-PHY/C-PHY pin mappings, and feed the true worst pair into Item 652.
+
+**Tests.** Recover three `100 Ohm` pairs for uncoupled `50 Ohm` lines, reproduce `0.5W` (`~80/80/94 Ohm`) vs `2.5W` (`~98.3/99.1/100.2 Ohm`) flex trios within `+-2 Ohm`, verify label permutation invariance, flag `> 2 ps` intra-trio skew, and refuse a verdict when any conductor is missing.
+
+**Done when.** Coupled 3-wire C-PHY extraction feeds verified worst-pair impedance and skew directly into Item 652 compliance reports.
+
+**Kill criterion.** Stop if a missing conductor or uncoupled 2-wire approximation can produce a passing C-PHY trio verdict.
+
+### 807. Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift
+
+**Status:** open
+
+**Priority / Source.** `P2` (Near Field Notes Notes 6 `spread-spectrum`, 58 `clock-data-recovery`, and 60 `scope-clock-recovery`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 651, 652, 667.
+
+**Why.** Independent single-line RBW spreading factors miss overlapping modulation sidebands, hybrid triangle+PRBS clocks, and light-load PFM dropouts in EMC receivers, while fixed-clock eyes appear completely closed under `-0.5% / 33 kHz` SSC (`95 UI` excursion) even when a compliant Golden-PLL CDR keeps the recovered eye open to `~2 ps`.
+
+**Scope.** Extend `src/emc_system_receiver.cpp` with optional deterministic waveform/timestamp replay through calibrated IF filters and stateful peak, average, and quasi-peak detectors preserving dwell, RBW, and overlapping sidebands (keeping the fast estimator separate). Extend `src/serdes_com.cpp` with dual-reference eye replay comparing a fixed clock against a versioned 1st/2nd-order CDR / Golden-PLL tracking model (reporting loop bandwidth, lock acquisition exclusion, transition-free intervals, phase error, and cycle slips without extrapolating BER beyond the record).
+
+**Tests.** Match a calibrated tone and pulse train within `0.5 dB` and reproduce triangle+PRBS spreading (`-1 / -10 / -12 dB` QP across fundamental, 4 MHz, and 30 MHz) plus PFM dropout; reproduce `5 Gb/s` `0.5% / 33 kHz` downspread closing a fixed-clock eye while staying within `<= 2 ps` under a tracking CDR, plus out-of-range frequency loss-of-lock.
+
+**Done when.** Both waveform-level EMC receiver replay and tracking-CDR eye replay pass calibrated deterministic fixtures with clear separation from fast analytical screens.
+
+**Kill criterion.** Stop if a finite-record replay extrapolates unmeasured low BER or overwrites fast analytical estimates without labeling evidence tier.
+
+### 808. I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison
+
+**Status:** open
+
+**Priority / Source.** `P2` (Near Field Notes Notes 24 `i3c-vs-i2c`, 77 `zero-ohm-resistor`, 81–83 `logic-analyzer-*`, and 86 `optocoupler`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 188, 246, 404, 566, 665.
+
+**Why.** Routine support-circuit details fail silently when I2C pull-up RC bounds (`t_r = 0.8473 RC`) or mixed I3C open-drain/push-pull legacy-device limits are skipped, optocouplers fail to saturate after `30–50%` LED CTR aging, `0 Ohm` jumpers are modeled as ideal `0 Ohm` infinite-current shorts instead of `20–50 mOhm / 0.5–2 A` resistors, or corrupted/overflowed logic-analyzer FIFO captures invalidate mixed-signal hardware correlation.
+
+**Scope.** Add modular checks for: (a) I2C pull-up `R_min`/`R_max` bounds (`t_r`, `I_OL`) and I3C mixed open-drain/push-pull contention and legacy-50ns-spike-filter compatibility; (b) optocoupler saturation margin `I_F * CTR_min(T, aging) > (V_CC2 - V_CE_sat) / R_pullup` balanced against `R_pullup * C_out` rise time; (c) real package resistance (`20–50 mOhm`) and current rating (`0.5–2 A`) for `0 Ohm` jumpers in `src/vmin_signoff.cpp` and `src/thermal_dc.cpp`; and (d) local bench logic-capture import verifying RLE counter wrap, FIFO overflow loss markers, trigger latency alignment, and explicit unknown intervals before comparing against `src/mixed_signal_cosim.cpp` traces.
+
+**Tests.** Reproduce `7.08 kOhm` (`400 kHz / 50 pF`) and `2.83 kOhm` (`1 MHz`) I2C bounds, `50%` min-CTR `1 kOhm` fail vs `10 kOhm` pass optocoupler fixture, `50 mOhm / 2 A` `0 Ohm` jumper IR/current flags, and lossless RLE wrap + 8192-word FIFO overflow marker detection.
+
+**Done when.** All four support-circuit and capture-integrity auditors pass deterministic offline tests and refuse to pass across ambiguous or overflowed capture intervals.
+
+**Kill criterion.** Stop if overflowed bench captures are silently aligned as valid evidence or if `0 Ohm` jumpers revert to ideal shorts in DC sign-off.
+
+### 809. Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget
+
+**Status:** open
+
+**Priority / Source.** `P2` (Near Field Notes Notes 15 `battery-balance`, 18 `lipo-vs-life`, 22 `simo`, 39–41 `peltier-*`, 62 `phone-battery-limits`, 92 `airtag-ble`, and 94 `uhf-rfid`, [full-site audit](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)).
+
+**Depends on.** 44, 45, 117, 169, 343, 666, 712, 714, 719.
+
+**Why.** Specialty battery-powered, SIMO PMIC, thermoelectric, and passive UHF RFID boards fail in the field when pack-average voltage hides a weak series cell overcharging (`4.25 V` inside a `12.60 V` 3S pack), a shared SIMO inductor starves a rail during long unattended gaps, raw PWM destroys Peltier cooling COP via `I_rms^2 R` Joule heating, or a UHF RFID tag wakes up on the forward link (`-6 dB/doubling`) but cannot be read back on the modulated echo (`-12 dB/doubling`).
+
+**Scope.** Add four isolated, fail-closed specialty calculators backed by typed JSON inputs (never inventing unstated cell, controller, module, or tag curves): (a) stateful series-cell battery mission-energy and passive/active balancing solver with per-cell OCV(SOC), RC sag, chemistry-specific cutoff/cold-charge bounds, and duty-cycle event integration; (b) SIMO single-inductor packet-scheduling and output-starvation solver integrating per-rail unattended droop `I Delta t / C + ESR`; (c) reciprocal two-port thermoelectric element (`Q_c = alpha T_c I - 0.5 I^2 R - K Delta T`, `Q_h = Q_c + V I`, separating mean vs RMS current for PWM, supporting Seebeck TEG matched loads and multi-stage stack energy balance); and (d) UHF RFID two-way link budget separating forward wake, write, and differential backscatter return range with polarization and installed-detuning losses.
+
+**Tests.** Detect a `90%` weak cell hitting `4.25 V` in a `12.60 V` 3S pack and recover `15.3 uA` BLE event average; verify SIMO `20 mV / 10 us` droop and utilization `> 1` starvation rejection; verify thermoelectric `Q_h - Q_c = V I` within `1%` and `50%` PWM vs DC heating penalty; verify `915 MHz` UHF RFID `~21.5 uW` wake, `-6.02 dB` forward / `-12.04 dB` echo scaling, and zero echo under identical impedance states.
+
+**Done when.** All four specialty power and RF link engines conserve energy/charge within tolerance, match analytical and SPICE reference fixtures, and fail closed when vendor parameters are omitted.
+
+**Kill criterion.** Stop if any calculator fabricates missing cell chemistry, SIMO arbitration, thermoelectric `alpha/R/K`, or RFID state-contrast curves.
 
 ## 5. Findings for later stages, and left out on purpose
 
