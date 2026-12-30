@@ -14,6 +14,7 @@
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
 #include "kr/gui_local_ai_panel.hpp"
+#include "kr/gui_order_check_panel.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -86,6 +87,8 @@ public:
     void set_modified_only(bool mod) { modified_only_ = mod; }
     void set_router_binary(const std::string& bin) { router_binary_ = bin; }
     bool trigger_run();
+    void open_order_check(const std::filesystem::path& folder = {});
+    bool order_check_open() const { return show_order_check_; }
 
     // Render full window frame; fills the entire main viewport.
     void render_frame();
@@ -115,6 +118,7 @@ private:
     void render_execution_dock(float width, float height);
     void render_option_row(const GuiOptionSpec& spec, bool has_error, const std::string& error_text);
     void render_import_cli_modal();
+    void render_order_check_window();
     void draw_brand_icon(ImDrawList* dl, ImVec2 pos, float size) const;
     void draw_category_icon(ImDrawList* dl, GuiCategory cat, ImVec2 center, float radius, ImU32 color) const;
     bool draw_toggle_switch(const char* id, bool* value) const;
@@ -126,6 +130,9 @@ private:
     GuiOptionState state_;
     GuiDocument document_;
     GuiLocalAiPanel local_ai_;
+    std::unique_ptr<GuiOrderCheckPanel> order_check_;
+    bool show_order_check_ = false;
+    std::string order_check_error_;
     GuiBoardSearch board_search_;
     std::string board_query_;
     std::uint64_t board_results_generation_ = 0;

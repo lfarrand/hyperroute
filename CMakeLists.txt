@@ -112,6 +112,7 @@ add_library(kr_core STATIC
   src/ai_spatial_tools.cpp
   src/ai_engineering_workflows.cpp
   src/ai_watch_review_pack.cpp
+  src/order_file_gate.cpp
   src/ai_schematic_copilot.cpp
   src/library_mech_audit.cpp
   src/part_library_workflow.cpp
@@ -914,6 +915,7 @@ if(KR_BUILD_GUI)
     src/gui_main.cpp
     src/gui_app.cpp
     src/gui_local_ai_panel.cpp
+    src/gui_order_check_panel.cpp
     src/gui_board_search.cpp
     src/gui_board_search.hpp
     src/gui_schematic_view.cpp
@@ -955,6 +957,7 @@ if(KR_BUILD_GUI)
     endif()
   endfunction()
   kr_gui_local_ai(hyperroute-gui)
+  target_compile_definitions(hyperroute-gui PRIVATE KR_HAS_IMGUI=1)
   target_include_directories(hyperroute-gui PRIVATE src)
   if(MSVC)
     target_compile_options(hyperroute-gui PRIVATE /W4 /permissive- /utf-8)
@@ -1219,8 +1222,19 @@ if(KR_BUILD_TESTS)
   endif()
   add_subdirectory(tests)
   if(TARGET kr_gui_tests)
-    target_sources(kr_gui_tests PRIVATE src/gui_local_ai_panel.cpp tests/test_gui_local_ai_panel.cpp)
+    target_sources(kr_gui_tests PRIVATE
+      src/gui_local_ai_panel.cpp
+      src/gui_order_check_panel.cpp
+      tests/test_gui_local_ai_panel.cpp
+      tests/test_order_file_gate.cpp)
+    target_compile_definitions(kr_gui_tests PRIVATE KR_HAS_IMGUI=1)
     kr_gui_local_ai(kr_gui_tests)
+    find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
+    if(OpenSSL_FOUND)
+      target_link_libraries(kr_gui_tests PRIVATE OpenSSL::Crypto)
+      set_source_files_properties(tests/test_order_file_gate.cpp TARGET_DIRECTORY kr_gui_tests
+        PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
+    endif()
     set_property(SOURCE tests/test_gui_local_ai_panel.cpp TARGET_DIRECTORY kr_gui_tests APPEND PROPERTY
       COMPILE_DEFINITIONS KR_NATIVE_WORKER="$<TARGET_FILE:hyperroute-ai-worker>")
     if(MSVC)
@@ -1420,12 +1434,13 @@ if(KR_BUILD_TESTS)
   set_property(SOURCE tests/test_ai_native_worker.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY
     COMPILE_DEFINITIONS "KR_NATIVE_WORKER=\"$<TARGET_FILE:hyperroute-ai-worker>\"")
   target_sources(kr_tests PRIVATE tests/test_ai_watch_review_pack.cpp)
+  target_sources(kr_tests PRIVATE src/gui_order_check_panel.cpp tests/test_order_file_gate.cpp)
   # Exercise the host signature callbacks with a real key when available.
   find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
   if(OpenSSL_FOUND)
     target_link_libraries(kr_tests PRIVATE OpenSSL::Crypto)
-    set_source_files_properties(tests/test_ai_watch_review_pack.cpp TARGET_DIRECTORY kr_tests
-      PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
+    set_source_files_properties(tests/test_ai_watch_review_pack.cpp tests/test_order_file_gate.cpp
+      TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
   endif()
   target_sources(kr_tests PRIVATE tests/test_ai_kv_offload_manager.cpp)
   target_sources(kr_tests PRIVATE tests/test_ai_moe_offload_planner.cpp)
