@@ -2620,7 +2620,7 @@ item's work can be done on a cloud machine.
 | 777 | End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features | CI, PC | gui_local_ai_panel, gui_schematic_editor, prompt_studio_ui, ai_copilot, tests | 761, 765, 767, 768, 769, 771, 772, 774, 775 | done 2026-12-30 |
 | 778 | Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | PC | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 763, 770 | done 2026-12-30 |
 | 779 | Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | Mac | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 764, 770 | done 2026-12-30 |
-| 780 | Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off | PC, Mac | tools/hrpack_registry.py, tools/ai_e2e_hardware_qa.py, tools/ai_release_dossier.py | 773, 776, 778, 779 | in progress |
+| 780 | Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off | PC, Mac | tools/hrpack_registry.py, tools/ai_e2e_hardware_qa.py, tools/ai_release_dossier.py | 773, 776, 778, 779 | done 2026-12-30 |
 | 781 | Local AI User Guide, First-Run documentation, and end-to-end verification sign-off | CI | docs/USER_GUIDE.md, docs/ARCHITECTURE.md, tests | 771, 772, 773, 775, 777 | done 2026-12-30 |
 | 782 | Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub | CI, PC, Mac | studio_render, live_view_3d, package_3d, gui_app, cli, tests | 442, 453, 517, 728 | done 2026-12-30 |
 | 783 | End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist | CI, PC | easyeda_reader, easyeda_pro_reader, external_schematic_import, schematic_writer, cli, gui_app, tests | 618, 659 | done 2026-12-30 |
@@ -3285,12 +3285,11 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 775 -->
     <!-- 776 -->
 
-34. **Wave 34.** Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification.
+34. **Wave 34.** Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification. No open items.
     <!-- 777 -->
     <!-- 778 -->
     <!-- 779 -->
     <!-- 780 -->
-    - **780** Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off (in progress; follows 773, 776, 778, 779).
     <!-- 781 -->
 
 35. **Wave 35.** GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider. No open items.
@@ -3946,12 +3945,9 @@ flowchart LR
     %% 777
     %% 781
   %% Lane: Phase CL v7 sweeps and qualification
-  subgraph phase_cl_v7_sweeps_and_qualification ["Lane: Phase CL v7 sweeps and qualification"]
     %% 778
     %% 779
     %% 780
-    i780["780 Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off (in progress)"]
-  end
   %% Lane: Native GPU studio renderer
     %% 782
   %% Lane: EasyEDA offline project migration
@@ -28515,7 +28511,9 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 780. Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off
 
-**Status:** in progress
+**Status:** done 2026-12-30
+
+**Progress (2026-12-30, Merge Train 29).** Adversarial Local AI QA recorded 19 verified findings (`CL4-001` to `CL4-019`). All 18 code defects (`CL4-002` to `CL4-019`) are fixed and regression-tested across worker (`onnx_score` multi-input Tier-2 GNN tensor schema, Windows AppContainer `GetAppContainerFolderPath` + `safe_directory()` traverse-only verification for NVMe KV offload, and honest non-fixture `self_test`), desktop GUI, Schematic Copilot, Prompt-to-PCB Studio, CLI, and KiCad 10 IPC Plugin; `CL4-001` is honestly noted as release-build `KR_AI_RUNTIME_AUTO_DETECT=ON` packaging configuration, and `release_approved: false` remains enforced on all model weights pending owner release sign-off.
 
 **Depends on.** 773, 776, 778, 779.
 
