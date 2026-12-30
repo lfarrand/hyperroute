@@ -13,7 +13,7 @@ void require(bool valid) {
 
 bool positive(double n) { return std::isfinite(n) && n > 0; }
 
-void check(Assessment& result, bool ok, const char* reason) {
+void check(Assessment& result, bool ok, const std::string& reason) {
     if (!ok) {
         result.status = AssessmentStatus::Fail;
         result.reasons.emplace_back(reason);
@@ -109,10 +109,10 @@ Assessment assess_insertion(std::string id, Insertion pin, InsertionLimits limit
     return result;
 }
 
-std::vector<Assessment> assess_alternates(const Profile& p, Lands pads, const std::vector<Alternate>& approved) {
+std::vector<Assessment> assess_alternates(const Profile& p, Lands lands, const std::vector<Alternate>& approved) {
     validate(p);
-    require(positive(pads.width_um) && positive(pads.length_um) && positive(pads.pitch_um) &&
-            (!pads.hole_um || positive(*pads.hole_um)));
+    require(positive(lands.width_um) && positive(lands.length_um) && positive(lands.pitch_um) &&
+            (!lands.bore || positive(lands.bore->diameter_um)));
     auto valid = [](const std::optional<Range>& r) {
         return r && positive(r->min) && positive(r->max) && r->min <= r->max;
     };
@@ -120,22 +120,34 @@ std::vector<Assessment> assess_alternates(const Profile& p, Lands pads, const st
     for (const auto& a : approved) {
         Assessment fit{a.mpn, AssessmentStatus::Pass, {}};
         if (a.mpn.empty() || !valid(a.width) || !valid(a.span) || !valid(a.length) ||
-            (pads.hole_um && !valid(a.pin_diameter))) {
+            (lands.bore && !valid(a.pin_diameter))) {
             fit.status = AssessmentStatus::Unassessed;
             fit.reasons.emplace_back("missing or invalid supplier dimensions");
+        } else if (lands.bore) {
+            const auto& hole = *lands.bore;
+            // A symmetric pair moves half the pitch error at each pin. Check the
+            // largest swept diameter, then the two monotone insertion extremes.
+            const double error = std::max(std::abs(a.span->min - lands.pitch_um),
+                                          std::abs(a.span->max - lands.pitch_um));
+            check(fit, std::max(a.width->max, a.pin_diameter->max) + error < hole.diameter_um,
+                  "pin clearance at worst pitch");
+            check(fit, (std::min(lands.width_um, lands.length_um) - hole.diameter_um) / 2 >= p.minimum.ring,
+                  "annular ring");
+            for (bool high : {false, true}) {
+                const Insertion pin{hole.thickness_um, hole.standoff_um, high ? a.length->max : a.length->min,
+                                    high ? a.pin_diameter->max : a.pin_diameter->min, hole.diameter_um};
+                const auto result = assess_insertion(a.mpn, pin, hole.limits);
+                for (const auto& reason : result.reasons)
+                    if (std::find(fit.reasons.begin(), fit.reasons.end(), reason) == fit.reasons.end())
+                        check(fit, false, reason);
+            }
         } else {
             // Independent tolerances. Longest lead and smallest span consume the most heel.
-            const double toe = (pads.pitch_um + pads.length_um - a.span->max) / 2;
-            const double heel = (a.span->min - pads.pitch_um + pads.length_um) / 2 - a.length->max;
+            const double toe = (lands.pitch_um + lands.length_um - a.span->max) / 2;
+            const double heel = (a.span->min - lands.pitch_um + lands.length_um) / 2 - a.length->max;
             check(fit, toe >= p.minimum.toe, "toe");
             check(fit, heel >= p.minimum.heel, "heel");
-            check(fit, (pads.width_um - a.width->max) / 2 >= p.minimum.side, "side");
-            if (pads.hole_um) {
-                const double bore = *pads.hole_um;
-                check(fit, a.pin_diameter->max < bore, "pin diameter");
-                check(fit, (std::min(pads.width_um, pads.length_um) - bore) / 2 >= p.minimum.ring,
-                      "annular ring");
-            }
+            check(fit, (lands.width_um - a.width->max) / 2 >= p.minimum.side, "side");
         }
         results.push_back(fit);
     }
