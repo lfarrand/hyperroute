@@ -1,14 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/ai_kv_offload_manager.hpp"
+#include "kr/ai_kv_quant_planner.hpp"
+#include "kr/ai_moe_offload_planner.hpp"
 #include "kr/ai_native_worker_protocol.hpp"
 #include "kr/input_sha256.hpp"
 #include "strict_json.hpp"
-
-// The standalone worker deliberately links neither kr_core nor the legacy
-// worker. Compile the three independent planners here for this executable only.
-#include "ai_kv_offload_manager.cpp"
-#include "ai_kv_quant_planner.cpp"
-#include "ai_moe_offload_planner.cpp"
 
 #include <map>
 #include <cstring>
