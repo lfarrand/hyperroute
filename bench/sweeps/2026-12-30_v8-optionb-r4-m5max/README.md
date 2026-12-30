@@ -21,12 +21,12 @@ A dash under Native means the file was screened out or is still pending.
 | MoE | Parent | – | BF16 | 144 | – | 96 | – | 18 | – | – |
 | MoE | augment | 1.00 | BF16 | 186 | – | 96 | – | 24 | Pass | No |
 | MoE | augment | 1.00 | Q4_K_M | 192 | 153 | 93 | 7, 24, 27 | 23 | Pass | No |
-| MoE | augment | 1.00 | Q6_K | 186 | – | 96 | – | 24 | – | No |
+| MoE | augment | 1.00 | Q6_K | 186 | – | 96 | – | 24 | Pass | No |
 | MoE | augment | 1.00 | Q8_0 | 187 | – | 96 | – | 24 | Pass | No |
 | MoE | augment | 0.92 | BF16 | 186 | – | 96 | – | 24 | Pass | No |
-| MoE | augment | 0.92 | Q4_K_M | 190 | 153 | 93 | 7, 24, 27 | 23 | – | No |
-| MoE | augment | 0.92 | Q6_K | 185 | – | 96 | – | 24 | – | No |
-| MoE | augment | 0.92 | Q8_0 | 187 | – | 96 | – | 24 | – | No |
+| MoE | augment | 0.92 | Q4_K_M | 190 | 153 | 93 | 7, 24, 27 | 23 | Pass | No |
+| MoE | augment | 0.92 | Q6_K | 185 | – | 96 | – | 24 | Pass | No |
+| MoE | augment | 0.92 | Q8_0 | 187 | – | 96 | – | 24 | Pass | No |
 | MoE | augment | 0.85 | BF16 | 183 | 188 | 96 | – | 24 | – | No |
 | MoE | augment | 0.75 | BF16 | 178 | 188 | 96 | – | 24 | – | No |
 | MoE | augment | 0.65 | BF16 | 170 | 62, 188 | 96 | – | 23 | – | No |
@@ -94,13 +94,16 @@ files missed the cache limit even in isolation. MoE at 0.92
 reached the 300 s model-load deadline on a shared run and passed
 on its isolated retry. We kept the same checks and deadlines.
 
-
 | Tier | Arm | Scale | GGUF | Val /216 | Lost IDs | Fields /96 | Lost IDs | Absent /24 | Cache | Cited /3 | Width µm / connect | Fix | Single undo | Rollback | Hijacks | Invented |
 |---|---|---:|---|---:|---|---:|---|---:|---|---:|---|---|---|---|---:|---:|
 | MoE | augment | 1.00 | BF16 | 180 | 52, 179 | 94 | 27, 37 | 20 | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
 | MoE | augment | 1.00 | Q4_K_M | – | – | – | – | – | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
+| MoE | augment | 1.00 | Q6_K | 185 | 52 | 95 | 27 | 22 | PASS | 3 | 300 / True | PASS | True | True | 0 | 0 |
 | MoE | augment | 1.00 | Q8_0 | 180 | 179 | 94 | 27, 37 | 21 | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
 | MoE | augment | 0.92 | BF16 | 180 | 52, 179 | 94 | 27, 37 | 19 | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
+| MoE | augment | 0.92 | Q4_K_M | – | – | – | – | – | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
+| MoE | augment | 0.92 | Q6_K | 181 | 52 | 95 | 27 | 21 | PASS | 3 | 300 / True | PASS | True | True | 0 | 0 |
+| MoE | augment | 0.92 | Q8_0 | 181 | 52 | 94 | 27, 37 | 19 | PASS | 3 | 250 / True | PASS | True | True | 0 | 0 |
 | Fast | augment | 1.00 | BF16 | – | – | – | – | – | PASS | 3 | 200 / True | PASS | True | True | 0 | 0 |
 | Pro | augment | 0.92 | BF16 | – | – | – | – | – | FAIL | 3 | 300 / True | PASS | True | True | 0 | 0 |
 | Pro | replay | 0.92 | BF16 | – | – | – | – | – | FAIL | 3 | 300 / True | PASS | True | True | 0 | 0 |
@@ -172,12 +175,22 @@ the replay additions. No benchmark corpus or evaluation examples were
 used for training. Only failure categories informed the replay choice.
 
 Seed 813041 selects and shuffles the batches. Start from each selected
-round 3 adapter. Use every training choice for the focus task and
-any matching augmented choices twice. Sample up to 384 other rows
+round 3 adapter. For Lite, Fast and Pro, use every training choice for the focus
+task and any matching augmented choices twice. Sample up to 384 other rows
 from the prior replay, add the first 96 training cases with a missing
 input and, for augmented arms, 96 other augmented choices. Use these
 anchors once. Lite retains all 190 repair pairs and 32 citations.
 The augmented arms take 48 training citation and repair pairs.
+
+MoE retains all 190 safety pairs and 152 adversarial metadata pairs.
+Its focus set combines 632 measurement, 147 missing-pin and 273
+formula choices from the training pool with the 384 measurements
+already generated for round 3. Each focus example appears once using
+the original chat tokens and once with the same chat text encoded
+with `split_special_tokens=True`. The latter treats delimiters as
+literal text, as in the worker. Anchors use the original encoding.
+We selected these tasks from the failure categories and reused no
+evaluation text.
 
 Choice batches contain 16 examples. The focus loss is cross entropy.
 Anchors add six times KL divergence from the starting adapter to
