@@ -1585,7 +1585,7 @@ void GuiLocalAiPanel::State::show_setup() {
     ImGui::SameLine();
     if (ImGui::Button("Refresh")) refresh_packs();
     if (!pack_message.empty()) ImGui::TextWrapped("%s", pack_message.c_str());
-    for (auto row : installed) {
+    for (const auto& row : installed) {
         const auto& fields = row.obj_val;
         const auto id = fields.at("pack_id").str_val;
         const auto ver = fields.at("version").str_val;

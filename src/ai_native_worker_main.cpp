@@ -384,7 +384,30 @@ fs::path private_directory() {
     fs::create_directories(root, ec);
     if (ec) return {};
     auto path = root / ("kv-" + std::to_string(GetCurrentProcessId()) + "-" + std::to_string(++seq));
-    return (fs::create_directory(path, ec) && !ec) ? path : fs::path{};
+    if (!fs::create_directory(path, ec) || ec) return {};
+    HANDLE handle = CreateFileW(path.c_str(), FILE_READ_ATTRIBUTES,
+                                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr, OPEN_EXISTING,
+                                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+    if (handle != INVALID_HANDLE_VALUE) {
+        DWORD flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
+        DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, flags);
+        if (needed == 0 && GetLastError() == ERROR_ACCESS_DENIED) {
+            flags = FILE_NAME_OPENED | VOLUME_NAME_DOS;
+            needed = GetFinalPathNameByHandleW(handle, nullptr, 0, flags);
+        }
+        if (needed > 0) {
+            std::wstring resolved(needed, L'\0');
+            const DWORD written = GetFinalPathNameByHandleW(handle, resolved.data(), needed, flags);
+            if (written > 0 && written < needed) {
+                resolved.resize(written);
+                if (resolved.starts_with(L"\\\\?\\")) resolved.erase(0, 4);
+                CloseHandle(handle);
+                return fs::path(std::move(resolved));
+            }
+        }
+        CloseHandle(handle);
+    }
+    return path;
 #else
     std::error_code ec;
     auto tmp = fs::temp_directory_path(ec);

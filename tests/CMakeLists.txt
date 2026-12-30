@@ -486,7 +486,7 @@ if(KR_BUILD_GUI)
     test_gui_board_search.cpp ../src/gui_board_search.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
-  target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS)
+  target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)
   if(WIN32)
     target_link_libraries(kr_gui_tests PRIVATE comdlg32 ole32 shell32)

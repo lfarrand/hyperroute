@@ -544,6 +544,9 @@ class VersionParsing(unittest.TestCase):
             "SCHEMA_VERSION = 1.0  # hyperroute", 'os << "(version " << 1.0 << ")";',
             # the version inside a longer number, in a string on a line that names one
             'os << "hyperroute 11.0";', '__version__ = "1.05"', '{"version": "1.0.3"}', 'v = "version 0.1.0"',
+            # external wire/document standard declarations (XML 1.0 and ReqIF 1.0)
+            'consume("<?xml version=\\"1.0\\"?>");',
+            'require(trim(header.child("REQ-IF-VERSION").text) == "1.0", "unsupported ReqIF version");',
         ]
         copies = ['out << "hyperroute 1.0";', "__version__ = '1.0'", 'VERSION = "v1.0"', '{"version": "1.0"}',
                   'os << "\\"version\\": \\"1.0\\"";', '#define KR_VERSION "1.0"', 'print("HyperRoute", "1.0")',

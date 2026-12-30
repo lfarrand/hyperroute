@@ -460,6 +460,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("preview_conflicts", "--preview-conflicts", "Preview Conflicts on Net", C::RoutingSearch, "Repair, Recovery & Cleanup", T::String)
             .adv().hint("NET")
             .desc("Show a read-only path for one open connection in the JSON report. Never writes the path to copper."));
+    add(SpecBuilder("ai_guide", "--ai-guide", "AI-Guided Net Ordering", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Blend short-net order with local fanout demand and report ai_guidance in --report."));
+    add(SpecBuilder("ai_guide_alpha", "--ai-guide-alpha", "AI Guidance Blend Weight", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Double)
+            .adv().def_dbl(0.35, 0.0, 1.0)
+            .desc("Clamp the --ai-guide blend weight to 0..1 (default 0.35 when --ai-guide is enabled)."));
     add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
 

@@ -325,7 +325,7 @@ TEST_CASE("Fast placement on four channels with 43 parts and 20 suggested pins",
 }
 
 TEST_CASE("Fast placement on the native pic_programmer fixture", "[fast_place]") {
-    const auto root = std::filesystem::path(__FILE__).parent_path().parent_path();
+    const auto root = std::filesystem::path(KR_SOURCE_DIR);
     auto pcb = read_kicad_pcb_file((root / "rules" / "pic_programmer-rules.kicad_pcb").string());
     GuiFastPlacementController c;
     c.load(pcb);

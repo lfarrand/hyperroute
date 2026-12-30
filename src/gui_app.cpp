@@ -2730,7 +2730,7 @@ void GuiApp::render_enclosure_window() {
     if (ImGui::Begin("Enclosure CAD Studio", &show_enclosure_studio_, ImGuiWindowFlags_NoCollapse)) {
         enclosure_studio_.draw(
             pcb_.board(), tokens_,
-            [this](EnclosureFormat fmt, const std::string& bytes) {
+            [](EnclosureFormat fmt, const std::string& bytes) {
                 const char* filter = fmt == EnclosureFormat::Step ? "STEP (*.step)"
                                    : fmt == EnclosureFormat::ThreeMF ? "3MF (*.3mf)"
                                    : fmt == EnclosureFormat::Obj ? "OBJ (*.obj)"

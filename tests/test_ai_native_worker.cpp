@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <future>
 #include <limits>
 #include <memory>
 
@@ -617,11 +618,13 @@ TEST_CASE("Idle worker restores only the saved Slot-0 prefix and board", "[nativ
 #if defined(__APPLE__) || defined(_WIN32)
     evict.storage = "nvme";
     const auto disk = exchange_one(worker, evict);
+    INFO("evict error: " << disk.error);
     REQUIRE(disk.kv_residency == "nvme");
     CHECK(disk.snapshot_bytes > warm.prefix_text.size());
     CHECK(exchange_one(worker, restore).kv_residency == "resident");
     CHECK(stream(worker, query, "ok").reused_tokens == static_cast<int>(warm.prefix_text.size()));
     const auto disk_implicit = exchange_one(worker, evict);
+    INFO("disk_implicit error: " << disk_implicit.error);
     REQUIRE(disk_implicit.kv_residency == "nvme");
     CHECK(disk_implicit.snapshot_bytes > warm.prefix_text.size());
     CHECK(stream(worker, query, "ok").prewarmed);
@@ -727,5 +730,51 @@ TEST_CASE("Inbox discovery stages a complete verified no-space provider set", "[
     REQUIRE(next != path);
     std::ofstream(next.parent_path() / "unexpected.dll") << "unexpected";
     CHECK_THROWS(stage_vitisai(dll, cache));
+}
+
+TEST_CASE("Parallel native workers initialize sandbox and offload cleanly", "[native-worker]") {
+    constexpr int kWorkers = 4;
+    std::vector<std::future<std::string>> jobs;
+    jobs.reserve(kWorkers);
+    for (int i = 0; i < kWorkers; ++i) {
+        jobs.push_back(std::async(std::launch::async, [i]() -> std::string {
+            try {
+                NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+                auto caps = exchange_one(worker, request(Operation::probe_capabilities));
+                if (!caps.sandbox_enforced) return "sandbox_not_enforced";
+                auto load = request(Operation::load_model);
+                load.pack_path = "fixture";
+                if (exchange_one(worker, load).event != Event::loaded) return "load_failed";
+                auto warm = prompt();
+                warm.op = Operation::prewarm_board;
+                warm.prefix_text = "parallel slot0 prefix " + std::to_string(i) + "\n";
+                if (!exchange_one(worker, warm).prewarmed) return "prewarm_failed";
+                auto evict = prompt();
+                evict.op = Operation::evict_kv;
+#if defined(__APPLE__) || defined(_WIN32)
+                evict.storage = "nvme";
+                const std::string expected_residency = "nvme";
+#else
+                evict.storage = "ram";
+                const std::string expected_residency = "ram";
+#endif
+                auto evicted = exchange_one(worker, evict);
+                if (evicted.kv_residency != expected_residency)
+                    return "evict_failed:" + evicted.error + ":" + evicted.kv_residency;
+                auto restore = prompt();
+                restore.op = Operation::restore_kv;
+                if (exchange_one(worker, restore).kv_residency != "resident") return "restore_failed";
+                if (!worker.shutdown()) return "shutdown_failed";
+                return {};
+            } catch (const std::exception& ex) {
+                return std::string("exception:") + ex.what();
+            }
+        }));
+    }
+    for (auto& job : jobs) {
+        const auto err = job.get();
+        INFO("worker failure: " << err);
+        REQUIRE(err.empty());
+    }
 }
 } // namespace

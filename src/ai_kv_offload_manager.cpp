@@ -82,11 +82,17 @@ bool safe_directory(const fs::path& root) {
     if (!GetFileInformationByHandle(handle, &info) || (info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
         !(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY))
         return false;
-    const DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    DWORD path_flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
+    DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
+    if (needed == 0 && GetLastError() == ERROR_ACCESS_DENIED) {
+        // Inside a Windows AppContainer, FILE_NAME_NORMALIZED may fail with ERROR_ACCESS_DENIED
+        // when ancestor directories deny traversal; FILE_NAME_OPENED still resolves junctions.
+        path_flags = FILE_NAME_OPENED | VOLUME_NAME_DOS;
+        needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
+    }
     if (needed == 0) return false;
     std::wstring resolved(needed, L'\0');
-    const DWORD written =
-        GetFinalPathNameByHandleW(handle, resolved.data(), needed, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+    const DWORD written = GetFinalPathNameByHandleW(handle, resolved.data(), needed, path_flags);
     if (written == 0 || written >= needed) return false;
     resolved.resize(written);
     std::wstring_view resolved_view(resolved);

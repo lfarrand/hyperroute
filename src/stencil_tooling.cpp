@@ -266,15 +266,15 @@ Cut passive(const KiCadFootprint& fp, const Land& l) {
     const auto [x, y] = size * 0.5;
     const double d = l.rule.pullback_um;
     require(d > 0 && d < x, "Invalid passive pullback");
-    std::vector<Vec2> v{{-x, -y}, {x - d, -y}};
+    std::vector<Vec2> v;
     if (l.rule.pattern == Pattern::HomePlate) {
-        v.push_back({x - d / 2, 0});
+        v = {{-x, -y}, {x - d, -y}, {x - d / 2, 0}, {x - d, y}, {-x, y}};
     } else if (l.rule.pattern == Pattern::InvertedHomePlate) {
-        v.push_back({x - 2 * d, 0});
+        v = {{-x, -y}, {x - d, -y}, {x - 2 * d, 0}, {x - d, y}, {-x, y}};
     } else {
-        v.insert(v.end(), {{x - d, -y / 2}, {x - 2 * d, -y / 2}, {x - 2 * d, y / 2}, {x - d, y / 2}});
+        v = {{-x, -y}, {x - d, -y}, {x - d, -y / 2}, {x - 2 * d, -y / 2},
+             {x - 2 * d, y / 2}, {x - d, y / 2}, {x - d, y}, {-x, y}};
     }
-    v.insert(v.end(), {{x - d, y}, {-x, y}});
     return poly_cut(frame, v, l.foil);
 }
 

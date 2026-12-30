@@ -762,6 +762,21 @@ struct NativeWorkerClient::Process {
         io(SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof(limits)));
 
         // No network capabilities. Attach the job at creation, with no unowned interval.
+        // Serialize AppContainer profile creation/folder lookup across concurrent worker launches.
+        HANDLE profile_mutex = CreateMutexW(nullptr, FALSE, L"Local\\HyperRoute.NativeAI.AppContainerProfile");
+        io(profile_mutex != nullptr);
+        struct MutexGuard {
+            HANDLE h;
+            bool locked = false;
+            ~MutexGuard() {
+                if (locked) ReleaseMutex(h);
+                CloseHandle(h);
+            }
+        } profile_lock{profile_mutex, false};
+        const DWORD wait_rc = WaitForSingleObject(profile_mutex, INFINITE);
+        io(wait_rc == WAIT_OBJECT_0 || wait_rc == WAIT_ABANDONED);
+        profile_lock.locked = true;
+
         SECURITY_CAPABILITIES sandbox{};
         HRESULT profile_hr =
             CreateAppContainerProfile(L"HyperRoute.NativeAI", L"HyperRoute.NativeAI", L"HyperRoute.NativeAI",
@@ -772,6 +787,31 @@ struct NativeWorkerClient::Process {
         }
         io(SUCCEEDED(profile_hr));
         std::unique_ptr<void, decltype(&FreeSid)> sid(sandbox.AppContainerSid, FreeSid);
+
+        // Resolve the AppContainer's own writable folder while holding the profile mutex
+        // and expand any 8.3 short path components (e.g. RUNNER~1) to canonical long paths.
+        std::wstring local_appdata;
+        LPWSTR sid_string = nullptr;
+        if (ConvertSidToStringSidW(sandbox.AppContainerSid, &sid_string) && sid_string) {
+            std::unique_ptr<void, decltype(&LocalFree)> sid_str_guard(sid_string, LocalFree);
+            PWSTR ac_folder = nullptr;
+            if (SUCCEEDED(GetAppContainerFolderPath(sid_string, &ac_folder)) && ac_folder) {
+                std::unique_ptr<void, decltype(&CoTaskMemFree)> ac_guard(ac_folder, CoTaskMemFree);
+                const DWORD long_len = GetLongPathNameW(ac_folder, nullptr, 0);
+                if (long_len > 0) {
+                    std::wstring expanded(long_len, L'\0');
+                    const DWORD written = GetLongPathNameW(ac_folder, expanded.data(), long_len);
+                    if (written > 0 && written < long_len) {
+                        expanded.resize(written);
+                        local_appdata = std::move(expanded);
+                    }
+                }
+                if (local_appdata.empty()) local_appdata = ac_folder;
+            }
+        }
+        ReleaseMutex(profile_lock.h);
+        profile_lock.locked = false;
+
         SIZE_T size = 0;
         InitializeProcThreadAttributeList(nullptr, 3, 0, &size);
         std::vector<unsigned char> storage(size);
@@ -792,19 +832,7 @@ struct NativeWorkerClient::Process {
         start.StartupInfo.hStdOutput = output.value;
         start.lpAttributeList = list;
         PROCESS_INFORMATION pi{};
-        // Resolve the AppContainer's own writable folder for LOCALAPPDATA instead
-        // of pointing at SystemRoot (which denies CreateDirectory inside the sandbox).
-        // Pass SystemRoot and only the explicit provider override through this allowlist.
-        std::wstring local_appdata;
-        LPWSTR sid_string = nullptr;
-        if (ConvertSidToStringSidW(sandbox.AppContainerSid, &sid_string) && sid_string) {
-            std::unique_ptr<void, decltype(&LocalFree)> sid_str_guard(sid_string, LocalFree);
-            PWSTR ac_folder = nullptr;
-            if (SUCCEEDED(GetAppContainerFolderPath(sid_string, &ac_folder)) && ac_folder) {
-                std::unique_ptr<void, decltype(&CoTaskMemFree)> ac_guard(ac_folder, CoTaskMemFree);
-                local_appdata = ac_folder;
-            }
-        }
+        // Pass SystemRoot and only the explicit provider override plus AppContainer LOCALAPPDATA.
         std::wstring sysroot(MAX_PATH, L'\0');
         const UINT syslen = GetWindowsDirectoryW(sysroot.data(), static_cast<UINT>(sysroot.size()));
         io(syslen > 0 && syslen < sysroot.size());

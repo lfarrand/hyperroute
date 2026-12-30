@@ -200,9 +200,10 @@ print(json.dumps(spec))
                 offline(bad)
 
     def test_cli(self):
-        with mock.patch.object(ai.sys, "stdout", new=mock.Mock(buffer=io.BytesIO())) as out:
+        buf = io.BytesIO()
+        with mock.patch.object(ai.sys, "stdout", io.TextIOWrapper(buf, encoding="utf-8")):
             self.assertEqual(ai.main(["--prompt", "3.3V I2C with 1k pull-ups", "--worker", "/missing/worker"]), 2)
-            self.assertFalse(json.loads(out.buffer.getvalue())["verified"])
+            self.assertFalse(json.loads(buf.getvalue())["verified"])
         with mock.patch.object(ai.sys, "stderr", io.StringIO()), self.assertRaises(SystemExit):
             ai.main(["--prompt", "mains"])
         proc = subprocess.run([sys.executable, ai.__file__, "--prompt", "5V LED", "--edit", "xyz"],

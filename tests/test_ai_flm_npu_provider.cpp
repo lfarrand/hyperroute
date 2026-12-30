@@ -25,7 +25,7 @@ using Value = kr::detail::JsonValue;
 
 Config config() {
     Config c;
-    c.binary = __FILE__; // regular, unsigned file, never executed
+    c.binary = std::filesystem::path(KR_SOURCE_DIR) / "tests" / "test_ai_flm_npu_provider.cpp";
     return c;
 }
 

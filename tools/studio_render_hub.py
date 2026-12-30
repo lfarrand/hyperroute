@@ -267,30 +267,35 @@ class Handler(BaseHTTPRequestHandler):
                 self.server.jobs[job] = cancel
         if busy:
             return self.reply(429, {"error": "Studio busy"})
+        status, body_out, mime, meta = 502, {"error": "Renderer failed"}, "application/json", None
         try:
             try:
                 source = snapshot(self.server.root, data["board"])
             except (OSError, ValueError):
-                return self.reply(400, {"error": "Board unavailable"})
-            try:
-                with tempfile.TemporaryDirectory() as temp:
-                    board = Path(temp) / "board.kicad_pcb"
-                    board.write_bytes(source)
-                    png = self.server.runner(board, options.copy(), cancel)
-                size = struct.pack(">II", options["width"], options["height"])
-                if (len(png) > MAX_PNG or not png.startswith(PNG + b"\0\0\0\rIHDR" + size)
-                        or not png.endswith(b"IEND\xaeB\x60\x82")):
-                    raise ValueError
-            except Exception:
-                if not cancel.is_set():
-                    return self.reply(502, {"error": "Renderer failed"})
-            if cancel.is_set():
-                return self.reply(409, {"error": "Cancelled"})
-            meta = dict(options, board=data["board"], sha256=hashlib.sha256(png).hexdigest())
-            return self.reply(200, png, "image/png", meta)
+                status, body_out = 400, {"error": "Board unavailable"}
+            else:
+                try:
+                    with tempfile.TemporaryDirectory() as temp:
+                        board = Path(temp) / "board.kicad_pcb"
+                        board.write_bytes(source)
+                        png = self.server.runner(board, options.copy(), cancel)
+                    size = struct.pack(">II", options["width"], options["height"])
+                    if (len(png) > MAX_PNG or not png.startswith(PNG + b"\0\0\0\rIHDR" + size)
+                            or not png.endswith(b"IEND\xaeB\x60\x82")):
+                        raise ValueError
+                except Exception:
+                    if cancel.is_set():
+                        status, body_out = 409, {"error": "Cancelled"}
+                else:
+                    if cancel.is_set():
+                        status, body_out = 409, {"error": "Cancelled"}
+                    else:
+                        meta = dict(options, board=data["board"], sha256=hashlib.sha256(png).hexdigest())
+                        status, body_out, mime = 200, png, "image/png"
         finally:
             with self.server.lock:
                 del self.server.jobs[job]
+        return self.reply(status, body_out, mime, meta)
 
 
 PAGE = """<!doctype html>

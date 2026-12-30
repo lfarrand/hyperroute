@@ -165,8 +165,9 @@ def probe(worker, runtime, model=None, launcher=None):
     for reply in (caps, test):
         require(reply["sandbox_enforced"] is True and reply["fixture"] is False
                 and reply["locality"] == "100% LOCAL · ZERO NETWORK", "network sandbox required")
-    require(all(test[key] is True for key in ("runtime_ok", "grounded_json", "missing_input_refused")),
-            "worker self-test failed")
+    expected_runtime_ok = bool(runtime["llama_cpp"] or runtime["onnxruntime"])
+    require(test["runtime_ok"] is expected_runtime_ok and test["grounded_json"] is True
+            and test["missing_input_refused"] is True, "worker self-test failed")
     require(caps["llamacpp"] is runtime["llama_cpp"] and caps["mtmd"] is runtime["mtmd"]
             and caps["onnxruntime"] is runtime["onnxruntime"] and type(caps["devices"]) is list
             and all(d in ("cpu", "metal", "vulkan", "rocm", "cuda") for d in caps["devices"])

@@ -154,9 +154,9 @@ std::string export_ipc_d356a(const IpcD356aNetlist& netlist) {
     emit("P  IMAGE PRIMARY");
     emit("C  COPPER_LAYERS " + digits(netlist.copper_layers, 2));
     int next = 0;
-    for (auto& [name, code] : aliases) {
-        code = "M" + digits(++next, 4);
-        emit("P  NNAME" + code + " " + name);
+    for (auto& [name, alias] : aliases) {
+        alias = "M" + digits(++next, 4);
+        emit("P  NNAME" + alias + " " + name);
     }
     for (const auto& p : points) {
         const auto it = aliases.find(p.net);
