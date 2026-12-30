@@ -15,6 +15,7 @@
 #include <iomanip>
 #include <locale>
 #include <sstream>
+#include <tuple>
 
 namespace {
 using namespace kr;
@@ -83,7 +84,20 @@ std::string board_text(const reuse::Layout& l, const reuse::Qualification& row) 
     edge(l.outline);
     for (const auto& hole : l.cutouts) edge(hole);
     std::map<std::string, std::vector<std::tuple<reuse::Pad, Vec2, std::string>>> footprints;
-    int id = 0;
+    // Keep the modelled return foil in the DRC fixture. The external gate
+    // refills this zone against the actual board perimeter and cutouts.
+    out << "(net 1 \"GND\")\n"
+           "(zone (net 1) (net_name \"GND\") (layer \"In1.Cu\") (hatch edge 0.5)"
+           " (connect_pads (clearance 0.2)) (min_thickness 0.1)"
+           " (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3) (island_removal_mode 1))"
+           " (polygon (pts";
+    for (const auto& p : l.outline) {
+        out << " (xy ";
+        point(p);
+        out << ")";
+    }
+    out << ")))\n";
+    int id = 1;
     for (const auto& [_, m] : row.nets) {
         const auto& r = m.adapted;
         const auto net = std::to_string(++id);
@@ -102,6 +116,9 @@ std::string board_text(const reuse::Layout& l, const reuse::Qualification& row) 
         out << "(footprint " << quote_kicad_string(std::get<0>(pads.front()).footprint)
             << " (layer \"F.Cu\") (at 0 0) (property \"Reference\" " << quote_kicad_string(ref)
             << " (at 0 0) (layer \"F.SilkS\") (hide yes)) (attr smd)\n";
+        const auto x = std::get<1>(pads.front()).x;
+        out << "(pad \"4\" thru_hole circle (at " << x / 1000
+            << " 1.5) (size 0.8 0.8) (drill 0.4) (layers \"*.Cu\" \"*.Mask\") (net 1 \"GND\"))\n";
         for (const auto& [pad, p, net] : pads) {
             out << "(pad " << quote_kicad_string(pad.number) << " smd circle (at ";
             point(p);
@@ -115,12 +132,24 @@ std::string board_text(const reuse::Layout& l, const reuse::Qualification& row) 
 
 TEST_CASE("One logical block adapts to distinct carriers in a stable order", "[reuse]") {
     std::vector layouts{carrier("compact", 4, 160), carrier("standard", 6, 200),
-                        carrier("notched", 4, 180, true), carrier("missing", 4, 180)};
+                        carrier("notched", 4, 180, true), carrier("offset", 4, 160), carrier("missing", 4, 180)};
+    layouts.at(3).routes.at("N").path.front().x += 500;
     layouts.back().routes.erase("CLK");
     const auto single = reuse::qualify(circuit(), layouts);
     std::reverse(layouts.begin(), layouts.end());
     const auto parallel = reuse::qualify(circuit(), layouts, 4);
-    REQUIRE(single.size() == 4);
+    REQUIRE(single.size() == 5);
+    const auto table = reuse::format_matrix(single);
+    CHECK(table == reuse::format_matrix(parallel));
+    CHECK(table.find("compact\tPASS\t4\tP\tcompact_P") != std::string::npos);
+    CHECK(table.find("missing\tFAIL") != std::string::npos);
+    CHECK(table.find("net count") != std::string::npos);
+    if (const auto* dir = std::getenv("KR_REUSE_BOARDS")) {
+        std::ofstream file(std::filesystem::path(dir) / "matrix.tsv", std::ios::binary);
+        file << table;
+        file.close();
+        REQUIRE(file.good());
+    }
     CHECK_FALSE(single.at("missing").pass());
     for (const auto& l : layouts) {
         const auto& row = single.at(l.name);
@@ -133,7 +162,16 @@ TEST_CASE("One logical block adapts to distinct carriers in a stable order", "[r
         CHECK(std::abs(p.pair_delta_ohm) < 0.01);
         CHECK(std::abs(p.single_delta_ohm) < 0.01);
         CHECK(p.delay_ps > 0);
-        CHECK(p.delay_ps == parallel.at(l.name).nets.at("P").delay_ps);
+        for (const auto& [name, a] : row.nets) {
+            const auto& b = parallel.at(l.name).nets.at(name);
+            CHECK(a.width_um == b.width_um);
+            CHECK(a.gap_um == b.gap_um);
+            CHECK(a.single_delta_ohm == b.single_delta_ohm);
+            CHECK(a.pair_delta_ohm == b.pair_delta_ohm);
+            CHECK(a.delay_ps == b.delay_ps);
+            CHECK(a.delay_margin_ps == b.delay_margin_ps);
+            CHECK(a.skew_margin_ps == b.skew_margin_ps);
+        }
         const auto text = board_text(l, row);
         CHECK(text == board_text(l, parallel.at(l.name)));
         if (const auto* dir = std::getenv("KR_REUSE_BOARDS")) {
@@ -145,6 +183,18 @@ TEST_CASE("One logical block adapts to distinct carriers in a stable order", "[r
     }
     CHECK(single.at("compact").nets.at("P").width_um < single.at("standard").nets.at("P").width_um);
     CHECK(single.at("compact").nets.at("P").gap_um < single.at("standard").nets.at("P").gap_um);
+}
+
+TEST_CASE("Staggered pair launches use single-ended delay outside the coupled span", "[reuse]") {
+    auto layout = carrier("offset", 4, 160);
+    layout.routes.at("N").path.front().x += 500;
+    const auto row = reuse::qualify(circuit(), {layout}).at(layout.name);
+    REQUIRE(row.pass());
+    const auto& p = row.nets.at("P");
+    const auto& n = row.nets.at("N");
+    const auto single = row.nets.at("CLK").delay_ps;
+    CHECK(p.delay_ps - n.delay_ps == Approx(single * 500 / 14000));
+    CHECK(p.skew_margin_ps == Approx(5 - single * 500 / 14000));
 }
 
 TEST_CASE("Bad mappings, infeasible geometry and electrical excursions fail closed", "[reuse]") {
@@ -166,9 +216,17 @@ TEST_CASE("Bad mappings, infeasible geometry and electrical excursions fail clos
     SECTION("delay") { block.links.front().max_delay_ps = 1; }
     SECTION("skew") { n.path.back().x -= 2500; }
     SECTION("nonparallel") { n.path.back().y += 200; }
+    SECTION("folded path") { l.routes.at("CLK").path.insert(l.routes.at("CLK").path.begin() + 1, {18000, 10000}); }
+    SECTION("unsupported topology") { l.geometry = LineGeometry::Broadside; }
     SECTION("degenerate") { l.outline[1] = l.outline[0]; }
     SECTION("malformed polygon") { std::swap(l.outline[0], l.outline[1]); }
     SECTION("unknown stackup") { l.region = "missing"; }
+    SECTION("escaped failed layout") {
+        l.name = "name\twith\ncontrols\r\\";
+        l.routes.clear();
+        CHECK(reuse::format_matrix(reuse::qualify(block, {l})).find("name\\twith\\ncontrols\\r\\\\") != std::string::npos);
+        return;
+    }
     SECTION("contract errors") {
         CHECK_THROWS(reuse::qualify(block, {l, l}));
         CHECK_THROWS(reuse::qualify(block, {l}, 0));
@@ -233,6 +291,12 @@ TEST_CASE("Returned copper retains connectivity and independent fab floors", "[c
         CHECK(found(c, D::UnexpectedWidth));
         CHECK(found(c, D::ImpedanceWidth));
     }
+    SECTION("changed Gerber region intrudes into another net") {
+        cam["plane"].copper.pts.back().y = 0;
+        const auto c = compare_cam(design, cam, process);
+        CHECK(found(c, D::Geometry));
+        CHECK(found(c, D::Short));
+    }
     SECTION("new bridge across two nets") {
         cam["bridge"] = {"A", "F", Shape::capsule({500, 0}, {500, 800}, 20), 0, {}, {}, {}};
         const auto c = compare_cam(design, cam, process);
@@ -266,6 +330,12 @@ TEST_CASE("Returned copper retains connectivity and independent fab floors", "[c
     SECTION("added hole") {
         cam["land"].drill_um = 40;
         CHECK(found(compare_cam(design, cam, process), D::UnexpectedDrill));
+    }
+    SECTION("barrel shorts to different copper on another layer") {
+        cam["via"].net = "B";
+        const auto c = compare_cam(design, cam, process);
+        CHECK(found(c, D::Reassigned));
+        CHECK(found(c, D::Short));
     }
     SECTION("malformed") {
         cam["pad"].drill_um = -1;

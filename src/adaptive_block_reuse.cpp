@@ -5,6 +5,10 @@
 #include <algorithm>
 #include <cmath>
 #include <future>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <set>
 #include <stdexcept>
 #include <utility>
@@ -28,6 +32,10 @@ void check_path(const Ring& p, bool closed) {
         require(valid(a), "invalid coordinate");
         if (!closed && i + 1 == p.size()) break;
         require(norm(b - a) > kZeroGap, "zero-length edge");
+        if (i || closed) {
+            const auto incoming = a - p[i ? i - 1 : p.size() - 1];
+            require(cross(incoming, b - a) != 0 || dot(incoming, b - a) > 0, "folded edge");
+        }
         area += cross(a - p.front(), b - p.front());
         for (std::size_t j = 0; j + 1 < i; ++j) {
             if (closed && i + 1 == p.size() && j == 0) continue;
@@ -96,6 +104,8 @@ void adapt(const Block& block, const Link& link, const Layout& l,
     // Quantise dimensions before solving again so the tested widths survive a native save.
     trace.width_um = std::clamp(std::round(trace.width_um * 1000) / 1000, l.min_width_um, l.max_width_um);
     auto estimate = solver.solve(trace);
+    const double uncoupled_ps_per_mm = estimate.delay.ps_per_mm;
+    double coupled_um = 0;
     const double single = estimate.impedance_ohm - link.single_ohm;
     auto& first = row.nets[link.primary.name];
     first.adapted = l.routes.at(link.primary.name);
@@ -111,6 +121,7 @@ void adapt(const Block& block, const Link& link, const Layout& l,
         require(std::abs(dot(n, b[1] - b[0])) <= kZeroGap &&
                 dot(u, b[1] - a[0]) > 0 && dot(u, b[0] - a[0]) < length &&
                 dot(u, b[1] - b[0]) > 0, "pair not parallel and overlapping");
+        coupled_um = std::min(length, dot(u, b[1] - a[0])) - std::max(0., dot(u, b[0] - a[0]));
         trace.differential = true;
         const double pitch = dot(n, b[0] - a[0]);
         const auto ideal = solver.synthesize(trace, SynthesisAxis::Spacing, link.differential_ohm,
@@ -130,8 +141,11 @@ void adapt(const Block& block, const Link& link, const Layout& l,
         m.single_delta_ohm = single;
         m.pair_delta_ohm = second ? estimate.impedance_ohm - link.differential_ohm : 0;
         const auto& p = m.adapted.path;
-        for (std::size_t i = 1; i < p.size(); ++i)
-            m.delay_ps += norm(p[i] - p[i - 1]) * estimate.delay.ps_per_mm / 1000;
+        double length_um = 0;
+        for (std::size_t i = 1; i < p.size(); ++i) length_um += norm(p[i] - p[i - 1]);
+        // Staggered launches share only the longitudinal overlap of the two runs.
+        m.delay_ps = (coupled_um * estimate.delay.ps_per_mm +
+                      std::max(0., length_um - coupled_um) * uncoupled_ps_per_mm) / 1000;
         m.delay_margin_ps = link.max_delay_ps - m.delay_ps;
         if (!positive(m.delay_ps) || m.delay_margin_ps < 0) row.failures.push_back(m.adapted.net + " delay");
         if (!(std::abs(single) <= link.tolerance_ohm && std::abs(m.pair_delta_ohm) <= link.tolerance_ohm))
@@ -162,6 +176,8 @@ Qualification evaluate(const Block& block, const Contract& pins, const Layout& l
                 require(dist_shape_shape(Shape::polygon(prev), Shape::polygon(hole)) > kZeroGap, "cutout overlap");
             }
         }
+        require(l.geometry == LineGeometry::Microstrip || l.geometry == LineGeometry::Stripline ||
+                l.geometry == LineGeometry::AsymmetricStripline, "expected a planar stackup");
         const ImpedanceSynthesizer solver(l.stackup);
         require(l.stackup.regions.contains(l.region), "missing stackup region");
         row.layers = l.stackup.regions.at(l.region).foils.size();
@@ -209,5 +225,37 @@ Matrix qualify(const Block& block, const std::vector<Layout>& layouts, unsigned 
     if (count) run(0);
     for (auto& job : jobs) job.get();
     return result;
+}
+
+std::string format_matrix(const Matrix& matrix) {
+    auto cell = [](const std::string& text) {
+        std::string out;
+        for (char c : text) {
+            switch (c) {
+                case '\\': out += "\\\\"; break;
+                case '\t': out += "\\t"; break;
+                case '\n': out += "\\n"; break;
+                case '\r': out += "\\r"; break;
+                default: out += c;
+            }
+        }
+        return out;
+    };
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10)
+        << "layout\tresult\tlayers\tlogical\tphysical\twidth_um\tgap_um\tsingle_delta_ohm\tpair_delta_ohm"
+           "\tdelay_ps\tdelay_margin_ps\tskew_margin_ps\tfailure\n";
+    for (const auto& [layout, row] : matrix) {
+        const auto prefix = cell(layout) + (row.pass() ? "\tPASS\t" : "\tFAIL\t") + std::to_string(row.layers);
+        for (const auto& [net, m] : row.nets) {
+            out << prefix << '\t' << cell(net) << '\t' << cell(m.adapted.net) << '\t' << m.width_um << '\t'
+                << m.gap_um << '\t' << m.single_delta_ohm << '\t' << m.pair_delta_ohm << '\t' << m.delay_ps
+                << '\t' << m.delay_margin_ps << '\t' << m.skew_margin_ps << "\t\n";
+        }
+        for (const auto& failure : row.failures)
+            out << prefix << "\t\t\t\t\t\t\t\t\t\t" << cell(failure) << '\n';
+    }
+    return out.str();
 }
 } // namespace kr::reuse
