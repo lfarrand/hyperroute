@@ -5,6 +5,9 @@
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include "kr/native_board_model.hpp"
+#include "kr/place_route_loop.hpp"
+#include "kr/current_infer.hpp"
+#include "kr/input_sha256.hpp"
 #include "kr/ai_tool_reasoning_loop.hpp"
 #include "strict_json.hpp"
 
@@ -299,7 +302,263 @@ bool Engineering::stage_insert() {
     }, *plan, true);
 }
 
-void Engineering::draw(GuiDocument& doc, const std::function<void(const string&, bool)>& jump) {
+namespace {
+using Guide = AiRoutingGuidance;
+
+bool supply(const string& net) {
+    return net == "VIN" || net.starts_with("VCC") || net.starts_with("VDD") ||
+           parse_rail_name_voltage(net).voltage_v.value_or(0) > 0;
+}
+
+// Associate each grounded bypass capacitor with the nearest IC on the same rail.
+struct Bypass {
+    std::size_t cap, power, ground, chip, vdd, gnd;
+};
+std::vector<Bypass> bypasses(const KiCadPcb& pcb, const AiWatchController::Pass* pass = nullptr) {
+    std::vector<Bypass> result;
+    const auto& parts = pcb.footprints;
+    for (std::size_t i = 0; i < parts.size() && (!pass || !pass->cancelled()); ++i) {
+        const auto& cap = parts[i];
+        if (cap.dnp || !cap.reference.starts_with('C') || cap.pads.size() != 2) continue;
+        const std::size_t g = cap.pads[0].net_name == "GND" ? 0 : 1;
+        const auto& power = cap.pads[1 - g];
+        if (cap.pads[g].net_name != "GND" || !supply(power.net_name)) continue;
+        double best = std::numeric_limits<double>::infinity();
+        std::optional<Bypass> pair;
+        for (std::size_t j = 0; j < parts.size(); ++j) {
+            const auto& chip = parts[j];
+            if (chip.dnp || !chip.reference.starts_with('U')) continue;
+            auto ground = std::ranges::find(chip.pads, "GND", &KiCadPad::net_name);
+            if (ground == chip.pads.end()) continue;
+            for (std::size_t k = 0; k < chip.pads.size(); ++k) {
+                if (chip.pads[k].net_name != power.net_name) continue;
+                const double d = norm(chip.pads[k].position_um - power.position_um);
+                if (d >= best) continue;
+                best = d;
+                pair = Bypass{i, 1 - g, g, j, k, static_cast<std::size_t>(ground - chip.pads.begin())};
+            }
+        }
+        if (pair) result.push_back(*pair);
+    }
+    return result;
+}
+
+AiWatchController::Pass inspect(AiWatchController::Pass pass, const GuiDesign& design) {
+    const auto pcb = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
+    for (const auto& pair : bypasses(pcb, &pass)) {
+        if (pass.cancelled()) return pass;
+        const auto& cap = pcb.footprints[pair.cap];
+        const auto& chip = pcb.footprints[pair.chip];
+        const auto& pin = chip.pads[pair.vdd];
+        pass.decoupling(cap.reference, chip.reference + "." + pin.pad_number,
+                        cap.pads[pair.power].position_um, pin.position_um);
+    }
+    for (const auto& hot : pcb.footprints) {
+        if (pass.cancelled()) return pass;
+        if (hot.dnp || (hot.library_id.find("TO-220") == string::npos &&
+                        hot.library_id.find("D2PAK") == string::npos)) continue;
+        for (const auto& part : pcb.footprints)
+            if (!part.dnp && (part.reference.starts_with('Y') || part.reference.starts_with("RT")))
+                pass.thermal(hot.reference, part.reference, hot.position_um, part.position_um);
+    }
+    const auto layers = pcb.copper_layer_names();
+    for (const auto& zone : pcb.zones) {
+        if (zone.net_name != "GND" || zone.is_keepout || layers.size() < 2) continue;
+        for (const auto& ring : zone.cutouts_um) {
+            // The Watch solver accepts axis-aligned boxes only. A polygon's
+            // bounding box alone is not evidence of a return discontinuity.
+            if (ring.size() != 4) continue;
+            Box box;
+            for (auto p : ring) box.add(p);
+            bool rect = box.x0 < box.x1 && box.y0 < box.y1;
+            for (std::size_t i = 0; i < 4; ++i) {
+                const auto a = ring[i], b = ring[(i + 1) % 4];
+                rect &= (a.x == b.x) != (a.y == b.y);
+                rect &= (a.x == box.x0 || a.x == box.x1) && (a.y == box.y0 || a.y == box.y1);
+            }
+            if (!rect) continue;
+            for (const auto& trace : pcb.segments) {
+                if (pass.cancelled()) return pass;
+                if (!((trace.layer == layers.front() && zone.on_layer(layers[1])) ||
+                      (trace.layer == layers.back() && zone.on_layer(layers[layers.size() - 2])))) continue;
+                const auto& net = trace.net_name;
+                pass.return_path(net, trace.start_um, trace.end_um, box,
+                                 net.find("CLK") != string::npos || net.starts_with("USB"));
+            }
+        }
+    }
+    return pass;
+}
+}
+
+void LiveWatch::tick(const GuiDocument& doc, std::uint64_t now) {
+    controller.edit(doc.revision(), now, {-1e12, -1e12, 1e12, 1e12});
+    if (task.valid() && task.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
+        controller.publish(task.get());
+    if (!task.valid()) {
+        if (auto pass = controller.begin_pass(now))
+            task = std::async(std::launch::async, [job = std::move(*pass), design = doc.snapshot().design]() mutable {
+                return inspect(std::move(job), *design);
+            });
+    }
+    report = controller.report(now);
+    if (report.badge.stale_revision) {
+        report.advisories.clear();
+        report.badge = {0, 0, 0, true};
+    }
+}
+
+void LiveWatch::draw(std::uint64_t now) {
+    const auto label = report.badge.stale_revision ? "Watch  ...###Watch" :
+        "Watch  " + to_string(report.advisories.size()) + "###Watch";
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, ImGui::GetFrameHeight() * .5f);
+    if (ImGui::Button(label.c_str())) expanded = !expanded;
+    ImGui::PopStyleVar();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Verified advisories · click to expand");
+    if (!expanded) return;
+    int i = 0;
+    for (const auto& row : report.advisories) {
+        ImGui::PushID(++i);
+        ImGui::TextWrapped("%s  /  %s", row.object.c_str(), row.note.c_str());
+        if (ImGui::Button("Snooze 10 min")) controller.mute(row.rule, row.object, now + 600000);
+        ImGui::SameLine();
+        if (ImGui::Button("Dismiss")) controller.mute(row.rule, row.object);
+        ImGui::PopID();
+    }
+}
+
+void PlacementCards::suggest(const GuiSnapshot& snapshot) {
+    const auto& design = *snapshot.design;
+    auto pcb = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
+    auto rules = design.project ? parse_kicad_project_rules(*design.project) : KiCadDesignRules{};
+    if (design.rules) rules.custom_rules = parse_kicad_dru_rules(*design.rules);
+    board = build_placer_board_from_placement(extract_placement_board(pcb), pcb, &rules);
+    std::map<string, Guide::Pad> previous;
+    std::vector<Guide::Edge> edges;
+    std::vector<Guide::DecouplingPair> pairs;
+    std::map<std::size_t, std::size_t> indices;
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        const auto& part = board.parts[i];
+        if (part.source_order) indices[*part.source_order] = i;
+        for (std::size_t j = 0; j < part.pins.size(); ++j) {
+            const auto& net = part.pins[j].net_name;
+            if (net.empty()) continue;
+            if (previous.contains(net)) edges.push_back({previous.at(net), {i, j}});
+            previous[net] = {i, j};
+        }
+    }
+    for (const auto& p : bypasses(pcb)) {
+        if (!indices.contains(p.cap) || !indices.contains(p.chip)) continue;
+        const auto a = indices.at(p.cap), b = indices.at(p.chip);
+        if (board.parts[a].pins.size() != pcb.footprints[p.cap].pads.size() ||
+            board.parts[b].pins.size() != pcb.footprints[p.chip].pads.size()) continue;
+        pairs.push_back({{{a, p.power}, {b, p.vdd}}, {{a, p.ground}, {b, p.gnd}}});
+    }
+    moves = Guide::propose_placement_improvements(board, edges, pairs);
+    revision = snapshot.revision;
+    selected = 0;
+}
+
+void PlacementCards::preview(GuiDocument& doc, std::size_t index) {
+    if (doc.preview() || revision != doc.revision()) throw std::logic_error("Placement revision changed.");
+    const auto& move = moves.at(index);
+    const auto snapshot = doc.snapshot();
+    const auto& text = snapshot.design->board;
+    const auto pcb = read_kicad_pcb(text, UnknownBoardToken::Preserve);
+    auto trial = board;
+    for (const auto& c : move.changes) {
+        auto& part = trial.parts.at(c.part);
+        part.pos_um = c.after.pos_um;
+        part.angle_deg = c.after.angle_deg;
+    }
+    const auto edits = extract_placement_moves(extract_placement_board(pcb), trial);
+    if (edits.size() != move.changes.size()) throw std::runtime_error("Ambiguous placement changes.");
+    auto result = apply_placement_moves_to_pcb_text(text, edits);
+    if (!result.ok) throw std::runtime_error(result.errors.empty() ? "Placement refused." : result.errors.front());
+    const auto after = read_kicad_pcb(result.pcb_text, UnknownBoardToken::Preserve);
+    GuiCommand cmd;
+    cmd.base_revision = revision;
+    for (std::size_t i = 0; i < pcb.footprints.size(); ++i) {
+        const auto& a = pcb.footprints[i];
+        const auto& b = after.footprints.at(i);
+        const auto raw = result.pcb_text.substr(b.byte_start, b.byte_end - b.byte_start);
+        if (text.compare(a.byte_start, a.byte_end - a.byte_start, raw))
+            cmd.edits.replace_top_level_raw.emplace_back(a.top_level_index, raw);
+    }
+    if (cmd.edits.replace_top_level_raw.size() != edits.size()) throw std::runtime_error("Placement mismatch.");
+    doc.stage(cmd);
+    preview_hash = input_sha256(doc.preview()->board);
+    selected = index + 1;
+}
+
+bool PlacementCards::apply(GuiDocument& doc) {
+    if (!selected || revision != doc.revision() || !doc.preview() ||
+        input_sha256(doc.preview()->board) != preview_hash) return false;
+    doc.accept();
+    committed = doc.revision();
+    selected = 0;
+    return true;
+}
+
+bool PlacementCards::undo(GuiDocument& doc) {
+    if (!committed || committed != doc.revision() || !doc.can_undo() || doc.preview()) return false;
+    doc.undo();
+    committed = 0;
+    return true;
+}
+
+void PlacementCards::draw(GuiDocument& doc) {
+    if (committed == doc.revision() && committed && ImGui::Button("Undo placement")) undo(doc);
+    if (revision != doc.revision()) return;
+    if (moves.empty()) ImGui::TextWrapped("No legal improvement found.");
+    for (std::size_t i = 0; i < moves.size(); ++i) {
+        const auto& card = moves[i];
+        if (selected && selected != i + 1) continue;
+        ImGui::PushID(static_cast<int>(i));
+        ImGui::Text("Ghost move #%zu   /   %s", i + 1, board.parts[card.changes.front().part].ref.c_str());
+        ImGui::TextWrapped("HPWL %+.2f mm   ·   Crossings %+lld   ·   Loop %+.2f nH",
+            card.hpwl_delta_mm, static_cast<long long>(card.crossing_delta), card.loop_inductance_delta_nh);
+        if (!doc.preview()) {
+            if (ImGui::Button("Preview")) {
+                ImGui::PopID();
+                preview(doc, i);
+                return;
+            }
+        } else if (selected == i + 1 && input_sha256(doc.preview()->board) == preview_hash) {
+            for (const auto& change : card.changes)
+                ImGui::TextWrapped("%s to (%.2f, %.2f) mm, %.0f deg", board.parts[change.part].ref.c_str(),
+                    change.after.pos_um.x / 1000, -change.after.pos_um.y / 1000, change.after.angle_deg);
+            ImGui::TextWrapped("Tracks stay fixed. Check connectivity and DRC before saving.");
+            const bool accept = ImGui::Button("Apply");
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel")) { doc.cancel(); selected = 0; }
+            if (accept) { ImGui::PopID(); apply(doc); return; }
+        }
+        ImGui::PopID();
+    }
+}
+
+fs::path write_review(const DesignReviewInput& input, const fs::path& folder) {
+    const auto pack = export_design_review_pack(input);
+    if (!verify_design_review_pack(pack)) throw std::runtime_error("Review manifest verification failed.");
+    const auto output = folder / ("review-" + pack.manifest_sha256.substr(0, 12));
+    if (!fs::create_directory(output)) throw std::runtime_error("This review already exists.");
+    auto write = [&](const char* name, const string& data) {
+        std::ofstream file;
+        file.exceptions(std::ios::badbit | std::ios::failbit);
+        file.open(output / name, std::ios::binary);
+        file << data;
+        file.close();
+    };
+    write("review.html", pack.html);
+    write("review.md", pack.markdown);
+    write("review.json", pack.json);
+    write("manifest.json", pack.manifest);
+    return output;
+}
+
+void Engineering::draw(GuiDocument& doc, const std::function<void(const string&, bool)>& jump,
+                       const std::function<void()>& live_review) {
     auto action = [&](const char* label, auto fn) {
         if (ImGui::Button(label)) {
             note.clear();
@@ -344,6 +603,7 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
         }
     }
     ImGui::SeparatorText("Engineering review");
+    if (live_review) live_review();
     action("Red-Team My Board", [&] { red_team(); editing = false; });
     next("Unblock Open Nets");
     action("Unblock Open Nets", [&] { review.reset(); unblock(doc.snapshot()); });

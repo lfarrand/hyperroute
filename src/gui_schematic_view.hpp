@@ -5,10 +5,24 @@
 #include "kr/gui_schematic_view.hpp"
 #include "kr/gui_schematic_editor.hpp"
 #include "kr/gui_theme.hpp"
+#include "kr/ai_schematic_copilot.hpp"
 
 namespace kr {
 
 void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme);
+
+struct GuiSchematicCoach {
+    SchematicIntent intent;
+    SchematicAdvice advice;
+    std::optional<SchematicPatchProposal> preview;
+    std::string question, answer, sheet, error, ref, pin, bus, rail, output;
+    PinIntent limits;
+    PullUpIntent pull;
+    double reference_v = 0;
+    std::uint64_t revision = 0;
+    void update(const GuiSchematicEditor&, bool ask = false);
+    void draw(GuiSchematicEditor&);
+};
 
 class GuiSchematicView {
 public:
@@ -38,6 +52,7 @@ private:
     }
 
     GuiSchematicEditor editor_;
+    GuiSchematicCoach coach_;
     GuiCrossProbe probe_;
     GuiSchematicEditor::Snap snap_;
     std::optional<schematic::Point> drag_;

@@ -3,6 +3,9 @@
 #pragma once
 
 #include "kr/ai_copilot_controller.hpp"
+#include "kr/ai_kv_offload_manager.hpp"
+#include "kr/ai_kv_quant_planner.hpp"
+#include "kr/ai_moe_offload_planner.hpp"
 #include "kr/ai_ambient_coach.hpp"
 #include "kr/ai_native_runtime.hpp"
 #include "kr/ai_vlm_board_critique.hpp"
@@ -15,7 +18,19 @@ namespace kr {
 
 // Only the desktop host can supply trust roots and a confined worker.
 // Neither project files nor a pack can authorize their own execution.
+struct GuiPackPlan {
+    ai_moe::Tier tier = ai_moe::Tier::MicroOnnx;
+    ai_kv_quant::KvQuantType precision = ai_kv_quant::KvQuantType::FP16;
+    bool flash = false;
+    ai_moe::OffloadPlan split{ai_moe::Status::InvalidHardware};
+    std::optional<ai_kv_quant::KvFootprint> cache;
+    void calculate(ai_moe::Hardware, bool parity);
+};
+
 struct GuiLocalAiHost {
+    std::shared_ptr<ai_kv_offload::Slot0Manager> slot;
+    std::function<bool(ai_moe::Tier)> q4_parity;
+    std::function<void(const GuiPackPlan&)> configure;
     local_ai_manager::VerifyEd25519 verify;
     local_ai_manager::Infer infer;
     std::filesystem::path worker_path, trusted_key;
@@ -26,6 +41,7 @@ struct GuiLocalAiHost {
                        const std::function<void(std::string)>&)> stream;
 };
 
+class GuiSchematicEditor;
 class GuiLocalAiPanel {
 public:
     explicit GuiLocalAiPanel(GuiLocalAiHost host = {});
@@ -36,6 +52,7 @@ public:
     bool install(const std::filesystem::path& file, bool experimental = false);
     void ask(std::string question);
     void stop();
+    bool regenerate();
     void poll();
     void toggle();
     bool open() const;
@@ -50,6 +67,8 @@ public:
 
     // Same revision-bound actions as the visible cards.
     void sync(GuiDocument&, const GuiPcb&);
+    void index_project(const GuiDocument&, const GuiPcb&);
+    void set_schematic(const GuiSchematicEditor&);
     const ai_copilot::Controller* transcript() const;
     bool follow(std::size_t citation, const GuiDocument&, GuiPcb&, std::optional<BoardSearchHit>&);
     std::size_t findings() const;

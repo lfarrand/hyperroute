@@ -667,6 +667,7 @@ void GuiApp::render_frame() {
     }
     const bool visible = app_mode_ == GuiAppMode::AllOptions && board_view_;
     const auto revision = document_.revision();
+    local_ai_.set_schematic(schematic_.editor());
     local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
     if (document_.revision() != revision) {
         board_hit_.reset();

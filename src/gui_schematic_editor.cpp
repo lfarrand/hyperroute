@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_schematic_editor.hpp"
+#include "kr/ai_schematic_copilot.hpp"
 #include "gui_runner.hpp"
 
 #include "file_set.hpp"
@@ -732,6 +733,14 @@ void GuiSchematicEditor::submit(Commands commands, std::string next_label) {
     gesture_ = {file(), std::move(commands)};
     next_label_ = std::move(next_label);
     execute(Action::Apply, doc_->preview(gesture_.file));
+}
+
+bool GuiSchematicEditor::apply_coach(const SchematicIntent& intent, const SchematicPatchProposal& patch) {
+    if (pending_ || intent.root != root_ || patch.revision != doc_->revision() ||
+        !apply_schematic_patch(*doc_, intent, patch)) return false;
+    activate(Tool::Select);
+    refresh();
+    return true;
 }
 
 void GuiSchematicEditor::undo() { execute(Action::Undo, doc_->preview_undo()); }
