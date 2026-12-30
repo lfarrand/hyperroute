@@ -1,0 +1,415 @@
+{
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "machine": "StudyPC",
+  "machine_state": "PC in use — functional, repeatability, discrete-adapter selection, and KiCad 10.0.9 DRC verification only (no speed claim)",
+  "compiler": "MSVC 19.52.37032.0 /O2 /W4 /WX",
+  "kicad": "10.0.9",
+  "seed": 1,
+  "steps": 120,
+  "grid": [
+    16,
+    16,
+    2
+  ],
+  "spirv_sha256": "9ebe0b8715b1658af31f9dfd9ab5b871a5bf52b27f1e6f60d76add8b5c67ad1d",
+  "shader_sha256": "8fce529354fa281e981a53e99e0df50e15c09336ec1edc67a297218e59611521",
+  "unstripped_demo_refused": true,
+  "automatic_planes_refused": true,
+  "explicit_plane_refused": true,
+  "reuse-target": {
+    "input_sha256": "64ee4a4afc0cc18e47bfb367932d6b741545c7003bdd661fb647b43bdf72a073",
+    "baseline": {
+      "threads": 1,
+      "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+      "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439",
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_off_board": 0,
+      "connections_routed": 3,
+      "connections": 3,
+      "vias": 0,
+      "total_length_mm": 31.576,
+      "expansions": 21123,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "vulkan_build_default": {
+      "threads": 1,
+      "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+      "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439"
+    },
+    "vulkan_1": {
+      "threads": 1,
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "e794082d17330315f06c9e12fb01a3a2eed2aa2a8e89df481166e55669e795c6",
+      "gpu_placement": {
+        "device": "AMD Radeon RX 9070 XT",
+        "driver": "8389030",
+        "variant": "vulkan-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 7,
+        "routed_connections": 3,
+        "total_connections": 3,
+        "vias": 0,
+        "wirelength_um": 40501.21933088198,
+        "error": "",
+        "deviceName": "AMD Radeon RX 9070 XT",
+        "driverVersion": 8389030,
+        "apiVersion": 4211054,
+        "vendorID": 4098,
+        "deviceID": 30032,
+        "deviceType": 2
+      },
+      "all_starts": {
+        "courtyard_overlaps": 0,
+        "placement_violations": 0,
+        "off_board_pads": 0,
+        "locked_parts_moved": 0,
+        "hard_rule_violations": 0
+      },
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_off_board": 0,
+      "connections_routed": 3,
+      "connections": 3,
+      "vias": 0,
+      "total_length_mm": 40.5012,
+      "expansions": 1878,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "vulkan_2": {
+      "threads": 1,
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "e794082d17330315f06c9e12fb01a3a2eed2aa2a8e89df481166e55669e795c6"
+    },
+    "vulkan_3": {
+      "threads": 1,
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "e794082d17330315f06c9e12fb01a3a2eed2aa2a8e89df481166e55669e795c6",
+      "device_name_filter": "9070 XT"
+    },
+    "vulkan_4": {
+      "threads": 1,
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "e794082d17330315f06c9e12fb01a3a2eed2aa2a8e89df481166e55669e795c6"
+    },
+    "vulkan_5": {
+      "threads": 4,
+      "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+      "report_sha256": "e794082d17330315f06c9e12fb01a3a2eed2aa2a8e89df481166e55669e795c6"
+    }
+  },
+  "ecc83-pp": {
+    "input_sha256": "ee337a5120eea008afcd4bce41050b7e653e7436806e09aac869690ef29efe36",
+    "project_sha256": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb",
+    "baseline": {
+      "threads": 1,
+      "pcb_sha256": "2a98aa0d87e9d0e643aea947f3b224a50391e3f4158f7eb673bffd44c5ef09ad",
+      "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a",
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_off_board": 0,
+      "connections_routed": 20,
+      "connections": 20,
+      "vias": 1,
+      "total_length_mm": 276.0231,
+      "expansions": 224752,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "vulkan_build_default": {
+      "threads": 1,
+      "pcb_sha256": "2a98aa0d87e9d0e643aea947f3b224a50391e3f4158f7eb673bffd44c5ef09ad",
+      "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a"
+    },
+    "vulkan_1": {
+      "threads": 1,
+      "pcb_sha256": "e082934245ed15ed3f9ef1a60de991eb83cca7889b9a6547dcc02362c0a9518a",
+      "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11",
+      "gpu_placement": {
+        "device": "AMD Radeon RX 9070 XT",
+        "driver": "8389030",
+        "variant": "vulkan-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 4,
+        "routed_connections": 20,
+        "total_connections": 20,
+        "vias": 0,
+        "wirelength_um": 285569.95833955414,
+        "error": "",
+        "deviceName": "AMD Radeon RX 9070 XT",
+        "driverVersion": 8389030,
+        "apiVersion": 4211054,
+        "vendorID": 4098,
+        "deviceID": 30032,
+        "deviceType": 2
+      },
+      "all_starts": {
+        "courtyard_overlaps": 0,
+        "placement_violations": 0,
+        "off_board_pads": 0,
+        "locked_parts_moved": 0,
+        "hard_rule_violations": 0
+      },
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_off_board": 0,
+      "connections_routed": 20,
+      "connections": 20,
+      "vias": 0,
+      "total_length_mm": 285.57,
+      "expansions": 100801,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0
+    },
+    "vulkan_2": {
+      "threads": 1,
+      "pcb_sha256": "e082934245ed15ed3f9ef1a60de991eb83cca7889b9a6547dcc02362c0a9518a",
+      "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11"
+    },
+    "vulkan_3": {
+      "threads": 1,
+      "pcb_sha256": "e082934245ed15ed3f9ef1a60de991eb83cca7889b9a6547dcc02362c0a9518a",
+      "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11",
+      "device_name_filter": "9070 XT"
+    },
+    "vulkan_4": {
+      "threads": 1,
+      "pcb_sha256": "e082934245ed15ed3f9ef1a60de991eb83cca7889b9a6547dcc02362c0a9518a",
+      "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11"
+    },
+    "vulkan_5": {
+      "threads": 4,
+      "pcb_sha256": "e082934245ed15ed3f9ef1a60de991eb83cca7889b9a6547dcc02362c0a9518a",
+      "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11"
+    }
+  },
+  "dense": {
+    "input_sha256": "8def8d904355256f3bdf4c5ffea173b672bd72a31a83b5cb59c30bd7e35ab623",
+    "floorplan": {
+      "schema_version": 1,
+      "blocks": [
+        {
+          "name": "left",
+          "refs": [
+            "U1"
+          ],
+          "hard_fence_um": {
+            "x0": 2000,
+            "y0": -30000,
+            "x1": 24000,
+            "y1": -3000
+          },
+          "hard_fence_exclusive": false
+        }
+      ]
+    },
+    "input_text": "(kicad_pcb\n  (version 20260206)\n  (generator \"pcbnew\")\n  (layers (0 \"F.Cu\" signal) (2 \"B.Cu\" signal) (1 \"F.Mask\" user) (3 \"B.Mask\" user)\n    (25 \"Edge.Cuts\" user) (29 \"B.CrtYd\" user) (31 \"F.CrtYd\" user)\n    (33 \"B.Fab\" user) (35 \"F.Fab\" user))\n  (gr_rect (start 1 2) (end 51 32)\n    (stroke (width 0.05) (type default)) (fill no) (layer \"Edge.Cuts\"))\n  (footprint \"Test:Pair\" (layer \"F.Cu\") (locked yes)\n    (uuid \"00000000-0000-4000-8000-000000000010\") (at 5 5)\n    (property \"Reference\" \"U0\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000011\") (at 8 5)\n    (property \"Reference\" \"U1\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000012\") (at 11 5)\n    (property \"Reference\" \"U2\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000013\") (at 14 5)\n    (property \"Reference\" \"U3\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"F.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000014\") (at 17 5)\n    (property \"Reference\" \"U4\" (at 0 -2) (layer \"F.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"F.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"F.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"F.Cu\" \"F.Mask\") (net \"B\")))\n  (footprint \"Test:Pair\" (layer \"B.Cu\")\n    (uuid \"00000000-0000-4000-8000-000000000015\") (at 20 5)\n    (property \"Reference\" \"U5\" (at 0 -2) (layer \"B.Fab\") (hide yes))\n    (property \"Value\" \"Pair\" (at 0 2) (layer \"B.Fab\") (hide yes))\n    (fp_rect (start -1 -0.8) (end 1 0.8)\n      (stroke (width 0.05) (type default)) (fill no) (layer \"B.CrtYd\"))\n    (pad \"1\" smd circle (at -0.3 0) (size 0.2 0.2) (layers \"B.Cu\" \"B.Mask\") (net \"A\"))\n    (pad \"2\" smd circle (at 0.3 0) (size 0.2 0.2) (layers \"B.Cu\" \"B.Mask\") (net \"B\")))\n)\n",
+    "baseline": {
+      "threads": 1,
+      "pcb_sha256": "a1552b0aee65bfb29f24e8528f9dea2b7ac9038140f58ebe4831d6d4307fc067",
+      "report_sha256": "adf9208cef80ed6f67cd40266c65844546d1da590b38fc350c3ca5ecc76225e2",
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_off_board": 0,
+      "connections_routed": 10,
+      "connections": 10,
+      "vias": 2,
+      "total_length_mm": 21.9735,
+      "expansions": 17964,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0,
+      "hard_rules_met": 2
+    },
+    "vulkan_build_default": {
+      "threads": 1,
+      "pcb_sha256": "a1552b0aee65bfb29f24e8528f9dea2b7ac9038140f58ebe4831d6d4307fc067",
+      "report_sha256": "adf9208cef80ed6f67cd40266c65844546d1da590b38fc350c3ca5ecc76225e2"
+    },
+    "vulkan_1": {
+      "threads": 1,
+      "pcb_sha256": "eb122c29484d17577b88178059a06d5fa989a315f03c83c6d04322acfac42ec5",
+      "report_sha256": "a1b8e9aa21dc4207035f2570f48f3196b3b5bb2ce6ecfb15ac4b264dd02de285",
+      "gpu_placement": {
+        "device": "AMD Radeon RX 9070 XT",
+        "driver": "8389030",
+        "variant": "vulkan-grid-lse",
+        "fallback_reason": "",
+        "starts": 8,
+        "scored": 8,
+        "selected_start": 2,
+        "routed_connections": 10,
+        "total_connections": 10,
+        "vias": 2,
+        "wirelength_um": 44361.73157302029,
+        "error": "",
+        "deviceName": "AMD Radeon RX 9070 XT",
+        "driverVersion": 8389030,
+        "apiVersion": 4211054,
+        "vendorID": 4098,
+        "deviceID": 30032,
+        "deviceType": 2
+      },
+      "all_starts": {
+        "courtyard_overlaps": 0,
+        "placement_violations": 0,
+        "off_board_pads": 0,
+        "locked_parts_moved": 0,
+        "hard_rule_violations": 0
+      },
+      "placement_violations": 0,
+      "verifier_violations": 0,
+      "connections_off_board": 0,
+      "connections_routed": 10,
+      "connections": 10,
+      "vias": 2,
+      "total_length_mm": 44.3617,
+      "expansions": 93112,
+      "kicad_violations": 0,
+      "kicad_unconnected_items": 0,
+      "hard_rules_met": 2
+    },
+    "vulkan_2": {
+      "threads": 1,
+      "pcb_sha256": "eb122c29484d17577b88178059a06d5fa989a315f03c83c6d04322acfac42ec5",
+      "report_sha256": "a1b8e9aa21dc4207035f2570f48f3196b3b5bb2ce6ecfb15ac4b264dd02de285"
+    },
+    "vulkan_3": {
+      "threads": 1,
+      "pcb_sha256": "eb122c29484d17577b88178059a06d5fa989a315f03c83c6d04322acfac42ec5",
+      "report_sha256": "a1b8e9aa21dc4207035f2570f48f3196b3b5bb2ce6ecfb15ac4b264dd02de285",
+      "device_name_filter": "9070 XT"
+    },
+    "vulkan_4": {
+      "threads": 1,
+      "pcb_sha256": "eb122c29484d17577b88178059a06d5fa989a315f03c83c6d04322acfac42ec5",
+      "report_sha256": "a1b8e9aa21dc4207035f2570f48f3196b3b5bb2ce6ecfb15ac4b264dd02de285"
+    },
+    "vulkan_5": {
+      "threads": 4,
+      "pcb_sha256": "eb122c29484d17577b88178059a06d5fa989a315f03c83c6d04322acfac42ec5",
+      "report_sha256": "a1b8e9aa21dc4207035f2570f48f3196b3b5bb2ce6ecfb15ac4b264dd02de285"
+    }
+  },
+  "m5_max_comparison": {
+    "record": "2026-12-29_item217-m5max-metal-placer",
+    "reuse-target": "identical input and CPU and GPU PCB bytes",
+    "ecc83-pp": "identical input and CPU and GPU PCB bytes in separate LF run",
+    "ecc83-pp_lf": {
+      "input_sha256": "b265ccde5067df023f198150e9b25dc96eea8dd7d092bc0e27dcfec9d24bee8e",
+      "project_sha256": "84cf9a3cbd96164bfb9c381c84772341f9a70b35f7645d03efef32a12503d9eb",
+      "baseline": {
+        "threads": 1,
+        "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+        "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a",
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "connections_off_board": 0,
+        "connections_routed": 20,
+        "connections": 20,
+        "vias": 1,
+        "total_length_mm": 276.0231,
+        "expansions": 224752,
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0
+      },
+      "vulkan_build_default": {
+        "threads": 1,
+        "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+        "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a"
+      },
+      "vulkan_1": {
+        "threads": 1,
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11",
+        "gpu_placement": {
+          "device": "AMD Radeon RX 9070 XT",
+          "driver": "8389030",
+          "variant": "vulkan-grid-lse",
+          "fallback_reason": "",
+          "starts": 8,
+          "scored": 8,
+          "selected_start": 4,
+          "routed_connections": 20,
+          "total_connections": 20,
+          "vias": 0,
+          "wirelength_um": 285569.95833955414,
+          "error": "",
+          "deviceName": "AMD Radeon RX 9070 XT",
+          "driverVersion": 8389030,
+          "apiVersion": 4211054,
+          "vendorID": 4098,
+          "deviceID": 30032,
+          "deviceType": 2
+        },
+        "all_starts": {
+          "courtyard_overlaps": 0,
+          "placement_violations": 0,
+          "off_board_pads": 0,
+          "locked_parts_moved": 0,
+          "hard_rule_violations": 0
+        },
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "connections_off_board": 0,
+        "connections_routed": 20,
+        "connections": 20,
+        "vias": 0,
+        "total_length_mm": 285.57,
+        "expansions": 100801,
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0
+      },
+      "vulkan_2": {
+        "threads": 1,
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11"
+      },
+      "vulkan_3": {
+        "threads": 1,
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11",
+        "device_name_filter": "9070 XT"
+      },
+      "vulkan_4": {
+        "threads": 1,
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11"
+      },
+      "vulkan_5": {
+        "threads": 4,
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "4ed86876ee6dc2606f234108816258f4f17469e4e258b30643f6bdc53deb1b11"
+      }
+    }
+  },
+  "checks": {
+    "sdk": "1.4.370.0",
+    "spirv_val": "vulkan1.0 pass",
+    "embedded_spirv_matches_validated_binary": true,
+    "msvc_live_assertions": 539,
+    "wsl_portable_assertions_per_build": 527,
+    "gcc": [
+      "13.3.0",
+      "14.2.0"
+    ],
+    "clang_asan_ubsan": "18.1.3 pass",
+    "network_syscalls_gcc13": 0,
+    "network_syscalls_gcc14": 0,
+    "windows_live_llvm_cov": {
+      "lines": 107,
+      "covered": 105,
+      "percent": 98.13
+    },
+    "wsl_portable_llvm_cov": {
+      "lines": 71,
+      "covered": 71,
+      "percent": 100.0
+    }
+  }
+}
