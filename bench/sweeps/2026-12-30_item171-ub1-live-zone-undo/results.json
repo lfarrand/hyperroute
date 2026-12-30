@@ -1,0 +1,104 @@
+{
+  "item": 171,
+  "host": "ub-1",
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "test_sha256": "d6dfb1c78a8b1989ea03e9fcef14aa2c20594eedda8af69b6f1c14c32bf0e2cf",
+  "environment": {
+    "kicad_editor": "10.0.9",
+    "kicad_cli": "10.0.9",
+    "kicad_python": "0.9.3",
+    "python": "3.14.4",
+    "coverage": "7.18.1"
+  },
+  "tests_passed": {
+    "baseline": 52,
+    "live": 2,
+    "extra": 276
+  },
+  "skipped_with_live_required": 0,
+  "seeds": [
+    0,
+    1,
+    2,
+    3,
+    4,
+    5,
+    6,
+    7,
+    8,
+    9,
+    10,
+    11,
+    12,
+    13,
+    14,
+    15
+  ],
+  "offline_passed": 16,
+  "editor_passed": 16,
+  "per_editor_seed": {
+    "previews": 4,
+    "discard_refused": true,
+    "cancel_refused": true,
+    "default_clearance_nm": [
+      200000,
+      260000,
+      200000
+    ],
+    "stale_after_edit": true,
+    "stale_after_restore": true,
+    "commits": 1,
+    "created_tracks": 2,
+    "created_zones": 1,
+    "removed_zones": 1,
+    "second_apply_refused": true,
+    "undo_commands": 1,
+    "restored_fingerprint": true,
+    "rejected_board_mutations": 0
+  },
+  "initial_and_restored_editor_export_sha256": "aa2d7c1cd7c0de784746ded72d2d7713605f7905171aa8c96cb0bdda0395a1bb",
+  "readback_drc": {
+    "refill_zones": true,
+    "states": [
+      "before",
+      "applied",
+      "undone"
+    ],
+    "reports_per_state": 16,
+    "violations_including_warnings": [
+      0,
+      0,
+      0
+    ],
+    "unconnected_items_per_seed": [
+      3,
+      0,
+      3
+    ]
+  },
+  "network": {
+    "isolated": true,
+    "ipc": "AF_UNIX",
+    "external_destinations": 0,
+    "baseline_ip_calls": 0,
+    "live_ip_calls": 0,
+    "extra_failed_loopback_connects": 2
+  },
+  "combined_line_coverage": {
+    "kicad_plugin/hyperroute_ipc/hr_kicad.py": {
+      "covered": 705,
+      "statements": 728,
+      "percent": 96.84
+    },
+    "kicad_plugin/hyperroute_ipc/route_preview.py": {
+      "covered": 1770,
+      "statements": 1842,
+      "percent": 96.09
+    },
+    "tests/python/test_item171_live_zone_undo.py": {
+      "covered": 179,
+      "statements": 179,
+      "percent": 100.0
+    }
+  }
+}
