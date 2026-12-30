@@ -6,6 +6,7 @@
 #include <chrono>
 #include <cmath>
 #include <limits>
+#include <string_view>
 #include <tuple>
 
 namespace kr::cost_cliff {
@@ -66,7 +67,7 @@ Findings detect(const Board& b, const FabProfile& f, unsigned qty) {
     const double drill = f.standard.min_via_drill_um / 1000;
     for (auto it = b.objects.begin(); it != b.objects.end(); ++it) {
         const auto& [id, o] = *it;
-        if (assembly(o)) {
+        if (assembly(o) && o.surface_mount) {
             if (o.layer == "F.Cu") front.push_back(id);
             if (o.layer == "B.Cu") back.push_back(id);
         }
@@ -75,11 +76,15 @@ Findings detect(const Board& b, const FabProfile& f, unsigned qty) {
             add(FinePitch, id, "width_mm", o.width_mm, width);
         if (o.kind == Kind::Via) {
             if (o.drill != Drill::Mechanical)
-                add(HDI, id, "non_through", 1, 0);
+                add(HDI, id, o.drill == Drill::Microvia ? "microvia_drill_mm" : "blind_buried_drill_mm",
+                    o.drill_mm, drill);
             else {
                 if (o.drill_mm < drill) add(HDI, id, "drill_mm", o.drill_mm, drill);
-                if (!f.standard_drills_mm.contains(o.drill_mm))
-                    add(NonstandardDrill, id, "drill_mm", o.drill_mm, drill);
+                if (!f.standard_drills_mm.empty() && !f.standard_drills_mm.contains(o.drill_mm)) {
+                    auto next = f.standard_drills_mm.lower_bound(std::max(drill, o.drill_mm));
+                    const double limit = next == f.standard_drills_mm.end() ? *f.standard_drills_mm.rbegin() : *next;
+                    add(NonstandardDrill, id, "drill_mm", o.drill_mm, limit);
+                }
                 sizes.insert(o.drill_mm);
                 vias.push_back(id);
             }
@@ -102,7 +107,7 @@ Findings detect(const Board& b, const FabProfile& f, unsigned qty) {
         for (const auto& id : vias) add(ExtraTools, id, "tools", sizes.size(), f.included_tools);
     if (b.enig && fingers.empty()) add(GoldFinish, "", "enig", 1, 0);
     for (const auto& id : fingers) add(GoldFinish, id, "gold_finger", 1, 0);
-    if (b.layers > int(f.included_layers)) add(Layers, "", "layers", b.layers, f.included_layers);
+    if (unsigned(b.layers) > f.included_layers) add(Layers, "", "layers", b.layers, f.included_layers);
     const double area = b.width_mm * b.height_mm;
     if (area > f.included_area_mm2) add(Area, "", "area_mm2", area, f.included_area_mm2);
     if (f.tariffs.contains(Panel)) {
@@ -122,9 +127,17 @@ bool repair(Board& b, Tier t, const std::vector<Offender>& objects, const FabPro
         b.enig = false;
         return true;
     }
+    // When all holes are already standard, merge the smallest tool into
+    // the next larger one until the included count is met. Only grow holes.
+    std::set<double> keep;
+    if (t == ExtraTools) {
+        for (const auto& offender : objects) keep.insert(b.objects.at(offender.id).drill_mm);
+        while (keep.size() > f.included_tools) keep.erase(keep.begin());
+    }
     for (const auto& offender : objects) {
         if (!b.objects.contains(offender.id)) return false;
         auto& o = b.objects.at(offender.id);
+        if (keep.contains(o.drill_mm)) continue;
         if (o.locked) return false;
         if (t == SecondSide && o.kind == Kind::Passive) {
             o.layer = o.layer == "B.Cu" ? "F.Cu" : "B.Cu";
@@ -133,6 +146,7 @@ bool repair(Board& b, Tier t, const std::vector<Offender>& objects, const FabPro
         } else if (t == HDI || t == NonstandardDrill || t == ExtraTools) {
             // Never reduce hole or annular ring. No smaller current path.
             double hole = std::max(o.drill_mm, f.standard.min_via_drill_um / 1000);
+            if (!keep.empty()) hole = std::max(hole, *keep.begin());
             if (!f.standard_drills_mm.empty()) {
                 auto size = f.standard_drills_mm.lower_bound(hole);
                 if (size == f.standard_drills_mm.end()) return false;
@@ -214,7 +228,7 @@ void source(Report& report, const Board& b, const Config& cfg) {
     const auto& catalog = snapshot.part_catalog;
     auto then = timestamp(snapshot.snapshot_timestamp_utc), now = timestamp(cfg.reference_timestamp_utc);
     if (!then || !now || *then > *now || catalog.empty()) return;
-    if (*now - *then > std::chrono::days{cfg.stale_days})
+    if ((*now - *then).count() > 86400LL * cfg.stale_days)
         report.warnings.push_back("Stale local supply snapshot: " + snapshot.snapshot_timestamp_utc);
 
     std::map<std::string, Ids> groups;
@@ -225,12 +239,13 @@ void source(Report& report, const Board& b, const Config& cfg) {
     }
     auto demand = [&](const Ids& ids) { return std::uint64_t(ids.size()) * cfg.order_quantity; };
     for (const auto& [mpn, part] : catalog)
-        if (mpn.empty() || part.unit_price_cents < 0 || part.setup_cents < 0 || part.lead_days < 0)
+        if (mpn.empty() || !part.unit_price_cents || !part.setup_cents || !part.lead_days ||
+            !part.stock_qty || *part.unit_price_cents < 0 || *part.setup_cents < 0 || *part.lead_days < 0)
             return;
     for (const auto& [mpn, ids] : groups) {
         const auto& a = catalog.at(mpn);
         auto qty = demand(ids);
-        bool shortfall = a.stock_qty < qty;
+        bool shortfall = *a.stock_qty < qty;
         if (!shortfall && a.lifecycle_status == Lifecycle::Active && a.basic_vs_extended == Library::Basic)
             continue;
         Cliff c{};
@@ -239,7 +254,7 @@ void source(Report& report, const Board& b, const Config& cfg) {
         bool locked = false;
         for (const auto& id : ids) {
             locked |= b.objects.at(id).locked;
-            if (shortfall) c.objects.push_back(at(b, id, "stock_qty", a.stock_qty, qty));
+            if (shortfall) c.objects.push_back(at(b, id, "stock_qty", *a.stock_qty, qty));
             if (a.lifecycle_status != Lifecycle::Active)
                 c.objects.push_back(at(b, id, a.lifecycle_status == Lifecycle::NRND ? "nrnd" : "obsolete", 1, 0));
             if (a.basic_vs_extended == Library::Extended) c.objects.push_back(at(b, id, "extended", 1, 0));
@@ -249,13 +264,14 @@ void source(Report& report, const Board& b, const Config& cfg) {
             if (locked || name == mpn || !catalog.contains(name)) continue;
             const auto& alt = catalog.at(name);
             auto extra = groups.contains(name) ? demand(groups.at(name)) : 0;
-            if (!qualified(a, alt) || alt.stock_qty < qty + extra) continue;
-            const int setup = a.setup_cents - (extra ? 0 : alt.setup_cents);
-            const int price = a.unit_price_cents - alt.unit_price_cents;
+            if (!qualified(a, alt) || *alt.stock_qty < qty + extra) continue;
+            const int setup = *a.setup_cents - (extra ? 0 : *alt.setup_cents);
+            const int price = *a.unit_price_cents - *alt.unit_price_cents;
             // Keep cents exact even at the largest representable order.
-            if (qty > 9007197107257344ULL / std::max(1, std::abs(price))) continue;
+            constexpr auto max_cents = (1ULL << 53) - 1 - std::numeric_limits<int>::max();
+            if (qty > max_cents / std::max(1, std::abs(price))) continue;
             auto cents = std::int64_t(qty) * price;
-            int days = a.lead_days - alt.lead_days;
+            int days = *a.lead_days - *alt.lead_days;
             if (cents + setup < 0 || cents + setup < best ||
                 (cents + setup == best && days <= c.lead_time_days_delta)) continue;
             auto trial = b;
