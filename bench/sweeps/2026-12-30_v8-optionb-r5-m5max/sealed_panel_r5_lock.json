@@ -1,0 +1,293 @@
+{
+ "classification": "candidate_permissive",
+ "distinct_owners": 86,
+ "downloads": 0,
+ "evaluations": 0,
+ "intersection_counts": {
+  "dev_fields / sealed_r5": 0,
+  "dev_fields / sealed_v6": 0,
+  "dev_val / dev_fields": 0,
+  "dev_val / sealed_r5": 0,
+  "dev_val / sealed_v6": 0,
+  "sealed_v6 / sealed_r5": 0,
+  "train_pool / dev_fields": 0,
+  "train_pool / dev_val": 0,
+  "train_pool / sealed_r5": 0,
+  "train_pool / sealed_v6": 0
+ },
+ "owner_hash_encoding": "sorted unique owner strings as compact ASCII JSON array without newline",
+ "owner_normalization": "strip then casefold",
+ "owner_sets": {
+  "dev_fields": {
+   "count": 1,
+   "sorted_json_sha256": "e991ee9401a7ddd2538faf47643d4ea7617b93ff77eb8aac2478dea644f9e7c4"
+  },
+  "dev_val": {
+   "count": 7,
+   "sorted_json_sha256": "0d15c44dd36b731540e5c8b25bbb2ba01e3de02fcaad3d8f554df3f6ceb49634"
+  },
+  "sealed_r5": {
+   "count": 20,
+   "sorted_json_sha256": "6a3657d7951856a4e56b77fc7dfba05fb0569591911a4ac2bd69b0a64bd90850"
+  },
+  "sealed_v6": {
+   "count": 11,
+   "sorted_json_sha256": "84c4c484d02aa6b677746ee4479b0063cffb8077f6a3ad8b60de06159132b466"
+  },
+  "train_pool": {
+   "count": 152,
+   "sorted_json_sha256": "82ce8012ec13e8397a511e69d5e9ec6ba62b9d3c1c39453fce03a6096dbd7e90"
+  }
+ },
+ "release_approved": false,
+ "schema_version": 1,
+ "sealed_opened": false,
+ "sealed_v6_roster_sha256": "86aacae3bff3a6bd462f04955baeba461f45b8454128bdecb3c6a3b34d80d065",
+ "seed": "hyperroute/item813/option-b/r5\n",
+ "selected": [
+  {
+   "entries": [
+    {
+     "id": "r5-spice-herrjacob-fuzz-pedal",
+     "revision": "f56e2c96df0407f2109287a02d251a02e05b0dde",
+     "source": "neon"
+    }
+   ],
+   "owner": "herrjacob48-ui",
+   "rank_sha256": "02cddd02f59da1f6759e079c6b2160639a90c7f51b5870c1ecca1d0cb30dc504"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-codex-22",
+     "revision": "613369790d6b93aeac89f04e6a01f79ddfbc2ea3",
+     "source": "codex"
+    }
+   ],
+   "owner": "alejandrodock",
+   "rank_sha256": "08b2e5ac948544c906fbcdc6213a3b02ab3a4aa31f1e8cd678b4de10d1300b70"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-spice-huipei313-flyback-60w",
+     "revision": "f94b650e39645cb8ce197d8f0ed2e343f274d334",
+     "source": "neon"
+    }
+   ],
+   "owner": "huipei313",
+   "rank_sha256": "0e1d85791fd187862ddbc7daa4168c0483570dab81987a1b52c10a815d1eae9c"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-hw-nimaakbari-fpv-fc",
+     "revision": "725f61fbe1063879d4810b6f5c5c9bd58918c784",
+     "source": "neon"
+    }
+   ],
+   "owner": "nimaakbari2006",
+   "rank_sha256": "145dabca013609da231b8a5df9ab18b4c829af8356b4fadbc01632daf2916aac"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-spice-amitops2103-analog-ic",
+     "revision": "5db3cf38ce6d7bed3b40e2cfdc1ba4c0238ecc2f",
+     "source": "neon"
+    }
+   ],
+   "owner": "amitops2103",
+   "rank_sha256": "17ee618c5a5d57471f27ecd4cbf5ad9006a4f12221b2eb0bfa60136f2c194ddc"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-hw-mikesmitty-power-manifold",
+     "revision": "dd24000a9ce0cac567da674c473ded4cff34bdbc",
+     "source": "neon"
+    }
+   ],
+   "owner": "mikesmitty",
+   "rank_sha256": "189fb3b60e0f97b0ff1f02c5d020c5584e46db7091bfc5ec327e3b94605f620c"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-codex-26",
+     "revision": "b92f80e07ffa7434103cf6a282cdb734b2820569",
+     "source": "codex"
+    }
+   ],
+   "owner": "shyver",
+   "rank_sha256": "1d3e762cb58f8915f2de5187b625d64c516f47f6aafb5c3acd1e30e10ad3dd34"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-codex-25",
+     "revision": "49de4badce6c6e4b61d84a6cac627b73342a4752",
+     "source": "codex"
+    }
+   ],
+   "owner": "veltnix",
+   "rank_sha256": "1e30f928b069d87e562e5aa91199245a282d56d10b5d82d34ea7765b99accb98"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-hw-emirezio-industrial-esp32s3",
+     "revision": "3cdda0d41413d8eaf7aed80cc2c97887f06fca47",
+     "source": "neon"
+    }
+   ],
+   "owner": "emirezio",
+   "rank_sha256": "1e80fde587bbce83323e2a65a407692584af5d2ae5230bc7587c208b7384ea76"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-hw-tvlad1234-osillyscope",
+     "revision": "5ae18b98c4f67dcee8496ba370e7ab86f718614f",
+     "source": "neon"
+    }
+   ],
+   "owner": "tvlad1234",
+   "rank_sha256": "2271f7f29e96e57ec9299dda659bb184c04f178bcc37ea59b78106db8e1e0d40"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-hw-nexperia-nevb-mtr1",
+     "revision": "20e79ce4177b1a040583ea26882635acbf115630",
+     "source": "neon"
+    }
+   ],
+   "owner": "nexperia",
+   "rank_sha256": "24ca64b49ce89ef1749111ac65ec3ae81b38ab6e2b36ff35ffee89f04c1ee56f"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-spice-proffatih-memristor-spice",
+     "revision": "10780dfd77f199fef981908f523a1c2649751858",
+     "source": "neon"
+    }
+   ],
+   "owner": "proffatih",
+   "rank_sha256": "26f569624865edaae00237a6fc3350550b8113a662b17f17500f184d744340d6"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-hw-fsanzeni-pcm3168",
+     "revision": "30601b256094880375041716bcb4eac9d9c56faf",
+     "source": "neon"
+    }
+   ],
+   "owner": "fsanzeni",
+   "rank_sha256": "280b2426a7bfc25ae37ed1da44252314d7aff46b679c5287f537d84ac503ce71"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-spice-moiz-spiceguard",
+     "revision": "9d84dd7f335998add24a1d57c6fd26af46305aa4",
+     "source": "neon"
+    }
+   ],
+   "owner": "moiz-lakkadkutta",
+   "rank_sha256": "29c495b4faa7938ae54712b674f65899ef66ab629f4a5c4eb85a77941eb4fa18"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-hw-sarbf1-gas-sens-rs485",
+     "revision": "afe06be26d6752c3e1de0a03119c75afb0dfb786",
+     "source": "neon"
+    }
+   ],
+   "owner": "sarbf1",
+   "rank_sha256": "2c250eda4d028ebdf4f8f553dfaf1583d98045eb942f2dd4aaf01393deb36136"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-codex-03",
+     "revision": "2f3f61a4e7630d2558f5de0f92ac90d4b7650756",
+     "source": "codex"
+    }
+   ],
+   "owner": "alexwandugu",
+   "rank_sha256": "2ef13797ecc0f167ea0588763e4ec002af3d33a22a5f9b0a34091da3c0dd1904"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-spice-ndhananj-kicad-ngspice",
+     "revision": "8b641c9dff7bbfd49169ea7ecb2fc57c0da5fd4d",
+     "source": "neon"
+    }
+   ],
+   "owner": "ndhananj",
+   "rank_sha256": "32ec13bd215b79f97fcf8de803fa7ea5564d30cdab8f19a6ad8a87ccb1dfd403"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-codex-20",
+     "revision": "cf7fbf0fc5757f6890335a48e5349a2968c207b6",
+     "source": "codex"
+    }
+   ],
+   "owner": "shanebri",
+   "rank_sha256": "337551c19b7d24719d1b9ef49d8ae8c7941fb00e18e31c2c257e5e9fd3f3807c"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-spice-johnatmorlock-pico2-hall",
+     "revision": "2b1f19d812b58e4be04ae68e99b2c89273e6a130",
+     "source": "neon"
+    }
+   ],
+   "owner": "johnatmorlock",
+   "rank_sha256": "352ddb0ae1d6a80aacfc8a2cc04739f19576b43c8c897aee2c9fd911c5731af8"
+  },
+  {
+   "entries": [
+    {
+     "id": "r5-codex-21",
+     "revision": "6f9c851de9db8a2f773d274a2679c9e094a9de11",
+     "source": "codex"
+    }
+   ],
+   "owner": "picoballoonlabs",
+   "rank_sha256": "35492cdd483a12cf7972f1fb63806411bf39b4827f199a04e3efee02acf44ce3"
+  }
+ ],
+ "selection": "First 20 ascending SHA-256(seed UTF-8 || normalized owner UTF-8), break ties by owner. Reserve every entry of each selected owner.",
+ "sources": {
+  "codex": {
+   "commit": "4cd825c56fd2d077eac135f2c25ff6a45e1e2bdf",
+   "counts": {
+    "candidate_permissive": 27,
+    "exclude": 5,
+    "hold_copyleft_or_unclear": 6
+   },
+   "manifest": "docs/research/ai-training-sources-round5-codex-2026-12-30/manifest.json",
+   "sha256": "f37748e4e470b32031f68f0db0503ba6a20ebff8fd903f6581022b248143763c"
+  },
+  "neon": {
+   "commit": "415c9d656fe68bfc5f3a96054cb9991d64b11ba0",
+   "counts": {
+    "candidate_permissive": 61,
+    "exclude": 7,
+    "hold_copyleft_or_unclear": 14
+   },
+   "manifest": "docs/research/ai-training-sources-round5-neon-2026-12-30/manifest.json",
+   "sha256": "f80a2fb3033344046da99800e1315769ffd95afaf3896ef7b736dd2bcba75c07"
+  }
+ },
+ "training_approved": false
+}
