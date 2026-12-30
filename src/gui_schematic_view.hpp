@@ -28,8 +28,10 @@ struct GuiSchematicCoach {
 class GuiSchematicView {
 public:
     void render(const GuiThemeTokens& theme);
+    void set_board(const GuiDocument* board) { board_ = board; split_ = false; }
     bool dirty() const { return editor_.dirty(); }
     void request_close() { closing_ = true; }
+    auto& editor() { return editor_; }
     const auto& editor() const { return editor_; }
 
 private:
@@ -56,6 +58,7 @@ private:
     schematic::SubSheetNavigation subsheet_nav_;
     schematic::SubSheetDialog subsheet_dialog_;
     GuiSchematicCoach coach_;
+    const GuiDocument* board_ = nullptr;
     GuiCrossProbe probe_;
     GuiSchematicEditor::Snap snap_;
     std::optional<schematic::Point> drag_;

@@ -56,7 +56,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct GuiLaunchArgs {
-    bool explicit_size = false;
+    bool no_onboarding = false;
     int width = 1440;
     int height = 920;
     int exit_after_frames = 0;
@@ -104,7 +104,8 @@ void print_gui_usage() {
         << "  --theme dark|light|system   Start with the selected theme\n"
         << "  --zoom SCALE                Initial UI zoom factor (0.75-2.50 or 75%-250%, default 1.0)\n"
         << "  --router PATH               Path to the hyperroute CLI executable\n"
-        << "  --width N --height N        Initial window size in pixels (default 1440x920)\n"
+        << "  --no-onboarding             Skip setup for this launch only\n"
+        << "  --width N --height N        Initial size in logical pixels (captures use physical pixels) (default 1440x920)\n"
         << "  --screenshot-dark PATH      Render Dark theme view to PNG\n"
         << "  --screenshot-light PATH     Render Light theme view to PNG\n"
         << "  --screenshot-search PATH    Render Search & Filter view to PNG\n"
@@ -165,11 +166,11 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
             out.has_zoom_override = true;
         } else if (a == "--router") {
             if (!need_val(out.router_binary)) return false;
+        } else if (a == "--no-onboarding") {
+            out.no_onboarding = true;
         } else if (a == "--width") {
-            out.explicit_size = true;
             if (!integer(out.width, 800, 3840)) return false;
         } else if (a == "--height") {
-            out.explicit_size = true;
             if (!integer(out.height, 600, 2160)) return false;
         } else if (a == "--exit-after-frames") {
             if (!integer(out.exit_after_frames, 1, INT_MAX)) return false;
@@ -614,7 +615,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     int win_w = wr.right - wr.left;
     int win_h = wr.bottom - wr.top;
     int x = CW_USEDEFAULT, y = CW_USEDEFAULT;
-    if (!args.automated_mode() && !args.explicit_size) {
+    if (!args.automated_mode()) {
         POINT cursor{};
         GetCursorPos(&cursor);
         const auto monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
@@ -670,6 +671,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     kr::GuiApp app;
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
     app.initialize({}, {}, !args.automated_mode());
+    if (args.no_onboarding) app.suppress_setup();
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
     if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
     if (!args.router_binary.empty()) app.set_router_binary(args.router_binary);
@@ -894,6 +896,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     kr::GuiApp app;
     app.initialize({}, {}, !args.automated_mode());
+    if (args.no_onboarding) app.suppress_setup();
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
     if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
     if (!args.router_binary.empty()) app.set_router_binary(args.router_binary);

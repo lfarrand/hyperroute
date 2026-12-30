@@ -135,6 +135,7 @@ struct GuiUserPrefs {
     bool show_advanced = false;
     float ui_zoom = kGuiZoomDefault;
     std::string router_binary;
+    std::string onboarding;
     std::vector<std::string> recent_inputs;
     std::vector<std::string> recent_presets;
 };

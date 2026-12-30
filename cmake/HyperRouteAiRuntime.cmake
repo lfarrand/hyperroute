@@ -168,10 +168,25 @@ endfunction()
 if(WIN32)
   file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/ai_package_probe.cpp" CONTENT [=[
 #include "kr/ai_native_worker_protocol.hpp"
+#include "kr/version.hpp"
+#include <string_view>
 #include <iostream>
 int wmain(int argc, wchar_t** argv) try {
     using namespace kr::ai_worker_proto;
-    if (argc != 2) return 1;
+    constexpr auto usage = "Usage: kr_ai_package_probe PATH_TO_WORKER\n"
+                           "Read packaging probes as newline-delimited JSON on stdin.\n";
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--help") {
+        std::cout << usage;
+        return 0;
+    }
+    if (argc == 2 && std::wstring_view(argv[1]) == L"--version") {
+        std::cout << "kr_ai_package_probe " KR_VERSION "\n";
+        return 0;
+    }
+    if (argc != 2 || argv[1][0] == L'-') {
+        std::cerr << usage;
+        return 1;
+    }
     NativeWorkerClient worker{std::filesystem::path(argv[1])};
     for (std::string line; std::getline(std::cin, line);) {
         auto request = decode_request(line);
@@ -181,10 +196,14 @@ int wmain(int argc, wchar_t** argv) try {
         std::cout << encode(worker.read(std::chrono::seconds(30)).value()) << '\n';
     }
     return worker.shutdown() ? 0 : 1;
-} catch (...) { return 1; }
+} catch (const std::exception& e) {
+    std::cerr << "Cannot probe worker: " << e.what() << '\n';
+    return 1;
+}
 ]=] @ONLY)
   add_executable(kr_ai_package_probe "${CMAKE_CURRENT_BINARY_DIR}/ai_package_probe.cpp")
   target_link_libraries(kr_ai_package_probe PRIVATE kr_ai_native)
+  target_include_directories(kr_ai_package_probe PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
   if(MINGW)
     target_link_options(kr_ai_package_probe PRIVATE -municode)
   endif()

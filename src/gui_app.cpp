@@ -5,12 +5,14 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <map>
 #include <sstream>
 
 #include "gui_dialogs.hpp"
+#include "kr/easyeda_project_converter.hpp"
 #include "kr/version.hpp"
 #include "misc/cpp/imgui_stdlib.h"
 
@@ -101,7 +103,6 @@ GuiApp::GuiApp() {
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
     tokens_ = gui_theme_tokens(active_theme_id_);
-    onboarding_wizard_.skip();
 }
 
 void GuiApp::initialize(const GuiFonts& fonts,
@@ -117,9 +118,14 @@ void GuiApp::initialize(const GuiFonts& fonts,
 #endif
     system_theme_ = gui_detect_system_theme();
 
+    if (!persist_prefs_) suppress_setup();
     if (persist_prefs_) {
         std::string err;
         if (load_gui_user_prefs(prefs_path_, prefs_, err)) {
+            if (!prefs_.onboarding.empty() && !onboarding_wizard_.load_state_json(prefs_.onboarding, err)) {
+                toast_message_ = err;
+                onboarding_wizard_.reopen_from_help();
+            }
             theme_mode_ = prefs_.theme_mode;
             show_advanced_ = prefs_.show_advanced;
             ui_zoom_ = gui_clamp_zoom(prefs_.ui_zoom);
@@ -184,8 +190,11 @@ void GuiApp::save_prefs_if_enabled() {
     prefs_.show_advanced = show_advanced_;
     prefs_.ui_zoom = ui_zoom_;
     prefs_.router_binary = router_binary_;
-    std::string ignored;
-    save_gui_user_prefs(prefs_path_, prefs_, ignored);
+    std::string error;
+    if (!save_gui_user_prefs(prefs_path_, prefs_, error)) {
+        toast_message_ = error;
+        toast_until_time_ = ImGui::GetTime() + 5;
+    }
 }
 
 void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied) {
@@ -231,6 +240,9 @@ void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied)
     col[ImGuiCol_TitleBgActive] = to_imvec4(tokens_.header_bg);
     col[ImGuiCol_TitleBgCollapsed] = to_imvec4(tokens_.header_bg);
     col[ImGuiCol_MenuBarBg] = to_imvec4(tokens_.header_bg);
+    col[ImGuiCol_TableHeaderBg] = to_imvec4(tokens_.accent_subtle_bg);
+    col[ImGuiCol_TableBorderStrong] = to_imvec4(tokens_.border_default);
+    col[ImGuiCol_TableBorderLight] = to_imvec4(tokens_.border_subtle);
     col[ImGuiCol_ScrollbarBg] = to_imvec4(tokens_.scrollbar_bg);
     col[ImGuiCol_ScrollbarGrab] = to_imvec4(tokens_.scrollbar_grab);
     col[ImGuiCol_ScrollbarGrabHovered] = to_imvec4(tokens_.scrollbar_grab_hover);
@@ -273,13 +285,38 @@ bool GuiApp::show_xray(const std::string& net) {
     return false;
 }
 
+bool GuiApp::sync_quick_document(const std::string& path) {
+    if (!path.empty() && !gui_is_dsn(path)) {
+        board_path_input_ = path;
+        opening_quick_board_ = true;
+        document_action([&] { document_.open(gui_path(path)); }, true);
+        opening_quick_board_ = false;
+        if (document_error_.empty()) return true;
+        quick_view_.preview_error = quick_view_.sync.load_error = document_error_;
+        quick_view_.sync.load_failed = true;
+        quick_view_.scene = {};
+    } else {
+        document_error_.clear();
+    }
+    if (!document_.path().empty()) document_.close();
+    pcb_ = {};
+    board_hit_.reset();
+    board_path_input_.clear();
+    schematic_.set_board(nullptr);
+    return document_error_.empty();
+}
+
 bool GuiApp::open_quick_board(const std::string& path) {
+    if (document_.dirty() || document_.preview()) {
+        quick_view_.preview_error = "Save or discard the edits in Local Board before opening another board.";
+        return false;
+    }
     quick_view_.preview_error.clear();
     const bool ok = gui_quick_open_board(path, state_, quick_view_.scene, quick_view_.filter, quick_view_.sync);
     xray().sync(quick_view_.scene, state_.value("pcb_out").str_val);
     xray().view.dark = active_theme_id_ == GuiThemeId::Dark;
-    if (!ok) {
-        quick_view_.layer_grid.scene = GuiLayerGridScene{};
+    if (!sync_quick_document(ok ? path : std::string{}) || !ok) {
+        quick_view_.layer_grid.scene = {};
         quick_view_.layer_grid.reset_view();
         return false;
     }
@@ -519,7 +556,11 @@ void GuiApp::render_frame() {
 
     if (app_mode_ == GuiAppMode::QuickStart) {
         bool synced_changed = false;
-        gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter, quick_view_.sync, &synced_changed);
+        if (!document_.dirty() && !document_.preview()) {
+            const bool ok = gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter,
+                                                         quick_view_.sync, &synced_changed);
+            if (synced_changed) sync_quick_document(ok ? quick_view_.scene.file_path : std::string{});
+        }
         const auto& output = state_.value("pcb_out").str_val;
         if (synced_changed || xray().input != quick_view_.scene.file_path || xray().output != output) {
             quick_view_.needs_fit = true;
@@ -561,11 +602,12 @@ void GuiApp::render_frame() {
         cb.on_switch_all_options = [this]() { app_mode_ = GuiAppMode::AllOptions; };
         cb.on_route_board = [this]() {
             if (runner_.is_running()) return;
-            bool synced_changed = false;
-            gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter, quick_view_.sync, &synced_changed);
-            if (synced_changed) quick_view_.needs_fit = true;
             std::vector<std::string> route_args;
             std::string route_err;
+            if (document_.dirty() || document_.preview()) {
+                quick_view_.preview_error = "Save your edits in Local Board before routing.";
+                return;
+            }
             if (!gui_quick_build_route_args(state_, quick_view_.scene, quick_view_.sync, route_args, route_err)) {
                 toast_message_ = route_err;
                 toast_until_time_ = ImGui::GetTime() + 4.0;
@@ -588,9 +630,6 @@ void GuiApp::render_frame() {
                 return;
             }
             if (runner_.is_running()) return;
-            bool synced_changed = false;
-            gui_quick_sync_from_options(state_, quick_view_.scene, quick_view_.filter, quick_view_.sync, &synced_changed);
-            if (synced_changed) quick_view_.needs_fit = true;
             std::vector<std::string> live_args;
             std::string live_err;
             if (!gui_quick_build_webgl_args(state_, quick_view_.scene, quick_view_.sync, live_args, live_err)) {
@@ -664,20 +703,12 @@ void GuiApp::render_frame() {
         render_import_cli_modal();
     }
 
-    if (local_ai_.open() && app_mode_ == GuiAppMode::QuickStart && quick_view_.scene.loaded &&
-        !document_.dirty() && !document_.preview() && document_.path() != fs::absolute(gui_path(quick_view_.scene.file_path)) &&
-        (board_path_input_ != quick_view_.scene.file_path || document_error_.empty())) {
-        board_path_input_ = quick_view_.scene.file_path;
-        document_action([&] { document_.open(gui_path(board_path_input_)); }, true);
-    }
     const bool visible = app_mode_ == GuiAppMode::AllOptions && board_view_;
     const auto revision = document_.revision();
     local_ai_.set_schematic(schematic_.editor());
     local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
     if (document_.revision() != revision) {
-        board_hit_.reset();
-        pcb_.load(document_.snapshot(), false);
-        board_search_.load(document_.snapshot());
+        sync_document_view(false);
     }
     if (local_ai_.wants_board()) {
         app_mode_ = GuiAppMode::AllOptions;
@@ -941,7 +972,7 @@ float GuiApp::compute_header_height(float width, float sidebar_w, bool& two_row)
     char chip_lbl[64];
     std::snprintf(chip_lbl, sizeof(chip_lbl), "Modified (%zu)##ModChip", state_.modified_count());
     const float w_mod = calc_button_width(chip_lbl);
-    const float w_clear = search_query_.empty() ? 0.0f : (calc_button_width("Clear##Search") + gap_sm);
+    const float w_clear = calc_button_width("Clear##Search") + gap_sm;
     const float chips_w = w_clear + gap_md + w_seg * 2.0f + 2 * gap_sm + w_mod;
 
     const float right_tools_w = calc_button_width("Import CLI") + calc_button_width("Load") +
@@ -1026,7 +1057,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
     char chip_lbl[64];
     std::snprintf(chip_lbl, sizeof(chip_lbl), "Modified (%zu)##ModChip", mod_n);
     const float w_mod = calc_button_width(chip_lbl);
-    const float w_clear = search_query_.empty() ? 0.0f : (calc_button_width("Clear##Search") + gap_sm);
+    const float w_clear = calc_button_width("Clear##Search") + gap_sm;
     const float chips_total_w = w_clear + gap_md + w_seg * 2.0f + 2 * gap_sm + w_mod;
 
     auto draw_right_toolbar = [&](float start_x, float y) {
@@ -1173,9 +1204,9 @@ void GuiApp::render_sidebar(float width, float height) {
     const float frame_h = ImGui::GetFrameHeight();
     const float btn_h = std::max(std::round(26.0f * s), frame_h);
     const float item_sp_y = ImGui::GetStyle().ItemSpacing.y;
-    // Exact dynamic footer height for Appearance + Zoom + CLI row so nothing clips at any zoom.
-    const float footer_h = line_h + btn_h + btn_h + std::max(line_h, frame_h) +
-                           1.0f + item_sp_y * 6.0f;
+    // Five studio buttons, appearance, zoom and the CLI locator.
+    const float footer_h = line_h + 7 * btn_h + std::max(line_h, frame_h) +
+                           2.0f + item_sp_y * 11.0f;
     const float nav_h = std::max(std::round(58.0f * s), height - footer_h - pad * 2.0f);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
@@ -1424,19 +1455,50 @@ void GuiApp::render_sidebar(float width, float height) {
     ImGui::PopStyleColor();
 }
 
+void GuiApp::sync_document_view(bool reset) {
+    board_hit_.reset();
+    const auto snapshot = document_.snapshot();
+    pcb_.load(snapshot, reset);
+    board_search_.load(snapshot);
+    const auto* obj = pcb_.selected();
+    part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
+    property_name_.clear();
+    property_value_.clear();
+    schematic_.set_board(&document_);
+    const auto path = gui_path_text(document_.path());
+    if (opening_quick_board_) {
+        // The file opener already built the matching Quick Start scene.
+        return;
+    }
+    const auto file = gui_path_text(document_.path().filename());
+    auto& scene = quick_view_.scene;
+    if (!gui_load_quick_board_text(snapshot.design->board, "board.kicad_pcb", scene, quick_view_.preview_error)) return;
+    scene.file_path = path;
+    scene.file_name = file;
+    quick_view_.filter.reset_for_scene(scene);
+    if (state_.value("pcb_in").str_val != path) {
+        state_.set_string("input", "");
+        state_.set_string("output", "");
+        state_.set_string("pcb_in", path);
+        state_.set_string("pcb_out", gui_default_routed_pcb_path(path));
+    }
+    quick_view_.sync.synced_pcb_in = path;
+    quick_view_.sync.auto_pcb_out = gui_default_routed_pcb_path(path);
+    quick_view_.sync.load_failed = false;
+    quick_view_.sync.load_error.clear();
+    quick_view_.needs_fit = true;
+    xray().sync(scene, state_.value("pcb_out").str_val);
+    if (!gui_layer_grid_sync_from_quick_scene(scene, quick_view_.layer_grid.scene, layer_error_))
+        quick_view_.layer_grid.scene = {};
+    quick_view_.layer_grid.reset_view();
+}
+
 void GuiApp::document_action(const std::function<void()>& action, bool reset) {
     const auto revision = document_.revision();
     try {
         action();
         if (document_.revision() != revision) {
-            board_hit_.reset();
-            const auto snapshot = document_.snapshot();
-            pcb_.load(snapshot, reset);
-            board_search_.load(snapshot);
-            const auto* obj = pcb_.selected();
-            part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
-            property_name_.clear();
-            property_value_.clear();
+            sync_document_view(reset);
         }
         document_error_.clear();
     } catch (const std::exception& error) {
@@ -1620,7 +1682,8 @@ void GuiApp::render_pcb(float width, float height) {
     const float panel = std::clamp(width * 0.26f, 200.0f, 286.0f);
     const float s = ui_scale();
     const float center = width - panel - ImGui::GetStyle().ItemSpacing.x;
-    const float upper = std::max(32.0f, std::floor(height * 0.24f));
+    const float search_h = ImGui::GetFrameHeightWithSpacing() + 2 * ImGui::GetTextLineHeightWithSpacing() + 26 * s;
+    const float upper = std::max(std::min(search_h, height * 0.65f), std::floor(height * 0.24f));
     const float layers = std::floor(height * 0.46f);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.card_bg));
@@ -1769,7 +1832,7 @@ void GuiApp::render_canvas(float width, float height) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
-        local_ai_.pins(pcb_, {origin.x, origin.y});
+        if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
     }
     ImGui::EndChild();
@@ -2198,9 +2261,10 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
         case GuiOptionType::Double: {
             ImGui::SetNextItemWidth(ctrl_w);
             double dv = val.double_val;
-            const double step = (spec.unit == "mm") ? 0.5 : (spec.unit == "um" ? 10.0 : 1.0);
+            const double step = spec.id == "ai_guide_alpha" ? 0.05 : (spec.unit == "mm") ? 0.5 : (spec.unit == "um" ? 10.0 : 1.0);
             const double fast_step = step * 10.0;
             if (ImGui::InputDouble("##Dbl", &dv, step, fast_step, "%.6g")) {
+                if (spec.id == "ai_guide_alpha") dv = std::clamp(dv, 0.0, 1.0);
                 state_.set_double(spec.id, dv);
             }
             break;
@@ -2312,7 +2376,7 @@ void GuiApp::render_execution_dock(float width, float height) {
             br = tokens_.accent_secondary;
         } else if (snap.status == GuiRunStatus::Finished) {
             if (snap.exit_code == 0) {
-                std::snprintf(buf, sizeof(buf), "CLEAN (EXIT 0)  %.2fs", snap.elapsed_s);
+                std::snprintf(buf, sizeof(buf), "DONE (EXIT 0)  %.2fs", snap.elapsed_s);
                 bg = tokens_.status_ok_bg;
                 fg = tokens_.status_ok_fg;
                 br = tokens_.status_ok_border;
@@ -2474,8 +2538,10 @@ void GuiApp::render_execution_dock(float width, float height) {
         if (fonts_.mono) ImGui::PushFont(fonts_.mono);
         std::string readonly_cmd = snap.status == GuiRunStatus::Idle ? cmd_str :
             gui_format_cli_command(snap.binary, snap.executed_args, shell_style_);
-        ImGui::SetNextItemWidth(dock_inner_w);
-        ImGui::InputText("##LiveCmdPreview", &readonly_cmd, ImGuiInputTextFlags_ReadOnly);
+        ImGui::BeginChild("##LiveCmdPreview", {dock_inner_w, ImGui::GetTextLineHeightWithSpacing() +
+                          ImGui::GetStyle().ScrollbarSize}, 0, ImGuiWindowFlags_HorizontalScrollbar);
+        ImGui::TextUnformatted(readonly_cmd.c_str());
+        ImGui::EndChild();
         if (snap.status != GuiRunStatus::Idle && ImGui::IsItemHovered())
             ImGui::SetTooltip("Last job arguments. Clear Log to preview the current options.");
         if (fonts_.mono) ImGui::PopFont();
@@ -2484,12 +2550,17 @@ void GuiApp::render_execution_dock(float width, float height) {
     }
 
     // Live streaming console log box
-    const float log_h = std::max(ImGui::GetTextLineHeight() + std::round(16 * s), ImGui::GetContentRegionAvail().y);
+    // Wrapped text advances by the mono font height. Keep the same pitch
+    // between entries so the scroll range ends on a complete line.
+    if (fonts_.mono) ImGui::PushFont(fonts_.mono);
+    const float log_row = ImGui::GetTextLineHeight();
+    const float log_pad = ImGui::GetStyle().ChildBorderSize * 2;
+    const float log_h = log_pad + log_row * std::max(1.0f, std::floor((ImGui::GetContentRegionAvail().y - log_pad) / log_row));
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.code_bg));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(10.0f * s), std::round(8.0f * s)));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(10.0f * s), 0));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(ImGui::GetStyle().ItemSpacing.x, 0));
     ImGui::BeginChild("##ConsoleLog", ImVec2(dock_inner_w, log_h),
                       ImGuiChildFlags_Border | ImGuiChildFlags_AlwaysUseWindowPadding);
-    if (fonts_.mono) ImGui::PushFont(fonts_.mono);
     ImGui::PushTextWrapPos(0.0f);
     if (snap.status != GuiRunStatus::Idle) {
         ImGui::TextWrapped("Executed: %s", gui_format_cli_command(snap.binary, snap.launch_args, shell_style_).c_str());
@@ -2507,7 +2578,7 @@ void GuiApp::render_execution_dock(float width, float height) {
                 line_col = to_imvec4(tokens_.status_error_fg);
             } else if (line.find("warning:") != std::string::npos) {
                 line_col = to_imvec4(tokens_.status_warn_fg);
-            } else if (line.find("clean") != std::string::npos || line.find("ok ") == 0 ||
+            } else if (line.starts_with("clean ") || line.starts_with("ok ") ||
                        line.find("0 violations") != std::string::npos) {
                 line_col = to_imvec4(tokens_.status_ok_fg);
             }
@@ -2519,9 +2590,9 @@ void GuiApp::render_execution_dock(float width, float height) {
         }
     }
     ImGui::PopTextWrapPos();
-    if (fonts_.mono) ImGui::PopFont();
     ImGui::EndChild();
-    ImGui::PopStyleVar();
+    ImGui::PopStyleVar(2);
+    if (fonts_.mono) ImGui::PopFont();
     ImGui::PopStyleColor();
 
     ImGui::EndChild();
@@ -2583,19 +2654,6 @@ void GuiApp::render_import_cli_modal() {
 void GuiApp::open_order_check(const std::filesystem::path& folder) {
     order_check_error_.clear();
     std::filesystem::path target = folder;
-    if (target.empty()) {
-        std::string initial;
-        if (!document_.path().empty()) initial = gui_path_text(document_.path().parent_path());
-        else if (!quick_view_.scene.file_path.empty())
-            initial = gui_path_text(gui_path(quick_view_.scene.file_path).parent_path());
-        std::string picked;
-        if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select fabrication output folder", "", initial, picked) &&
-            !picked.empty()) {
-            target = gui_path(picked);
-        } else if (!initial.empty()) {
-            target = gui_path(initial);
-        }
-    }
     if (!target.empty()) {
         try {
             order_check_ = std::make_unique<GuiOrderCheckPanel>(target);
@@ -2611,11 +2669,11 @@ void GuiApp::render_order_check_window() {
     if (!show_order_check_) return;
     const float s = ui_scale();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(
         ImVec2(std::min(vp->WorkSize.x * 0.90f, std::round(980.0f * s)),
                std::min(vp->WorkSize.y * 0.86f, std::round(640.0f * s))),
-        ImGuiCond_Appearing);
+        ImGuiCond_Always);
     if (ImGui::Begin("Order File Check & Approval Gate", &show_order_check_, ImGuiWindowFlags_NoCollapse)) {
         if (ImGui::Button("Choose Output Folder...")) {
             std::string initial = order_check_ ? gui_path_text(order_check_->gate.root()) : "";
@@ -2626,9 +2684,19 @@ void GuiApp::render_order_check_window() {
             }
         }
         if (!order_check_error_.empty()) {
-            ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", order_check_error_.c_str());
+            ImGui::TextWrapped("%s", order_check_error_.c_str());
+            ImGui::TextWrapped("Copy only fabrication files into a separate folder, then choose that folder. "
+                               "Leave notes and other unrecognized files in the original folder.");
         } else if (order_check_) {
-            draw_order_check_panel(*order_check_, tokens_);
+            draw_order_check_panel(*order_check_, tokens_, [&] {
+                auto& destination = order_check_->destination;
+                std::string picked;
+                if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "New approved package", "ZIP (*.zip)",
+                                         destination.data(), picked)) {
+                    if (picked.size() >= destination.size()) order_check_->message = "Export path too long.";
+                    else std::copy_n(picked.c_str(), picked.size() + 1, destination.begin());
+                }
+            });
         } else {
             ImGui::TextWrapped("Select a fabrication output folder to review file hashes, diffs, and per-file approvals.");
         }
@@ -2639,19 +2707,6 @@ void GuiApp::render_order_check_window() {
 void GuiApp::open_systems_page(const std::filesystem::path& folder) {
     systems_page_error_.clear();
     std::filesystem::path target = folder;
-    if (target.empty()) {
-        std::string initial;
-        if (!document_.path().empty()) initial = gui_path_text(document_.path().parent_path());
-        else if (!quick_view_.scene.file_path.empty())
-            initial = gui_path_text(gui_path(quick_view_.scene.file_path).parent_path());
-        std::string picked;
-        if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select multi-board system folder", "", initial, picked) &&
-            !picked.empty()) {
-            target = gui_path(picked);
-        } else if (!initial.empty()) {
-            target = gui_path(initial);
-        }
-    }
     if (!target.empty()) {
         try {
             systems_page_.load(target);
@@ -2666,11 +2721,11 @@ void GuiApp::render_systems_window() {
     if (!show_systems_page_) return;
     const float s = ui_scale();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(
         ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
                std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
-        ImGuiCond_Appearing);
+        ImGuiCond_Always);
     if (ImGui::Begin("Multi-Board Systems", &show_systems_page_, ImGuiWindowFlags_NoCollapse)) {
         if (ImGui::Button("Choose System Folder...")) {
             std::string picked;
@@ -2681,6 +2736,8 @@ void GuiApp::render_systems_window() {
         }
         if (!systems_page_error_.empty()) {
             ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", systems_page_error_.c_str());
+        } else if (systems_page_.roster().empty()) {
+            ImGui::TextWrapped("Choose a system folder to inspect boards, connector mates and power rails.");
         } else {
             draw_multiboard_systems_page(
                 systems_page_, tokens_,
@@ -2692,43 +2749,164 @@ void GuiApp::render_systems_window() {
     ImGui::End();
 }
 
+namespace {
+std::string tool_version(const GuiProcessRunner& tool) {
+    if (tool.is_running()) return "checking";
+    const auto result = tool.snapshot();
+    if (result.status != GuiRunStatus::Finished || result.exit_code) return {};
+    for (const auto& line : result.lines) {
+        const auto start = line.find_first_of("0123456789");
+        if (start != line.npos) return line.substr(start, line.find_first_not_of("0123456789.", start) - start);
+    }
+    return {};
+}
+
+fs::path plugin_folder() {
+#ifdef _WIN32
+    wchar_t* raw = nullptr;
+    if (_wdupenv_s(&raw, nullptr, L"USERPROFILE") != 0 || !raw)
+        throw std::runtime_error("User folder unavailable.");
+    const std::unique_ptr<wchar_t, decltype(&std::free)> profile(raw, std::free);
+    const auto path = fs::path(profile.get());
+    const auto relative = "Documents/KiCad";
+#elif defined(__APPLE__)
+    const char* home = std::getenv("HOME");
+    const auto relative = "Documents/KiCad";
+#else
+    const char* home = std::getenv("HOME");
+    const auto relative = ".local/share/kicad";
+#endif
+#ifndef _WIN32
+    const auto path = home ? gui_path(home) : fs::path{};
+#endif
+    if (!path.is_absolute()) throw std::runtime_error("User folder unavailable.");
+    return path / relative / (std::to_string(GuiOnboardingWizard::kKiCadMajor) + ".0") / "plugins/hyperroute_ipc";
+}
+
+GuiOnboardingWizard::Check ipc_check(bool install, const fs::path& resources, const fs::path& router) {
+    using Status = GuiOnboardingWizard::Status;
+    const auto dest = plugin_folder();
+    const auto manifest = dest / "plugin.json";
+    const auto binary = dest / "bin" / router.filename();
+    if (fs::is_regular_file(manifest) && fs::is_regular_file(binary))
+        return {Status::Ready, "Installed in " + gui_path_text(dest) + ". Restart KiCad and enable IPC."};
+    if (!install) return {Status::Neutral, "Register in your KiCad user folder, then enable IPC."};
+    if (!fs::is_regular_file(resources / "kicad_plugin" / "hyperroute_ipc" / "plugin.json") || !fs::is_regular_file(router))
+        throw std::runtime_error("The setup plugin or router is missing. Locate the CLI and install the GUI resources.");
+    fs::create_directories(dest.parent_path());
+    const auto stage = dest.parent_path() / ".hyperroute_ipc.setup";
+    if (fs::exists(dest) || !fs::create_directory(stage))
+        throw std::runtime_error("Check the existing plugin or interrupted installation in " + gui_path_text(dest.parent_path()));
+    try {
+        for (const auto& item : fs::directory_iterator(resources / "kicad_plugin" / "hyperroute_ipc"))
+            if (item.is_regular_file() && item.path().filename() != "plugin.json")
+                fs::copy_file(item.path(), stage / item.path().filename());
+        for (const auto* script : {"kicad_roundtrip.py", "kicad_noswig.py", "session_copper.py",
+                                   "connectivity_score.py", "connectivity_diff.py", "board_fact_verify.py"})
+            fs::copy_file(resources / "tools" / script, stage / script);
+        fs::create_directory(stage / "bin");
+        fs::copy_file(router, stage / "bin" / router.filename());
+        fs::copy_file(resources / "kicad_plugin" / "hyperroute_ipc" / "plugin.json", stage / "plugin.json");
+        fs::rename(stage, dest);
+    } catch (...) {
+        fs::remove_all(stage);
+        throw;
+    }
+    return {Status::Ready, "Plugin installed. Restart KiCad and enable IPC in Preferences."};
+}
+}  // namespace
+
 void GuiApp::render_onboarding_wizard() {
     if (!onboarding_wizard_.visible()) return;
+    using Entry = GuiOnboardingWizard::Entry;
     GuiOnboardingWizard::Host host;
+    const auto resources = gui_application_dir() / "setup";
+    const auto workspace = gui_path(prefs_path_).parent_path() / "projects";
     host.recent_projects = prefs_.recent_inputs;
-    host.installed_pack = [this]() -> std::string {
-        return local_ai_.verified() ? "Verified local worker" : "";
+    if (probe_deadline_ == 0) {
+        kicad_probe_.start("kicad-cli", {"version"});
+        ngspice_probe_.start("ngspice", {"--version"});
+        probe_deadline_ = ImGui::GetTime() + 15;
+        probing_tools_ = true;
+    }
+    host.kicad_version = [this] { return tool_version(kicad_probe_); };
+    host.ngspice_version = [this] { return tool_version(ngspice_probe_); };
+    host.devices = [this] {
+        return GuiOnboardingWizard::Devices{local_ai_.detected_hardware(), local_ai_.npu_summary()};
     };
-    host.self_test = [this]() { return local_ai_.self_test(); };
-    host.choose_project = [this](GuiOnboardingWizard::Entry entry, std::string_view recent)
-        -> std::optional<std::string> {
-        if (entry == GuiOnboardingWizard::Entry::Recent && !recent.empty()) {
-            std::string path(recent);
-            if (open_quick_board(path)) return path;
-            return std::nullopt;
+    host.installed_pack = [this] { return local_ai_.active_pack(); };
+    host.self_test = [this] { return local_ai_.self_test(); };
+    host.ipc_status = [&] { return ipc_check(false, resources, gui_path(router_binary_)); };
+    host.register_ipc = [&] { return ipc_check(true, resources, gui_path(router_binary_)); };
+    const auto script = resources / "tools/hyperroute_mcp_server.py";
+    std::error_code ec;
+    if (fs::is_regular_file(script, ec)) host.server_script = gui_path_text(script);
+    if (onboarding_wizard_.step() == GuiOnboardingWizard::Step::Agents) {
+        fs::create_directories(workspace, ec);
+        if (!ec) host.workspace = gui_path_text(workspace);
+    }
+    host.choose_project = [&](Entry entry, std::string_view recent) -> std::optional<std::string> {
+        if (document_.dirty() || document_.preview()) throw std::runtime_error("Save or discard Local Board edits first.");
+        std::string picked(recent);
+        if (entry == Entry::Open && !gui_pick_path_dialog(GuiDialogMode::OpenFile, "Open project or board",
+                "Board or project (*.kicad_pro;*.kicad_pcb;*.hr;*.dsn)", "", picked)) return std::nullopt;
+        if (entry == Entry::Import && !gui_pick_path_dialog(GuiDialogMode::OpenFile, "Import EasyEDA project",
+                "EasyEDA (*.json;*.epro;*.epro2;*.eprj2;*.eprj3;*.zip)", "", picked)) return std::nullopt;
+        auto file = gui_path(picked);
+        if (entry == Entry::Starter || entry == Entry::Import) {
+            fs::create_directories(workspace);
+            const std::string name = entry == Entry::Starter ? "Starter" : "Imported";
+            auto folder = workspace / name;
+            for (unsigned n = 2; fs::exists(folder); ++n) folder = workspace / (name + "-" + std::to_string(n));
+            if (entry == Entry::Starter) {
+                fs::create_directory(folder);
+                fs::copy_file(resources / "starter.kicad_pcb", folder / "Starter.kicad_pcb");
+            } else {
+                convert_easyeda_project_files({file}, folder, name);
+            }
+            file = folder / (name + ".kicad_pcb");
         }
-        std::string picked;
-        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select KiCad project or board",
-                                 "Board (*.kicad_pcb;*.hr;*.dsn)", "", picked) &&
-            !picked.empty() && open_quick_board(picked)) {
-            return picked;
-        }
-        return std::nullopt;
+        auto extension = gui_path_text(file.extension());
+        for (auto& ch : extension)
+            if (ch >= 'A' && ch <= 'Z') ch = static_cast<char>(ch - 'A' + 'a');
+        if (extension == ".kicad_pro") file.replace_extension(".kicad_pcb");
+        const auto path = gui_path_text(fs::absolute(file));
+        if (!open_quick_board(path)) throw std::runtime_error(document_error_.empty() ? board_error() : document_error_);
+        return path;
     };
+    if (probing_tools_) {
+        if (ImGui::GetTime() >= probe_deadline_) {
+            if (kicad_probe_.is_running()) kicad_probe_.stop();
+            if (ngspice_probe_.is_running()) ngspice_probe_.stop();
+        }
+        probing_tools_ = kicad_probe_.is_running() || ngspice_probe_.is_running();
+        onboarding_wizard_.probe(host);
+        onboarding_wizard_.probe_versions(host);
+    }
     draw_onboarding_wizard(onboarding_wizard_, host, tokens_, fonts_.title, fonts_.bold);
+    if (!onboarding_wizard_.visible()) {
+        if (kicad_probe_.is_running()) kicad_probe_.stop();
+        if (ngspice_probe_.is_running()) ngspice_probe_.stop();
+        probe_deadline_ = 0;
+        prefs_.onboarding = onboarding_wizard_.save_state_json();
+        save_prefs_if_enabled();
+        if (onboarding_wizard_.completed()) app_mode_ = GuiAppMode::QuickStart;
+    }
 }
 
 void GuiApp::render_enclosure_window() {
     if (!show_enclosure_studio_) return;
     const float s = ui_scale();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(
         ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
                std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
-        ImGuiCond_Appearing);
+        ImGuiCond_Always);
     if (ImGui::Begin("Enclosure CAD Studio", &show_enclosure_studio_, ImGuiWindowFlags_NoCollapse)) {
-        enclosure_studio_.draw(
+        if (document_.path().empty()) {
+            ImGui::TextWrapped("Open a KiCad or .hr board in Quick Start or Local Board to design its enclosure.");
+        } else enclosure_studio_.draw(
             pcb_.board(), tokens_,
             [](EnclosureFormat fmt, const std::string& bytes) {
                 const char* filter = fmt == EnclosureFormat::Step ? "STEP (*.step)"
@@ -2749,6 +2927,9 @@ void GuiApp::render_enclosure_window() {
 }
 
 void GuiApp::open_fast_placement() {
+    fast_placement_state_.cancel();
+    fast_placement_state_.error.clear();
+    placement_revision_ = document_.revision();
     fast_placement_error_.clear();
     if (!pcb_.board().footprints.empty()) {
         try {
@@ -2762,24 +2943,40 @@ void GuiApp::open_fast_placement() {
 
 void GuiApp::render_fast_placement_window() {
     if (!show_fast_placement_) return;
+    if (placement_revision_ != document_.revision()) open_fast_placement();
     const float s = ui_scale();
     const ImGuiViewport* vp = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Always, ImVec2(0.5f, 0.5f));
     ImGui::SetNextWindowSize(
         ImVec2(std::min(vp->WorkSize.x * 0.88f, std::round(760.0f * s)),
-               std::min(vp->WorkSize.y * 0.86f, std::round(560.0f * s))),
-        ImGuiCond_Appearing);
+               std::min(vp->WorkSize.y * 0.86f, std::round(720.0f * s))),
+        ImGuiCond_Always);
     if (ImGui::Begin("Fast Placement", &show_fast_placement_, ImGuiWindowFlags_NoCollapse)) {
         if (!fast_placement_error_.empty()) {
             ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", fast_placement_error_.c_str());
-        } else if (fast_placement_.original().parts.empty()) {
+        } else if (pcb_.board().footprints.empty() || fast_placement_.original().parts.empty()) {
             ImGui::TextWrapped("Open a board to pin key parts and run deterministic fast placement.");
         } else {
             std::vector<std::string> sel;
             if (const auto* obj = pcb_.selected(); obj && obj->kind == GuiPcbKind::Part) {
                 sel.push_back(pcb_.board().footprints.at(obj->index).reference);
             }
-            draw_fast_placement_panel(fast_placement_, fast_placement_state_, sel);
+            ImGui::BeginDisabled(document_.preview() != nullptr);
+            if (draw_fast_placement_panel(fast_placement_, fast_placement_state_, sel)) {
+                document_action([&] {
+                    document_.apply_placement(fast_placement_.apply_to_kicad_pcb(), placement_revision_);
+                });
+                placement_revision_ = document_.revision();
+                fast_placement_error_ = document_error_;
+                if (fast_placement_error_.empty() && document_.dirty()) {
+                    board_view_ = true;
+                    app_mode_ = GuiAppMode::AllOptions;
+                }
+            }
+            ImGui::EndDisabled();
+            if (!pcb_.board().segments.empty() || !pcb_.board().arcs.empty())
+                ImGui::TextWrapped("Moving parts leaves existing tracks in place. Check connections and reroute before fabrication.");
+            if (document_.dirty()) ImGui::TextWrapped("Unsaved changes. Use Save board in Local Board to keep them.");
         }
     }
     ImGui::End();

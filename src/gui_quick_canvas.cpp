@@ -90,7 +90,8 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     const float cv_w = std::max(40.0f, pane_w - 2.0f);
     const float cv_h = std::max(40.0f, pane_h - hdr_h - 2.0f);
 
-    if (qstate.needs_fit) {
+    if (qstate.needs_fit) qstate.fit_2d = true;
+    if (qstate.fit_2d) {
         qstate.cam2d.fit(qstate.scene, cv_w, cv_h);
     }
 
@@ -102,15 +103,18 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     const ImGuiIO& io = ImGui::GetIO();
 
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+        qstate.fit_2d = true;
         qstate.cam2d.fit(qstate.scene, cv_w, cv_h);
     }
     if (active && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f) ||
                    ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f))) {
+        qstate.fit_2d = false;
         qstate.cam2d.pan_pixels(io.MouseDelta.x, io.MouseDelta.y);
         ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeAll);
     }
     if (hovered && io.MouseWheel != 0.0f && !q_zoom_mod_held(io)) {
         const float factor = std::pow(1.18f, io.MouseWheel);
+        qstate.fit_2d = false;
         qstate.cam2d.zoom_at_screen(factor, io.MousePos.x, io.MousePos.y, cv_x, cv_y, cv_w, cv_h);
     }
 
@@ -771,7 +775,10 @@ void gui_render_quick_start_body(
                 toggle_chip("Vias##QuickChip", qstate.filter.show_vias);
                 if (!scene.pours.empty()) toggle_chip("Pours##QuickChip", qstate.filter.show_pours);
                 toggle_chip("Parts##QuickChip", qstate.filter.show_parts);
-                toggle_chip("Refs##QuickChip", qstate.filter.show_refs);
+                const bool hidden_refs = qstate.filter.show_refs &&
+                    (!qstate.filter.show_parts || qstate.cam2d.px_per_mm < 3.2f);
+                toggle_chip(hidden_refs ? "Refs (hidden)##QuickChip" : "Refs##QuickChip", qstate.filter.show_refs);
+                if (hidden_refs && ImGui::IsItemHovered()) ImGui::SetTooltip("Enable Parts and zoom in to see references.");
                 ImGui::PopStyleVar();
             }
             if (compact) ImGui::EndPopup();
@@ -844,7 +851,7 @@ void gui_render_quick_start_body(
                 std::snprintf(st_txt, sizeof(st_txt), "Routing... %.1fs", run_snap.elapsed_s);
                 st_col = tokens.accent_secondary_fg;
             } else if (run_snap.status == GuiRunStatus::Finished && run_snap.exit_code == 0) {
-                std::snprintf(st_txt, sizeof(st_txt), "Finished cleanly (%.2fs)", run_snap.elapsed_s);
+                std::snprintf(st_txt, sizeof(st_txt), "Process finished (%.2fs)", run_snap.elapsed_s);
                 st_col = tokens.status_ok_fg;
             } else if (run_snap.status == GuiRunStatus::Cancelled) {
                 std::snprintf(st_txt, sizeof(st_txt), "Stopped (%.1fs)", run_snap.elapsed_s);

@@ -354,6 +354,7 @@ TEST_CASE("CLI guidance is opt-in and a zero blend is byte-identical", "[ai-guid
         const bool ignored = std::ranges::find(flags, "--ai-guide-alpha") != flags.end() &&
                              std::ranges::find(flags, "--ai-guide") == flags.end();
         CHECK((err.str().find("warning: --ai-guide-alpha") != std::string::npos) == ignored);
+        CHECK(err.str().find("note: --ai-guide-alpha") == std::string::npos);
         CHECK((text.find("--ai-guide-alpha has no effect") != std::string::npos) == ignored);
         kr::detail::JsonValue json;
         std::string error;
@@ -367,9 +368,10 @@ TEST_CASE("CLI guidance is opt-in and a zero blend is byte-identical", "[ai-guid
     REQUIRE(run({"--ai-guide", "--ai-guide-alpha", "0"}).empty());
     CHECK(kr::read_file(output) == baseline);
     CHECK(run({"--ai-guide-alpha", "1"}).empty());
-    CHECK(run({"--ai-guide-alpha", "-1", "--ai-guide"}).empty());
+    run({"--ai-guide-alpha", "-1", "--ai-guide"}, kr::kExitUsage);
     CHECK(run({"--ai-guide"}).find("\"alpha\":0.35") != std::string::npos);
-    const auto guided = run({"--ai-guide-alpha", "2", "--ai-guide"});
+    run({"--ai-guide-alpha", "2", "--ai-guide"}, kr::kExitUsage);
+    const auto guided = run({"--ai-guide-alpha", "1", "--ai-guide"});
     CHECK(guided.find("\"reordered_nets\":2") != std::string::npos);
     CHECK(guided.find("\"net_order\":[1,0]") != std::string::npos);
     const auto session = kr::read_file(output);

@@ -433,7 +433,7 @@ TEST_CASE("Order panel presents the previous review, filters and detects live dr
         ImGui::SetNextWindowSize({1400, 880});
         ImGui::Begin("Order");
         ImGui::PushID(&panel);
-        export_button = ImGui::GetID("Export Approved Package...");
+        export_button = ImGui::GetID("Export Approved Package");
         rescan_button = ImGui::GetID("Rescan and clear approvals");
         ImGui::PopID();
         draw_order_check_panel(panel, {});

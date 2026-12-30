@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+from concurrent.futures import CancelledError
 import sys
 import tempfile
 
@@ -165,7 +166,13 @@ class PromptStudioController:
         if not all(isinstance(s, str) and s.strip() for s in [prompt, *edits]):
             raise ValueError("Describe the board or change first.")
         folder = Path(tempfile.mkdtemp(prefix="board-", dir=self.root))
-        report = progress or (lambda *args: None)
+        def report(*args):
+            if progress:
+                try:
+                    progress(*args)
+                except CancelledError:
+                    shutil.rmtree(folder)
+                    raise
         report("spec", 0, "Checking design scope")
         request = edits[-1] if edits else prompt
         if refusal is not None or self.safety_blocked(request):
@@ -210,6 +217,7 @@ class PromptStudioController:
         snapshot = dict(id=folder.name, prompt=prompt, edits=edits, status=status, warnings=warnings,
                         result=result, details=details, files=files, folder=str(folder), board=board,
                         project=project, can_undo=bool(self._history))
+        report("commit", 100, "Saving revision")
         self._history.append(snapshot)
         return self.current
 

@@ -804,6 +804,7 @@ if(WIN32)
 endif()
 add_executable(hyperroute-ai src/ai_worker_main.cpp)
 target_link_libraries(hyperroute-ai PRIVATE kr_ai)
+target_include_directories(hyperroute-ai PRIVATE ${CMAKE_CURRENT_BINARY_DIR}/generated)
 add_library(kr_ai_python MODULE src/ai_worker_python.cpp)
 target_link_libraries(kr_ai_python PRIVATE kr_ai)
 set_target_properties(kr_ai kr_worker_io PROPERTIES POSITION_INDEPENDENT_CODE ON)
@@ -977,6 +978,27 @@ if(KR_BUILD_GUI)
       target_compile_definitions(${target} PRIVATE KR_AI_TRUSTED_KEY="${KR_AI_TRUSTED_KEY}")
     endif()
   endfunction()
+  # Stage the offline setup resources beside the GUI. No source path is baked into the binary.
+  file(GLOB setup_plugin CONFIGURE_DEPENDS
+       kicad_plugin/hyperroute_ipc/*.py kicad_plugin/hyperroute_ipc/*.png
+       kicad_plugin/hyperroute_ipc/plugin.json kicad_plugin/hyperroute_ipc/requirements.txt)
+  foreach(script IN ITEMS board_fact_verify cable_check compare_routes connectivity_diff connectivity_score
+      design_query_mcp fab_outline fab_output_check gerber_freshness hyperroute_mcp_server interface_diff
+      kicad_noswig kicad_roundtrip multiboard_check netlist_check prompt_ai_translator prompt_schematic
+      prompt_spec prompt_studio_ui release_jobset release_manifest review_anchors review_record
+      session_copper variant_fab_export verify_gerber_netlist visual_report)
+    configure_file(tools/${script}.py setup/tools/${script}.py COPYONLY)
+  endforeach()
+  foreach(resource IN LISTS setup_plugin)
+    get_filename_component(name "${resource}" NAME)
+    configure_file("${resource}" "setup/kicad_plugin/hyperroute_ipc/${name}" COPYONLY)
+  endforeach()
+  configure_file(rules/pic_programmer-rules.kicad_pcb setup/starter.kicad_pcb COPYONLY)
+  if(CMAKE_CONFIGURATION_TYPES OR APPLE)
+    add_custom_command(TARGET hyperroute-gui POST_BUILD
+      COMMAND ${CMAKE_COMMAND} -E copy_directory "${CMAKE_CURRENT_BINARY_DIR}/setup"
+              "$<TARGET_FILE_DIR:hyperroute-gui>/setup" VERBATIM)
+  endif()
   kr_gui_local_ai(hyperroute-gui)
   target_compile_definitions(hyperroute-gui PRIVATE KR_HAS_IMGUI=1)
   target_include_directories(hyperroute-gui PRIVATE src)

@@ -425,6 +425,8 @@ struct JobFiles {
 
 }  // namespace
 
+fs::path gui_application_dir() { return current_executable().parent_path(); }
+
 fs::path gui_sibling_binary(const fs::path& executable) {
 #ifdef _WIN32
     return executable.parent_path() / "hyperroute.exe";

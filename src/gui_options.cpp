@@ -168,6 +168,16 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 1. Quick Start & Inputs
     // -----------------------------------------------------------------------
+    add(SpecBuilder("studio_render", "--studio-render", "Render Board", C::QuickStart, "Studio render", T::FilePath)
+            .adv().filter("Board (*.kicad_pcb)").desc("Render this board to a PNG file specified by --output."));
+    add(SpecBuilder("camera", "--camera", "Camera", C::QuickStart, "Studio render", T::EnumChoice)
+            .adv().choices({"Studio", "Iso", "Top", "Bottom"}, "Studio").desc("Select the studio viewpoint."));
+    add(SpecBuilder("width", "--width", "Image Width", C::QuickStart, "Studio render", T::Int)
+            .adv().def_int(1024, 1, 4096).desc("Width in pixels."));
+    add(SpecBuilder("height", "--height", "Image Height", C::QuickStart, "Studio render", T::Int)
+            .adv().def_int(700, 1, 4096).desc("Height in pixels."));
+    add(SpecBuilder("spp", "--spp", "Samples per Pixel", C::QuickStart, "Studio render", T::Int)
+            .adv().def_int(32, 1, 256).desc("Higher sample counts reduce noise."));
     add(SpecBuilder("prompt", "--prompt", "Describe Your Board", C::QuickStart, "Prompt to PCB", T::String)
             .hint("A 40x30 mm board with a 5 V status LED")
             .desc("Generate, place, route and check a KiCad 10 project. Use only with the prompt options."));
@@ -183,7 +193,7 @@ std::vector<GuiOptionSpec> build_catalog() {
                   "preflight, current inference, or cross-format inspection (.PcbDoc, .PrjPcb, .brd, .gbrjob)."));
     add(SpecBuilder("output", "--output", "Session / Board Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .out_path()
-            .filter("Specctra Session (*.ses);;PCB (*.kicad_pcb;*.hr)")
+            .filter("Specctra Session (*.ses);;PCB (*.kicad_pcb;*.hr);;Image (*.png)")
             .hint("board.ses or tuned.kicad_pcb")
             .desc("Output .ses session file for routing, or new .kicad_pcb for tuning, swaps, or length matching."));
     add(SpecBuilder("pcb_in", "--pcb-in", "Native PCB Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
@@ -465,7 +475,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Blend short-net order with local fanout demand and report ai_guidance in --report."));
     add(SpecBuilder("ai_guide_alpha", "--ai-guide-alpha", "AI Guidance Blend Weight", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Double)
             .adv().def_dbl(0.35, 0.0, 1.0)
-            .desc("Clamp the --ai-guide blend weight to 0..1 (default 0.35 when --ai-guide is enabled)."));
+            .desc("Set the --ai-guide blend weight in 0..1 (default 0.35 when --ai-guide is enabled)."));
     add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
 
@@ -1694,6 +1704,21 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                 add_err(spec.id, spec.flag + " has unsupported choice '" + val.str_val + "'");
             }
         }
+    }
+
+    if (state.is_modified("studio_render") || state.is_modified("width") || state.is_modified("height") ||
+        state.is_modified("camera") || state.is_modified("spp")) {
+        for (const auto& spec : catalog) {
+            if (spec.group != "Studio render" && spec.id != "output" && state.is_modified(spec.id))
+                add_err(spec.id, "Use the studio renderer separately from routing and other operations.");
+        }
+        if (!ascii_lower(state.value("studio_render").str_val).ends_with(".kicad_pcb"))
+            add_err("studio_render", "Select a KiCad board to render.");
+        if (!state.value("output").str_val.ends_with(".png"))
+            add_err("output", "Select a PNG file for the studio render.");
+        if (issues.empty() && state.value("width").int_val * state.value("height").int_val > 8388608)
+            add_err("width", "Use at most 8388608 pixels for the studio render.");
+        return issues;
     }
 
     // Special numeric constraints from src/cli.cpp

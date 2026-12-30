@@ -355,10 +355,44 @@ const KiCadPcb& GuiFastPlacementController::apply_to_kicad_pcb() const {
 }
 
 #ifdef KR_HAS_IMGUI
+void FastPlacementPanelState::start(const GuiFastPlacementController& controller) {
+    if (busy()) return;
+    error.clear();
+    discard = false;
+    try {
+        pending = std::async(std::launch::async, [copy = controller, mode = preset, silk = place_silk]() mutable {
+            copy.preview(mode, silk);
+            return std::move(copy);
+        });
+    } catch (const std::exception& e) {
+        error = e.what();
+    }
+}
+
+void FastPlacementPanelState::poll(GuiFastPlacementController& controller) {
+    if (!busy() || pending.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    try {
+        auto result = pending.get();
+        if (!discard) controller = std::move(result);
+    } catch (const std::exception& e) {
+        if (!discard) error = e.what();
+    }
+}
+
 bool draw_fast_placement_panel(GuiFastPlacementController& c, FastPlacementPanelState& state,
                                const std::vector<std::string>& selection) {
     bool changed = false;
     ImGui::PushID(&c);
+    state.poll(c);
+    if (state.busy()) {
+        if (state.discard) ImGui::TextWrapped("Preview cancelled. Waiting for the solver to finish.");
+        else {
+            if (ImGui::Button("Cancel preview")) state.cancel();
+            ImGui::SameLine();
+            ImGui::TextWrapped("Calculating placement...");
+        }
+    }
+    ImGui::BeginDisabled(state.busy());
     ImGui::TextUnformatted("Pin key parts & auto-place rest");
     ImGui::BeginDisabled(selection.empty());
     if (ImGui::Button("Pin selected")) c.pin_selected(selection);
@@ -396,7 +430,7 @@ bool draw_fast_placement_panel(GuiFastPlacementController& c, FastPlacementPanel
     ImGui::BeginDisabled(!c.has_kicad_pcb());
     if (ImGui::Checkbox("Place silk references", &state.place_silk) && c.has_preview()) c.undo();
     ImGui::EndDisabled();
-    if (ImGui::Button("Preview")) c.preview(state.preset, state.place_silk);
+    if (ImGui::Button("Preview")) state.start(c);
     ImGui::SameLine();
     ImGui::BeginDisabled(!c.has_preview());
     if (ImGui::Button("Apply")) changed = c.apply();
@@ -413,6 +447,8 @@ bool draw_fast_placement_panel(GuiFastPlacementController& c, FastPlacementPanel
         c.revert_to_original();
         changed = true;
     }
+    ImGui::EndDisabled();
+    if (!state.error.empty()) ImGui::TextWrapped("%s", state.error.c_str());
     if (!c.error().empty()) ImGui::TextWrapped("%s", c.error().c_str());
     const auto& m = c.metrics();
     ImGui::Separator();

@@ -338,6 +338,7 @@ class Server:
     root: Path
     full: bool = False
     writes: bool = False
+    initialized: bool = False
 
     def dispatch(self, name, args, folder, hashes):
         tool = CATALOG.get(name)
@@ -415,12 +416,15 @@ class Server:
             if (not isinstance(version, str) or not isinstance(params.get("clientInfo", {}), dict)
                     or not isinstance(params.get("capabilities", {}), dict)):
                 raise RpcError(-32602, "Invalid initialize parameters")
+            self.initialized = True
             return dict(protocolVersion=version if version in VERSIONS else VERSIONS[0],
                         capabilities=dict(tools={}, resources={}), serverInfo=dict(name="hyperroute", version="1.0"))
         if method in ("ping", "tools/list", "resources/list"):
             if params:
                 raise RpcError(-32602, "Unexpected parameters")
             if method == "tools/list":
+                if not self.initialized:
+                    raise RpcError(-32002, "Initialize the session before listing tools")
                 index = CATALOG if self.full else COMPACT
                 return dict(tools=[tool.descriptor(key) for key, tool in index.items()])
             if method == "resources/list":

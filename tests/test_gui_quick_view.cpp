@@ -599,6 +599,15 @@ TEST_CASE("All preview modes load the same DSN and route to a session", "[gui_qu
     REQUIRE(kr::gui_quick_build_route_args(state, scene, sync, args, error));
     CHECK(args == std::vector<std::string>{"--input", path, "--output", state.value("output").str_val, "--progress"});
     CHECK(state.value("output").str_val.ends_with(".ses"));
+    state.set_bool("ai_guide", true);
+    state.set_double("ai_guide_alpha", 0.4);
+    REQUIRE(kr::gui_quick_build_route_args(state, scene, sync, args, error));
+    REQUIRE(args.size() >= 3);
+    CHECK(std::vector<std::string>(args.end() - 3, args.end()) ==
+          std::vector<std::string>{"--ai-guide", "--ai-guide-alpha", "0.4"});
+    state.set_double("ai_guide_alpha", 1.1);
+    CHECK_FALSE(kr::gui_quick_build_route_args(state, scene, sync, args, error));
+    CHECK(error.find("--ai-guide-alpha") != std::string::npos);
     CHECK_FALSE(kr::gui_quick_build_webgl_args(state, scene, sync, args, error));
     CHECK_FALSE(kr::gui_load_quick_board_text("(pcb broken", "broken.dsn", scene, error));
     CHECK(error.find("DSN") != std::string::npos);

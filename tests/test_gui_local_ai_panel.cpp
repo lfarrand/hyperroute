@@ -185,6 +185,7 @@ TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cance
     panel.initialize(root / "prefs");
     panel.sync(doc, view);
     REQUIRE(panel.verified());
+    CHECK(panel.active_pack().empty());  // Fixture capability is not a usable model.
     auto report = panel.self_test();
     REQUIRE(report.probes.size() == 3);
     REQUIRE(report.outcome == local_ai_manager::Outcome::Pass);

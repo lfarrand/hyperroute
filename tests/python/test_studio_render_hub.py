@@ -6,8 +6,10 @@ import http.client
 import json
 import os
 from pathlib import Path
+import shutil
 import socket
 import struct
+import subprocess
 import sys
 import tempfile
 import threading
@@ -74,6 +76,8 @@ class StudioHubTests(unittest.TestCase):
             self.assertTrue(server.verify_request(None, ("192.168.1.1", 1)))
             code, headers, page = self.request("/", Authorization="")
             self.assertEqual(code, 200)
+            self.assertEqual(self.request("/favicon.ico", Authorization="")[0], 204)
+            self.assertIn(b"prefers-color-scheme:light", page)
             self.assertNotIn(server.token.encode(), page)
             self.assertNotIn(b"a.kicad_pcb", page)
             self.assertIn("connect-src 'self'", headers["Content-Security-Policy"])
@@ -87,6 +91,40 @@ class StudioHubTests(unittest.TestCase):
             for bad in ({"Origin": "null"}, {"Host": "bad.invalid"}, {"Sec-Fetch-Site": "cross-site"}):
                 self.assertEqual(self.request(self.render, self.data, **bad)[0], 403)
             self.runner.assert_not_called()
+
+    @unittest.skipUnless(shutil.which("node"), "Node runs the inline client without a browser")
+    def test_client_disconnects_after_failed_reconnect(self):
+        script = hub.PAGE.split("<script>", 1)[1].split("</script>", 1)[0]
+        # Run the shipped handlers with just the DOM methods they need.
+        harness = """
+        const assert = require('assert').strict;
+        const fields = {board:{replaceChildren(...options){this.options=options}}};
+        const document = {getElementById(id){return fields[id] ||= {}}};
+        function Option(name,value){this.value=value}
+        let requests=0;
+        async function fetch(path,{headers}){
+          ++requests;
+          assert.equal(path,'/api/boards');
+          const ok=headers.Authorization==='Bearer valid';
+          return {ok,json:async()=>ok?{boards:['a.kicad_pcb']}:{error:'Unauthorized'}};
+        }
+        """
+        checks = """
+        (async()=>{
+          assert.equal(requests,0);
+          fields.token.value='valid';
+          await fields.connect.onclick();
+          assert.equal(fields.board.options[0].value,'a.kicad_pcb');
+          assert.equal(fields.render.disabled,false);
+          fields.token.value='invalid';
+          await fields.connect.onclick();
+          assert.equal(fields.board.options.length,0);
+          assert.equal(fields.render.disabled,true);
+          assert.equal(fields.status.textContent,'Unauthorized');
+          assert.equal(requests,2);
+        })().catch(error=>{console.error(error);process.exitCode=1});
+        """
+        subprocess.run(["node", "-"], input=(harness + script + checks).encode(), check=True, timeout=10)
 
     def test_real_requests_without_server_dns_or_outbound_connections(self):
         connect = socket.socket.connect
@@ -135,6 +173,10 @@ class StudioHubTests(unittest.TestCase):
 
     def test_limits_and_bad_input(self):
         with self.local():
+            for samples in (0, 257, 1.5):
+                code, _, message = self.request(self.render, self.data | {"spp": samples})
+                self.assertEqual(code, 400)
+                self.assertIn("Samples must be a whole number from 1 to 256", json.loads(message)["error"])
             for fields in ({"width": True}, {"height": -1}, {"spp": 257}, {"spp": 1.5},
                            {"width": 4097}, {"camera": "Other"}, {"id": "."}, {"option": 3},
                            {"width": 4096, "height": 4096}):

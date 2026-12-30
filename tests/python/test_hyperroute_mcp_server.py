@@ -43,6 +43,11 @@ def wire(project, data, *flags):
     return output.getvalue()
 
 
+def list_tools(project, *flags):
+    init = request("initialize", {"protocolVersion": "2025-06-18"})
+    return wire(project, init + request("tools/list"), *flags).splitlines(keepends=True)[1]
+
+
 def body(project, name, /, **args):
     packet = json.loads(wire(project, call(name, **args)))["result"]
     assert not packet["isError"], packet
@@ -73,6 +78,11 @@ class HyperRouteMcpServerTests(unittest.TestCase):
         self.addCleanup(self._tmp.cleanup)
         self.tmp_path = Path(self._tmp.name)
         self.project = shutil.copytree(FIXTURES / "release_jobset", self.tmp_path / "board")
+
+    def test_listing_requires_successful_initialization(self):
+        data = request("tools/list") + request("initialize", {}) + request("tools/list")
+        replies = wire(self.project, data).splitlines()
+        self.assertEqual([json.loads(r)["error"]["code"] for r in replies], [-32002, -32602, -32002])
 
     def test_mixed_transport_and_utf8_lengths(self):
         project = self.project
@@ -134,9 +144,9 @@ class HyperRouteMcpServerTests(unittest.TestCase):
 
     def test_catalog_wire_budget_and_schema_identity(self):
         project = self.project
-        compact, full = [wire(project, request("tools/list"), *flags).rstrip(b"\n")
+        compact, full = [list_tools(project, *flags).rstrip(b"\n")
                          for flags in ([], ["--full-tool-list"])]
-        self.assertEqual(full, wire(project, request("tools/list"), "--full-catalog").rstrip(b"\n"))
+        self.assertEqual(full, list_tools(project, "--full-catalog").rstrip(b"\n"))
         self.assertEqual(compact, mcp.canonical(json.loads(compact)).encode())
         # Conservative engineering guard for this ASCII catalog. Count punctuation separately.
         estimate = max((len(compact) + 2) // 3, len(re.findall(rb"\w+|[^\w\s]", compact)))

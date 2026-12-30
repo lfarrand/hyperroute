@@ -1,5 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/version.hpp"
+#include <iostream>
+#include <string_view>
+#ifdef _WIN32
+#include <io.h>
+#endif
 #include "kr/ai_worker_protocol.hpp"
 #include "kr/worker_frame.hpp"
 
@@ -113,14 +119,35 @@ bool confine(kr::worker::Pipe input, kr::worker::Pipe output) {
 
 }  // namespace
 
-int main(int argc, char**) {
+int main(int argc, char** argv) {
+    constexpr auto usage = "Usage: hyperroute-ai < input\nRead framed requests from a pipe. Write framed responses to stdout.\n";
+    if (argc == 2 && std::string_view(argv[1]) == "--version") {
+        std::cout << "hyperroute-ai " KR_VERSION "\n";
+        return 0;
+    }
+    if (argc == 2 && std::string_view(argv[1]) == "--help") {
+        std::cout << usage;
+        return 0;
+    }
+#ifdef _WIN32
+    const bool interactive = _isatty(_fileno(stdin)) != 0;
+#else
+    const bool interactive = isatty(STDIN_FILENO) != 0;
+#endif
+    if (argc != 1 || interactive) {
+        std::cerr << usage;
+        return 2;
+    }
 #ifdef _WIN32
     const auto input = GetStdHandle(STD_INPUT_HANDLE);
     const auto output = GetStdHandle(STD_OUTPUT_HANDLE);
 #else
     constexpr int input = STDIN_FILENO, output = STDOUT_FILENO;
 #endif
-    if (argc != 1 || !confine(input, output)) return 2;
+    if (!confine(input, output)) {
+        std::cerr << "Cannot start the isolated worker. " << usage;
+        return 2;
+    }
     try {
         kr::ai::Session session;
         while (auto frame = kr::worker::read_frame(input)) {

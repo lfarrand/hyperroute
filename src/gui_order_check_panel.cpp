@@ -135,7 +135,8 @@ void file_table(GuiOrderCheckPanel& panel, const GuiThemeTokens& theme) {
 }
 }  // namespace
 
-void draw_order_check_panel(GuiOrderCheckPanel& panel, const GuiThemeTokens& theme) {
+void draw_order_check_panel(GuiOrderCheckPanel& panel, const GuiThemeTokens& theme,
+                            const std::function<void()>& browse) {
     using namespace ImGui;
     PushID(&panel);
     if (GetTime() >= panel.next_check) {
@@ -160,19 +161,26 @@ void draw_order_check_panel(GuiOrderCheckPanel& panel, const GuiThemeTokens& the
     }
     InputText("Filter files", panel.filter.data(), panel.filter.size());
     InputText("Note for next approvals", panel.note.data(), panel.note.size());
-    InputText("New directory or .zip", panel.destination.data(), panel.destination.size());
+    TextUnformatted("New directory or .zip");
+    if (browse) SetNextItemWidth(-CalcTextSize("Browse ZIP...").x - GetStyle().FramePadding.x * 2 - GetStyle().ItemSpacing.x);
+    InputText("##destination", panel.destination.data(), panel.destination.size());
+    if (browse) {
+        SameLine();
+        if (Button("Browse ZIP...")) browse();
+    }
     Checkbox("Require complete fabrication set", &panel.output.require_complete_fab_set);
     SameLine();
     TextDisabled("%s", panel.output.sign ? "Ed25519" : "Unsigned");
     const auto reason = panel.gate.blocker(panel.output.require_complete_fab_set);
     BeginDisabled(!reason.empty() || !panel.destination[0]);
-    if (Button("Export Approved Package...")) {
+    if (Button("Export Approved Package")) {
         attempt(panel, [&] {
             panel.exported_manifest = panel.gate.export_approved_package(panel.destination.data(), panel.output);
             panel.message = "Exported to " + std::string(panel.destination.data());
         });
     }
     EndDisabled();
+    if (!panel.destination[0]) TextWrapped("Enter a new destination or browse for a ZIP file.");
     if (!reason.empty()) {
         SameLine();
         TextWrapped("%s", reason.c_str());
@@ -191,7 +199,7 @@ void draw_order_check_panel(GuiOrderCheckPanel& panel, const GuiThemeTokens& the
     PopID();
 }
 #else
-void draw_order_check_panel(GuiOrderCheckPanel&, const GuiThemeTokens&) {}
+void draw_order_check_panel(GuiOrderCheckPanel&, const GuiThemeTokens&, const std::function<void()>&) {}
 #endif
 
 }  // namespace kr

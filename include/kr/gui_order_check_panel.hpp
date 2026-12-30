@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <functional>
+
 #include "kr/gui_theme.hpp"
 #include "kr/order_file_gate.hpp"
 
@@ -22,6 +24,7 @@ struct GuiOrderCheckPanel {
     double next_check = 0;
 };
 
-void draw_order_check_panel(GuiOrderCheckPanel& panel, const GuiThemeTokens& theme);
+void draw_order_check_panel(GuiOrderCheckPanel& panel, const GuiThemeTokens& theme,
+                            const std::function<void()>& browse = {});
 
 }  // namespace kr

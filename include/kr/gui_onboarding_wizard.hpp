@@ -19,6 +19,7 @@ namespace kr {
 
 class GuiOnboardingWizard {
 public:
+    static constexpr int kKiCadMajor = 10;
     enum class Step { Tools = 1, Project, Agents };
     enum class Entry { Open, Import, Starter, Recent };
     enum class Status { Neutral, Ready, Attention };
@@ -40,10 +41,11 @@ public:
         std::function<local_ai_manager::SelfTestReport()> self_test;
         std::function<Check()> ipc_status, register_ipc;
 
-        // Open/import/create locally and return the resulting absolute KiCad
+        // Open/import/create locally and return the resulting absolute project
         // file path, or nullopt on cancel. Only Recent supplies an input path.
         std::function<std::optional<std::string>(Entry, std::string_view)> choose_project;
         std::vector<std::string> recent_projects;
+        std::string workspace;
         std::string server_script;  // Absolute path to the installed hyperroute_mcp_server.py
         std::string python = "python";
     };
@@ -61,6 +63,7 @@ public:
     void reopen_from_help();
 
     void probe(const Host&);
+    void probe_versions(const Host&);
     void run_self_test(const Host&);
     bool choose(const Host&, Entry, std::string_view recent = {});
     void register_plugin(const Host&);
@@ -73,7 +76,7 @@ public:
 
     std::string save_state_json() const;
     bool load_state_json(std::string_view json, std::string& error);
-    // Empty until both a project and a trusted local server path are supplied.
+    // A selected project or a dedicated local workspace scopes the server.
     std::string mcp_config_json(const Host&) const;
 
 private:
