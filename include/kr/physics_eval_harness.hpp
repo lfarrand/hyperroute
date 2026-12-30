@@ -2,7 +2,6 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
-#include <array>
 #include <complex>
 #include <optional>
 #include <string>

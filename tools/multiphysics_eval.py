@@ -66,6 +66,7 @@ def linear(field, scale):
     label(probe["location"])
     require(0 <= number(probe["low_hz"]) <= number(field["sample_hz"]) <=
             number(probe["high_hz"]), "invalid window")
+    require(isinstance(field["sample"], list), "expected complex pair")
     re, im = map(number, field["sample"])
     if scale == "linear":
         return complex(re, im)
@@ -80,7 +81,7 @@ def registration(row, blind=False):
     name = label(row["id"])
     label(row["source"])
     ref = row["reference"]
-    require(abs(linear(ref, row["scale"])) > 0, "zero relative reference")
+    require(number(abs(linear(ref, row["scale"]))) > 0, "zero relative reference")
     group = ref["probe"]["reference"]
     tolerance = number(row["tolerance"])
     require(tolerance > 0, "nonpositive tolerance")
@@ -121,7 +122,8 @@ def evaluate(row, locks):
     score["provenance"] = dict(p, spec_sha=score["spec_sha"])
     if score["reference_class"] == "B":
         lock = locks.get(score["id"], {})
-        if lock.get("tolerance_sha") != score["tolerance_sha"]:
+        if (lock.get("reference_class") != "B" or lock.get("tolerance_sha") != score["tolerance_sha"]
+                or row.get("tolerance_sha", score["tolerance_sha"]) != score["tolerance_sha"]):
             notes.append("tolerance_lock_mismatch")
     if ref["probe"] != obs["probe"] or ref["sample_hz"] != obs["sample_hz"]:
         notes.append("probe_mismatch")
@@ -189,6 +191,8 @@ def regressions(current, baseline, locks):
             before = baseline[name]
             require(type(before["band"]) is int and 1 <= before["band"] <= 4 and
                     type(before["passed"]) is bool, "invalid baseline")
+            if before["spec_sha"] != row["spec_sha"]:
+                yield f"{name} changed comparison inputs"
             if row["band"] > before["band"] or (before["passed"] and not row["passed"]):
                 yield f"{name} tier slip"
     for name, row in current.items():
@@ -222,6 +226,9 @@ def main(argv=None):
         paths = [p.resolve() for p in (args.input, args.locks, args.check_tier_slip,
                                       args.jsonl, args.markdown) if p]
         require(len(set(paths)) == len(paths), "inputs and outputs must be distinct")
+        existing = [p for p in paths if p.exists()]
+        require(not any(p.samefile(q) for i, p in enumerate(existing) for q in existing[:i]),
+                "input and output share a file")
         rows = read(args.input)
         old, locks = read(args.check_tier_slip), read(args.locks)
         require(not args.register or not (old or locks or args.markdown), "incompatible registration options")
