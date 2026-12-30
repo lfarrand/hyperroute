@@ -4,15 +4,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 958.
+- Items in the plan: 980.
 
 - Done: 719.
 
-- Not done: 239.
+- Not done: 261.
 
 - In progress: 53.
 
-- Open: 185.
+- Open: 207.
 
 - Blocked: 1.
 
@@ -2935,6 +2935,60 @@ Beside the waves: item 7 in a separate visible editor session.
     - **957** Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer (follows 737, 839, 840, 922, 924).
     <!-- 958 -->
     - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (follows 769, 811, 821, 920, 922, 923, 925).
+
+53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge.
+    <!-- 959 -->
+    - **959** Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis (follows 460, 507, 639, 665, 792, 840).
+    <!-- 960 -->
+    - **960** Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL (follows 258, 501, 665, 684, 732, 822, 899, 959).
+    <!-- 961 -->
+    - **961** Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients (follows 407, 635, 793, 898, 960).
+    <!-- 962 -->
+    - **962** Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel (follows 506, 507, 672, 687, 794, 864, 903, 959).
+    <!-- 963 -->
+    - **963** Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs (follows 507, 604, 657, 687, 840, 865, 895, 939, 959, 960).
+    <!-- 964 -->
+    - **964** Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector (follows 483, 516, 598, 846, 848, 914, 918, 963).
+
+54. **Wave 54.** HyperRoute 2030+ Closed-Loop Physical Lab Digital Twin, Inverse-Physics Calibration, Optimal Panel Coupons, and Verifier-Guided Local AI Self-Improvement.
+    <!-- 965 -->
+    - **965** Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin (follows 541, 566, 610, 725, 732, 798, 802, 825, 828, 956).
+    <!-- 966 -->
+    - **966** Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards (follows 541, 559, 568, 798, 802, 919, 926, 933, 940, 941, 944, 965).
+    <!-- 967 -->
+    - **967** Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models (follows 606, 662, 678, 966).
+    <!-- 968 -->
+    - **968** Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates (follows 813, 814, 921, 952, 953, 954, 956, 957).
+
+55. **Wave 55.** HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy.
+    <!-- 969 -->
+    - **969** Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine (follows 496, 846, 847, 890).
+    <!-- 970 -->
+    - **970** Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer (follows 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945).
+    <!-- 971 -->
+    - **971** Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones (follows 506, 672, 962).
+
+56. **Wave 56.** HyperRoute 2030+ Autonomous Bed-of-Nails Fixtures, Proof-Carrying Boundary-Scan, Zero-Spin Alternate Qualification, Reflow Meniscus Yield, and Right-to-Repair Cartridges.
+    <!-- 972 -->
+    - **972** Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler (follows 345, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942).
+    <!-- 973 -->
+    - **973** Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety (follows 610, 682, 960).
+    <!-- 974 -->
+    - **974** Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer (follows 407, 564, 639, 666, 685, 686, 687, 799, 802, 823, 867, 891, 896, 902, 944, 963).
+    <!-- 975 -->
+    - **975** 3D Laplace-Young capillary solder-meniscus, stencil-aperture, and transient reflow wetting-torque yield co-optimizer against tombstoning and component lift (follows 608, 676, 680, 805, 872, 940, 943, 944, 965).
+    <!-- 976 -->
+    - **976** Right-to-Repair IP-safe diagnostic cartridge (.hrrepair), optimal active-entropy fault tree, and neighbor-safe hot-air rework thermal shield compiler (follows 639, 672, 676, 828, 893, 944, 956, 974).
+
+57. **Wave 57.** HyperRoute 2030+ Post-FR4 Frontier Substrates: 2.5D/3D Chiplet Interposers, Co-Packaged Photonics, Conformal 3D-MID/Aerosol-Jet, and Cryogenic/Space Extreme Physics.
+    <!-- 977 -->
+    - **977** 2.5D/3D chiplet silicon/glass/organic interposer RDL, UCIe/BoW microbump escape, CMP metal-density compliance, and post-bond spare-lane repair co-router (follows 669, 836, 876, 899, 927, 942, 944, 947, 960, 969).
+    <!-- 978 -->
+    - **978** Co-packaged integrated photonics (CPO), adiabatic G2 Euler-spiral waveguide-plus-copper co-router, and coupled thermo-optic alignment/heater budgeter (follows 651, 669, 926, 940, 944, 966, 969, 977).
+    <!-- 979 -->
+    - **979** Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier (follows 443, 708, 784, 911, 926, 930, 937, 969).
+    <!-- 980 -->
+    - **980** Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics (follows 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971).
 
 <!-- plan_graph: end order -->
 

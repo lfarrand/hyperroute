@@ -2799,6 +2799,28 @@ item's work can be done on a cloud machine.
 | 956 | Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting | CI | gui_ai_engineering, gui_local_ai_panel, gui_app, tests | 404, 825, 829, 906, 922, 924 | open |
 | 957 | Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer | CI | native_pdf_datasheet, gui_local_ai_panel, gui_ai_engineering, tests | 737, 839, 840, 922, 924 | open |
 | 958 | Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding | CI, PC | local_ai_model_manager, gui_ai_worker, gui_local_ai_panel, tests | 769, 811, 821, 920, 922, 923, 925 | open |
+| 959 | Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis | CI | formal_power_seq, pin_voltage_limits, spice_sim, tests | 204, 459, 460, 507, 639, 665, 792, 840 | open |
+| 960 | Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL | CI | hw_fw_lockstep, swap_contract, ai_schematic_copilot, tests | 256, 258, 410, 501, 665, 684, 732, 822, 899, 959 | open |
+| 961 | Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients | CI | fw_noise_schedule, pin_voltage_limits, spice_sim, tests | 407, 635, 793, 898, 960 | open |
+| 962 | Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel | CI | proof_carrying_layout, insulation_surface, tests | 246, 247, 248, 250, 251, 506, 507, 672, 687, 794, 864, 903, 959 | open |
+| 963 | Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs | CI | circuit_crate, design_block, collab_oplog, tests | 286, 507, 604, 657, 687, 840, 865, 895, 939, 959, 960 | open |
+| 964 | Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector | CI | semantic_git_merge, router_repair, collab_oplog, tests | 53, 109, 198, 400, 483, 516, 598, 846, 848, 914, 918, 963 | open |
+| 965 | Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin | CI | local_instrument_twin, gui_ai_engineering, tests | 286, 410, 541, 566, 610, 725, 732, 798, 802, 825, 828, 956 | open |
+| 966 | Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards | CI | inverse_physics_cal, em3d_optimetrics, stackup_dispersion, tests | 286, 541, 559, 568, 798, 802, 919, 926, 933, 940, 941, 944, 965 | open |
+| 967 | Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models | CI | panel_coupon_doe, fab_profile_audit, stackup_dispersion, tests | 268, 606, 662, 678, 966 | open |
+| 968 | Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates | CI, PC | local_circuit_eval, hrpack_registry, ai_native_worker_main, tests | 286, 813, 814, 921, 952, 953, 954, 956, 957 | open |
+| 969 | Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine | CI, PC | delaunay_topological_router, bus_router, router_repair, tests | 143, 239, 242, 243, 496, 846, 847, 890 | open |
+| 970 | Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer | CI | planar_passive_synth, rf_copper, em3d_optimetrics, tests | 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945 | open |
+| 971 | Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones | CI | bounded_damage_router, bus_router, proof_carrying_layout, tests | 143, 186, 506, 672, 962 | open |
+| 972 | Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler | CI | fixture_compiler, board_reliability_mech, dft_coverage, tests | 334, 345, 400, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942 | open |
+| 973 | Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety | CI | boundary_scan_proof, dft_coverage, hw_fw_lockstep, tests | 610, 682, 960 | open |
+| 974 | Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer | CI | alternate_part_qual, variant_cost, dfa_solder_audit, tests | 406, 407, 410, 564, 639, 666, 685, 686, 687, 799, 802, 823, 867, 891, 896, 902, 944, 963 | open |
+| 975 | 3D Laplace-Young capillary solder-meniscus, stencil-aperture, and transient reflow wetting-torque yield co-optimizer against tombstoning and component lift | CI | reflow_meniscus_opt, dfa_solder_audit, thermal_dc, tests | 266, 608, 676, 680, 805, 872, 940, 943, 944, 965 | open |
+| 976 | Right-to-Repair IP-safe diagnostic cartridge (.hrrepair), optimal active-entropy fault tree, and neighbor-safe hot-air rework thermal shield compiler | CI | repair_cartridge, compliance_audit, thermal_dc, tests | 286, 639, 672, 676, 828, 893, 944, 956, 974 | open |
+| 977 | 2.5D/3D chiplet silicon/glass/organic interposer RDL, UCIe/BoW microbump escape, CMP metal-density compliance, and post-bond spare-lane repair co-router | CI, PC | interposer_rdl_router, package_codesign, pex_extract, tests | 55, 669, 836, 876, 899, 927, 942, 944, 947, 960, 969 | open |
+| 978 | Co-packaged integrated photonics (CPO), adiabatic G2 Euler-spiral waveguide-plus-copper co-router, and coupled thermo-optic alignment/heater budgeter | CI | photonics_cpo_router, package_codesign, thermal_dc, tests | 239, 651, 669, 926, 940, 944, 966, 969, 977 | open |
+| 979 | Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier | CI | conformal_3d_mid_router, rigid_flex_fold, fdtd_cpu, tests | 239, 244, 443, 708, 784, 911, 926, 930, 937, 969 | open |
+| 980 | Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics | CI | extreme_env_physics, thermal_dc, fdtd_cpu, tests | 247, 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971 | open |
 
 ### Order of work
 
@@ -2872,6 +2894,11 @@ stays in the item table.
 | 50 | Ansys HFSS Full-Wave 3D EM Workstation Parity: Palace AMR/curvilinear/PROM fast sweeps, layered ECAD/hierarchical meshing, 3D FEM Eigenmode, 2D eigenmode Wave Ports & Modal/Terminal de-embedding, surface RWG-MoM/CMA, periodic Floquet/finite arrays, two-way RF electrothermal/CTE detuning, 3D EM Optimetrics/adjoint sensitivity, MPI/GPU Palace FEM, pyhyperem SDK, product-scale SBR, bent flex EM, Fields Calculator, and open black-box .hremcomp components | 926, 927, 928, 929, 930, 931, 932, 933, 934, 935, 936, 937, 938, 939 | Phase DB (items 926 to 939, synthesized from the 2026-12-30 Parallel CLI Ansys HFSS clean-room gap audit — see [notes](research/ansys-hfss-gap-audit-2026-12-30/NOTES.md)). Strictly clean-room and offline-first (`Item 286`): out-of-process Gmsh/Palace/Bempp-cl bridges and native C++20 solvers, zero proprietary `.a3dcomp` decryption or military whole-aircraft RCS. |
 | 51 | Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification: unified offline materials DB, Class A/B/C solver eval + singularity/resonance guards, continuum via/TSV/package thermo-viscoelastic & build-stage FEM, transient Fickian moisture warpage, nonlinear/pulsed/interposer thermal FEM, 2D/axisym MQS eddy/shield/magnet FEM, piezo/MLCC-singing & enclosure acoustics, filled TSV RC, gasket/hole mechanics, composable dataset pipeline, and declarative op-log Play mode | 940, 941, 942, 943, 944, 945, 946, 947, 948, 949, 950 | Phase DC (items 940 to 950, synthesized from two independent 2026-12-30 Parallel CLI audits of `outside5sigma.com/applied-multiphysics/` — see [notes](research/outside5sigma-multiphysics-2026-12-30/NOTES.md)). Strictly clean-room native C++20/offline Python (`Item 286`), zero `GPL-3.0-or-later` code or browser/cloud dependencies. |
 | 52 | Post-DA Local AI Experience Wave 4 (queued once Phase DA lands): spatial lasso/probe-to-ask context & datasheet pinout overlay, sub-10ms deterministic zero-LLM fast path & cosmetic-edit prefix delta-invalidation, progressive Draft-Fast to Verify-Deep escalation, .hrstyle.json house rules & post-rejection rule capture + Git/Time Machine impact briefs, Design Review Board walkthrough, offline Bench Bring-Up fault-isolation copilot, pinned PDF thumbnail citations, and blast-radius ribbon / Privacy Lock inspector / crash-safe persistence | 951, 952, 953, 954, 955, 956, 957, 958 | Phase DD (items 951 to 958, Lee 2026-12-30). Strictly queued after Phase DA (`920` to `925`) lands; 100% offline (`Item 286`), zero network calls, zero hidden prompt state, atomic single-undo edits, and unchanged routing defaults. |
+| 53 | HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge | 959, 960, 961, 962, 963, 964 | Phase DE (items 959 to 964, synthesized from Astra 6.3 Extra High + Gemini Carbon High 2026-12-30 vision audits; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). Long-term formal correctness, cross-stack co-synthesis, `.hrproof`, `.hrcrate`, and deterministic 3-way semantic hardware merge; strictly deterministic and offline-first (`Item 286`). |
+| 54 | HyperRoute 2030+ Closed-Loop Physical Lab Digital Twin, Inverse-Physics Calibration, Optimal Panel Coupons, and Verifier-Guided Local AI Self-Improvement | 965, 966, 967, 968 | Phase DF (items 965 to 968, synthesized from Astra 6.3 Extra High + Gemini Carbon High audits + Lee's 2026-12-30 local AI distillation/RLVR request; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). Air-gapped local bench instrumentation, Fisher-guarded `.hrcal.json` inverse calibration, minimal process coupons, and offline verifier-guided STaR/GKD/RLVR training with fresh sealed gates. |
+| 55 | HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy | 969, 970, 971 | Phase DG (items 969 to 971, synthesized from Astra 6.3 Extra High + Gemini Carbon High audits; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). Addresses Section 5's topological push-and-shove challenge with Constrained Delaunay cut-capacity routing, planar magnetics/T-coil co-synthesis, and 3D bounded-damage spatial channel separation proofs. |
+| 56 | HyperRoute 2030+ Autonomous Bed-of-Nails Fixtures, Proof-Carrying Boundary-Scan, Zero-Spin Alternate Qualification, Reflow Meniscus Yield, and Right-to-Repair Cartridges | 972, 973, 974, 975, 976 | Phase DH (items 972 to 976, synthesized from Astra 6.3 Extra High + Gemini Carbon High audits; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). End-to-end physical test fixture & pogo PCB compilation, contention-free JTAG proofs, firmware-invariant alternate qualification, 3D capillary reflow optimization, and IP-safe `.hrrepair` diagnostic cartridges. |
+| 57 | HyperRoute 2030+ Post-FR4 Frontier Substrates: 2.5D/3D Chiplet Interposers, Co-Packaged Photonics, Conformal 3D-MID/Aerosol-Jet, and Cryogenic/Space Extreme Physics | 977, 978, 979, 980 | Phase DI (items 977 to 980, synthesized from Astra 6.3 Extra High + Gemini Carbon High audits; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). Multi-year frontier substrates extending HyperRoute's deterministic physical compiler to UCIe interposers, adiabatic photonics, doubly curved 3D housings, and millikelvin/space environments. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3855,6 +3882,60 @@ Beside the waves: item 7 in a separate visible editor session.
     - **957** Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer (follows 737, 839, 840, 922, 924).
     <!-- 958 -->
     - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (follows 769, 811, 821, 920, 922, 923, 925).
+
+53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge.
+    <!-- 959 -->
+    - **959** Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis (follows 460, 507, 639, 665, 792, 840).
+    <!-- 960 -->
+    - **960** Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL (follows 258, 501, 665, 684, 732, 822, 899, 959).
+    <!-- 961 -->
+    - **961** Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients (follows 407, 635, 793, 898, 960).
+    <!-- 962 -->
+    - **962** Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel (follows 506, 507, 672, 687, 794, 864, 903, 959).
+    <!-- 963 -->
+    - **963** Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs (follows 507, 604, 657, 687, 840, 865, 895, 939, 959, 960).
+    <!-- 964 -->
+    - **964** Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector (follows 483, 516, 598, 846, 848, 914, 918, 963).
+
+54. **Wave 54.** HyperRoute 2030+ Closed-Loop Physical Lab Digital Twin, Inverse-Physics Calibration, Optimal Panel Coupons, and Verifier-Guided Local AI Self-Improvement.
+    <!-- 965 -->
+    - **965** Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin (follows 541, 566, 610, 725, 732, 798, 802, 825, 828, 956).
+    <!-- 966 -->
+    - **966** Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards (follows 541, 559, 568, 798, 802, 919, 926, 933, 940, 941, 944, 965).
+    <!-- 967 -->
+    - **967** Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models (follows 606, 662, 678, 966).
+    <!-- 968 -->
+    - **968** Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates (follows 813, 814, 921, 952, 953, 954, 956, 957).
+
+55. **Wave 55.** HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy.
+    <!-- 969 -->
+    - **969** Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine (follows 496, 846, 847, 890).
+    <!-- 970 -->
+    - **970** Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer (follows 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945).
+    <!-- 971 -->
+    - **971** Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones (follows 506, 672, 962).
+
+56. **Wave 56.** HyperRoute 2030+ Autonomous Bed-of-Nails Fixtures, Proof-Carrying Boundary-Scan, Zero-Spin Alternate Qualification, Reflow Meniscus Yield, and Right-to-Repair Cartridges.
+    <!-- 972 -->
+    - **972** Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler (follows 345, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942).
+    <!-- 973 -->
+    - **973** Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety (follows 610, 682, 960).
+    <!-- 974 -->
+    - **974** Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer (follows 407, 564, 639, 666, 685, 686, 687, 799, 802, 823, 867, 891, 896, 902, 944, 963).
+    <!-- 975 -->
+    - **975** 3D Laplace-Young capillary solder-meniscus, stencil-aperture, and transient reflow wetting-torque yield co-optimizer against tombstoning and component lift (follows 608, 676, 680, 805, 872, 940, 943, 944, 965).
+    <!-- 976 -->
+    - **976** Right-to-Repair IP-safe diagnostic cartridge (.hrrepair), optimal active-entropy fault tree, and neighbor-safe hot-air rework thermal shield compiler (follows 639, 672, 676, 828, 893, 944, 956, 974).
+
+57. **Wave 57.** HyperRoute 2030+ Post-FR4 Frontier Substrates: 2.5D/3D Chiplet Interposers, Co-Packaged Photonics, Conformal 3D-MID/Aerosol-Jet, and Cryogenic/Space Extreme Physics.
+    <!-- 977 -->
+    - **977** 2.5D/3D chiplet silicon/glass/organic interposer RDL, UCIe/BoW microbump escape, CMP metal-density compliance, and post-bond spare-lane repair co-router (follows 669, 836, 876, 899, 927, 942, 944, 947, 960, 969).
+    <!-- 978 -->
+    - **978** Co-packaged integrated photonics (CPO), adiabatic G2 Euler-spiral waveguide-plus-copper co-router, and coupled thermo-optic alignment/heater budgeter (follows 651, 669, 926, 940, 944, 966, 969, 977).
+    <!-- 979 -->
+    - **979** Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier (follows 443, 708, 784, 911, 926, 930, 937, 969).
+    <!-- 980 -->
+    - **980** Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics (follows 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971).
 
 <!-- plan_graph: end order -->
 
@@ -4993,6 +5074,71 @@ flowchart LR
     i956["956 Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting"]
     %% 957
     i957["957 Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer"]
+  end
+  %% Lane: Formal electrical sequencing, HW-FW-FPGA lockstep, and noise-aware firmware scheduling
+  subgraph formal_electrical_sequencing_hw_fw_fpga_lockstep_and_noise_aware_firmware_scheduling ["Lane: Formal electrical sequencing, HW-FW-FPGA lockstep, and noise-aware firmware scheduling"]
+    %% 959
+    i959["959 Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis"]
+    %% 960
+    i960["960 Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL"]
+    %% 961
+    i961["961 Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients"]
+  end
+  %% Lane: Proof-carrying layouts, Verifiable Circuit Crates, and semantic Git hardware merge
+  subgraph proof_carrying_layouts_verifiable_circuit_crates_and_semantic_git_hardware_merge ["Lane: Proof-carrying layouts, Verifiable Circuit Crates, and semantic Git hardware merge"]
+    %% 962
+    i962["962 Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone #lt;2,000 LoC zero-dependency proof kernel"]
+    %% 963
+    i963["963 Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs"]
+    %% 964
+    i964["964 Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector"]
+  end
+  %% Lane: Air-gapped lab instrument twin, inverse-physics calibration, and optimal panel coupons
+  subgraph air_gapped_lab_instrument_twin_inverse_physics_calibration_and_optimal_panel_coupons ["Lane: Air-gapped lab instrument twin, inverse-physics calibration, and optimal panel coupons"]
+    %% 965
+    i965["965 Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin"]
+    %% 966
+    i966["966 Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards"]
+    %% 967
+    i967["967 Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models"]
+  end
+  %% Lane: Offline verifier-guided local AI distillation and RLVR/GRPO self-improvement
+  subgraph offline_verifier_guided_local_ai_distillation_and_rlvr_grpo_self_improvement ["Lane: Offline verifier-guided local AI distillation and RLVR/GRPO self-improvement"]
+    %% 968
+    i968["968 Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates"]
+  end
+  %% Lane: Homotopy Delaunay curvilinear routing, 3D passive/magnetics co-synthesis, and bounded-damage separation
+  subgraph homotopy_delaunay_curvilinear_routing_3d_passive_magnetics_co_synthesis_and_bounded_damage_separation ["Lane: Homotopy Delaunay curvilinear routing, 3D passive/magnetics co-synthesis, and bounded-damage separation"]
+    %% 969
+    i969["969 Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine"]
+    %% 970
+    i970["970 Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer"]
+    %% 971
+    i971["971 Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones"]
+  end
+  %% Lane: Autonomous test fixtures, proof-carrying boundary-scan, alternate qualification, reflow yield, and Right-to-Repair
+  subgraph autonomous_test_fixtures_proof_carrying_boundary_scan_alternate_qualification_reflow_yield_and_right_to_repair ["Lane: Autonomous test fixtures, proof-carrying boundary-scan, alternate qualification, reflow yield, and Right-to-Repair"]
+    %% 972
+    i972["972 Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (#lt;500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler"]
+    %% 973
+    i973["973 Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety"]
+    %% 974
+    i974["974 Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer"]
+    %% 975
+    i975["975 3D Laplace-Young capillary solder-meniscus, stencil-aperture, and transient reflow wetting-torque yield co-optimizer against tombstoning and component lift"]
+    %% 976
+    i976["976 Right-to-Repair IP-safe diagnostic cartridge (.hrrepair), optimal active-entropy fault tree, and neighbor-safe hot-air rework thermal shield compiler"]
+  end
+  %% Lane: Post-FR4 frontier substrates: chiplet interposers, co-packaged photonics, conformal 3D-MID, and extreme-environment physics
+  subgraph post_fr4_frontier_substrates_chiplet_interposers_co_packaged_photonics_conformal_3d_mid_and_extreme_environment_physics ["Lane: Post-FR4 frontier substrates: chiplet interposers, co-packaged photonics, conformal 3D-MID, and extreme-environment physics"]
+    %% 977
+    i977["977 2.5D/3D chiplet silicon/glass/organic interposer RDL, UCIe/BoW microbump escape, CMP metal-density compliance, and post-bond spare-lane repair co-router"]
+    %% 978
+    i978["978 Co-packaged integrated photonics (CPO), adiabatic G2 Euler-spiral waveguide-plus-copper co-router, and coupled thermo-optic alignment/heater budgeter"]
+    %% 979
+    i979["979 Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier"]
+    %% 980
+    i980["980 Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -7160,6 +7306,300 @@ flowchart LR
   i923 --> i958
   %% 958 follows 925
   i925 --> i958
+  %% 959 follows 460
+  %% 959 follows 507
+  %% 959 follows 639
+  i639 --> i959
+  %% 959 follows 665
+  %% 959 follows 792
+  i792 --> i959
+  %% 959 follows 840
+  i840 --> i959
+  %% 960 follows 258
+  %% 960 follows 501
+  %% 960 follows 665
+  %% 960 follows 684
+  %% 960 follows 732
+  %% 960 follows 822
+  i822 --> i960
+  %% 960 follows 899
+  i899 --> i960
+  %% 960 follows 959
+  i959 --> i960
+  %% 961 follows 407
+  %% 961 follows 635
+  %% 961 follows 793
+  i793 --> i961
+  %% 961 follows 898
+  i898 --> i961
+  %% 961 follows 960
+  i960 --> i961
+  %% 962 follows 506
+  %% 962 follows 507
+  %% 962 follows 672
+  %% 962 follows 687
+  %% 962 follows 794
+  i794 --> i962
+  %% 962 follows 864
+  i864 --> i962
+  %% 962 follows 903
+  i903 --> i962
+  %% 962 follows 959
+  i959 --> i962
+  %% 963 follows 507
+  %% 963 follows 604
+  %% 963 follows 657
+  %% 963 follows 687
+  %% 963 follows 840
+  i840 --> i963
+  %% 963 follows 865
+  i865 --> i963
+  %% 963 follows 895
+  i895 --> i963
+  %% 963 follows 939
+  i939 --> i963
+  %% 963 follows 959
+  i959 --> i963
+  %% 963 follows 960
+  i960 --> i963
+  %% 964 follows 483
+  %% 964 follows 516
+  %% 964 follows 598
+  %% 964 follows 846
+  i846 --> i964
+  %% 964 follows 848
+  i848 --> i964
+  %% 964 follows 914
+  i914 --> i964
+  %% 964 follows 918
+  i918 --> i964
+  %% 964 follows 963
+  i963 --> i964
+  %% 965 follows 541
+  %% 965 follows 566
+  %% 965 follows 610
+  %% 965 follows 725
+  %% 965 follows 732
+  %% 965 follows 798
+  i798 --> i965
+  %% 965 follows 802
+  i802 --> i965
+  %% 965 follows 825
+  i825 --> i965
+  %% 965 follows 828
+  i828 --> i965
+  %% 965 follows 956
+  i956 --> i965
+  %% 966 follows 541
+  %% 966 follows 559
+  %% 966 follows 568
+  %% 966 follows 798
+  i798 --> i966
+  %% 966 follows 802
+  i802 --> i966
+  %% 966 follows 919
+  i919 --> i966
+  %% 966 follows 926
+  i926 --> i966
+  %% 966 follows 933
+  i933 --> i966
+  %% 966 follows 940
+  i940 --> i966
+  %% 966 follows 941
+  i941 --> i966
+  %% 966 follows 944
+  i944 --> i966
+  %% 966 follows 965
+  i965 --> i966
+  %% 967 follows 606
+  %% 967 follows 662
+  %% 967 follows 678
+  %% 967 follows 966
+  i966 --> i967
+  %% 968 follows 813
+  i813 --> i968
+  %% 968 follows 814
+  i814 --> i968
+  %% 968 follows 921
+  i921 --> i968
+  %% 968 follows 952
+  i952 --> i968
+  %% 968 follows 953
+  i953 --> i968
+  %% 968 follows 954
+  i954 --> i968
+  %% 968 follows 956
+  i956 --> i968
+  %% 968 follows 957
+  i957 --> i968
+  %% 969 follows 496
+  %% 969 follows 846
+  i846 --> i969
+  %% 969 follows 847
+  i847 --> i969
+  %% 969 follows 890
+  i890 --> i969
+  %% 970 follows 611
+  %% 970 follows 668
+  %% 970 follows 712
+  %% 970 follows 795
+  i795 --> i970
+  %% 970 follows 823
+  i823 --> i970
+  %% 970 follows 864
+  i864 --> i970
+  %% 970 follows 919
+  i919 --> i970
+  %% 970 follows 926
+  i926 --> i970
+  %% 970 follows 933
+  i933 --> i970
+  %% 970 follows 944
+  i944 --> i970
+  %% 970 follows 945
+  i945 --> i970
+  %% 971 follows 506
+  %% 971 follows 672
+  %% 971 follows 962
+  i962 --> i971
+  %% 972 follows 345
+  %% 972 follows 610
+  %% 972 follows 644
+  %% 972 follows 645
+  %% 972 follows 671
+  %% 972 follows 675
+  %% 972 follows 682
+  %% 972 follows 694
+  %% 972 follows 784
+  %% 972 follows 828
+  i828 --> i972
+  %% 972 follows 942
+  i942 --> i972
+  %% 973 follows 610
+  %% 973 follows 682
+  %% 973 follows 960
+  i960 --> i973
+  %% 974 follows 407
+  %% 974 follows 564
+  %% 974 follows 639
+  i639 --> i974
+  %% 974 follows 666
+  %% 974 follows 685
+  %% 974 follows 686
+  %% 974 follows 687
+  %% 974 follows 799
+  i799 --> i974
+  %% 974 follows 802
+  i802 --> i974
+  %% 974 follows 823
+  i823 --> i974
+  %% 974 follows 867
+  i867 --> i974
+  %% 974 follows 891
+  i891 --> i974
+  %% 974 follows 896
+  i896 --> i974
+  %% 974 follows 902
+  i902 --> i974
+  %% 974 follows 944
+  i944 --> i974
+  %% 974 follows 963
+  i963 --> i974
+  %% 975 follows 608
+  %% 975 follows 676
+  %% 975 follows 680
+  %% 975 follows 805
+  i805 --> i975
+  %% 975 follows 872
+  i872 --> i975
+  %% 975 follows 940
+  i940 --> i975
+  %% 975 follows 943
+  i943 --> i975
+  %% 975 follows 944
+  i944 --> i975
+  %% 975 follows 965
+  i965 --> i975
+  %% 976 follows 639
+  i639 --> i976
+  %% 976 follows 672
+  %% 976 follows 676
+  %% 976 follows 828
+  i828 --> i976
+  %% 976 follows 893
+  i893 --> i976
+  %% 976 follows 944
+  i944 --> i976
+  %% 976 follows 956
+  i956 --> i976
+  %% 976 follows 974
+  i974 --> i976
+  %% 977 follows 669
+  %% 977 follows 836
+  i836 --> i977
+  %% 977 follows 876
+  i876 --> i977
+  %% 977 follows 899
+  i899 --> i977
+  %% 977 follows 927
+  i927 --> i977
+  %% 977 follows 942
+  i942 --> i977
+  %% 977 follows 944
+  i944 --> i977
+  %% 977 follows 947
+  i947 --> i977
+  %% 977 follows 960
+  i960 --> i977
+  %% 977 follows 969
+  i969 --> i977
+  %% 978 follows 651
+  %% 978 follows 669
+  %% 978 follows 926
+  i926 --> i978
+  %% 978 follows 940
+  i940 --> i978
+  %% 978 follows 944
+  i944 --> i978
+  %% 978 follows 966
+  i966 --> i978
+  %% 978 follows 969
+  i969 --> i978
+  %% 978 follows 977
+  i977 --> i978
+  %% 979 follows 443
+  %% 979 follows 708
+  %% 979 follows 784
+  %% 979 follows 911
+  i911 --> i979
+  %% 979 follows 926
+  i926 --> i979
+  %% 979 follows 930
+  i930 --> i979
+  %% 979 follows 937
+  i937 --> i979
+  %% 979 follows 969
+  i969 --> i979
+  %% 980 follows 537
+  %% 980 follows 617
+  %% 980 follows 672
+  %% 980 follows 691
+  %% 980 follows 864
+  i864 --> i980
+  %% 980 follows 919
+  i919 --> i980
+  %% 980 follows 928
+  i928 --> i980
+  %% 980 follows 940
+  i940 --> i980
+  %% 980 follows 944
+  i944 --> i980
+  %% 980 follows 962
+  i962 --> i980
+  %% 980 follows 966
+  i966 --> i980
+  %% 980 follows 971
+  i971 --> i980
 ```
 
 <!-- plan_graph: end graph -->
@@ -7620,6 +8060,13 @@ file before the next writer starts. File order does not add a technical prerequi
 | MQS magnetics, piezo/enclosure vibro-acoustics, gasket/hole mechanics, composable field datasets, and declarative multiphysics Play mode | `src/nfc_coil_synth.cpp`, `src/inductive_sensor_synth.cpp`, `src/gui_enclosure_studio.cpp`, `src/collab_oplog.cpp`, `src/em3d_field_slices.cpp`, `src/em3d_contract.cpp` | **945**, **946**, **948**, **949**, **950** | Native 2D/axisymmetric MQS eddy-current/coil-proximity/shield-leakage/magnet-force FEM, termination-dependent piezo and MLCC singing plus enclosure cavity/vent/diaphragm vibro-acoustics, elastomer gasket squeeze and mounting-hole bearing-strain screening, symmetry-unfolding and dual-side discontinuous 3D dataset pipeline, and declarative hash-chained RFC 6902 multiphysics spec with stage invalidation and Play mode. |
 | Local AI fast-path query router, semantic prefix delta, progressive verification, and VRAM/privacy polish | `src/ai_native_worker_main.cpp`, `src/ai_kv_offload_manager.cpp`, `src/gui_ai_worker.cpp`, `src/local_ai_model_manager.cpp` | **952**, **953**, **958** | Sub-10ms deterministic zero-LLM board query fast path and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning, progressive Draft-Fast to Verify-Deep asynchronous solver escalation, and diff-first blast-radius ribbon, clickable Privacy Lock sandbox inspector, crash-safe persistence, and smooth low-spec VRAM yielding. |
 | Spatial canvas AI, house rules, Design Review Board, Bench Bring-Up copilot, and pinned PDF citations | `src/gui_local_ai_panel.cpp`, `src/gui_ai_engineering.cpp`, `src/gui_app.cpp`, `src/native_pdf_datasheet.cpp` | **951**, **954**, **955**, **956**, **957** | Spatial lasso micro-snapshot context, live Probe-to-Ask measurement chips, and datasheet pinout overlay verification; editable .hrstyle.json house rules, 1-click post-rejection rule capture into .hrintent.json, and Git/Time Machine impact auto-briefs; guided pre-tapeout Design Review Board walkthrough; offline Bench Bring-Up fault-isolation copilot; and pinned PDF clipped page/table/figure thumbnail citations. |
+| Formal electrical sequencing, HW-FW-FPGA lockstep, and noise-aware firmware scheduling | `src/pin_voltage_limits.cpp`, `src/spice_sim.cpp`, `src/swap_contract.cpp`, `src/ai_schematic_copilot.cpp` | **959**, **960**, **961** | Temporal SMT power/reset/fault-sequencing verification with SPICE counterexample confirmation and brownout-recoverable synthesis, reset-to-handoff pad-ownership proofs with lockstep HW-FW-FPGA CP-SAT co-synthesis and virtual-time HIL, and physical-noise-aware firmware ADC sampling co-scheduling. |
+| Proof-carrying layouts, Verifiable Circuit Crates, and semantic Git hardware merge | `src/insulation_surface.cpp`, `src/design_block.cpp`, `src/collab_oplog.cpp`, `src/router_repair.cpp` | **962**, **963**, **964** | Fabrication-tolerant `.hrproof` certificates with standalone `< 2,000 LoC` verifier and single-fault barriers, Ed25519-signed `.hrcrate` modules with 5-domain SMT shared-rail composition proofs, and deterministic 3-way semantic AST/homotopy-copper Git merge with minimal regression bisection. |
+| Air-gapped lab instrument twin, inverse-physics calibration, and optimal panel coupons | `src/gui_ai_engineering.cpp`, `src/em3d_optimetrics.cpp`, `src/stackup_dispersion.cpp`, `src/fab_profile_audit.cpp` | **965**, **966**, **967** | Air-gapped local bench instrument bus with cross-instrument event-order alignment and AR optical-probe twin, Fisher-identifiability-guarded `.hrcal.json` inverse-physics calibration, and optimal minimal panel test-coupon synthesis. |
+| Offline verifier-guided local AI distillation and RLVR/GRPO self-improvement | `tools/local_circuit_eval.py`, `tools/hrpack_registry.py`, `src/ai_native_worker_main.cpp` | **968** | Offline Best-of-N STaR/ReST^EM trajectory distillation, on-policy GKD logit distillation, and deterministic-oracle RLVR/GRPO self-improvement with anti-collapse real-board anchors, fresh per-generation sealed panels, and offline Ed25519 `--signoff`. |
+| Homotopy Delaunay curvilinear routing, 3D passive/magnetics co-synthesis, and bounded-damage separation | `src/bus_router.cpp`, `src/rf_copper.cpp`, `src/router_repair.cpp`, `src/em3d_optimetrics.cpp` | **969**, **970**, **971** | Homotopy-first Constrained Delaunay rubber-band topological autorouter with $G^2$ curvilinear realization, space-constrained 3D planar magnetics and 40+ GHz ESD T-coil co-synthesis, and bounded-damage-event spatial redundancy routing. |
+| Autonomous test fixtures, proof-carrying boundary-scan, alternate qualification, reflow yield, and Right-to-Repair | `src/board_reliability_mech.cpp`, `src/dft_coverage.cpp`, `src/dfa_solder_audit.cpp`, `src/variant_cost.cpp`, `src/compliance_audit.cpp` | **972**, **973**, **974**, **975**, **976** | Bed-of-nails mechanical CAD + `< 500 µε` clamp FEM + autorouted pogo carrier PCB, contention-free boundary-scan proofs, zero-spin physics alternate-part qualification and multi-source co-footprints, 3D Laplace-Young reflow yield optimization, and IP-safe `.hrrepair` diagnostic cartridges. |
+| Post-FR4 frontier substrates: chiplet interposers, co-packaged photonics, conformal 3D-MID, and extreme-environment physics | `src/package_codesign.cpp`, `src/pex_extract.cpp`, `src/rigid_flex_fold.cpp`, `src/thermal_dc.cpp`, `src/fdtd_cpu.cpp` | **977**, **978**, **979**, **980** | 2.5D/3D chiplet interposer RDL/UCIe/CMP/spare-lane co-router, co-packaged integrated photonics adiabatic waveguide-plus-copper co-router and thermo-optic heater budgeter, conformal doubly curved 3D-MID/LDS/5-axis aerosol-jet geodesic manifold router, and millikelvin quantum/space extreme-environment physics pack. |
 
 ### Scope and dependency record
 
@@ -33885,6 +34332,422 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Proposed edits display exact blast-radius ribbons with dimmed surroundings, privacy isolation is live-inspectable in one click, sessions survive restarts safely, and VRAM yields gracefully under 3D load.
 
 **Kill criterion.** Stop if the blast-radius ribbon under-reports touched copper/vias or DRC deltas, if Privacy Lock reports `Offline` while sandbox enforcement is degraded, or if a restored Ghost Diff can apply silently to a board modified on disk since the crash.
+
+### Phase DE (Wave 53, items 959 to 964): HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge
+
+Synthesized from the two independent 2026-12-30 long-term strategic vision audits (Codex Faradyne Astra 6.3 Extra High `V1`–`V18` and Antigravity Gemini Carbon High `G1`–`G17`; see [synthesis notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). Moves HyperRoute beyond single-board checks to formal mathematical guarantees spanning silicon pin ownership, power-sequencing state spaces, fabrication-tolerant certificates, composable hardware modules, and semantic asynchronous Git collaboration.
+
+### 959. Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G1` + Astra 6.3 Extra High `V2`).
+
+**Depends on.** 204, 459, 460, 507, 639, 665, 792, 840.
+
+**Why.** Static rail-order checks (`459`, `460`, `792`) cannot exhaustively prove that arbitrary combinations of soft-start tolerances, hot-plug surges, partial brownout dips, or single-rail shorts never forward-bias ESD clamps or latch a supervisor into an unrecoverable deadlock.
+
+**Scope.** Build a deterministic hybrid timed-automaton / `QF_LRA` SMT solver verifying power-up, power-down, brownout, and single-fault rail-loss invariants across all component tolerance corners, automatically translating any violating SMT trace into a runnable native arena SPICE (`639`) transient confirmation testbench, and synthesizing brownout-recoverable supervisor sequencing logic / delay-capacitor / `PGOOD`-chain parameters when an initial tree fails recovery.
+
+**Tests.** Multi-rail PMIC + FPGA + level-shifter fixture with seeded brownout back-powering hazard and supervisor latchup; verify SMT finds the exact counterexample, native SPICE confirms the clamp violation, synthesized supervisor parameters eliminate all violating traces deterministically (`1t == Nt`), and offline zero-network isolation holds.
+
+**Done when.** The checker proves corner-exhaustive sequencing safety or produces a SPICE-confirmed counterexample waveform and a verified brownout-recoverable supervisor fix with `0` unconfirmed false alarms on the validation fixtures.
+
+**Kill criterion.** Stop if counterexamples fail SPICE confirmation on > 5% of valid linear/switched fixtures, if solver timeouts silently report `PASS` instead of `unknown`, or if synthesis mutates schematic nets without explicit approval.
+
+### 960. Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Astra 6.3 Extra High `V1` + Gemini Carbon `G2`).
+
+**Depends on.** 256, 258, 410, 501, 665, 684, 732, 822, 899, 959.
+
+**Why.** Most board bring-up smoke and silent bus contention happen during the unmodeled gap between power-on reset straps, bootloader initialization, firmware peripheral muxing, and FPGA bitstream configuration—while PCB pin-swaps routinely drift out of sync with firmware and FPGA constraint files.
+
+**Scope.** Parse offline `CMSIS-SVD`, Zephyr `.dtsi`, Rust PAC/HAL pin manifests, and FPGA `XDC`/`LPF`/`PCF` files to prove single-driver pad ownership and strap legality across every boot phase (`POR` → `bootloader` → `runtime` → `sleep`), run joint CP-SAT pin-mux/DMA/timer/clock-region/SERDES/BGA-escape co-synthesis that atomically updates schematic, PCB swap contract (`256`), and firmware/FPGA artifacts together, and verify closed-loop handoff via fixed-quantum virtual-time Verilator/MCU + `639` SPICE co-simulation.
+
+**Tests.** MCU + FPGA + shared SPI/UART/strap board fixture with seeded reset-window dual-driver contention and pin-swap re-synthesis; verify exact contention detection, atomic lockstep update across schematic/PCB/`XDC`/`.dtsi`/Rust HAL, deterministic virtual-time HIL waveforms (`1t == Nt`), and `0` new KiCad DRC violations.
+
+**Done when.** Pad ownership is proven from reset through firmware/FPGA handoff, lockstep pin co-synthesis keeps PCB and software/FPGA constraints byte-consistent, and virtual-time HIL confirms zero startup contention on test boards.
+
+**Kill criterion.** Stop if a synthesized pin assignment violates MCU mux/DMA rules or FPGA bank voltage rules, if virtual-time co-simulation depends on wall-clock timing, or if missing SVD/XDC definitions default to `safe` instead of `unverified`.
+
+### 961. Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Astra 6.3 Extra High `V3`).
+
+**Depends on.** 407, 635, 793, 898, 960.
+
+**Why.** Precision sensor and ADC front-ends routinely lose 2–4 effective bits (ENOB) not from schematic mistakes, but because firmware schedules ADC conversions directly on top of buck-converter switching edges, LED PWM bursts, or radio TX bursts coupled through shared PDN/return paths.
+
+**Scope.** Combine board-level switching/PDN/near-field coupling envelopes (`407`, `635`, `793`, `898`) with firmware timer/DMA/PWM/TX task periods (`960`) to compute worst-case coupled noise at every sensitive analog sampling pin as a function of phase, synthesize deterministic quiet-window firmware trigger schedules (exporting C/Rust timer-sync tables and assertions), and prove worst-case coupled interference stays below the target LSB budget.
+
+**Tests.** Mixed-signal buck + 16-bit ADC + PWM load fixture with seeded switching-edge overlap; verify coupled-noise phase map matches `635`/`639` transient simulation within 10%, synthesized schedule reduces worst-case sampling error by >= 12 dB, and outputs are bit-identical across thread counts.
+
+**Done when.** The co-scheduler maps physical aggressor-to-victim timing windows onto firmware timers and proves measurable quiet-window noise reduction without requiring extra board spins.
+
+**Kill criterion.** Stop if predicted quiet windows disagree with transient SPICE/EM simulation on the victim pin or if schedule generation ignores timer quantization and interrupt jitter bounds.
+
+### 962. Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Astra 6.3 Extra High `V4` + Gemini Carbon `G3`).
+
+**Depends on.** 246, 247, 248, 250, 251, 506, 507, 672, 687, 794, 864, 903, 959.
+
+**Why.** Safety auditors, fabs, and regulators currently have to trust opaque million-line EDA solvers—and nominal CAD clearance checks ignore worst-case etch undercut, layer-to-layer registration shift, solder-mask shift, milled-slot tolerance, and IEC-62368/60664 Single-Fault Condition (SFC) component shorts.
+
+**Scope.** Emit self-contained `.hrproof` certificates carrying constructive 3D separation hyperplanes, exact `__int128` 3D geodesic creepage dual potentials (`|\nabla \phi| \le 1`) expanded by worst-case fabrication tolerances, and automated Single-Fault Condition (component short/open) barrier survival checks—verified in `< 1 s` by an auditable standalone `< 2,000 LoC` zero-dependency C/C++ proof-checker binary (`hrproof-verify`).
+
+**Tests.** Multi-domain HV/LV slotted board and single-fault snubber-short fixtures; verify worst-case tolerance shrinkage rejects borderline nominal layouts, valid `.hrproof` certificates verify in `< 1 s` across Linux/Windows/macOS with bit-identical digests, and any 1-nm tampered witness or corrupted dual potential fails verification immediately.
+
+**Done when.** `hrproof-verify` (`< 2,000 LoC`, zero external dependencies) independently certifies clearance, creepage under fab tolerances, and single-fault safety barriers from `.hrproof` files alone without invoking the router or solver.
+
+**Kill criterion.** Stop if `hrproof-verify` accepts any tampered or tolerance-violating layout, exceeds 2,000 lines of auditable code, or relies on floating-point tolerances that can mask a 1-nm clearance breach.
+
+### 963. Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G6` + Astra 6.3 Extra High `V5`).
+
+**Depends on.** 286, 507, 604, 657, 687, 840, 865, 895, 939, 959, 960.
+
+**Why.** Hardware reuse fails today because schematic snippets and layout blocks carry geometry without machine-checkable boundary contracts—two individually verified blocks routinely break each other when sharing a regulator, return plane, thermal envelope, or EMI boundary.
+
+**Scope.** Define the offline `.hrcrate` archive format and deterministic `hr.lock` SemVer resolver with Ed25519 cryptographic signatures (`286`), carrying formal **5-domain Assume-Guarantee contracts** (Power/Inrush/Shared-Return Impedance, Signal/Multi-Drop Bus Timing, Thermal Flux, EM Huygens Boundary `939`, Mechanical/Fab Rules). Before layout begins, an SMT composition checker proves that connected crates satisfy every peer's assumptions and remain stable when sharing supplies and return copper.
+
+**Tests.** Multi-crate system composing PMIC + MCU + RF + motor-driver `.hrcrate` modules; verify SemVer lock determinism, signature tamper rejection, automatic rejection of a shared-rail inrush/return-bounce violation before layout, and clean composition proof once resolved.
+
+**Done when.** Engineers can compose signed offline `.hrcrate` hardware modules with machine-checked 5-domain contracts and shared-supply/return proofs verified prior to routing.
+
+**Kill criterion.** Stop if crate resolution requires network access, if a shared-rail overload or return-path conflict passes composition checking silently, or if modified crate bytes pass signature verification.
+
+### 964. Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G9` + Astra 6.3 Extra High `V6`).
+
+**Depends on.** 53, 109, 198, 400, 483, 516, 598, 846, 848, 914, 918, 963.
+
+**Why.** Textual Git merges destroy KiCad S-expression schematics and PCBs, forcing teams into manual serial locking—and when two clean branches combine and break an SI/DRC/contract guarantee, engineers lack a minimal root-cause witness across branches.
+
+**Scope.** Build `hyperroute merge-driver` implementing deterministic 3-way semantic AST merging across `.kicad_sch` and `.kicad_pcb` (`base`, `ours`, `theirs`): algebraically reconciles colliding `RefDes` and UUID allocations, preserves netlist parity (`198`), resolves localized copper overlaps inside minimal conflict bounding boxes using incremental/SQP repair (`53`, `846`, `848`) to `0` ERC/DRC errors, and invokes a delta-debugging physical-guarantee bisector to report the smallest cross-branch edit subset responsible whenever a merged design fails a contract or rule.
+
+**Tests.** Divergent two-engineer branch fixtures (disjoint edits, colliding `RefDes`, overlapping copper corridors, and cross-branch SI/clearance interaction); verify bit-identical merge output independent of branch order where commutative, `0` new KiCad `10.0.9` DRC violations on auto-merged boards, honest conflict markers on irreducible clashes, and exact minimal regression witness isolation.
+
+**Done when.** `hyperroute merge-driver` cleanly merges divergent real KiCad schematic+PCB branches offline with `0` new DRC/ERC violations or emits minimal localized conflict/regression witnesses.
+
+**Kill criterion.** Stop if an automatic merge introduces a single silent netlist mismatch, duplicate `RefDes`, or new KiCad DRC violation without surfacing a conflict.
+
+### Phase DF (Wave 54, items 965 to 968): HyperRoute 2030+ Closed-Loop Physical Lab Digital Twin, Inverse-Physics Calibration, Optimal Panel Coupons, and Verifier-Guided Local AI Self-Improvement
+
+Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G4`, `G5`, `V7`, `V8`, `V9`) and Lee Farrand's 2026-12-30 local AI recursive distillation & RLVR/GRPO requirement. Closes the loop between physical bench measurements, HyperRoute's physics solvers, and offline verifier-guided local AI improvement while preserving strict air-gapped defaults (`Item 286`).
+
+### 965. Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G4` + Astra 6.3 Extra High `V7`).
+
+**Depends on.** 286, 410, 541, 566, 610, 725, 732, 798, 802, 825, 828, 956.
+
+**Why.** Bench debugging still forces engineers to mentally translate between oscilloscope traces, VNA Touchstone captures, thermal cameras, JTAG pin states, and microscope views—and independent instruments with unsynchronized clocks cannot reliably establish which rail dip or fault event occurred first.
+
+**Scope.** Add an opt-in, strictly local zero-internet hardware acquisition layer (`USBTMC`, `USB-CDC`, `CMSIS-DAP` JTAG/SWD, link-local `LXI` disabled by default per `286`, and USB `UVC` IR/microscope cameras) recording signed `.hrlab` capture bundles. Implement deterministic cross-instrument trigger/clock-skew alignment with explicit uncertainty intervals proving which board event preceded another, project live pin states, waveforms, and radiometric $\Delta T(x,y,t)$ heatmaps onto HyperRoute's 2D/3D canvas, and provide fiducial-locked AR microscope probe guidance with live adjacent-pad short-hazard warnings.
+
+**Tests.** Replayable deterministic mock/loopback `.hrlab` fixtures across scope, VNA, thermal camera, and boundary-scan channels with seeded clock skew and known event ordering; verify event-order causality bounds, exact 2D/3D canvas overlay alignment, fiducial registration accuracy, and zero external network egress (`strace`/sandbox).
+
+**Done when.** Local instruments stream into deterministic `.hrlab` bundles with proven cross-instrument event ordering, synchronized 2D/3D board overlays, and live AR optical-probe short-hazard highlighting.
+
+**Kill criterion.** Stop if instrument discovery opens non-local network ports by default, if ambiguous clock skew is reported as certain event precedence, or if `.hrlab` replay is non-deterministic.
+
+### 966. Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G5` + Astra 6.3 Extra High `V8`).
+
+**Depends on.** 286, 541, 559, 568, 798, 802, 919, 926, 933, 940, 941, 944, 965.
+
+**Why.** Nominal datasheet stackups and textbook copper roughness rarely match a specific fabrication lot, creating persistent 5–15% impedance, loss, and thermal offsets—yet naive parameter fitting overfits correlated variables (such as $D_k$ vs. trace etch width) and degrades out-of-sample predictions.
+
+**Scope.** Build a deterministic regularized Gauss-Newton inverse solver backed by `933` adjoint EM sensitivities and `944` thermal gradients that ingests measured VNA/TDR/thermal `.hrlab` captures (`965`) and fab coupons, computes the Fisher Information Matrix and singular-value identifiability diagnostics to determine *which* physical parameters (pressed prepreg thickness $h$, etch trapezoid, causal $D_k/\tan\delta$, Huray roughness, TIM $R_{\text{th}}$) are actually identifiable from the measurements, refuses unidentifiable parameters cleanly, and emits versioned fab-lot `.hrcal.json` solver calibration overlays.
+
+**Tests.** Synthetic ground-truth fab-lot perturbations (known shifted $h$, etch, roughness, TIM) plus intentionally confounded under-determined fixtures; verify identifiable parameters recover within `<= 2%`, out-of-sample held-out traces/channels improve error by `>= 50%`, confounded variables are explicitly flagged `unidentifiable` instead of overfit, and `1t == Nt` bit-identical `.hrcal.json` output holds.
+
+**Done when.** Measured board and coupon captures deterministically calibrate HyperRoute's EM/SI/thermal solvers via `.hrcal.json` with verified Fisher identifiability guards and out-of-sample accuracy improvement.
+
+**Kill criterion.** Stop if the inverse solver silently fits confounded parameters whose condition number exceeds the identifiability threshold, or if calibrated `.hrcal.json` overlays degrade held-out validation traces relative to nominal baselines.
+
+### 967. Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Astra 6.3 Extra High `V9`).
+
+**Depends on.** 268, 606, 662, 678, 966.
+
+**Why.** Standard generic impedance coupons waste panel rail area while leaving dielectric loss, copper roughness, and etch trapezoid mathematically confounded in VNA/TDR measurements.
+
+**Scope.** Use `966`'s Fisher Information Matrix in a deterministic optimal experimental-design (D-optimal / A-optimal) synthesizer that generates the smallest KiCad-10-DRC-clean panel-rail test coupon suite (`268`, `606`) — choosing trace widths, lengths, differential gaps, via transitions, and calibration standards — proven to separate competing process models above the instrument noise floor.
+
+**Tests.** Panel rail budget fixtures with competing etch/roughness/dispersion hypotheses; verify synthesized coupon geometry passes KiCad `10.0.9` DRC with `0` errors, maximizes Fisher identifiability over standard single-width coupons within equal or smaller rail area, and yields deterministic Gerber/KiCad coupon outputs (`1t == Nt`).
+
+**Done when.** HyperRoute synthesizes compact, DRC-clean panel test coupons mathematically optimized to make fab-lot stackup parameters identifiable in `966`.
+
+**Kill criterion.** Stop if generated coupons fail fab DRC rules, consume more rail area than standard coupons without improving Fisher condition number, or require non-deterministic stochastic search.
+
+### 968. Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates
+
+**Status:** open
+
+**Priority / Source.** `P0` · Horizon `H1 (6–12m)` (Lee, 2026-12-30 — Local AI recursive self-improvement & cross-tier distillation).
+
+**Depends on.** 286, 813, 814, 921, 952, 953, 954, 956, 957.
+
+**Why.** Pure self-training without an external oracle causes model collapse, whereas HyperRoute already ships deterministic ground-truth engineering oracles (`kicad-cli` DRC, `pcbnew` connectivity, `verify_routes()`, exact netlist/pin/citation checkers, and `ngspice`). Round 5 proved `Fast (4B)` is already at `95.3%` (`322/338`) while `Lite` stayed flat on known facts and `Pro`/`MoE` showed targeted Auto-Fix and first-tool gaps that verifier-guided distillation and RLVR directly close.
+
+**Scope.** Build an offline, reproducible local AI training pipeline (`M5 Max` MLX / `RX 7900 XTX` / `RX 9070 XT` — strictly offline training only, never mutating end-user `.hrpack` files at runtime) combining: (1) **Best-of-$N$ Verified Trajectory Distillation (`STaR`/`ReST^EM`)** rolling out `MoE`/`Pro` on the approved permissive GitHub KiCad corpus, scoring every candidate strictly through HyperRoute's deterministic verifiers (`0` new KiCad DRC, exact fact/citation spans, verified `ngspice` rankings, verified rollback, exact abstentions), and emitting filtered SFT + DPO/ORPO failure-vs-pass preference pairs into `Fast` and `Lite`; (2) **On-Policy Logit Distillation (`GKD` / reverse-KL)** pairing frozen teacher logits with student rollouts and verifier rewards; (3) **Curriculum `RLVR`/`GRPO` Expert Iteration** advancing across harder multi-hop traversals, `--chat-user` Auto-Fix edits, and `4K–32K` long-context datasheet grounding; and (4) **Mandatory Anti-Collapse Circuit Breakers** enforcing `>= 30%` ground-truth real-board/safety anchor mix per generation, zero dev regressions, a brand-new untouched one-shot locked sealed owner panel for every generation (never reused), and `release_approved: false` until Lee's separate offline Ed25519 `--signoff`.
+
+**Tests.** Deterministic synthetic verifier-reward harness tests (verifying positive/abstention/negative reward shaping, anchor-floor enforcement, refusal to reuse a retired sealed panel SHA-256, exact rollback/DRC rejection of flawed trajectories, and zero network egress), plus a full live multi-tier distillation & RLVR generation benchmark on Lee's training hardware comparing $M_{t+1}$ vs. $M_t$ on a fresh locked sealed panel.
+
+**Done when.** At least one complete offline distillation + RLVR generation improves `Lite` and `Fast`/`Pro`/`MoE` with zero regressions on a fresh one-shot locked sealed panel, zero collapse on safety/abstention anchors, and reproducible manifest provenance ready for Lee's offline `--signoff`.
+
+**Kill criterion.** Stop or revert generation $M_{t+1}$ immediately if any safety/abstention anchor regresses, if any parent-correct regression appears on the fresh locked sealed panel, if synthetic share exceeds the `70%` ceiling, or if any candidate attempts to mutate signed user `.hrpack` weights at runtime.
+
+### Phase DG (Wave 55, items 969 to 971): HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy
+
+Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G7`, `G8`, `V14`). Advances HyperRoute's core geometry and routing algorithms beyond octilinear grids into homotopy-guaranteed curvilinear rubber-band routing, automated 3D planar passive/T-coil copper synthesis, and formal spatial redundancy against localized physical damage.
+
+### 969. Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Gemini Carbon `G7`, directly answering Section 5's topological routing note).
+
+**Depends on.** 143, 239, 242, 243, 496, 846, 847, 890.
+
+**Why.** Section 5 showed that fixed-grid lateral shove fails to clear dense multi-blocker pin-field congestion (`+0` opens across 35 boards) and flagged a true topological engine as the condition for revisiting it—while high-speed and HDI boards increasingly benefit from smooth curvilinear/any-angle routing with lower via counts and fewer impedance discontinuities.
+
+**Scope.** Implement an opt-in homotopy-first topological routing engine over Constrained Delaunay Triangulations (CDT) enforcing exact Leiserson-Maley planar cut capacities (`847`) *during* PathFinder homotopy search (preventing un-realizable bundles before geometry generation), followed by simultaneous multi-net rubber-band relaxation into exact-clearance native KiCad 10 biarcs / $G^2$-continuous clothoid-approximated arcs verified with `0` new KiCad `10.0.9` DRC violations and bit-identical `1t == Nt` determinism.
+
+**Tests.** Dense pin-field / BGA-breakout and curved-bus fixtures plus full 29-board opt-in screening verifying exact cut-capacity invariants, `0` new KiCad `10.0.9` DRC violations, `copper_connected()` parity, `1t == Nt` bit-identity, and unchanged default octilinear routing.
+
+**Done when.** The opt-in topological CDT + $G^2$ curvilinear engine routes dense pin-field fixtures and real boards cleanly with KiCad 10 arc export, `0` new DRC errors, and demonstrated closure or via reduction over octilinear defaults on target high-density boards.
+
+**Kill criterion.** Stop promotion if homotopy realization fails clearance legality on valid cut-passing bundles, if KiCad 10 arc import introduces DRC violations, or if dense-board closure gains fail to exceed octilinear defaults on at least one target board class.
+
+### 970. Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Gemini Carbon `G8`).
+
+**Depends on.** 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945.
+
+**Why.** Above 10–40 GHz and in compact power converters, discrete lumped inductors, transformers, filters, and ESD pads become dominant parasitics—requiring custom multi-layer planar copper structures co-designed directly inside real board keepouts and stackups.
+
+**Scope.** Add an opt-in multi-layer copper passive co-synthesizer generating DRC-clean interleaved planar transformers/inductors, distributed coupled-line filters, and 40+ GHz broadband ESD T-coil compensation networks inside user-bounded board regions, optimizing geometry via `933` adjoint EM sensitivity, `945` MQS proximity loss, `919` dispersive FDTD, and `944` thermal limits before committing verified KiCad copper primitives.
+
+**Tests.** 40 GHz ESD T-coil return-loss benchmark, interleaved 4-layer planar transformer coupling/loss benchmark, and microstrip bandpass filter fixture; verify `0` new KiCad DRC violations, closed-loop `926`/`919` full-wave verification meeting target $S_{11}$/$S_{21}$/inductance specs, and `1t == Nt` determinism.
+
+**Done when.** The synthesizer produces DRC-clean, full-wave-verified planar magnetics, distributed filters, and ESD T-coils directly within bounded real-board keepouts.
+
+**Kill criterion.** Stop if synthesized structures fail independent `919`/`926` full-wave verification by > 10% on target bandwidth/inductance or violate fabrication annular-ring/clearance rules.
+
+### 971. Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Astra 6.3 Extra High `V14`).
+
+**Depends on.** 143, 186, 506, 672, 962.
+
+**Why.** Aerospace, automotive functional-safety (ISO 26262), medical, and rad-hard systems require redundant channels (dual/TMR) that survive a localized physical damage event (arc flash, component explosion, mechanical puncture, heavy-ion strike cone)—a geometric separation invariant ordinary net-to-net clearance rules cannot express.
+
+**Scope.** Add an opt-in spatial-redundancy routing constraint and geometric certifier where engineers declare redundant channel groups and a bounded 3D damage volume (sphere, cylinder, or oriented strike cone of radius $R$ / angle $\theta$). The router enforces physical separation across layers and vias during search and emits a `.hrproof` (`962`) certificate proving no placement of the damage volume anywhere on the board intersects more than $k$ redundant channels simultaneously.
+
+**Tests.** Dual-redundant power/sense and triple-modular-redundant (TMR) signal board fixtures; verify the router separates channels cleanly with `0` new KiCad DRC violations, the certifier catches a single via crossing inside the damage radius, and valid boards emit bit-identical `.hrproof` survival proofs (`1t == Nt`).
+
+**Done when.** Redundant channel groups route with machine-checked 3D damage-volume survival certificates across copper tracks, vias, and pads.
+
+**Kill criterion.** Stop if any placement of the declared 3D damage volume intersects more than $k$ channels on a certified board, or if via barrels/inner layers are omitted from the 3D intersection check.
+
+### Phase DH (Wave 56, items 972 to 976): HyperRoute 2030+ Autonomous Bed-of-Nails Fixtures, Proof-Carrying Boundary-Scan, Zero-Spin Alternate Qualification, Reflow Meniscus Yield, and Right-to-Repair Cartridges
+
+Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G10`–`G13`, `V10`–`V13`). Automates the post-design manufacturing, test-engineering, supply-chain continuity, soldering-yield, and field-service lifecycle directly from HyperRoute's physics and formal verification engines.
+
+### 972. Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G10` + Astra 6.3 Extra High `V10`).
+
+**Depends on.** 334, 345, 400, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942.
+
+**Why.** Designing a reliable bed-of-nails test fixture takes weeks of manual MCAD + ECAD work and routinely cracks ceramic capacitors (exceeding IPC-9704's `500 µε` limit) or drops pogo-pin contact when board deflection under spring force is unmodeled.
+
+**Scope.** Compile any finished PCB's test points (`610`), tooling holes, and 3D component keepouts (`784`) into: (1) ready-to-machine/3D-print parametric STEP/3MF probe plate, guide plate, and top presser-finger CAD; (2) `942` structural FEM deflection and surface-strain optimization placing top hold-down pins so every pogo pin achieves minimum contact force while keeping every MLCC principal strain `< 500 µε` under spring load; and (3) a `100%`-autorouted, `0`-KiCad-DRC pogo-interface carrier PCB breaking all test pins out to standard bench test connectors.
+
+**Tests.** Dense 4-layer DUT fixture with ceramic capacitor clusters and 64+ test points; verify STEP/3MF manifold watertightness, `942` FEM strain `< 500 µε` across all MLCCs with positive contact force on 100% of pogos, `100%` routed pogo carrier PCB passing KiCad `10.0.9` DRC with `0` errors, and deterministic output (`1t == Nt`).
+
+**Done when.** One command compiles a DUT board into verified mechanical fixture CAD, strain/contact FEM proof, and a `100%`-routed `0`-DRC pogo carrier PCB.
+
+**Kill criterion.** Stop if any presser pin collides with DUT 3D bodies, if MLCC strain exceeds `500 µε` under rated pogo force, or if the generated carrier PCB has any open net or DRC violation.
+
+### 973. Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Astra 6.3 Extra High `V11`).
+
+**Depends on.** 610, 682, 960.
+
+**Why.** Automatically generated JTAG boundary-scan and ICT test patterns can silently drive two outputs against each other during intermediate shift/update cycles or back-drive unpowered rails, damaging boards on the production test line.
+
+**Scope.** Parse offline `BSDL` files alongside schematic topology and `960` pad-ownership/direction models to synthesize IEEE 1149.1/1149.6 interconnect test vectors (SVF/STAPL/JSON) where every intermediate shift, capture, and update transition carries a formal proof of zero multi-driver contention, zero over-voltage back-drive, and safe disable of connected power actuators/relays.
+
+**Tests.** Multi-IC JTAG chain fixture containing tri-state buses, shared pull-ups, and an active power enable pin; verify synthesized vectors achieve 100% stuck-at and bridging fault coverage across accessible nets while formally proving zero contention across every shift/update step, and intentionally rejecting an unsafe naive vector.
+
+**Done when.** HyperRoute generates deterministic boundary-scan and ICT test vectors backed by per-transition contention-freedom and actuator-safety proofs.
+
+**Kill criterion.** Stop if any generated vector produces an unguarded multi-driver conflict or back-drive transition, or if missing `BSDL` cell definitions default to drivable instead of safe-masked.
+
+### 974. Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H1 (6–12m)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G12` + Astra 6.3 Extra High `V13`).
+
+**Depends on.** 406, 407, 410, 564, 639, 666, 685, 686, 687, 799, 802, 823, 867, 891, 896, 902, 944, 963.
+
+**Why.** Component shortages and EOL notices force frantic last-minute substitutions that subtly break switching loop stability, thermal margins, 3D enclosure clearances, or firmware register/timing compatibility on fielded revisions.
+
+**Scope.** Automate offline substitute-part qualification on cloned boards through 6 deterministic physics/contract gates: (1) `639` SPICE / control-loop stability & operating point, (2) `564`/`406` switching stress & EMC margin, (3) `802` high-speed TDR/SI impedance loading, (4) `944` thermal junction margin, (5) `867` 3D STEP/mechanical collision & pad-fillet fit (`891`), and (6) `963`/`410` interface-contract proofs identifying exactly which fielded board revisions accept the substitute with **zero firmware changes**. For pre-Rev-A designs, synthesize DRC/TDR-clean nested multi-source co-footprints supporting 2+ approved vendor packages on one board.
+
+**Tests.** Regulator, MOSFET, and connector alternate-substitution fixtures including one electrically passing drop-in, one loop-unstable substitute, one 3D height collision, and one firmware-incompatible pin/register change; verify all 6 gates classify each accurately, multi-source co-footprints pass KiCad `10.0.9` DRC with `0` errors, and outputs are deterministic (`1t == Nt`).
+
+**Done when.** Engineers receive a deterministic 6-gate qualification scorecard + firmware-invariance proof for candidate alternates and DRC/TDR-verified multi-source co-footprints without a board respin.
+
+**Kill criterion.** Stop if an unstable, thermally over-limit, colliding, or firmware-breaking alternate receives a `drop-in PASS` verdict, or if missing SPICE/thermal/3D data is silently assumed passing instead of `unverified`.
+
+### 975. 3D Laplace-Young capillary solder-meniscus, stencil-aperture, and transient reflow wetting-torque yield co-optimizer against tombstoning and component lift
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G11` + Astra 6.3 Extra High `V12`).
+
+**Depends on.** 266, 608, 676, 680, 805, 872, 940, 943, 944, 965.
+
+**Why.** Fine-pitch 0201/01005 passives, QFNs, and BGAs suffer tombstoning, billboard tilt, solder voiding, and head-in-pillow defects driven by coupled thermal-mass asymmetry (`805`) and molten-solder surface-tension torque during reflow—defects static 2D stencil area ratios cannot predict.
+
+**Scope.** Couple transient reflow heating (`944`, `805`) across asymmetric pad copper/plane connections with a deterministic 3D Laplace-Young capillary meniscus surface-energy & wetting-torque solver (`940` alloy surface-tension properties) to score tombstoning, component-lift, and BGA coplanarity risk, then co-optimize stencil aperture reductions/window-panes, thermal relief spokes, and reflow ramp/soak profiles to maximize assembly yield within IPC-7525 limits.
+
+**Tests.** Asymmetric 0201/0402 pad-to-ground-plane tombstoning fixture and QFN center-pad voiding/tilt fixture; verify solver reproduces known wetting-torque imbalance and reflow melt-time delta, optimized stencil/thermal-relief recommendations reduce net lift torque below critical threshold with `0` new KiCad DRC violations, and `1t == Nt` bit-identity holds.
+
+**Done when.** HyperRoute quantifies coupled thermal/capillary tombstoning and lift risk across an assembled board and outputs DRC-clean optimized stencil apertures and reflow profile bounds.
+
+**Kill criterion.** Stop if predicted wetting-torque direction contradicts analytical capillary benchmarks on symmetric/asymmetric 2-pad passives, or if aperture modifications violate stencil bridge/area-ratio manufacturability limits.
+
+### 976. Right-to-Repair IP-safe diagnostic cartridge (.hrrepair), optimal active-entropy fault tree, and neighbor-safe hot-air rework thermal shield compiler
+
+**Status:** open
+
+**Priority / Source.** `P2` · Horizon `H2 (1–3y)` (2026-12-30 HyperRoute 2030+ Vision — Gemini Carbon `G13`).
+
+**Depends on.** 286, 639, 672, 676, 828, 893, 944, 956, 974.
+
+**Why.** Field technicians and right-to-repair shops need safe, actionable diagnostic and hot-air rework guidance without manufacturers exposing proprietary full schematics, firmware source, or unredacted design IP.
+
+**Scope.** Compile an `893`-redacted, strictly offline zero-leakage `.hrrepair` cartridge (self-contained HTML5 + CLI viewer) combining: (1) an information-gain / active-entropy diagnostic fault tree synthesized from `639` SPICE fault injection and `956` bench-probe topology that isolates the root faulty component in the minimum number of safe multimeter/scope probes; (2) `944` transient hot-air rework simulations computing safe nozzle temperatures, dwell bounds, and printable/kapton thermal-shield keepouts protecting heat-sensitive neighbors (plastics, batteries, MEMS, nearby BGAs); and (3) `974`-verified drop-in replacement part lists.
+
+**Tests.** Multi-rail power + controller board with seeded short/open faults and adjacent heat-sensitive connector; verify zero unredacted IP leakage (`893` audit), optimal fault-tree probe count strictly beats naive sequential probing on seeded faults, rework shield profiles keep neighbor temperatures below rated limits, and the offline `.hrrepair` bundle runs with zero network calls.
+
+**Done when.** One command compiles an IP-safe offline `.hrrepair` repair cartridge with verified active-entropy fault trees, safe hot-air rework boundaries, and approved drop-in spare tables.
+
+**Kill criterion.** Stop if any redacted secret net/formula/IP attribute leaks into `.hrrepair`, if the cartridge makes external network requests, or if recommended rework profiles exceed adjacent component thermal ratings.
+
+### Phase DI (Wave 57, items 977 to 980): HyperRoute 2030+ Post-FR4 Frontier Substrates: 2.5D/3D Chiplet Interposers, Co-Packaged Photonics, Conformal 3D-MID/Aerosol-Jet, and Cryogenic/Space Extreme Physics
+
+Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G14`–`G17`, `V15`–`V18`). Extends HyperRoute's deterministic physical-systems compiler beyond conventional planar FR-4 PCBs into silicon/glass interposers, co-packaged integrated photonics, doubly curved 3D structural electronics, and millikelvin quantum / rad-hard space hardware.
+
+### 977. 2.5D/3D chiplet silicon/glass/organic interposer RDL, UCIe/BoW microbump escape, CMP metal-density compliance, and post-bond spare-lane repair co-router
+
+**Status:** open
+
+**Priority / Source.** `P1` · Horizon `H2–H3 (1–5y)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G14` + Astra 6.3 Extra High `V15`).
+
+**Depends on.** 55, 669, 836, 876, 899, 927, 942, 944, 947, 960, 969.
+
+**Why.** Multi-die chiplet systems (UCIe / Bunch of Wires / HBM) demand sub-10 µm redistribution-layer (RDL) routing across thousands of dense microbumps, strict local Chemical-Mechanical Polishing (CMP) metal-density windows, warpage/thermal checks, and redundant spare-lane topologies that survive post-bond microbump defects.
+
+**Scope.** Extend HyperRoute's deterministic routing (`969`) and package stack engines (`669`, `947`) to silicon, glass, and organic 2.5D/3D interposers: high-density multi-layer microbump escape and UCIe/BoW parallel bus matching, deterministic dummy-fill and CMP sliding-window density balancing across every RDL layer, coupled `942`/`944` die-to-interposer warpage/thermal screening, and deterministic spare-lane repair mux routing proving single/double post-bond bump failures remap cleanly without violating skew or insertion-loss budgets.
+
+**Tests.** Two-chiplet 256-lane UCIe + microbump interposer fixture with injected single and double post-bond bump opens; verify 100% DRC-clean escape and skew compliance, CMP window density within declared `[min, max]` bounds across all RDL tiles, successful spare-lane remapping, and `1t == Nt` bit-identical GDSII/open-package export.
+
+**Done when.** HyperRoute routes multi-chiplet RDL interposers meeting UCIe skew, CMP metal density, and post-bond spare-lane repair guarantees deterministically.
+
+**Kill criterion.** Stop if any CMP tile violates metal density bounds, if any single post-bond bump fault within the declared repair budget lacks a valid skew-compliant spare remapping, or if micron-scale coordinate rounding causes clearance drift.
+
+### 978. Co-packaged integrated photonics (CPO), adiabatic G2 Euler-spiral waveguide-plus-copper co-router, and coupled thermo-optic alignment/heater budgeter
+
+**Status:** open
+
+**Priority / Source.** `P2` · Horizon `H3 (3–5y+)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G15` + Astra 6.3 Extra High `V17`).
+
+**Depends on.** 239, 651, 669, 926, 940, 944, 966, 969, 977.
+
+**Why.** Co-Packaged Optics (CPO) and silicon-photonics assemblies fail when optical waveguides (strict minimum bend radii, curvature continuity, crossing loss, fiber-array alignment tolerances) and high-speed RF/thermal copper are designed in disconnected tools—causing thermo-optic ($\partial n/\partial T$) phase drift and excess heater tuning power.
+
+**Scope.** Add an opt-in electro-optic co-design domain supporting $G^2$-continuous adiabatic Euler-spiral optical waveguides (`969`) co-routed alongside high-speed RF/electrical interconnects with optical-to-RF group-velocity matching, waveguide-crossing loss budgeting, passive edge/grating coupler alignment-tolerance verification, and coupled `944` thermal-to-optical ($\partial n/\partial T$) crosstalk analysis sizing thermal isolation trenches and phase-shifter heater power budgets.
+
+**Tests.** Multi-channel CPO interposer/carrier fixture combining Mach-Zehnder modulators, RF drive lines, and nearby heat-dissipating ASIC die; verify curvature continuity and minimum bend radius on all waveguides, optical-RF skew within spec, thermo-optic phase drift and heater power budget match coupled analytical/FEM references, and `1t == Nt` determinism holds.
+
+**Done when.** Optical waveguides and high-speed electrical copper co-route cleanly in one deterministic model with verified bend/crossing loss, velocity matching, alignment tolerances, and thermo-optic heater budgets.
+
+**Kill criterion.** Stop if waveguide curvature discontinuity or bend-radius violations slip through export, if thermo-optic coupling ignores adjacent electrical heat sources, or if optical loss estimates omit bend/crossing/alignment terms.
+
+### 979. Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier
+
+**Status:** open
+
+**Priority / Source.** `P2` · Horizon `H3 (3–5y+)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G16` + Astra 6.3 Extra High `V16`).
+
+**Depends on.** 239, 244, 443, 708, 784, 911, 926, 930, 937, 969.
+
+**Why.** Wearables, medical implants, automotive sensors, and drone airframes increasingly print or laser-structure traces directly onto doubly curved ($K \ne 0$) 3D housings (MID/LDS/5-axis aerosol-jet)—substrates that cannot be flattened into planar 2D or piecewise-developable rigid-flex layouts (`937`).
+
+**Scope.** Build an intrinsic polyhedral-manifold placer and geodesic router operating directly on watertight 3D STEP/B-Rep/triangulated housings (`784`): enforces exact geodesic surface clearance and minimum curvature radius across doubly curved faces, checks 5-axis laser/nozzle accessibility cones, spray incidence angle, overhang/shadowing, and via-drilling kinematics for manufacturability, exports deterministic 3D conductor paths/toolpath geometry, and verifies curved surface radiation/impedance via `930` RWG-MoM and `926` 3D FEM.
+
+**Tests.** Doubly curved hemispherical/ergonomic housing fixture with SMD footprints, conformal antenna, and multi-net sensor bus; verify zero geodesic clearance violations, exact rejection of occluded/over-angle 5-axis toolpaths, `930`/`926` surface EM parity, and `1t == Nt` bit-identical exports.
+
+**Done when.** HyperRoute places parts and routes verified conformal traces directly onto non-developable 3D STEP housings with 5-axis kinematic DFM and 3D surface EM verification.
+
+**Kill criterion.** Stop if geodesic clearance checks fall back to Euclidean chord approximations that miss ridge/valley violations, if occluded toolpaths pass DFM, or if exported 3D traces detach from the substrate manifold.
+
+### 980. Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics
+
+**Status:** open
+
+**Priority / Source.** `P2` · Horizon `H3 (3–5y+)` (2026-12-30 HyperRoute 2030+ Vision — merges Gemini Carbon `G17` + Astra 6.3 Extra High `V18`).
+
+**Depends on.** 247, 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971.
+
+**Why.** Quantum computing (`4 K → 10 mK` dilution refrigerators) and deep-space / orbital avionics hit physical failure modes completely absent from room-temperature terrestrial FR-4: Wiedemann-Franz passive heat leaks swamping millikelvin cooling power, superconducting London kinetic inductance ($L_k$) and Abrikosov flux trapping, RF multipaction/Paschen vacuum breakdown, and single-event radiation upsets.
+
+**Scope.** Add an opt-in extreme-environment physics module covering two frontier regimes on top of HyperRoute's curated material database (`940`) and formal proof stack (`962`, `971`): (1) **Cryogenic / Quantum Interconnect Allocation:** allocates flex/coax wiring, thermalization intercepts, and attenuator stages across `300 K / 50 K / 4 K / 800 mK / 100 mK / 10 mK` dilution-fridge stages verifying per-stage passive+active heat loads against cooling-power budgets, superconducting London kinetic inductance $L_k$ shifts (`919`, `928`), and ground-plane flux-trapping moat placement; and (2) **Space / Vacuum Screening:** adds Paschen-curve and RF multipaction gap-voltage vacuum breakdown screening (`247`, `864`) paired with `971` heavy-ion strike-cone TMR separation proofs and vacuum radiative thermal balance (`944`).
+
+**Tests.** Multi-stage dilution-fridge flex/attenuator harness budget fixture and vacuum-RF / TMR space payload fixture; verify stage heat loads match Wiedemann-Franz/Fourier analytical integrals within `<= 1%`, superconducting $L_k$ resonance shift matches `928` eigenmode benchmark, Paschen/multipaction hazards flag accurately, and all runs are `1t == Nt` deterministic and offline.
+
+**Done when.** Engineers can budget millikelvin cryo-interconnect stages and verify superconducting/vacuum/space-radiation margins inside HyperRoute's deterministic solver stack.
+
+**Kill criterion.** Stop if cryogenic thermal budgets omit stage attenuator dissipation or conductor thermal-conductivity temperature integrals, or if vacuum breakdown checks apply sea-level air clearance tables instead of Paschen/multipaction curves.
 
 ## 5. Findings for later stages, and left out on purpose
 
