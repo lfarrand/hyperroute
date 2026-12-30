@@ -2744,6 +2744,20 @@ item's work can be done on a cloud machine.
 | 901 | Boundary-Condition-Independent Thermal Reduced-Order Model (BCI-ROM) extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export, and explicitly bounded IDF 3 mechanical exchange | CI | ecxml_thermal_cfd, thermal_dc, idx_exchange, tests | 45, 152, 269, 404, 606, 613, 665, 670, 671 | open |
 | 902 | Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) | CI | variant_cost, plm_bom_reconcile, compliance_audit, tests | 463, 615, 685, 686, 697, 827, 869 | open |
 | 903 | Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) | CI | compliance_audit, fab_padstack, plm_bom_reconcile, tests | 401, 443, 566, 602, 605, 649, 658, 687, 698, 724, 886 | open |
+| 904 | Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers | CI | router_grid, native_plan, tests | 17, 67, 68, 364, 744 | open |
+| 905 | Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap) | CI | hyperroute_mcp_server, gui_document, gui_app, tests | 415, 439, 785, 815, 861 | open |
+| 906 | Hardened cross-platform SPICE (ngspice/Xyce) execution sandbox with 2 GiB memory caps, 16/64 MiB model-file size/symlink/dotfile/filesource guards, and safe-directive allowlist blocking .control shell/file escapes | CI | external_spice_adapter, tests | 286, 404, 637 | open |
+| 907 | Project-wide read-only inspection lock (View Only) spanning GUI editors, local MCP, and CLI tools, plus non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing | CI | gui_document, gui_app, hyperroute_mcp_server, tests | 409, 415, 416, 439, 452, 785 | open |
+| 908 | High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard | CI | gui_app, gui_document, gui_options, tests | 416, 420, 435, 599 | open |
+| 909 | Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset) | CI | router_grid, native_plan, tests | 65, 67, 72, 98, 138, 237, 370 | open |
+| 910 | Descriptive Undo/Redo history toasts with off-screen Show camera jump and grouped missing-library binding batch repair across all affected instances with one-click byte Restore | CI | gui_document, gui_app, tests | 415, 416, 449, 485, 602, 603 | open |
+| 911 | Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit | CI | gui_enclosure_studio, tests | 443, 694, 784, 867 | open |
+| 912 | Interactive step-by-step automated build replay timeline with numbered on-canvas design-decision callouts and targeted single-decision revision | CI | gui_app, gui_document, tests | 439, 645, 751, 815, 816, 824 | open |
+| 913 | State-verified resumable in-GUI First-Board (9-step) and offline SPICE quick-start tutorials driven by verified design milestones | CI | gui_onboarding_wizard, gui_document, tests | 287, 415, 419, 420, 422, 437, 478, 790 | open |
+| 914 | Embedded left-sidebar Project Files tree and strictly local offline Git status/branch/commit panel with unsaved-edit guard and local merge-driver installer | CI | gui_app, gui_document, tests | 286, 415, 483, 869 | open |
+| 915 | Switchable multi-EDA keymap presets (HyperRoute / KiCad / Altium two-key chords / EAGLE command aliases) with chord-hint HUD and user hotkey import | CI | gui_options, gui_app, tests | 416, 440, 519 | open |
+| 916 | Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9) | CI | kicad_pcb, kicad_pcb_stream, tests | 65, 136, 311, 400, 449 | open |
+| 917 | Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report | CI | tscircuit_bridge, kicad_pcb, tests | 65, 164, 168, 659, 859 | open |
 
 ### Order of work
 
@@ -2810,6 +2824,7 @@ stays in the item table.
 | 43 | Photorealistic hardware-RT GPU studio PCB path tracer: perspective thin-lens camera & Vulkan/Metal hardware RT, high-res clearcoat/copper-emboss/FR-4/silkscreen surface baking, auto STEP/VRML + smooth normals + solder fillets, AgX/OIDN + CLI/GUI studio dock, and local-LAN mobile render hub client | 870, 871, 872, 873, 874 | Phase CU (items 870 to 874, 5 open items requested by Lee on 2026-12-30 upgrading Item 782's orthographic Metal-only prototype path tracer to photorealistic studio-grade GPU rendering across Windows, Linux, and macOS while keeping 100% offline execution and deterministic CPU reference parity). |
 | 44 | Cadence OrCAD X & Allegro X enterprise parity: reusable CSets/XNet passive discovery, dynamic phase HUD, AiDT/neck-down, <16 ms dynamic copper healing, 4-way DFA matrix & live DFx, programmable CAD extension platform, HDI via structures, scribble/trunk routing, SPICE WCA/optimizer, SI heatmaps, .hrpad editor, opt-in LAN co-routing, command console/strokes, and persistent property inspector | 875, 876, 877, 878, 879, 880, 881, 882, 883, 884, 885, 886, 887, 888, 889 | Phase CV (items 875 to 889, 15 strictly deduplicated clean-room open items synthesized from two independent Parallel CLI audits of Cadence OrCAD X & Allegro X 24.1/25.1/Presto, see [notes](research/cadence-orcad-allegro-gap-audit-2026-12-30/NOTES.md)). Keep every feature 100% clean-room, deterministic, and offline-first (zero sockets by default per Item 286). |
 | 45 | Siemens EDA (Xpedition & PADS / Valor NPI / HyperLynx) parity: Sketch Router Unpack/Planner, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC & ShareLists, IP export redaction, unified LAN Schematic+Constraint+PCB concurrency, 1-to-many adaptive reuse, CAM-Compare/AOI, Hazard Explorer, shared-return/PDN/PCIe7, byte/bit swizzling, top-down multi-board/cable channels, BCI-ROM/FMU/IDF3, offline supply-chain MSRI, and ReqIF/Central Library Governance | 890, 891, 892, 893, 894, 895, 896, 897, 898, 899, 900, 901, 902, 903 | Phase CW (items 890 to 903, 14 strictly deduplicated clean-room open items synthesized from two independent Parallel CLI audits of Siemens EDA Xpedition & PADS `VX.2.x`-`2610`, see [notes](research/siemens-xpedition-pads-gap-audit-2026-12-30/NOTES.md)). Cross-deduplicated against Phase CV (`875` to `889`); keep every feature offline-first, deterministic, and zero-default-network (Item 286). |
+| 46 | Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON | 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 916, 917 | Phase CX (items 904 to 917, 14 strictly deduplicated clean-room open items synthesized from two independent Parallel CLI audits of Kelvin `v0.3.2` beta `8ead465df7` — six releases past the 2026-12-26 `v0.2.6` Phase BH review — see [notes](research/kelvin-refresh-2026-12-30/NOTES.md)). Zero GPL-3.0 code or telemetry imported; Decision 42 stays on KiCad 10.0.9 and Item 286 stays strictly enforced. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3669,6 +3684,36 @@ Beside the waves: item 7 in a separate visible editor session.
     - **902** Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) (follows 463, 615, 685, 686, 697, 827, 869).
     <!-- 903 -->
     - **903** Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) (follows 443, 566, 602, 605, 649, 658, 687, 698, 724, 886).
+
+46. **Wave 46.** Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON.
+    <!-- 904 -->
+    - **904** Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers (follows 17, 744).
+    <!-- 905 -->
+    - **905** Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap) (follows 439, 785, 815, 861).
+    <!-- 906 -->
+    - **906** Hardened cross-platform SPICE (ngspice/Xyce) execution sandbox with 2 GiB memory caps, 16/64 MiB model-file size/symlink/dotfile/filesource guards, and safe-directive allowlist blocking .control shell/file escapes (follows 637).
+    <!-- 907 -->
+    - **907** Project-wide read-only inspection lock (View Only) spanning GUI editors, local MCP, and CLI tools, plus non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing (follows 409, 416, 439, 452, 785).
+    <!-- 908 -->
+    - **908** High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard (follows 416, 420, 435, 599).
+    <!-- 909 -->
+    - **909** Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset) (follows 237, 370).
+    <!-- 910 -->
+    - **910** Descriptive Undo/Redo history toasts with off-screen Show camera jump and grouped missing-library binding batch repair across all affected instances with one-click byte Restore (follows 416, 449, 485, 602, 603).
+    <!-- 911 -->
+    - **911** Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit (follows 443, 694, 784, 867).
+    <!-- 912 -->
+    - **912** Interactive step-by-step automated build replay timeline with numbered on-canvas design-decision callouts and targeted single-decision revision (follows 439, 645, 751, 815, 816, 824).
+    <!-- 913 -->
+    - **913** State-verified resumable in-GUI First-Board (9-step) and offline SPICE quick-start tutorials driven by verified design milestones (follows 287, 419, 420, 422, 437, 478, 790).
+    <!-- 914 -->
+    - **914** Embedded left-sidebar Project Files tree and strictly local offline Git status/branch/commit panel with unsaved-edit guard and local merge-driver installer (follows 483, 869).
+    <!-- 915 -->
+    - **915** Switchable multi-EDA keymap presets (HyperRoute / KiCad / Altium two-key chords / EAGLE command aliases) with chord-hint HUD and user hotkey import (follows 416, 440, 519).
+    <!-- 916 -->
+    - **916** Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9) (follows 311, 449).
+    <!-- 917 -->
+    - **917** Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report (follows 659, 859).
 
 <!-- plan_graph: end order -->
 
@@ -4661,6 +4706,40 @@ flowchart LR
     i902["902 Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots)"]
     %% 903
     i903["903 Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit)"]
+  end
+  %% Lane: Power-layer guard, live loopback MCP co-editing, hardened SPICE sandbox, per-layer routing directions, enclosure DFM, KiCad 11 schema, and Circuit JSON
+  subgraph power_layer_guard_live_loopback_mcp_co_editing_hardened_spice_sandbox_per_layer_routing_directions_enclosure_dfm_kicad_11_schema_and_circuit_json ["Lane: Power-layer guard, live loopback MCP co-editing, hardened SPICE sandbox, per-layer routing directions, enclosure DFM, KiCad 11 schema, and Circuit JSON"]
+    %% 904
+    i904["904 Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers"]
+    %% 905
+    i905["905 Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap)"]
+    %% 906
+    i906["906 Hardened cross-platform SPICE (ngspice/Xyce) execution sandbox with 2 GiB memory caps, 16/64 MiB model-file size/symlink/dotfile/filesource guards, and safe-directive allowlist blocking .control shell/file escapes"]
+    %% 909
+    i909["909 Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset)"]
+    %% 911
+    i911["911 Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit"]
+    %% 916
+    i916["916 Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9)"]
+    %% 917
+    i917["917 Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report"]
+  end
+  %% Lane: Inspection lock, rotated 2D viewport, daily editing ergonomics, descriptive Undo/missing-library repair, build replay, milestone tutorials, local Git sidebar, and multi-EDA keymaps
+  subgraph inspection_lock_rotated_2d_viewport_daily_editing_ergonomics_descriptive_undo_missing_library_repair_build_replay_milestone_tutorials_local_git_sidebar_and_multi_eda_keymaps ["Lane: Inspection lock, rotated 2D viewport, daily editing ergonomics, descriptive Undo/missing-library repair, build replay, milestone tutorials, local Git sidebar, and multi-EDA keymaps"]
+    %% 907
+    i907["907 Project-wide read-only inspection lock (View Only) spanning GUI editors, local MCP, and CLI tools, plus non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing"]
+    %% 908
+    i908["908 High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard"]
+    %% 910
+    i910["910 Descriptive Undo/Redo history toasts with off-screen Show camera jump and grouped missing-library binding batch repair across all affected instances with one-click byte Restore"]
+    %% 912
+    i912["912 Interactive step-by-step automated build replay timeline with numbered on-canvas design-decision callouts and targeted single-decision revision"]
+    %% 913
+    i913["913 State-verified resumable in-GUI First-Board (9-step) and offline SPICE quick-start tutorials driven by verified design milestones"]
+    %% 914
+    i914["914 Embedded left-sidebar Project Files tree and strictly local offline Git status/branch/commit panel with unsaved-edit guard and local merge-driver installer"]
+    %% 915
+    i915["915 Switchable multi-EDA keymap presets (HyperRoute / KiCad / Altium two-key chords / EAGLE command aliases) with chord-hint HUD and user hotkey import"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -6431,6 +6510,66 @@ flowchart LR
   %% 903 follows 724
   %% 903 follows 886
   i886 --> i903
+  %% 904 follows 17
+  i17 --> i904
+  %% 904 follows 744
+  i744 --> i904
+  %% 905 follows 439
+  %% 905 follows 785
+  %% 905 follows 815
+  i815 --> i905
+  %% 905 follows 861
+  i861 --> i905
+  %% 906 follows 637
+  %% 907 follows 409
+  %% 907 follows 416
+  %% 907 follows 439
+  %% 907 follows 452
+  %% 907 follows 785
+  %% 908 follows 416
+  %% 908 follows 420
+  %% 908 follows 435
+  %% 908 follows 599
+  %% 909 follows 237
+  %% 909 follows 370
+  %% 910 follows 416
+  %% 910 follows 449
+  %% 910 follows 485
+  %% 910 follows 602
+  %% 910 follows 603
+  %% 911 follows 443
+  %% 911 follows 694
+  %% 911 follows 784
+  %% 911 follows 867
+  i867 --> i911
+  %% 912 follows 439
+  %% 912 follows 645
+  %% 912 follows 751
+  %% 912 follows 815
+  i815 --> i912
+  %% 912 follows 816
+  i816 --> i912
+  %% 912 follows 824
+  i824 --> i912
+  %% 913 follows 287
+  i287 --> i913
+  %% 913 follows 419
+  %% 913 follows 420
+  %% 913 follows 422
+  %% 913 follows 437
+  %% 913 follows 478
+  %% 913 follows 790
+  %% 914 follows 483
+  %% 914 follows 869
+  i869 --> i914
+  %% 915 follows 416
+  %% 915 follows 440
+  %% 915 follows 519
+  %% 916 follows 311
+  %% 916 follows 449
+  %% 917 follows 659
+  %% 917 follows 859
+  i859 --> i917
 ```
 
 <!-- plan_graph: end graph -->
@@ -6879,6 +7018,8 @@ file before the next writer starts. File order does not add a technical prerequi
 | Programmable CAD extension API, HDI via structures, scribble/trunk routing, SPICE WCA/optimizer, SI heatmaps, .hrpad editor, LAN co-routing, console/strokes, and persistent inspector | `src/hdi_lamination.cpp`, `src/bus_router.cpp`, `src/spice_sim.cpp`, `src/schematic_sweeps.cpp`, `src/monte_carlo_yield.cpp`, `src/dc_drop_bottleneck.cpp`, `src/fab_padstack.cpp`, `src/collab_oplog.cpp`, `src/gui_app.cpp`, `src/gui_options.cpp` | **881**, **882**, **883**, **884**, **885**, **886**, **887**, **888**, **889** | Sandboxed DOM/DRC/UI extension platform + .hrscr replay, interactive HDI via-structure templates, scribble/contour/trunk-bus routing, SPICE Worst-Case/RSS/E-series optimizer, in-canvas Z0/crosstalk/return-path heatmaps, standalone .hrpad padstack editor, opt-in LAN multi-user co-routing, precision command console/strokes, and persistent tool/selection properties inspector. |
 | Siemens Sketch Router, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC, IP export redaction, unified concurrent Schematic+PCB, adaptive reuse, and Hazard Explorer | `src/bus_router.cpp`, `src/factory_process_dfm.cpp`, `src/dfa_solder_audit.cpp`, `src/board_audit.cpp`, `src/rule_coverage.cpp`, `src/gui_order_check_panel.cpp`, `src/compliance_audit.cpp`, `src/design_block.cpp`, `src/collab_oplog.cpp`, `src/gui_app.cpp` | **890**, **891**, **892**, **893**, **894**, **895**, **896**, **897** | Topological Sketch Router Unpack/Planner, IPC-4761 + 9-profile DFSC + alternate terminal fit, extended analytical EMI/EMC DRC + ShareLists, IP export redaction sanitizer, unified LAN Schematic+Constraint+PCB concurrency, 1-to-many adaptive reuse, CAM-Compare/AOI, and GUI Hazard Explorer cockpit. |
 | Siemens shared-return/PDN/PCIe7, byte/bit swizzling, multi-board/cable channels, BCI-ROM/FMU/IDF3, supply-chain MSRI, and ReqIF/Central Library Governance | `src/dc_drop_bottleneck.cpp`, `src/protocol_compliance.cpp`, `src/thermal_dc.cpp`, `src/diff_pair_router.cpp`, `src/xsignal.cpp`, `src/harness_3d_router.cpp`, `src/schematic_harnesses.cpp`, `src/ecxml_thermal_cfd.cpp`, `src/idx_exchange.cpp`, `src/variant_cost.cpp`, `src/plm_bom_reconcile.cpp`, `src/fab_padstack.cpp` | **898**, **899**, **900**, **901**, **902**, **903** | Shared-return ground-bounce + multi-port BGA PDN droop + PCIe Gen 7/CEI-224G/DDR5 CUDIMM, wide-bus byte/bit swizzling, top-down multi-board/cable signal channels, BCI-ROM/FMU/IDF3 export, offline supply-chain MSRI resilience simulator, and ReqIF verification templates + Central Library Governance Cockpit. |
+| Power-layer guard, live loopback MCP co-editing, hardened SPICE sandbox, per-layer routing directions, enclosure DFM, KiCad 11 schema, and Circuit JSON | `src/router_grid.cpp`, `src/native_plan.cpp`, `tools/hyperroute_mcp_server.py`, `src/external_spice_adapter.cpp`, `src/gui_enclosure_studio.cpp`, `src/kicad_pcb.cpp`, `src/kicad_pcb_stream.cpp`, `tools/tscircuit_bridge.py` | **904**, **905**, **906**, **909**, **911**, **916**, **917** | Power-layer automatic routing guard, live loopback GUI-attached MCP co-editing + .hr-agent-policy, hardened SPICE sandbox, persisted per-layer routing directions, enclosure Code-Mode process DFM matrix, forward-compatible KiCad 11 schema preservation, and bidirectional Circuit JSON interchange. |
+| Inspection lock, rotated 2D viewport, daily editing ergonomics, descriptive Undo/missing-library repair, build replay, milestone tutorials, local Git sidebar, and multi-EDA keymaps | `src/gui_document.cpp`, `src/gui_app.cpp`, `src/gui_options.cpp`, `src/gui_onboarding_wizard.cpp` | **907**, **908**, **910**, **912**, **913**, **914**, **915** | Project-wide View Only inspection lock + arbitrary-angle 2D viewport rotation, quick-place/natural value edit/malformed-input guard, descriptive Undo Show + grouped missing-library repair, automated build replay callouts, resumable milestone tutorials, local Project Files/Git sidebar, and switchable multi-EDA keymap presets. |
 
 ### Scope and dependency record
 
@@ -32131,6 +32272,262 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Regulated teams auto-generate hash-chained ReqIF verification records per variant and govern multi-unit symbols, rename-safe 3D assets, chamfered padstacks, and cross-project library drift offline.
 
 **Kill criterion.** Stop if a variant requirement silently maps to stale evidence from another revision or a renamed 3D model breaks asset binding without detection.
+
+### Phase CX (Wave 46, items 904 to 917): Kelvin v0.3.2 Clean-Room Refresh Parity
+
+**Added 2026-12-30.** Synthesized and strictly deduplicated from two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `77` capabilities, `13` proposals; Codex Faradyne Astra 6.3 High: `231` capabilities, `6` proposals; see [notes](research/kelvin-refresh-2026-12-30/NOTES.md)) of Kelvin `v0.3.2` beta (`8ead465df7`, six releases past our `2026-12-26` `v0.2.6` Phase BH audit) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `903`. Zero `GPL-3.0-or-later` code, prompts, or assets are imported, all telemetry/cloud features stay excluded under Item `286`, and Decision `42` keeps HyperRoute pinned on KiCad `10.0.9`.
+
+### 904. Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #1; Codex `G1`).
+
+**Depends on.** 17, 67, 68, 364, 744.
+
+**Why.** Static inspection did not prove a universal power-layer protection invariant across every automatic routing path (`negotiation`, `endgame`, `repair`, `escape`, `wide-batch`); routing signal tracks onto a KiCad `(type power)` plane layer silently splits reference planes and breaks EMI/return integrity.
+
+**Scope.** Write regression tests FIRST across all automatic routing paths on multi-layer boards with declared KiCad `power`-type inner layers (testing signal nets, power nets, and explicit user overrides); then enforce a universal **Power-Layer Automatic Routing Protection Guard** preventing signal nets from routing on declared `power` layers unless explicitly authorized in the routing plan, reporting skipped layers deterministically with zero silent regressions on all 29 benchmark boards.
+
+**Tests.** Regression tests covering signal vs power nets across negotiation, endgame, repair, escape, and wide-batch paths on 4-layer and 6-layer boards with `power`-type inner planes, explicit override allowlist tests, `1t == 4t` determinism, and live KiCad `10.0.9` DRC (`0` violations).
+
+**Done when.** No automatic routing path can emit unauthorized signal copper on a declared `power` layer, verified by regression tests and `0` regressions on the 29-board corpus.
+
+**Kill criterion.** Stop if enforcing power-layer protection degrades routed connections on existing signal-layer benchmark boards without an explicit opt-in or breaks `1t == Nt` determinism.
+
+### 905. Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap)
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #2; Neon `NN-01`).
+
+**Depends on.** 415, 439, 785, 815, 861.
+
+**Why.** `tools/hyperroute_mcp_server.py` (`785`) operates headlessly on saved files rather than attaching live to an open `GuiDocument` over authenticated loopback with optimistic concurrency, drag locking, non-destructive canvas annotations, and monotonic downward-only project permission caps.
+
+**Scope.** Extend `tools/hyperroute_mcp_server.py` + `GuiDocument` with a **Live Loopback (`127.0.0.1` ONLY) GUI-Attached Offline MCP Co-Editing Protocol** (zero non-loopback sockets per Item `286`): (a) per-session token auth + optimistic `if_revision` concurrency returning `stale_revision` with a concise last-4-edits diff on conflict; (b) `user_is_dragging` write-deferral lock so agents never mutate copper mid-drag; (c) compact `here:` / `person:` live viewport & selection context deltas; (d) read-only `render_to_window` temporary canvas marks + named agent cursor with user `Follow` toggle; (e) two-stage confirmation guard for risky bulk/DRC-impacting edits; (f) long-job handles + retained `result_id` JSON-Pointer slicing keeping tool payloads small; and (g) monotonic downward-only `.hr-agent-policy` project capability caps (a project file can restrict, never expand, permissions!).
+
+**Tests.** Loopback-only bind & token-auth tests, `stale_revision` last-4-edits diff tests, `user_is_dragging` write-refusal tests, non-destructive canvas mark & Undo-untouched tests, downward-only `.hr-agent-policy` escalation refusal tests, `result_id` JSON-Pointer slicing tests, and zero external network calls.
+
+**Done when.** Local offline MCP agents attach live to the open GUI over authenticated loopback with optimistic concurrency, drag safety, visual marks/cursor, retained slicing, and unbypassable downward-only policy caps.
+
+**Kill criterion.** Stop if the attach bridge binds to a non-loopback interface, mutates state while `user_is_dragging` is true, or allows `.hr-agent-policy` to escalate permissions.
+
+### 906. Hardened cross-platform SPICE (ngspice/Xyce) execution sandbox with 2 GiB memory caps, 16/64 MiB model-file size/symlink/dotfile/filesource guards, and safe-directive allowlist blocking .control shell/file escapes
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #3; Neon `NN-02`).
+
+**Depends on.** 286, 404, 637.
+
+**Why.** Untrusted third-party `.cir`/`.lib`/`.subckt` SPICE vendor models can exploit `.control` `shell`/`wrdata`/`echo >` directives, `filesource` path traversal, symlink/dotfile reads, or unbounded memory allocations when executed via external `ngspice`/`Xyce` subprocesses.
+
+**Scope.** Harden `src/external_spice_adapter.cpp` with a fail-closed **Cross-Platform SPICE Execution Sandbox**: (a) hard `2 GiB` memory cap (Windows `JobObject` `JOB_OBJECT_LIMIT_PROCESS_MEMORY`, Linux `RLIMIT_DATA`/`RLIMIT_AS`, macOS RSS watchdog + deterministic process kill); (b) strict `16 MiB` per-model-file and `64 MiB` total-run input byte budgets; (c) reject dotfiles, symlinks, hardlinks outside project root, path-traversal `..`, and `filesource`/`.include` escapes before launching any simulator; and (d) a strict **Safe-Directive Allowlist** parser blocking `.control` `shell`, `system`, `cd`, `wrdata`, `write`, `save`, `source`, or arbitrary file-write escapes while running in network-denied child environments.
+
+**Tests.** Adversarial SPICE payload suite testing `.control shell`, `wrdata` file write, `filesource` `/etc/passwd`/dotfile/symlink read attempts, `> 16 MiB` single model and `> 64 MiB` cumulative budget refusal, memory-cap enforcement, and clean execution of valid vendor subcircuits on Windows/Linux/macOS.
+
+**Done when.** External `ngspice`/`Xyce` runs fail closed on every hostile directive, path escape, oversized model, or memory overrun across all three platforms while running legitimate circuits cleanly.
+
+**Kill criterion.** Stop if any adversarial `.control` shell/file-write or symlink escape reaches the OS unblocked.
+
+### 907. Project-wide read-only inspection lock (View Only) spanning GUI editors, local MCP, and CLI tools, plus non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #4; Neon `NN-03` + Codex `G2`).
+
+**Depends on.** 409, 415, 416, 439, 452, 785.
+
+**Why.** Engineers reviewing release boards or bench-probing hardware need a hard project-wide **`View Only` inspection lock** preventing accidental mutations across GUI editors, MCP, and CLI tools, plus **non-destructive arbitrary-angle 2D viewport rotation** (e.g., aligning an angled connector or rotated board edge horizontally on screen without rotating any board geometry!).
+
+**Scope.** Add: (a) a hard **Project-Wide `View Only` Inspection Lock** enforced centrally in `GuiDocument`, `tools/hyperroute_mcp_server.py`, and CLI write entry points (blocking all file/copper/schematic/rule writes with clear read-only diagnostics while preserving pan, zoom, probe, measure, and DRC inspection); and (b) **Non-Destructive Arbitrary-Angle 2D Viewport Rotation** (`theta_deg` in `GuiCamera`, zero modification to board coordinates!) with exact inverse-rotated screen-to-world `DenseHitPicker` hit-testing, rotated ruler/grid rendering, and one-key reset to `0 deg`.
+
+**Tests.** Read-only lock refusal tests across GUI commands, MCP mutations, and CLI write flags (proving exact byte-identical project files after every blocked call); arbitrary-angle (`15`, `37.5`, `90`, `180`, `243` deg) `DenseHitPicker` exact coordinate roundtrip tests verifying zero board geometry mutation.
+
+**Done when.** Toggling `View Only` blocks every mutation surface cleanly, and arbitrary-angle 2D viewport rotation renders and hit-tests accurately without altering board data.
+
+**Kill criterion.** Stop if any edit slips past `View Only` lock or viewport rotation drifts hit-test accuracy or mutates saved coordinates.
+
+### 908. High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #5; Neon `NN-04`).
+
+**Depends on.** 416, 420, 435, 599.
+
+**Why.** Routine daily schematic and PCB editing wastes clicks on library dialogs for basic passives, sorts `R10` before `R2` during batch value entry, lacks live visual preview on arbitrary-angle rotation, and risks silent coordinate corruption if a numeric input field accepts trailing garbage (`4x#`, `35ps` in a length field).
+
+**Scope.** Add four cohesive daily-editing controllers in `GuiDocument` / `GuiApp`: (a) **Parametric Quick-Place Parser** turning concise expressions like `"10k 0603"`, `"100nF 0402 50V"`, `"4.7uH 4020"` deterministically into ready-to-place local symbols/footprints; (b) **Natural-Order (`R1, R2, ..., R10`) Batch `Edit values` Tab-Stepping** editing values inline across selected parts in one Undo transaction; (c) **Live-Preview Arbitrary-Angle `Ctrl+R` Rotation Card & Arrow-Key Nudge with Attached Tracks** preserving connectivity and DRC preview; and (d) **Strict Full-Token Measurement Parser Guard** rejecting malformed numeric/unit inputs fail-closed (never silently truncating `"4x#"` to `4` or accepting `"35ps"` where `mm` is required!).
+
+**Tests.** Quick-place grammar tests across resistors/capacitors/inductors/packages, natural-sort `R1/R2/R10` Tab-stepping & single Undo tests, arbitrary-angle rotation + attached-track drag connectivity tests, and adversarial malformed-measurement rejection tests (`"4x#"`, `"12mm extra"`, `"35ps"`, `NaN`, `Inf`, empty string).
+
+**Done when.** Engineers quick-place common passives by shorthand, Tab-edit component values in natural order, preview arbitrary-angle rotations live, and never suffer silent numeric-input corruption.
+
+**Kill criterion.** Stop if any malformed measurement input silently parses to a partial number or batch editing breaks single-step Undo.
+
+### 909. Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset)
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #6; Neon `NN-05` + Codex `G4`).
+
+**Depends on.** 65, 67, 72, 98, 138, 237, 370.
+
+**Why.** `src/router_grid.cpp` hardcodes `even=H / odd=V` preferred routing axes rather than letting engineers assign and persist explicit per-physical-layer directions (`H`, `V`, `45`, `135`, `ANY` — critical for diagonal BGA escape channels or asymmetric stackups) and project-level routing cost profiles.
+
+**Scope.** Add `--layer-dir LAYER=H|V|45|135|ANY` (CLI + routing-plan JSON + project config persistence) and strict-schema **Project Router Cost/Avoidance Profiles** (via weight, off-axis penalty, layer avoidance penalty, validated fail-closed on unknown keys or out-of-range weights); preserve **100% byte-identical default routing** on all 29 benchmark boards when unset, and prove preferred-direction compliance + `0` KiCad `10.0.9` DRC violations when explicitly configured!
+
+**Tests.** Byte-identical default parity check when `--layer-dir` is omitted, explicit `H`/`V`/`45`/`135`/`ANY` directional dominance tests on synthetic multi-layer boards, malformed layer-name / direction refusal tests, `1t == 4t` determinism, and live KiCad `10.0.9` DRC (`0` violations).
+
+**Done when.** Preferred routing directions persist per physical copper layer and steer automatic routing deterministically with zero change to defaults when unset.
+
+**Kill criterion.** Stop if omitting `--layer-dir` alters a single byte of default golden/benchmark sessions or an invalid layer specification fails silently.
+
+### 910. Descriptive Undo/Redo history toasts with off-screen Show camera jump and grouped missing-library binding batch repair with one-click byte Restore
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #7; Neon `NN-06` + Codex `G3`).
+
+**Depends on.** 415, 416, 449, 485, 602, 603.
+
+**Why.** Pressing `Ctrl+Z` when the undone edit lies off-screen leaves users unsure what changed, and opening a project with 50 instances pointing at one renamed local library forces tedious per-instance fixing instead of one grouped repair with guaranteed rollback.
+
+**Scope.** Add: (a) **Descriptive Undo/Redo History Toasts with Off-Screen `Show` Jump** attaching human-readable action labels and exact world bounding boxes to every `GuiDocument` Undo/Redo entry, automatically offering a one-click `Show` camera pan/zoom whenever the affected box lies outside the active viewport; and (b) **Grouped Missing-Library Batch Repair with One-Click `Restore`** deduplicating all broken symbol/footprint/3D references by missing library/entry key, repairing every affected instance in one atomic previewed batch (verifying pin-count/pad-name compatibility!), and saving a reversible pre-repair snapshot for one-click byte-exact `Restore`.
+
+**Tests.** Off-screen Undo/Redo toast & `Show` camera-focus tests across multiple edit types; grouped 20-instance missing-library repair tests proving all 20 update atomically, incompatible-pinout target refusal, and byte-identical one-click `Restore`.
+
+**Done when.** Every Undo/Redo announces what changed with an off-screen `Show` jump, and grouped missing-library repair fixes all affected instances cleanly with byte-exact `Restore`.
+
+**Kill criterion.** Stop if grouped library repair silently remaps an incompatible pinout or `Restore` fails to reproduce exact original bytes.
+
+### 911. Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #8; Neon `NN-07`).
+
+**Depends on.** 443, 694, 784, 867.
+
+**Why.** `gui_enclosure_studio.hpp` (`784`) generates parametric 3D enclosures, but real mechanical fabrication requires process-specific DFM rules (`FDM`, `SLA`, `SLS`, `CNC`, `SheetMetal`, `Silicone`, `InjectionMolding`), automated **CNC upright pocket internal-corner cutter-radius checks**, and **PCB-drift auditing against bought/existing STEP enclosures** after board revisions move connectors or mounting holes.
+
+**Scope.** Extend `gui_enclosure_studio` with an offline **Enclosure Manufacturing-Process DFM & STEP Drift Auditor**: (a) declarative rule matrix across all 7 processes (minimum wall thickness, overhang angle, boss wall ratio, draft angle, minimum bend radius, hole clearance); (b) **CNC Internal-Corner Fillet Audit** verifying upright interior pocket radii >= declared end-mill cutter radius and 4-ray full-plate clearance checks; and (c) **Existing/Bought STEP Enclosure PCB-Drift Audit** comparing current PCB outline, mounting bosses, tall parts, and connector cutouts against a frozen external STEP enclosure and flagging every newly introduced mechanical clash or port misalignment in `mm`.
+
+**Tests.** Unit tests covering all 7 manufacturing processes, planted sharp CNC internal pocket corner detection, 4-ray clearance check, PCB connector-shift drift detection against an external STEP housing, deterministic reports, and zero network calls.
+
+**Done when.** Engineers validate enclosures against 7 manufacturing processes, catch unmachinable CNC internal corners, and audit PCB-revision drift against existing STEP enclosures offline.
+
+**Kill criterion.** Stop if an unmachinable 0-radius CNC pocket corner passes silently or PCB connector drift against a bought STEP housing goes undetected.
+
+### 912. Interactive step-by-step automated build replay timeline with numbered on-canvas design-decision callouts and targeted single-decision revision
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #9; Neon `NN-08`).
+
+**Depends on.** 439, 645, 751, 815, 816, 824.
+
+**Why.** When Prompt-to-PCB Studio or autonomous placement/routing applies multi-step decisions, users trust and understand the result far better when they can scrub a **step-by-step build replay timeline** with **numbered on-canvas decision callouts** (`#1`, `#2`, `#3`...) and revise one individual decision cleanly without re-running everything from scratch.
+
+**Scope.** Build a deterministic **Build Replay Timeline & Decision-Callout Controller** recording ordered design steps (component placement blocks, power-plane pours, critical bus routes, decoupling moves) with immutable step snapshots and world-space numbered callout anchors; support non-destructive timeline scrubbing (`step 0..N`) and **Targeted Single-Decision Revision** (re-running/editing step `k` and deterministically re-verifying downstream steps `k+1..N` with exact DRC/connectivity checks and Undo!).
+
+**Tests.** Multi-step build recording & timeline scrub tests, numbered callout anchor geometry tests, targeted revision of an intermediate step proving downstream conflict detection & clean re-verification, and byte-identical Undo.
+
+**Done when.** Users scrub multi-step automated builds visually via numbered canvas callouts and revise any single design decision deterministically without losing unrelated edits.
+
+**Kill criterion.** Stop if timeline scrubbing mutates the live board before commit or revising step `k` silently leaves downstream steps with DRC violations.
+
+### 913. State-verified resumable in-GUI First-Board (9-step) and offline SPICE quick-start tutorials driven by verified design milestones
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #10; Neon `NN-09` + Codex `G5`).
+
+**Depends on.** 287, 415, 419, 420, 422, 437, 478, 790.
+
+**Why.** Static Markdown tutorials (`287`) cannot detect whether a beginner actually completed each step cleanly or let them close and resume mid-tutorial; interactive **state-verified milestone tutorials** check real board/schematic/SPICE invariants at each step and persist progress locally.
+
+**Scope.** Build a deterministic **Resumable State-Verified Tutorial Engine** integrated with `gui_onboarding_wizard` (`790`) delivering: (a) an interactive **9-Step "Build Your First Board"** walkthrough (place, wire, ERC, update PCB, route, pour, DRC, 3D inspect, export); and (b) an **Offline SPICE Quick-Start Tutorial** backed by a bundled golden RC-filter fixture verifying live `ngspice` cutoff frequency & waveform probing — with automatic milestone predicate checking (no manual "next" faking!), local state persistence so users resume seamlessly across restarts, and zero network calls.
+
+**Tests.** Headless state-machine progression tests verifying every milestone predicate fails before the required edit and passes immediately after, restart-and-resume persistence tests, golden offline RC-filter SPICE verification test, and zero network calls.
+
+**Done when.** First-time users complete or resume both the 9-step board tutorial and offline SPICE quick-start interactively with real milestone verification at every step.
+
+**Kill criterion.** Stop if any milestone advances without its underlying design predicate actually holding or requires internet access.
+
+### 914. Embedded left-sidebar Project Files tree and strictly local offline Git status/branch/commit panel with unsaved-edit guard and local merge-driver installer
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #11; Neon `NN-10`).
+
+**Depends on.** 286, 415, 483, 869.
+
+**Why.** Hardware engineers working in multi-sheet, multi-artifact KiCad/HyperRoute projects benefit from an embedded **Project Files sidebar** and a **strictly local offline Git panel** (status, diff summary, local branch switch, local commit — strictly zero auto-push or remote network calls per Item `286`!) with an unsaved-edit guard and one-click local `.gitattributes` merge-driver setup.
+
+**Scope.** Build a **Local Project Files & Offline Git Sidebar Model**: (a) live project directory tree filtering schematics, PCBs, rules, `.hrjob`s, and Gerber/BOM outputs; (b) **Strictly Local Offline Git Controller** supporting `status`, `diff` summary (`321`), local `branch` list/switch (refusing checkout while `GuiDocument` has unsaved edits!), local `stage`/`commit`, and one-click local `.gitattributes` + `.git/config` semantic merge-driver installation — strictly prohibiting remote `push`/`fetch`/`pull` inside the default engine (Item `286`).
+
+**Tests.** Real local `git init` repository tests verifying file tree discovery, local stage/commit/branch switching, unsaved-edit checkout refusal, local merge-driver config installation & removal, and strict zero-network verification.
+
+**Done when.** Engineers browse project files, inspect local Git status/diffs, commit locally, and configure local semantic merge drivers inside the GUI with unsaved-edit protection and zero network calls.
+
+**Kill criterion.** Stop if the Git panel invokes any remote network command or switches branches over unsaved editor changes.
+
+### 915. Switchable multi-EDA keymap presets (HyperRoute / KiCad / Altium two-key chords / EAGLE command aliases) with chord-hint HUD and user hotkey import
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #12; Neon `NN-11`).
+
+**Depends on.** 416, 440, 519.
+
+**Why.** Engineers switching from KiCad, Altium Designer, or EAGLE have deeply ingrained hotkey muscle memory (including Altium's two-key sequential chords like `P` then `T` to place track, `T` then `M` to reset error markers); switchable keymap presets with a non-intrusive chord-hint HUD remove onboarding friction.
+
+**Scope.** Build a **Multi-EDA Keymap Preset & Chord-Hint Engine** supporting four built-in switchable presets (`HyperRouteDefault`, `KiCad10`, `AltiumTwoKeyChords`, `EagleAliases`) plus user JSON hotkey import/export: deterministic prefix-tree chord disambiguation (`P->T`, `P->V`, `E->M`, `D->R` with configurable chord timeout & Esc cancel), live **Chord-Hint HUD** listing valid second-key continuations on prefix press, and conflict-detection diagnostics on custom overrides.
+
+**Tests.** Prefix-tree chord dispatch & cancel tests across all 4 presets, zero-ambiguity validation across every built-in preset, custom JSON import/export & conflict-detection tests, and deterministic event replay.
+
+**Done when.** Users switch seamlessly between HyperRoute, KiCad, Altium two-key chord, and EAGLE keymap presets with live chord hints and conflict-free custom bindings.
+
+**Kill criterion.** Stop if any built-in preset contains an unreachable/ambiguous key binding or chord handling eats ordinary text input inside modal fields.
+
+### 916. Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9)
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #13; Neon `NN-12`).
+
+**Depends on.** 65, 136, 311, 400, 449.
+
+**Why.** While Decision `42` keeps HyperRoute pinned on **KiCad `10.0.9`** for all benchmark and CI gates, users increasingly open preview/future KiCad 11 files containing new S-expression primitives (ellipses, line-end cap styles, copper thieving arrays, explicit pin-to-pad maps, scaled footprints, locked geometric constraints) that must be read, audited transparently, and preserved losslessly on save rather than dropped.
+
+**Scope.** Extend `kicad_pcb.cpp` / `kicad_pcb_stream.cpp` with **Forward-Compatible KiCad 11 Schema Preservation** (without changing Decision `42` or altering any KiCad `10.0.9` benchmark output!): recognize, parse structured metadata for, report explicit support/unsupported-edit notices on, and preserve byte-faithfully through save/reload all six KiCad 11 preview primitives (ellipses, line-end shapes, copper thieving metadata, explicit pin-to-pad maps, scaled footprint attributes, locked geometric constraints).
+
+**Tests.** Roundtrip preservation tests across synthetic KiCad 11 preview fixtures containing all 6 primitives proving exact preservation on save, explicit unsupported-edit refusal when a routing edit would invalidate a locked/scaled primitive, and 100% unchanged KiCad `10.0.9` golden/demo behavior.
+
+**Done when.** KiCad 11 preview primitives roundtrip without data loss and emit explicit diagnostics where full editing awaits Item `162`, with zero change to KiCad `10.0.9` outputs.
+
+**Kill criterion.** Stop if any KiCad 11 primitive is silently stripped on save or any KiCad `10.0.9` baseline shifts.
+
+### 917. Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report
+
+**Status:** open
+
+**Priority / Source.** `P2` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #14; Neon `NN-13` + Codex `G6`).
+
+**Depends on.** 65, 164, 168, 659, 859.
+
+**Why.** Item `859` converts Simple Route JSON (SRJ) for routing subproblems, whereas the broader code-first PCB ecosystem uses full-board **tscircuit Circuit JSON** (`pcb_board`, `pcb_component`, `pcb_smtpad`, `pcb_plated_hole`, `pcb_trace`, `pcb_via`, `pcb_silkscreen_text`, `source_component`, `source_net`) for full-board interchange.
+
+**Scope.** Add offline bidirectional **`--circuit-json-in` / `--circuit-json-out`** full-board interchange in `tools/tscircuit_bridge.py` + native converter supporting board outline, footprints/components, SMD & THT pads, routed traces, vias, copper pours, silkscreen text, and net connectivity — accompanied by a mandatory **Explicit Loss & Approximation Report** enumerating every unsupported or approximated Circuit JSON element cleanly (never dropping geometry silently!) and zero network/npm calls.
+
+**Tests.** Bidirectional Circuit JSON -> KiCad 10 -> Circuit JSON roundtrip tests verifying net connectivity, pad coordinates (`<= 1 um` error), traces/vias, explicit loss-report emission for unsupported primitives, live KiCad `10.0.9` DRC (`0` violations on exported boards), and zero network calls.
+
+**Done when.** Full boards exchange cleanly offline between tscircuit Circuit JSON and HyperRoute/KiCad 10 with explicit loss reporting and `0` DRC violations.
+
+**Kill criterion.** Stop if any unsupported Circuit JSON primitive is silently discarded without appearing in the loss report or the bridge invokes external network packages.
 
 ## 5. Findings for later stages, and left out on purpose
 
