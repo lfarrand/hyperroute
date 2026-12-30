@@ -67,5 +67,7 @@ using Matrix = std::map<std::string, Qualification>;
 // Invalid contracts or ambiguous names throw. Each bad layout gets its own
 // failed row. Only consume adapted geometry from passing rows.
 Matrix qualify(const Block& block, const std::vector<Layout>& layouts, unsigned workers = 1);
+// Tab-separated report with round-trip precision, sorted by layout and logical net.
+std::string format_matrix(const Matrix& matrix);
 
 } // namespace kr::reuse

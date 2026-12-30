@@ -78,7 +78,6 @@ bool in_bore(const Shape& s, const Feature& pad) {
 }
 
 bool touches(const Feature& a, const Feature& b) {
-    if (!a.barrel.empty() && a.barrel == b.barrel) return true;
     return a.layer == b.layer && shapes_connect(a.copper, b.copper) &&
            !in_bore(a.copper, b) && !in_bore(b.copper, a);
 }
@@ -96,12 +95,37 @@ struct Connectivity {
         return id;
     }
     explicit Connectivity(const Artwork& art) {
+        using It = Artwork::const_iterator;
+        struct Entry {
+            It feature;
+            Box box;
+        };
+        auto connect = [&](It a, It b) {
+            if (a->second.net != b->second.net) shorts.emplace(std::minmax(a->first, b->first));
+            else parent[root(a->first)] = root(b->first);
+        };
+        // Join plated barrels first. For planar contacts only visit overlapping
+        // boxes on the same layer, then test the actual copper at each candidate.
+        std::map<std::string, It> barrels;
+        std::map<std::string, std::vector<Entry>> layers;
         for (auto i = art.begin(); i != art.end(); ++i) {
             parent[i->first] = i->first;
-            for (auto j = art.begin(); j != i; ++j) {
-                if (!touches(i->second, j->second)) continue;
-                if (i->second.net != j->second.net) shorts.emplace(j->first, i->first);
-                else parent[root(i->first)] = root(j->first);
+            const auto& f = i->second;
+            if (!f.barrel.empty()) {
+                auto [it, fresh] = barrels.emplace(f.barrel, i);
+                if (!fresh) connect(i, it->second);
+            }
+            layers[f.layer].push_back({i, f.copper.bbox().inflated(kZeroGap)});
+        }
+        for (auto& [_, layer] : layers) {
+            std::stable_sort(layer.begin(), layer.end(), [](const Entry& a, const Entry& b) {
+                return a.box.x0 < b.box.x0;
+            });
+            for (auto a = layer.begin(); a != layer.end(); ++a) {
+                for (auto b = a + 1; b != layer.end() && b->box.x0 <= a->box.x1; ++b) {
+                    if (b->box.y0 > a->box.y1 || a->box.y0 > b->box.y1) continue;
+                    if (touches(a->feature->second, b->feature->second)) connect(a->feature, b->feature);
+                }
             }
         }
     }
@@ -137,7 +161,7 @@ Comparison compare_cam(const Artwork& design, const Artwork& returned, const Pro
     for (const auto& [id, g] : returned) {
         if (g.drill_um) {
             const double ring = g.copper.r - g.drill_um / 2 - norm(g.drill_offset);
-            if (ring < process.min_ring_um) add(D::Ring, id, ring, process.min_ring_um);
+            if (ring <= 0 || ring < process.min_ring_um) add(D::Ring, id, ring, process.min_ring_um);
         }
         if (!design.contains(id)) {
             add(D::Added, id);
