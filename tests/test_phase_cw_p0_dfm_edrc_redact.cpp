@@ -6,7 +6,9 @@
 #include "kr/ipc4761_dfsc_altfit.hpp"
 
 #include <catch2/catch_test_macros.hpp>
-#include <stdexcept>
+#include <bit>
+#include <cstdint>
+#include <limits>
 
 namespace {
 
@@ -90,16 +92,16 @@ TEST_CASE("Negative plane webs and insertion limits use finished geometry") {
 }
 
 TEST_CASE("Each approved terminal is judged at tolerance extremes, no assumed dimensions") {
-    const Lands pads{1000, 1800, 4000, 600};
-    Alternate good{"ok", Range{400, 500}, Range{4600, 4800}, Range{500, 700}, Range{400, 500}};
-    Alternate bad{"bad", Range{500, 900}, Range{4000, 5300}, Range{500, 800}, Range{400, 600}};
+    const Lands lands{1000, 1800, 4000, Bore{600, 1600, 100, {100, 500, 0.6, 0.9}}};
+    Alternate good{"ok", Range{400, 500}, Range{3950, 4050}, Range{1800, 2200}, Range{400, 500}};
+    Alternate bad{"bad", Range{500, 900}, Range{4000, 5300}, Range{1700, 2300}, Range{400, 600}};
     const Alternate absent{"missing", {}, {}, {}, {}};
     auto unknown = good;
     unknown.pin_diameter.reset();
     auto reversed = good;
     reversed.length = Range{900, 700};
     const auto& p = profiles()[0];
-    const auto all = assess_alternates(p, pads, {absent, bad, good, unknown, reversed});
+    const auto all = assess_alternates(p, lands, {absent, bad, good, unknown, reversed});
     REQUIRE(all.size() == 5);
     CHECK(all[0].status == AssessmentStatus::Unassessed);
     CHECK(all[1].status == AssessmentStatus::Fail);
@@ -107,7 +109,14 @@ TEST_CASE("Each approved terminal is judged at tolerance extremes, no assumed di
     CHECK(all[2].status == AssessmentStatus::Pass);
     CHECK(all[3].status == AssessmentStatus::Unassessed);
     CHECK(all[4].status == AssessmentStatus::Unassessed);
-    CHECK(assess_alternates(p, {1000, 1800, 4000, {}}, {unknown})[0].status == AssessmentStatus::Pass);
+    good.span = Range{3900, 4050};
+    CHECK(assess_alternates(p, lands, {good})[0].status == AssessmentStatus::Fail);
+    const Lands smd{1000, 1800, 4000, {}};
+    unknown.span = Range{4600, 4800};
+    unknown.length = Range{500, 700};
+    const auto surface = assess_alternates(p, smd, {unknown, bad});
+    CHECK(surface[0].status == AssessmentStatus::Pass);
+    CHECK(surface[1].reasons.size() == 3);
 }
 
 namespace e = kr::edrc;
@@ -178,7 +187,12 @@ TEST_CASE("Scoped, waived and custom 3D checks preserve their output across work
     auto d = scoped();
     auto hits = e::audit(b, d, 1);
     REQUIRE(hits.size() == 9);
-    CHECK(hits == e::audit(b, d, 4));
+    const auto parallel = e::audit(b, d, 4);
+    REQUIRE(hits == parallel);
+    for (size_t i = 0; i < hits.size(); ++i) {
+        CHECK(std::bit_cast<std::uint64_t>(hits[i].measured) == std::bit_cast<std::uint64_t>(parallel[i].measured));
+        CHECK(std::bit_cast<std::uint64_t>(hits[i].limit) == std::bit_cast<std::uint64_t>(parallel[i].limit));
+    }
     CHECK(hits.front().rule == "clearance");
     CHECK(hits.front().measured == 100);
     CHECK(hits.back().rule == "split");
@@ -193,6 +207,20 @@ TEST_CASE("Scoped, waived and custom 3D checks preserve their output across work
     d.custom["core"].first_layer = "absent";
     CHECK_THROWS(e::audit(b, d, 4));
     CHECK_THROWS(e::audit(b, {}, 0));
+}
+
+TEST_CASE("Solid pairs are unique and nonfinite geometry cannot pass silently") {
+    auto b = example();
+    e::Deck d;
+    d.custom["gap"] = {e::Material::Copper, e::Material::Copper, 101, {}, {}};
+    b.scene.solids[1].material = e::Material::Copper;
+    auto hits = e::audit(b, d, 4);
+    CHECK(std::count_if(hits.begin(), hits.end(), [](const auto& h) { return h.rule == "gap"; }) == 1);
+    b.scene.solids[0].footprint = Shape::circle({}, std::numeric_limits<double>::quiet_NaN());
+    CHECK_THROWS(e::audit(b, d));
+    b = example();
+    b.vias[0].from_net = b.vias[0].to_net = "";
+    CHECK_THROWS(e::audit(b, d, 4));
 }
 
 TEST_CASE("Canonical ShareLists bind scopes, waivers, limits and custom queries") {
@@ -292,6 +320,8 @@ TEST_CASE("Every artifact, metadata field, added file and polygon is fail closed
     m.secret_polygons.push_back({{82, 11}, {99, 10}, {0, 1}});
     CHECK_THROWS(ip::release(board, p, m));
     CHECK_FALSE(ip::verify(files, board, p, m));
+    m.secret_polygons = {{{1000, 800}, {1000, 0}, {500, 0}, {0, 0}, {0, 800}, {1000, 800}}};
+    CHECK_THROWS(ip::release(board, p, m));
     m.secret_polygons.clear();
     board.features[1].outline = board.features[4].outline;
     CHECK_THROWS(ip::release(board, p, m));
@@ -304,10 +334,14 @@ TEST_CASE("Every artifact, metadata field, added file and polygon is fail closed
     ip::PrivateLedger local;
     CHECK_THROWS(ip::release(board, p, m, &local));
     CHECK(local.aliases.empty());
+    board.parts[1].mpn = board.parts[0].unit_cost;
+    CHECK_THROWS(ip::release(board, p, m));
     board.parts[1].mpn = "=formula";
     CHECK_THROWS(ip::release(board, p, m));
     CHECK_THROWS(ip::release(board, {}, {}));
     CHECK_THROWS(ip::profile(ip::Recipient(-1)));
+    p.formats.insert(ip::Format(-1));
+    CHECK_THROWS(ip::release(design(), p, m));
 }
 
 }  // namespace

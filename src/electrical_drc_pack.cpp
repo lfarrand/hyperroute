@@ -8,6 +8,7 @@
 #include <future>
 #include <limits>
 #include <stdexcept>
+#include <tuple>
 
 namespace kr::edrc {
 namespace {
@@ -18,6 +19,16 @@ void require(bool ok) {
 
 bool positive(double n) { return n > 0 && std::isfinite(n); }
 bool finite(Vec2 p) { return std::isfinite(p.x) && std::isfinite(p.y); }
+
+void validate_shape(const Shape& s) {
+    if (s.kind == Shape::Kind::Polygon) {
+        require(s.pts.size() >= 3 && std::all_of(s.pts.begin(), s.pts.end(), finite));
+    } else {
+        require((s.kind == Shape::Kind::Circle || s.kind == Shape::Kind::Capsule) &&
+                finite(s.a) && finite(s.b) && s.r >= 0 && std::isfinite(s.r));
+    }
+    for (const auto& h : s.holes) validate_shape(h);
+}
 
 std::string quote(const std::string& s) {
     std::string out = "\"";
@@ -214,8 +225,20 @@ struct Screening {
 std::vector<Finding> audit(const BoardView& board, const Deck& deck, unsigned threads) {
     const auto areas = validate(deck);
     require(threads > 0);
+    for (const auto& ic : board.ics) {
+        require(!ic.reference_layer.empty());
+        validate_shape(ic.body);
+    }
+    for (const auto& split : board.splits) validate_shape(split.void_shape);
+    for (const auto& c : board.clocks) validate_shape(c.trace);
+    for (const auto& p : board.paths) {
+        validate_shape(p.body);
+        for (const auto& trace : p.noisy_underlying_copper) validate_shape(trace);
+    }
     std::set<std::string> ids;
     for (const auto& s : board.scene.solids) {
+        validate_shape(s.footprint);
+        require(s.material >= Material::Copper && s.material <= Material::Dielectric);
         require(!s.id.empty() && ids.insert(s.id).second && board.scene.stackup.contains(s.layer));
         const auto z = board.scene.stackup.at(s.layer);
         require(std::isfinite(z.bottom_um) && positive(z.top_um - z.bottom_um));
@@ -232,8 +255,9 @@ std::vector<Finding> audit(const BoardView& board, const Deck& deck, unsigned th
         }
         if (worker == 1 % workers) {
             for (const auto& v : board.vias) {
-                if (!v.high_speed || v.from_net == v.to_net) continue;
+                if (!v.high_speed) continue;
                 require(finite(v.position) && !v.from_net.empty() && !v.to_net.empty());
+                if (v.from_net == v.to_net) continue;
                 double nearest = -1;
                 for (const auto& c : board.capacitors) {
                     require(finite(c.position));
@@ -284,7 +308,7 @@ std::vector<Finding> audit(const BoardView& board, const Deck& deck, unsigned th
         }
         if (worker == 6 % workers)
             for (const auto& [name, rule] : deck.custom) screen.clearance(board.scene, name, rule);
-        return screen.findings;
+        return std::move(screen.findings);
     };
     std::vector<std::future<std::vector<Finding>>> tasks;
     for (unsigned i = 1; i < workers; ++i) tasks.push_back(std::async(std::launch::async, run, i));

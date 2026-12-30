@@ -5,7 +5,8 @@
 #include <algorithm>
 #include <limits>
 #include <stdexcept>
-#include <tuple>
+#include <cstdint>
+#include <numeric>
 
 namespace kr::disclosure {
 
@@ -47,19 +48,26 @@ std::string fold(std::string s) {
     return s;
 }
 
-bool same_polygon(const Polygon& a, const Polygon& b) {
-    const size_t n = a.size();
-    if (n != b.size()) return false;
-    for (size_t start = 0; start < n; ++start) {
-        if (a.front() != b[start]) continue;
-        bool forward = true, reverse = true;
-        for (size_t i = 1; i < n; ++i) {
-            forward &= a[i] == b[(start + i) % n];
-            reverse &= a[i] == b[(start + n - i) % n];
-        }
-        if (forward || reverse) return true;
-    }
-    return false;
+// Compare simple rings independent of closure, direction, first vertex and
+// extra points on straight edges. Reduced directions avoid coordinate products.
+Polygon canonical(Polygon p) {
+    p.erase(std::unique(p.begin(), p.end()), p.end());
+    if (p.size() > 1 && p.front() == p.back()) p.pop_back();
+    require(p.size() >= 3);
+    auto direction = [](auto a, auto b) {
+        const auto dx = std::int64_t(b.first) - a.first, dy = std::int64_t(b.second) - a.second;
+        const auto divisor = std::gcd(dx, dy);
+        return std::pair{dx / divisor, dy / divisor};
+    };
+    Polygon corners;
+    const size_t n = p.size();
+    for (size_t i = 0; i < n; ++i)
+        if (direction(p[(i + n - 1) % n], p[i]) != direction(p[i], p[(i + 1) % n]))
+            corners.push_back(p[i]);
+    require(corners.size() >= 3);
+    std::rotate(corners.begin(), std::min_element(corners.begin(), corners.end()), corners.end());
+    if (corners.back() < corners[1]) std::reverse(corners.begin() + 1, corners.end());
+    return corners;
 }
 
 struct Envelope {
@@ -144,7 +152,9 @@ Package render(const Design& design, const Profile& policy, const Manifest& m) {
     for (const auto* list : {&m.secret_nets, &m.restricted_layers, &m.secret_bom})
         deny.insert(list->begin(), list->end());
     require(!deny.contains(""));
-    std::vector<Polygon> hidden = m.secret_polygons;
+    std::set<Polygon> hidden;
+    for (const auto& p : m.secret_polygons) hidden.insert(canonical(p));
+    for (const auto& group : policy.black_box_groups) deny.insert(group);
     std::map<std::string, Envelope> boxes;
     std::set<std::string> nets;
     std::vector<Outline> visible;
@@ -154,10 +164,10 @@ Package render(const Design& design, const Profile& policy, const Manifest& m) {
         const auto& allowed = f.copper ? policy.copper : policy.mechanical;
         const bool restricted = m.restricted_layers.contains(f.layer) || !allowed.contains(f.layer);
         if (restricted) deny.insert(f.layer);
-        if (policy.anonymize && !f.net.empty()) deny.insert(f.net);
+        if ((policy.anonymize || boxed || restricted) && !f.net.empty()) deny.insert(f.net);
         if (boxed) {
             boxes[f.group].include(f.outline);
-            hidden.push_back(f.outline);
+            hidden.insert(canonical(f.outline));
         } else if (!restricted) {
             identifier(f.layer);
             std::string net;
@@ -179,7 +189,7 @@ Package render(const Design& design, const Profile& policy, const Manifest& m) {
         result.local.aliases[net] = "NET_" + std::string(4 - std::min<size_t>(4, digits.size()), '0') + digits;
     }
     for (auto& shape : visible) {
-        for (const auto& polygon : hidden) require(!same_polygon(shape.points, polygon));
+        require(!hidden.contains(canonical(shape.points)));
         if (nets.contains(shape.net)) shape.net = result.local.aliases.at(shape.net);
         else if (!shape.net.empty())
             for (const auto& alias : result.local.aliases) require(alias.second != shape.net);
@@ -190,7 +200,8 @@ Package render(const Design& design, const Profile& policy, const Manifest& m) {
     for (const auto& part : design.parts) {
         const bool boxed = policy.black_box_groups.contains(part.group);
         const bool strip = boxed || part.restricted_mpn || !policy.allow_public_mpn || m.secret_bom.contains(part.mpn);
-        for (const auto* field : {&part.distributor, &part.internal_notes})
+        if (boxed && !part.ref.empty()) deny.insert(part.ref);
+        for (const auto* field : {&part.unit_cost, &part.distributor, &part.internal_notes})
             if (!field->empty()) deny.insert(*field);
         if (strip && !part.mpn.empty()) deny.insert(part.mpn);
         if (boxed || !policy.formats.contains(Format::Bom)) continue;

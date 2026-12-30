@@ -77,12 +77,16 @@ struct Alternate {
     std::string mpn;
     std::optional<Range> width, span, length, pin_diameter;
 };
-// One opposed pair of lands in the terminal frame. Span is outside tip to tip.
-// For drilled lands the centre pitch determines pin offset from the bore axis.
-// Use the smallest guaranteed rectangular copper area and finished round bore.
+struct Bore {
+    double diameter_um, thickness_um, standoff_um;
+    InsertionLimits limits;
+};
+// One opposed pair of lands in the terminal frame, with guaranteed copper sizes.
+// Surface mount: outside span and foot length. Through hole: centre span and
+// lead length from body. Supply worst-case pin diameter (circumscribed if flat).
 struct Lands {
     double width_um, length_um, pitch_um;
-    std::optional<double> hole_um;
+    std::optional<Bore> bore;
 };
 std::vector<Assessment> assess_alternates(const Profile&, Lands, const std::vector<Alternate>& approved);
 
