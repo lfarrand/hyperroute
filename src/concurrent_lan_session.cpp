@@ -1,0 +1,459 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/concurrent_lan_session.hpp"
+#include "kr/input_sha256.hpp"
+
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
+
+#include <arpa/inet.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
+#include <algorithm>
+#include <cerrno>
+#include <mutex>
+#include <stdexcept>
+#include <utility>
+
+namespace kr::concurrent {
+namespace {
+using wire::Reader;
+using wire::Writer;
+constexpr std::size_t max_frame = 1U << 20;
+constexpr std::size_t tag_size = 16;
+
+void require(bool ok) {
+    if (!ok) throw std::runtime_error("LAN session refused or closed");
+}
+
+template<class T>
+bool contains(const std::vector<T>& values, const T& x) {
+    return std::find(values.begin(),values.end(),x) != values.end();
+}
+
+std::string crypt_frame(const Secret& key, std::uint64_t seq, std::string_view data, bool encrypt) {
+    require(seq != UINT64_MAX && data.size() <= max_frame &&
+            (encrypt ? data.size() <= max_frame-tag_size : data.size() >= tag_size));
+    std::array<unsigned char,12> nonce{};
+    for (unsigned i=0;i<8;++i) nonce[11-i] = static_cast<unsigned char>(seq >> (8*i));
+    std::unique_ptr<EVP_CIPHER_CTX,decltype(&EVP_CIPHER_CTX_free)> ctx(EVP_CIPHER_CTX_new(),EVP_CIPHER_CTX_free);
+    require(ctx && EVP_CipherInit_ex(ctx.get(),EVP_aes_256_gcm(),nullptr,key.data(),nonce.data(),encrypt)==1);
+    auto n = data.size() - (encrypt ? 0 : tag_size);
+    std::string result(n+tag_size,'\0');
+    auto* out = reinterpret_cast<unsigned char*>(result.data());
+    int used = 0, tail = 0;
+    require(EVP_CipherUpdate(ctx.get(),out,&used,reinterpret_cast<const unsigned char*>(data.data()),
+                             static_cast<int>(n))==1);
+    if (!encrypt) {
+        auto tag = std::string(data.substr(n));
+        require(EVP_CIPHER_CTX_ctrl(ctx.get(),EVP_CTRL_GCM_SET_TAG,tag_size,tag.data())==1);
+    }
+    require(EVP_CipherFinal_ex(ctx.get(),out+used,&tail)==1 && static_cast<std::size_t>(used+tail)==n);
+    if (encrypt) require(EVP_CIPHER_CTX_ctrl(ctx.get(),EVP_CTRL_GCM_GET_TAG,tag_size,out+n)==1);
+    else result.resize(n);
+    return result;
+}
+
+sockaddr_in endpoint(const std::string& address, std::uint16_t port) {
+    sockaddr_in addr{};
+    addr.sin_family = AF_INET;
+    addr.sin_port = htons(port);
+    require(allowed_address(address) && inet_pton(AF_INET,address.c_str(),&addr.sin_addr)==1);
+    return addr;
+}
+
+struct Socket {
+    int fd = -1;
+    Socket() = default;
+    Socket(const Socket&) = delete;
+    Socket& operator=(const Socket&) = delete;
+    ~Socket() { if (fd>=0) ::close(fd); }
+    void init(int socket) {
+        require(socket>=0);
+        fd = socket;
+#ifdef SO_NOSIGPIPE
+        int yes = 1;
+        require(setsockopt(fd,SOL_SOCKET,SO_NOSIGPIPE,&yes,sizeof yes)==0);
+#endif
+        timeval timeout{5,0};
+        require(setsockopt(fd,SOL_SOCKET,SO_SNDTIMEO,&timeout,sizeof timeout)==0);
+    }
+    void deadline(int seconds) {
+        timeval timeout{seconds,0};
+        require(setsockopt(fd,SOL_SOCKET,SO_RCVTIMEO,&timeout,sizeof timeout)==0);
+    }
+    void write(std::string_view bytes) {
+        while (!bytes.empty()) {
+#ifdef MSG_NOSIGNAL
+            constexpr int flags = MSG_NOSIGNAL;
+#else
+            constexpr int flags = 0;
+#endif
+            auto n = ::send(fd,bytes.data(),bytes.size(),flags);
+            if (n < 0 && errno==EINTR) continue;
+            require(n>0);
+            bytes.remove_prefix(static_cast<std::size_t>(n));
+        }
+    }
+    std::string read(std::size_t size) {
+        require(size <= max_frame);
+        std::string bytes(size,'\0');
+        for (std::size_t i=0;i<size;) {
+            auto n = ::recv(fd,bytes.data()+i,size-i,0);
+            if (n < 0 && errno==EINTR) continue;
+            require(n>0);
+            i += static_cast<std::size_t>(n);
+        }
+        return bytes;
+    }
+};
+
+// Both challenges enter both directional keys. A reconnect cannot reset a
+// counter under an old key. The first encrypted exchange authenticates both ends.
+struct Channel {
+    Socket socket;
+    std::unique_ptr<Frames> tx,rx;
+    void handshake(const Secret& secret, bool server) {
+        socket.deadline(5);
+        auto salt = random_secret();
+        std::string own(reinterpret_cast<const char*>(salt.data()),salt.size());
+        socket.write(own);
+        auto other = socket.read(own.size());
+        auto derive = [&](bool from_server) {
+            std::string info = from_server ? "KR host" : "KR peer";
+            info += server ? own+other : other+own;
+            Secret key;
+            require(HMAC(EVP_sha256(),secret.data(),secret.size(),
+                         reinterpret_cast<const unsigned char*>(info.data()),info.size(),key.data(),nullptr));
+            return std::make_unique<Frames>(key);
+        };
+        tx = derive(server);
+        rx = derive(!server);
+    }
+    void send(std::string_view message) {
+        auto frame = tx->seal(message);
+        Writer header;
+        header.number(frame.size());
+        socket.write(header.data+frame);
+    }
+    std::string read() {
+        auto size = socket.read(8);
+        return rx->open(socket.read(Reader{size}.count(max_frame)));
+    }
+};
+
+void strings(Writer& w, const std::vector<std::string>& values) {
+    require(values.size()<=128);
+    w.number(values.size());
+    for (auto& value : values) {
+        require(!value.empty());
+        w.text(value);
+    }
+}
+std::vector<std::string> strings(Reader& r) {
+    std::vector<std::string> out;
+    for (auto n=r.count(128);n;--n) {
+        out.push_back(r.text());
+        require(!out.back().empty());
+    }
+    return out;
+}
+
+std::string presence_frame(const std::string& peer,const Presence& p) {
+    Writer w{"P"};
+    w.text(peer);
+    w.points({p.cursor});
+    strings(w,p.selection);
+    return w.data;
+}
+
+Presence presence_value(Reader& r) {
+    auto points = r.points();
+    require(points.size()==1);
+    Presence p{points.front(),strings(r)};
+    r.finish();
+    return p;
+}
+
+bool valid_key(const Secret& key) { return key != Secret{}; }
+} // namespace
+
+Secret random_secret() {
+    Secret result;
+    require(RAND_priv_bytes(result.data(),result.size())==1);
+    return result;
+}
+Frames::Frames(Secret key) : key_(key) { require(valid_key(key)); }
+Frames::~Frames() { OPENSSL_cleanse(key_.data(),key_.size()); }
+std::string Frames::seal(std::string_view bytes) {
+    auto frame = crypt_frame(key_,sequence_,bytes,true);
+    ++sequence_;
+    return frame;
+}
+std::string Frames::open(std::string_view frame) {
+    auto bytes = crypt_frame(key_,sequence_,frame,false);
+    ++sequence_;
+    return bytes;
+}
+
+bool allowed_address(const std::string& address) {
+    in_addr ip{};
+    if (address.find('\0')!=std::string::npos || inet_pton(AF_INET,address.c_str(),&ip)!=1) return false;
+    auto a = ntohl(ip.s_addr);
+    return address=="127.0.0.1" || (a>>24)==10 || (a>>20)==0xac1 || (a>>16)==0xc0a8;
+}
+
+bool LockTable::permits(const std::string& peer, const Edit& e) const {
+    for (auto& [owner,l] : held_) {
+        if (peer == owner) continue;
+        if (contains(l.components,e.id)) return false;
+        for (auto& net : e.nets) if (contains(l.nets,net)) return false;
+        for (auto& region : l.regions) if (touches(e,region)) return false;
+    }
+    return true;
+}
+bool LockTable::acquire(const std::string& peer, const Locks& request) {
+    if (peer.empty() || (request.nets.empty() && request.components.empty() && request.regions.empty()))
+        return false;
+    for (const auto& region : request.regions) {
+        if (!valid_region(region)) return false;
+        Edit area{Kind::Pour,"region","all",{},{"area"},region};
+        for (auto& [owner,l] : held_) if (peer!=owner)
+            for (auto& p : l.regions) if (touches(area,p)) return false;
+    }
+    for (const auto& [owner,l] : held_) if (peer!=owner) {
+        for (auto& net : request.nets) if (contains(l.nets,net)) return false;
+        for (auto& part : request.components) if (contains(l.components,part)) return false;
+    }
+    auto merged = held_.contains(peer) ? held_.at(peer) : Locks{};
+    auto add = [](auto& dst,const auto& src) {
+        for (auto& item : src) if (!contains(dst,item)) dst.push_back(item);
+    };
+    add(merged.nets,request.nets);
+    add(merged.components,request.components);
+    add(merged.regions,request.regions);
+    if (merged.nets.size()>128 || merged.components.size()>128 || merged.regions.size()>32) return false;
+    held_[peer]=std::move(merged);
+    return true;
+}
+
+
+struct LanSession::State {
+    Socket listener;
+    Secret secret{};
+    mutable std::mutex mutex;
+    std::string base;
+    ProjectReconciler project;
+    LockTable locks;
+    struct Seat { Channel* channel; Presence cursor; };
+    std::map<std::string,Seat> seats;
+
+    State(std::string_view genesis,unsigned workers)
+        : base(input_sha256(genesis)),project(genesis,workers) {}
+    ~State() { OPENSSL_cleanse(secret.data(),secret.size()); }
+
+    // Every writer to a channel holds mutex. A failed recipient recovers
+    // from history. It cannot roll back a transaction for the other seats.
+    void broadcast(const std::string& event) {
+        for (auto& [id,seat] : seats) {
+            try { seat.channel->send(event); }
+            catch (const std::runtime_error&) { ::shutdown(seat.channel->socket.fd,SHUT_RDWR); }
+        }
+    }
+
+    bool commit(const std::string& peer, const Revision& revision) {
+        if (revision.id.peer_id != peer) return false;
+        for (auto& edit : revision.edits) if (!locks.permits(peer,edit)) return false;
+        auto candidate = project;
+        auto status = candidate.receive(revision);
+        if (status == collab::Receipt::Duplicate) return true;
+        if (status != collab::Receipt::Accepted) return false;
+        // A late concurrent edit can displace prior work. Test both sides of
+        // the diff, including the old position of a moved or deleted object.
+        auto allowed = [&](const Snapshot& a,const Snapshot& b) {
+            for (auto& [key,f] : a.fields) {
+                auto it = b.fields.find(key);
+                if ((it==b.fields.end() || it->second!=f) && !locks.permits(peer,f.edit)) return false;
+            }
+            return true;
+        };
+        if (!allowed(project.snapshot(),candidate.snapshot()) ||
+            !allowed(candidate.snapshot(),project.snapshot())) return false;
+        project = std::move(candidate);
+        broadcast("E"+revision.encode());
+        return true;
+    }
+
+    bool dispatch(const std::string& peer,std::string_view message) {
+        require(!message.empty());
+        Reader r{message.substr(1)};
+        if (message=="S") return true;
+        if (message=="U") {
+            locks.release(peer);
+            return true;
+        }
+        if (message.front()=='L') {
+            Locks request{strings(r),strings(r),{}};
+            for (auto n=r.count(32);n;--n) request.regions.push_back(r.points());
+            r.finish();
+            return locks.acquire(peer,request);
+        }
+        if (message.front()=='P') {
+            require(r.text()==peer);
+            seats.at(peer).cursor = presence_value(r);
+            broadcast(std::string(message));
+            return true;
+        }
+        require(message.front()=='E');
+        return commit(peer,Revision::decode(r.data));
+    }
+};
+
+LanSession::LanSession(std::string_view genesis,unsigned workers)
+    : state_(std::make_unique<State>(genesis,workers)) {}
+LanSession::~LanSession() = default;
+
+Snapshot LanSession::snapshot() const {
+    std::lock_guard guard(state_->mutex);
+    return state_->project.snapshot();
+}
+std::uint16_t LanSession::listen(const std::string& address, Secret key, std::uint16_t port) {
+    auto addr = endpoint(address,port);
+    auto& s = *state_;
+    require(s.listener.fd<0 && valid_key(key));
+    s.listener.init(::socket(AF_INET,SOCK_STREAM,0));
+    int fd = s.listener.fd;
+    socklen_t length = sizeof addr;
+    require(::bind(fd,reinterpret_cast<sockaddr*>(&addr),length)==0 && ::listen(fd,16)==0 &&
+            getsockname(fd,reinterpret_cast<sockaddr*>(&addr),&length)==0);
+    s.secret=key;
+    return ntohs(addr.sin_port);
+}
+
+bool LanSession::serve_one() {
+    auto& s = *state_;
+    if (s.listener.fd<0) return false;
+    Channel channel;
+    std::string peer;
+    bool joined = false, clean = false;
+    try {
+        channel.socket.init(::accept(s.listener.fd,nullptr,nullptr));
+        channel.handshake(s.secret,true);
+        auto hello = channel.read();
+        Reader r{hello};
+        peer = r.text();
+        require(!peer.empty() && peer.size()<=1024 && r.text()==s.base);
+        r.finish();
+        {
+            std::lock_guard guard(s.mutex);
+            require(!s.seats.contains(peer) && s.seats.size()<CausalOpLog::max_peers);
+            for (auto& rev : s.project.history()) channel.send("E"+rev.encode());
+            for (auto& [id,seat] : s.seats) channel.send(presence_frame(id,seat.cursor));
+            s.seats.emplace(peer,State::Seat{&channel,{}});
+            joined = true;
+            s.broadcast(presence_frame(peer,{}));
+            channel.send("+");
+        }
+        channel.socket.deadline(0);
+        while (true) {
+            auto cmd = channel.read();
+            if (cmd=="Q") {
+                clean = true;
+                break;
+            }
+            std::lock_guard guard(s.mutex);
+            channel.send(s.dispatch(peer,cmd) ? "+" : "-");
+        }
+    } catch (const std::exception&) {
+        // On EOF, authentication or protocol error, drop the stream and
+        // its leases before allowing the same seat to reconnect.
+        clean = false;
+    }
+    if (joined) {
+        std::lock_guard guard(s.mutex);
+        s.seats.erase(peer);
+        s.locks.release(peer);
+        s.broadcast("D"+peer);
+        if (clean) {
+            try { channel.send("+"); }
+            catch (const std::runtime_error&) { return false; }
+        }
+    }
+    return clean;
+}
+
+struct LanPeer::Connection : Channel {};
+LanPeer::LanPeer(std::string peer,std::string_view genesis,unsigned workers)
+    : peer_(std::move(peer)),genesis_(genesis),workers_(workers),project_(genesis,workers) {}
+LanPeer::~LanPeer() = default;
+void LanPeer::connect(const std::string& address,std::uint16_t port,Secret key) {
+    auto addr = endpoint(address,port);
+    require(!connection_ && valid_key(key) && !peer_.empty() && peer_.size()<=1024);
+    auto next = std::make_unique<Connection>();
+    next->socket.init(::socket(AF_INET,SOCK_STREAM,0));
+    require(::connect(next->socket.fd,reinterpret_cast<sockaddr*>(&addr),sizeof addr)==0);
+    next->handshake(key,false);
+    Writer hello;
+    hello.text(peer_);
+    hello.text(input_sha256(genesis_));
+    auto previous = std::move(project_);
+    project_ = ProjectReconciler(genesis_,workers_);
+    connection_ = std::move(next);
+    try {
+        require(request(hello.data));
+        connection_->socket.deadline(0);
+    } catch (...) {
+        project_ = std::move(previous);
+        peers_.clear();
+        connection_.reset();
+        throw;
+    }
+}
+void LanPeer::disconnect() {
+    require(request("Q"));
+    connection_.reset();
+    peers_.clear();
+}
+void LanPeer::apply(std::string_view message) {
+    require(!message.empty());
+    Reader r{message.substr(1)};
+    if (message.front()=='E') {
+        auto result = project_.receive(Revision::decode(r.data));
+        require(result==collab::Receipt::Accepted || result==collab::Receipt::Duplicate);
+    } else if (message.front()=='P') {
+        auto peer = r.text();
+        peers_[peer] = presence_value(r);
+    } else {
+        require(message.front()=='D');
+        peers_.erase(std::string(r.data));
+    }
+}
+void LanPeer::next() {
+    require(connection_!=nullptr);
+    apply(connection_->read());
+}
+bool LanPeer::request(std::string message) {
+    require(connection_!=nullptr);
+    connection_->send(message);
+    for (;;) {
+        auto event = connection_->read();
+        if (event=="+" || event=="-") return event=="+";
+        apply(event);
+    }
+}
+bool LanPeer::sync() { return request("S"); }
+bool LanPeer::announce(const Presence& p) { return request(presence_frame(peer_,p)); }
+bool LanPeer::acquire(const Locks& l) {
+    Writer w{"L"};
+    strings(w,l.nets);
+    strings(w,l.components);
+    w.number(l.regions.size());
+    for (auto& p : l.regions) w.points(p);
+    return request(w.data);
+}
+bool LanPeer::release() { return request("U"); }
+bool LanPeer::publish(const Revision& rev) { return request("E"+rev.encode()); }
+
+} // namespace kr::concurrent
