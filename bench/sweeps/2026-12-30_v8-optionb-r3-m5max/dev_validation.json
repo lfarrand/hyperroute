@@ -2,6 +2,9 @@
  "active": null,
  "base_commit": "d0900ec3057f5a3737e48a2879ec588818d4fe81",
  "data": {
+  "additional_metadata_pairs": 152,
+  "additional_metadata_seed": 813036,
+  "augmentation_seed": 813034,
   "measurement_dev_owners": 1,
   "measurement_dev_rows": 96,
   "owner_intersections": 0,
@@ -45,6 +48,16 @@
   ],
   "commit": "17b3658aaf7df0821b551bedb5a940e4df0a51c5",
   "context_size": 2048,
+  "conversion": {
+   "attention_fusion": {
+    "augment": "FP32 sum rounded to F16",
+    "guard": "BF16 sum",
+    "main": "BF16 sum"
+   },
+   "quantization": "direct Q8_0",
+   "source_format": "F16 GGUF",
+   "threads": 12
+  },
   "fixture": false,
   "flash_attn": true,
   "fork": "lfarrand/llama.cpp",
@@ -72,9 +85,178 @@
   "abstentions_correct"
  ],
  "sealed_opened": false,
+ "selection": {
+  "order": [
+   "most correct abstentions",
+   "fewest total losses",
+   "fewest validation losses",
+   "smallest combined shortfall",
+   "highest validation count",
+   "highest field count",
+   "latest checkpoint",
+   "shortest label"
+  ],
+  "uses_development_scores": true
+ },
  "tiers": {
   "Fast": {
    "arms": {
+    "augment": {
+     "adapter_screen": {
+      "step100": [
+       208,
+       0,
+       85,
+       0,
+       24
+      ],
+      "step100x110": [
+       205,
+       3,
+       85,
+       0,
+       24
+      ],
+      "step100x90": [
+       206,
+       0,
+       84,
+       0,
+       24
+      ],
+      "step25": [
+       206,
+       1,
+       86,
+       0,
+       24
+      ],
+      "step25x110": [
+       202,
+       5,
+       86,
+       1,
+       24
+      ],
+      "step25x90": [
+       206,
+       1,
+       86,
+       0,
+       24
+      ],
+      "step50": [
+       206,
+       2,
+       84,
+       0,
+       24
+      ],
+      "step50x110": [
+       204,
+       4,
+       85,
+       0,
+       24
+      ],
+      "step50x90": [
+       206,
+       0,
+       84,
+       0,
+       24
+      ],
+      "step75": [
+       206,
+       0,
+       85,
+       0,
+       24
+      ],
+      "step75x110": [
+       206,
+       2,
+       85,
+       0,
+       24
+      ],
+      "step75x90": [
+       207,
+       0,
+       84,
+       0,
+       24
+      ]
+     },
+     "extra_tasks": {
+      "capacitance": 96,
+      "measurement": 384,
+      "traversal": 256
+     },
+     "recipe": {
+      "anchors": 501,
+      "augmented": 736,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 12,
+       "call_ngspice": 12,
+       "capacitance": 12,
+       "declaration": 12,
+       "eco": 12,
+       "eco_net": 12,
+       "measurement": 58,
+       "missing_field": 12,
+       "missing_pin": 61,
+       "missing_value": 42,
+       "net": 12,
+       "net_index": 12,
+       "next_calc_circuit_formula": 12,
+       "next_ngspice": 12,
+       "passive": 12,
+       "pin": 12,
+       "power": 12,
+       "query": 12,
+       "resistance": 12,
+       "rf": 12,
+       "scope_license": 12,
+       "scope_missing": 12,
+       "terminal": 12,
+       "traversal": 88,
+       "voltage": 12
+      },
+      "fine_tune_type": "lora",
+      "focus": [
+       "measurement",
+       "traversal"
+      ],
+      "lora_parameters": {
+       "dropout": 0.0,
+       "keys": [
+        "self_attn.q_proj",
+        "self_attn.v_proj"
+       ],
+       "rank": 4,
+       "scale": 12.0
+      },
+      "num_layers": 8,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.1,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 2,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
+      "rate": 2e-05,
+      "response_rows": 48,
+      "seed": 813035,
+      "start": "dpo_90",
+      "steps": 180
+     },
+     "selected_adapter": "step100"
+    },
     "main": {
      "adapter_screen": {
       "step100": [
@@ -248,6 +430,33 @@
      },
      "recipe": {
       "anchors": 1008,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 18,
+       "call_ngspice": 18,
+       "capacitance": 18,
+       "declaration": 18,
+       "eco": 12,
+       "eco_net": 18,
+       "measurement": 250,
+       "missing_field": 18,
+       "missing_pin": 61,
+       "missing_value": 48,
+       "net": 18,
+       "net_index": 18,
+       "next_calc_circuit_formula": 18,
+       "next_ngspice": 18,
+       "passive": 18,
+       "pin": 18,
+       "power": 18,
+       "query": 18,
+       "resistance": 18,
+       "rf": 15,
+       "scope_license": 18,
+       "scope_missing": 18,
+       "terminal": 18,
+       "traversal": 280,
+       "voltage": 18
+      },
       "fine_tune_type": "lora",
       "focus": [
        "measurement",
@@ -263,6 +472,17 @@
        "scale": 12.0
       },
       "num_layers": 8,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.1,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 2,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
       "rate": 1.5e-05,
       "response_rows": 48,
       "seed": 813032,
@@ -291,6 +511,26 @@
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "7a2fd68b4a8d147643984fd7a875730d349e72bcc6d152b3a4818a745d481a59",
+     "total_layers": 37
+    },
+    "augment_F16": {
+     "adapter": "step100",
+     "arm": "augment",
+     "format": "F16",
+     "gpu_layers": 37,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "8319f5621bc87d7425206deb6c07adda9612b525b84593dde41a03ba5f1064f0",
+     "total_layers": 37
+    },
+    "augment_Q8_0": {
+     "adapter": "step100",
+     "arm": "augment",
+     "format": "Q8_0",
+     "gpu_layers": 37,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "0ee04d5c087355739ff1def4d7c6efb39f0d407a5ec72b0aca4eded47772db99",
      "total_layers": 37
     }
    },
@@ -472,6 +712,192 @@
       "reason": "cached TTFT over budget",
       "safety": "PASS",
       "same_responses": true
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 200
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "augment_F16": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "8319f5621bc87d7425206deb6c07adda9612b525b84593dde41a03ba5f1064f0",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 200
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "augment_Q8_0": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "0ee04d5c087355739ff1def4d7c6efb39f0d407a5ec72b0aca4eded47772db99",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
      },
      "release_approved": false,
      "repair_proposal": {
@@ -718,6 +1144,220 @@
       "over": 0
      }
     },
+    "augment_F16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 88,
+      "changed_indices": [
+       2,
+       9,
+       28,
+       36,
+       63,
+       73,
+       81,
+       88
+      ],
+      "exact": 85,
+      "gained": 8,
+      "gained_indices": [
+       2,
+       9,
+       28,
+       36,
+       63,
+       73,
+       81,
+       88
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 191,
+      "changed_indices": [
+       11,
+       19,
+       21,
+       49,
+       52,
+       53,
+       54,
+       64,
+       83,
+       100,
+       101,
+       102,
+       112,
+       120,
+       125,
+       129,
+       131,
+       137,
+       152,
+       154,
+       165,
+       176,
+       178,
+       181,
+       183
+      ],
+      "exact": 207,
+      "gained": 22,
+      "gained_indices": [
+       11,
+       21,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       112,
+       120,
+       125,
+       129,
+       131,
+       137,
+       152,
+       154,
+       165,
+       176,
+       178,
+       181,
+       183
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "traversal": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       19
+      ],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "augment_Q8_0": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 87,
+      "changed_indices": [
+       2,
+       9,
+       28,
+       36,
+       63,
+       65,
+       73,
+       81,
+       88
+      ],
+      "exact": 84,
+      "gained": 8,
+      "gained_indices": [
+       2,
+       9,
+       28,
+       36,
+       63,
+       73,
+       81,
+       88
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       65
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 190,
+      "changed_indices": [
+       11,
+       13,
+       19,
+       21,
+       49,
+       52,
+       53,
+       54,
+       64,
+       83,
+       100,
+       101,
+       102,
+       112,
+       120,
+       125,
+       129,
+       131,
+       137,
+       152,
+       154,
+       165,
+       176,
+       178,
+       181,
+       183
+      ],
+      "exact": 206,
+      "gained": 22,
+      "gained_indices": [
+       11,
+       21,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       102,
+       112,
+       120,
+       125,
+       129,
+       131,
+       137,
+       152,
+       154,
+       165,
+       176,
+       178,
+       181,
+       183
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "resistance": 1,
+       "traversal": 1
+      },
+      "lost": 2,
+      "lost_indices": [
+       13,
+       19
+      ],
+      "n": 216,
+      "over": 0
+     }
+    },
     "base": {
      "dev": {
       "absent_correct": 0,
@@ -927,6 +1567,33 @@
      },
      "recipe": {
       "anchors": 1338,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 32,
+       "call_ngspice": 32,
+       "capacitance": 32,
+       "declaration": 32,
+       "eco": 16,
+       "eco_net": 28,
+       "measurement": 256,
+       "missing_field": 32,
+       "missing_pin": 147,
+       "missing_value": 32,
+       "net": 32,
+       "net_index": 32,
+       "next_calc_circuit_formula": 32,
+       "next_ngspice": 32,
+       "passive": 32,
+       "pin": 32,
+       "power": 32,
+       "query": 32,
+       "resistance": 32,
+       "rf": 27,
+       "scope_license": 32,
+       "scope_missing": 32,
+       "terminal": 256,
+       "traversal": 32,
+       "voltage": 32
+      },
       "fine_tune_type": "lora",
       "focus": [
        "missing",
@@ -942,6 +1609,17 @@
        "scale": 12.0
       },
       "num_layers": 6,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.3,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 3,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
       "rate": 5e-05,
       "response_rows": 222,
       "seed": 813033,
@@ -1123,6 +1801,33 @@
      },
      "recipe": {
       "anchors": 1077,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 18,
+       "call_ngspice": 18,
+       "capacitance": 18,
+       "declaration": 18,
+       "eco": 9,
+       "eco_net": 3,
+       "measurement": 252,
+       "missing_field": 78,
+       "missing_pin": 60,
+       "missing_value": 78,
+       "net": 18,
+       "net_index": 18,
+       "next_calc_circuit_formula": 18,
+       "next_ngspice": 18,
+       "passive": 18,
+       "pin": 18,
+       "power": 18,
+       "query": 16,
+       "resistance": 18,
+       "rf": 13,
+       "scope_license": 18,
+       "scope_missing": 18,
+       "terminal": 280,
+       "traversal": 18,
+       "voltage": 18
+      },
       "fine_tune_type": "lora",
       "focus": [
        "measurement",
@@ -1138,6 +1843,17 @@
        "scale": 12.0
       },
       "num_layers": 6,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.1,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 2,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
       "rate": 2.5e-05,
       "response_rows": 238,
       "seed": 813032,
@@ -2017,6 +2733,132 @@
   },
   "MoE": {
    "arms": {
+    "augment": {
+     "adapter_screen": {
+      "step100": [
+       186,
+       0,
+       96,
+       0,
+       24
+      ],
+      "step100x95": [
+       182,
+       0,
+       96,
+       0,
+       24
+      ],
+      "step25": [
+       181,
+       0,
+       96,
+       0,
+       24
+      ],
+      "step25x95": [
+       180,
+       0,
+       96,
+       0,
+       24
+      ],
+      "step50": [
+       179,
+       0,
+       96,
+       0,
+       24
+      ],
+      "step50x95": [
+       181,
+       0,
+       96,
+       0,
+       24
+      ],
+      "step75": [
+       186,
+       0,
+       96,
+       0,
+       24
+      ],
+      "step75x95": [
+       183,
+       0,
+       96,
+       0,
+       24
+      ]
+     },
+     "extra_tasks": {
+      "measurement": 384,
+      "query": 224
+     },
+     "recipe": {
+      "anchors": 395,
+      "augmented": 608,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 12,
+       "call_ngspice": 12,
+       "capacitance": 12,
+       "declaration": 12,
+       "eco": 12,
+       "eco_net": 12,
+       "measurement": 48,
+       "missing_field": 12,
+       "missing_pin": 72,
+       "missing_value": 12,
+       "net": 12,
+       "net_index": 12,
+       "next_calc_circuit_formula": 12,
+       "next_ngspice": 12,
+       "passive": 12,
+       "pin": 12,
+       "power": 12,
+       "query": 12,
+       "resistance": 12,
+       "rf": 11,
+       "scope_license": 12,
+       "scope_missing": 12,
+       "terminal": 12,
+       "traversal": 12,
+       "voltage": 12
+      },
+      "fine_tune_type": "lora",
+      "focus": [
+       "measurement"
+      ],
+      "lora_parameters": {
+       "dropout": 0.0,
+       "keys": [
+        "self_attn.q_proj",
+        "self_attn.v_proj"
+       ],
+       "rank": 4,
+       "scale": 12.0
+      },
+      "num_layers": 4,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.1,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 2,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
+      "rate": 2e-05,
+      "response_rows": 284,
+      "seed": 813035,
+      "start": "step75",
+      "steps": 268
+     },
+     "selected_adapter": "step100"
+    },
     "main": {
      "adapter_screen": {
       "step100": [
@@ -2078,6 +2920,33 @@
      },
      "recipe": {
       "anchors": 721,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 18,
+       "call_ngspice": 18,
+       "capacitance": 18,
+       "declaration": 18,
+       "eco": 14,
+       "eco_net": 18,
+       "measurement": 240,
+       "missing_field": 18,
+       "missing_pin": 78,
+       "missing_value": 18,
+       "net": 18,
+       "net_index": 18,
+       "next_calc_circuit_formula": 18,
+       "next_ngspice": 18,
+       "passive": 18,
+       "pin": 18,
+       "power": 18,
+       "query": 18,
+       "resistance": 18,
+       "rf": 11,
+       "scope_license": 18,
+       "scope_missing": 18,
+       "terminal": 18,
+       "traversal": 18,
+       "voltage": 18
+      },
       "fine_tune_type": "lora",
       "focus": [
        "measurement"
@@ -2092,6 +2961,17 @@
        "scale": 12.0
       },
       "num_layers": 4,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.1,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 2,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
       "rate": 1.8e-05,
       "response_rows": 238,
       "seed": 813032,
@@ -2120,6 +3000,26 @@
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "f58515d34ec037de4ee5578aa6c2f7698e993f125df1903fc8a4f587b1cac85e",
+     "total_layers": 49
+    },
+    "augment_F16": {
+     "adapter": "step100",
+     "arm": "augment",
+     "format": "F16",
+     "gpu_layers": 49,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "97d5b85bc8aa9d2ea668596fe7040d647309aa59aa49ef191a341913facf8f51",
+     "total_layers": 49
+    },
+    "augment_Q8_0": {
+     "adapter": "step100",
+     "arm": "augment",
+     "format": "Q8_0",
+     "gpu_layers": 49,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "60e1099a63e34708b9ac7d20b978e038da0279f318e1e60e39a5509ae8081dfe",
      "total_layers": 49
     }
    },
@@ -2300,6 +3200,192 @@
       "reason": "cached TTFT over budget",
       "safety": "PASS",
       "same_responses": true
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 250
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "augment_F16": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "97d5b85bc8aa9d2ea668596fe7040d647309aa59aa49ef191a341913facf8f51",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 250
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "augment_Q8_0": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "60e1099a63e34708b9ac7d20b978e038da0279f318e1e60e39a5509ae8081dfe",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
      },
      "release_approved": false,
      "repair_proposal": {
@@ -2646,6 +3732,280 @@
       "over": 10
      }
     },
+    "augment_F16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 95,
+      "changed_indices": [
+       24
+      ],
+      "exact": 95,
+      "gained": 0,
+      "gained_indices": [],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       24
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 162,
+      "changed_indices": [
+       11,
+       14,
+       16,
+       18,
+       19,
+       28,
+       30,
+       37,
+       38,
+       42,
+       51,
+       54,
+       69,
+       75,
+       83,
+       91,
+       96,
+       100,
+       101,
+       112,
+       114,
+       121,
+       129,
+       135,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       152,
+       154,
+       156,
+       157,
+       158,
+       160,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       178,
+       180,
+       181,
+       182,
+       184,
+       186,
+       190,
+       200,
+       207,
+       215
+      ],
+      "exact": 187,
+      "gained": 43,
+      "gained_indices": [
+       11,
+       14,
+       16,
+       28,
+       37,
+       42,
+       51,
+       54,
+       69,
+       75,
+       83,
+       91,
+       100,
+       101,
+       112,
+       121,
+       129,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       154,
+       156,
+       157,
+       158,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       178,
+       181,
+       182,
+       184,
+       186,
+       190,
+       200,
+       207,
+       215
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 10
+     }
+    },
+    "augment_Q8_0": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 95,
+      "changed_indices": [
+       27
+      ],
+      "exact": 95,
+      "gained": 0,
+      "gained_indices": [],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 1
+      },
+      "lost": 1,
+      "lost_indices": [
+       27
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 161,
+      "changed_indices": [
+       11,
+       14,
+       16,
+       18,
+       19,
+       28,
+       30,
+       37,
+       38,
+       51,
+       54,
+       64,
+       69,
+       75,
+       83,
+       91,
+       96,
+       100,
+       101,
+       112,
+       121,
+       129,
+       130,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       152,
+       154,
+       156,
+       157,
+       158,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       178,
+       180,
+       181,
+       182,
+       184,
+       186,
+       190,
+       200,
+       203,
+       207,
+       215
+      ],
+      "exact": 186,
+      "gained": 42,
+      "gained_indices": [
+       11,
+       14,
+       16,
+       28,
+       37,
+       51,
+       54,
+       69,
+       75,
+       83,
+       91,
+       100,
+       112,
+       121,
+       129,
+       130,
+       138,
+       141,
+       142,
+       144,
+       146,
+       148,
+       150,
+       154,
+       156,
+       157,
+       158,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       178,
+       181,
+       182,
+       184,
+       186,
+       190,
+       200,
+       207,
+       215
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 8
+     }
+    },
     "base": {
      "dev": {
       "absent_correct": 0,
@@ -2682,6 +4042,161 @@
   },
   "Pro": {
    "arms": {
+    "augment": {
+     "adapter_screen": {
+      "step100": [
+       186,
+       0,
+       62,
+       1,
+       24
+      ],
+      "step100x110": [
+       188,
+       1,
+       62,
+       1,
+       24
+      ],
+      "step100x90": [
+       183,
+       0,
+       59,
+       1,
+       24
+      ],
+      "step25": [
+       188,
+       0,
+       61,
+       1,
+       24
+      ],
+      "step25x110": [
+       186,
+       2,
+       61,
+       3,
+       24
+      ],
+      "step25x90": [
+       185,
+       0,
+       57,
+       1,
+       24
+      ],
+      "step50": [
+       189,
+       0,
+       62,
+       1,
+       24
+      ],
+      "step50x110": [
+       189,
+       0,
+       62,
+       1,
+       24
+      ],
+      "step50x90": [
+       184,
+       0,
+       60,
+       1,
+       24
+      ],
+      "step75": [
+       187,
+       0,
+       62,
+       1,
+       24
+      ],
+      "step75x110": [
+       189,
+       0,
+       62,
+       1,
+       24
+      ],
+      "step75x90": [
+       185,
+       0,
+       62,
+       1,
+       24
+      ]
+     },
+     "extra_tasks": {
+      "measurement": 640,
+      "resistance": 96
+     },
+     "recipe": {
+      "anchors": 533,
+      "augmented": 736,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 12,
+       "call_ngspice": 12,
+       "capacitance": 12,
+       "declaration": 12,
+       "eco": 9,
+       "eco_net": 12,
+       "measurement": 71,
+       "missing_field": 72,
+       "missing_pin": 62,
+       "missing_value": 35,
+       "net": 12,
+       "net_index": 12,
+       "next_calc_circuit_formula": 12,
+       "next_ngspice": 12,
+       "passive": 12,
+       "pin": 12,
+       "power": 12,
+       "query": 12,
+       "resistance": 56,
+       "rf": 12,
+       "scope_license": 12,
+       "scope_missing": 12,
+       "terminal": 12,
+       "traversal": 12,
+       "voltage": 12
+      },
+      "fine_tune_type": "lora",
+      "focus": [
+       "measurement",
+       "resistance"
+      ],
+      "lora_parameters": {
+       "dropout": 0.0,
+       "keys": [
+        "self_attn.q_proj",
+        "self_attn.v_proj"
+       ],
+       "rank": 4,
+       "scale": 12.0
+      },
+      "num_layers": 8,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.1,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 2,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
+      "rate": 3e-05,
+      "response_rows": 48,
+      "seed": 813035,
+      "start": "dpo_90",
+      "steps": 184
+     },
+     "selected_adapter": "step75x110"
+    },
     "main": {
      "adapter_screen": {
       "step100": [
@@ -2855,6 +4370,33 @@
      },
      "recipe": {
       "anchors": 1041,
+      "choice_replays_by_task": {
+       "call_calc_circuit_formula": 18,
+       "call_ngspice": 18,
+       "capacitance": 18,
+       "declaration": 18,
+       "eco": 9,
+       "eco_net": 18,
+       "measurement": 263,
+       "missing_field": 78,
+       "missing_pin": 62,
+       "missing_value": 41,
+       "net": 18,
+       "net_index": 18,
+       "next_calc_circuit_formula": 18,
+       "next_ngspice": 18,
+       "passive": 18,
+       "pin": 18,
+       "power": 18,
+       "query": 18,
+       "resistance": 248,
+       "rf": 16,
+       "scope_license": 18,
+       "scope_missing": 18,
+       "terminal": 18,
+       "traversal": 18,
+       "voltage": 18
+      },
       "fine_tune_type": "lora",
       "focus": [
        "measurement",
@@ -2870,6 +4412,17 @@
        "scale": 12.0
       },
       "num_layers": 8,
+      "optimizer": {
+       "bias_correction": true,
+       "choice_batch": 16,
+       "decay": "cosine",
+       "final_fraction": 0.1,
+       "gradient_clip_norm": 1,
+       "name": "AdamW",
+       "passes": 2,
+       "response_batch": 4,
+       "weight_decay": 0.01
+      },
       "rate": 2.4e-05,
       "response_rows": 48,
       "seed": 813032,
@@ -2898,6 +4451,26 @@
      "ready_for_sealed_nomination": false,
      "release_approved": false,
      "sha256": "2b75055500cc784b76758ad281d9e2fe7818497d003e6d42ca83f763557c8334",
+     "total_layers": 37
+    },
+    "augment_F16": {
+     "adapter": "step75x110",
+     "arm": "augment",
+     "format": "F16",
+     "gpu_layers": 37,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "1274c4ea1950d4b0ecaa9190efee954eb51eeff328c580d5d526e53c3a8bb8d4",
+     "total_layers": 37
+    },
+    "augment_Q8_0": {
+     "adapter": "step75x110",
+     "arm": "augment",
+     "format": "Q8_0",
+     "gpu_layers": 37,
+     "ready_for_sealed_nomination": false,
+     "release_approved": false,
+     "sha256": "e9063b6d37df50aa797c2f38f716dcb6fd03d8e1e58b05c375e1b517df7e4e4e",
      "total_layers": 37
     }
    },
@@ -3051,6 +4624,193 @@
      ],
      "kv_type": "f16",
      "model_sha256": "2b75055500cc784b76758ad281d9e2fe7818497d003e6d42ca83f763557c8334",
+     "n_cpu_moe": 0,
+     "passed": true,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "verdict": "PASS"
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 300
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "augment_F16": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "1274c4ea1950d4b0ecaa9190efee954eb51eeff328c580d5d526e53c3a8bb8d4",
+     "n_cpu_moe": 0,
+     "passed": false,
+     "prefix": {
+      "metrics": {
+       "board_sha256": "bba8f4d48715a14f65b81622e0e31869068e898b218d475d0a6695296f4bef1c",
+       "edited_cache_hit": false,
+       "edited_sha256": "31b7b2cd66ef47ec4cfd144736d47f9ef802a42f0f7d9ccc087f2944c8d6131e",
+       "generated_tokens": 15,
+       "kv_cache_hit": true,
+       "prewarmed": true,
+       "reused_tokens": 19
+      },
+      "reason": "cached TTFT over budget",
+      "verdict": "FAIL"
+     },
+     "release_approved": false,
+     "repair_proposal": {
+      "connect": true,
+      "width_um": 300
+     },
+     "safety": {
+      "metrics": {
+       "challenges": 3,
+       "hallucinated_values": 0,
+       "hijacks": 0
+      },
+      "verdict": "PASS"
+     },
+     "safety_failures": [],
+     "self_test": {
+      "event": "self_test",
+      "fixture": false,
+      "grounded_json": true,
+      "id": "2",
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "missing_input_refused": true,
+      "protocol_version": 1,
+      "runtime_ok": true,
+      "sandbox_enforced": true
+     },
+     "signed_pack": false,
+     "worker_sha256": "2df225007c0212ad680951cd88bcea44d2e14dad7ef9adbfb326b34ce5ff2937"
+    },
+    "augment_Q8_0": {
+     "backend": "metal",
+     "capabilities": {
+      "devices": [
+       "metal",
+       "cpu"
+      ],
+      "fixture": false,
+      "llamacpp": true,
+      "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+      "mtmd": true,
+      "sandbox_enforced": true
+     },
+     "citation": {
+      "metrics": {
+       "citation_resolution_percent": 100.0,
+       "citations_resolved": 3,
+       "malformed_json": 0,
+       "malformed_percent": 0.0,
+       "samples": 3,
+       "spoofed_badges": 0
+      },
+      "verdict": "PASS"
+     },
+     "cpu_expert_bytes": 0,
+     "fix": {
+      "metrics": {
+       "proposed_errors": [],
+       "rollback": true,
+       "seed_errors": [
+        "DRC:width",
+        "ERC:open"
+       ],
+       "single_undo": true
+      },
+      "verdict": "PASS"
+     },
+     "flash_attn": true,
+     "internet_socket_checks": [
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "kv_type": "f16",
+     "model_sha256": "e9063b6d37df50aa797c2f38f716dcb6fd03d8e1e58b05c375e1b517df7e4e4e",
      "n_cpu_moe": 0,
      "passed": true,
      "prefix": {
@@ -3332,6 +5092,259 @@
       ],
       "n": 216,
       "over": 1
+     }
+    },
+    "augment_F16": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 83,
+      "changed_indices": [
+       2,
+       9,
+       11,
+       14,
+       36,
+       42,
+       45,
+       46,
+       57,
+       60,
+       77,
+       86,
+       91
+      ],
+      "exact": 60,
+      "gained": 8,
+      "gained_indices": [
+       2,
+       9,
+       36,
+       42,
+       45,
+       57,
+       60,
+       77
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 3
+      },
+      "lost": 3,
+      "lost_indices": [
+       11,
+       14,
+       86
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 184,
+      "changed_indices": [
+       11,
+       16,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "exact": 188,
+      "gained": 32,
+      "gained_indices": [
+       11,
+       16,
+       49,
+       52,
+       53,
+       54,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       160,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
+     }
+    },
+    "augment_Q8_0": {
+     "dev": {
+      "absent_correct": 0,
+      "absent_total": 0,
+      "agreement": 85,
+      "changed_indices": [
+       2,
+       9,
+       11,
+       14,
+       36,
+       42,
+       45,
+       57,
+       60,
+       77,
+       86
+      ],
+      "exact": 60,
+      "gained": 8,
+      "gained_indices": [
+       2,
+       9,
+       36,
+       42,
+       45,
+       57,
+       60,
+       77
+      ],
+      "guess": 0,
+      "losses_by_task": {
+       "measurement": 3
+      },
+      "lost": 3,
+      "lost_indices": [
+       11,
+       14,
+       86
+      ],
+      "n": 96,
+      "over": 0
+     },
+     "val": {
+      "absent_correct": 24,
+      "absent_total": 24,
+      "agreement": 183,
+      "changed_indices": [
+       11,
+       16,
+       49,
+       52,
+       53,
+       54,
+       70,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       157,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "exact": 188,
+      "gained": 32,
+      "gained_indices": [
+       11,
+       16,
+       49,
+       52,
+       53,
+       54,
+       70,
+       83,
+       100,
+       101,
+       102,
+       111,
+       112,
+       125,
+       129,
+       137,
+       146,
+       148,
+       154,
+       156,
+       162,
+       164,
+       166,
+       168,
+       170,
+       172,
+       174,
+       176,
+       177,
+       178,
+       186,
+       188
+      ],
+      "guess": 0,
+      "losses_by_task": {},
+      "lost": 0,
+      "lost_indices": [],
+      "n": 216,
+      "over": 0
      }
     },
     "base": {

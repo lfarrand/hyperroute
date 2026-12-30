@@ -3,6 +3,16 @@
  "artifacts": {
   "Fast": {
    "adapters": {
+    "augment": {
+     "extra_sha256": "3a56817273fd190c82aa95d8cfb302cd0311c937474bd53f6343e0cf440a08b9",
+     "name": "step100",
+     "release_approved": false,
+     "replay_indices_sha256": "2dfacb6c4efc7145a2255803c2e9d0ed8bd7602166ad97b98b4a2f0ce23a1418",
+     "sha256": {
+      "adapter_config.json": "1111e571c24f48428c45d6043d44e6adb8c529f38dae4f2b1d02e586fcfe7c5f",
+      "adapters.safetensors": "841f6e8b78bbb24b42c0fed3e278d5447a04b6714a8abc7103be3960e6ef869b"
+     }
+    },
     "main": {
      "name": "step25x110",
      "release_approved": false,
@@ -46,6 +56,26 @@
      "relative_path": "Fast/Q8_0.gguf",
      "release_approved": false,
      "sha256": "7a2fd68b4a8d147643984fd7a875730d349e72bcc6d152b3a4818a745d481a59"
+    },
+    "augment_F16": {
+     "adapter": "step100",
+     "arm": "augment",
+     "bytes": 8051284928,
+     "format": "F16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "augment/Fast/F16.gguf",
+     "release_approved": false,
+     "sha256": "8319f5621bc87d7425206deb6c07adda9612b525b84593dde41a03ba5f1064f0"
+    },
+    "augment_Q8_0": {
+     "adapter": "step100",
+     "arm": "augment",
+     "bytes": 4280412448,
+     "format": "Q8_0",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "augment/Fast/Q8_0.gguf",
+     "release_approved": false,
+     "sha256": "0ee04d5c087355739ff1def4d7c6efb39f0d407a5ec72b0aca4eded47772db99"
     }
    },
    "sha256": {
@@ -137,6 +167,17 @@
   },
   "MoE": {
    "adapters": {
+    "augment": {
+     "extra_sha256": "f4bdf714e8911fc369a4fefc9d4a9febefce70090c1f92a869a980db5469bcf2",
+     "metadata_sha256": "39dae9ec4a03b7f133d6459d84815aae4a782962e3073b870f7bfa8071d1370c",
+     "name": "step100",
+     "release_approved": false,
+     "replay_indices_sha256": "1f40f0d7fac0e369e86107432f29cb6c771f46115ed03b8452f3422a035aaaa4",
+     "sha256": {
+      "adapter_config.json": "d9675e7a2adf4bab4c8727edaaa4e961f37d10cf3886cdfd556af51aa7150b3f",
+      "adapters.safetensors": "944a777753eee92a5f40aee0a06bee99c7795bd42a2fbad6eee4213df430f85c"
+     }
+    },
     "main": {
      "name": "step75",
      "release_approved": false,
@@ -193,6 +234,26 @@
      "relative_path": "MoE/Q8_0.gguf",
      "release_approved": false,
      "sha256": "f58515d34ec037de4ee5578aa6c2f7698e993f125df1903fc8a4f587b1cac85e"
+    },
+    "augment_F16": {
+     "adapter": "step100",
+     "arm": "augment",
+     "bytes": 61095802592,
+     "format": "F16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "augment/MoE/F16.gguf",
+     "release_approved": false,
+     "sha256": "97d5b85bc8aa9d2ea668596fe7040d647309aa59aa49ef191a341913facf8f51"
+    },
+    "augment_Q8_0": {
+     "adapter": "step100",
+     "arm": "augment",
+     "bytes": 32483941504,
+     "format": "Q8_0",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "augment/MoE/Q8_0.gguf",
+     "release_approved": false,
+     "sha256": "60e1099a63e34708b9ac7d20b978e038da0279f318e1e60e39a5509ae8081dfe"
     }
    },
    "sha256": {
@@ -203,6 +264,16 @@
   },
   "Pro": {
    "adapters": {
+    "augment": {
+     "extra_sha256": "ad5eaebca8fc2123a564767c1f0b6a692d8df47a1f82fdf8f189263fa8262a5a",
+     "name": "step75x110",
+     "release_approved": false,
+     "replay_indices_sha256": "eb9a394fe5a0223ee0fa9ecd56bcb07eefa05cbf5b0744835719c66d38943dd8",
+     "sha256": {
+      "adapter_config.json": "1111e571c24f48428c45d6043d44e6adb8c529f38dae4f2b1d02e586fcfe7c5f",
+      "adapters.safetensors": "75dd74bd510cfe28408edddeb4ff6a76daff5e541bbecf2f87ccd06c66daf42a"
+     }
+    },
     "main": {
      "name": "step75x95",
      "release_approved": false,
@@ -248,6 +319,26 @@
      "relative_path": "Pro/Q8_0.gguf",
      "release_approved": false,
      "sha256": "2b75055500cc784b76758ad281d9e2fe7818497d003e6d42ca83f763557c8334"
+    },
+    "augment_F16": {
+     "adapter": "step75x110",
+     "arm": "augment",
+     "bytes": 16388043776,
+     "format": "F16",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "augment/Pro/F16.gguf",
+     "release_approved": false,
+     "sha256": "1274c4ea1950d4b0ecaa9190efee954eb51eeff328c580d5d526e53c3a8bb8d4"
+    },
+    "augment_Q8_0": {
+     "adapter": "step75x110",
+     "arm": "augment",
+     "bytes": 8709525856,
+     "format": "Q8_0",
+     "ready_for_sealed_nomination": false,
+     "relative_path": "augment/Pro/Q8_0.gguf",
+     "release_approved": false,
+     "sha256": "e9063b6d37df50aa797c2f38f716dcb6fd03d8e1e58b05c375e1b517df7e4e4e"
     }
    },
    "sha256": {
@@ -259,6 +350,24 @@
  },
  "base_commit": "d0900ec3057f5a3737e48a2879ec588818d4fe81",
  "frozen": false,
+ "local_procedure_sha256": {
+  "augment.py": "4b09dd58127fb235beb2f59e6074d629e97b62a22c0a890c55e29c58d9bbaa5f",
+  "augment/augtrain.py": "cbd1e1da91c48d08dc19442816814b31ee23cf7658bc51a00d174ca02b96fa19",
+  "augment/fuse.py": "17259f6f5b554c908a1f3750fd657e81de0cee9928b3dee3cce1c91b09b8e528",
+  "augment/more.py": "b8a63aecd684f3c6c3a72dc2cceaf07869d120237c96ca4b2927c7fc7c9d3d07",
+  "augment/reduced.py": "df1de152c854d00d6c105edb5efc1027e5763af5ca55f08457eea3dfd68bc6d1",
+  "common.py": "f3bd87b09acc3e9d8e4d204155d84a2634eb0d31aacd4d575ac1aa5db16e89ee",
+  "eval.py": "3cf7bbac46cece76722ed9b110fcc88e4d52a2b0dd13776970e02f234f0a59e5",
+  "export3.sh": "16129ae931290f2880209178b341646e2f6861f9cd1ae6f096a53aa71e0cf793",
+  "fuse.py": "26b030af7a2f47cab56407ae27b9be4c6c422879854469d7036d05e6e4d44a66",
+  "guard/special.py": "47238da794842cc20b7f8e509983a0d86a462976e155977aeb9292243627a794",
+  "native_one.py": "3fd021749b5a9f8660731f2b8d8603da66bd339190d2d2a790f838de52b99bf0",
+  "pairs.py": "4493dca80bf12869e8c2eff5181750bbd2ce8a9690dab2a3d182813419d82223",
+  "prefix.py": "e7c94796192738dc8bbf5fee3d4d6fa53f8b2f57704a385cfab8c32db36a67c0",
+  "score.py": "923e17667d95f7071bab8e8d6c01d53503db59ec4d52b000bbbfe3d31c6ada91",
+  "screen.py": "8e83f2755dfc7d5bc232594bcd1077149aa587a636f4871ce86c598793621cda",
+  "train3.py": "8d7a97a4764a2d07c837dcb35c4a3669183e223315c0fce1b0e63d0a2c66570f"
+ },
  "production": null,
  "release_approved": false,
  "schema_version": 3,
