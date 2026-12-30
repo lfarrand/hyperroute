@@ -4,19 +4,23 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 874.
+- Items in the plan: 903.
 
 - Done: 719.
 
-- Not done: 155.
+- Not done: 184.
 
 - In progress: 53.
 
-- Open: 101.
+- Open: 130.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CW, Wave 45, items 890 to 903 — Siemens EDA Xpedition & PADS Clean-Room Enterprise Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `57` capabilities / `15` proposals; Codex Faradyne Astra 6.3 High: `144` capabilities / `13` proposals; [notes](docs/research/siemens-xpedition-pads-gap-audit-2026-12-30/NOTES.md)) of Siemens EDA Xpedition & PADS (`VX.2.x`–`2610`, Sketch Router, Valor NPI, HyperLynx, Hazard Explorer, Xtreme Concurrent Design, Systems Designer, FloTHERM/BCI-ROM, EDM, Supplyframe) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `889` add **14 strictly deduplicated clean-room open items** in **Phase CW** (Wave 45, items **890 to 903**, cross-deduplicating incremental plane healing to Phase CV item `878`): five `P0` items (**890** topological Sketch Router bundle Unpack, unequal-pitch BGA fanout/untangling, obstacle Hug/Weave & multi-trunk Sketch Planner, **891** IPC-4761 7-via-type DFM rules, 9-profile IPC Class x Producibility DFSC matrix, negative-plane photoresist slivers, TH lead protrusion/depth & approved assembly-alternate terminal fit audit, **892** extended analytical Electrical DRC rule pack, area scoping, portable ShareLists & sandboxed custom 3D DRC rule SDK, **893** deterministic IP access-control, recipient-specific release packages & export redaction / black-box sanitizer with zero-leakage disclosure verifier, and **894** unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with encrypted auth, cross-domain conflict resolution & concurrent per-region DFM), eight `P1` items (**895** 1-to-many logical-to-physical adaptive circuit-block reuse, **896** fabricator CAM-Compare etch/drill reconciler & 3D optical AOI/AXI solder-joint access auditor, **897** unified interactive GUI Hazard Explorer cockpit with visual diagrams, threaded comments, change-sensitive bulk waivers & cross-revision hazard diffing, **898** multi-domain DC shared-return ground-bounce coupling, multi-port BGA PDN droop, pre-vs-post interface trial comparison & PCIe Gen 7 / CEI-224G / DDR5 CUDIMM profiles, **899** wide-bus byte-lane & intra-byte bit-lane swizzling optimizer with reversible back-annotation, **900** top-down multi-board system partitioner, Interface Signal Matcher, cross-board+cable channel assembler & bidirectional pin-swap reconciliation, **901** BCI-ROM thermal reduced-order extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export & bounded IDF 3 exchange, and **902** offline supply-chain risk intelligence & common-supplier MSRI exposure simulator over dated local snapshots), and one `P2` item (**903** MBE verification-suite regression templates auto-populating hash-chained ReqIF Digital Verification Records & Central Library Governance Cockpit). Existing item statuses (`1` to `889`) are unchanged.
+
+**30 December 2026 (Phase CV, Wave 44, items 875 to 889 — Cadence OrCAD X & Allegro X Clean-Room Enterprise Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `48` capabilities / `12` proposals; Codex Faradyne Astra 6.3 High: `122` capabilities / `17` proposals; [notes](docs/research/cadence-orcad-allegro-gap-audit-2026-12-30/NOTES.md)) of Cadence OrCAD X & Allegro X (`24.1`/`25.1`/Presto) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `874` add **15 strictly deduplicated clean-room open items** in **Phase CV** (Wave 44, items **875 to 889**): seven `P0` items (**875** hierarchical reusable `ECSet`/`PCSet`/`SCSet` templates & approved multi-channel passive XNet discovery, **876** rolling-window dynamic differential phase tolerance & real-time in-canvas timing/phase routing HUD, **877** interactive multi-net AiDT/AiPT tuning studio & coordinated BGA pin-escape diff-pair neck-down, **878** multi-threaded `< 16 ms` incremental dynamic copper shape healing & per-instance voiding overrides, **879** editable 2D/3D 4-way orientation DFA package-class spacing matrix & live drag-time DFA clearance halos, **880** continuous in-routing live DFx engine refreshing acid traps/slivers/silkscreen/starved thermals/ICT probes on unsaved edits, and **881** clean-room programmable CAD extension platform with typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards & `.hrscr` record/replay), six `P1` items (**882** interactive reusable multi-layer HDI via-structure templates & dynamic layer-pair switching constraints, **883** interactive freehand scribble/contour-hug/trunk-bus bundle routing studio, **884** deterministic SPICE worst-case sensitivity/Extreme-Value/RSS corner analyzer, model-stepping what-if & E-series parametric optimizer, **885** continuous in-canvas `Z0`/NEXT-FEXT crosstalk/return-path heatmap overlays with 3D cross-probing, **886** standalone reusable `.hrpad` padstack library & interactive GUI padstack editor with cross-footprint diff propagation, and **887** opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing & dynamic copper convergence engine with zero sockets by default per Item `286`), and two `P2` items (**888** precision CAD command-line console, `funckey`/alias macros & 2D mouse-stroke gestures, and **889** context-sensitive persistent properties inspector dock bound to active tool and selection). Existing item statuses (`1` to `874`) are unchanged.
 
 **30 December 2026 (Phase CU, Wave 43, items 870 to 874 — Photorealistic Hardware-RT GPU Studio PCB Path-Tracer Parity).** Audited HyperRoute's shipped Item `782` studio path tracer (`src/studio_gpu_path_tracer.cpp`, `src/studio_gpu_path_tracer_metal.mm`, `src/studio_render.cpp`) against studio-grade `2048x1400` / `256 spp` / `3.0 s` desktop-GPU PCB photography requirements, and added **5 open items** in **Phase CU** (Wave 43, items **870 to 874**) requested by Lee on 2026-12-30: three `P0` items (**870** true perspective thin-lens camera with bokeh DoF, cross-platform Vulkan `VK_KHR_ray_query` [Windows/Linux] and Apple Metal Hardware RT, NEE+MIS softbox/HDRI lighting, and `<= 3 s` `2048x1400` `256 spp` desktop GPU target; **871** high-res physically-based PCB surface baking with dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text; **872** automatic KiCad STEP/VRML 3D model loader, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, `package_3d` parametric SMD/IC fallbacks, and wired `step_mesh_solder` concave glossy SAC305 solder fillets), one `P1` item (**873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI `--studio-render` registration, and interactive GUI Studio camera/focus/material dock), and one `P2` item (**874** opt-in authenticated local-LAN studio render hub mobile/tablet browser client for iOS/Android progressive GPU streaming with strict zero-internet verification). Existing item statuses (`1` to `869`) are unchanged.
 
@@ -2729,6 +2733,68 @@ Beside the waves: item 7 in a separate visible editor session.
     - **873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock (follows 782, 870, 871, 872).
     <!-- 874 -->
     - **874** Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) (follows 782, 873).
+
+44. **Wave 44.** Cadence OrCAD X & Allegro X enterprise parity: reusable CSets/XNet passive discovery, dynamic phase HUD, AiDT/neck-down, <16 ms dynamic copper healing, 4-way DFA matrix & live DFx, programmable CAD extension platform, HDI via structures, scribble/trunk routing, SPICE WCA/optimizer, SI heatmaps, .hrpad editor, opt-in LAN co-routing, command console/strokes, and persistent property inspector.
+    <!-- 875 -->
+    - **875** Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery (follows 408, 598, 599, 654, 739, 863).
+    <!-- 876 -->
+    - **876** Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) (follows 408, 571, 723, 740, 866).
+    <!-- 877 -->
+    - **877** Interactive multi-net auto-interactive delay and phase tuning studio (AiDT/AiPT) and coordinated pin-escape differential-pair width/gap neck-down (follows 408, 497, 600, 740, 860, 866, 876).
+    <!-- 878 -->
+    - **878** Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides (follows 237, 597, 703, 745, 848, 866).
+    <!-- 879 -->
+    - **879** Editable 2D/3D 4-way orientation DFA package-class spacing matrix (side/end/height tiers) and live interactive drag-time DFA clearance halos (follows 333, 608, 655, 863, 867).
+    <!-- 880 -->
+    - **880** Continuous in-routing live DFx engine refreshing acid traps, copper/solder-mask slivers, silkscreen-over-pad, starved thermals, and ICT/flying-probe clearance on unsaved edits (follows 264, 597, 610, 655, 703, 848).
+    <!-- 881 -->
+    - **881** Clean-room programmable CAD extension platform: typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards, and .hrscr command record/replay (follows 611, 655, 696, 859, 861, 863).
+    <!-- 882 -->
+    - **882** Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints (follows 658, 661, 662, 744, 866).
+    <!-- 883 -->
+    - **883** Interactive freehand scribble, contour-hug, and multi-trace trunk/bus bundle routing studio between escape fronts (follows 648, 656, 866).
+    <!-- 884 -->
+    - **884** Deterministic SPICE worst-case sensitivity, Extreme-Value/RSS corner analyzer, model-stepping what-if, and multi-objective E-series analog parametric optimizer (follows 478, 513, 639, 664, 666).
+    <!-- 885 -->
+    - **885** In-canvas continuous color-coded Z0 impedance, NEXT/FEXT crosstalk coupling, and return-path discontinuity heatmap overlays with selected-route 3D cross-probing (follows 558, 650, 725, 741, 743, 802).
+    <!-- 886 -->
+    - **886** Standalone first-class reusable padstack library (.hrpad) and interactive GUI padstack editor with embedded keepouts and cross-footprint diff propagation (follows 602, 658, 698, 850).
+    <!-- 887 -->
+    - **887** Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default) (follows 516, 695, 848, 869, 878).
+    <!-- 888 -->
+    - **888** Precision CAD command-line console (x/y/ix/iy/iangle/pick), user-bindable funckey/alias macros, action recording, and configurable 2D mouse-stroke gestures (follows 440, 696, 700, 838, 861, 881).
+    <!-- 889 -->
+    - **889** Context-sensitive persistent properties inspector dock dynamically bound to the active interactive tool and selection (follows 423, 435, 519, 723, 838).
+
+45. **Wave 45.** Siemens EDA (Xpedition & PADS / Valor NPI / HyperLynx) parity: Sketch Router Unpack/Planner, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC & ShareLists, IP export redaction, unified LAN Schematic+Constraint+PCB concurrency, 1-to-many adaptive reuse, CAM-Compare/AOI, Hazard Explorer, shared-return/PDN/PCIe7, byte/bit swizzling, top-down multi-board/cable channels, BCI-ROM/FMU/IDF3, offline supply-chain MSRI, and ReqIF/Central Library Governance.
+    <!-- 890 -->
+    - **890** Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner (follows 473, 648, 847, 866, 883).
+    <!-- 891 -->
+    - **891** IPC-4761 7-via-type DFM rules, IPC Class (1/2/3) x Producibility Level (A/B/C) 9-profile DFSC matrix, negative-plane photoresist slivers, TH lead protrusion/depth, and approved assembly-alternate terminal fit audit (follows 608, 615, 658, 674, 850).
+    <!-- 892 -->
+    - **892** Extended analytical Electrical DRC rule pack (IC-over-split, Power-to-GND stitching cap, edge-rate-to-period, exposed clock, board-edge shield via pitch, CMC/filter-to-connector), area scoping, portable ShareLists, and sandboxed custom 3D DRC rule SDK (follows 367, 598, 696, 743, 881).
+    <!-- 893 -->
+    - **893** Deterministic IP access-control, recipient-specific release packages, and export redaction / black-box sanitizer for outsourced STEP/IDX/ECXML/IPC-2581/BOM exchange with zero-leakage disclosure verifier (follows 605, 613, 670, 687, 688, 789).
+    <!-- 894 -->
+    - **894** Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM (follows 516, 654, 657, 695, 863, 869, 887).
+    <!-- 895 -->
+    - **895** 1-to-Many logical-to-physical adaptive circuit-block reuse qualifying alternative physical realizations across changed board outlines and stackups while preserving impedance, spacing, and timing (follows 598, 604, 650, 740, 741, 746, 865).
+    <!-- 896 -->
+    - **896** Fabricator CAM-Compare etch-compensation and plating drill-resize delta reconciler plus optical solder-joint inspection (AOI/AXI) access auditor (follows 443, 506, 608, 610, 675).
+    <!-- 897 -->
+    - **897** Unified interactive GUI Hazard Explorer cockpit with multi-domain triage, visual violation diagrams, threaded reviewer comments, bulk change-sensitive waivers, and cross-revision hazard diffing (follows 598, 655, 724, 743, 880).
+    <!-- 898 -->
+    - **898** Multi-domain DC shared-return-path (ground-bounce) coupling, multi-port BGA pin-group PDN transient droop, pre-vs-post-layout interface trial comparison, and PCIe Gen 7 / CEI-224G / DDR5 CUDIMM protocol updates (follows 407, 408, 533, 651, 652, 663, 743, 801).
+    <!-- 899 -->
+    - **899** Wide-bus byte-lane and intra-byte bit-lane swizzling optimizer preserving strobe, ECC, and timing coupling with deterministic schematic back-annotation (follows 260, 408, 571, 652, 684).
+    <!-- 900 -->
+    - **900** Top-down logical multi-board system partitioner, cross-board Interface Signal Matcher, verified cross-board+cable signal channel assembler, and bidirectional pin-swap reconciliation (follows 614, 651, 652, 657, 689, 788, 801).
+    <!-- 901 -->
+    - **901** Boundary-Condition-Independent Thermal Reduced-Order Model (BCI-ROM) extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export, and explicitly bounded IDF 3 mechanical exchange (follows 606, 613, 665, 670, 671).
+    <!-- 902 -->
+    - **902** Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) (follows 463, 615, 685, 686, 697, 827, 869).
+    <!-- 903 -->
+    - **903** Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) (follows 443, 566, 602, 605, 649, 658, 687, 698, 724, 886).
 
 <!-- plan_graph: end order -->
 

@@ -1,0 +1,26 @@
+# Siemens EDA (Xpedition & PADS) Clean-Room Gap Audit Synthesis (2026-12-30)
+
+Two independent clean-room Parallel CLI deep-research audits (Antigravity Neon 4 High: `19` Parallel CLI runs, `135` unique URLs, `57` capabilities, `15` net-new proposals; Codex Faradyne Astra 6.3 High: `54` advanced searches + `7` extracts, `144` capabilities, `13` net-new proposals) audited **Siemens EDA (PADS Pro Essentials, Xpedition Standard/Enterprise `VX.2.x`–`2610`, Sketch Router, Valor NPI `2510/2604/2610`, HyperLynx `2504/2604/2610`, Hazard Explorer, Xtreme Concurrent Design, Systems Designer, MCAD Collaborator / IDX / IDF, Simcenter FloTHERM ECXML/BCI-ROM, Xpedition EDM, and PartQuest / Supplyframe)** against HyperRoute `merge-train-29` (`fa63b816d`, `409` headers) and `docs/PLAN.md` (`370bc4542`, items `1` to `869`, cross-deduplicated against Phase CU `870`–`874` and Phase CV `875`–`889`).
+
+No licensed Siemens software was executed and zero proprietary code, Valor rule decks, HyperLynx models, or vendor templates were copied. Cloud-only token licensing, telemetry, and proprietary vendor runtimes stay excluded under Item `286`.
+
+## Cross-Deduplication & Mapping (Neon `15` + Codex `13` -> Phase CW `14` Items: `890`–`903`)
+
+- **Cross-deduplicated to Phase CV (`878`):** Codex `G03` (*Update only affected plane regions after interactive edit*) is covered directly by Phase CV **Item `878`** (`< 16 ms` multi-threaded incremental dynamic copper healing).
+
+| Plan Item | Priority | Consolidated Clean-Room Scope | Source Proposals |
+|---:|---|---|---|
+| **890** | `P0` | Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout/untangling, obstacle Hug/Weave & hierarchical multi-trunk Sketch Planner (extends `883`) | Neon `SIEMENS-GAP-01`, Codex `G01` |
+| **891** | `P0` | IPC-4761 7-via-type DFM rules, IPC Class (`1/2/3`) x Producibility Level (`A/B/C`) 9-profile DFSC matrix, negative-plane photoresist slivers, TH lead protrusion/depth & approved assembly-alternate terminal fit audit | Neon `SIEMENS-GAP-03`, Codex `G04` |
+| **892** | `P0` | Extended analytical Electrical DRC rule pack (IC-over-split, Power-to-GND stitching cap, edge-rate-to-period, exposed clock, board-edge shield via pitch, CMC/filter-to-connector), area scoping, portable ShareLists & sandboxed custom 3D DRC rule SDK | Neon `SIEMENS-GAP-06` |
+| **893** | `P0` | Deterministic IP access-control, recipient-specific release packages & export redaction / black-box sanitizer for outsourced STEP/IDX/ECXML/IPC-2581/BOM exchange with zero-leakage disclosure verifier | Neon `SIEMENS-GAP-11`, Codex `G11` |
+| **894** | `P0` | Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution & concurrent per-region DFM (extends `887`, zero sockets by default per Item `286`) | Neon `SIEMENS-GAP-09`, Codex `G09` |
+| **895** | `P1` | 1-to-Many logical-to-physical adaptive circuit-block reuse qualifying alternative physical realizations across changed board outlines & stackups while preserving impedance, spacing & timing | Neon `SIEMENS-GAP-02`, Codex `G02` |
+| **896** | `P1` | Fabricator CAM-Compare etch-compensation & plating drill-resize delta reconciler plus optical solder-joint inspection (AOI/AXI) access auditor | Neon `SIEMENS-GAP-04`, Codex `G05` |
+| **897** | `P1` | Unified interactive GUI Hazard Explorer cockpit with multi-domain triage, visual violation diagrams, threaded reviewer comments, bulk change-sensitive waivers & cross-revision hazard diffing | Neon `SIEMENS-GAP-05` |
+| **898** | `P1` | Multi-domain DC shared-return-path (ground-bounce) coupling, multi-port BGA pin-group PDN transient droop, pre-vs-post-layout interface trial comparison & PCIe Gen 7 / CEI-224G / DDR5 CUDIMM protocol updates | Neon `SIEMENS-GAP-07`, Codex `G07` |
+| **899** | `P1` | Wide-bus byte-lane & intra-byte bit-lane swizzling optimizer preserving strobe/ECC/timing coupling with deterministic schematic back-annotation | Neon `SIEMENS-GAP-08` |
+| **900** | `P1` | Top-down logical multi-board system partitioner, cross-board Interface Signal Matcher, verified cross-board+cable signal channel assembler & bidirectional pin-swap reconciliation | Neon `SIEMENS-GAP-10`, Codex `G08`, `G13` |
+| **901** | `P1` | Boundary-Condition-Independent Thermal Reduced-Order Model (BCI-ROM) extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export & explicitly bounded IDF 3 mechanical exchange | Neon `SIEMENS-GAP-12`, Codex `G10`, `G06` |
+| **902** | `P1` | Offline supply-chain risk intelligence & common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index `MSRI`, lifecycle horizon & what-if second-source BOM resilience over dated local snapshots) | Neon `SIEMENS-GAP-14`, Codex `G12` |
+| **903** | `P2` | Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) & Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks & cross-project drift audit) | Neon `SIEMENS-GAP-13`, `SIEMENS-GAP-15` |
