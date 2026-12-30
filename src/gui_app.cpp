@@ -683,6 +683,7 @@ void GuiApp::render_frame() {
     render_systems_window();
     render_onboarding_wizard();
     render_enclosure_window();
+    render_fast_placement_window();
 
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
@@ -1309,6 +1310,9 @@ void GuiApp::render_sidebar(float width, float height) {
     }
     if (ImGui::Button("Enclosure CAD...", ImVec2(inner_w, btn_h))) {
         open_enclosure_studio();
+    }
+    if (ImGui::Button("Fast Placement...", ImVec2(inner_w, btn_h))) {
+        open_fast_placement();
     }
 
     // Theme mode segmented switch: Dark | Light | Auto
@@ -2735,6 +2739,43 @@ void GuiApp::render_enclosure_window() {
                 }
             },
             static_cast<std::size_t>(document_.revision()));
+    }
+    ImGui::End();
+}
+
+void GuiApp::open_fast_placement() {
+    fast_placement_error_.clear();
+    if (!pcb_.board().footprints.empty()) {
+        try {
+            fast_placement_.load(pcb_.board());
+        } catch (const std::exception& e) {
+            fast_placement_error_ = e.what();
+        }
+    }
+    show_fast_placement_ = true;
+}
+
+void GuiApp::render_fast_placement_window() {
+    if (!show_fast_placement_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.88f, std::round(760.0f * s)),
+               std::min(vp->WorkSize.y * 0.86f, std::round(560.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Fast Placement", &show_fast_placement_, ImGuiWindowFlags_NoCollapse)) {
+        if (!fast_placement_error_.empty()) {
+            ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", fast_placement_error_.c_str());
+        } else if (fast_placement_.original().parts.empty()) {
+            ImGui::TextWrapped("Open a board to pin key parts and run deterministic fast placement.");
+        } else {
+            std::vector<std::string> sel;
+            if (const auto* obj = pcb_.selected(); obj && obj->kind == GuiPcbKind::Part) {
+                sel.push_back(pcb_.board().footprints.at(obj->index).reference);
+            }
+            draw_fast_placement_panel(fast_placement_, fast_placement_state_, sel);
+        }
     }
     ImGui::End();
 }
