@@ -47,6 +47,9 @@ struct OrderScanOptions {
 struct OrderExportOptions {
     bool require_complete_fab_set = false;
     std::string release_jobset_sha256;
+    // Sign the 64 lowercase ASCII hex digits of SHA-256 over the exact UTF-8
+    // bytes of the embedded "manifest" object, braces included. Keep JSON
+    // escaping intact. The enclosing object carries the digest and signature.
     ReviewSigner sign;
 };
 
@@ -65,7 +68,9 @@ public:
     std::string blocker(bool require_complete_fab_set) const;
 
     // Throws on refusal. Destination must be new, outside the input and in an existing
-    // parent. A .zip suffix requests a stored ZIP, otherwise a directory. Keep the
+    // parent. A .zip suffix requests a stored ZIP with the Gerber reader's limits
+    // (256 entries, 8 MiB per entry, 16 MiB total, including the manifest).
+    // Use a directory for larger releases. Keep the
     // returned manifest independently as the trust anchor for unsigned packages.
     std::string export_approved_package(const std::filesystem::path& destination,
                                         const OrderExportOptions& options = {});
