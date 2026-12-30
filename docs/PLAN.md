@@ -2759,6 +2759,7 @@ item's work can be done on a cloud machine.
 | 916 | Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9) | CI | kicad_pcb, kicad_pcb_stream, tests | 65, 136, 311, 400, 449 | open |
 | 917 | Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report | CI | tscircuit_bridge, kicad_pcb, tests | 65, 164, 168, 659, 859 | open |
 | 918 | Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review | CI | gui_document, gui_app, visual_report, git_history_trace, tests | 286, 321, 413, 557, 869, 912, 914 | open |
+| 919 | Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity | CI, PC | fdtd_cpu, fdtd_port, fdtd_accel, field_mesh, tests | 538, 539, 540, 542, 543, 546 | open |
 
 ### Order of work
 
@@ -2827,6 +2828,7 @@ stays in the item table.
 | 45 | Siemens EDA (Xpedition & PADS / Valor NPI / HyperLynx) parity: Sketch Router Unpack/Planner, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC & ShareLists, IP export redaction, unified LAN Schematic+Constraint+PCB concurrency, 1-to-many adaptive reuse, CAM-Compare/AOI, Hazard Explorer, shared-return/PDN/PCIe7, byte/bit swizzling, top-down multi-board/cable channels, BCI-ROM/FMU/IDF3, offline supply-chain MSRI, and ReqIF/Central Library Governance | 890, 891, 892, 893, 894, 895, 896, 897, 898, 899, 900, 901, 902, 903 | Phase CW (items 890 to 903, 14 strictly deduplicated clean-room open items synthesized from two independent Parallel CLI audits of Siemens EDA Xpedition & PADS `VX.2.x`-`2610`, see [notes](research/siemens-xpedition-pads-gap-audit-2026-12-30/NOTES.md)). Cross-deduplicated against Phase CV (`875` to `889`); keep every feature offline-first, deterministic, and zero-default-network (Item 286). |
 | 46 | Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON | 904, 905, 906, 907, 908, 909, 910, 911, 912, 913, 914, 915, 916, 917 | Phase CX (items 904 to 917, 14 strictly deduplicated clean-room open items synthesized from two independent Parallel CLI audits of Kelvin `v0.3.2` beta `8ead465df7` — six releases past the 2026-12-26 `v0.2.6` Phase BH review — see [notes](research/kelvin-refresh-2026-12-30/NOTES.md)). Zero GPL-3.0 code or telemetry imported; Decision 42 stays on KiCad 10.0.9 and Item 286 stays strictly enforced. |
 | 47 | Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review | 918 | Phase CY (item 918, requested by Lee on 2026-12-30 after reviewing visual PCB/schematic change-over-time UX). 100% offline-first over local edit checkpoints and local Git history (zero cloud lock-in per Item 286), building cleanly on items 321, 557, 869, 912, and 914. |
+| 48 | Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion | 919 | Phase CZ (item 919, requested by Lee on 2026-12-30 to close the remaining PEC-only, non-magnetic, and single-pole Debye material approximations inside HyperRoute's native 3D Yee FDTD Maxwell solver). Strictly passive, causal, binary64-verified across CPU reference and accelerated kernels with zero change to existing PEC/vacuum defaults. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3720,6 +3722,10 @@ Beside the waves: item 7 in a separate visible editor session.
 47. **Wave 47.** Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review.
     <!-- 918 -->
     - **918** Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review (follows 321, 557, 869, 912, 914).
+
+48. **Wave 48.** Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion.
+    <!-- 919 -->
+    - **919** Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity (follows 538, 539, 540, 542, 543, 546).
 
 <!-- plan_graph: end order -->
 
@@ -4751,6 +4757,11 @@ flowchart LR
   subgraph interactive_visual_design_time_machine_and_synchronized_before_after_pcb_schematic_review ["Lane: Interactive Visual Design Time Machine and synchronized Before/After PCB & Schematic review"]
     %% 918
     i918["918 Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review"]
+  end
+  %% Lane: Native 3D FDTD copper SIBC/roughness, magnetic media, and Djordjevic-Sarkar dispersion
+  subgraph native_3d_fdtd_copper_sibc_roughness_magnetic_media_and_djordjevic_sarkar_dispersion ["Lane: Native 3D FDTD copper SIBC/roughness, magnetic media, and Djordjevic-Sarkar dispersion"]
+    %% 919
+    i919["919 Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr #gt; 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -6590,6 +6601,13 @@ flowchart LR
   i912 --> i918
   %% 918 follows 914
   i914 --> i918
+  %% 919 follows 538
+  %% 919 follows 539
+  %% 919 follows 540
+  %% 919 follows 542
+  %% 919 follows 543
+  %% 919 follows 546
+  i546 --> i919
 ```
 
 <!-- plan_graph: end graph -->
@@ -7041,6 +7059,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Power-layer guard, live loopback MCP co-editing, hardened SPICE sandbox, per-layer routing directions, enclosure DFM, KiCad 11 schema, and Circuit JSON | `src/router_grid.cpp`, `src/native_plan.cpp`, `tools/hyperroute_mcp_server.py`, `src/external_spice_adapter.cpp`, `src/gui_enclosure_studio.cpp`, `src/kicad_pcb.cpp`, `src/kicad_pcb_stream.cpp`, `tools/tscircuit_bridge.py` | **904**, **905**, **906**, **909**, **911**, **916**, **917** | Power-layer automatic routing guard, live loopback GUI-attached MCP co-editing + .hr-agent-policy, hardened SPICE sandbox, persisted per-layer routing directions, enclosure Code-Mode process DFM matrix, forward-compatible KiCad 11 schema preservation, and bidirectional Circuit JSON interchange. |
 | Inspection lock, rotated 2D viewport, daily editing ergonomics, descriptive Undo/missing-library repair, build replay, milestone tutorials, local Git sidebar, and multi-EDA keymaps | `src/gui_document.cpp`, `src/gui_app.cpp`, `src/gui_options.cpp`, `src/gui_onboarding_wizard.cpp` | **907**, **908**, **910**, **912**, **913**, **914**, **915** | Project-wide View Only inspection lock + arbitrary-angle 2D viewport rotation, quick-place/natural value edit/malformed-input guard, descriptive Undo Show + grouped missing-library repair, automated build replay callouts, resumable milestone tutorials, local Project Files/Git sidebar, and switchable multi-EDA keymap presets. |
 | Interactive Visual Design Time Machine and synchronized Before/After PCB & Schematic review | `src/gui_document.cpp`, `src/gui_app.cpp`, `tools/visual_report.py`, `tools/git_history_trace.py` | **918** | Multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement/route summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review. |
+| Native 3D FDTD copper SIBC/roughness, magnetic media, and Djordjevic-Sarkar dispersion | `src/fdtd_cpu.cpp`, `src/fdtd_port.cpp`, `src/fdtd_accel.cpp`, `include/kr/fdtd_cpu.hpp`, `include/kr/field_mesh.hpp` | **919** | Causal dispersive copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 static and Debye/Lorentz dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with strict passivity, energy accounting, and binary64 CPU/GPU parity. |
 
 ### Scope and dependency record
 
@@ -32573,6 +32592,29 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Engineers scrub PCB, Schematic, and Setup history interactively across a multi-track Time Machine timeline, filter human vs local-AI edits, inspect semantic movement summaries and live canvas diff overlays with Zoom-to-Change and reversible Restore, and review any two revisions side by side with synchronized zoom completely offline.
 
 **Kill criterion.** Stop if inspecting an earlier version mutates live working files before explicit Restore, `Restore this version` destroys intervening history, semantic movement deltas disagree with exact nm geometry, or any network socket opens.
+
+### Phase CZ (Wave 48, item 919): Native 3D FDTD Copper Surface-Impedance/Roughness Loss, Magnetic Materials, and Broadband Djordjevic-Sarkar Dispersion
+
+### 919. Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Full-Wave 3D FDTD Material Physics Upgrade — Phase CZ #1).
+
+**Depends on.** 538, 539, 540, 542, 543, 546.
+
+**Why.** HyperRoute's native 3D Yee FDTD solver (`src/fdtd_cpu.cpp`, `src/fdtd_port.cpp`, `src/fdtd_accel.cpp`) solves the full coupled 3D Maxwell curl equations with CPML, multi-port S-parameters/TDR, and Huygens far-field radiation, but currently models three real-world PCB material effects with simplifications: (1) copper is treated as a perfect electric conductor (`er = 0`, zeroing tangential `E`), omitting skin-effect attenuation, internal inductance, and foil surface roughness; (2) permeability is fixed at vacuum `μ = μ0` everywhere, preventing accurate modeling of ferrite EMI absorber sheets, magnetic cores, nickel plating, or mu-metal shields; and (3) dielectric loss supports only constant band-center conductivity or a single Debye pole rather than broadband causal Djordjevic-Sarkar dispersion across multi-decade high-speed channels (e.g., `100 MHz` to `50 GHz`).
+
+**Scope.** Extend HyperRoute's native 3D FDTD material engine cleanly while preserving byte-identical behavior when legacy PEC/vacuum/single-pole defaults are selected:
+- **Causal Copper Surface-Impedance & Roughness Loss (SIBC):** Replace pure-PEC tangential-`E` zeroing on finite-conductivity copper faces (`sigma > 0`, configurable copper/ENIG/gold plating conductivity and foil thickness) with an Auxiliary-Differential-Equation / recursive-convolution multi-pole **Surface Impedance Boundary Condition (SIBC)** fitting $Z_s(\omega) = (1 + j)\sqrt{\omega \mu_0 / (2\sigma)} \cdot K_{\text{SR}}(\omega)$ across the declared simulation band without requiring sub-micron skin-depth grid cells. Support causal pole-fitted **surface-roughness models** (`Smooth`, `HammerstadJensen`, `Groisse`, `HuraySnowball`) guaranteeing strict passivity ($\text{Re}\{Z_s(\omega)\} \ge 0$, zero late-time instability) and accounting for conductor ohmic dissipation in `FdtdHuygens` / power-budget checks (`543`).
+- **$\mu_r > 1$ Static & Dispersive Magnetic Materials:** Extend `FieldLayer` and `FieldBody` with per-region relative permeability $\mu_r \ge 1$ (dual-area-averaged onto Yee `H` faces), optional magnetic conductivity $\sigma^* \ge 0$, and causal multi-pole **Debye / Lorentz magnetic dispersion** ($\mu(\omega) = \mu_\infty + \sum_p \Delta\mu_p / (1 + j\omega\tau_p)$ and damped Lorentz resonances for real ferrite beads / EMI absorber sheets). Update stored magnetic energy accounting (`energy()`) and CFL validation cleanly, with exact fallback to $\mu = \mu_0$ when no magnetic media are declared.
+- **Broadband Causal Multi-Pole Djordjevic-Sarkar Dielectric Dispersion:** Extend `FdtdLoss` with a deterministic nonnegative-weight N-pole wideband Debye (Djordjevic-Sarkar / Svensson-Dermer) rational fit (`N = 4..8` log-spaced poles fitted deterministically from stackup $\varepsilon_r(f_0), \tan\delta(f_0), f_{\text{low}}, f_{\text{high}}$) integrated via ADE/recursive convolution into the Yee `E`-field update. Guarantee strict Kramers-Kronig causality, passivity ($\Delta\varepsilon_p \ge 0, \tau_p > 0, \varepsilon_\infty \ge 1$), exact polarization stored/dissipated energy tracking, and bit-exact/tolerance-locked `binary64` parity across CPU reference and accelerated `fdtd_accel` SIMD/GPU kernels (`546`).
+
+**Tests.** Analytical and numerical physics validation tests: (a) smooth & rough copper parallel-plate / microstrip attenuation $\alpha_c(f)$ matching analytical skin-effect + Hammerstad/Groisse/Huray theory within declared tolerance across `100 MHz–40 GHz` and verifying passive energy decay over `>= 10,000` Yee steps (`|S| <= 1`, zero late-time blowup); (b) magnetic slab ($\mu_r > 1$) wave impedance $\eta = \sqrt{\mu/\varepsilon}$ and phase velocity $v = c/\sqrt{\varepsilon_r \mu_r}$ matching analytical Fresnel reflection/transmission plus dispersive ferrite absorber attenuation and energy conservation; (c) broadband Djordjevic-Sarkar microstrip/plane-wave dispersion proving $\varepsilon_r'(f)$ and $\tan\delta(f)$ match the analytical Djordjevic-Sarkar curve across two+ frequency decades and obey Kramers-Kronig causal pulse arrival (zero superluminal precursor); (d) `binary64` parity between scalar CPU reference and SIMD/GPU `fdtd_accel` paths; and (e) byte-identical regression proof confirming existing PEC / $\mu_r = 1$ / single-pole FDTD tests stay unchanged.
+
+**Done when.** HyperRoute's native 3D full-wave FDTD solver accurately simulates finite-conductivity rough copper (SIBC), static and dispersive $\mu_r > 1$ magnetic materials, and broadband causal Djordjevic-Sarkar dielectrics with strict passivity, analytical validation, power-budget accounting, and `binary64` CPU/GPU parity while leaving legacy defaults byte-identical.
+
+**Kill criterion.** Stop if any SIBC roughness pole, magnetic dispersion pole, or Djordjevic-Sarkar dielectric pole violates passivity (`sigma_max > 1.001` or late-time energy growth), produces superluminal non-causal pulse precursors, or shifts any existing PEC/vacuum FDTD baseline.
 
 ## 5. Findings for later stages, and left out on purpose
 

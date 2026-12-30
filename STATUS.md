@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 918.
+- Items in the plan: 919.
 
 - Done: 719.
 
-- Not done: 199.
+- Not done: 200.
 
 - In progress: 53.
 
-- Open: 145.
+- Open: 146.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CZ, Wave 48, item 919 — Native 3D FDTD Physical Material Fidelity).** Added open `P1` **Item 919** in **Phase CZ** (Wave 48) requested by Lee on 2026-12-30 upgrading HyperRoute's native 3D full-wave Yee FDTD Maxwell solver (`src/fdtd_cpu.cpp`, `src/fdtd_port.cpp`, `src/fdtd_accel.cpp`) beyond PEC-only copper, non-magnetic media, and single-pole Debye loss: (1) causal multi-pole copper Surface Impedance Boundary Condition (SIBC) with skin-effect and causal Hammerstad/Groisse/Huray surface-roughness loss plus ohmic power-budget accounting; (2) static $\mu_r > 1$ and causal Debye/Lorentz dispersive magnetic materials (ferrites, EMI absorbers, magnetic cores/plating) with magnetic energy tracking; and (3) broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion across multi-decade high-speed channels with strict passivity, Kramers-Kronig causality, and `binary64` CPU/GPU parity while keeping existing PEC/vacuum defaults byte-identical. Existing item statuses (`1` to `918`) are unchanged.
 
 **30 December 2026 (Phase CY, Wave 47, item 918 — Interactive Visual Design Time Machine & Synchronized Before/After Review).** Added open `P1` **Item 918** in **Phase CY** (Wave 47) requested by Lee on 2026-12-30 adding an offline-first interactive **Visual Design Time Machine** across local edit checkpoints and local Git history: dual `Versions`/`Timeline` panel with `SCHEMATIC` / `PCB` / `SETUP` swimlanes, `Everyone`/`You`/`Local AI` attribution & `Undo & redo` filters, deterministic natural-language semantic movement/routing summaries (`"Moved J1 44 mm left"`, `"Routed 40 nets"`), non-destructive `EARLIER VERSION` inspection with color-coded `Changes` diff overlays, `Zoom`-to-change, reversible `Restore this version`, and `Back to now`, plus synchronized pan-and-zoom side-by-side `Before`/`After` PCB and Schematic visual review and self-contained offline HTML diff export. Existing item statuses (`1` to `917`) are unchanged.
 
@@ -2833,6 +2835,10 @@ Beside the waves: item 7 in a separate visible editor session.
 47. **Wave 47.** Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review.
     <!-- 918 -->
     - **918** Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review (follows 321, 557, 869, 912, 914).
+
+48. **Wave 48.** Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion.
+    <!-- 919 -->
+    - **919** Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity (follows 538, 539, 540, 542, 543, 546).
 
 <!-- plan_graph: end order -->
 
