@@ -4,6 +4,7 @@
 
 #include "kr/gui_schematic_view.hpp"
 #include "kr/gui_schematic_editor.hpp"
+#include "kr/gui_schematic_subsheet_nav.hpp"
 #include "kr/gui_theme.hpp"
 #include "kr/ai_schematic_copilot.hpp"
 
@@ -52,6 +53,8 @@ private:
     }
 
     GuiSchematicEditor editor_;
+    schematic::SubSheetNavigation subsheet_nav_;
+    schematic::SubSheetDialog subsheet_dialog_;
     GuiSchematicCoach coach_;
     GuiCrossProbe probe_;
     GuiSchematicEditor::Snap snap_;

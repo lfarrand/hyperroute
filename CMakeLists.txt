@@ -917,6 +917,7 @@ if(KR_BUILD_GUI)
     src/gui_app.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
+    src/gui_schematic_subsheet_nav.cpp
     src/gui_board_search.cpp
     src/gui_board_search.hpp
     src/gui_schematic_view.cpp
@@ -1226,8 +1227,10 @@ if(KR_BUILD_TESTS)
     target_sources(kr_gui_tests PRIVATE
       src/gui_local_ai_panel.cpp
       src/gui_order_check_panel.cpp
+      src/gui_schematic_subsheet_nav.cpp
       tests/test_gui_local_ai_panel.cpp
-      tests/test_order_file_gate.cpp)
+      tests/test_order_file_gate.cpp
+      tests/test_gui_schematic_subsheet_nav.cpp)
     target_compile_definitions(kr_gui_tests PRIVATE KR_HAS_IMGUI=1)
     kr_gui_local_ai(kr_gui_tests)
     find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
@@ -1436,6 +1439,7 @@ if(KR_BUILD_TESTS)
     COMPILE_DEFINITIONS "KR_NATIVE_WORKER=\"$<TARGET_FILE:hyperroute-ai-worker>\"")
   target_sources(kr_tests PRIVATE tests/test_ai_watch_review_pack.cpp)
   target_sources(kr_tests PRIVATE src/gui_order_check_panel.cpp tests/test_order_file_gate.cpp)
+  target_sources(kr_tests PRIVATE src/gui_schematic_subsheet_nav.cpp tests/test_gui_schematic_subsheet_nav.cpp)
   # Exercise the host signature callbacks with a real key when available.
   find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
   if(OpenSSL_FOUND)

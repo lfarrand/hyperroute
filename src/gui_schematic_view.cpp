@@ -11,6 +11,7 @@
 #include <cctype>
 #include <cfloat>
 #include <cmath>
+#include <fstream>
 #include <sstream>
 
 namespace kr {
@@ -354,6 +355,8 @@ void GuiSchematicView::replace_document() {
         else if (request == Request::New || editor_.dirty()) editor_.new_schematic();
         split_ = false;
         drag_.reset();
+        subsheet_nav_ = {};
+        subsheet_dialog_ = {};
         coach_ = {};
         sync_.clear();
         search_.clear();
@@ -845,7 +848,10 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     const auto p = camera.center + cursor * (1 / camera.scale);
     const auto tolerance = std::clamp(7 / camera.scale, 0.08, 1.25);
     if (hovered || drag_) snap_ = e.snap_target(p, tolerance);
-    if (ImGui::IsItemClicked()) {
+    if (hovered && e.tool() == Tool::Select && ImGui::IsMouseDoubleClicked(0) &&
+        subsheet_nav_.on_canvas_double_click(e, p, tolerance)) {
+        drag_.reset();
+    } else if (ImGui::IsItemClicked()) {
         if (e.tool() == Tool::Select) {
             drag_ = p;
             box_ = !e.hit(p, tolerance);
@@ -949,6 +955,8 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
         if (sheet.path == m.sheet.uuid_path)
             list.AddCircle(pixel({m.x_mm, m.y_mm}), 14, color(theme.status_error_fg), 0, 3);
     }
+    if (hovered && e.tool() == Tool::Select)
+        schematic::draw_subsheet_hover(e, subsheet_nav_, center, p, tolerance);
     if (e.objects().empty() && sheet.strokes.empty() && e.tool() == Tool::Select)
         list.AddText({tl.x + 16, tl.y + 16}, color(theme.text_secondary), "Press A to add your first component");
     list.PopClipRect();
@@ -970,6 +978,25 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {1.5f * gap, 1.5f * gap});
     toolbar();
+    if (!split_) {
+        if (const auto cmd = schematic::draw_subsheet_breadcrumbs(editor_, subsheet_nav_, subsheet_dialog_)) {
+            attempt([&] {
+                if (editor_.path().empty())
+                    throw std::runtime_error("Save schematic first to apply sub-sheet file changes.");
+                const auto updated = cmd->apply(editor_.document().files());
+                const auto root_dir = editor_.path().parent_path();
+                for (const auto& [rel, content] : updated) {
+                    const auto dst = root_dir / std::filesystem::path(std::u8string(rel.begin(), rel.end()));
+                    if (dst.has_parent_path()) std::filesystem::create_directories(dst.parent_path());
+                    std::ofstream out(dst, std::ios::binary | std::ios::trunc);
+                    out.write(content.data(), static_cast<std::streamsize>(content.size()));
+                    if (!out) throw std::runtime_error("Failed to write " + rel);
+                }
+                editor_.open(editor_.path());
+                subsheet_nav_ = {};
+            });
+        }
+    }
     if (!error_.empty()) {
         ImGui::PushStyleColor(ImGuiCol_Text, color(theme.status_error_fg));
         ImGui::TextWrapped("%s", error_.c_str());
