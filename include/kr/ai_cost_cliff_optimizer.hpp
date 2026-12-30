@@ -1,0 +1,75 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#pragma once
+
+#include "kr/ai_pareto_explorer.hpp"
+#include "kr/fab_profile_audit.hpp"
+
+namespace kr::cost_cliff {
+
+enum class Status { Unassessed, Assessed };
+enum class Tier { SecondSide, FinePitch, HDI, NonstandardDrill, ExtraTools,
+                  GoldFinish, Layers, Area, Panel, Supply };
+enum class Lifecycle { Active, NRND, Obsolete };
+enum class Library { Basic, Extended };
+
+// Flat, additive *order* surcharges, each charged once. Missing tariff
+// entries mean that the corresponding tier is outside this profile.
+struct Charge {
+    int cents = 0, setup_cents = 0, days = 0;
+};
+struct FabProfile {
+    FabCapabilityProfile standard;
+    std::map<Tier, Charge> tariffs;
+    std::set<double> standard_drills_mm;
+    unsigned included_tools = 0, included_layers = 0;
+    double included_area_mm2 = 0, panel_width_mm = 0, panel_height_mm = 0;
+    unsigned included_panels = 0; // rectangular, zero kerf, best uniform orientation
+};
+
+struct CatalogPart {
+    std::string package, pinout, function_value; // exact local qualification keys
+    Lifecycle lifecycle_status = Lifecycle::Active;
+    Library basic_vs_extended = Library::Basic;
+    double volts = 0, amps = 0, watts = 0;
+    int unit_price_cents = 0, setup_cents = 0, lead_days = 0;
+    std::uint64_t stock_qty = 0;
+    std::set<std::string> pin_compatible_alternates;
+    double unit_price_usd() const { return unit_price_cents / 100.0; }
+};
+struct Snapshot {
+    std::string snapshot_timestamp_utc; // YYYY-MM-DDTHH:MM:SSZ
+    std::map<std::string, CatalogPart> part_catalog;
+};
+struct Config {
+    std::optional<FabProfile> fab;
+    std::optional<Snapshot> supply;
+    std::string reference_timestamp_utc;
+    unsigned stale_days = 30, order_quantity = 1;
+    pareto::Engines engines;
+};
+struct Offender {
+    std::string id, refdes, net, layer;
+    double x_mm, y_mm;
+    std::string metric;
+    double measured, threshold;
+};
+struct Cliff {
+    Tier tier;
+    std::vector<Offender> objects;
+    // Positive savings for the order, including setup. For a diagnostic
+    // without a fix this is the isolated tier premium, not a promised saving.
+    double dollar_delta_usd = 0, setup_fee_delta_usd = 0;
+    int lead_time_days_delta = 0;
+    std::string mpn, alternate;
+    bool priced = false;
+    std::optional<pareto::Preview> remediation;
+};
+struct Report {
+    Status fab = Status::Unassessed, supply = Status::Unassessed;
+    std::vector<std::string> warnings;
+    std::vector<Cliff> ranked;
+};
+Report assess(const pareto::Board&, const Config&);
+
+} // namespace kr::cost_cliff
