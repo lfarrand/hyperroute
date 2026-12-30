@@ -264,6 +264,58 @@ TEST_CASE("Classifications are exact, hidden and surprise files fail closed", "[
 #endif
 }
 
+TEST_CASE("The final inventory cannot silently acquire files or stale exclusions", "[order]") {
+    OrderFolder dir;
+    dir.put("a.gtl");
+    dir.put("a.gko");
+    dir.put("a.drl");
+    dir.put("b.drl");
+    dir.put("jobset-manifest.json", "{}");
+    OrderScanOptions scan;
+    scan.classifications["b.drl"] = OrderCategory::Other;
+    CHECK_THROWS(OrderFileGate(dir.input, scan));
+    scan.classifications["b.drl"] = OrderCategory::Excluded;
+    OrderFileGate gate(dir.input, scan);
+    approve_all(gate);
+    CHECK_FALSE(gate.blocker(true).empty());
+    gate.revoke("jobset-manifest.json");
+    SECTION("Even a recognised new file requires another inventory") {
+        dir.put("c.drl");
+        CHECK_THROWS(gate.export_approved_package(dir.output));
+    }
+    SECTION("Jobset link cannot silently describe an older release") {
+        dir.put("jobset-manifest.json", "changed");
+        CHECK_THROWS(gate.export_approved_package(dir.output));
+    }
+    SECTION("Attachments have to be identified even under known directories") {
+        dir.put("odbpp/steps/pcb/unknown.tmp");
+        CHECK_THROWS(OrderFileGate{dir.input});
+    }
+    SECTION("An explicit override cannot hide a stale approval after signing") {
+        OrderExportOptions options;
+        options.sign = [&](auto) {
+            gate.revoke("a.gtl");
+            return ReviewSignature{};
+        };
+        CHECK_THROWS(gate.export_approved_package(dir.output, options));
+    }
+    dir.clean();
+}
+
+TEST_CASE("Text previews preserve UTF-8 and reject malformed review metadata", "[order]") {
+    OrderFolder dir;
+    dir.put("bom.csv", "ref,value\nC1,10 µF\n");
+    OrderFileGate gate(dir.input);
+    CHECK_THROWS(gate.approve("bom.csv", "\xc0", stamp));
+    CHECK_THROWS(gate.approve("bom.csv", "\xe0\x80\x80", stamp));
+    CHECK_THROWS(gate.approve("bom.csv", "\xc2!", stamp));
+    CHECK_THROWS(gate.approve("bom.csv", std::string("a\0b", 3), stamp));
+    gate.approve("bom.csv", "10 µF", stamp);
+    auto json = gate.export_approved_package(dir.output);
+    CHECK(json.find("C1,10 µF") != json.npos);
+    CHECK(verify_approved_package(dir.output, json));
+}
+
 TEST_CASE("Stored ZIP and directory share an exact independently verified manifest", "[order]") {
     OrderFolder dir;
     dir.put("nested/file.pdf", std::string("a\0b", 3));

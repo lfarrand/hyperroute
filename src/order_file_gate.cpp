@@ -7,6 +7,7 @@
 #include "strict_json.hpp"
 
 #include <algorithm>
+#include <cstdio>
 #include <fstream>
 #include <random>
 #include <set>
@@ -121,12 +122,16 @@ std::string read_bytes(const fs::path& path) {
     return data;
 }
 
-Category classify(const std::string& path, const std::string& preview) {
+bool fabrication(Category c) {
+    return c == Category::Copper || c == Category::Outline || c == Category::Drill;
+}
+
+std::optional<Category> classify(const std::string& path, const std::string& preview) {
     const auto p = lower(path);
     const auto name = fs::path(p).filename().string();
     const auto ext = fs::path(p).extension().string();
     const auto stem = fs::path(p).stem().string();
-    require(!p.starts_with('.') && p.find("/.") == p.npos, "Classify or exclude hidden file " + path);
+    if (p.starts_with('.') || p.find("/.") != p.npos) return std::nullopt;
     if (ext == ".drl" || ext == ".xln") return Category::Drill;
     if (ext == ".d356" || ext == ".ipc") return Category::Netlist;
     if (ext == ".gtl" || ext == ".gbl" ||
@@ -149,9 +154,15 @@ Category classify(const std::string& path, const std::string& preview) {
     };
     if (plots.contains(ext)) return Category::Gerber;
     if (ext == ".csv") {
-        if (stem.find("bom") != stem.npos) return Category::Bom;
-        if (stem.find("pos") != stem.npos || stem.find("cpl") != stem.npos ||
-            stem.find("pick") != stem.npos) return Category::Placement;
+        auto tokens = stem;
+        for (char& c : tokens)
+            if (c == '_' || c == '-' || c == '.') c = ' ';
+        std::istringstream words(tokens);
+        for (std::string token; words >> token;) {
+            if (token == "bom") return Category::Bom;
+            if (token == "pos" || token == "positions" || token == "position" ||
+                token == "cpl" || token == "pick" || token == "pickandplace") return Category::Placement;
+        }
     }
     if (ext == ".xml") return Category::Ipc2581;
     if (ext == ".step" || ext == ".stp") return Category::Step;
@@ -161,18 +172,42 @@ Category classify(const std::string& path, const std::string& preview) {
     static const std::set<std::string> reports{"audit.json", "inputs.json", "parts.json", "drc.json",
         "erc.json", "external.json", "freshness.json", "certificate.json"};
     if (reports.contains(name)) return Category::Report;
-    if (ext == ".odb" || ext == ".odbpp" || p.ends_with("matrix/matrix") ||
-        p.ends_with("misc/info") || ("/" + p).find("/steps/") != p.npos ||
-        ((p.starts_with("odbpp") || p.starts_with("odb++")) && p.find('/') != p.npos))
-        return Category::Odb;
-    throw std::runtime_error("Classify or exclude unknown file " + path);
+    // A directory name alone cannot classify arbitrary attachments as manufacturing data.
+    const auto full = "/" + p;
+    static const std::set<std::string> odb_names{
+        "features", "features.z", "attrlist", "components", "components.z", "data", "data.z",
+        "netlist", "profile", "profile.z", "stephdr", "tools", "symbols", "attrnames", "attrtext"
+    };
+    if (ext == ".odb" || ext == ".odbpp" || full.ends_with("/matrix/matrix") ||
+        full.ends_with("/misc/info") || ((full.find("/steps/") != p.npos ||
+        full.find("/symbols/") != p.npos || full.find("/misc/") != p.npos) &&
+        odb_names.contains(name))) return Category::Odb;
+    return std::nullopt;
+}
+
+bool valid_text(std::string_view text) {
+    for (std::size_t i = 0; i < text.size();) {
+        const unsigned char first = text[i++];
+        if (!first) return false;
+        if (first < 128) continue;
+        const unsigned remaining = first < 0xe0 ? 1 : first < 0xf0 ? 2 : 3;
+        if (first < 0xc2 || first > 0xf4 || text.size() - i < remaining) return false;
+        const unsigned char second = text[i];
+        if ((first == 0xe0 && second < 0xa0) || (first == 0xed && second >= 0xa0) ||
+            (first == 0xf0 && second < 0x90) || (first == 0xf4 && second >= 0x90)) return false;
+        for (unsigned k = 0; k < remaining; ++k)
+            if ((text[i++] & 0xc0) != 0x80) return false;
+    }
+    return true;
 }
 
 std::string snippet(std::string_view bytes) {
     std::string text;
-    for (unsigned char c : bytes.substr(0, 1024)) {
+    auto header = bytes.substr(0, 1024);
+    const bool utf8 = valid_text(header);
+    for (unsigned char c : header) {
         if (c == '\r') continue;
-        text += (c >= 32 && c < 127) || c == '\n' || c == '\t' ? static_cast<char>(c) : '.';
+        text += (c >= 32 && c != 127 && (c < 128 || utf8)) || c == '\n' || c == '\t' ? static_cast<char>(c) : '.';
     }
     return text;
 }
@@ -268,7 +303,9 @@ Inventory parse_manifest(std::string_view json, const ReviewVerifier& verify) {
             if (included) {
                 file.preview = field(row, "preview").str_val;
                 file.approval = OrderApproval{file.sha256, field(row, "note").str_val, field(row, "timestamp").str_val};
-                require(file.eligible() && !file.approval->timestamp.empty(), "Invalid approval");
+                require(file.eligible() && !file.approval->timestamp.empty() &&
+                        valid_text(file.approval->timestamp) && valid_text(file.approval->note) &&
+                        valid_text(file.preview), "Invalid approval");
                 approved.emplace(file.path, file);
             }
         }
@@ -281,7 +318,7 @@ Inventory parse_manifest(std::string_view json, const ReviewVerifier& verify) {
         require(verify && sig.size() == signature.size() * 2 && sig.find_first_not_of(hex) == sig.npos,
                 "Signature and verifier required");
         for (std::size_t i = 0; i < signature.size(); ++i)
-            signature[i] = static_cast<unsigned char>(16 * hex.find(sig[2*i]) + hex.find(sig[2*i+1]));
+            signature[i] = static_cast<unsigned char>(16 * hex.find(sig[2 * i]) + hex.find(sig[2 * i + 1]));
         require(verify(input_sha256(canonical), signature), "Invalid approval signature");
     }
     return approved;
@@ -421,7 +458,12 @@ OrderFileGate::OrderFileGate(const fs::path& root, const OrderScanOptions& optio
         file.sha256 = input_sha256(bytes);
         file.preview = snippet(bytes);
         const auto it = options.classifications.find(name);
-        file.category = it == options.classifications.end() ? classify(name, file.preview) : it->second;
+        auto detected = classify(name, file.preview);
+        require(detected || it != options.classifications.end(), "Classify or exclude " + name);
+        file.category = it == options.classifications.end() ? *detected : it->second;
+        if (detected && fabrication(*detected))
+            require(file.category == *detected || file.category == Category::Excluded,
+                    "Cannot reclassify required fabrication file " + name);
         if (auto old = previous.find(name); old != previous.end()) {
             file.previous = old->second.approval;
             if (file.sha256 == old->second.sha256) {
@@ -463,7 +505,8 @@ std::string OrderFileGate::checked_bytes(OrderFile& file) {
 
 void OrderFileGate::approve(std::string_view path, std::string note, std::string timestamp) {
     auto& file = find(path);
-    require(file.eligible() && !timestamp.empty(), "File unavailable or missing review timestamp");
+    require(file.eligible() && !timestamp.empty() && valid_text(note) && valid_text(timestamp),
+            "File unavailable or invalid review metadata");
     checked_bytes(file);
     file.approval = OrderApproval{file.sha256, std::move(note), std::move(timestamp)};
 }
@@ -489,8 +532,10 @@ std::string OrderFileGate::blocker(bool complete) const {
     for (const auto& file : files_) {
         if (file.drifted) return "Hash drift in " + file.path + ". Rescan and review.";
         if (file.change == OrderChange::Removed) continue;
-        if (complete && (file.category == Category::Copper || file.category == Category::Outline ||
-                         file.category == Category::Drill)) {
+        if (complete && file.category == Category::Excluded &&
+            fabrication(classify(file.path, file.preview).value_or(Category::Other)))
+            return "Excluded fabrication file " + file.path;
+        if (complete && fabrication(file.category)) {
             if (!file.approval || !file.bytes) return "Missing or unapproved " + file.path;
             required.erase(file.category);
         }
@@ -531,6 +576,8 @@ std::string OrderFileGate::export_approved_package(const fs::path& destination,
     }
     const auto json = envelope(body, signature);
     const bool zip = lower(dest.extension().string()) == ".zip";
+    // The host callback may have taken time or changed the filesystem.
+    require(!fs::exists(local_path(dest)), "Destination already exists");
     Staging stage(dest.parent_path());
     const auto output = stage.path / "package";
     Inventory approved;
@@ -548,8 +595,16 @@ std::string OrderFileGate::export_approved_package(const fs::path& destination,
     } else {
         write_file(output / order_manifest_name, json);
     }
-    require(check_contents(output, json, approved), "Staged package differs from approval");
     refresh();
+    auto remaining = inventory(root_);
+    for (auto& file : files_) {
+        if (file.change == OrderChange::Removed) continue;
+        require(remaining.erase(file.path) == 1, "Staged input disappeared " + file.path);
+        // Exclusions and any linked jobset must also describe the reviewed release.
+        if (!file.approval && !file.drifted) checked_bytes(file);
+    }
+    require(remaining.empty(), "New staged files require a rescan");
+    require(check_contents(output, json, approved), "Staged package differs from approval");
     require(blocker(options.require_complete_fab_set).empty() && payload(files_, link) == body,
             "Review changed during export");
     require(!fs::exists(local_path(dest)), "Destination already exists");
