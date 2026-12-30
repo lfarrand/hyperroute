@@ -30,6 +30,30 @@
    "sha256": "1accece5c4879f04ba4cd6586fde52cd91b1e237add34ece69743b1d97391c64",
    "tier": "Fast"
   },
+  "Fast_r8_100-BF16": {
+   "bytes": 8051284928,
+   "release_approved": false,
+   "sha256": "69f9bac44ed5516bd0ca35e428a97e6cef05867c95ae7ab32da164c0ca8a063d",
+   "tier": "Fast"
+  },
+  "Fast_r8_100-Q8_0": {
+   "bytes": 4280412448,
+   "release_approved": false,
+   "sha256": "9d7a06177a3e56db8523f5c6af0da1ce6a1f07e0eed7c4652226d931a3847b2a",
+   "tier": "Fast"
+  },
+  "Fast_r8_90-BF16": {
+   "bytes": 8051284928,
+   "release_approved": false,
+   "sha256": "5c57d0a1c152ddc81f5a421f201c906e418c8556fccb318a33c97485378f935f",
+   "tier": "Fast"
+  },
+  "Fast_r8_90-Q8_0": {
+   "bytes": 4280412448,
+   "release_approved": false,
+   "sha256": "28e262d6217a9ab413ef9ac51007dc25ace742fd1c9203349291c5c6b6c8e396",
+   "tier": "Fast"
+  },
   "Lite_parent_0-BF16": {
    "bytes": 4069679008,
    "release_approved": false,
@@ -40,6 +64,72 @@
    "bytes": 4069679008,
    "release_approved": false,
    "sha256": "3bd9de792f937f9c3ac839da888cbfdb23e9225d1f0b7eeca94890282a1fd37a",
+   "tier": "Lite"
+  },
+  "Lite_r8_100-Q8_0": {
+   "bytes": 2165044864,
+   "release_approved": false,
+   "sha256": "bf120d2ece3336b0b7c4f37640fe7ad8723b1c32f87e01c073a7bef65f3f74e4",
+   "tier": "Lite"
+  },
+  "Lite_r8_80-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "755a1ba91cf31e4a215b20538a3be25d5b129b469abeba80746cd4d6d244c6bd",
+   "tier": "Lite"
+  },
+  "Lite_r8_80-Q8_0": {
+   "bytes": 2165044864,
+   "release_approved": false,
+   "sha256": "17967b86f4c3d592597a67fd37098ca64359f7b6d13285fbdbe4dbfc00cef818",
+   "tier": "Lite"
+  },
+  "Lite_r8_85-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "856f58fbbcaa6ce4034f79e27b2206eb3938f9d6e1ce75287c70f9a75b9d6cc8",
+   "tier": "Lite"
+  },
+  "Lite_r8_85-Q8_0": {
+   "bytes": 2165044864,
+   "release_approved": false,
+   "sha256": "fd1f1e16b7aa2969be3c5d06315fa9f78ec6be0ee2d2f508f03a642b8f306d07",
+   "tier": "Lite"
+  },
+  "Lite_r8_90-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "ff3c537ac92cbb97eeebaf5387a905393ec72ef9359b93f54c6bcd2b3555c2a2",
+   "tier": "Lite"
+  },
+  "Lite_r8_90-Q8_0": {
+   "bytes": 2165044864,
+   "release_approved": false,
+   "sha256": "f0098146a1d03e79f348194d5c0d5bc988a901b304d3299ab9b4681910efc0a5",
+   "tier": "Lite"
+  },
+  "Lite_r8_92-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "20d4a746bfc90d844ef432aa458efa2891ce311de2b50bc9a15b45cd9efb1d46",
+   "tier": "Lite"
+  },
+  "Lite_r8_92-Q8_0": {
+   "bytes": 2165044864,
+   "release_approved": false,
+   "sha256": "a300428affe831aa97e33e4458e0affe47fadaf9fb243fb151822e3f4d7a3110",
+   "tier": "Lite"
+  },
+  "Lite_r8_95-BF16": {
+   "bytes": 4069679008,
+   "release_approved": false,
+   "sha256": "01b5fb615d9a86542f447fe9bc8b1081564d9809b86e1d87f8022d15b8b7b7e3",
+   "tier": "Lite"
+  },
+  "Lite_r8_95-Q8_0": {
+   "bytes": 2165044864,
+   "release_approved": false,
+   "sha256": "085daedf1c6c102fa4e6d5c8ab82036c74328199fe55dd1f728642256cb7d78c",
    "tier": "Lite"
   },
   "MoE_parent_0-BF16": {
