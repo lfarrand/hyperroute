@@ -116,9 +116,9 @@ after check. The historical session does not establish determinism for this inpu
 
 ### Default settings
 
-13 boards produced sessions in all four runs. All 13 matched on both default
-determinism checks. KiCad counted 16,941/17,218 connections at defaults and reported zero
-new errors in all 39 default runs and all 13 historical-settings runs.
+14 boards produced sessions in all four runs. All 14 matched on both default
+determinism checks. KiCad counted 20,707/20,984 connections at defaults and reported zero
+new errors in all 42 default runs and all 14 historical-settings runs.
 Repeat compares two single-thread runs. Threads compares the first run with four threads.
 Both require identical session bytes and expansion counts. DRC shows the first run's
 before/after/new counts. A plus marks a lower bound where KiCad capped a category.
@@ -128,7 +128,7 @@ For `EDA-03613-V3-1` the capped category is `malformed_courtyard` in both report
 | --- | ---: | ---: | ---: | --- | --- | --- | --- |
 | `obc-adcs-board` | 927/938 | 431 | 483,129,595 | `bee53777019b` | yes | yes | 26/26/0 |
 | `artix-dc-scm` | 1,692/1,710 | 832 | 1,552,697,827 | `db683e6c7ce5` | yes | yes | 0/0/0 |
-| `Marble` | pending | — | — | — | — | — | — |
+| `Marble` | 3,766/3,766 | 2,273 | 2,876,776,362 | `e4633d59fcf9` | yes | yes | 23/23/0 |
 | `EDA-03613-V3-1` | 622/622 | 343 | 99,940,163 | `5dc2d33e30fc` | yes | yes | 201+/201+/0 |
 | `ddr5-testbed` | 253/255 | 127 | 41,854,056 | `1da8d79d0834` | yes | yes | 0/0/0 |
 | `ducktop2-center` | refused | — | — | — | — | — | — |
@@ -157,6 +157,7 @@ runs directly to the old record, where both the settings and the code differ.
 | --- | ---: | ---: | ---: | --- | ---: |
 | `obc-adcs-board` | 837 / 837 | 325 / 325 | 159,395,494 / 159,395,494 | yes | 0 / 0 |
 | `artix-dc-scm` | 1579 / 1579 | 710 / 710 | 424,520,815 / 424,520,815 | yes | 0 / 0 |
+| `Marble` | 3,577 / 3,577 | 1,982 / 1,982 | 1,272,885,876 / 1,272,885,876 | yes | 0 / 0 |
 | `EDA-03613-V3-1` | 596 / 596 | 308 / 308 | 66,408,914 / 66,408,914 | yes | 0 / 0 |
 | `ddr5-testbed` | 228 / 228 | 82 / 82 | 83,954,072 / 83,954,072 | yes | 0 / 0 |
 | `haasoscope_pro_adc_fpga_board` | 1709 / 1709 | 596 / 596 | 465,073,952 / 465,073,952 | yes | 0 / 0 |
@@ -169,8 +170,7 @@ runs directly to the old record, where both the settings and the code differ.
 | `thunderbolt-gpu-adapter` | 1017 / 1016 | 307 / 307 | 168,678,066 / 168,669,256 | no | 0 / 0 |
 | `DFTBoard` | 1008 / 1008 | 397 / 397 | 262,312,548 / 262,312,548 | yes | 0 / 0 |
 
-
-Of 13 comparable sessions, 9 matched the historical SHA-256 and expansion
+Of 14 comparable sessions, 10 matched the historical SHA-256 and expansion
 count. The remaining 4 each connected one extra pair with unchanged via count.
 The net changes below run from the PC record to the Mac replay. The former
 `track_dangling` on `sodimm-ddr5-tester` and `copper_edge_clearance` on
@@ -185,9 +185,16 @@ describes the intervening custom-pad and slot fixes in items 593 and 594.
 | `thunderbolt-gpu-adapter` | `GND` 499 → 500 of 500 | +8,810 |
 
 The revisions and exports differ, so this comparison cannot isolate an architecture effect.
-Converting line endings to CRLF in memory reproduced 5 of the 13 Windows DSN hashes.
+Converting line endings to CRLF in memory reproduced 6 of the 14 Windows DSN hashes.
 For 8 others the cause of the hash difference remains unresolved. The JSON records both
 hashes for each board. All comparisons use the original sessions.
+
+## Follow-up before sign-off
+
+Keep Item 283 open. Preserve the raw DSN checks and distinguish platform metadata
+from changes to pad geometry. Recheck the three endgame deltas against a PC build
+at the same revision. Add a regression case for the coincident pads on `satnogs-comms`
+before changing the reader. This sweep changes no routing code or baselines.
 
 ## Repeating the checks
 
