@@ -1,0 +1,767 @@
+{
+  "546_validation": {
+    "utc": "2026-12-30T19:40:54Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.77/6.80/6.34",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1056
+  },
+  "546_9": {
+    "utc": "2026-12-30T19:45:08Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.52/4.24/5.30",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1057
+  },
+  "546_25": {
+    "utc": "2026-12-30T19:45:23Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.48/4.15/5.25",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1057
+  },
+  "546_64": {
+    "utc": "2026-12-30T19:45:40Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.15/3.99/5.17",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1056
+  },
+  "546_128": {
+    "utc": "2026-12-30T19:51:16Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=1.81/2.69/4.16",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1057
+  },
+  "546_port": {
+    "utc": "2026-12-30T19:47:23Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.07/3.50/4.85",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1054
+  },
+  "212_validation": {
+    "utc": "2026-12-30T19:41:52Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.16/5.91/6.04",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1058
+  },
+  "212_small": {
+    "utc": "2026-12-30T19:47:47Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=1.78/3.32/4.75",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1054
+  },
+  "212_medium": {
+    "utc": "2026-12-30T19:48:13Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=1.75/3.19/4.66",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1056
+  },
+  "212_dense12": {
+    "utc": "2026-12-30T19:48:41Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=1.97/3.11/4.58",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1056
+  },
+  "217_validation": {
+    "utc": "2026-12-30T19:43:19Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.53/5.14/5.73",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1058
+  },
+  "217_dense": {
+    "utc": "2026-12-30T19:49:57Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.17/2.95/4.39",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1056
+  },
+  "217_reuse-target": {
+    "utc": "2026-12-30T19:50:13Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.64/3.02/4.39",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1057
+  },
+  "217_ecc83-pp": {
+    "utc": "2026-12-30T19:50:26Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.41/2.95/4.34",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1056
+  },
+  "217_six": {
+    "utc": "2026-12-30T19:50:43Z",
+    "check_env": [
+      "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+      "CPU: Apple M1 Max",
+      "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+      "Memory: 64.0 GiB",
+      "Slot: exclusive=yes, load_avg=2.02/2.84/4.28",
+      "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+      "Thermal: state=nominal, throttled=no",
+      "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+      "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+    ],
+    "state": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "gpu": {
+      "device": "Apple M1 Max",
+      "unified": 1,
+      "max_buffer": 41747087360,
+      "max_threads_xyz": [
+        1024,
+        1024,
+        1024
+      ],
+      "thermal": 0
+    },
+    "ac": "Now drawing from 'AC Power'",
+    "powermode": "0",
+    "therm": "Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\nNote: No CPU power status has been recorded",
+    "hardware": [
+      "hw.model: MacBookPro18,2",
+      "machdep.cpu.brand_string: Apple M1 Max",
+      "hw.activecpu: 10",
+      "hw.physicalcpu: 10",
+      "hw.nperflevels: 2",
+      "hw.perflevel0.name: Performance",
+      "hw.perflevel0.physicalcpu: 8",
+      "hw.perflevel1.name: Efficiency",
+      "hw.perflevel1.physicalcpu: 2"
+    ],
+    "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+    "gpu_cores": 32,
+    "competing": [],
+    "ps_commands": 1056
+  }
+}
