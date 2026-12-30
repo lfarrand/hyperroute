@@ -23,7 +23,9 @@ using namespace pdf_datasheet;
 using ai_memory::DatasheetSpec;
 using ai_memory::Fact;
 
-std::string normalize(View s) {
+} // namespace
+
+std::string normalize_mpn(View s) {
     std::string out;
     for (char c : s) {
         if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
@@ -33,6 +35,7 @@ std::string normalize(View s) {
     return out;
 }
 
+namespace {
 bool family(View a, View b) {
     if (a.size() > b.size()) std::swap(a, b);
     return a.size() >= 4 && a.find_first_of("0123456789") != a.npos &&
@@ -73,8 +76,8 @@ void scan(const fs::path& root, const fs::path& relative, Files& files, unsigned
         if (fs::is_directory(status)) {
             if (!relative.empty() || name == "datasheets") scan(root, child, files, depth + 1);
         } else if (fs::is_regular_file(status) && name.size() > 4 && name[name.size()-4] == '.' &&
-                 normalize(utf8(path.extension())) == "PDF")
-            files.emplace(utf8(child), File{path, normalize(utf8(path.stem()))});
+                 normalize_mpn(utf8(path.extension())) == "PDF")
+            files.emplace(utf8(child), File{path, normalize_mpn(utf8(path.stem()))});
     }
 }
 
@@ -178,6 +181,28 @@ std::string array(const auto& rows, auto encode) {
 }
 } // namespace
 
+bool local_path(const fs::path& path) {
+    const auto& name = path.native();
+    const auto separator = [](auto c) { return c == '/' || c == '\\'; };
+    if (name.empty() || name.find(fs::path::value_type{}) != name.npos ||
+        (name.size() >= 2 && separator(name[0]) && separator(name[1]))) return false;
+    for (const auto& part : path.relative_path()) {
+        if (part == "." || part.empty()) continue;
+        const auto s = utf8(part);
+        if (s == ".." || s.find_first_of("\\:") != s.npos || s.back() == '.' || s.back() == ' ')
+            return false;
+    }
+    std::error_code ec;
+    const auto full = fs::absolute(path, ec);
+    if (ec) return false;
+    auto current = full.root_path();
+    for (const auto& part : full.relative_path()) {
+        current /= part;
+        if (!local(current)) return false;
+    }
+    return true;
+}
+
 Index index(const fs::path& root, std::span<const Component> parts,
             const OcrPageCallback& ocr, Limits limits) {
     Files files;
@@ -193,7 +218,7 @@ Index index(const fs::path& root, std::span<const Component> parts,
     std::map<std::string, std::vector<std::size_t>> groups;
     for (const auto& part : parts) {
         auto& match = out.components.emplace_back(Match{part.refdes, part.mpn, part.value, {}, {}, {}});
-        const auto key = normalize(part.mpn);
+        const auto key = normalize_mpn(part.mpn);
         std::vector<std::string> variants;
         for (const auto& [name, file] : files) {
             if (!key.empty() && file.stem == key) match.candidates.push_back(name);
@@ -221,8 +246,8 @@ Index index(const fs::path& root, std::span<const Component> parts,
                 if (pdf.pages[j].needs_ocr) issue("needs_ocr", j + 1);
                 else if (pdf.pages[j].extraction_source == "ocr_callback") match.ocr_callback_pages.push_back(j + 1);
             }
-            const auto key = normalize(match.mpn);
-            if (pdf.mpn && normalize(*pdf.mpn) != key && !family(key, normalize(*pdf.mpn))) {
+            const auto key = normalize_mpn(match.mpn);
+            if (pdf.mpn && normalize_mpn(*pdf.mpn) != key && !family(key, normalize_mpn(*pdf.mpn))) {
                 issue("mpn_mismatch");
                 continue;
             }
