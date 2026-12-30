@@ -1,0 +1,1497 @@
+{
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "base_binary": "38b47b193bb51effeba65e254d3412f1f9539e9d16ea0f01184f8060cc56dce9",
+  "binary": "11f2ac9301b55fc1d0766e5c735b0bbf7792a1c5174b7375f237d94f124f719b",
+  "calibration": "05f3b3e28e3f5b810d1bb45e54eed8b63ff36fba3bbe5f95e60cb236b9d763ac",
+  "calibration_binary": "616d9348b8be04116a5bbb2077d35ca5e4f3368549aeaf64de8b438a6f231a32",
+  "decision": "no decision",
+  "diagnostic_means": {
+    "equal": "293017/329508",
+    "half:ground_rail": "72805/82377",
+    "inferred": "1199309/1317128"
+  },
+  "exclusions": [
+    "Different calibration and verification binaries",
+    "stickhub/StickHub inferred used two-sided placement",
+    "stickhub/StickHub inferred fixed findings outside frozen allowance",
+    "stickhub/StickHub equal used two-sided placement",
+    "stickhub/StickHub equal fixed findings outside frozen allowance",
+    "stickhub/StickHub half:ground_rail used two-sided placement",
+    "stickhub/StickHub half:ground_rail fixed findings outside frozen allowance",
+    "video/video inferred fixed findings outside frozen allowance",
+    "video/video equal fixed findings outside frozen allowance",
+    "video/video half:ground_rail fixed findings outside frozen allowance"
+  ],
+  "inferred_thread_checks": {
+    "ecc83/ecc83-pp": [
+      {
+        "placed": "f80cd811f034807ba535911c3c68a49335734e26dd3bd917fe130151ec74b3ef",
+        "report": "9ad32d93276030e1aa04303fe8466d6c3bc7b88f248e1a06ee2e4d15a382bc19",
+        "threads": 1,
+        "variant": "base"
+      },
+      {
+        "placed": "f80cd811f034807ba535911c3c68a49335734e26dd3bd917fe130151ec74b3ef",
+        "report": "9ad32d93276030e1aa04303fe8466d6c3bc7b88f248e1a06ee2e4d15a382bc19",
+        "threads": 1,
+        "variant": "patched"
+      },
+      {
+        "placed": "f80cd811f034807ba535911c3c68a49335734e26dd3bd917fe130151ec74b3ef",
+        "report": "9ad32d93276030e1aa04303fe8466d6c3bc7b88f248e1a06ee2e4d15a382bc19",
+        "threads": 4,
+        "variant": "patched"
+      }
+    ],
+    "multichannel/multichannel_mixer-unrouted": [
+      {
+        "placed": "86654f1b448d2e9e39a937974f9555834507bf32edf37557724bdfe5a1543116",
+        "report": "0c7ee7311f60679e19bb50bcd0993e93345a7e2bac0e167b275c0dae84555c0d",
+        "threads": 1,
+        "variant": "base"
+      },
+      {
+        "placed": "86654f1b448d2e9e39a937974f9555834507bf32edf37557724bdfe5a1543116",
+        "report": "0c7ee7311f60679e19bb50bcd0993e93345a7e2bac0e167b275c0dae84555c0d",
+        "threads": 1,
+        "variant": "patched"
+      },
+      {
+        "placed": "86654f1b448d2e9e39a937974f9555834507bf32edf37557724bdfe5a1543116",
+        "report": "0c7ee7311f60679e19bb50bcd0993e93345a7e2bac0e167b275c0dae84555c0d",
+        "threads": 4,
+        "variant": "patched"
+      }
+    ],
+    "stickhub/StickHub": [
+      {
+        "placed": "f71d13e30f962f72c9b0424417ee459a075170b55fd6c2015a154af0e6da1bbc",
+        "report": "b1ff2f6d390db691e716100a6a47c4ae9dae918c2ecb0c9860b991b84c28a6d3",
+        "threads": 1,
+        "variant": "patched"
+      },
+      {
+        "placed": "f71d13e30f962f72c9b0424417ee459a075170b55fd6c2015a154af0e6da1bbc",
+        "report": "b1ff2f6d390db691e716100a6a47c4ae9dae918c2ecb0c9860b991b84c28a6d3",
+        "threads": 4,
+        "variant": "patched"
+      }
+    ],
+    "video/video": [
+      {
+        "placed": "dfed1518cd85aca7fdb3f96444c1978f4b69d4c22954f55d4ce5c5aeec8055a9",
+        "report": "8415bbde9dd219f25e2eb97ea52b8fd6c74fec3d7da82e998c92464b53bdd0ea",
+        "threads": 1,
+        "variant": "patched"
+      },
+      {
+        "placed": "dfed1518cd85aca7fdb3f96444c1978f4b69d4c22954f55d4ce5c5aeec8055a9",
+        "report": "8415bbde9dd219f25e2eb97ea52b8fd6c74fec3d7da82e998c92464b53bdd0ea",
+        "threads": 4,
+        "variant": "patched"
+      },
+      {
+        "placed": "dfed1518cd85aca7fdb3f96444c1978f4b69d4c22954f55d4ce5c5aeec8055a9",
+        "report": "8415bbde9dd219f25e2eb97ea52b8fd6c74fec3d7da82e998c92464b53bdd0ea",
+        "threads": 1,
+        "variant": "base"
+      }
+    ]
+  },
+  "protocol": "0380e5f6d7cfe1c8a6c4da186ee1476932ff1190242936c9cd1ccceab3957da0",
+  "rejected": [
+    "stickhub/StickHub inferred failed the placement check.",
+    "video/video equal inconsistent totals [1457, 1458]",
+    "video/video half:ground_rail inconsistent totals [1457, 1458]"
+  ],
+  "rows": [
+    {
+      "arm": "inferred",
+      "baseline_errors": {},
+      "board": "ecc83/ecc83-pp",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "200",
+          "--min-via-diameter-um",
+          "400",
+          "--min-via-annular-width-um",
+          "50",
+          "--min-through-hole-diameter-um",
+          "300"
+        ],
+        "floors_um": {
+          "min_clearance": "0",
+          "min_copper_edge_clearance": "10",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "300",
+          "min_track_width": "200",
+          "min_via_annular_width": "50",
+          "min_via_diameter": "400"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "10",
+          "--min-clearance-um",
+          "0",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "complete": true,
+      "connections": 20,
+      "dsn_after": "9fe5bf40cd839528b4cff823539b382be10b2731bf9d860a56b1517ea3652d58",
+      "dsn_before": "9fe5bf40cd839528b4cff823539b382be10b2731bf9d860a56b1517ea3652d58",
+      "expansions": 226009,
+      "fixed_findings": [],
+      "fixed_refs": [],
+      "inputs": {
+        "board": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+        "project": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 15,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "f80cd811f034807ba535911c3c68a49335734e26dd3bd917fe130151ec74b3ef",
+      "placement_seconds": [
+        0.132,
+        0.133
+      ],
+      "prepared": "422d342153130c1a5bb8b9421e269ea2c77c77fc27b52031aacb9e62c836578b",
+      "reference": "fec581c192800fe7f4d86f65a16237c53220b25fc5e321b78bc17c5ee86135fa",
+      "refill": true,
+      "repeat": "f80cd811f034807ba535911c3c68a49335734e26dd3bd917fe130151ec74b3ef",
+      "routed": 20,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 0,
+      "session": "db29b3df9cc50e4b26d9021964e523db9fb5467ff5b0b72986f548d45ea16427",
+      "unconnected": 0,
+      "vias": 1,
+      "wirelength_mm": 276.023
+    },
+    {
+      "arm": "equal",
+      "baseline_errors": {},
+      "board": "ecc83/ecc83-pp",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "200",
+          "--min-via-diameter-um",
+          "400",
+          "--min-via-annular-width-um",
+          "50",
+          "--min-through-hole-diameter-um",
+          "300"
+        ],
+        "floors_um": {
+          "min_clearance": "0",
+          "min_copper_edge_clearance": "10",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "300",
+          "min_track_width": "200",
+          "min_via_annular_width": "50",
+          "min_via_diameter": "400"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "10",
+          "--min-clearance-um",
+          "0",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "complete": true,
+      "connections": 20,
+      "dsn_after": "0bdd5d036730c93149e534b202dae26164f0181ec3ba737bf7971590915616f8",
+      "dsn_before": "0bdd5d036730c93149e534b202dae26164f0181ec3ba737bf7971590915616f8",
+      "expansions": 101453,
+      "fixed_findings": [],
+      "fixed_refs": [],
+      "inputs": {
+        "board": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+        "project": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 15,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "e6d7fcc31d6c885778edd9550a0ab9e90a9de630420d726f9c7bee063f26839c",
+      "placement_seconds": [
+        0.137,
+        0.137
+      ],
+      "prepared": "422d342153130c1a5bb8b9421e269ea2c77c77fc27b52031aacb9e62c836578b",
+      "reference": "fec581c192800fe7f4d86f65a16237c53220b25fc5e321b78bc17c5ee86135fa",
+      "refill": true,
+      "repeat": "e6d7fcc31d6c885778edd9550a0ab9e90a9de630420d726f9c7bee063f26839c",
+      "routed": 20,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 0,
+      "session": "8cfb307f018b9841ddcbaa793a5cf6795541b726553ac916eb39616e935c54b3",
+      "unconnected": 0,
+      "vias": 0,
+      "wirelength_mm": 251.748
+    },
+    {
+      "arm": "half:ground_rail",
+      "baseline_errors": {},
+      "board": "ecc83/ecc83-pp",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "200",
+          "--min-via-diameter-um",
+          "400",
+          "--min-via-annular-width-um",
+          "50",
+          "--min-through-hole-diameter-um",
+          "300"
+        ],
+        "floors_um": {
+          "min_clearance": "0",
+          "min_copper_edge_clearance": "10",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "300",
+          "min_track_width": "200",
+          "min_via_annular_width": "50",
+          "min_via_diameter": "400"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "10",
+          "--min-clearance-um",
+          "0",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "complete": true,
+      "connections": 20,
+      "dsn_after": "24d6ff3ca903d3b6b925e60e1dced8de1fe7344b3a2fb2c04eac79ed20dac436",
+      "dsn_before": "24d6ff3ca903d3b6b925e60e1dced8de1fe7344b3a2fb2c04eac79ed20dac436",
+      "expansions": 93540,
+      "fixed_findings": [],
+      "fixed_refs": [],
+      "inputs": {
+        "board": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+        "project": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 15,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "62f52442895dac266618146af6f47ca624774da73278010463a44a99290a3405",
+      "placement_seconds": [
+        0.104,
+        0.107
+      ],
+      "prepared": "422d342153130c1a5bb8b9421e269ea2c77c77fc27b52031aacb9e62c836578b",
+      "reference": "fec581c192800fe7f4d86f65a16237c53220b25fc5e321b78bc17c5ee86135fa",
+      "refill": true,
+      "repeat": "62f52442895dac266618146af6f47ca624774da73278010463a44a99290a3405",
+      "routed": 20,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 0,
+      "session": "c5b3d61a79a4373e1dc51c8ca8c667d387c433066601c45f34999dfc01d3db51",
+      "unconnected": 0,
+      "vias": 0,
+      "wirelength_mm": 248.705
+    },
+    {
+      "arm": "inferred",
+      "baseline_errors": {},
+      "board": "multichannel/multichannel_mixer-unrouted",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "300",
+          "--min-via-diameter-um",
+          "1500",
+          "--min-via-annular-width-um",
+          "300",
+          "--min-through-hole-diameter-um",
+          "300"
+        ],
+        "floors_um": {
+          "min_clearance": "300",
+          "min_copper_edge_clearance": "500",
+          "min_hole_clearance": "250",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "300",
+          "min_track_width": "300",
+          "min_via_annular_width": "300",
+          "min_via_diameter": "1500"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "500",
+          "--min-clearance-um",
+          "300",
+          "--hole-clearance-um",
+          "250",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "width",
+            "name": "",
+            "scope": "structure"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "clearance",
+            "name": "",
+            "scope": "structure"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "width",
+            "name": "kicad_default",
+            "scope": "class"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "clearance",
+            "name": "kicad_default",
+            "scope": "class"
+          }
+        ],
+        "vias": [
+          {
+            "after": "Via[0-1]_1500:300_um",
+            "annular_um": "600",
+            "before": "Via[0-1]_600:300_um"
+          }
+        ]
+      },
+      "complete": true,
+      "connections": 200,
+      "dsn_after": "6a760229eeb1a8f14e04070815f737b9895cbbea49e3a87f883005326814d3ee",
+      "dsn_before": "68828012c641fe4ceaca404c669adf2cdf0a3a670ec54e7758246cedcfa862cb",
+      "expansions": 19447448,
+      "fixed_findings": [],
+      "fixed_refs": [],
+      "inputs": {
+        "board": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+        "project": "ea1bc47355f707e1c4743af3e1c29e939bb5eaf4621c071bdac3841c43545538"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 114,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "86654f1b448d2e9e39a937974f9555834507bf32edf37557724bdfe5a1543116",
+      "placement_seconds": [
+        15.955,
+        19.641
+      ],
+      "prepared": "ace8372b69d853546caa72c3b6db7d5d36d70e3fec31eb2900a85a2a627bcb5e",
+      "reference": "c5fbbe04529a19e5c724ee15e7bfc0b0d169674c859f1da8975519ce09dc7432",
+      "refill": true,
+      "repeat": "86654f1b448d2e9e39a937974f9555834507bf32edf37557724bdfe5a1543116",
+      "routed": 200,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 0,
+      "session": "7a978b71dff0fb9ded2c48e66dac1c882aada11e57cba8a2ef010966585f6338",
+      "unconnected": 0,
+      "vias": 100,
+      "wirelength_mm": 3255.988
+    },
+    {
+      "arm": "equal",
+      "baseline_errors": {},
+      "board": "multichannel/multichannel_mixer-unrouted",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "300",
+          "--min-via-diameter-um",
+          "1500",
+          "--min-via-annular-width-um",
+          "300",
+          "--min-through-hole-diameter-um",
+          "300"
+        ],
+        "floors_um": {
+          "min_clearance": "300",
+          "min_copper_edge_clearance": "500",
+          "min_hole_clearance": "250",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "300",
+          "min_track_width": "300",
+          "min_via_annular_width": "300",
+          "min_via_diameter": "1500"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "500",
+          "--min-clearance-um",
+          "300",
+          "--hole-clearance-um",
+          "250",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "width",
+            "name": "",
+            "scope": "structure"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "clearance",
+            "name": "",
+            "scope": "structure"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "width",
+            "name": "kicad_default",
+            "scope": "class"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "clearance",
+            "name": "kicad_default",
+            "scope": "class"
+          }
+        ],
+        "vias": [
+          {
+            "after": "Via[0-1]_1500:300_um",
+            "annular_um": "600",
+            "before": "Via[0-1]_600:300_um"
+          }
+        ]
+      },
+      "complete": true,
+      "connections": 200,
+      "dsn_after": "b66545fd71244e4f1212c0efdcbc33a6ea46a625953d3dc61080b672df88b7a1",
+      "dsn_before": "91393ed28450b8906db141a4dbc287eb2f0b4c07a38caadd1a80b9a38d1e8987",
+      "expansions": 18488021,
+      "fixed_findings": [],
+      "fixed_refs": [],
+      "inputs": {
+        "board": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+        "project": "ea1bc47355f707e1c4743af3e1c29e939bb5eaf4621c071bdac3841c43545538"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 114,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "2024bf4171a2d70836e553598e3fa2ec35663c660013f6111144eb553d6a2b67",
+      "placement_seconds": [
+        31.35,
+        31.159
+      ],
+      "prepared": "ace8372b69d853546caa72c3b6db7d5d36d70e3fec31eb2900a85a2a627bcb5e",
+      "reference": "c5fbbe04529a19e5c724ee15e7bfc0b0d169674c859f1da8975519ce09dc7432",
+      "refill": true,
+      "repeat": "2024bf4171a2d70836e553598e3fa2ec35663c660013f6111144eb553d6a2b67",
+      "routed": 200,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 0,
+      "session": "80e826a76718d7e736da71b72d7226fc323962c75b74b1f8e8ca0921b721cad9",
+      "unconnected": 0,
+      "vias": 99,
+      "wirelength_mm": 3014.758
+    },
+    {
+      "arm": "half:ground_rail",
+      "baseline_errors": {},
+      "board": "multichannel/multichannel_mixer-unrouted",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "300",
+          "--min-via-diameter-um",
+          "1500",
+          "--min-via-annular-width-um",
+          "300",
+          "--min-through-hole-diameter-um",
+          "300"
+        ],
+        "floors_um": {
+          "min_clearance": "300",
+          "min_copper_edge_clearance": "500",
+          "min_hole_clearance": "250",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "300",
+          "min_track_width": "300",
+          "min_via_annular_width": "300",
+          "min_via_diameter": "1500"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "500",
+          "--min-clearance-um",
+          "300",
+          "--hole-clearance-um",
+          "250",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "width",
+            "name": "",
+            "scope": "structure"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "clearance",
+            "name": "",
+            "scope": "structure"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "width",
+            "name": "kicad_default",
+            "scope": "class"
+          },
+          {
+            "after_um": "300",
+            "before_um": "200",
+            "field": "clearance",
+            "name": "kicad_default",
+            "scope": "class"
+          }
+        ],
+        "vias": [
+          {
+            "after": "Via[0-1]_1500:300_um",
+            "annular_um": "600",
+            "before": "Via[0-1]_600:300_um"
+          }
+        ]
+      },
+      "complete": true,
+      "connections": 200,
+      "dsn_after": "c1c5ed34cdd08c58f34e291bf4fa5892958f1e6c4cc4e355de4cbea56ab483b2",
+      "dsn_before": "e602604944f35b20ec2acc94a599eb02c39b8d17582486dff0184a281234d68f",
+      "expansions": 14522815,
+      "fixed_findings": [],
+      "fixed_refs": [],
+      "inputs": {
+        "board": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+        "project": "ea1bc47355f707e1c4743af3e1c29e939bb5eaf4621c071bdac3841c43545538"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 114,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "4bdf2b66cf6c5c2836562cc5ee13a8f0ac239daeab2cd3132d2dda5d2452f643",
+      "placement_seconds": [
+        36.862,
+        30.151
+      ],
+      "prepared": "ace8372b69d853546caa72c3b6db7d5d36d70e3fec31eb2900a85a2a627bcb5e",
+      "reference": "c5fbbe04529a19e5c724ee15e7bfc0b0d169674c859f1da8975519ce09dc7432",
+      "refill": true,
+      "repeat": "4bdf2b66cf6c5c2836562cc5ee13a8f0ac239daeab2cd3132d2dda5d2452f643",
+      "routed": 200,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 0,
+      "session": "18680ce72eb7de88b446ffe86dd3b00e97a4a4317d3136067ecb42b44747d240",
+      "unconnected": 0,
+      "vias": 70,
+      "wirelength_mm": 2578.456
+    },
+    {
+      "arm": "inferred",
+      "baseline_errors": {},
+      "board": "stickhub/StickHub",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "150",
+          "--min-via-diameter-um",
+          "500",
+          "--min-via-annular-width-um",
+          "100",
+          "--min-through-hole-diameter-um",
+          "250"
+        ],
+        "floors_um": {
+          "min_clearance": "150",
+          "min_copper_edge_clearance": "0",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "250",
+          "min_track_width": "150",
+          "min_via_annular_width": "100",
+          "min_via_diameter": "500"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "0",
+          "--min-clearance-um",
+          "150",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "changed_side": [
+        "C16",
+        "C19",
+        "C20",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7",
+        "D8",
+        "D9",
+        "D10",
+        "D11",
+        "D12",
+        "D13",
+        "D14",
+        "D16",
+        "D17",
+        "D18",
+        "D19",
+        "D20",
+        "D21",
+        "R7"
+      ],
+      "complete": true,
+      "connections": 226,
+      "dsn_after": "19e020a429b62cfb370e9c3a6d649af18633118d59fda9bb1a4e87d2f8e08c80",
+      "dsn_before": "19e020a429b62cfb370e9c3a6d649af18633118d59fda9bb1a4e87d2f8e08c80",
+      "expansions": 172653627,
+      "fixed_findings": [
+        {
+          "detail": "courtyards of 'J1' and 'J2' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J1",
+          "part_b": "J2"
+        },
+        {
+          "detail": "courtyards of 'J1' and 'J6' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J1",
+          "part_b": "J6"
+        },
+        {
+          "detail": "courtyards of 'J2' and 'J3' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J2",
+          "part_b": "J3"
+        },
+        {
+          "detail": "courtyards of 'J3' and 'J4' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J3",
+          "part_b": "J4"
+        },
+        {
+          "detail": "courtyards of 'J4' and 'J5' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J4",
+          "part_b": "J5"
+        },
+        {
+          "detail": "courtyards of 'J6' and 'J7' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J6",
+          "part_b": "J7"
+        },
+        {
+          "detail": "courtyards of 'J7' and 'J8' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J7",
+          "part_b": "J8"
+        }
+      ],
+      "fixed_refs": [
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "J5",
+        "J6",
+        "J7",
+        "J8",
+        "J9"
+      ],
+      "inputs": {
+        "board": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+        "project": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7"
+      },
+      "kicad": "10.0.9",
+      "mode": "missing",
+      "movable": 85,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "f71d13e30f962f72c9b0424417ee459a075170b55fd6c2015a154af0e6da1bbc",
+      "placement_seconds": [
+        10.887,
+        10.902
+      ],
+      "placer_exit": 3,
+      "prepared": "0bdf379d502215d78724b30d8a7e9fb853abc604dbae96a78d3c533ee0df58e6",
+      "reference": "e91b1519b696f32f927089adcbc5df4ee36acfe12fd2a2d3d6b1e4574dd1a2b1",
+      "refill": true,
+      "repeat": "f71d13e30f962f72c9b0424417ee459a075170b55fd6c2015a154af0e6da1bbc",
+      "routed": 185,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 2,
+      "session": "8ee25f7de374b0ed6125854ef8bb7450ac77e40e56e33bcdc7da052f66357717",
+      "unconnected": 41,
+      "vias": 73,
+      "wirelength_mm": 599.889
+    },
+    {
+      "arm": "equal",
+      "baseline_errors": {},
+      "board": "stickhub/StickHub",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "150",
+          "--min-via-diameter-um",
+          "500",
+          "--min-via-annular-width-um",
+          "100",
+          "--min-through-hole-diameter-um",
+          "250"
+        ],
+        "floors_um": {
+          "min_clearance": "150",
+          "min_copper_edge_clearance": "0",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "250",
+          "min_track_width": "150",
+          "min_via_annular_width": "100",
+          "min_via_diameter": "500"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "0",
+          "--min-clearance-um",
+          "150",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "changed_side": [
+        "C16",
+        "C19",
+        "C20",
+        "C22",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7",
+        "D8",
+        "D9",
+        "D10",
+        "D11",
+        "D12",
+        "D13",
+        "D14",
+        "D16",
+        "D17",
+        "D18",
+        "D19",
+        "D20",
+        "D21",
+        "R7"
+      ],
+      "complete": true,
+      "connections": 226,
+      "dsn_after": "769d85d230c3f340b1509cfa38a50d2298ee372733205c9c004adf797c99bdaf",
+      "dsn_before": "769d85d230c3f340b1509cfa38a50d2298ee372733205c9c004adf797c99bdaf",
+      "expansions": 176296288,
+      "fixed_findings": [
+        {
+          "detail": "courtyards of 'J1' and 'J2' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J1",
+          "part_b": "J2"
+        },
+        {
+          "detail": "courtyards of 'J1' and 'J6' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J1",
+          "part_b": "J6"
+        },
+        {
+          "detail": "courtyards of 'J2' and 'J3' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J2",
+          "part_b": "J3"
+        },
+        {
+          "detail": "courtyards of 'J3' and 'J4' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J3",
+          "part_b": "J4"
+        },
+        {
+          "detail": "courtyards of 'J4' and 'J5' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J4",
+          "part_b": "J5"
+        },
+        {
+          "detail": "courtyards of 'J6' and 'J7' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J6",
+          "part_b": "J7"
+        },
+        {
+          "detail": "courtyards of 'J7' and 'J8' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J7",
+          "part_b": "J8"
+        }
+      ],
+      "fixed_refs": [
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "J5",
+        "J6",
+        "J7",
+        "J8",
+        "J9"
+      ],
+      "inputs": {
+        "board": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+        "project": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7"
+      },
+      "kicad": "10.0.9",
+      "mode": "missing",
+      "movable": 85,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "0bb525983ddd9ba46f07e947088b1e5e37b944a192102715679a1e79c72ec17d",
+      "placement_seconds": [
+        7.017,
+        9.567
+      ],
+      "placer_exit": 3,
+      "prepared": "0bdf379d502215d78724b30d8a7e9fb853abc604dbae96a78d3c533ee0df58e6",
+      "reference": "e91b1519b696f32f927089adcbc5df4ee36acfe12fd2a2d3d6b1e4574dd1a2b1",
+      "refill": true,
+      "repeat": "0bb525983ddd9ba46f07e947088b1e5e37b944a192102715679a1e79c72ec17d",
+      "routed": 182,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 2,
+      "session": "73c267767825fbebfc3d0a09d3839e533716eb47a63430709f7c54f91c1b854b",
+      "unconnected": 44,
+      "vias": 70,
+      "wirelength_mm": 620.073
+    },
+    {
+      "arm": "half:ground_rail",
+      "baseline_errors": {},
+      "board": "stickhub/StickHub",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "150",
+          "--min-via-diameter-um",
+          "500",
+          "--min-via-annular-width-um",
+          "100",
+          "--min-through-hole-diameter-um",
+          "250"
+        ],
+        "floors_um": {
+          "min_clearance": "150",
+          "min_copper_edge_clearance": "0",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "250",
+          "min_track_width": "150",
+          "min_via_annular_width": "100",
+          "min_via_diameter": "500"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "0",
+          "--min-clearance-um",
+          "150",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "changed_side": [
+        "C16",
+        "C19",
+        "C20",
+        "D1",
+        "D2",
+        "D3",
+        "D4",
+        "D5",
+        "D6",
+        "D7",
+        "D8",
+        "D9",
+        "D10",
+        "D11",
+        "D12",
+        "D13",
+        "D14",
+        "D16",
+        "D17",
+        "D18",
+        "D19",
+        "D20",
+        "D21",
+        "R7"
+      ],
+      "complete": true,
+      "connections": 226,
+      "dsn_after": "4f342e8dc096711f5ae96d73754e9f39bf658a757ef82a58b8f00de2b4c4709f",
+      "dsn_before": "4f342e8dc096711f5ae96d73754e9f39bf658a757ef82a58b8f00de2b4c4709f",
+      "expansions": 170561333,
+      "fixed_findings": [
+        {
+          "detail": "courtyards of 'J1' and 'J2' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J1",
+          "part_b": "J2"
+        },
+        {
+          "detail": "courtyards of 'J1' and 'J6' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J1",
+          "part_b": "J6"
+        },
+        {
+          "detail": "courtyards of 'J2' and 'J3' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J2",
+          "part_b": "J3"
+        },
+        {
+          "detail": "courtyards of 'J3' and 'J4' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J3",
+          "part_b": "J4"
+        },
+        {
+          "detail": "courtyards of 'J4' and 'J5' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J4",
+          "part_b": "J5"
+        },
+        {
+          "detail": "courtyards of 'J6' and 'J7' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J6",
+          "part_b": "J7"
+        },
+        {
+          "detail": "courtyards of 'J7' and 'J8' overlap",
+          "kind": "courtyard_overlap",
+          "part_a": "J7",
+          "part_b": "J8"
+        }
+      ],
+      "fixed_refs": [
+        "J1",
+        "J2",
+        "J3",
+        "J4",
+        "J5",
+        "J6",
+        "J7",
+        "J8",
+        "J9"
+      ],
+      "inputs": {
+        "board": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+        "project": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7"
+      },
+      "kicad": "10.0.9",
+      "mode": "missing",
+      "movable": 85,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "39506d6b242d7d316f8ba7c96b477877381da61f5e67e601859fedb86bee673d",
+      "placement_seconds": [
+        10.801,
+        10.361
+      ],
+      "placer_exit": 3,
+      "prepared": "0bdf379d502215d78724b30d8a7e9fb853abc604dbae96a78d3c533ee0df58e6",
+      "reference": "e91b1519b696f32f927089adcbc5df4ee36acfe12fd2a2d3d6b1e4574dd1a2b1",
+      "refill": true,
+      "repeat": "39506d6b242d7d316f8ba7c96b477877381da61f5e67e601859fedb86bee673d",
+      "routed": 178,
+      "routed_errors": {},
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 2,
+      "session": "3d11491ccac893f8acc7348c62321012cfc4c0f1c30a4d8e61fde8af72aaf2d9",
+      "unconnected": 48,
+      "vias": 66,
+      "wirelength_mm": 537.82
+    },
+    {
+      "arm": "inferred",
+      "baseline_errors": {
+        "clearance": 2,
+        "shorting_items": 2,
+        "silk_overlap": 9
+      },
+      "board": "video/video",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "200",
+          "--min-via-diameter-um",
+          "800",
+          "--min-via-annular-width-um",
+          "50",
+          "--min-through-hole-diameter-um",
+          "400"
+        ],
+        "floors_um": {
+          "min_clearance": "100",
+          "min_copper_edge_clearance": "10",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "400",
+          "min_track_width": "200",
+          "min_via_annular_width": "50",
+          "min_via_diameter": "800"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "10",
+          "--min-clearance-um",
+          "100",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "changed_side": [],
+      "complete": true,
+      "connections": 1457,
+      "dsn_after": "0ace4a8dececdc95a0137e62d8bd1a2626694a9ca9d3a3e8dd83ec70de8d3b83",
+      "dsn_before": "0ace4a8dececdc95a0137e62d8bd1a2626694a9ca9d3a3e8dd83ec70de8d3b83",
+      "expansions": 2482806670,
+      "fixed_findings": [
+        {
+          "detail": "pad 'A1' of 'BUS1' lies outside board outline",
+          "kind": "out_of_bounds",
+          "part_a": "BUS1",
+          "part_b": ""
+        }
+      ],
+      "fixed_refs": [
+        "BUS1",
+        "J4",
+        "P1",
+        "P2",
+        "P3",
+        "P8"
+      ],
+      "inputs": {
+        "board": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+        "project": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 183,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "dfed1518cd85aca7fdb3f96444c1978f4b69d4c22954f55d4ce5c5aeec8055a9",
+      "placement_seconds": [
+        200.848,
+        179.741
+      ],
+      "placer_exit": 3,
+      "prepared": "569de4f18a43a3d288a6d9d94186f38ae15daea7a5b0bec312bfb8f63762c235",
+      "reference": "6dab40395e561ff09856d8c9b305788ac20cd89e0fa11e1e00d2d51bd32bccef",
+      "refill": true,
+      "repeat": "dfed1518cd85aca7fdb3f96444c1978f4b69d4c22954f55d4ce5c5aeec8055a9",
+      "routed": 1200,
+      "routed_errors": {
+        "clearance": 2,
+        "shorting_items": 2,
+        "silk_overlap": 9
+      },
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 2,
+      "session": "2c8be5292efb763db12f521b67035e5bf7fc46fc780c11153b20a21e3609e794",
+      "unconnected": 257,
+      "vias": 1154,
+      "wirelength_mm": 32993.189
+    },
+    {
+      "arm": "equal",
+      "baseline_errors": {
+        "clearance": 1,
+        "shorting_items": 3,
+        "silk_overlap": 14
+      },
+      "board": "video/video",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "200",
+          "--min-via-diameter-um",
+          "800",
+          "--min-via-annular-width-um",
+          "50",
+          "--min-through-hole-diameter-um",
+          "400"
+        ],
+        "floors_um": {
+          "min_clearance": "100",
+          "min_copper_edge_clearance": "10",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "400",
+          "min_track_width": "200",
+          "min_via_annular_width": "50",
+          "min_via_diameter": "800"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "10",
+          "--min-clearance-um",
+          "100",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "changed_side": [],
+      "complete": true,
+      "connections": 1458,
+      "dsn_after": "866d1ead00070e60b88ac20156a6d116180189c30709a516ca1907ca4394a624",
+      "dsn_before": "866d1ead00070e60b88ac20156a6d116180189c30709a516ca1907ca4394a624",
+      "expansions": 4035396846,
+      "fixed_findings": [
+        {
+          "detail": "pad 'A1' of 'BUS1' lies outside board outline",
+          "kind": "out_of_bounds",
+          "part_a": "BUS1",
+          "part_b": ""
+        }
+      ],
+      "fixed_refs": [
+        "BUS1",
+        "J4",
+        "P1",
+        "P2",
+        "P3",
+        "P8"
+      ],
+      "inputs": {
+        "board": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+        "project": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 183,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "468466b6fbc4d3627a5c5de071fc6649163377b7471c5a9a4a4ea7d0b0654e14",
+      "placement_seconds": [
+        103.607,
+        102.953
+      ],
+      "placer_exit": 3,
+      "prepared": "569de4f18a43a3d288a6d9d94186f38ae15daea7a5b0bec312bfb8f63762c235",
+      "reference": "6dab40395e561ff09856d8c9b305788ac20cd89e0fa11e1e00d2d51bd32bccef",
+      "refill": true,
+      "repeat": "468466b6fbc4d3627a5c5de071fc6649163377b7471c5a9a4a4ea7d0b0654e14",
+      "routed": 1096,
+      "routed_errors": {
+        "clearance": 1,
+        "shorting_items": 3,
+        "silk_overlap": 14
+      },
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 2,
+      "session": "6f097ca92da4af0fa78934b58cc7b10d1a332684fbeb6262368644270832ed50",
+      "unconnected": 362,
+      "vias": 1157,
+      "wirelength_mm": 30770.184
+    },
+    {
+      "arm": "half:ground_rail",
+      "baseline_errors": {
+        "silk_overlap": 8
+      },
+      "board": "video/video",
+      "board_minimums": {
+        "exporter_args": [
+          "--min-track-width-um",
+          "200",
+          "--min-via-diameter-um",
+          "800",
+          "--min-via-annular-width-um",
+          "50",
+          "--min-through-hole-diameter-um",
+          "400"
+        ],
+        "floors_um": {
+          "min_clearance": "100",
+          "min_copper_edge_clearance": "10",
+          "min_hole_clearance": "0",
+          "min_hole_to_hole": "250",
+          "min_through_hole_diameter": "400",
+          "min_track_width": "200",
+          "min_via_annular_width": "50",
+          "min_via_diameter": "800"
+        },
+        "router_args": [
+          "--edge-clearance-um",
+          "10",
+          "--min-clearance-um",
+          "100",
+          "--hole-clearance-um",
+          "0",
+          "--hole-to-hole-um",
+          "250"
+        ],
+        "rules": [],
+        "vias": []
+      },
+      "changed_side": [],
+      "complete": true,
+      "connections": 1458,
+      "dsn_after": "5b87c87d10d93b0468badc3cfa50542db933292e3575cba46f49991d6f29c45b",
+      "dsn_before": "5b87c87d10d93b0468badc3cfa50542db933292e3575cba46f49991d6f29c45b",
+      "expansions": 2666392699,
+      "fixed_findings": [
+        {
+          "detail": "pad 'A1' of 'BUS1' lies outside board outline",
+          "kind": "out_of_bounds",
+          "part_a": "BUS1",
+          "part_b": ""
+        }
+      ],
+      "fixed_refs": [
+        "BUS1",
+        "J4",
+        "P1",
+        "P2",
+        "P3",
+        "P8"
+      ],
+      "inputs": {
+        "board": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+        "project": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+      },
+      "kicad": "10.0.9",
+      "mode": "all",
+      "movable": 183,
+      "movable_legal": true,
+      "new_drc": 0,
+      "new_violations": [],
+      "off_board": 0,
+      "placed": "637fb1a8806b32255c74b7e74ec7c3d354349e677814ec4dfc31a71ff0e5429f",
+      "placement_seconds": [
+        109.273,
+        107.371
+      ],
+      "placer_exit": 3,
+      "prepared": "569de4f18a43a3d288a6d9d94186f38ae15daea7a5b0bec312bfb8f63762c235",
+      "reference": "6dab40395e561ff09856d8c9b305788ac20cd89e0fa11e1e00d2d51bd32bccef",
+      "refill": true,
+      "repeat": "637fb1a8806b32255c74b7e74ec7c3d354349e677814ec4dfc31a71ff0e5429f",
+      "routed": 1090,
+      "routed_errors": {
+        "silk_overlap": 8
+      },
+      "router": {
+        "connections_not_attempted": 0,
+        "pins_not_found": [],
+        "stopped_early": false
+      },
+      "router_exit": 2,
+      "session": "49902dfef68ccaabb1adbcda3c60c6069a7abd9179ab3483ee2c4361344d3251",
+      "unconnected": 368,
+      "vias": 1268,
+      "wirelength_mm": 33288.577
+    }
+  ],
+  "scope": "Linux ub-2, functional verification only, no PC speed claim",
+  "seed": 1,
+  "selected": "half:ground_rail",
+  "timeout_reproduction": {
+    "arm": "inferred",
+    "base_elapsed_s": 600.011,
+    "base_timed_out": true,
+    "bounded_only_elapsed_s": 8.494,
+    "bounded_only_exit": 3,
+    "bounded_only_placed": 64,
+    "bounded_only_unplaced": [
+      "C19",
+      "C20",
+      "D10",
+      "D11",
+      "D12",
+      "D13",
+      "D14",
+      "D16",
+      "D17",
+      "D18",
+      "D19",
+      "D2",
+      "D20",
+      "D21",
+      "D3",
+      "D4",
+      "D5",
+      "D6",
+      "D7",
+      "D8",
+      "D9"
+    ],
+    "mode": "missing",
+    "prepared": "0bdf379d502215d78724b30d8a7e9fb853abc604dbae96a78d3c533ee0df58e6",
+    "timeout_s": 600
+  },
+  "verification_placer": "0a380d2ff1dd5050ace011c2e833d556fd4294d6171bda1e6855c03095d954cc"
+}
