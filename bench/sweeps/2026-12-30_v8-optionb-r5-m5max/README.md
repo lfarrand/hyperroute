@@ -1,0 +1,151 @@
+# Item 813. Option B Round 5 on M5 Max
+
+**Development sweep in progress.** The owner lock and training-only token test are complete.
+
+Development only. Every export has `release_approved: false`. No weights,
+training examples, model packs or sealed examples are included. No sealed
+panel was opened. A positive development result would still require a
+separate nomination decision.
+
+## Split locked before training
+
+[The owner lock](sealed_panel_r5_lock.json) is the entire first change
+after `2829a362f608ff4308aba81e9cd347aa33ee9af8`, committed as
+`e4df1c057e786b8b6d3c706a57f8bf81f5368694`. Its SHA-256 over the file
+including the final LF is
+`d33f843e4eed8f6f203fa94fb21aad432b4883c6c8b80183f2331378b421b922`.
+
+The two research manifests yielded 61 and 27 candidate-permissive
+entries. Two owner names occur in both, leaving 86 after stripping
+whitespace and case folding. Sort by SHA-256 of the seed plus owner
+and reserve the first 20 owner groups including all their entries.
+The lock gives the seed, exact manifest commits, revisions, hashes and
+ten pairwise intersection counts. All ten are zero. The training pool
+has 152 owners, validation seven, the field check one and the earlier
+Mac v6 roster eleven. We verified the v6 roster against its published
+commitment using owner metadata alone. The new manifests supplied
+metadata only. No Round 5 sources were downloaded or used for training.
+
+## Token IDs before any fitting
+
+A trace build captured the actual IDs just before prefix reuse. The
+probe took the first training example of each of the 25 tasks. The
+fixed reference uses the existing annotation and a user-only Qwen
+template with a generation prompt and thinking disabled. Each row
+was also sent as fully rendered text to the unchanged tokenizer and
+as just its annotated body to the structured tokenizer. The Lite
+guard BF16 file from Round 4 provided the GGUF vocabulary.
+
+| Input | Exact matches | First example length | First four IDs |
+|---|---:|---:|---|
+| Fixed scorer | 25/25 | 91 | 151644, 872, 198, 92602 |
+| Whole rendered text with special parsing off | 0/25 | 104 | 27, 91, 318, 4906 |
+| Worker with trusted framing | 25/25 | 91 | 151644, 872, 198, 92602 |
+
+Both exact streams hash to
+`6fbd2053829e74fdd5c8cb824c063e12ef788d711fae9b8ba44e7aa07cd6e114`
+as compact JSON arrays of integer arrays. Three extra probes placed a
+fake system role in a board comment, a turn close and assistant role
+in a datasheet, and an end-of-text plus system role in user text.
+They introduced zero additional control IDs. All three streams kept
+only the two starts, one end and the fixed thinking suffix. Separately
+we ran the three behavioral challenges from Item 766 in chat mode.
+
+## Exact change for Steward
+
+At the pinned base `src/ai_native_runtime.cpp` does not tokenize.
+Its caller should send the annotated user body, without rendered
+delimiters, to a dedicated opt-in worker. The actual call is in
+`src/ai_native_worker_main.cpp` in the text engine's `run` method.
+This is the isolated build's complete functional diff. The trace-only
+logging is omitted. No shared source or installed worker was changed.
+
+```diff
+--- a/src/ai_native_worker_main.cpp
++++ b/src/ai_native_worker_main.cpp
+@@ -64,2 +64,3 @@
+ namespace {
++bool chat_user = false;
+ using namespace kr::ai_worker_proto;
+@@ -1168,4 +1169,17 @@
+         Tokens prompt(static_cast<std::size_t>(context));
+-        int size = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()), prompt.data(),
+-                                  context, !warm, false);
++        int size = 0;
++        auto append = [&](std::string_view part, bool special) {
++            int n = llama_tokenize(vocab, part.data(), static_cast<int>(part.size()),
++                                   prompt.data() + size, context - size, !warm && !size, special);
++            require(n > 0 && n <= context - size, "context_exceeded");
++            size += n;
++        };
++        if (chat_user) {
++            require(!warming && !warm, "missing_input");
++            append("<|im_start|>user\n", true);
++            append(text, false);
++            append("<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n", true);
++        } else {
++            append(text, false);
++        }
+         require(size > 0 && size + static_cast<int>(warm) <= context - (warming ? 1 : r.max_tokens),
+@@ -1906,3 +1920,5 @@
+         std::string_view arg = argv[i];
+-        if (arg == "--fixture-mode")
++        if (arg == "--chat-user")
++            chat_user = true;
++        else if (arg == "--fixture-mode")
+             fixture = true;
+```
+
+The switch is fixed at process launch. The worker owns both literal
+fragments. No search for role strings occurs inside the body. This
+template has no system turn. If a product template adds one, keep
+the role and delimiters constant and tokenize its variable contents
+with special parsing off too. Do not send preformatted chat through
+this option. Keep the ordinary path for board prewarm, vision and
+the native suite. The isolated option rejects a prewarm or warm
+prefix because those bytes have no typed role in this template.
+Ship only after a caller and worker agree on this mode, with tests
+for malformed and overlong bodies, delimiter injection and cache
+separation.
+
+## Development checks
+
+Each score is validation / fields / abstentions followed by (validation losses, field losses). A dash indicates a check without a result. Native shows the development verdict and cached time to first token in milliseconds. Round 4 results retained by hash use the earlier native run. Signed-pack checks require release approval and remain out of scope.
+
+### MoE
+
+| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
+|---|---:|---|---|---|---|---|
+| Parent | 0.00 | BF16 | – | – | – | – |
+| R4 replay | 1.00 | Q8_0 | 188 / 96 / 24 (0, 0) | – | Pass 172.20 | – |
+| R4 replay | 1.00 | Q6_K | 187 / 96 / 24 (0, 0) | – | Pass 152.11 | – |
+| R4 augment | 1.00 | Q8_0 | 187 / 96 / 24 (0, 0) | – | Pass 373.52 | – |
+| R4 augment | 1.00 | BF16 | 186 / 96 / 24 (0, 0) | – | Pass 257.44 | – |
+
+### Fast
+
+| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
+|---|---:|---|---|---|---|---|
+| Parent | 0.00 | BF16 | – | – | – | – |
+
+### Pro
+
+| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
+|---|---:|---|---|---|---|---|
+| Parent | 0.00 | BF16 | – | – | – | – |
+
+### Lite
+
+| Arm | Scale | GGUF | Fixed | Live | Native ms | Ready |
+|---|---:|---|---|---|---|---|
+| Parent | 0.00 | BF16 | – | – | – | – |
+| Rank 8 | 1.00 | BF16 | 161 / 89 / 24 (1, 1) | – | – | – |
+
+
+The [ledger](dev_validation.json) records losses by zero-based split
+index and task, parent comparisons, answer digests and the native
+checks. The [hash list](candidate_hashes.json) binds each evaluated
+GGUF to its exact bytes. The thresholds apply independently to 216
+validation choices including 24 abstentions, and 96 field choices.
+Only the development sets were used for selection. These scores
+cannot estimate performance on the closed panels.
