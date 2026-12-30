@@ -69,6 +69,7 @@ TEST_CASE("940 grid interpolation, transition and viscoelastic ledger") {
     p["Tg"] = {"K", {}, {}, {350}};
     p["CTE"] = {"1/K", {300, 350, 400}, {}, {1e-5, 2e-5, 6e-5}};
     p["Prony.g.1"] = {"1", {}, {}, {0.1}};
+    CHECK_THROWS_AS(materials_json({{"incomplete", m}}), std::invalid_argument);
     p["Prony.tau.1"] = {"s", {}, {}, {5}};
     p["C_sat"] = {"kg/m^3", {}, {}, {0.1}};
     p["beta_m"] = {"1", {}, {}, {0.01}};
@@ -86,6 +87,8 @@ TEST_CASE("940 grid interpolation, transition and viscoelastic ledger") {
           Approx(4e-12).epsilon(1e-12));
     for (double t : {350 - 1e-8, 350., 350 + 1e-8})
         CHECK(resolve_property(m, "CTE", {t, {}, "cured"}).value.value() == Approx(2e-5).margin(1e-12));
+    p["Dk"] = {"1", {}, {1e-200, 1e200}, {1, 4}, 0.1, true};
+    CHECK(resolve_property(m, "Dk", {{}, 1., "cured"}).value.value() == Approx(2).margin(1e-12));
     p["CTE"].temperature_k[1] = 351;
     CHECK_THROWS_AS(resolve_property(m, "CTE", {}), std::invalid_argument);
     p["CTE"].temperature_k[1] = 300;
@@ -205,6 +208,9 @@ package::TsvGeometry via_fixture() {
 TEST_CASE("947 filled via axial and radial limits, mesh and thread independence") {
     using namespace kr::package;
     auto via = via_fixture();
+    const auto db = baseline_materials();
+    via.conductors.front().sigma_s_m =
+        resolve_property(db.at("Cu"), "sigma", {293.15, {}, "bulk"}).value.value();
     const auto rc = extract_tsv_rc(via);
     REQUIRE(rc.status == "verified");
     const double conductance = std::numbers::pi * (4.9 * 4.9 * 58 + (25 - 4.9 * 4.9) * 2) / 200;

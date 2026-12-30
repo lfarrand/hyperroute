@@ -47,6 +47,18 @@ void validate(const MultiphysicsMaterial& m) {
         for (double y : p.values)
             require(std::isfinite(y) && (!p.log_log || y > 0), "invalid ordinate");
     }
+    for (const auto& [name, p] : m.properties) {
+        if (!name.starts_with("Prony.")) continue;
+        const bool weight = name.starts_with("Prony.g.");
+        require(weight || name.starts_with("Prony.tau."), "invalid Prony term");
+        const auto index = name.substr(weight ? 8 : 10);
+        require(!index.empty() && index.find_first_not_of("0123456789") == index.npos &&
+                m.properties.contains((weight ? "Prony.tau." : "Prony.g.") + index),
+                "unpaired Prony term");
+        require(p.unit == (weight ? "1" : "s"), "invalid Prony unit");
+        for (double value : p.values)
+            require(value > 0 && (!weight || value <= 1), "invalid Prony value");
+    }
     if (m.properties.contains("Tg")) {
         const auto& tg = m.properties.at("Tg");
         require(tg.temperature_k.empty() && tg.frequency_hz.empty() && tg.unit == "K" &&
@@ -94,7 +106,13 @@ Interval bracket(const Axis& axis, double x, bool log_log) {
     auto it = std::lower_bound(axis.begin(), axis.end(), x);
     const auto hi = std::clamp<std::size_t>(it - axis.begin(), 1, axis.size() - 1);
     const double a = axis[hi - 1], b = axis[hi];
-    return {hi - 1, hi, log_log ? std::log(x / a) / std::log(b / a) : (x - a) / (b - a)};
+    if (x == a || x == b) return {hi - 1, hi, x == a ? 0. : 1.};
+    // Avoid an overflowing ratio for wide tables and cancellation for close knots.
+    auto distance = [a](double value) {
+        if (value >= a / 2 && value <= a * 2) return std::log1p((value - a) / a);
+        return std::log(value) - std::log(a);
+    };
+    return {hi - 1, hi, log_log ? distance(x) / distance(b) : (x - a) / (b - a)};
 }
 
 }  // namespace
@@ -231,6 +249,9 @@ MultiphysicsMaterials baseline_materials() {
     bt["Dk"] = {"1", {}, {1e9}, {5.7}, 0.3};
     bt["Df"] = {"1", {}, {1e9}, {0.020}, 0.003};
     bt["Tg"] = scalar("K", 453.15, 5);
+    // Retain separate measured slopes: the sheet does not bound a transition curve.
+    bt["CTE_z_below_Tg"] = scalar("1/K", 45e-6, 5e-6);
+    bt["CTE_z_above_Tg"] = scalar("1/K", 180e-6, 20e-6);
     bt["CTE_xy"] = scalar("1/K", 15e-6, 2e-6);
     bt["E"] = scalar("Pa", 25e9, 2e9);
     auto& abf = record("ABF", "cured", "Ajinomoto Fine-Techno GX-T31 film data, tabulated in PMC10575375");

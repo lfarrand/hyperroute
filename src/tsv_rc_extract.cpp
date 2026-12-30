@@ -5,9 +5,12 @@
 #include <algorithm>
 #include <cmath>
 #include <numbers>
+#include <utility>
 
 namespace kr::package {
 namespace {
+
+constexpr double epsilon0 = 8.8541878128e-12;
 
 bool positive(double x) { return std::isfinite(x) && x > 0; }
 
@@ -26,7 +29,6 @@ struct Mesh {
 };
 
 Mesh solve(const TsvGeometry& via, double step) {
-    constexpr double epsilon0 = 8.8541878128e-12;
     constexpr double tau = 2 * std::numbers::pi;
     const double length = via.length_um * 1e-6;
     Mesh result;
@@ -57,9 +59,11 @@ TsvRc extract_tsv_rc(const TsvGeometry& via) {
         !positive(via.liner_er) || !positive(via.liner_outer_um))
         return refuse("missing_stack_geometry");
     double inner = 0;
+    double sigma_area = 0;
     for (const auto& layer : via.conductors) {
         if (!positive(layer.sigma_s_m) || !positive(layer.outer_um) || layer.outer_um <= inner)
             return refuse("invalid_conductor");
+        sigma_area += layer.sigma_s_m * (layer.outer_um - inner) * (layer.outer_um + inner);
         inner = layer.outer_um;
     }
     if (via.liner_inner_um != inner || via.liner_outer_um <= inner)
@@ -82,10 +86,12 @@ TsvRc extract_tsv_rc(const TsvGeometry& via) {
     rc.c_f = 1 / fine.inverse_c;
     rc.r_refinement = std::abs(fine.conductance / coarse.conductance - 1);
     rc.c_refinement = std::abs(fine.inverse_c / coarse.inverse_c - 1);
-    const double exact_c = 2 * std::numbers::pi * 8.8541878128e-12 * via.liner_er *
+    const double exact_r = via.length_um * 1e6 / (std::numbers::pi * sigma_area);
+    const double exact_c = 2 * std::numbers::pi * epsilon0 * via.liner_er *
                            via.length_um * 1e-6 / std::log1p(width / inner);
     if (!positive(rc.r_ohm) || !positive(rc.c_f) || !(rc.r_refinement <= 0.01) ||
-        !(rc.c_refinement <= 0.01) || !(std::abs(rc.c_f / exact_c - 1) <= 0.01))
+        !(rc.c_refinement <= 0.01) || !(std::abs(rc.r_ohm / exact_r - 1) <= 0.01) ||
+        !(std::abs(rc.c_f / exact_c - 1) <= 0.01))
         return refuse("refinement_failed");
     rc.status = "verified";
     return rc;

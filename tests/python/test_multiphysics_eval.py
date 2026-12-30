@@ -89,6 +89,8 @@ class Harness(unittest.TestCase):
         for key, value in (("tolerance", math.nextafter(0.01, 1)), ("source", "different")):
             self.write(dict(b, **{key: value}))
             self.assertIn("changed Class B", self.cli("--check-tier-slip", self.base, expected=2))
+        self.write(dict(b, tolerance_sha="0" * 64))
+        self.assertIn("changed lock", self.cli("--check-tier-slip", self.base, expected=2))
         self.write(b)
         altered = ev.read(self.locks)["case-B"]
         altered["tolerance_sha"] = "0" * 64
@@ -103,6 +105,8 @@ class Harness(unittest.TestCase):
         a["tolerance"] = 0.5
         self.write(a)
         self.cli("--jsonl", self.base)
+        self.write(dict(a, source="another reference"))
+        self.assertIn("changed comparison", self.cli("--check-tier-slip", self.base, expected=2))
         for shift in (0.002, 0.012, 0.2):
             a["observed"]["sample"] = [1, shift]
             self.write(a)
