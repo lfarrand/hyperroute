@@ -13,17 +13,28 @@
 
 namespace kr {
 
+namespace detail {
+struct DiscreteAntennaPoint {
+    std::int64_t x = 0, y = 0, z = 0;
+    bool operator==(const DiscreteAntennaPoint&) const = default;
+};
+struct DiscreteAntennaVolume {
+    DiscreteAntennaPoint low, high;
+};
+struct DiscreteAntennaChip {
+    enum class Site { Unknown, Corner, Edge } site = Site::Unknown;
+    std::int64_t reference_x_nm = 0, reference_y_nm = 0;
+    std::int64_t ground_x_nm = 0, ground_y_nm = 0;  // Along the same axes as the reference.
+    DiscreteAntennaVolume keepout_nm;
+};
+}  // namespace detail
+
 // Installed drawing coordinates in nm. X right, Y down, Z above the board.
 // Supply drawing and measured land centres in this same frame, after placement.
 struct DiscreteAntenna {
     using Nm = std::int64_t;
-    struct Point {
-        Nm x = 0, y = 0, z = 0;
-        bool operator==(const Point&) const = default;
-    };
-    struct Volume {
-        Point low, high;
-    };
+    using Point = detail::DiscreteAntennaPoint;
+    using Volume = detail::DiscreteAntennaVolume;
     struct Spring {
         Nm min_compressed_nm = 0, nominal_gap_nm = 0, max_working_nm = 0;
         Nm gap_tolerance_nm = 0;  // Entire stack-up interval must be usable.
@@ -37,12 +48,7 @@ struct DiscreteAntenna {
         std::optional<Spring> spring;
     };
 
-    struct Chip {
-        enum class Site { Unknown, Corner, Edge } site = Site::Unknown;
-        Nm reference_x_nm = 0, reference_y_nm = 0;
-        Nm ground_x_nm = 0, ground_y_nm = 0;  // Along the same axes as the reference.
-        Volume keepout_nm;
-    };
+    using Chip = detail::DiscreteAntennaChip;
     struct StampedPifa {};
     struct Cable {
         // The feed and return lands are the coax centre and shield at the board.

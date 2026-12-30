@@ -88,7 +88,7 @@ private:
     multiboard_eco::System system_;
     std::optional<multiboard_eco::Preview> preview_, applied_;
     std::string diagnostic_, proposed_net_, message_;
-    std::size_t selected_ = 0;
+    [[maybe_unused]] std::size_t selected_ = 0;
     std::optional<std::size_t> swap_with_;
 };
 

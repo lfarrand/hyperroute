@@ -31,14 +31,19 @@ Metadata metadata(string id = "A") {
 // and key ID so any change in either or in the returned token is rejected.
 struct Keyring {
     string pinned;
-    Sign sign = [this](string_view id, string_view bytes) {
-        REQUIRE(id == "offline");
-        pinned = bytes;
-        return string(64, '\x93');
-    };
-    Verify verify = [this](string_view id, string_view bytes, string_view signature) {
-        return id == "offline" && bytes == pinned && signature == string(64, '\x93');
-    };
+    Sign sign;
+    Verify verify;
+
+    Keyring() {
+        sign = [this](string_view id, string_view bytes) {
+            REQUIRE(id == "offline");
+            pinned = bytes;
+            return string(64, '\x93');
+        };
+        verify = [this](string_view id, string_view bytes, string_view signature) {
+            return id == "offline" && bytes == pinned && signature == string(64, '\x93');
+        };
+    }
 };
 
 void write(const fs::path& path, string_view data) {

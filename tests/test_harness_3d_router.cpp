@@ -93,7 +93,7 @@ TEST_CASE("One packed trunk serves two branches through one measured clip", "[ha
 
 TEST_CASE("Circular elbow reproduces tangent lengths and connector relief", "[harness3d]") {
     auto e = elbow();
-    for (const auto [signal, radius] : {std::pair{Signal::standard, 10.}, {Signal::shielded, 16.},
+    for (const auto& [signal, radius] : {std::pair{Signal::standard, 10.}, {Signal::shielded, 16.},
                                        {Signal::hv_power, 20.}}) {
         e.nodes["b"].y = 48 + radius;
         e.branches.at("trunk").wires[0].signal = signal;

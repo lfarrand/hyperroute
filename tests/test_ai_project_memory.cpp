@@ -85,7 +85,7 @@ struct Project {
     }
 };
 
-const Hit& find_hit(const Result& r, const std::string& id) {
+const Hit& find_hit(const Result& r, const char* id) {
     const auto it = std::find_if(r.hits.begin(), r.hits.end(), [&](const Hit& h) { return h.id == id; });
     REQUIRE(it != r.hits.end());
     return *it;
