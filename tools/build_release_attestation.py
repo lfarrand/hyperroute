@@ -4,6 +4,7 @@
 """Write or verify the release manifest, CycloneDX SBOMs and in-toto statements."""
 import argparse
 import json
+import os
 from pathlib import Path
 import re
 import zipfile
@@ -13,6 +14,25 @@ import check_release_zip as release
 import package_release
 
 SIGNED = {"windows-x86_64": "signed", "macos-arm64": "signed and notarized"}
+GITHUB_ACTIONS_BUILDER_ID = "https://github.com/actions/runner"
+LOCAL_BUILDER_ID = "urn:hyperroute:builder:local"
+BUILDER_ID_RE = re.compile(
+    r"^(?:https://[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?(?::[0-9]{1,5})?(?:/[^\s\\]*)?"
+    r"|urn:[a-z0-9][a-z0-9-]{0,31}:[A-Za-z0-9._:@/-]+)$"
+)
+
+
+def default_builder_id(env=None):
+    source = os.environ if env is None else env
+    if source.get("GITHUB_ACTIONS") == "true":
+        return GITHUB_ACTIONS_BUILDER_ID
+    return LOCAL_BUILDER_ID
+
+
+def validate_builder_id(builder_id):
+    if not isinstance(builder_id, str) or not BUILDER_ID_RE.fullmatch(builder_id):
+        raise ValueError("Supply a valid https:// or urn: builder ID.")
+    return builder_id
 
 
 def compiler(build):
@@ -51,20 +71,23 @@ def sbom(path, sha, platform, toolchain):
 
 
 def statement(path, sha, manifest):
-    workflow = pcm.PROJECT + "/blob/" + manifest["commit"] + "/.github/workflows/release.yml"
+    builder_id = manifest["builder_id"]
+    recipe = ("/.github/workflows/release.yml" if builder_id == GITHUB_ACTIONS_BUILDER_ID
+              else "/tools/build_release_attestation.py")
+    build_type = pcm.PROJECT + "/blob/" + manifest["commit"] + recipe
     return {
         "_type": "https://in-toto.io/Statement/v1",
         "subject": [{"name": path.name, "digest": {"sha256": sha}}],
         "predicateType": "https://slsa.dev/provenance/v1",
         "predicate": {
             "buildDefinition": {
-                "buildType": workflow,
+                "buildType": build_type,
                 "externalParameters": {"platform": manifest["platform"], "version": pcm.VERSION},
                 "internalParameters": {"compiler": manifest["compiler"], "signature": manifest["signature"]},
                 "resolvedDependencies": [{"uri": "git+" + pcm.PROJECT + ".git",
                                           "digest": {"gitCommit": manifest["commit"]}}],
             },
-            "runDetails": {"builder": {"id": "https://github.com/actions/runner"}},
+            "runDetails": {"builder": {"id": builder_id}},
         },
     }
 
@@ -78,13 +101,14 @@ def record(path, data, verify):
         path.write_bytes(content)
 
 
-def process(folder, platform, commit, toolchain, signature, verify=False):
+def process(folder, platform, commit, toolchain, signature, verify=False, builder_id=None):
     if not re.fullmatch("[0-9a-f]{40}", commit) or not toolchain.strip():
         raise ValueError("Supply a full Git commit ID and the compiler.")
     if signature not in ("unsigned", SIGNED.get(platform, "unsigned")):
         raise ValueError(f"Invalid signature status for {platform}")
-    manifest = {"commit": commit, "compiler": toolchain, "platform": platform,
-                "signature": signature, "sha256": {}}
+    resolved_builder = validate_builder_id(default_builder_id() if builder_id is None else builder_id)
+    manifest = {"builder_id": resolved_builder, "commit": commit, "compiler": toolchain,
+                "platform": platform, "signature": signature, "sha256": {}}
     suffix = f"v{pcm.VERSION}-{platform}.zip"
     cli = folder / ("hyperroute-" + suffix)
     plugin = folder / ("hyperroute-kicad-plugin-" + suffix)
@@ -116,7 +140,13 @@ def main(argv=None):
     parser.add_argument("--build", type=Path, default=Path("build"))
     parser.add_argument("--signature", default="unsigned")
     parser.add_argument("--signed-binary", type=Path, help="Replace the verified router in all three archives.")
+    parser.add_argument("--builder-id",
+                        help="SLSA builder URI (defaults to GitHub Actions in CI or urn:hyperroute:builder:local locally).")
     args = parser.parse_args(argv)
+    try:
+        builder_id = validate_builder_id(default_builder_id() if args.builder_id is None else args.builder_id)
+    except ValueError as error:
+        parser.error(str(error))
     if args.signed_binary:
         if args.signature != SIGNED.get(args.platform):
             parser.error("Supply the correct signature status for this platform.")
@@ -125,18 +155,20 @@ def main(argv=None):
     if args.verify:
         for platform in pcm.PLATFORMS:
             manifest = json.loads((args.out / f"{platform}.manifest.json").read_bytes())
-            print(process(args.out, platform, args.commit, manifest["compiler"], manifest["signature"], True))
+            print(process(args.out, platform, args.commit, manifest["compiler"], manifest["signature"],
+                          True, builder_id=builder_id))
     elif args.signed_binary:
         # A signature changes the router bytes. Keep the compiler from the verified build.
         manifest = json.loads((args.out / f"{args.platform}.manifest.json").read_bytes())
         toolchain = manifest["compiler"]
-        process(args.out, args.platform, args.commit, toolchain, "unsigned", verify=True)
+        process(args.out, args.platform, args.commit, toolchain, "unsigned", verify=True, builder_id=builder_id)
         epoch = package_release.resolve_source_date_epoch()
         package_release.package_release(args.signed_binary, "v" + pcm.VERSION, args.platform, args.out, epoch)
         pcm.build(args.out, args.platform, args.signed_binary, epoch)
-        print(process(args.out, args.platform, args.commit, toolchain, args.signature))
+        print(process(args.out, args.platform, args.commit, toolchain, args.signature, builder_id=builder_id))
     else:
-        print(process(args.out, args.platform, args.commit, compiler(args.build), "unsigned"))
+        print(process(args.out, args.platform, args.commit, compiler(args.build), "unsigned",
+                      builder_id=builder_id))
 
 
 if __name__ == "__main__":

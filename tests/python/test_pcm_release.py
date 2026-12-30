@@ -5,10 +5,12 @@ from contextlib import redirect_stderr, redirect_stdout
 import hashlib
 import io
 import json
+import os
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest import mock
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -165,6 +167,8 @@ class Release(unittest.TestCase):
                     statement = json.loads(path.with_suffix(".provenance.json").read_bytes())
                     self.assertEqual(statement["subject"], [{"name": name, "digest": {"sha256": sha}}])
                     self.assertEqual(statement["predicateType"], "https://slsa.dev/provenance/v1")
+                    self.assertEqual(statement["predicate"]["runDetails"]["builder"]["id"],
+                                     manifest["builder_id"])
                     deps = statement["predicate"]["buildDefinition"]["resolvedDependencies"]
                     self.assertEqual(deps[0]["digest"]["gitCommit"], COMMIT)
             # Check every record against a new copy.
@@ -173,6 +177,78 @@ class Release(unittest.TestCase):
         config.write_text("")
         with self.assertRaisesRegex(ValueError, "compiler"):
             attest.compiler(self.folder)
+
+    def test_builder_identity_distinguishes_local_dry_runs_from_github_actions(self):
+        self.assertEqual(attest.default_builder_id({}), attest.LOCAL_BUILDER_ID)
+        self.assertEqual(attest.default_builder_id({"GITHUB_ACTIONS": "false"}), attest.LOCAL_BUILDER_ID)
+        self.assertEqual(attest.default_builder_id({"GITHUB_ACTIONS": "true"}), attest.GITHUB_ACTIONS_BUILDER_ID)
+
+        package = self.releases()
+        prov_path = package.with_suffix(".provenance.json")
+        manifest_path = self.folder / f"{LINUX}.manifest.json"
+
+        # Local dry-run must never claim the GitHub Actions runner or workflow.
+        local_env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+        with mock.patch.dict(os.environ, local_env, clear=True):
+            attest.process(self.folder, LINUX, COMMIT, "GNU 13", "unsigned")
+            local_manifest = json.loads(manifest_path.read_bytes())
+            local_prov_bytes = prov_path.read_bytes()
+            local_prov = json.loads(local_prov_bytes)
+            self.assertEqual(local_manifest["builder_id"], attest.LOCAL_BUILDER_ID)
+            self.assertEqual(local_prov["predicate"]["runDetails"]["builder"]["id"], attest.LOCAL_BUILDER_ID)
+            self.assertTrue(
+                local_prov["predicate"]["buildDefinition"]["buildType"].endswith("/tools/build_release_attestation.py")
+            )
+            self.assertNotIn("actions/runner", local_prov_bytes.decode("utf-8"))
+            # Repeated local dry-runs stay byte-identical.
+            attest.process(self.folder, LINUX, COMMIT, "GNU 13", "unsigned")
+            self.assertEqual(prov_path.read_bytes(), local_prov_bytes)
+            attest.process(self.folder, LINUX, COMMIT, "GNU 13", "unsigned", verify=True)
+            # Verifying local records under GitHub Actions (or vice versa) fails closed.
+            with self.assertRaisesRegex(ValueError, "record mismatch"):
+                attest.process(self.folder, LINUX, COMMIT, "GNU 13", "unsigned",
+                               verify=True, builder_id=attest.GITHUB_ACTIONS_BUILDER_ID)
+
+        # GitHub Actions CI keeps the runner builder ID and release workflow buildType.
+        ci_env = {**local_env, "GITHUB_ACTIONS": "true"}
+        with mock.patch.dict(os.environ, ci_env, clear=True):
+            attest.process(self.folder, LINUX, COMMIT, "GNU 13", "unsigned")
+            ci_manifest = json.loads(manifest_path.read_bytes())
+            ci_prov = json.loads(prov_path.read_bytes())
+            self.assertEqual(ci_manifest["builder_id"], attest.GITHUB_ACTIONS_BUILDER_ID)
+            self.assertEqual(ci_prov["predicate"]["runDetails"]["builder"]["id"], attest.GITHUB_ACTIONS_BUILDER_ID)
+            self.assertTrue(
+                ci_prov["predicate"]["buildDefinition"]["buildType"].endswith("/.github/workflows/release.yml")
+            )
+            attest.process(self.folder, LINUX, COMMIT, "GNU 13", "unsigned", verify=True)
+            with self.assertRaisesRegex(ValueError, "record mismatch"):
+                attest.process(self.folder, LINUX, COMMIT, "GNU 13", "unsigned",
+                               verify=True, builder_id=attest.LOCAL_BUILDER_ID)
+
+    def test_builder_id_cli_override_and_validation(self):
+        config = self.folder / "CMakeFiles" / "test" / "CMakeCXXCompiler.cmake"
+        config.parent.mkdir(parents=True)
+        config.write_text('set(CMAKE_CXX_COMPILER_ID "Clang")\nset(CMAKE_CXX_COMPILER_VERSION "18")')
+        custom_builder = "https://builder.example.invalid/hyperroute/release"
+        local_env = {k: v for k, v in os.environ.items() if k != "GITHUB_ACTIONS"}
+        with mock.patch.dict(os.environ, local_env, clear=True), redirect_stdout(io.StringIO()):
+            for platform in pcm.PLATFORMS:
+                self.releases(platform)
+                attest.main(self.args + ["--platform", platform, "--build", str(self.folder),
+                                         "--builder-id", custom_builder])
+            attest.main(self.args + ["--verify", "--builder-id", custom_builder])
+            with self.assertRaisesRegex(ValueError, "record mismatch"):
+                attest.main(self.args + ["--verify"])
+
+        for bad in ("", "   ", "C:\\build\\local", "/var/tmp/local/build", "http://insecure.invalid/ci",
+                    "https://has space/ci", "https://.", "https://example.invalid/a\\b",
+                    "urn:BAD:upper", "https://"):
+            with self.subTest(bad=bad):
+                with self.assertRaisesRegex(ValueError, "builder ID"):
+                    attest.validate_builder_id(bad)
+                with redirect_stderr(io.StringIO()), self.assertRaises(SystemExit) as error:
+                    attest.main(self.args + ["--verify", "--builder-id", bad])
+                self.assertEqual(error.exception.code, 2)
 
     def test_mismatch_and_signature_status(self):
         path = self.releases()
