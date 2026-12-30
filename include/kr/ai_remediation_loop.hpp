@@ -12,6 +12,8 @@
 #include <vector>
 
 namespace kr {
+struct GhostDesign;
+struct GhostEdit;
 namespace remediation {
 
 // Host-issued handles only. Never use board text as an identifier.
@@ -97,6 +99,8 @@ class MultiBoardTransactionGuard {
 
 class AiRemediationLoop {
 public:
+    // Stage exactly one document. Throws for unsupported domains.
+    static GhostDesign stage_ghost(GhostDesign copy, const GhostEdit&);
     // Only returned in-memory snapshots can change. There is no file writer.
     static remediation::Result run(remediation::Boards boards, remediation::Scope scope,
                                    remediation::Suite suite, unsigned max_iterations,

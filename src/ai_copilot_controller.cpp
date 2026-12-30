@@ -51,6 +51,7 @@ std::string revision(const BoardSnapshot& b) {
     std::string bytes;
     for (const auto* s : {&b.board_sha256, &b.variant_id, &b.summary, &b.stackup, &b.rules})
         bytes += std::to_string(s->size()) + ":" + *s;
+    if (b.native_design) bytes += b.native_design->sha256();
     return input_sha256(bytes);
 }
 
@@ -370,13 +371,33 @@ std::optional<CopilotPatchCard> Controller::preview_patch(const std::string& key
     return it->second.card;
 }
 
+std::optional<GhostEdit> Controller::prepare_ghost(const std::string& key) const {
+    const auto it = cards_.find(key);
+    if (it == cards_.end() || !editor_.prepare || !board_->native_design ||
+        it->second.applied || it->second.revision != revision(*board_)) return {};
+    const auto& card = it->second.card;
+    const auto& base = *board_->native_design;
+    if (input_sha256(base.pcb) != card.board_sha256) return {};
+    auto next = editor_.prepare(board_, card);
+    if (!next || !next->native_design || next->variant_id != board_->variant_id ||
+        next->board_sha256 != input_sha256(next->native_design->pcb) ||
+        base.schematic != next->native_design->schematic || base.enclosure != next->native_design->enclosure)
+        return {};
+    const bool placement = std::ranges::any_of(card.operations, [](const auto& op) {
+        return op.kind == Edit::MoveComponent;
+    });
+    return GhostEdit{placement ? GhostDomain::Placement : GhostDomain::Copper,
+                     base.sha256(), next->native_design->pcb};
+}
+
 bool Controller::verify_patch(const std::string& key, const Verify& verify) {
     auto it = cards_.find(key);
     if (it == cards_.end() || it->second.applied) return false;
     auto& proposal = it->second;
     auto& card = proposal.card;
     card.verifier_passed = false;
-    if (verify && card.board_sha256 == board_->board_sha256 && proposal.revision == revision(*board_))
+    if (!board_->native_design && verify && card.board_sha256 == board_->board_sha256 &&
+        proposal.revision == revision(*board_))
         card.verifier_passed = verify(board_, card);
     return card.verifier_passed;
 }
@@ -398,10 +419,11 @@ PatchResult Controller::apply_patch(const std::string& key) {
     if (proposal.applied) return PatchResult::AlreadyApplied;
     if (card.board_sha256 != board_->board_sha256 || proposal.revision != revision(*board_))
         return PatchResult::Stale;
-    if (editor_.require_verifier_pass && !card.verifier_passed) return PatchResult::Unverified;
+    if (board_->native_design || (editor_.require_verifier_pass && !card.verifier_passed)) return PatchResult::Unverified;
     if (!editor_.prepare || !editor_.commit) return PatchResult::Rejected;
     Frame frame{&proposal, board_, editor_.prepare(board_, card)};
-    if (!frame.after || !digest(frame.after->board_sha256) || frame.after->variant_id != board_->variant_id ||
+    if (!frame.after || frame.after->native_design || !digest(frame.after->board_sha256) ||
+        frame.after->variant_id != board_->variant_id ||
         revision(*frame.after) == proposal.revision)
         return PatchResult::Rejected;
     // Allocate before publishing. A failed compare-and-swap keeps the redo branch.

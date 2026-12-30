@@ -6,6 +6,10 @@
 
 #include <algorithm>
 #include <array>
+#include <iomanip>
+#include <limits>
+#include <locale>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 
@@ -219,6 +223,42 @@ std::string identity(const VerificationSummary& s) {
 }
 }  // namespace
 
+std::string VerificationDelta::json() const {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10)
+        << R"({"complete":)" << (complete ? "true" : "false")
+        << R"(,"before_sha256":)" << quote(before_sha256) << R"(,"after_sha256":)" << quote(after_sha256)
+        << R"(,"rules_sha256":)" << quote(rules_sha256)
+        << R"(,"models_before_sha256":)" << quote(models_before_sha256)
+        << R"(,"models_after_sha256":)" << quote(models_after_sha256)
+        << R"(,"drc_before":)" << drc_before << R"(,"drc_after":)" << drc_after
+        << R"(,"erc_before":)" << erc_before << R"(,"erc_after":)" << erc_after
+        << R"(,"hs_checks_before":)" << hs_checks_before << R"(,"hs_checks_after":)" << hs_checks_after
+        << R"(,"spice_margin_delta":)" << spice_margin_delta << R"(,"thermal_delta_c":)" << thermal_delta_c;
+    auto write = [&](const char* name, const auto& metrics, const auto& faults) {
+        out << ",\"" << name << "\":{";
+        bool comma = false;
+        for (const auto& [key, value] : metrics) {
+            if (comma) out << ',';
+            out << quote(key) << ':' << value;
+            comma = true;
+        }
+        out << "},\"faults_" << name << "\":[";
+        comma = false;
+        for (const auto& fault : faults) {
+            if (comma) out << ',';
+            out << quote(fault);
+            comma = true;
+        }
+        out << ']';
+    };
+    write("before", before, faults_before);
+    write("after", after, faults_after);
+    out << R"(,"refusal":)" << quote(refusal) << '}';
+    return out.str();
+}
+
 std::string VerificationScorecard::json() const {
     std::string out = R"({"schema_version":)" + std::to_string(schema_version) +
         R"(,"live_snapshot":)" + summary_json(live_snapshot) +
@@ -228,7 +268,9 @@ std::string VerificationScorecard::json() const {
         if (out.back() != '{') out += ',';
         out += quote(domain) + ":" + quote(change);
     }
-    return out + "}}";
+    out += "}";
+    if (edit) out += R"(,"edit":)" + edit->json();
+    return out + "}";
 }
 
 std::string VerificationScorecard::text() const {

@@ -58,12 +58,27 @@ struct VerificationSummary {
     std::string count() const;
 };
 
+// One comparison, including the complete per-path CPU measurements. Failed
+// checks have stable identities independent of the aggregate counts.
+struct VerificationDelta {
+    bool complete = false; // Ignore numeric fields when a required solve failed.
+    std::string before_sha256, after_sha256, rules_sha256, models_before_sha256, models_after_sha256;
+    int drc_before = 0, drc_after = 0, erc_before = 0, erc_after = 0;
+    int hs_checks_before = 0, hs_checks_after = 0; // Failed electrical checks.
+    double spice_margin_delta = 0, thermal_delta_c = 0;
+    std::map<std::string, double> before, after;
+    std::vector<std::string> faults_before, faults_after;
+    std::string refusal;
+    std::string json() const;
+};
+
 struct VerificationScorecard {
     static constexpr int schema_version = 1;
     VerificationSummary live_snapshot;
     std::optional<VerificationSummary> baseline_snapshot;
     std::map<std::string, std::string> deltas;  // Baseline to live, keyed by domain.
 
+    std::optional<VerificationDelta> edit{};
     std::string json() const;
     std::string text() const;
     std::string html(bool expanded = false) const;
