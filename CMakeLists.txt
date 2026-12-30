@@ -335,6 +335,7 @@ add_library(kr_core STATIC
   src/ai_native_runtime.cpp
   src/ai_kv_quant_planner.cpp
   src/ai_npu.cpp
+  src/ai_flm_npu_provider.cpp
   src/ai_moe_offload_planner.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
@@ -582,7 +583,7 @@ if(NOT KR_TEST_HASH_SALT STREQUAL "")
   target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
 endif()
 if(WIN32)
-  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv setupapi cfgmgr32)
+  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv setupapi cfgmgr32 wintrust crypt32 winhttp)
 endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
@@ -1451,6 +1452,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_kv_quant_planner.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_ai_kv_quant_planner.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_flm_npu_provider.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ai_flm_npu_provider.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
