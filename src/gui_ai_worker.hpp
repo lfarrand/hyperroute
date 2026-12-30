@@ -6,6 +6,7 @@
 
 namespace kr::gui_ai {
 std::filesystem::path sibling_worker();
+std::string format_npu_summary(const ai_worker_proto::Response& caps);
 
 struct TrustedKeyStore {
     static local_ai_manager::VerifyEd25519 load(const std::filesystem::path&);
@@ -18,8 +19,16 @@ public:
     Worker(const std::filesystem::path&, bool fixture);
     local_ai_manager::SelfTestReport test();
     bool score_only() const { return model_.op == ai_worker_proto::Operation::onnx_score; }
+    bool supports_plan() const { return caps.kv_quant_supported || caps.moe_offload_supported; }
+    bool supports_kv_offload() const { return caps.fixture || caps.llamacpp; }
+    bool has_warm_prefix() const { return !prefix_board_.empty(); }
+    bool kv_evicted() const { return caps.kv_residency == "ram" || caps.kv_residency == "nvme"; }
     void installed_at(const std::filesystem::path&);
     void load(const std::filesystem::path&, const local_ai_manager::Manifest&);
+    ai_worker_proto::Response apply_plan(std::string kv_type, std::optional<bool> flash_attn, int n_cpu_moe);
+    ai_worker_proto::Response prewarm_board(const std::string& board_hash, const std::string& prefix_text);
+    ai_worker_proto::Response evict_kv(const std::string& storage = "ram");
+    ai_worker_proto::Response restore_kv();
     bool stream(const ai_copilot::InferenceRequest&, const std::string& board_hash,
                 const std::function<void(std::string)>&);
     ai_worker_proto::Response caps;
@@ -29,6 +38,7 @@ private:
                                     std::chrono::milliseconds);
     ai_worker_proto::Request model_;
     std::filesystem::path payload_;
+    std::string prefix_board_;
     std::string late_cancel_;
     unsigned sequence_ = 0;
     std::optional<ai_worker_proto::Response> read(std::chrono::milliseconds);

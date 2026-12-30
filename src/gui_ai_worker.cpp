@@ -23,6 +23,25 @@ using namespace std::chrono_literals;
 namespace fs = std::filesystem;
 namespace lm = local_ai_manager;
 
+std::string format_npu_summary(const Response& caps) {
+    if (caps.npu.detected) {
+        std::string out = caps.npu.vendor.empty() ? "NPU" : caps.npu.vendor;
+        if (!caps.npu.ep.empty()) out += " · " + caps.npu.ep;
+        else if (!caps.npu.fallback_reason.empty()) out += " · fallback: " + caps.npu.fallback_reason;
+        else out += " detected";
+        if (!caps.npu.precision_mode.empty()) out += " (" + caps.npu.precision_mode + ")";
+        return out;
+    }
+    for (const auto& device : caps.devices) {
+        auto upper = device;
+        for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        if (upper.find("NPU") != std::string::npos || upper.find("XDNA") != std::string::npos ||
+            upper.find("VITISAI") != std::string::npos)
+            return device;
+    }
+    return "NPU not present in worker probe";
+}
+
 fs::path sibling_worker() {
 #ifdef _WIN32
     std::wstring path(32768, L'\0');
@@ -146,7 +165,74 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
             return;
         }
     }
-    call(model_, Event::loaded, 120s);
+    const auto loaded = call(model_, Event::loaded, 120s);
+    caps.plan = loaded.plan;
+    caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
+    caps.snapshot_bytes = loaded.snapshot_bytes;
+    prefix_board_.clear();
+}
+
+Response Worker::apply_plan(std::string kv_type, std::optional<bool> flash_attn, int n_cpu_moe) {
+    model_.kv_type = std::move(kv_type);
+    model_.flash_attn = flash_attn;
+    model_.n_cpu_moe = std::max(0, n_cpu_moe);
+    if (!model_.pack_path.empty() && model_.op == Operation::load_model) {
+        const auto loaded = call(model_, Event::loaded, 120s);
+        caps.plan = loaded.plan;
+        caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
+        caps.snapshot_bytes = loaded.snapshot_bytes;
+        prefix_board_.clear();
+        return loaded;
+    }
+    Response out;
+    out.event = Event::loaded;
+    out.plan.kv_type = model_.kv_type;
+    out.plan.flash_attn_mode = model_.flash_attn ? (*model_.flash_attn ? "on" : "off") : "auto";
+    out.plan.n_cpu_moe = model_.n_cpu_moe;
+    caps.plan = out.plan;
+    return out;
+}
+
+Response Worker::prewarm_board(const std::string& board_hash, const std::string& prefix_text) {
+    if (!supports_kv_offload() || board_hash.empty() || prefix_text.empty())
+        throw std::runtime_error("Board prefix prewarming unavailable.");
+    Request req;
+    req.op = Operation::prewarm_board;
+    req.board_sha256 = board_hash;
+    req.prefix_text = prefix_text;
+    req.slot_id = 0;
+    const auto out = call(req, Event::done, 30s);
+    if (out.prewarmed) {
+        prefix_board_ = board_hash;
+        caps.kv_residency = "resident";
+        caps.snapshot_bytes = 0;
+    }
+    return out;
+}
+
+Response Worker::evict_kv(const std::string& storage) {
+    if (!supports_kv_offload() || prefix_board_.empty())
+        throw std::runtime_error("No warm board prefix to offload.");
+    Request req;
+    req.op = Operation::evict_kv;
+    req.board_sha256 = prefix_board_;
+    req.storage = storage;
+    const auto out = call(req, Event::done, 5s);
+    caps.kv_residency = out.kv_residency;
+    caps.snapshot_bytes = out.snapshot_bytes;
+    return out;
+}
+
+Response Worker::restore_kv() {
+    if (!supports_kv_offload() || prefix_board_.empty())
+        throw std::runtime_error("No evicted board prefix to restore.");
+    Request req;
+    req.op = Operation::restore_kv;
+    req.board_sha256 = prefix_board_;
+    const auto out = call(req, Event::done, 5s);
+    caps.kv_residency = out.kv_residency.empty() ? "resident" : out.kv_residency;
+    caps.snapshot_bytes = out.snapshot_bytes;
+    return out;
 }
 
 bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::string& hash,
@@ -164,11 +250,19 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
         }
         return false;
     }
+    bool prewarmed = false;
+    if (supports_kv_offload() && !hash.empty() && !request.context.board_prefix.empty() && !*request.cancelled) {
+        if (prefix_board_ != hash) {
+            prewarm_board(hash, request.context.board_prefix);
+            prewarmed = true;
+        } else prewarmed = true;
+    }
     Request req;
     req.op = Operation::infer_stream;
     req.id = std::to_string(++sequence_);
     req.board_sha256 = hash;
-    req.prompt = request.context.board_prefix + "\n" + request.context.selection_focus + "\n" + request.question;
+    req.prompt = prewarmed ? (request.context.selection_focus + "\n" + request.question)
+                           : (request.context.board_prefix + "\n" + request.context.selection_focus + "\n" + request.question);
     client_.send(req);
     bool cancelling = false;
     auto deadline = std::chrono::steady_clock::now() + 90s;
@@ -186,7 +280,14 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
         if (cancelling && !out->cancelled && (out->event == Event::done || out->event == Event::error))
             late_cancel_ = req.id;
         if (out->id != req.id) throw std::runtime_error("Worker stream ID mismatch");
-        if (out->event == Event::done) return out->kv_cache_hit;
+        if (out->event == Event::done) {
+            if (!cancelling && !hash.empty() && out->prewarmed) {
+                prefix_board_ = hash;
+                caps.kv_residency = "resident";
+                caps.snapshot_bytes = 0;
+            }
+            return out->kv_cache_hit;
+        }
         if (out->event != Event::token) throw std::runtime_error("Local inference: " + out->error);
         if (!cancelling) emit(out->token);
     }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
 #include "gui_ai_engineering.hpp"
+#include "gui_ai_worker.hpp"
 #include "gui_pdf_fixture.hpp"
 #include "kr/input_sha256.hpp"
 #include <algorithm>
@@ -678,4 +679,47 @@ TEST_CASE_METHOD(Workspace, "Pack manager uses the host slot only after idle off
     REQUIRE(host.slot->offload_to_disk());
     frame.render(panel, doc, view);
     CHECK(host.slot->telemetry().residency == offload::Residency::DiskOffloaded);
+}
+
+TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and XDNA2 NPU summary", "[gui_cl]") {
+    ai_worker_proto::Response caps;
+    CHECK(gui_ai::format_npu_summary(caps) == "NPU not present in worker probe");
+    caps.npu.detected = true;
+    caps.npu.vendor = "AMD XDNA2";
+    caps.npu.ep = "VitisAIExecutionProvider";
+    caps.npu.precision_mode = "INT8_QDQ";
+    CHECK(gui_ai::format_npu_summary(caps) == "AMD XDNA2 · VitisAIExecutionProvider (INT8_QDQ)");
+    caps.npu.ep.clear();
+    caps.npu.fallback_reason = "vitisai_ep_not_found";
+    CHECK(gui_ai::format_npu_summary(caps) == "AMD XDNA2 · fallback: vitisai_ep_not_found (INT8_QDQ)");
+
+    gui_ai::Worker worker(fs::path(KR_NATIVE_WORKER), true);
+    CHECK(worker.supports_kv_offload());
+    CHECK_FALSE(worker.has_warm_prefix());
+    const auto applied = worker.apply_plan("q8_0", true, 12);
+    CHECK(applied.plan.kv_type == "q8_0");
+    CHECK(applied.plan.flash_attn_mode == "on");
+    CHECK(applied.plan.n_cpu_moe == 12);
+
+    ai_copilot::InferenceRequest req;
+    req.question = "check slot";
+    req.context.board_prefix = "BOARD_PREFIX_TOKEN_ALPHA";
+    req.context.selection_focus = "U1";
+    req.cancelled = std::make_shared<std::atomic<bool>>(false);
+    const auto board_hash = input_sha256("board-777a-777b");
+    std::string reply;
+    worker.stream(req, board_hash, [&](std::string tok) { reply += tok; });
+    REQUIRE_FALSE(reply.empty());
+    REQUIRE(worker.has_warm_prefix());
+    CHECK_FALSE(worker.kv_evicted());
+
+    const auto evicted = worker.evict_kv("ram");
+    CHECK(evicted.kv_residency == "ram");
+    CHECK(worker.kv_evicted());
+    CHECK(worker.caps.kv_residency == "ram");
+
+    const auto restored = worker.restore_kv();
+    CHECK(restored.kv_residency == "resident");
+    CHECK(restored.prewarmed);
+    CHECK_FALSE(worker.kv_evicted());
 }

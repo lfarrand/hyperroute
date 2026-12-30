@@ -880,6 +880,15 @@ void GuiLocalAiPanel::State::poll() {
     auto queue = mail;
     if (!queue) {
         if (idle && host.slot) host.slot->offload_if_idle(now_ms());
+        else if (!host.slot && native && native->supports_kv_offload() && native->has_warm_prefix()) {
+            if (idle && !native->kv_evicted()) {
+                try { native->evict_kv("ram"); }
+                catch (const std::exception& e) { pack_message = e.what(); }
+            } else if (!idle && native->kv_evicted()) {
+                try { native->restore_kv(); }
+                catch (const std::exception& e) { pack_message = e.what(); }
+            }
+        }
         return;
     }
     std::lock_guard guard(queue->lock);
@@ -1355,22 +1364,41 @@ void GuiLocalAiPanel::State::show_plan() {
         ImGui::TextWrapped("4096 tokens · GQA estimate %.1f MiB%s", static_cast<double>(plan.cache->bytes) / 1048576.,
                            plan.flash ? "" : " · FP16 values");
     }
-    if (!host.configure) ImGui::TextWrapped("Planning only. This worker cannot change inference settings.");
-    else if (plan.split.status == ai_moe::Status::Ok && ImGui::Button("Use plan")) host.configure(plan);
-    ImGui::BeginDisabled(!host.slot);
+    const bool can_configure = static_cast<bool>(host.configure) || (native && native->supports_plan());
+    if (!can_configure) ImGui::TextWrapped("Planning only. This worker cannot change inference settings.");
+    else if (plan.split.status == ai_moe::Status::Ok && ImGui::Button("Use plan")) {
+        if (host.configure) host.configure(plan);
+        else if (native) {
+            const char* kv_str = plan.precision == ai_kv_quant::KvQuantType::Q8_0 ? "q8_0" :
+                                 plan.precision == ai_kv_quant::KvQuantType::Q4_0 ? "q4_0" : "f16";
+            const std::optional<bool> flash =
+                plan.precision == ai_kv_quant::KvQuantType::FP16 ? std::optional<bool>{plan.flash}
+                                                                 : std::optional<bool>{true};
+            const auto applied = native->apply_plan(kv_str, flash, plan.split.n_cpu_moe);
+            if (applied.plan.flash_attn_mode == "on") plan.flash = true;
+            pack_message = "Applied worker plan · KV " + applied.plan.kv_type +
+                           " · FlashAttention " + applied.plan.flash_attn_mode +
+                           " · --n-cpu-moe " + to_string(applied.plan.n_cpu_moe);
+        }
+    }
+    const bool has_offload = static_cast<bool>(host.slot) || (native && native->supports_kv_offload());
+    ImGui::BeginDisabled(!has_offload);
     ImGui::Checkbox("Idle offload to RAM / NVMe", &idle);
     ImGui::EndDisabled();
     constexpr const char* states[]{"Evicted", "GPU Hot", "RAM Standby", "NVMe Offloaded"};
-    ImGui::Text("Residency   %s", host.slot ? states[static_cast<int>(host.slot->telemetry().residency)] :
-                "Worker telemetry unavailable");
-    string npu;
-    if (native) for (const auto& device : native->caps.devices) {
-        auto upper = device;
-        for (char& c : upper) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        if (upper.find("NPU") != string::npos || upper.find("XDNA") != string::npos || upper.find("VITISAI") != string::npos) npu = device;
+    string residency = "Worker telemetry unavailable";
+    if (host.slot) residency = states[static_cast<int>(host.slot->telemetry().residency)];
+    else if (native && native->supports_kv_offload()) {
+        if (native->caps.kv_residency == "ram") residency = "RAM Standby";
+        else if (native->caps.kv_residency == "nvme") residency = "NVMe Offloaded";
+        else if (native->caps.kv_residency == "resident" || native->has_warm_prefix()) residency = "GPU Hot";
+        else residency = "Idle (no warm prefix)";
+        if (native->caps.snapshot_bytes > 0)
+            residency += " (" + to_string(native->caps.snapshot_bytes) + " B)";
     }
-    ImGui::TextWrapped("Accelerator   %s", !native ? "Worker probe unavailable" :
-        npu.empty() ? "NPU not present in worker probe" : npu.c_str());
+    ImGui::Text("Residency   %s", residency.c_str());
+    const string npu = native ? gui_ai::format_npu_summary(native->caps) : "Worker probe unavailable";
+    ImGui::TextWrapped("Accelerator   %s", npu.c_str());
 }
 
 void GuiLocalAiPanel::State::show_setup() {
