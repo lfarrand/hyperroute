@@ -2702,6 +2702,7 @@ item's work can be done on a cloud machine.
 | 859 | Bidirectional tscircuit Simple Route JSON (--srj-in/--srj-out) converter and optional GIL-released pybind11 Python extension module | CI | board_input, tscircuit_bridge, external_bench, CMakeLists.txt, tests | 65, 133, 164, 168, 184, 370 | open |
 | 860 | Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links | CI | widen_kept, route_quality, route_tidy, audit_report, review_record, tests | 71, 118, 138, 139, 277, 534, 598 | open |
 | 861 | Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off | CI, PC, Mac | router_session_daemon, gpu_capability, kicad_plugin, tests | 202, 210, 295, 785, 819, 820 | open |
+| 862 | Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview | CI, Mac | teardrops, cli, gui_options, routing_plan, altium_reader, altium_writer, tests | 71, 582, 536, 815 | open |
 
 ### Order of work
 
@@ -2763,7 +2764,7 @@ stays in the item table.
 | 38 | Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory | 822, 823, 824, 825, 826, 827, 828, 829 | Phase CP (items 822 to 829, 8 open items requested by Lee on 2026-12-30 pushing Local AI beyond Phase CO). Keep every feature 100% offline, deterministic-CPU-verifier-gated, copy-previewed with single Undo, and zero-network-verified. |
 | 39 | Cross-vendor silicon performance squeeze: Apple Metal 4 & M1-M5 SME/AMX, AMD RDNA3/4 Wave32 DPP/WMMA/BVH8 & Zen 5 3D V-Cache AVX-512/PGO, NVIDIA CUDA Graphs/OptiX/TMA, Intel Xe2 USM/XMX/NPU, long-tail LPT wave & parallel A*, and unified --calibrate-hw auto-tuner | 830, 831, 832, 833, 834, 835, 836, 837 | Phase CQ (items 830 to 837, 8 open items requested by Lee on 2026-12-30). Every kernel strictly obeys Class A/B/C/D contracts, `-ffp-contract=off`, `1t == Nt` determinism, and `0` new KiCad DRC violations, with speed claims gated by exclusive PC (M2) or Apple hardware timing protocols. |
 | 40 | First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room | 838, 839, 840, 841, 842, 843, 844 | Phase CR (items 838 to 844, 7 open items requested by Lee on 2026-12-30 extending Local AI beyond Phase CP). Keep 100% air-gapped zero-network execution, exact CPU/KiCad/ngspice verification gates, and fail-closed honesty on missing models or hardware. |
-| 41 | Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, and session/SRJ/stall-freeze UX | 845, 846, 847, 848, 849, 850, 851, 852, 853, 854, 855, 856, 857, 858, 859, 860, 861 | Phase CS (items 845 to 861, 17 strictly deduplicated clean-room open items from two independent Parallel CLI audits of DingoOz/TraceMaker `v0.13.0`/`26a6daedf5`; see [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)). Every feature is opt-in, offline, `1t == Nt` deterministic, zero-new-KiCad-DRC, and clean-room re-implemented without copying GPL-3.0 code or fixtures. |
+| 41 | Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, full KiCad 10 & Altium teardrop parity, and session/SRJ/stall-freeze UX | 845, 846, 847, 848, 849, 850, 851, 852, 853, 854, 855, 856, 857, 858, 859, 860, 861, 862 | Phase CS (items 845 to 862: 17 clean-room items from two independent Parallel CLI audits of DingoOz/TraceMaker `v0.13.0`/`26a6daedf5`, see [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md), plus item 862 Full KiCad 10 & Altium Designer teardrop parity requested by Lee on 2026-12-30). Every feature is opt-in, offline, `1t == Nt` deterministic, zero-new-KiCad-DRC, and clean-room re-implemented without copying GPL-3.0 code or fixtures. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3496,7 +3497,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 844 -->
     - **844** Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export (follows 815, 822, 827, 828, 829).
 
-41. **Wave 41.** Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, and session/SRJ/stall-freeze UX.
+41. **Wave 41.** Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, full KiCad 10 & Altium teardrop parity, and session/SRJ/stall-freeze UX.
     <!-- 845 -->
     - **845** Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs.
     <!-- 846 -->
@@ -3531,6 +3532,8 @@ Beside the waves: item 7 in a separate visible editor session.
     - **860** Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links (follows 534, 598).
     <!-- 861 -->
     - **861** Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off (follows 202, 295, 785, 819, 820).
+    <!-- 862 -->
+    - **862** Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview (follows 582, 536, 815).
 
 <!-- plan_graph: end order -->
 
@@ -4415,6 +4418,11 @@ flowchart LR
     i860["860 Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links"]
     %% 861
     i861["861 Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off"]
+  end
+  %% Lane: Full KiCad 10 and Altium Designer teardrop parity
+  subgraph full_kicad_10_and_altium_designer_teardrop_parity ["Lane: Full KiCad 10 and Altium Designer teardrop parity"]
+    %% 862
+    i862["862 Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -5909,6 +5917,10 @@ flowchart LR
   i819 --> i861
   %% 861 follows 820
   i820 --> i861
+  %% 862 follows 582
+  %% 862 follows 536
+  %% 862 follows 815
+  i815 --> i862
 ```
 
 <!-- plan_graph: end graph -->
@@ -6349,6 +6361,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Staggered diff crossover, search efficiency guards, and approved stack/layer advisor | `src/diff_pair_router.cpp`, `src/router_search.cpp`, `src/router_portfolio.cpp`, `src/kicad_pcb.cpp`, `src/native_plan.cpp` | **851**, **853**, **854** | Forward-travel staggered-via differential-pair side exchange, crowded-source reversal plus 100k reachability abort and `--search-mem-mb`, and native inner-layer editing with disposable-copy `--try-layers` stack comparisons. |
 | Placement dual-LP lower bounds, fixed-role scoring, finite-pose certification, and UCB1 closure | `src/placer.cpp`, `src/region_infer.cpp`, `src/decoupling_placement.cpp`, `src/two_sided_groups.cpp`, `src/place_route_loop.cpp` | **855**, **856** | Exact dual-LP HPWL lower bounds, frozen reference-revision role evaluation, finite-pose local group branch-and-bound certification, UCB1 bandit routability closure, dynamic decoupling hinge, and movable footprint-owned keepouts. |
 | Stall-freeze replay/TUI, SRJ/pybind11 bridge, trace polish/report back-links, and session/GPU back-off | `src/live_view.cpp`, `src/board_input.cpp`, `tools/tscircuit_bridge.py`, `src/widen_kept.cpp`, `src/audit_report.cpp`, `src/router_session_daemon.cpp`, `src/gpu_capability.cpp` | **858**, **859**, **860**, **861** | Live stall-freeze rejected-path inspector with zstd replay and CLI TUI, bidirectional SRJ plus optional `pybind11` module, `--max-neck-mm`/style linter/octilinear cleanup with JSON-Pointer report links, and transactional session replay, KiCad selected-region routing, offline skills, and shared-GPU VRAM refusal back-off. |
+| Full KiCad 10 and Altium Designer teardrop parity | `src/teardrops.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `src/routing_plan.cpp`, `src/altium_reader.cpp`, `src/altium_writer.cpp` | **862** | Full KiCad 10 and Altium Designer teardrop option parity across vias, pads, routed arcs, T-junctions, and track-width transitions with adaptive shrink-to-fit, Arc/Track/Zone styles, scope/impedance guards, Add/Update/Remove, Altium preservation, and live GUI preview. |
 
 ### Scope and dependency record
 
@@ -30828,6 +30841,29 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 **Done when.** Multi-step session replay reproduces final bytes identically (`1t == 4t`), `route_selected_region` passes headless and live KiCad `10.0.9` single-undo checks, and contended-VRAM stress tests show `< 1%` overhead vs CPU-only with 100% bit-identical routing output.
 
 **Kill criterion.** Do not add autonomous open-ended LLM rip/route loops; stop if GPU refusal fallback alters any routed bit or adds measurable latency on an uncontended GPU.
+
+### 862. Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Full KiCad 10 & Altium Teardrop Parity — Phase CS #18).
+
+**Depends on.** 71, 536, 582, 815.
+
+**Why.** HyperRoute currently exposes only a single boolean `--add-teardrops` toggle with hardcoded defaults in `src/teardrops.cpp`, handles straight segments into vias and pads only, skips junctions completely on clearance collisions instead of shrinking to fit, does not enforce `prefer_zone_connections` against same-net copper zones, and lacks Altium-class styles, junction types, scopes, remove/update operations, and interactive GUI preview.
+
+**Scope.** Deliver complete KiCad 10 and Altium Designer teardrop parity across CLI, GUI, routing plans, KiCad IPC plugin, and Altium `.PcbDoc` I/O:
+- Expose all KiCad 10 geometry parameters (`best_length_ratio`, `max_length_mm`, `best_width_ratio`, `max_width_mm`, `curved_edges`, `filter_ratio`, `allow_two_segments`, `prefer_zone_connections`, `only_when_needed`, `td_onpadinzone`), honor per-pad/per-via `(teardrops ...)` overrides and board-setup defaults, emit `(teardrop (type padvia))` and `(teardrop (type trackend))`, and actually evaluate `prefer_zone_connections` against same-net copper zones.
+- Add Altium-class styles (`Arc` true tangential circular arcs, `Track` tangent track chords, `Zone`/`SolidRegion`), sizing modes (`PercentageOfDiameter` vs `AbsoluteDimension` in mm/mil with min/max clamps), **adaptive shrink-to-fit** (`adjust_to_fit` + optional asymmetric single-side shrinkage instead of dropping junctions on first clearance collision), and strictly DRC-guarded force-fit mode.
+- Extend junction support to **routed `arc` entries** into vias/pads, **track-to-track T-junctions**, and **track-width-change / neck-down transitions**.
+- Add granular target & scope filters: **through-via vs blind/buried vs microvia**, **PTH vs SMD / pad shapes / NPTH-testpoint opt-in**, **outer vs inner copper layers**, **net / net-class / footprint / selected-object / region scope**, and a **controlled-impedance / differential-pair / length-matched exclusion guard** (skipping protected high-speed nets unless explicitly opted in).
+- Add **`Add`, `Update`, and `Remove`/strip** teardrop operations preserving locked teardrops and untouched bytes with single-step byte-identical Undo, Altium `.PcbDoc` teardrop preservation without double-generation, and a live non-mutating GUI Teardrop Properties dialog & canvas preview model.
+
+**Tests.** Catch2 + live KiCad `10.0.9` DRC tests covering via/pad/arc-entry/T-junction/width-change junctions, `Arc`/`Track`/`Zone` styles, percentage vs absolute sizing, adaptive symmetric and asymmetric shrink-to-fit vs unresolvable clearance refusal, `prefer_zone_connections` enforcement inside same-net pours, per-pad/per-via overrides, via-type/layer/net-class/impedance-guard filters, `Add -> Update -> Remove` round-trip with locked-teardrop preservation and single-step Undo, Altium round-trip preservation, GUI preview zero-live-mutation proof, `1t == 4t` determinism, and `0` new KiCad `10.0.9` DRC violations.
+
+**Done when.** All KiCad 10 and Altium Designer teardrop options are exposed and verified across CLI, GUI, routing plans, and native I/O with `0` new KiCad `10.0.9` DRC violations, `>= 90%` changed-line coverage, and byte-identical default routing when teardrops are disabled.
+
+**Kill criterion.** Stop if any teardrop style, adaptive shrink, or force mode introduces a single KiCad `10.0.9` DRC violation, mutates a locked teardrop, perturbs a protected high-speed/impedance net without explicit opt-in, or alters default routing when off.
 
 ## 5. Findings for later stages, and left out on purpose
 
