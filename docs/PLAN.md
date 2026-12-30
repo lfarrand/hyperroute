@@ -2661,6 +2661,7 @@ item's work can be done on a cloud machine.
 | 818 | Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation | CI, PC, Mac | ai_house_style_learner, ai_project_memory, gui_local_ai_panel, tools/ai_lora_trainer.py, tests | 632, 634, 753, 777, 813 | open |
 | 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | open |
 | 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | open |
+| 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | open |
 
 ### Order of work
 
@@ -2718,7 +2719,7 @@ stays in the item table.
 | 34 | Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification | 777, 778, 779, 780, 781 | Phase CL (items 777, 778, 779, and 781 done 2026-12-30 in Merge Train 29; 780 in progress). |
 | 35 | GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider | 782, 783, 784, 785, 786, 787, 788, 789, 790, 791 | Phase CM (items 782 to 791, all 10/10 done 2026-12-30 in Merge Train 29). Clean-room HyperRoute capabilities for GPU rendering, offline EasyEDA migration, parametric 3D enclosure CAD, compact MCP tooling, fast interactive placement, hierarchical schematic navigation, multi-board workspace, order approval gate, first-run onboarding, and optional AMD-signed FastFlowLM XDNA2 NPU local LLM provider with roofline backend selection. |
 | 36 | Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation | 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809 | Phase CN (items 792 to 809, 18 strictly deduplicated open items from two independent Parallel CLI full-site audits of nearfieldnotes.com; see [notes](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)). Keep every check offline, deterministic, and fail-closed (`unassessed` on missing part curves or stackup data). |
-| 37 | First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling | 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820 | Phase CO (items 810 to 820, 11 open items covering Lee's 2026-12-30 first-class Local AI UX roadmap and switching all runtime builds from upstream prebuilt llama.cpp binaries to `https://github.com/lfarrand/llama.cpp`). Keep all inference 100% local, zero-network, CPU-verifier-gated, and `release_approved: false` until Lee's offline Ed25519 `--signoff`. |
+| 37 | First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling | 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820, 821 | Phase CO (items 810 to 821, 12 open items covering Lee's 2026-12-30 first-class Local AI UX roadmap, switching all runtime builds from upstream prebuilt llama.cpp binaries to `https://github.com/lfarrand/llama.cpp`, and automatic Windows AppContainer RX ACL provisioning for bundled DLLs). Keep all inference 100% local, zero-network, CPU-verifier-gated, and `release_approved: false` until Lee's offline Ed25519 `--signoff`. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3396,6 +3397,8 @@ Beside the waves: item 7 in a separate visible editor session.
     - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (follows 762, 767, 768, 769, 782, 791, 810).
     <!-- 820 -->
     - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
+    <!-- 821 -->
+    - **821** Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs (follows 755, 773, 810).
 
 <!-- plan_graph: end order -->
 
@@ -4123,6 +4126,8 @@ flowchart LR
     i810["810 Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001)"]
     %% 811
     i811["811 Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD"]
+    %% 821
+    i821["821 Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs"]
   end
   %% Lane: Local AI deterministic tool orchestrator and v8 qualification
   subgraph local_ai_deterministic_tool_orchestrator_and_v8_qualification ["Lane: Local AI deterministic tool orchestrator and v8 qualification"]
@@ -5409,6 +5414,10 @@ flowchart LR
   i814 --> i820
   %% 820 follows 815
   i815 --> i820
+  %% 821 follows 755
+  %% 821 follows 773
+  %% 821 follows 810
+  i810 --> i821
 ```
 
 <!-- plan_graph: end graph -->
@@ -5829,7 +5838,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | High-speed reach, TDR and C-PHY | `src/serdes_com.cpp`, `src/protocol_compliance.cpp`, `src/fdtd_multiport_tdr.cpp` | **801**, **802**, **806** | Channel reach, redriver/retimer and ESD/CMC loading, whole-route cascaded and measured TDR correlation, and coupled MIPI C-PHY trios. |
 | RF feed topology and PoC | `src/rf_frontend_audit.cpp`, `src/antenna_feed_audit.cpp`, `src/coax_launch_synth.cpp` | **803**, **804** | Unswitched RF tees, switch-connector polarity, trace-vs-U.FL crossover, and broadband PoC choke-ladder isolation. |
 | Thermal joints, jumpers and specialty power | `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/dual_limit_drc.cpp`, `src/dc_cases.cpp`, `src/rf_matching_synth.cpp` | **805**, **809** | Transient plated-joint soldering and AlN thermal jumpers, plus series-cell battery, SIMO scheduling, thermoelectric, and UHF RFID link models. |
-| Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup | `cmake/HyperRouteAiRuntime.cmake`, `tools/package_ai_runtime.py`, `.github/workflows/release.yml`, `src/gui_local_ai_panel.cpp`, `src/gui_onboarding_wizard.cpp` | **810**, **811** | Build and bundle lfarrand/llama.cpp plus ONNX Runtime in releases, embed instant-on Tier-2 GNN micro-pack, and ship plain-English Hardware Auto-Pilot setup. |
+| Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup | `cmake/HyperRouteAiRuntime.cmake`, `tools/package_ai_runtime.py`, `.github/workflows/release.yml`, `src/ai_native_worker_protocol.cpp`, `src/gui_local_ai_panel.cpp`, `src/gui_onboarding_wizard.cpp` | **810**, **811**, **821** | Build and bundle lfarrand/llama.cpp plus ONNX Runtime in releases, automatically provision Windows AppContainer RX ACLs for bundled DLLs, embed instant-on Tier-2 GNN micro-pack, and ship plain-English Hardware Auto-Pilot setup. |
 | Local AI deterministic tool orchestrator and v8 qualification | `src/ai_native_worker_main.cpp`, `src/ai_tool_reasoning_loop.cpp`, `src/ai_spatial_tools.cpp`, `tools/local_circuit_eval.py`, `tools/hrpack_registry.py` | **812**, **813** | GBNF-constrained C++ tool-calling orchestrator with calibrated abstention, plus v8 multi-tier zero-regression qualification and two-key Ed25519 .hrpack release signing. |
 | Canvas-first visual VLM, ghost diff, and quiet co-design | `src/ai_vlm_board_critique.cpp`, `src/ai_autofix_studio_bridge.cpp`, `src/ai_watch_review_pack.cpp`, `src/ai_prompt_refiner.cpp`, `src/gui_app.cpp` | **814**, **815**, **816** | Live visual lasso VLM inspection via mtmd, on-canvas ghost diff-before-apply with DRC/SPICE/thermal deltas, quiet Watch Mode pills, and incremental multi-turn co-design. |
 | Offline datasheet RAG and workspace house-style memory | `src/ai_bom_datasheet_indexer.cpp`, `src/ai_house_style_learner.cpp`, `src/ai_project_memory.cpp`, `src/gui_schematic_editor.cpp` | **817**, **818** | Drop-a-folder PDF datasheet RAG with exact page and bounding-box citations, plus inspectable per-workspace house-style memory and Item-634-gated idle LoRA updates. |
@@ -29370,7 +29379,7 @@ Synthesized from two independent Parallel CLI full-site audits of `https://nearf
 
 **Kill criterion.** Stop if any calculator fabricates missing cell chemistry, SIMO arbitration, thermoelectric `alpha/R/K`, or RFID state-contrast curves.
 
-## Phase CO (Wave 37): First-Class Local AI Experience and `lfarrand/llama.cpp` Runtime Bundling (items 810 to 820)
+## Phase CO (Wave 37): First-Class Local AI Experience and `lfarrand/llama.cpp` Runtime Bundling (items 810 to 821)
 
 Lee (2026-12-30) requested switching HyperRoute's local inference stack from upstream prebuilt `llama.cpp` binaries to source builds of `https://github.com/lfarrand/llama.cpp` and tracking all six pillars required to make HyperRoute's offline Local AI a truly first-class user experience. Every item preserves zero-network OS sandboxing, deterministic CPU verification authority, and `release_approved: false` until Lee's offline Ed25519 `--signoff`.
 
@@ -29571,6 +29580,24 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 **Done when.** KiCad 10 IPC plugin matches `hyperroute-gui` Local AI capabilities 1:1, the onboarding wizard verifies live IPC and offline MCP setup end to end, and all `46` Full-App QA defects are locked closed by passing CI regression tests.
 
 **Kill criterion.** Stop if any plugin action mutates KiCad state without undo/verification, if MCP registration emits outbound network calls, or if any of the `46` audited QA defects reproduces.
+
+### 821. Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30; Windows AppContainer sibling-DLL ACL finding caught during live `lfarrand/llama.cpp` StudyPC verification).
+
+**Depends on.** 755, 773, 810.
+
+**Why.** On Windows, `hyperroute-ai-worker.exe` launches inside the network-free `HyperRoute.NativeAI` AppContainer. While `CreateProcessW` checks the executable under the parent token, the Windows loader maps sibling non-system runtime DLLs (`llama.dll`, `mtmd.dll`, `ggml.dll`, `ggml-base.dll`, `ggml-cpu.dll`, `ggml-vulkan.dll`, `onnxruntime.dll`, `onnxruntime_providers_shared.dll`) under the AppContainer token, failing with `STATUS_ACCESS_DENIED` (`0xC0000022`) on freshly extracted ZIP archives unless the folder grants `Read & Execute (RX)` to the `HyperRoute.NativeAI` AppContainer SID (or `ALL APPLICATION PACKAGES`, `S-1-15-2-1`). Fresh user extractions must work automatically on first launch with zero manual `icacls` steps.
+
+**Scope.** Extend the Windows installer, `tools/package_ai_runtime.py`, and `NativeWorkerClient` (`src/ai_native_worker_protocol.cpp`) so that: (a) the Windows installer and runtime packager automatically apply least-privilege inherited `Read & Execute (RX)` (`(OI)(CI)(RX)`) for the derived `HyperRoute.NativeAI` AppContainer SID (with `ALL APPLICATION PACKAGES` `RX` only as an explicit installer option) to the worker/DLL directory, and read-only (`R`) access to staged `.hrpack` model files; (b) `NativeWorkerClient` checks worker and sibling DLL ACLs before `CreateProcessW` on Windows, automatically grants least-privilege `HyperRoute.NativeAI` `RX` ACEs when the current user has `WRITE_DAC` permission on a freshly extracted portable folder, and returns a clear, actionable error (never a generic transport failure or silent unsandboxed fallback) if an admin-owned directory denies ACL repair; and (c) zero write permissions on binaries/DLLs and zero network capabilities are ever granted to `HyperRoute.NativeAI`.
+
+**Tests.** Automated Windows verification unpacking a fresh `lfarrand/llama.cpp` + ONNX Runtime ZIP into a brand-new temp folder with default NTFS ACLs (verifying `HyperRoute.NativeAI` and `ALL APPLICATION PACKAGES` are initially absent), launching `hyperroute-ai-worker.exe --sandbox` via `NativeWorkerClient` with zero manual `icacls`, and confirming first-launch `probe_capabilities` (`sandbox_enforced: true`, `fixture: false`, `llamacpp: true`, `mtmd: true`, `onnxruntime: true`) and non-fixture `self_test` (`runtime_ok: true`); plus a negative test on an unrepairable ACL-denied folder confirming fail-closed actionable diagnostics and zero silent sandbox bypass.
+
+**Done when.** Fresh Windows ZIP extractions and installer deployments launch the sandboxed `lfarrand/llama.cpp` + ONNX Runtime worker cleanly on first launch without manual `icacls` intervention, while preserving strict least-privilege read-only/RX AppContainer isolation.
+
+**Kill criterion.** Stop if any ACL provisioning grants write access on executables/DLLs to the AppContainer, grants network capabilities, or silently falls back to unsandboxed execution when ACL repair fails.
 
 ## 5. Findings for later stages, and left out on purpose
 
