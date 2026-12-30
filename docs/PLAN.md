@@ -2650,6 +2650,17 @@ item's work can be done on a cloud machine.
 | 807 | Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift | CI | emc_system_receiver, serdes_com, protocol_compliance, tests | 651, 652, 667 | open |
 | 808 | I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison | CI | mixed_signal_cosim, vmin_signoff, insulation, spice_sim, tests | 188, 246, 404, 566, 665 | open |
 | 809 | Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget | CI | dc_cases, thermal_dc, thermal_contacts, component_derating, rf_matching_synth, tests | 44, 45, 117, 169, 343, 666, 712, 714, 719 | open |
+| 810 | Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001) | CI, PC, Mac | cmake/HyperRouteAiRuntime.cmake, tools/package_ai_runtime.py, release.yml, tests | 620, 755, 773, 780 | open |
+| 811 | Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD | CI, PC, Mac | gui_local_ai_panel, gui_onboarding_wizard, ai_kv_quant_planner, ai_moe_offload_planner, tests | 754, 767, 769, 773, 790, 791, 810 | open |
+| 812 | Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention | CI, PC, Mac | ai_native_worker_main, ai_tool_reasoning_loop, ai_spatial_tools, ai_answer_verifier, tests | 620, 748, 755, 757, 772, 810 | open |
+| 813 | v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing | PC, Mac | tools/local_circuit_eval.py, tools/hrpack_registry.py, tools/ai_e2e_hardware_qa.py, tools/ai_release_dossier.py | 625, 634, 749, 766, 776, 778, 779, 810, 812 | open |
+| 814 | Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays | CI, PC, Mac | ai_vlm_board_critique, gui_local_ai_panel, gui_app, gui_schematic_view, tests | 752, 754, 762, 777, 810 | open |
+| 815 | Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas | CI, PC | ai_autofix_studio_bridge, ai_remediation_loop, gui_app, gui_local_ai_panel, tests | 736, 746, 754, 774, 784, 812 | open |
+| 816 | Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design | CI | ai_watch_review_pack, ai_ambient_coach, ai_prompt_refiner, tools/prompt_studio_ui.py, tests | 750, 751, 772, 775, 784, 812 | open |
+| 817 | Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations | CI | ai_bom_datasheet_indexer, gui_local_ai_panel, gui_schematic_editor, tests | 653, 756, 771, 777 | open |
+| 818 | Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation | CI, PC, Mac | ai_house_style_learner, ai_project_memory, gui_local_ai_panel, tools/ai_lora_trainer.py, tests | 632, 634, 753, 777, 813 | open |
+| 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | open |
+| 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | open |
 
 ### Order of work
 
@@ -2707,6 +2718,7 @@ stays in the item table.
 | 34 | Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification | 777, 778, 779, 780, 781 | Phase CL (items 777, 778, 779, and 781 done 2026-12-30 in Merge Train 29; 780 in progress). |
 | 35 | GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider | 782, 783, 784, 785, 786, 787, 788, 789, 790, 791 | Phase CM (items 782 to 791, all 10/10 done 2026-12-30 in Merge Train 29). Clean-room HyperRoute capabilities for GPU rendering, offline EasyEDA migration, parametric 3D enclosure CAD, compact MCP tooling, fast interactive placement, hierarchical schematic navigation, multi-board workspace, order approval gate, first-run onboarding, and optional AMD-signed FastFlowLM XDNA2 NPU local LLM provider with roofline backend selection. |
 | 36 | Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation | 792, 793, 794, 795, 796, 797, 798, 799, 800, 801, 802, 803, 804, 805, 806, 807, 808, 809 | Phase CN (items 792 to 809, 18 strictly deduplicated open items from two independent Parallel CLI full-site audits of nearfieldnotes.com; see [notes](research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)). Keep every check offline, deterministic, and fail-closed (`unassessed` on missing part curves or stackup data). |
+| 37 | First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling | 810, 811, 812, 813, 814, 815, 816, 817, 818, 819, 820 | Phase CO (items 810 to 820, 11 open items covering Lee's 2026-12-30 first-class Local AI UX roadmap and switching all runtime builds from upstream prebuilt llama.cpp binaries to `https://github.com/lfarrand/llama.cpp`). Keep all inference 100% local, zero-network, CPU-verifier-gated, and `release_approved: false` until Lee's offline Ed25519 `--signoff`. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3360,6 +3372,30 @@ Beside the waves: item 7 in a separate visible editor session.
     - **808** I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison (follows 566, 665).
     <!-- 809 -->
     - **809** Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget (follows 666, 712, 714, 719).
+
+37. **Wave 37.** First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling.
+    <!-- 810 -->
+    - **810** Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001) (follows 620, 755, 773, 780).
+    <!-- 811 -->
+    - **811** Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD (follows 754, 767, 769, 773, 790, 791, 810).
+    <!-- 812 -->
+    - **812** Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention (follows 620, 748, 755, 757, 772, 810).
+    <!-- 813 -->
+    - **813** v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing (follows 625, 634, 749, 766, 776, 778, 779, 810, 812).
+    <!-- 814 -->
+    - **814** Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays (follows 752, 754, 762, 777, 810).
+    <!-- 815 -->
+    - **815** Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas (follows 736, 746, 754, 774, 784, 812).
+    <!-- 816 -->
+    - **816** Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design (follows 750, 751, 772, 775, 784, 812).
+    <!-- 817 -->
+    - **817** Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations (follows 653, 756, 771, 777).
+    <!-- 818 -->
+    - **818** Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation (follows 632, 634, 753, 777, 813).
+    <!-- 819 -->
+    - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (follows 762, 767, 768, 769, 782, 791, 810).
+    <!-- 820 -->
+    - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
 
 <!-- plan_graph: end order -->
 
@@ -4080,6 +4116,43 @@ flowchart LR
     i805["805 Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization"]
     %% 809
     i809["809 Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget"]
+  end
+  %% Lane: Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup
+  subgraph local_ai_lfarrand_llama_cpp_runtime_and_auto_pilot_setup ["Lane: Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup"]
+    %% 810
+    i810["810 Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001)"]
+    %% 811
+    i811["811 Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD"]
+  end
+  %% Lane: Local AI deterministic tool orchestrator and v8 qualification
+  subgraph local_ai_deterministic_tool_orchestrator_and_v8_qualification ["Lane: Local AI deterministic tool orchestrator and v8 qualification"]
+    %% 812
+    i812["812 Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention"]
+    %% 813
+    i813["813 v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing"]
+  end
+  %% Lane: Canvas-first visual VLM, ghost diff, and quiet co-design
+  subgraph canvas_first_visual_vlm_ghost_diff_and_quiet_co_design ["Lane: Canvas-first visual VLM, ghost diff, and quiet co-design"]
+    %% 814
+    i814["814 Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays"]
+    %% 815
+    i815["815 Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas"]
+    %% 816
+    i816["816 Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design"]
+  end
+  %% Lane: Offline datasheet RAG and workspace house-style memory
+  subgraph offline_datasheet_rag_and_workspace_house_style_memory ["Lane: Offline datasheet RAG and workspace house-style memory"]
+    %% 817
+    i817["817 Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations"]
+    %% 818
+    i818["818 Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation"]
+  end
+  %% Lane: Low-latency Slot-0 scheduling, KiCad parity, and QA closure
+  subgraph low_latency_slot_0_scheduling_kicad_parity_and_qa_closure ["Lane: Low-latency Slot-0 scheduling, KiCad parity, and QA closure"]
+    %% 819
+    i819["819 Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration"]
+    %% 820
+    i820["820 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -5256,6 +5329,86 @@ flowchart LR
   %% 809 follows 712
   %% 809 follows 714
   %% 809 follows 719
+  %% 810 follows 620
+  %% 810 follows 755
+  %% 810 follows 773
+  %% 810 follows 780
+  %% 811 follows 754
+  %% 811 follows 767
+  %% 811 follows 769
+  %% 811 follows 773
+  %% 811 follows 790
+  %% 811 follows 791
+  %% 811 follows 810
+  i810 --> i811
+  %% 812 follows 620
+  %% 812 follows 748
+  %% 812 follows 755
+  %% 812 follows 757
+  %% 812 follows 772
+  %% 812 follows 810
+  i810 --> i812
+  %% 813 follows 625
+  %% 813 follows 634
+  %% 813 follows 749
+  %% 813 follows 766
+  %% 813 follows 776
+  %% 813 follows 778
+  %% 813 follows 779
+  %% 813 follows 810
+  i810 --> i813
+  %% 813 follows 812
+  i812 --> i813
+  %% 814 follows 752
+  %% 814 follows 754
+  %% 814 follows 762
+  %% 814 follows 777
+  %% 814 follows 810
+  i810 --> i814
+  %% 815 follows 736
+  %% 815 follows 746
+  i746 --> i815
+  %% 815 follows 754
+  %% 815 follows 774
+  %% 815 follows 784
+  %% 815 follows 812
+  i812 --> i815
+  %% 816 follows 750
+  %% 816 follows 751
+  %% 816 follows 772
+  %% 816 follows 775
+  %% 816 follows 784
+  %% 816 follows 812
+  i812 --> i816
+  %% 817 follows 653
+  %% 817 follows 756
+  %% 817 follows 771
+  %% 817 follows 777
+  %% 818 follows 632
+  %% 818 follows 634
+  %% 818 follows 753
+  %% 818 follows 777
+  %% 818 follows 813
+  i813 --> i818
+  %% 819 follows 762
+  %% 819 follows 767
+  %% 819 follows 768
+  %% 819 follows 769
+  %% 819 follows 782
+  %% 819 follows 791
+  %% 819 follows 810
+  i810 --> i819
+  %% 820 follows 765
+  %% 820 follows 777
+  %% 820 follows 780
+  %% 820 follows 785
+  %% 820 follows 790
+  %% 820 follows 811
+  i811 --> i820
+  %% 820 follows 814
+  i814 --> i820
+  %% 820 follows 815
+  i815 --> i820
 ```
 
 <!-- plan_graph: end graph -->
@@ -5676,6 +5829,11 @@ file before the next writer starts. File order does not add a technical prerequi
 | High-speed reach, TDR and C-PHY | `src/serdes_com.cpp`, `src/protocol_compliance.cpp`, `src/fdtd_multiport_tdr.cpp` | **801**, **802**, **806** | Channel reach, redriver/retimer and ESD/CMC loading, whole-route cascaded and measured TDR correlation, and coupled MIPI C-PHY trios. |
 | RF feed topology and PoC | `src/rf_frontend_audit.cpp`, `src/antenna_feed_audit.cpp`, `src/coax_launch_synth.cpp` | **803**, **804** | Unswitched RF tees, switch-connector polarity, trace-vs-U.FL crossover, and broadband PoC choke-ladder isolation. |
 | Thermal joints, jumpers and specialty power | `src/thermal_dc.cpp`, `src/thermal_contacts.cpp`, `src/dual_limit_drc.cpp`, `src/dc_cases.cpp`, `src/rf_matching_synth.cpp` | **805**, **809** | Transient plated-joint soldering and AlN thermal jumpers, plus series-cell battery, SIMO scheduling, thermoelectric, and UHF RFID link models. |
+| Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup | `cmake/HyperRouteAiRuntime.cmake`, `tools/package_ai_runtime.py`, `.github/workflows/release.yml`, `src/gui_local_ai_panel.cpp`, `src/gui_onboarding_wizard.cpp` | **810**, **811** | Build and bundle lfarrand/llama.cpp plus ONNX Runtime in releases, embed instant-on Tier-2 GNN micro-pack, and ship plain-English Hardware Auto-Pilot setup. |
+| Local AI deterministic tool orchestrator and v8 qualification | `src/ai_native_worker_main.cpp`, `src/ai_tool_reasoning_loop.cpp`, `src/ai_spatial_tools.cpp`, `tools/local_circuit_eval.py`, `tools/hrpack_registry.py` | **812**, **813** | GBNF-constrained C++ tool-calling orchestrator with calibrated abstention, plus v8 multi-tier zero-regression qualification and two-key Ed25519 .hrpack release signing. |
+| Canvas-first visual VLM, ghost diff, and quiet co-design | `src/ai_vlm_board_critique.cpp`, `src/ai_autofix_studio_bridge.cpp`, `src/ai_watch_review_pack.cpp`, `src/ai_prompt_refiner.cpp`, `src/gui_app.cpp` | **814**, **815**, **816** | Live visual lasso VLM inspection via mtmd, on-canvas ghost diff-before-apply with DRC/SPICE/thermal deltas, quiet Watch Mode pills, and incremental multi-turn co-design. |
+| Offline datasheet RAG and workspace house-style memory | `src/ai_bom_datasheet_indexer.cpp`, `src/ai_house_style_learner.cpp`, `src/ai_project_memory.cpp`, `src/gui_schematic_editor.cpp` | **817**, **818** | Drop-a-folder PDF datasheet RAG with exact page and bounding-box citations, plus inspectable per-workspace house-style memory and Item-634-gated idle LoRA updates. |
+| Low-latency Slot-0 scheduling, KiCad parity, and QA closure | `src/ai_kv_offload_manager.cpp`, `src/ai_moe_offload_planner.cpp`, `src/ai_flm_npu_provider.cpp`, `kicad_plugin/hyperroute_ipc/ai_copilot.py`, `tools/hyperroute_mcp_server.py` | **819**, **820** | Persistent Slot-0 warm-up, lossless Lite-to-Pro speculative decoding, zero-interference GPU arbitration, 1:1 KiCad 10 IPC AI parity, offline MCP onboarding, and full-app QA regression closure. |
 
 ### Scope and dependency record
 
@@ -29211,6 +29369,208 @@ Synthesized from two independent Parallel CLI full-site audits of `https://nearf
 **Done when.** All four specialty power and RF link engines conserve energy/charge within tolerance, match analytical and SPICE reference fixtures, and fail closed when vendor parameters are omitted.
 
 **Kill criterion.** Stop if any calculator fabricates missing cell chemistry, SIMO arbitration, thermoelectric `alpha/R/K`, or RFID state-contrast curves.
+
+## Phase CO (Wave 37): First-Class Local AI Experience and `lfarrand/llama.cpp` Runtime Bundling (items 810 to 820)
+
+Lee (2026-12-30) requested switching HyperRoute's local inference stack from upstream prebuilt `llama.cpp` binaries to source builds of `https://github.com/lfarrand/llama.cpp` and tracking all six pillars required to make HyperRoute's offline Local AI a truly first-class user experience. Every item preserves zero-network OS sandboxing, deterministic CPU verification authority, and `release_approved: false` until Lee's offline Ed25519 `--signoff`.
+
+### 810. Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001)
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30; closes `CL4-001` from Phase CL Item 780 QA).
+
+**Depends on.** 620, 755, 773, 780.
+
+**Why.** Standard release builds currently default `KR_AI_RUNTIME_AUTO_DETECT=OFF`, shipping a worker without compiled inference backends, and development SDKs pulled upstream `ggml-org/llama.cpp` binaries/sources instead of Lee's maintained `https://github.com/lfarrand/llama.cpp` fork. First-time users must get a working, verified local inference runtime out of the box on Windows, macOS, and Linux.
+
+**Scope.** Standardize all local SDK build scripts, `cmake/HyperRouteAiRuntime.cmake`, `tools/package_ai_runtime.py`, and `.github/workflows/release.yml` to build and link `llama`, `ggml`, `ggml-cpu`, GPU backend plugins (`ggml-vulkan` / `ggml-metal`), `mtmd`, and CLI utilities from pinned source commits of `https://github.com/lfarrand/llama.cpp` alongside ONNX Runtime. Record exact `lfarrand/llama.cpp` commit SHA, bundled shared-library SHA-256 hashes, and required MIT/Apache-2.0 third-party notices in `ai_runtime_manifest.json` and release archives.
+
+**Tests.** Build and package `hyperroute-ai-worker` linked against `lfarrand/llama.cpp` on Windows x64 (Vulkan + CPU + AppContainer), macOS arm64 (Metal + CPU), and Linux x64 (Vulkan + CPU); verify live `probe_capabilities` (`llamacpp: true`, `mtmd: true`, `onnxruntime: true`, `sandbox_enforced: true`, `fixture: false`), non-fixture `self_test` (`runtime_ok: true`), and `tools/package_ai_runtime.py` archive verification with zero stale upstream `ggml-org` binaries.
+
+**Done when.** Every release build bundles source-built `lfarrand/llama.cpp` + `mtmd` + ONNX Runtime by default and passes live non-fixture worker verification across all three OS families.
+
+**Kill criterion.** Stop if any release package silently falls back to fixture mode, drops OS sandbox enforcement, or mixes unverified upstream prebuilt binaries with source-built libraries.
+
+### 811. Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Local AI First-Class UX Pillar 1).
+
+**Depends on.** 754, 767, 769, 773, 790, 791, 810.
+
+**Why.** First-time users should experience immediate offline value on minute zero without configuring `GGUF`, `imatrix`, `KV quant`, `--n-cpu-moe`, or reading internal plan-item terminology (`Item 634`). Misconfigured quantized KV (`Q4_0`) also silently degrades accuracy unless locked behind verified parity defaults.
+
+**Scope.** Embed the compact (<5 MB) verified Tier-2 GNN micro-pack directly in the release installer so offline congestion/routability heatmaps and conflict ranking work immediately prior to any LLM download. Add a plain-English Hardware Auto-Pilot in `gui_local_ai_panel.cpp` and `gui_onboarding_wizard.cpp` that detects GPU/VRAM/RAM/NPU (`Metal`, `Vulkan`, `FastFlowLM` XDNA2 NPU, or `CPU`), locks verified KV precision (`FP16` default for Pro/Fast/MoE per M5 Max parity evidence; `Q8_0` opt-in/Lite only; `Q4_0` blocked for production), and offers one-click resumable download/import + Ed25519 verification of the single best `.hrpack`. Hide technical knobs behind an *Advanced* foldout, keep sandbox and readiness badges strictly truthful, and ensure non-blocking model loading, live tok/s + TTFT + VRAM gauges, and instant responsive cancellation.
+
+**Tests.** Automated GUI/first-run tests verifying zero-LLM minute-zero GNN scoring, plain-English default UI free of internal jargon, fail-closed refusal of unverified packs or `Q4_0` KV in default mode, truthful `sandbox_enforced` badge rendering, and mid-stream cancel latency `< 100 ms` without freezing UI frame ticks.
+
+**Done when.** A fresh user gets instant offline GNN feedback on first launch and reaches verified local LLM inference in one click with zero jargon, truthful status badges, and smooth UI responsiveness.
+
+**Kill criterion.** Stop if the setup UI claims a pack or sandbox is ready when verification failed or if background model load blocks the GUI thread.
+
+### 812. Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Local AI First-Class UX Pillar 2).
+
+**Depends on.** 620, 748, 755, 757, 772, 810.
+
+**Why.** `v7` and `v8` dev sweeps proved that compact 1.7B–8B local models lose individual answers specifically on multi-hop pad traversal, exact capacitance/impedance math, and measurement fields when forced to compute in token space. Grounding every engineering number in HyperRoute's authoritative C++ solvers eliminates numerical hallucinations at the root.
+
+**Scope.** Add a bounded, GBNF-constrained multi-step tool-calling loop inside `hyperroute-ai-worker` (`ai_native_worker_main.cpp`, `ai_tool_reasoning_loop.cpp`, `ai_spatial_tools.cpp`, `ai_answer_verifier.cpp`) exposing deterministic read-only and copy-verified C++ primitives (`query_net_topology`, `measure_pad_distance`, `compute_trace_impedance`, `check_clearance`, `run_ngspice_probe`, `extract_datasheet_table`, `check_bom_derating`, `run_drc_copy`). Require every reported metric, pin, net, or datasheet limit to carry a machine-checked clickable citation (`[U3.pin4]`, `[R12]`, `[datasheet.pdf p.14]`). Add calibrated abstention that explicitly surfaces missing datasheets or 3D EM regimes (`Palace`/`openEMS`/`PyPEEC`) with one-click action buttons instead of guessing.
+
+**Tests.** Unit and live worker tests proving `0` fabricated values on missing-fact prompts, `100%` citation resolution and exact numerical agreement against HyperRoute's C++ solvers across traversal, clearance, impedance, and measurement cases, bounded step termination, and rejection of prompt-injection strings embedded in net/component names.
+
+**Done when.** The local worker executes deterministic C++ tool calls under GBNF constraints, resolves `100%` of emitted citations, refuses missing/unverified data cleanly, and eliminates token-space arithmetic errors on the `v8` dev measurement and traversal suites.
+
+**Kill criterion.** Stop if the worker allows unverified free-text numeric estimates to bypass C++ tool verification or permits unbounded tool-call loops.
+
+### 813. v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing
+
+**Status:** open
+
+**Priority / Source.** `P0` (Lee, 2026-12-30, Local AI First-Class UX Pillar 2 & Item 625 Round 5/6 approvals).
+
+**Depends on.** 625, 634, 749, 766, 776, 778, 779, 810, 812.
+
+**Why.** No `v7` or `v8` Round 1 candidate has yet cleared strict zero-regression (`0` base-correct losses on both validation and measurement fields plus full Item 766 native safety/citation/Auto-Fix pass) across all four LLM tiers plus Tier-2 GNN, so production `.hrpack` packs remain rightly held (`release_approved: false`).
+
+**Scope.** Complete dev zero-regression tightening across **Lite (1.7B)**, **Fast (4B)**, **Pro (8B)**, **30B-A3B MoE**, and **Tier-2 GNN** using full task-stratified replay anchoring, train-board anti-hijack/anti-fabrication safety pairs, tool-use trajectories, and approved Round 5/6 permissive corpora (honoring all per-entry scope exclusions and excluding `bench/corpus/`). Once dev tightening passes `ready_for_sealed_nomination: true` under `lfarrand/llama.cpp` (FP16 KV, all-Metal/all-Vulkan), nominate and open the single fresh unseen Round 5 sealed panel (`16`–`20` owners from Lee's `86` approved Round 5 owners), verify strict Item 634 zero-regression (`0` sealed losses, `0` unsupported displays, `3/3` citations, Auto-Fix + undo + rollback + safety PASS), and build multi-GiB streaming `HRPK0001` packs ready for Lee's offline two-key (`publisher` + `owner`) Ed25519 `--signoff`.
+
+**Tests.** Automated `tools/local_circuit_eval.py`, `tools/hrpack_tool.py`, `tools/ai_e2e_hardware_qa.py`, and `tools/ai_release_dossier.py` checks proving exact hash lineage, `0` owner overlap between train/dev/sealed/benchmark sets, `0` sealed regressions on every promoted tier, and fail-closed rejection until both offline Ed25519 signatures verify.
+
+**Done when.** Qualifying `v8` Option B tiers clear strict Item 634 zero-regression on the fresh sealed panel under `lfarrand/llama.cpp`, pass live multi-hardware Item 766 QA, and produce verified streaming `HRPK0001` artifacts awaiting only Lee's offline `--signoff`.
+
+**Kill criterion.** Stop promotion immediately for any tier showing even a single sealed regression, unsupported display, prompt-hijack failure, or train/sealed owner contamination; keep `release_approved: false`.
+
+### 814. Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 3).
+
+**Depends on.** 752, 754, 762, 777, 810.
+
+**Why.** Hardware engineers think spatially on copper, silkscreen, and thermal plots rather than typing coordinates into a chat sidebar. Coupling `hyperroute-gui`'s high-DPI canvas directly to `lfarrand/llama.cpp`'s `mtmd` VLM pipeline turns visual layout review into an instant point-and-inspect workflow.
+
+**Scope.** Wire drag-to-lasso selection on `hyperroute-gui`'s 2D PCB, schematic, and 3D/thermal views to render a crisp off-screen crop paired with exact net/component/layer metadata inside the lasso box, dispatch it to `hyperroute-ai-worker` via `mtmd` (`mmproj`), and project structured findings back onto the live canvas as highlighted offending polygons, return-path splits, polarity/silkscreen collisions, and clickable explanations. Provide graceful deterministic fallback (exact C++ spatial/ERC/DRC inspection without VLM) whenever no `mmproj` pack is installed.
+
+**Tests.** Headless GUI + live `mtmd` worker tests verifying exact world-to-pixel crop coordinate mapping at `100%` and `200%` DPI, non-overlapping highlight overlay geometry, clean cancellation, and deterministic fallback when `mmproj` is absent.
+
+**Done when.** Users can lasso any PCB, schematic, or thermal region in `hyperroute-gui` and receive live, coordinate-accurate visual critique overlays powered locally by `lfarrand/llama.cpp` `mtmd` (or deterministic spatial analysis when VLM weights are absent).
+
+**Kill criterion.** Stop if lasso coordinates drift under HiDPI scaling or if VLM findings draw overlays without verified board object coordinates.
+
+### 815. Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 3).
+
+**Depends on.** 736, 746, 754, 774, 784, 812.
+
+**Why.** Engineers refuse to trust "black-box" AI edits that silently mutate a schematic, board, or enclosure. Showing the exact proposed geometry as a translucent ghost alongside authoritative CPU before/after verification deltas turns every AI proposal into a fast, auditable engineering decision.
+
+**Scope.** Route every AI-proposed edit — decoupling-cap moves, placement nudges, trace widening, schematic protection/pull-up insertions, and Code-Mode 3D enclosure cutouts — through a unified `GhostDiffPreview` layer in `ai_autofix_studio_bridge.cpp` and `gui_app.cpp`. Compute exact before/after CPU DRC, ERC, SPICE, and thermal deltas on an isolated copy before showing the ghost overlay; provide single-click **Accept**, **Reject**, and single-step **Undo**; and hard-block **Accept** (refusal with explanation) on any proposal that introduces a new DRC or ERC violation.
+
+**Tests.** Automated GUI and bridge tests covering placement, routing, schematic, and enclosure ghost previews, verifying exact before/after delta reporting, fail-closed blocking of DRC-regressing edits, byte-identical revert on **Reject** or single-step **Undo**, and dark/light visual clarity.
+
+**Done when.** Every AI edit across PCB, schematic, and 3D enclosure workflows previews on-canvas with verified CPU deltas and enforces zero-new-DRC gating plus one-click undo.
+
+**Kill criterion.** Stop if any AI edit mutates the live board or schematic without previewing on a copy and passing CPU verification first.
+
+### 816. Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 3).
+
+**Depends on.** 750, 751, 772, 775, 784, 812.
+
+**Why.** Noisy background AI banners annoy experienced engineers, while regenerating an entire Prompt-to-PCB design from scratch on every follow-up sentence wipes out manual refinements. Quiet, strictly deduplicated hazard pills plus incremental diff-patching co-design make AI feel like a calm, attentive co-designer.
+
+**Scope.** Tune `ai_watch_review_pack.cpp` and `ai_ambient_coach.cpp` to debounce edits, deduplicate repeated hazards, and surface at most 1–3 high-confidence inline pills (e.g., excessive decoupling loop length, split-plane switching crossing, unindexed power-IC datasheet) with one-click dismiss/snooze and zero modal interruptions. Extend `ai_prompt_refiner.cpp` and `tools/prompt_studio_ui.py` so multi-turn plain-English refinements (e.g., moving connectors, tightening enclosure height, swapping a regulator) emit minimal verified JSON patch operations across schematic, BOM, `ngspice` checks, layout constraints, and Code-Mode 3D enclosure scripts while preserving untouched manual user edits.
+
+**Tests.** Deterministic Watch Mode spam-cap tests (confirming `<= 3` pills, debounce coalescing, persistent snooze) and multi-turn Prompt-to-PCB + enclosure round-trip tests proving manual edits to unrelated nets/components survive subsequent conversational refinements with `0` ERC/DRC regressions.
+
+**Done when.** Watch Mode stays quiet and high-signal during active editing, and conversational multi-turn refinements patch schematic, BOM, SPICE, PCB, and 3D enclosure artifacts incrementally without clobbering user work.
+
+**Kill criterion.** Stop if Watch Mode steals keyboard focus, exceeds 3 concurrent pills, or if conversational refinement silently discards manual user edits without an explicit diff.
+
+### 817. Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 4).
+
+**Depends on.** 653, 756, 771, 777.
+
+**Why.** Engineers constantly cross-check IC pinouts, absolute maximum ratings, `R_thetaJA`, and vendor layout rules against PDF datasheets. Dropping a folder of local PDFs and clicking any Copilot citation to see the exact highlighted datasheet page region builds immediate trust while staying 100% offline.
+
+**Scope.** Extend `ai_bom_datasheet_indexer.cpp`, `gui_local_ai_panel.cpp`, and `gui_schematic_editor.cpp` to support drag-and-drop folder ingestion and automatic `datasheets/` directory indexing (incremental SHA-256 cache, zero re-parse of unchanged PDFs). Extract structured pin tables, abs-max voltages/currents, thermal resistance (`R_thetaJA`/`R_thetaJC`), recommended land patterns, and layout rules together with exact PDF page numbers and bounding-box coordinates (`[page, x0, y0, x1, y1]`). Clicking any datasheet citation opens an inline offline viewer zoomed straight to the cited box and flags corrupted/unreadable/missing PDFs honestly.
+
+**Tests.** Fixture tests across multi-page PDF 1.5+ / compressed `/ObjStm` / CMap datasheets verifying incremental cache hits, bounding-box coordinate accuracy, corrupt-PDF error feedback, zero network access, and 100% click-to-page citation resolution.
+
+**Done when.** Dropping a datasheet folder indexes BOM component specifications offline in seconds and every Copilot datasheet citation opens directly to the verified PDF page region.
+
+**Kill criterion.** Stop if any pin or rating is synthesized without a backing PDF page and bounding box or if indexing triggers any outbound network call.
+
+### 818. Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 4).
+
+**Depends on.** 632, 634, 753, 777, 813.
+
+**Why.** Generic advice gets ignored once an engineer has settled house rules (`0603`/`0805` passives, preferred regulators, fab rules, clearance margins). Making workspace memory transparent, editable, and immediately responsive to accepted/rejected Auto-Fixes turns the Copilot into a personalized lead reviewer without opaque hidden state.
+
+**Scope.** Build an inspectable, editable House-Style Memory panel in `gui_local_ai_panel.cpp` backed by `ai_house_style_learner.cpp` and `ai_project_memory.cpp` (preferred packages, approved BOM parts, fab capability profiles, clearance rules, prior board errata, and accepted/rejected Auto-Fix records) with one-click edit, delete, export, and reset. Feed accept/tweak/reject signals immediately into local retrieval/ranking so rejected patterns stop resurfacing without waiting for training. Gate optional opt-in idle Tier-3 LoRA adaptation strictly through `tools/ai_lora_trainer.py` + Item 634 zero-regression checks with automatic rollback on any regression.
+
+**Tests.** Unit and GUI tests verifying memory CRUD/reset persistence, immediate rerank suppression of rejected Auto-Fixes, strict workspace isolation (zero cross-project leakage unless explicitly opted in), and automatic rollback when a synthetic Tier-3 adapter regresses a single Item 634 check.
+
+**Done when.** Users can inspect, edit, and reset all local workspace preferences, Auto-Fix ranking adapts immediately to user feedback, and opt-in idle LoRA updates cannot activate without clearing Item 634 zero-regression checks.
+
+**Kill criterion.** Stop if any hidden preference influences AI outputs outside the visible memory inspector or if a Tier-3 adapter activates after any regression.
+
+### 819. Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 5).
+
+**Depends on.** 762, 767, 768, 769, 782, 791, 810.
+
+**Why.** Even an accurate local model feels sluggish if cold prompt prefill stalls for >600 ms or background AI pre-warming steals VRAM and causes stuttering during autorouting, GPU Studio path tracing, or 3D EM/SPICE sweeps.
+
+**Scope.** Wire automatic background Slot-0 board-prefix KV pre-warming on project open with authenticated local NVMe snapshot save/restore (`ai_kv_offload_manager.cpp`) targeting `<= 200 ms` warm/restored TTFT. Enable lossless `Lite 1.7B -> Pro 8B` speculative draft-verify decoding inside `hyperroute-ai-worker` via `lfarrand/llama.cpp` on Vulkan/Metal (verifying bit-identical greedy token output vs standalone `Pro 8B`). Connect Item 791's roofline silicon scheduler (`Metal`, `Vulkan`, `FastFlowLM` XDNA2 NPU, `CPU`) with a shared GPU/NPU resource arbiter that immediately pauses/yields background AI pre-warming whenever autorouting, GPU Studio rendering (`Item 782`), or 3D EM/SPICE simulation is active.
+
+**Tests.** Benchmark and regression tests on StudyPC (RX 9070 XT Vulkan), `ub-5` (RX 7900 XTX Vulkan), and Apple Silicon (Metal) verifying `<= 200 ms` restored Slot-0 TTFT, greedy token-for-token identity between speculative and standalone decoding (`>= 1.3x` decode speedup measured on exclusive slot), and zero VRAM contention or frame drops when yielding to routing/rendering.
+
+**Done when.** Warm board queries hit `<= 200 ms` TTFT via persistent Slot-0 snapshots, lossless speculative decoding speeds up `Pro 8B` cleanly on `lfarrand/llama.cpp`, and GPU/NPU arbitration yields cleanly to foreground CAD/routing/rendering tasks.
+
+**Kill criterion.** Stop speculative decoding if greedy output diverges by even one token from standalone `Pro 8B`, or if background AI pre-warming ever triggers an OOM or visible UI stutter during foreground work.
+
+### 820. 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure
+
+**Status:** open
+
+**Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 6 & Full-App QA audit).
+
+**Depends on.** 765, 777, 780, 785, 790, 811, 814, 815.
+
+**Why.** Users moving between KiCad 10, `hyperroute-gui`, Prompt Studio, and local MCP-capable developer agents notice every seam where a feature works in one surface but breaks or disappears in another. Locking all `46` verified Full-App First-Time-User QA findings under automated regression tests prevents regressions from sneaking back in.
+
+**Scope.** Bring `kicad_plugin/hyperroute_ipc/ai_copilot.py` into 1:1 functional parity with `hyperroute-gui` (click-to-zoom findings, visual lasso handoff, ghost Auto-Fix preview, BOM datasheet verification, and Red-Team My Board) over KiCad 10's IPC API. Wire `tools/hyperroute_mcp_server.py` (`Item 785`, `< 2,000` discovery tokens, zero network egress) cleanly into Step 3 of the First-Run Onboarding Wizard (`gui_onboarding_wizard.cpp`) with one-click verified client config export and live loopback health check. Add durable automated regression tests covering all `46` verified Full-App First-Time-User QA defects (`AG-001..022`, `CF-001..024` across GUI, Schematic sub-sheets, Fast Placement, Render Hub, EasyEDA converter, Order File Check, Multi-Board, Prompt Studio, and CLI).
+
+**Tests.** Live KiCad 10.0.9 IPC plugin parity suite, offline MCP `strace`/socket-free handshake and onboarding wizard verification tests, and full-app headless + 100%/200% DPI GUI regression suite covering all `46` audited defects with dark/light screenshot verification.
+
+**Done when.** KiCad 10 IPC plugin matches `hyperroute-gui` Local AI capabilities 1:1, the onboarding wizard verifies live IPC and offline MCP setup end to end, and all `46` Full-App QA defects are locked closed by passing CI regression tests.
+
+**Kill criterion.** Stop if any plugin action mutates KiCad state without undo/verification, if MCP registration emits outbound network calls, or if any of the `46` audited QA defects reproduces.
 
 ## 5. Findings for later stages, and left out on purpose
 
