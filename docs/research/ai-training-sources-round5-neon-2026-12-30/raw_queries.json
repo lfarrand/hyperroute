@@ -1,0 +1,449 @@
+{
+  "date": "2026-12-30",
+  "round": "round5-neon",
+  "base_commit": "5e8b444d46e00b65d0ba8b0e43c88f3407a4b1b7",
+  "tool": "parallel-cli",
+  "prior_dedup_baseline": {
+    "indexed_json_files_count": 15,
+    "indexed_md_files_count": 27,
+    "indexed_prior_manifest_entries": 388,
+    "indexed_prior_owners": 490,
+    "indexed_prior_repos": 614,
+    "indexed_prior_urls": 1761,
+    "indexed_prior_dois": 53,
+    "indexed_prior_zenodo_ids": 37,
+    "indexed_bench_corpus_names": 227,
+    "dropped_prior_owner_overlaps_during_screening": 209,
+    "dropped_prior_zenodo_overlaps_during_screening": 4,
+    "dropped_derived_copies_or_upstream_overlaps": [
+      "DDSC-Retr0/RobotTEST-autonomous- (contains DEV-G2-NANO.kicad_pcb copied from prior-owner theta-machines)",
+      "Matele0/open-lcc-board (fork/copy of prior-owner variegated-coffee/open-lcc-board + 4 SnapEDA CC-BY-SA subdirs)",
+      "Computing-Intelligent-Decision-Team/AnalogGym-Opt (wraps prior-owner CODA-Team/AnalogGym circuit suite)",
+      "Vedant-629/custom-STM32F405-flight-controller (derived directly from Round 5 candidate Ozonised/FeroFlyF405)",
+      "rjwalters/kicad-tools (GitHub transfer redirect to prior-owner 2AMLogic/kicad-tools)"
+    ]
+  },
+  "parallel_deep_research_runs": [
+    {
+      "run_label": "deep_research_1_kicad_and_eco",
+      "command": "parallel-cli research run --processor pro-fast --text",
+      "run_id": "trun_a9856c03704240288ba1b5aa974969aa",
+      "scope": "Multi-sheet KiCad 7/8/9/10 open hardware repos (power trees, buck/boost, MCU/FPGA, USB-C PD, CAN-FD, Ethernet, PoE, motor drives, DAQ) and multi-revision ECO/errata repos under strictly permissive licenses",
+      "status": "completed"
+    },
+    {
+      "run_label": "deep_research_2_spice_and_kicad_sim",
+      "command": "parallel-cli research run --processor pro-fast --text",
+      "run_id": "trun_a9856c0370424028a6a2dfb8043843fa",
+      "scope": "Permissive SPICE/ngspice testbenches (.cir/.sp/.spice/.meas/CSV), active filters, op-amps, LDOs, SMPS decks, and integrated KiCad+ngspice simulation repos",
+      "status": "completed"
+    }
+  ],
+  "parallel_extract_batches": [
+    {
+      "batch_label": "extract_codeberg_zenodo_license_guides",
+      "extract_id": "extract_1a3035bea9fa3df3a82f9d56f87a4435",
+      "urls_extracted": 6,
+      "urls": [
+        "https://codeberg.org/TristanCacqueray/open-hardware-opdo",
+        "https://codeberg.org/jonnyh/jorebo",
+        "https://zenodo.org/records/24024949",
+        "https://github.com/tropicsquare/devboards/blob/main/LICENSES/LICENSE_GUIDE.md",
+        "https://github.com/ubopod/ubo-pcb/blob/main/README.md",
+        "https://github.com/performance-tuned/sd-net-2.5/blob/main/README.md"
+      ]
+    }
+  ],
+  "parallel_search_queries": [
+    {
+      "query_id": "q01_kicad8_usbc_pd_buck_mit",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_4c72e5a067eddac0140cba2d73e17128",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/antmicro/usb-c-power-adapter",
+        "https://github.com/wozniak-works/Internal-USB-Hub",
+        "https://github.com/antmicro/poe-usb-c-pd-converter",
+        "https://github.com/8aChristian/-Smart-Multi-Cell-BMS-USB-C-Power-Delivery-Hub-2S-3S-45W-65W-",
+        "https://github.com/nktkt/drone-circuit-usb-pd-power",
+        "https://github.com/phancak/USBPD_Board"
+      ]
+    },
+    {
+      "query_id": "q02_kicad_stm32_can_fd_eth_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_dde2b5a084476b315c5a90802d819c7b",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/zeroerrata/can-fd-lin-gateway",
+        "https://github.com/ridhinva/pocket-s",
+        "https://github.com/SameSameIndustry/STM32_UDP2CAN_controller",
+        "https://github.com/emirezio/Industrial-ESP32-S3-IoT-Controller",
+        "https://github.com/archimedes-market/kicad-stm32-reference-design",
+        "https://github.com/gmarocco/ESP32indEVB"
+      ]
+    },
+    {
+      "query_id": "q03_kicad_fpga_power_tree_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_067191bc9aa031f4e6e0ef474ceb1762",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/antmicro/dc-scm-osm-l-carrier-card",
+        "https://github.com/antmicro/osm-l-bmc-som",
+        "https://github.com/antmicro/kintex-410t-devboard",
+        "https://github.com/adilsondias-engineer/35-standalone-appliance-pcb",
+        "https://github.com/AAWO/CPArti-FPGA-Development-Board",
+        "https://github.com/antmicro/polarfire-som"
+      ]
+    },
+    {
+      "query_id": "q04_kicad_bms_inverter_esc_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_b67b3ce4914d7a8b751ede312f52ed9c",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/Nexperia/NEVB-MTR1-C-1",
+        "https://github.com/Open-Power-Electronics/OpenPE/blob/main/resources/example-catalog/sources/battery-balancer/README.md",
+        "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware",
+        "https://github.com/jaisor/SNAP_Power_Controller",
+        "https://github.com/Abhi90808/Solar-MPPT-Charger-CN3791-",
+        "https://github.com/ARYA-mgc/3phase-bldc-driver-pcb"
+      ]
+    },
+    {
+      "query_id": "q05_kicad_daq_oscilloscope_sdr_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_2a44fcbe89baa641cdf773ca72924a37",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/Protocentral/ProtoCentral_ads1262",
+        "https://github.com/romavis/lwdo-sdr-hw",
+        "https://github.com/EliMattingly22/Simple_Impedance_Analyzer",
+        "https://github.com/antmicro/ict-baseboard",
+        "https://github.com/OLIMEX/iCE40-ADC",
+        "https://github.com/republicofmakers/HW-KICAD-MCU-STM32-External-ADC-DAC"
+      ]
+    },
+    {
+      "query_id": "q06_kicad_codeberg_gitlab_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_da4a0300e0ef1a994978704be6e341ea",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://gitlab.awi.de/osbk/hardware-modules/i2",
+        "https://gitlab.awi.de/osbk/hardware-modules/m1",
+        "https://gitlab.awi.de/osbk/hardware-modules/m2",
+        "https://gitlab.com/ohwr/cern-kicad-libs",
+        "https://gitlab.com/acubesat/obc/obc-pcb",
+        "https://github.com/Hanqaqa/Easyduino"
+      ]
+    },
+    {
+      "query_id": "q07_kicad_robotics_flight_controller",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_0cd33bf08dee7f71e47f79701fb0c242",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/Prateek-elec/custom-flight-controller-pcb",
+        "https://github.com/MaroMetelski/quadcopter-hw",
+        "https://github.com/KyotoVLATech/Circuit_ILOHA",
+        "https://github.com/Ozonised/FeroFlyF405",
+        "https://github.com/Project-Emerge/rover-circuit",
+        "https://github.com/OUXT-Polaris/plug-in-supply-distributor"
+      ]
+    },
+    {
+      "query_id": "q08_kicad_audio_synth_dac_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_e0e50df8c5654aab3b260ea86fdb5ec2",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/SpeedUp-Tech/mini-synthesizer-kicad-schematic",
+        "https://github.com/halfstudents/TPA3116D2-Stereo-Amplifier",
+        "https://github.com/f4hpu/tda_bridge",
+        "https://github.com/YamamotoWorksDev/AK4619_Module",
+        "https://github.com/Thierry-oshw/10_Audio_Facile",
+        "https://github.com/fsanzeni/PCM3168APAP-breakout"
+      ]
+    },
+    {
+      "query_id": "q09_kicad_zenodo_cern_ohl_p",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_2efdae4f20beccf29816cd43282ba770",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://zenodo.org/records/13763227",
+        "https://zenodo.org/records/21892119",
+        "https://zenodo.org/records/21159006",
+        "https://zenodo.org/records/18377393",
+        "https://zenodo.org/records/21101131",
+        "https://zenodo.org/records/13612249"
+      ]
+    },
+    {
+      "query_id": "q10_kicad_isc_0bsd_unlicense_hardware",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_c11034e2ad13a30fb7d6a19ac0632e1d",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware",
+        "https://github.com/wozniak-works/Internal-USB-Hub",
+        "https://github.com/MuffinByteLabs/esp32s3-plant-monitor",
+        "https://github.com/azais-corentin/espion/blob/main/hardware/espion-cam/README.md",
+        "https://github.com/pmatecki97/linear-lab-psu-0-30v-3a",
+        "https://github.com/PfannenHans/fan32-hardware"
+      ]
+    },
+    {
+      "query_id": "q11_ngspice_meas_testbench_csv_mit",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_028ddbe7e638284420ed09fe30476c15",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/edneymatheus/open-analog-diamond-testbench",
+        "https://github.com/IHP-GmbH/IHP-Open-PDK/blob/main/ihp-sg13g2/libs.tech/gnucap/tests/ngspice/capacitor/tb_cap_cmomi_typ.sp",
+        "https://github.com/IHP-GmbH/IHP-Open-PDK/blob/main/ihp-sg13g2/libs.tech/gnucap/tests/ngspice/capacitor/tb_cap_cmomf_typ.sp",
+        "https://github.com/lhrodovalho/AICSP2022RAIL/blob/main/lib/ngspice/pvt/pvt_sf_125.spice",
+        "https://github.com/CODA-Team/AnalogGym/blob/main/AnalogGym/Amplifier/amp_spice_testbench/TB_Amplifier_ACDC.cir",
+        "https://github.com/lhrodovalho/AICSP2022RAIL/blob/main/lib/ngspice/tb_ol_ac_cmrr.spice"
+      ]
+    },
+    {
+      "query_id": "q12_ngspice_smps_buck_boost_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_7432bcef1cda837a262230ecdcb6c8ef",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/dilipboidya/buck-converter",
+        "https://github.com/NatanaelBimo/buck-n-inverter-simulation",
+        "https://github.com/nktkt/buck-converter-sim",
+        "https://github.com/Deepakkkxd/Boost_PFC_converter",
+        "https://github.com/dilipboidya/boost-converter",
+        "https://github.com/westonb/open-pmic"
+      ]
+    },
+    {
+      "query_id": "q13_ngspice_filter_opamp_amp_decks",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_ec84ff0554cddf9696646fbb1d902be0",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/bradleybeatz1313/ngspice-analog-simulations",
+        "https://github.com/TechBlueprint-V/Two-stage-Op-amp",
+        "https://github.com/d65134034-design/-Precision-Bandgap-Reference",
+        "https://github.com/rohinthram/opamp_tapeout_mpw4",
+        "https://github.com/SamarthIchageri844/ngspice-mac-lab-kit",
+        "https://github.com/garchibong4g/sky130-cmos-opamp"
+      ]
+    },
+    {
+      "query_id": "q14_kicad_integrated_ngspice_sim",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_ca4d74cab2a6fec4169807539f49b095",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/aqsnyder/kicad-spice",
+        "https://github.com/ndhananj/kicad_ngspice_generation",
+        "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware",
+        "https://github.com/xdylanm/spiceanalyst",
+        "https://github.com/labtroll/KiCad-Simulations",
+        "https://github.com/aklofas/kicad-happy"
+      ]
+    },
+    {
+      "query_id": "q15_spice_python_ngspice_benchmark_csv",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_d8a8ed9dae03ae207b4133299711455d",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/SJTU-YONGFU-RESEARCH-GRP/spice_model_benchmark",
+        "https://github.com/Kevin1289/skidl-spec2circuit",
+        "https://github.com/SamarthIchageri844/ngspice-mac-lab-kit",
+        "https://github.com/edneymatheus/open-analog-diamond-testbench",
+        "https://github.com/LaelaZorana/circuit-analysis-lab",
+        "https://github.com/bry12349/ltspice-automation"
+      ]
+    },
+    {
+      "query_id": "q16_open_pdk_ngspice_char_testbench",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_2ac5763cfc701cbca60297fa07b830fa",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/johnkustin/bandgapReferenceCircuit",
+        "https://github.com/nilaymastaadmi/analog-pmic-sky130",
+        "https://github.com/jonahsaunders/gf180mcu_jonah_saunders_ip__bandgap",
+        "https://github.com/sherylcorina/avsdbgp_3v3",
+        "https://github.com/edneymatheus/open-analog-diamond-testbench",
+        "https://github.com/CODA-Team/AnalogGym"
+      ]
+    },
+    {
+      "query_id": "q17_kicad_rev1_rev2_errata_mit",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_fcff3d5fe29ae5974fda7c5a3b99a0c7",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/variegated-coffee/open-lcc-board",
+        "https://github.com/Matele0/open-lcc-board",
+        "https://github.com/ultimaterobotics/uECG_pcb",
+        "https://github.com/rhaffle87/M4use-Project",
+        "https://github.com/Allegra42/ZEReader-KiCad",
+        "https://github.com/MuffinByteLabs/esp32s3-plant-monitor"
+      ]
+    },
+    {
+      "query_id": "q18_kicad_bringup_issues_fixes_eco",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_afe2da2248dd95a620fcd10fb89ca285",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/theparanoids/hardware-hackme-1-eda",
+        "https://github.com/m3y54m/pcb-esp-c3-13-breakout-board",
+        "https://github.com/rjwalters/kicad-tools/issues/3343",
+        "https://github.com/BitPeppr/Hojicha44/blob/main/notes.md",
+        "https://github.com/mentalDetector/Quansheng_UV-K5_PCB_R51-V1.4_PCB_Reversing_Rev._0.9",
+        "https://github.com/MadsRudolph/vinyl-adc/blob/main/hardware/kicad/rev_c/README.md"
+      ]
+    },
+    {
+      "query_id": "q19_kicad_multi_rev_releases_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_5936a4286038f4337ea7b2c0e92e6380",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/pmatecki97/linear-lab-psu-0-30v-3a",
+        "https://github.com/homesensors/hardware",
+        "https://github.com/marklynch/pool-controller-pcb",
+        "https://github.com/labdvm/Phenix-1255-HW",
+        "https://github.com/Allegra42/ZEReader-KiCad",
+        "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware"
+      ]
+    },
+    {
+      "query_id": "q20_kicad_power_supply_bench_lab_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_2d59a0cafdfa327a8b007123808d1a21",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/antmicro/usb-c-power-adapter",
+        "https://github.com/pmatecki97/linear-lab-psu-0-30v-3a",
+        "https://github.com/mikesmitty/power-manifold",
+        "https://github.com/gallicchio/BenchPower",
+        "https://github.com/petarivanov-msft/usb-c-eload",
+        "https://github.com/FunDeckHermit/2026-NURDspace-PPS"
+      ]
+    },
+    {
+      "query_id": "q21_kicad_usb4_pcie_ddr_highspeed_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_ecbd51bc96d28c6058484090fdd026a5",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/antmicro/polarfire-som",
+        "https://github.com/antmicro/jetson-nano-baseboard",
+        "https://github.com/antmicro/rdimm-ddr4-tester",
+        "https://github.com/antmicro/ecp5-dc-scm",
+        "https://github.com/antmicro/arvsom",
+        "https://github.com/antmicro/jetson-orin-baseboard"
+      ]
+    },
+    {
+      "query_id": "q22_kicad_industrial_plc_iot_gateway_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_c2901d83a7b9beb5be91eb890172a4f6",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/njh/modbus-th-sensor",
+        "https://github.com/zeroerrata/can-fd-lin-gateway",
+        "https://github.com/Mehdi-Ldj/usb-can-rs485-dongle",
+        "https://github.com/emirezio/Industrial-ESP32-S3-IoT-Controller",
+        "https://github.com/inoa-io/satellite",
+        "https://github.com/TG9541/stm8s001rs485"
+      ]
+    },
+    {
+      "query_id": "q23_codeberg_kicad8_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_55b4d6368d5c60edf6d1dd53134eef72",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://codeberg.org/hkzlab/KIM-1_RAMpager",
+        "https://codeberg.org/hkzlab/TK2000_DiskInterface_REDUX",
+        "https://codeberg.org/hkzlab/GalDiskII",
+        "https://codeberg.org/TristanCacqueray/open-hardware-opdo",
+        "https://codeberg.org/jonnyh/jorebo",
+        "https://codeberg.org/whitelynx/lynx-mouse"
+      ]
+    },
+    {
+      "query_id": "q24_gitlab_kicad_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_3f6144ea41e4d00e823206393397fa4d",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://gitlab.com/librespacefoundation/librewave-ecp5",
+        "https://gitlab.com/kicad/code/kicad/-/tree/master/demos/royalblue54L_feather",
+        "https://gitlab.com/sixxie/dragon64",
+        "https://gitlab.com/acubesat/obc/obc-pcb",
+        "https://gitlab.com/power-progress-community/oshw-powerpc-notebook/powerpc-laptop-mobo",
+        "https://gitlab.com/scopefun/scopefun-hardware"
+      ]
+    },
+    {
+      "query_id": "q25_kicad_eco_revA_revB_errata",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_43e442143a640a4cf010efce406b4db3",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/variegated-coffee/open-lcc-board",
+        "https://github.com/Protocentral/protocentral_sensything_hardware",
+        "https://github.com/soccentric-polaris/Polaris-Hardware-Reference-Design",
+        "https://github.com/tropicsquare/devboards",
+        "https://github.com/soccentric-sequoia/Sequoia-Hardware-Reference-Design",
+        "https://github.com/Allegra42/ZEReader-KiCad"
+      ]
+    },
+    {
+      "query_id": "q26_ngspice_filter_smps_csv",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_f6b41d24acf5f176b85ea0fc845fc8ed",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/bradleybeatz1313/ngspice-analog-simulations",
+        "https://github.com/arwidcool/BetterSPICE/blob/main/tools/netlist-golden/filters.cir",
+        "https://github.com/CODA-Team/AnalogGym",
+        "https://github.com/CODA-Team/AnalogGym/blob/main/AnalogGym/Amplifier/amp_spice_testbench/TB_Amplifier_ACDC.cir",
+        "https://github.com/d65134034-design/-Precision-Bandgap-Reference",
+        "https://github.com/lhrodovalho/AICSP2022RAIL/blob/main/lib/ngspice/pvt/pvt_sf_125.spice"
+      ]
+    }
+  ]
+}
