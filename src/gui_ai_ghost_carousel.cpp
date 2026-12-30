@@ -1,0 +1,139 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/gui_ai_ghost_carousel.hpp"
+#include "kr/input_sha256.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+#include <stdexcept>
+#include <tuple>
+#include <utility>
+
+namespace kr::gui_ai {
+namespace {
+
+bool valid(const PlanStep& step) {
+    if (!std::isfinite(step.value) || !std::isfinite(step.minimum) || !std::isfinite(step.maximum) ||
+        step.value < step.minimum || step.value > step.maximum) return false;
+    switch (step.parameter) {
+    case Scalar::TraceWidthMm:
+    case Scalar::ClearanceMm: return step.value > 0;
+    case Scalar::ViaCount: return step.value >= 0 && std::trunc(step.value) == step.value;
+    }
+    return false;
+}
+
+bool same(const GuiDesign& a, const GuiDesign& b) {
+    return a.board == b.board && a.project == b.project && a.rules == b.rules;
+}
+
+} // namespace
+
+bool DeltaBadges::safe() const {
+    return cpu_verified && drc_violations == 0 && std::isfinite(loop_area_delta_mm2) && std::isfinite(thermal_delta_c);
+}
+
+GhostCarousel::GhostCarousel(GuiDocument& doc, std::vector<GhostPlan> plans, Verify verify)
+    : document_(doc), base_(doc.snapshot()), verify_(std::move(verify)) {
+    if (plans.size() < 2 || plans.size() > 3) throw std::invalid_argument("Choose two or three alternatives");
+    std::set<std::string> titles;
+    for (auto& plan : plans) {
+        if (plan.title.empty() || !titles.insert(plan.title).second)
+            throw std::invalid_argument("Each alternative needs a unique title");
+        std::set<std::string> ids;
+        for (const auto& step : plan.steps)
+            if (step.id.empty() || !ids.insert(step.id).second)
+                throw std::invalid_argument("Each step needs a unique ID");
+        candidates_.push_back({std::move(plan), {}, {}});
+        evaluate(candidates_.back(), false);
+    }
+    // Rank once. Toggling a step must not move a card under the pointer.
+    const auto rank = [](const GhostCandidate& c) {
+        const auto& b = c.badges;
+        const bool safe = b.safe();
+        return std::tuple{!safe, safe ? b.loop_area_delta_mm2 : 0., safe ? b.via_delta : 0,
+                          safe ? b.thermal_delta_c : 0., std::string_view(c.plan.title)};
+    };
+    std::sort(candidates_.begin(), candidates_.end(), [&](const auto& a, const auto& b) { return rank(a) < rank(b); });
+}
+
+bool GhostCarousel::key(std::string_view key) {
+    const auto n = candidates_.size();
+    if (key == "Left") selected_ = (selected_ + n - 1) % n;
+    else if (key == "Right") selected_ = (selected_ + 1) % n;
+    else if (key.size() == 1 && key.front() >= '1' && key.front() < '1' + static_cast<int>(n))
+        selected_ = static_cast<std::size_t>(key.front() - '1');
+    else return false;
+    return true;
+}
+
+bool GhostCarousel::toggle(std::size_t step, bool checked) {
+    auto& card = candidates_[selected_];
+    if (step >= card.plan.steps.size()) return false;
+    card.plan.steps[step].checked = checked;
+    return evaluate(card, false);
+}
+
+bool GhostCarousel::tweak(std::size_t step, double value) {
+    auto& card = candidates_[selected_];
+    if (step >= card.plan.steps.size()) return false;
+    card.plan.steps[step].value = value;
+    return evaluate(card, false);
+}
+
+bool GhostCarousel::evaluate(GhostCandidate& card, bool commit) {
+    auto previous = std::move(card.preview);
+    const auto badges = card.badges;
+    card.preview.reset();
+    card.badges = {};
+    if (!verify_ || document_.revision() != base_.revision || document_.preview()) return false;
+
+    GuiCommand command;
+    command.base_revision = base_.revision;
+    std::vector<std::string> accepted;
+    bool staged = false;
+    try {
+        for (const auto& step : card.plan.steps) {
+            if (!step.checked) continue;
+            if (!valid(step) || !step.append || !step.append(*base_.design, step.value, command)) return false;
+            accepted.push_back(step.id);
+        }
+        if (accepted.empty()) return false;
+        document_.stage(command);
+        staged = true;
+        const auto& copy = *document_.preview();
+        if (!same(*base_.design, copy)) {
+            card.preview = copy;
+            card.badges = verify_(*base_.design, copy);
+            if (commit && previous && same(*previous, copy) && badges == card.badges && card.badges.safe()) {
+                LocalAiTransaction record{base_.revision + 1, card.plan.title, input_sha256(base_.design->board),
+                                          input_sha256(copy.board), std::move(accepted)};
+                document_.accept();
+                transaction_ = std::move(record);
+                return true;
+            }
+        }
+        document_.cancel();
+        return !commit && card.badges.safe();
+    } catch (const std::exception&) {
+        if (staged) document_.cancel();
+        card.badges = {};
+        card.preview.reset();
+        return false;
+    }
+}
+
+bool GhostCarousel::apply() {
+    return current().badges.safe() && evaluate(candidates_[selected_], true);
+}
+
+bool GhostCarousel::undo() {
+    if (!transaction_ || transaction_->revision != document_.revision() ||
+        document_.preview() || !document_.can_undo()) return false;
+    document_.undo();
+    transaction_.reset();
+    return true;
+}
+
+} // namespace kr::gui_ai
