@@ -679,6 +679,7 @@ void GuiApp::render_frame() {
         board_view_ = true;
     }
     render_order_check_window();
+    render_systems_window();
 
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
@@ -1292,10 +1293,13 @@ void GuiApp::render_sidebar(float width, float height) {
     ImGui::EndChild();
     ImGui::PopStyleColor();
 
-    // Footer: Order Check + Theme Switcher + UI Zoom + Router Binary
+    // Footer: Order Check + Multi-Board Systems + Theme Switcher + UI Zoom + Router Binary
     ImGui::Separator();
     if (ImGui::Button("Order File Check...", ImVec2(inner_w, btn_h))) {
         open_order_check();
+    }
+    if (ImGui::Button("Multi-Board Systems...", ImVec2(inner_w, btn_h))) {
+        open_systems_page();
     }
 
     // Theme mode segmented switch: Dark | Light | Auto
@@ -2609,6 +2613,62 @@ void GuiApp::render_order_check_window() {
             draw_order_check_panel(*order_check_, tokens_);
         } else {
             ImGui::TextWrapped("Select a fabrication output folder to review file hashes, diffs, and per-file approvals.");
+        }
+    }
+    ImGui::End();
+}
+
+void GuiApp::open_systems_page(const std::filesystem::path& folder) {
+    systems_page_error_.clear();
+    std::filesystem::path target = folder;
+    if (target.empty()) {
+        std::string initial;
+        if (!document_.path().empty()) initial = gui_path_text(document_.path().parent_path());
+        else if (!quick_view_.scene.file_path.empty())
+            initial = gui_path_text(gui_path(quick_view_.scene.file_path).parent_path());
+        std::string picked;
+        if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select multi-board system folder", "", initial, picked) &&
+            !picked.empty()) {
+            target = gui_path(picked);
+        } else if (!initial.empty()) {
+            target = gui_path(initial);
+        }
+    }
+    if (!target.empty()) {
+        try {
+            systems_page_.load(target);
+        } catch (const std::exception& e) {
+            systems_page_error_ = e.what();
+        }
+    }
+    show_systems_page_ = true;
+}
+
+void GuiApp::render_systems_window() {
+    if (!show_systems_page_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
+               std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Multi-Board Systems", &show_systems_page_, ImGuiWindowFlags_NoCollapse)) {
+        if (ImGui::Button("Choose System Folder...")) {
+            std::string picked;
+            if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select multi-board system folder", "", "", picked) &&
+                !picked.empty()) {
+                open_systems_page(gui_path(picked));
+            }
+        }
+        if (!systems_page_error_.empty()) {
+            ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", systems_page_error_.c_str());
+        } else {
+            draw_multiboard_systems_page(
+                systems_page_, tokens_,
+                [this](const std::filesystem::path& board_path, const GuiMultiboardSystemsPage::Board&) {
+                    open_quick_board(gui_path_text(board_path));
+                });
         }
     }
     ImGui::End();
