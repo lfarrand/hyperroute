@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 939.
+- Items in the plan: 950.
 
 - Done: 719.
 
-- Not done: 220.
+- Not done: 231.
 
 - In progress: 53.
 
-- Open: 166.
+- Open: 177.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase DC, Wave 51, items 940 to 950 — Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `49` capabilities / `9` proposals across `17` runs; Codex Faradyne Astra 6.3 High: `44` capabilities / `13` proposals across `270` verified workbenches + `6` interactive demos; [notes](docs/research/outside5sigma-multiphysics-2026-12-30/NOTES.md)) of `outside5sigma.com/applied-multiphysics/` (`v0.2.23`, `GPL-3.0-or-later`) against `merge-train-29` (`fa63b816d`) and items `1` to `939` add **11 strictly deduplicated clean-room open items** in **Phase DC** (Wave 51, items **940 to 950**): four `P0` items (**940** unified offline multiphysics material database with temperature/frequency/cure curves, provenance/license ledger & fail-closed range diagnostics, **941** cross-physics blind pre-registered Class A/B/C solver verification harness with 4-band grading, singular-peak/sharp-resonance field comparison guards & CI tier-slip gates, **942** 2D/axisym/3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow & Prony/WLF viscoelastic micro-mechanics FEM for vias/TSVs/solder/packages, and **943** transient Fickian moisture diffusion `w = C/C_sat` continuity, multi-stage soak/bake schedules & hygro-thermo-mechanical package/board warpage), four `P1` items (**944** nonlinear `k(T)` / Stefan-Boltzmann radiative / pulsed `Z_th(t)` thermal FEM, spatial complex `K/W` transfer matrices & bump/interposer package thermal-network extraction, **945** native 2D/axisym MQS eddy-current, multi-turn coil proximity `R_ac(f)/L(f)`, static/low-frequency shield-can leakage & coaxial permanent-magnet retention/stray-bias FEM, **946** electronics piezoelectric termination-dependent admittance & Class-2 MLCC acoustic singing plus coupled enclosure cavity/vent/diaphragm vibro-acoustic FEM, and **947** concentric filled TSV axial resistance & barrier/thin-liner coaxial capacitance extractor), and three `P2` items (**948** bounded elastomer gasket-squeeze contact & mounting-hole bearing-strain screening, **949** composable cross-physics 3D field dataset pipeline with symmetry unfolding/vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots & mode tracking, and **950** declarative typed multiphysics study spec with hash-chained RFC 6902 reversible op-log, stage-level invalidation caching & interactive parameter-slider Play mode). Zero `GPL-3.0-or-later` code or cloud dependencies imported; existing item statuses (`1` to `939`) are unchanged.
 
 **30 December 2026 (Phase DB, Wave 50, items 926 to 939 — Ansys HFSS Full-Wave 3D EM Workstation Parity).** Independent clean-room Parallel CLI audit (`19` runs, `147` verified URLs; [notes](docs/research/ansys-hfss-gap-audit-2026-12-30/NOTES.md)) of Ansys HFSS (`2025 R1`/`2025 R2`/`2026 R1` & `PyAEDT`) against `merge-train-29` (`fa63b816d`) and items `1` to `925` (`51` capabilities: `19` shipped, `6` planned, `3` excluded out of scope, `23` net-new gaps) adds **14 strictly deduplicated clean-room open items** in **Phase DB** (Wave 50, items **926 to 939**): four `P0` items (**926** Palace MFEM physics-driven AMR, 2nd-order curvilinear Gmsh, dispersive/roughness materials & holdout-verified PROM fast sweeps, **927** layered ECAD 2.5D-to-3D conformal mesher & hierarchical sub-domain mesh assembly with SHA-256 instance caching, **928** full-wave 3D FEM Eigenmode solver for cavities/shield cans/SIWs, and **929** automated 2D eigenmode Wave Ports, exact complex-$\gamma(f)$ de-embedding, Kurokawa complex-$Z_{\text{ref}}$ renormalization & Driven Modal/Terminal S-parameters), six `P1` items (**930** native 3D RWG-MoM/BEM & Characteristic Mode Analysis + optional isolated `Bempp-cl`, **931** periodic Floquet unit-cell scan-blindness/FSS solver & finite-array active S-parameter/embedded-pattern synthesis, **932** two-way RF electrothermal loss coupling & thermo-mechanical CTE detuning, **933** general 3D EM Optimetrics + exact reciprocity/adjoint $\partial S/\partial p$ sensitivity, **934** deterministic multi-rank MPI/HIP/CUDA Palace FEM dispatch & parallel sweep orchestration, and **935** `PyAEDT`-class offline `pyhyperem` Python EM/SI/PI SDK & opt-in local IPC daemon), and four `P2` items (**936** BVH-accelerated GO+PO+PTD SBR linked to Huygens sources for installed 24/60/77 GHz radomes/enclosures, **937** bent rigid-flex 3D curved EM cutouts, **938** programmable 3D Electromagnetic Fields Calculator, and **939** open clean-room zero-leakage `.hremcomp` black-box EM component container). Existing item statuses (`1` to `925`) are unchanged.
 
@@ -2889,6 +2891,30 @@ Beside the waves: item 7 in a separate visible editor session.
     - **938** Programmable 3D Electromagnetic Fields Calculator (symbolic vector calculus, Poynting flux, surface/volume loss, line V/I integrals, and stored-energy Q post-processor) (follows 543, 545, 560, 727).
     <!-- 939 -->
     - **939** Open clean-room black-box EM component container (.hremcomp) encapsulating tangential Huygens equivalent surface currents, passive multiport .sNp, and mechanical keepout envelope (follows 543, 558, 563, 711, 893, 936).
+
+51. **Wave 51.** Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification: unified offline materials DB, Class A/B/C solver eval + singularity/resonance guards, continuum via/TSV/package thermo-viscoelastic & build-stage FEM, transient Fickian moisture warpage, nonlinear/pulsed/interposer thermal FEM, 2D/axisym MQS eddy/shield/magnet FEM, piezo/MLCC-singing & enclosure acoustics, filled TSV RC, gasket/hole mechanics, composable dataset pipeline, and declarative op-log Play mode.
+    <!-- 940 -->
+    - **940** Unified offline multiphysics material property database with temperature/frequency/cure curves, provenance/license ledger, and fail-closed range diagnostics (follows 650, 671, 919).
+    <!-- 941 -->
+    - **941** Cross-physics blind pre-registered solver verification harness (Class A/B/C), 4-band grading, singular-peak and sharp-resonance field comparison guards, and CI tier-slip gates (follows 541, 559, 566, 568, 724).
+    <!-- 942 -->
+    - **942** 2D/axisymmetric and 3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow, and Prony/WLF viscoelastic micro-mechanics FEM for vias, TSVs, solder joints, and package warpage (follows 662, 668, 669, 671, 940).
+    <!-- 943 -->
+    - **943** Transient Fickian moisture diffusion (w = C/C_sat continuity), multi-stage soak/bake schedules, and hygro-thermo-mechanical package/board warpage and reflow delamination screening (follows 669, 671, 676, 940, 942).
+    <!-- 944 -->
+    - **944** Nonlinear k(T), Stefan-Boltzmann radiative, and transient/pulsed Z_th(t) thermal FEM, spatial complex K/W thermal transfer matrices, and bump/interposer package thermal network extraction (follows 666, 668, 669, 670, 940).
+    <!-- 945 -->
+    - **945** Native 2D planar and axisymmetric magneto-quasi-static (MQS) eddy-current, coil proximity R_ac(f)/L(f), low-frequency shield-can leakage, and permanent-magnet retention/stray-bias FEM solver (follows 559, 560, 562, 610, 694, 713, 714, 731, 798, 940).
+    <!-- 946 -->
+    - **946** Electronics piezoelectric (termination-dependent admittance and Class-2 MLCC acoustic singing) and coupled enclosure acoustic cavity/vent/diaphragm vibro-acoustic FEM screening (follows 554, 556, 563, 670, 671, 694, 713, 784, 940, 942).
+    <!-- 947 -->
+    - **947** Concentric filled through-silicon via (TSV) axial resistance and barrier/thin-liner coaxial capacitance extractor for advanced package stacks (follows 559, 560, 669, 940).
+    <!-- 948 -->
+    - **948** Bounded elastomer gasket-squeeze contact and fastener/mounting-hole bearing-strain screening for PCB enclosures (follows 671, 694, 784, 940, 942).
+    <!-- 949 -->
+    - **949** Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking) (follows 543, 727, 928, 938).
+    <!-- 950 -->
+    - **950** Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode (follows 516, 558, 785, 923, 940, 949).
 
 <!-- plan_graph: end order -->
 
