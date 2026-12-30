@@ -100,6 +100,8 @@ public:
             for (double value : result.objectives)
                 if (!std::isfinite(value)) return {p, {Status::failed, {}, "nonfinite objective"}};
             return {p, std::move(result)};
+        } catch (const std::invalid_argument& e) {
+            return {p, {Status::failed, {}, e.what()}};
         } catch (const std::runtime_error& e) {
             return {p, {Status::failed, {}, e.what()}};
         }
@@ -249,9 +251,10 @@ class SearchRun {
         require(r.objectives.size() == weights.size(), "objective count");
         const auto cost = std::inner_product(weights.begin(), weights.end(), r.objectives.begin(), 0.0);
         require(std::isfinite(cost), "objective overflow");
-        if (cost < best.cost) {
+        const bool acceptable = r.status == Status::pass;
+        if ((acceptable && !passed) || (acceptable == passed && cost < best.cost)) {
             best = {t.point, cost};
-            passed = r.status == Status::pass;
+            passed = acceptable;
         }
         return {std::move(t.point), cost};
     }
@@ -379,6 +382,7 @@ Derivatives adjoint(const Nominal& m) {
     const Complex multiplier(0, -std::numbers::pi * m.sample.hz * eps0);
     const Complex dk(1, -m.tan_delta), df(0, -m.eps_r);
     const auto modal = -0.5 * m.mode_hz * m.participation;
+    require(finite(modal * dk) && finite(modal * df), "modal derivative overflow");
     Derivatives d{{m.sample.s, modal * dk}, {m.sample.s, modal * df}};
     for (std::size_t i = 0; i < m.fields.size(); ++i) {
         for (std::size_t j = 0; j <= i; ++j) {
@@ -393,16 +397,46 @@ Derivatives adjoint(const Nominal& m) {
 }
 
 Response tune(const Nominal& m, const Derivatives& d, VerifiedRadius r, double de, double dt) {
-    validate(m);
+    // Do not revisit the potentially large field arrays during interactive tuning.
+    require(!m.sample.s.empty() && finite(m.mode_hz), "missing nominal response");
     require(r.eps_r > 0 && r.tan_delta > 0 && std::isfinite(r.eps_r) && std::isfinite(r.tan_delta),
             "missing verified radius");
     if (!(std::abs(de) / r.eps_r + std::abs(dt) / r.tan_delta <= 1) ||
         m.eps_r + de < 1 || m.tan_delta + dt < 0)
         throw std::out_of_range("outside verified material perturbation radius");
     Response y{m.sample.s, m.mode_hz + de * d.eps_r.mode_hz + dt * d.tan_delta.mode_hz};
-    for (std::size_t i = 0; i < y.s.size(); ++i)
-        for (std::size_t j = 0; j < y.s.size(); ++j)
+    require(finite(y.mode_hz), "invalid tuned frequency");
+    for (std::size_t i = 0; i < y.s.size(); ++i) {
+        require(y.s[i].size() == y.s.size(), "invalid nominal ports");
+        for (std::size_t j = 0; j < y.s.size(); ++j) {
             y.s[i][j] += de * d.eps_r.s.at(i).at(j) + dt * d.tan_delta.s.at(i).at(j);
+            require(finite(y.s[i][j]), "invalid tuned response");
+        }
+    }
     return y;
+}
+
+VerifiedRadius verify_radius(const Nominal& m, const Derivatives& d, VerifiedRadius r,
+                             double max_s_error, double max_mode_error, const MaterialReplay& replay) {
+    require(replay && std::isfinite(max_s_error) && std::isfinite(max_mode_error) &&
+            max_s_error >= 0 && max_mode_error >= 0, "invalid holdout limits");
+    for (int axis = 0; axis < 2; ++axis) {
+        for (double sign : {-1.0, 1.0}) {
+            const double de = axis == 0 ? sign * r.eps_r : 0;
+            const double dt = axis == 1 ? sign * r.tan_delta : 0;
+            const auto predicted = tune(m, d, r, de, dt);
+            const auto measured = replay(m.eps_r + de, m.tan_delta + dt);
+            require(measured.s.size() == predicted.s.size() && finite(measured.mode_hz) &&
+                    std::abs(predicted.mode_hz - measured.mode_hz) <= max_mode_error * std::abs(measured.mode_hz),
+                    "mode or port holdout failed");
+            for (std::size_t i = 0; i < measured.s.size(); ++i) {
+                require(measured.s[i].size() == measured.s.size(), "invalid replay matrix");
+                for (std::size_t j = 0; j < measured.s.size(); ++j)
+                    require(std::abs(predicted.s[i][j] - measured.s[i][j]) <= max_s_error,
+                            "scattering holdout failed");
+            }
+        }
+    }
+    return r;
 }
 }  // namespace kr::optimetrics
