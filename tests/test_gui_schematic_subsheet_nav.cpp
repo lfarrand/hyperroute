@@ -7,6 +7,7 @@
 #ifdef KR_HAS_IMGUI
 #include "imgui_internal.h"
 #include <cstring>
+#include <cstdio>
 #endif
 
 #include <algorithm>
@@ -403,9 +404,9 @@ TEST_CASE_METHOD(Header, "The header previews commands and submits only on confi
     frame("Preview creation");
     frame();
     CHECK_FALSE(dialog.error.empty());
-    std::strcpy(dialog.name, "Power");
-    std::strcpy(dialog.file, "power.kicad_sch");
-    std::strcpy(dialog.pins, "VIN, VOUT");
+    std::snprintf(dialog.name, sizeof dialog.name, "%s", "Power");
+    std::snprintf(dialog.file, sizeof dialog.file, "%s", "power.kicad_sch");
+    std::snprintf(dialog.pins, sizeof dialog.pins, "%s", "VIN, VOUT");
     dialog.at = {50, 25};
     frame("Preview creation");
     frame("Apply");
