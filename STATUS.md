@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 917.
+- Items in the plan: 918.
 
 - Done: 719.
 
-- Not done: 198.
+- Not done: 199.
 
 - In progress: 53.
 
-- Open: 144.
+- Open: 145.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase CY, Wave 47, item 918 — Interactive Visual Design Time Machine & Synchronized Before/After Review).** Added open `P1` **Item 918** in **Phase CY** (Wave 47) requested by Lee on 2026-12-30 adding an offline-first interactive **Visual Design Time Machine** across local edit checkpoints and local Git history: dual `Versions`/`Timeline` panel with `SCHEMATIC` / `PCB` / `SETUP` swimlanes, `Everyone`/`You`/`Local AI` attribution & `Undo & redo` filters, deterministic natural-language semantic movement/routing summaries (`"Moved J1 44 mm left"`, `"Routed 40 nets"`), non-destructive `EARLIER VERSION` inspection with color-coded `Changes` diff overlays, `Zoom`-to-change, reversible `Restore this version`, and `Back to now`, plus synchronized pan-and-zoom side-by-side `Before`/`After` PCB and Schematic visual review and self-contained offline HTML diff export. Existing item statuses (`1` to `917`) are unchanged.
 
 **30 December 2026 (Phase CX, Wave 46, items 904 to 917 — Kelvin v0.3.2 Clean-Room Refresh Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `77` capabilities / `13` proposals; Codex Faradyne Astra 6.3 High: `231` capabilities / `6` proposals; [notes](docs/research/kelvin-refresh-2026-12-30/NOTES.md)) of Kelvin `v0.3.2` beta (`8ead465df7`, six releases past our `2026-12-26` `v0.2.6` Phase BH audit) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `903` add **14 strictly deduplicated clean-room open items** in **Phase CX** (Wave 46, items **904 to 917**): three `P0` items (**904** verify and enforce power-layer automatic routing protection across every automatic routing path, **905** live loopback GUI-attached offline MCP co-editing protocol with `if_revision`, `user_is_dragging`, `here:`/`person:` deltas, non-destructive canvas marks, named agent cursor + `Follow`, two-stage risky-edit guard, retained `result_id` slicing & downward-only `.hr-agent-policy` caps, and **906** hardened cross-platform SPICE execution sandbox with `2 GiB` memory caps, `16/64 MiB` model byte/symlink/dotfile/`filesource` guards & `.control` shell/write allowlist), five `P1` items (**907** project-wide read-only `View Only` inspection lock across editors/MCP/CLI & non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing, **908** high-velocity daily editing ergonomics [`"10k 0603"` quick-place, natural-order `R1/R2/R10` Tab-stepped `Edit values`, live `Ctrl+R` rotation card] & strict malformed-measurement input guard, **909** persistent per-physical-layer preferred routing directions `--layer-dir LAYER=H|V|45|135|ANY` & project router cost profiles, **910** descriptive Undo/Redo toasts with off-screen `Show` camera jump & grouped missing-library batch repair with one-click byte `Restore`, and **911** enclosure Code-Mode manufacturing-process DFM rule matrix [FDM/SLA/SLS/CNC/Metal/Silicone/Molding], CNC internal-corner cutter-radius audit & bought/existing STEP PCB-drift check), and six `P2` items (**912** interactive step-by-step build replay timeline with numbered on-canvas decision callouts & targeted single-decision revision, **913** state-verified resumable in-GUI 9-step First-Board & offline SPICE quick-start tutorials, **914** embedded left-sidebar Project Files tree & strictly local offline Git status/branch/commit panel with unsaved-edit guard & local merge-driver installer, **915** switchable multi-EDA keymap presets with Altium two-key chords & chord-hint HUD, **916** forward-compatible KiCad 11 schema primitive reader/checker/preserver keeping Decision `42` on KiCad `10.0.9`, and **917** bidirectional offline tscircuit Circuit JSON board interchange with explicit loss report). Zero `GPL-3.0-or-later` code or telemetry imported; existing item statuses (`1` to `903`) are unchanged.
 
@@ -2827,6 +2829,10 @@ Beside the waves: item 7 in a separate visible editor session.
     - **916** Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9) (follows 311, 449).
     <!-- 917 -->
     - **917** Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report (follows 659, 859).
+
+47. **Wave 47.** Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review.
+    <!-- 918 -->
+    - **918** Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review (follows 321, 557, 869, 912, 914).
 
 <!-- plan_graph: end order -->
 
