@@ -93,9 +93,45 @@ class PackageTests(unittest.TestCase):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 pack.components({**self.runtime, **change})
         windows = dict(self.runtime, platform="Windows", rpath="", llama_cpp=True, mtmd=True,
-                       libraries=["ggml-vulkan.dll", "llama.dll", "mtmd.dll", "onnxruntime.dll"])
+                       libraries=["ggml-base.dll", "ggml-cpu.dll", "ggml-vulkan.dll", "ggml.dll",
+                                  "llama.dll", "mtmd.dll", "onnxruntime.dll"],
+                       llama_cpp_repo="https://github.com/lfarrand/llama.cpp", llama_cpp_commit="a"*40)
+        windows["library_sha256"] = {name: "b"*64 for name in windows["libraries"]}
         self.assertIn("llama_cpp", pack.components(windows))
         self.assertEqual(pack.worker_name(windows), pack.WORKER + ".exe")
+        windows["cli_tools"] = ["llama-cli.exe"]
+        windows["libraries"].append("llama-cli-impl.dll")
+        windows["libraries"].sort()
+        windows["library_sha256"]["llama-cli-impl.dll"] = "c"*64
+        with self.assertRaisesRegex(ValueError, "llama-server-impl.dll"):
+            pack.components(windows)
+
+    def test_source_revision_library_hashes_and_cli(self):
+        runtime = self.runtime
+        runtime.update(llama_cpp=True, mtmd=True, llama_cpp_repo="https://github.com/lfarrand/llama.cpp",
+                       llama_cpp_commit="a"*40, cli_tools=["llama-cli"])
+        for name in ["libggml-base.so.1", "libggml-cpu.so.1", "libggml.so.1", "libllama.so.1", "libmtmd.so.1"]:
+            runtime["libraries"].append(name)
+            (self.root/name).write_bytes(name.encode())
+        runtime["libraries"].sort()
+        runtime["library_sha256"] = {n: pack.digest((self.root/n).read_bytes()) for n in runtime["libraries"]}
+        (self.root/"llama-cli").write_bytes(b"cli")
+        self.notices["llama_cpp"] = self.notices["onnxruntime"]
+        meta, files = pack.unpack(self.build())
+        self.assertEqual(files["llama-cli"], b"cli")
+        self.assertEqual(meta["runtime"], runtime)
+        for change in (dict(llama_cpp_commit="abc"), dict(llama_cpp_repo="https://github.com/ggml-org/llama.cpp"),
+                       dict(library_sha256={}), dict(cli_tools=["../llama-cli"]), dict(mtmd=False)):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                pack.components({**runtime, **change})
+        with patch.object(pack, "probe"):
+            raw = pack.package(self.worker, runtime, None, None,
+                               {k: v for k, v in self.notices.items() if k != "model"})
+        self.assertIsNone(pack.inspect(raw)["micro_pack"])
+        self.assertNotIn(pack.MODEL, pack.inspect(raw)["files"])
+        (self.root/"libllama.so.1").write_bytes(b"stale")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            self.build()
 
     def test_notices_and_micro_pack_limit(self):
         with self.assertRaises(ValueError):
@@ -176,15 +212,63 @@ class PackageTests(unittest.TestCase):
             replies.append(dict(protocol_version=1, event="shutdown", id="shutdown"))
 
         def check():
+            run.return_value.returncode = 0
             run.return_value.stdout = b"\n".join(pack.encode(r) for r in replies)
             return pack.probe(self.worker, self.runtime, json.loads(pack.descriptor(IDENTITY, 1)), self.worker)
 
         self.assertEqual(check()["devices"], ["cpu"])
         for index, change in [(0, dict(sandbox_enforced=False)), (0, dict(fixture=True)),
                               (0, dict(locality="remote")), (0, dict(mtmd=True)), (0, dict(devices=[])),
+                              (1, dict(runtime_ok=False)), (1, dict(fixture=True)), (1, dict(sandbox_enforced=False)),
                               (1, dict(grounded_json=False)), (1, dict(id="other")), (2, dict(score=False))]:
             with patch.dict(replies[index], change), self.assertRaises(ValueError):
                 check()
+
+    @unittest.skipUnless(os.name == "nt" and os.getenv("KR_AI_PROBE"), "needs the Windows launcher")
+    def test_fresh_extraction_and_denied_repair(self):
+        runtime = json.loads(Path(os.environ["KR_AI_MANIFEST"]).read_bytes())
+        if not runtime["libraries"]:
+            self.skipTest("needs staged runtime DLLs")
+        worker = Path(os.environ["KR_NATIVE_WORKER"])
+        launcher = os.environ["KR_AI_PROBE"]
+        raw = pack.archive({n: (worker.parent/n).read_bytes() for n in [worker.name, *runtime["libraries"]]})
+        sid = pack.appcontainer_sid()
+        for denied in (False, True):
+            with self.subTest(denied=denied), tempfile.TemporaryDirectory() as tmp:
+                root = Path(tmp)
+                with zipfile.ZipFile(io.BytesIO(raw)) as z:
+                    z.extractall(root)
+                before = subprocess.check_output(["icacls", tmp, "/T"]).decode("oem")
+                for principal in (sid, "HyperRoute.NativeAI", "ALL APPLICATION PACKAGES", "S-1-15-2-1:"):
+                    self.assertNotIn(principal, before)
+                if denied:
+                    # OWNER RIGHTS suppresses the owner's implicit WRITE_DAC.
+                    subprocess.run(["icacls", tmp, "/deny", "*S-1-3-4:(WDAC)"], check=True, capture_output=True)
+                    with self.assertRaisesRegex(ValueError, "HyperRoute.NativeAI RX ACL.*icacls.*" + sid):
+                        pack.probe(root/worker.name, runtime, launcher=launcher)
+                    continue
+                caps = pack.probe(root/worker.name, runtime, launcher=launcher)
+                self.assertTrue(caps["sandbox_enforced"])
+                self.assertFalse(caps["fixture"])
+                after = subprocess.check_output(["icacls", tmp, "/T"]).decode("oem")
+                self.assertIn(sid + ":(OI)(CI)(RX)", after)
+                self.assertEqual(after.count(sid + ":(I)(RX)"), len(runtime["libraries"]) + 1)
+                pack.probe(root/worker.name, runtime, launcher=launcher)
+                self.assertEqual(after, subprocess.check_output(["icacls", tmp, "/T"]).decode("oem"))
+                # A protected file won't inherit the folder grant. Repair only
+                # that file, including when the worker and directory already have RX.
+                dll = root/runtime["libraries"][0]
+                for flags in (["/inheritance:d"], ["/remove:g", "*" + sid]):
+                    subprocess.run(["icacls", dll, *flags], check=True, capture_output=True)
+                self.assertNotIn(sid, subprocess.check_output(["icacls", dll]).decode("oem"))
+                pack.probe(root/worker.name, runtime, launcher=launcher)
+                self.assertIn(sid + ":(RX)", subprocess.check_output(["icacls", dll]).decode("oem"))
+                model = root/"test.hrpack"
+                model.touch()
+                pack.main(["--provision-windows-acls", tmp])
+                acl = subprocess.check_output(["icacls", model]).decode("oem")
+                self.assertIn(sid + ":(R)", acl)
+                self.assertIn(sid + ":(DENY)(X)", acl)
 
     @unittest.skipUnless(os.getenv("KR_NATIVE_WORKER"), "CTest supplies the compiled worker")
     def test_helper_usage(self):
@@ -212,6 +296,10 @@ class PackageTests(unittest.TestCase):
             caps = pack.verify(raw, expected_sha256=pack.digest(raw), launcher=launcher)
         else:
             files = {name: (worker.parent/name).read_bytes() for name in [worker.name, *runtime["libraries"]]}
+            if not runtime["llama_cpp"]:
+                with self.assertRaisesRegex(ValueError, "worker self-test failed"):
+                    pack.staged_probe(files, runtime, launcher)
+                return
             caps = pack.staged_probe(files, runtime, launcher)
         self.assertTrue(caps["sandbox_enforced"])
         self.assertIs(caps["mtmd"], runtime["mtmd"])
