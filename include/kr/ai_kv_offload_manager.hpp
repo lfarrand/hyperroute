@@ -107,9 +107,9 @@ public:
     Telemetry telemetry() const;
 
 private:
-    Lease acquire_locked(const KvPrefixKey&, Consumer, std::stop_token, bool background);
+    Lease acquire_locked(const KvPrefixKey&, Consumer, std::stop_token, bool background, std::uint64_t now_ms);
     Acquisition restore_persistent(const KvPrefixKey&, std::stop_token);
-    bool persist(const KvPrefixKey&, const Snapshot&);
+    bool persist(const KvPrefixKey&, const Snapshot&, std::stop_token stop = {});
     void advance(std::uint64_t now_ms);
     bool offload(bool disk);
     bool purge();
