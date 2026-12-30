@@ -2617,20 +2617,21 @@ item's work can be done on a cloud machine.
 | 774 | AI-guided deterministic placement and routing steering engine plus Ghost Move Advisor | CI | ai_routing_guidance, tests | 627, 628, 630, 757 | done 2026-12-29 |
 | 775 | Debounced background Watch Mode controller and signed Hardware Design Review Pack exporter | CI | ai_watch_review_pack, tests | 724, 738, 750 | done 2026-12-29 |
 | 776 | Multi-hardware Local AI release qualification dossier and fail-closed Go/No-Go verifier | CI | tools/ai_release_dossier.py, tests | 766, 770, 773 | done 2026-12-29 |
-| 777 | End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features | CI, PC | gui_local_ai_panel, gui_schematic_editor, prompt_studio_ui, ai_copilot, tests | 761, 765, 767, 768, 769, 771, 772, 774, 775 | in progress |
-| 778 | Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | PC | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 763, 770 | in progress |
+| 777 | End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features | CI, PC | gui_local_ai_panel, gui_schematic_editor, prompt_studio_ui, ai_copilot, tests | 761, 765, 767, 768, 769, 771, 772, 774, 775 | done 2026-12-30 |
+| 778 | Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | PC | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 763, 770 | done 2026-12-30 |
 | 779 | Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus | Mac | bench/sweeps, tools/local_circuit_eval.py | 625, 634, 764, 770 | in progress |
 | 780 | Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off | PC, Mac | tools/hrpack_registry.py, tools/ai_e2e_hardware_qa.py, tools/ai_release_dossier.py | 773, 776, 778, 779 | in progress |
-| 781 | Local AI User Guide, First-Run documentation, and end-to-end verification sign-off | CI | docs/USER_GUIDE.md, docs/ARCHITECTURE.md, tests | 771, 772, 773, 775, 777 | in progress |
-| 782 | Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub | CI, PC, Mac | studio_render, live_view_3d, package_3d, gui_app, cli, tests | 442, 453, 517, 728 | open |
-| 783 | End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist | CI, PC | easyeda_reader, easyeda_pro_reader, external_schematic_import, schematic_writer, cli, gui_app, tests | 618, 659 | open |
-| 784 | Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio | CI, PC | parametric_enclosure, package_3d, assembly_view_3d, gui_app, tests | 443, 694, 728, 757 | open |
-| 785 | Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (< 3,000 o200k_base tokens) and zero network egress | CI | tools/design_query_mcp.py, cli, tests | 409, 441, 659, 694, 776, 782, 783, 784, 789 | open |
-| 786 | Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (< 100 ms preset for ~50-part boards on PC) | CI, PC | placer, placement_io, gui_app, tests | 509, 550, 774 | open |
-| 787 | Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing | CI | gui_schematic_view, gui_schematic_editor, schematic_editor, tests | 420, 657, 704 | open |
-| 788 | GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation | CI | multiboard, multiboard_eco_prop, assembly_view_3d, gui_app, tests | 614, 689, 728 | open |
-| 789 | Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest | CI | tools/release_jobset.py, tools/fab_output_check.py, gui_dialogs, gui_app, tests | 508, 605, 606, 724 | open |
-| 790 | Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup) | CI | gui_main, gui_dialogs, gui_local_ai_panel, ai_copilot, tests | 754, 765, 773, 785 | open |
+| 781 | Local AI User Guide, First-Run documentation, and end-to-end verification sign-off | CI | docs/USER_GUIDE.md, docs/ARCHITECTURE.md, tests | 771, 772, 773, 775, 777 | done 2026-12-30 |
+| 782 | Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub | CI, PC, Mac | studio_render, live_view_3d, package_3d, gui_app, cli, tests | 442, 453, 517, 728 | in progress |
+| 783 | End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist | CI, PC | easyeda_reader, easyeda_pro_reader, external_schematic_import, schematic_writer, cli, gui_app, tests | 618, 659 | in progress |
+| 784 | Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio | CI, PC | parametric_enclosure, package_3d, assembly_view_3d, gui_app, tests | 443, 694, 728, 757 | in progress |
+| 785 | Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (< 3,000 o200k_base tokens) and zero network egress | CI | tools/design_query_mcp.py, cli, tests | 409, 441, 659, 694, 776, 782, 783, 784, 789 | in progress |
+| 786 | Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (< 100 ms preset for ~50-part boards on PC) | CI, PC | placer, placement_io, gui_app, tests | 509, 550, 774 | in progress |
+| 787 | Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing | CI | gui_schematic_view, gui_schematic_editor, schematic_editor, tests | 420, 657, 704 | in progress |
+| 788 | GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation | CI | multiboard, multiboard_eco_prop, assembly_view_3d, gui_app, tests | 614, 689, 728 | in progress |
+| 789 | Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest | CI | tools/release_jobset.py, tools/fab_output_check.py, gui_dialogs, gui_app, tests | 508, 605, 606, 724 | in progress |
+| 790 | Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup) | CI | gui_main, gui_dialogs, gui_local_ai_panel, ai_copilot, tests | 754, 765, 773, 785 | in progress |
+| 791 | Optional AMD-signed FastFlowLM (flm) XDNA2 NPU local LLM provider and roofline backend selector | CI, PC | ai_native_worker_protocol, ai_native_worker_main, ai_moe_offload_planner, gui_local_ai_panel, tests | 620, 733, 755, 769, 777 | in progress |
 
 ### Order of work
 
@@ -2685,8 +2686,8 @@ stays in the item table.
 | 31 | Live GUI-to-worker wiring, speculative/VLM worker, v6 sweeps, and KiCad plugin parity | 761, 762, 763, 764, 765, 766 | Phase CI (items 761 to 766, all done 2026-12-29/2026-12-30 in Merge Train 29). |
 | 32 | Quantized KV-cache, Slot-0 offload, and sparse MoE hardware planning | 767, 768, 769, 770 | Phase CJ (items 767 to 770, all done 2026-12-29 in Merge Train 29). |
 | 33 | PDF 1.5+ BOM indexer, schematic Copilot, runtime packaging, Watch Mode, and Go/No-Go dossier | 771, 772, 773, 774, 775, 776 | Phase CK (items 771 to 776, all done 2026-12-29 in Merge Train 29). |
-| 34 | Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification | 777, 778, 779, 780, 781 | Phase CL (items 777 to 781, in progress; 777c and 781b integrated in Merge Train 29 while 777a, 777b+781a, 778, and 779 are running). |
-| 35 | GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, and GUI workflows | 782, 783, 784, 785, 786, 787, 788, 789, 790 | Phase CM (items 782 to 790, open). Clean-room HyperRoute capabilities for GPU rendering, offline EasyEDA migration, parametric 3D enclosure CAD, compact MCP tooling, fast interactive placement, hierarchical schematic navigation, multi-board workspace, order approval gate, and first-run onboarding. |
+| 34 | Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification | 777, 778, 779, 780, 781 | Phase CL (items 777, 778, and 781 done 2026-12-30 in Merge Train 29; 779 and 780 in progress). |
+| 35 | GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider | 782, 783, 784, 785, 786, 787, 788, 789, 790, 791 | Phase CM (items 782 to 791, all 10 in progress). Clean-room HyperRoute capabilities for GPU rendering, offline EasyEDA migration, parametric 3D enclosure CAD, compact MCP tooling, fast interactive placement, hierarchical schematic navigation, multi-board workspace, order approval gate, first-run onboarding, and optional AMD-signed FastFlowLM XDNA2 NPU local LLM provider with roofline backend selection. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3286,35 +3287,34 @@ Beside the waves: item 7 in a separate visible editor session.
 
 34. **Wave 34.** Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification.
     <!-- 777 -->
-    - **777** End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features (in progress; follows 761, 765, 767, 768, 769, 771, 772, 774, 775).
     <!-- 778 -->
-    - **778** Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress; follows 625, 634, 763, 770).
     <!-- 779 -->
     - **779** Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress; follows 625, 634, 764, 770).
     <!-- 780 -->
     - **780** Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off (in progress; follows 773, 776, 778, 779).
     <!-- 781 -->
-    - **781** Local AI User Guide, First-Run documentation, and end-to-end verification sign-off (in progress; follows 771, 772, 773, 775, 777).
 
-35. **Wave 35.** GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, and GUI workflows.
+35. **Wave 35.** GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, GUI workflows, and XDNA2 NPU LLM provider.
     <!-- 782 -->
-    - **782** Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub (follows 442, 453, 517, 728).
+    - **782** Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub (in progress; follows 442, 453, 517, 728).
     <!-- 783 -->
-    - **783** End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist (follows 618, 659).
+    - **783** End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist (in progress; follows 618, 659).
     <!-- 784 -->
-    - **784** Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio (follows 443, 694, 728, 757).
+    - **784** Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio (in progress; follows 443, 694, 728, 757).
     <!-- 785 -->
-    - **785** Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (< 3,000 o200k_base tokens) and zero network egress (follows 409, 441, 659, 694, 776, 782, 783, 784, 789).
+    - **785** Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (< 3,000 o200k_base tokens) and zero network egress (in progress; follows 409, 441, 659, 694, 776, 782, 783, 784, 789).
     <!-- 786 -->
-    - **786** Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (< 100 ms preset for ~50-part boards on PC) (follows 509, 550, 774).
+    - **786** Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (< 100 ms preset for ~50-part boards on PC) (in progress; follows 509, 550, 774).
     <!-- 787 -->
-    - **787** Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing (follows 420, 657, 704).
+    - **787** Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing (in progress; follows 420, 657, 704).
     <!-- 788 -->
-    - **788** GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation (follows 614, 689, 728).
+    - **788** GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation (in progress; follows 614, 689, 728).
     <!-- 789 -->
-    - **789** Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest (follows 508, 605, 606, 724).
+    - **789** Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest (in progress; follows 508, 605, 606, 724).
     <!-- 790 -->
-    - **790** Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup) (follows 754, 765, 773, 785).
+    - **790** Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup) (in progress; follows 754, 765, 773, 785).
+    <!-- 791 -->
+    - **791** Optional AMD-signed FastFlowLM (flm) XDNA2 NPU local LLM provider and roofline backend selector (in progress; follows 620, 733, 755, 769, 777).
 
 <!-- plan_graph: end order -->
 
@@ -3954,16 +3954,11 @@ flowchart LR
     i747["747 Export a checked routed-board .hyp file for independent signal analysis"]
   end
   %% Lane: Phase CL full-surface AI wiring
-  subgraph phase_cl_full_surface_ai_wiring ["Lane: Phase CL full-surface AI wiring"]
     %% 777
-    i777["777 End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features (in progress)"]
     %% 781
-    i781["781 Local AI User Guide, First-Run documentation, and end-to-end verification sign-off (in progress)"]
-  end
   %% Lane: Phase CL v7 sweeps and qualification
   subgraph phase_cl_v7_sweeps_and_qualification ["Lane: Phase CL v7 sweeps and qualification"]
     %% 778
-    i778["778 Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress)"]
     %% 779
     i779["779 Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress)"]
     %% 780
@@ -3972,44 +3967,49 @@ flowchart LR
   %% Lane: Native GPU studio renderer
   subgraph native_gpu_studio_renderer ["Lane: Native GPU studio renderer"]
     %% 782
-    i782["782 Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub"]
+    i782["782 Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub (in progress)"]
   end
   %% Lane: EasyEDA offline project migration
   subgraph easyeda_offline_project_migration ["Lane: EasyEDA offline project migration"]
     %% 783
-    i783["783 End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist"]
+    i783["783 End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist (in progress)"]
   end
   %% Lane: Code-Mode 3D CAD enclosures
   subgraph code_mode_3d_cad_enclosures ["Lane: Code-Mode 3D CAD enclosures"]
     %% 784
-    i784["784 Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio"]
+    i784["784 Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio (in progress)"]
   end
   %% Lane: Progressive offline MCP server
   subgraph progressive_offline_mcp_server ["Lane: Progressive offline MCP server"]
     %% 785
-    i785["785 Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (#lt; 3,000 o200k_base tokens) and zero network egress"]
+    i785["785 Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (#lt; 3,000 o200k_base tokens) and zero network egress (in progress)"]
   end
   %% Lane: Interactive auto-place workflow
   subgraph interactive_auto_place_workflow ["Lane: Interactive auto-place workflow"]
     %% 786
-    i786["786 Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (#lt; 100 ms preset for ~50-part boards on PC)"]
+    i786["786 Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (#lt; 100 ms preset for ~50-part boards on PC) (in progress)"]
   end
   %% Lane: Hierarchical schematic navigation
   subgraph hierarchical_schematic_navigation ["Lane: Hierarchical schematic navigation"]
     %% 787
-    i787["787 Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing"]
+    i787["787 Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing (in progress)"]
   end
   %% Lane: Multi-board systems workspace
   subgraph multi_board_systems_workspace ["Lane: Multi-board systems workspace"]
     %% 788
-    i788["788 GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation"]
+    i788["788 GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation (in progress)"]
   end
   %% Lane: Order approval gate and onboarding
   subgraph order_approval_gate_and_onboarding ["Lane: Order approval gate and onboarding"]
     %% 789
-    i789["789 Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest"]
+    i789["789 Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest (in progress)"]
     %% 790
-    i790["790 Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup)"]
+    i790["790 Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup) (in progress)"]
+  end
+  %% Lane: FastFlowLM XDNA2 NPU provider
+  subgraph fastflowlm_xdna2_npu_provider ["Lane: FastFlowLM XDNA2 NPU provider"]
+    %% 791
+    i791["791 Optional AMD-signed FastFlowLM (flm) XDNA2 NPU local LLM provider and roofline backend selector (in progress)"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -5095,7 +5095,6 @@ flowchart LR
   %% 780 follows 773
   %% 780 follows 776
   %% 780 follows 778
-  i778 --> i780
   %% 780 follows 779
   i779 --> i780
   %% 781 follows 771
@@ -5103,7 +5102,6 @@ flowchart LR
   %% 781 follows 773
   %% 781 follows 775
   %% 781 follows 777
-  i777 --> i781
   %% 782 follows 442
   %% 782 follows 453
   %% 782 follows 517
@@ -5145,6 +5143,11 @@ flowchart LR
   %% 790 follows 773
   %% 790 follows 785
   i785 --> i790
+  %% 791 follows 620
+  %% 791 follows 733
+  %% 791 follows 755
+  %% 791 follows 769
+  %% 791 follows 777
 ```
 
 <!-- plan_graph: end graph -->
@@ -5557,6 +5560,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Hierarchical schematic navigation | `src/gui_schematic_view.cpp`, `src/gui_schematic_editor.cpp`, `src/schematic_editor.cpp` | **787** | Double-click sub-sheet drill-down, clickable breadcrumb trail, keyboard parent navigation, and sheet-block/pin editing. |
 | Multi-board systems workspace | `src/multiboard.cpp`, `src/multiboard_eco_prop.cpp`, `src/assembly_view_3d.cpp` | **788** | Multi-board manifest status, mate alignment, 3D stacked/exploded preview, continuity matrix, and cross-board ECO. |
 | Order approval gate and onboarding | `tools/release_jobset.py`, `tools/fab_output_check.py`, `src/gui_dialogs.cpp`, `src/gui_main.cpp` | **789**, **790** | Explicit per-file order approval gate with signed SHA-256 manifest and unified 3-step first-run onboarding wizard. |
+| FastFlowLM XDNA2 NPU provider | `include/kr/ai_native_worker_protocol.hpp`, `src/ai_native_worker_main.cpp`, `src/ai_moe_offload_planner.cpp`, `src/gui_local_ai_panel.cpp` | **791** | Optional AMD-signed FastFlowLM (flm) localhost XDNA2 NPU LLM provider and roofline backend selector. |
 
 ### Scope and dependency record
 
@@ -28515,9 +28519,9 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 777. End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features
 
-**Status:** in progress
+**Status:** done 2026-12-30
 
-**Progress (2026-12-30, Merge Train 29).** Sub-item `777c` (Prompt Studio GBNF translator wiring in `tools/prompt_studio_ui.py` and KiCad 10 IPC Plugin Watch Mode / Review Pack controls in `kicad_plugin/hyperroute_ipc/ai_copilot.py`) is integrated and verified; sub-items `777a` (desktop GUI Watch Mode, Review Pack, KV/MoE planner, and BOM datasheet auto-indexer wiring) and `777b` (Schematic Editor Copilot and Ghost Move Advisor wiring) are running.
+**Progress (2026-12-30, Merge Train 29).** All three sub-items (`777a` native worker KV/MoE plans, protected idle Slot-0 snapshots, Windows XDNA2 discovery, and `--ai-guide` CLI; `777b` desktop GUI Pack Manager, Watch Mode, Review Pack, Ghost Move Advisor, and Schematic Editor Copilot; and `777c` Prompt Studio GBNF translator and KiCad 10 IPC Plugin review controls) plus live `777a`-to-`777b` worker capability binding are integrated and verified.
 
 **Depends on.** 761, 765, 767, 768, 769, 771, 772, 774, 775.
 
@@ -28529,9 +28533,9 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 778. Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus
 
-**Status:** in progress
+**Status:** done 2026-12-30
 
-**Progress (2026-12-30, Merge Train 29).** Running on `ub-5` RX 7900 XTX using Lee's approved Round 3, Group A, and Round 4 permissive sources (`release_approved: false` retained on all weights).
+**Progress (2026-12-30, Merge Train 29).** Archived live RX 7900 XTX runtime compile, KV parity, and honest fail-closed blocked release dossier in `bench/sweeps/2026-12-30_ai-live-qual-ub5-rx7900xtx/` (`release_approved: false`, zero weights in Git). Caught a real `hyperroute-ai-worker` `onnx_score` multi-input tensor schema mismatch against the live Tier 2 GNN ONNX model (direct ONNX matched 15/15 logits), queued as a follow-up fix for Item 780.
 
 **Depends on.** 625, 634, 763, 770.
 
@@ -28569,9 +28573,9 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 781. Local AI User Guide, First-Run documentation, and end-to-end verification sign-off
 
-**Status:** in progress
+**Status:** done 2026-12-30
 
-**Progress (2026-12-30, Merge Train 29).** Sub-item `781b` (Local AI quick start and offline privacy model in `docs/USER_GUIDE.md`) is integrated and verified; sub-item `781a` (full desktop/schematic workflow guide and verification sign-off) is running alongside `777b`.
+**Progress (2026-12-30, Merge Train 29).** Both `781a` (desktop Copilot, Pack Manager, Watch Mode, Review Pack, and Schematic Coach architecture/tests) and `781b` (Local AI quick start and offline privacy model in `docs/USER_GUIDE.md`) are integrated and verified.
 
 **Depends on.** 771, 772, 773, 775, 777.
 
@@ -28581,11 +28585,11 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 **Done when.** All documented commands, options, and UI controls match the shipped binaries and pass `tests/python/test_briefs.py`, `tools/check_options.py`, and live walkthrough verification.
 
-## Phase CM (Wave 35): GPU Photorealistic Render, EasyEDA Full Migration, Code-Mode 3D CAD, Progressive MCP, and GUI Workflows (items 782 to 790)
+## Phase CM (Wave 35): GPU Photorealistic Render, EasyEDA Full Migration, Code-Mode 3D CAD, Progressive MCP, GUI Workflows, and XDNA2 NPU LLM Provider (items 782 to 791)
 
 ### 782. Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P0` (Feature gap audit, 2026-12-30).
 
@@ -28603,7 +28607,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 783. End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P0` (Feature gap audit, 2026-12-30).
 
@@ -28621,7 +28625,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 784. Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P0` (Feature gap audit, 2026-12-30).
 
@@ -28639,7 +28643,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 785. Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (< 3,000 o200k_base tokens) and zero network egress
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P0` (Feature gap audit, 2026-12-30).
 
@@ -28657,7 +28661,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 786. Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (< 100 ms preset for ~50-part boards on PC)
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P1` (Feature gap audit, 2026-12-30).
 
@@ -28675,7 +28679,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 787. Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P1` (Feature gap audit, 2026-12-30).
 
@@ -28693,7 +28697,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 788. GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P1` (Feature gap audit, 2026-12-30).
 
@@ -28711,7 +28715,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 789. Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P1` (Feature gap audit, 2026-12-30).
 
@@ -28729,7 +28733,7 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 790. Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup)
 
-**Status:** open
+**Status:** in progress
 
 **Priority / Source.** `P2` (Feature gap audit, 2026-12-30).
 
@@ -28744,6 +28748,24 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 **Done when.** A fresh install completes onboarding in three clear steps with accurate live tool/hardware detection, working project entry points, verified KiCad 10 IPC and offline MCP setup, and full GUI/HIG test coverage.
 
 **Kill criterion.** Stop if the wizard blocks offline use when optional tools are absent, triggers background network calls, or violates HIG accessibility checks.
+
+### 791. Optional AMD-signed FastFlowLM (flm) XDNA2 NPU local LLM provider and roofline backend selector
+
+**Status:** in progress
+
+**Priority / Source.** `P1` (Hardware NPU verification on `JacksXboxROG` AMD XDNA2 NPU, 2026-12-30).
+
+**Depends on.** 620, 733, 755, 769, 777.
+
+**Why.** On AMD Ryzen AI XDNA2 systems, an optional locally installed AMD-signed FastFlowLM (`flm`) localhost runtime can run quantized local LLM inference on the NPU at lower power than an iGPU or CPU, while discrete GPU or high-bandwidth unified-memory machines remain faster on GPU. Users need explicit opt-in discovery and roofline-based backend selection rather than blind NPU routing or hard-coded defaults.
+
+**Scope.** Add an optional, strictly localhost-only (`127.0.0.1` / loopback, zero remote egress) FastFlowLM (`flm`) provider adapter alongside the native `llama.cpp` and ONNX Runtime backends. Probe local `flm` binary/service availability and AMD XDNA2 NPU presence without ever downloading models or starting unsolicited network listeners, validate loop-back responses and strict JSON grounding through the same verifier pipeline, and extend the hardware roofline selector in `src/ai_moe_offload_planner.cpp` and `src/gui_local_ai_panel.cpp` to compare discrete GPU, unified-memory GPU, XDNA2 NPU (`flm`), and CPU backends transparently with explicit user override.
+
+**Tests.** Unit-test loopback URL refusal (rejecting non-loopback hosts, proxies, and redirects), `flm` health/model/stream framing against deterministic mock and fixture adapters, roofline ranking across discrete GPU, unified-memory, XDNA2 NPU-only, and CPU-only profiles, fail-closed fallback when `flm` is absent or unresponsive, and live verification on `JacksXboxROG` XDNA2 NPU hardware.
+
+**Done when.** `flm` integration is strictly opt-in and loopback-only with zero network egress, roofline backend selection recommends XDNA2 NPU only when it beats or preserves power/VRAM headroom over available GPU/CPU backends, all grounding/Item 634 refusal checks remain enforced, and live XDNA2 hardware verification is recorded.
+
+**Kill criterion.** Stop if `flm` discovery can contact any non-loopback host, silently switches away from a faster verified GPU without policy consent, or bypasses HyperRoute's grounding and verifier gates.
 
 ## 5. Findings for later stages, and left out on purpose
 
