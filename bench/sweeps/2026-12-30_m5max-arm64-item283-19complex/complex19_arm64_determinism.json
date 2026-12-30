@@ -134,7 +134,199 @@
         "new_violations": 0
       },
       "rule_status": "accepted",
-      "runs": {}
+      "runs": {
+        "1t_first": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "d83fff567a5633d86ce724b5dfd09bf165335c1ae5a02a2a353245e4816bd311",
+          "session_sha256": "5dc2d33e30fc72d556fa31edd9b45dd407f566ea3eb6324845690144fd033158",
+          "expansions": 99940163,
+          "routed": 622,
+          "connections": 622,
+          "router_routed": 626,
+          "vias": 343,
+          "nets_sha256": "bb88136ca4a7e2cd8b8532cf00a4020f396de2793672ce47717cf5fcbd7e46f5",
+          "net_count": 174,
+          "before": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "after": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "1t_repeat": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "d83fff567a5633d86ce724b5dfd09bf165335c1ae5a02a2a353245e4816bd311",
+          "session_sha256": "5dc2d33e30fc72d556fa31edd9b45dd407f566ea3eb6324845690144fd033158",
+          "expansions": 99940163,
+          "routed": 622,
+          "connections": 622,
+          "router_routed": 626,
+          "vias": 343,
+          "nets_sha256": "bb88136ca4a7e2cd8b8532cf00a4020f396de2793672ce47717cf5fcbd7e46f5",
+          "net_count": 174,
+          "before": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "after": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "d83fff567a5633d86ce724b5dfd09bf165335c1ae5a02a2a353245e4816bd311",
+          "session_sha256": "5dc2d33e30fc72d556fa31edd9b45dd407f566ea3eb6324845690144fd033158",
+          "expansions": 99940163,
+          "routed": 622,
+          "connections": 622,
+          "router_routed": 626,
+          "vias": 343,
+          "nets_sha256": "bb88136ca4a7e2cd8b8532cf00a4020f396de2793672ce47717cf5fcbd7e46f5",
+          "net_count": 174,
+          "before": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "after": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "8t_historical_settings": {
+          "options": [
+            "--threads",
+            "8",
+            "--max-iterations",
+            "1",
+            "--repair-rounds",
+            "0"
+          ],
+          "workers": 8,
+          "dsn_sha256": "d83fff567a5633d86ce724b5dfd09bf165335c1ae5a02a2a353245e4816bd311",
+          "session_sha256": "755ca9cb3bb99c1082962d3f0148a8b185f45e7ff116ed2e51a78b056337f006",
+          "expansions": 66408914,
+          "routed": 596,
+          "connections": 622,
+          "router_routed": 600,
+          "vias": 308,
+          "nets_sha256": "d6796587bcb7e5e18f5fc4768ef9514f92959bc23af3850b843bacedb0abdc20",
+          "net_count": 174,
+          "before": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "after": {
+            "count": 201,
+            "by_type": {
+              "malformed_courtyard": 199,
+              "copper_edge_clearance": 2
+            },
+            "capped": [
+              "malformed_courtyard"
+            ]
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": []
+        }
+      },
+      "dsn_sha256": {
+        "actual": "d83fff567a5633d86ce724b5dfd09bf165335c1ae5a02a2a353245e4816bd311",
+        "expected": "37d464971dba8d437d1903c3ce4523a25ba47f905764ebc4814163d75861cae5",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "CRLF"
+        ]
+      },
+      "repeat_identical": true,
+      "thread_identical": true,
+      "default_differences": {
+        "1t_repeat": [],
+        "4t": []
+      }
     },
     {
       "board": "ddr5-testbed",
@@ -167,7 +359,159 @@
         "new_violations": 0
       },
       "rule_status": "accepted",
-      "runs": {}
+      "runs": {
+        "1t_first": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "fad8c39dd1039da4f5f6f62c9ee6d1b14ecab156dbd08d2fd2fcc5f9fdcef7d5",
+          "session_sha256": "1da8d79d083464cd0a0dc9ddf4d4344b427450f9867e6eb030d7be6e81cdaeff",
+          "expansions": 41854056,
+          "routed": 253,
+          "connections": 255,
+          "router_routed": 253,
+          "vias": 127,
+          "nets_sha256": "6697df6590b4701d0cc4414c738ccdc2da8691ed488d9badab11fcfb61ed7dc0",
+          "net_count": 66,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "1t_repeat": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "fad8c39dd1039da4f5f6f62c9ee6d1b14ecab156dbd08d2fd2fcc5f9fdcef7d5",
+          "session_sha256": "1da8d79d083464cd0a0dc9ddf4d4344b427450f9867e6eb030d7be6e81cdaeff",
+          "expansions": 41854056,
+          "routed": 253,
+          "connections": 255,
+          "router_routed": 253,
+          "vias": 127,
+          "nets_sha256": "6697df6590b4701d0cc4414c738ccdc2da8691ed488d9badab11fcfb61ed7dc0",
+          "net_count": 66,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "fad8c39dd1039da4f5f6f62c9ee6d1b14ecab156dbd08d2fd2fcc5f9fdcef7d5",
+          "session_sha256": "1da8d79d083464cd0a0dc9ddf4d4344b427450f9867e6eb030d7be6e81cdaeff",
+          "expansions": 41854056,
+          "routed": 253,
+          "connections": 255,
+          "router_routed": 253,
+          "vias": 127,
+          "nets_sha256": "6697df6590b4701d0cc4414c738ccdc2da8691ed488d9badab11fcfb61ed7dc0",
+          "net_count": 66,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": [
+            "session_sha256",
+            "expansions",
+            "routed",
+            "router_routed",
+            "vias",
+            "nets_sha256"
+          ]
+        },
+        "8t_historical_settings": {
+          "options": [
+            "--threads",
+            "8",
+            "--max-iterations",
+            "1",
+            "--repair-rounds",
+            "0"
+          ],
+          "workers": 8,
+          "dsn_sha256": "fad8c39dd1039da4f5f6f62c9ee6d1b14ecab156dbd08d2fd2fcc5f9fdcef7d5",
+          "session_sha256": "11e331f70de460a4c020e123d19a85b23db3fccc1eefa749c1913539346b11fc",
+          "expansions": 83954072,
+          "routed": 228,
+          "connections": 255,
+          "router_routed": 228,
+          "vias": 82,
+          "nets_sha256": "bd5ed000a3792c6b74793fa960ddbb0af13f456cae03f4b397b0cd7359174348",
+          "net_count": 66,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "differences_from_x86_64": []
+        }
+      },
+      "dsn_sha256": {
+        "actual": "fad8c39dd1039da4f5f6f62c9ee6d1b14ecab156dbd08d2fd2fcc5f9fdcef7d5",
+        "expected": "0f0af5cf993134e5b7aecaffdae7831f5f7866e7015452953a6e684e59e393e7",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "CRLF"
+        ]
+      },
+      "repeat_identical": true,
+      "thread_identical": true,
+      "default_differences": {
+        "1t_repeat": [],
+        "4t": []
+      }
     },
     {
       "board": "ducktop2-center",
