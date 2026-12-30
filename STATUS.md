@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 950.
+- Items in the plan: 958.
 
 - Done: 719.
 
-- Not done: 231.
+- Not done: 239.
 
 - In progress: 53.
 
-- Open: 177.
+- Open: 185.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase DD, Wave 52, items 951 to 958 — Post-DA Local AI Experience Wave 4, Queued Once Phase DA Lands).** Added **8 open items** (`951` to `958`) authorized by Lee on 2026-12-30 covering all five next-level Local AI UX pillars (A–E), strictly queued after Phase DA (`920` to `925`) lands: three `P0` items (**951** spatial lasso/region micro-snapshot context, live Probe-to-Ask measurement HUD chips & side-by-side datasheet pinout vs. schematic/footprint overlay verification; **952** instant `< 10 ms` deterministic zero-LLM fast-path board query router & semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning; and **953** progressive `Draft Fast -> Verify Deep` multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC/`ngspice`/EM proof upgrades) and five `P1` items (**954** editable `.hrstyle.json` house-rules playbook, 1-click post-edit/rejection rule capture into `.hrintent.json` & offline Git/Time Machine change-impact auto-brief; **955** guided 6-domain pre-tapeout Design Review Board walkthrough writing fixes and revision-bound waivers directly into Hazard Explorer `897` and Release Dossier; **956** offline post-fab Bench Bring-Up & fault-isolation copilot with sandboxed `ngspice` fault injection and 2D/3D probe-pad highlighting; **957** pinned offline project datasheet/app-note PDF library with exact clipped page/table/figure thumbnail citations inside the Co-Engineer drawer; and **958** diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence & smooth low-spec VRAM yielding). Existing item statuses (`1` to `950`) are unchanged.
 
 **30 December 2026 (Phase DC, Wave 51, items 940 to 950 — Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `49` capabilities / `9` proposals across `17` runs; Codex Faradyne Astra 6.3 High: `44` capabilities / `13` proposals across `270` verified workbenches + `6` interactive demos; [notes](docs/research/outside5sigma-multiphysics-2026-12-30/NOTES.md)) of `outside5sigma.com/applied-multiphysics/` (`v0.2.23`, `GPL-3.0-or-later`) against `merge-train-29` (`fa63b816d`) and items `1` to `939` add **11 strictly deduplicated clean-room open items** in **Phase DC** (Wave 51, items **940 to 950**): four `P0` items (**940** unified offline multiphysics material database with temperature/frequency/cure curves, provenance/license ledger & fail-closed range diagnostics, **941** cross-physics blind pre-registered Class A/B/C solver verification harness with 4-band grading, singular-peak/sharp-resonance field comparison guards & CI tier-slip gates, **942** 2D/axisym/3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow & Prony/WLF viscoelastic micro-mechanics FEM for vias/TSVs/solder/packages, and **943** transient Fickian moisture diffusion `w = C/C_sat` continuity, multi-stage soak/bake schedules & hygro-thermo-mechanical package/board warpage), four `P1` items (**944** nonlinear `k(T)` / Stefan-Boltzmann radiative / pulsed `Z_th(t)` thermal FEM, spatial complex `K/W` transfer matrices & bump/interposer package thermal-network extraction, **945** native 2D/axisym MQS eddy-current, multi-turn coil proximity `R_ac(f)/L(f)`, static/low-frequency shield-can leakage & coaxial permanent-magnet retention/stray-bias FEM, **946** electronics piezoelectric termination-dependent admittance & Class-2 MLCC acoustic singing plus coupled enclosure cavity/vent/diaphragm vibro-acoustic FEM, and **947** concentric filled TSV axial resistance & barrier/thin-liner coaxial capacitance extractor), and three `P2` items (**948** bounded elastomer gasket-squeeze contact & mounting-hole bearing-strain screening, **949** composable cross-physics 3D field dataset pipeline with symmetry unfolding/vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots & mode tracking, and **950** declarative typed multiphysics study spec with hash-chained RFC 6902 reversible op-log, stage-level invalidation caching & interactive parameter-slider Play mode). Zero `GPL-3.0-or-later` code or cloud dependencies imported; existing item statuses (`1` to `939`) are unchanged.
 
@@ -2915,6 +2917,24 @@ Beside the waves: item 7 in a separate visible editor session.
     - **949** Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking) (follows 543, 727, 928, 938).
     <!-- 950 -->
     - **950** Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode (follows 516, 558, 785, 923, 940, 949).
+
+52. **Wave 52.** Post-DA Local AI Experience Wave 4 (queued once Phase DA lands): spatial lasso/probe-to-ask context & datasheet pinout overlay, sub-10ms deterministic zero-LLM fast path & cosmetic-edit prefix delta-invalidation, progressive Draft-Fast to Verify-Deep escalation, .hrstyle.json house rules & post-rejection rule capture + Git/Time Machine impact briefs, Design Review Board walkthrough, offline Bench Bring-Up fault-isolation copilot, pinned PDF thumbnail citations, and blast-radius ribbon / Privacy Lock inspector / crash-safe persistence.
+    <!-- 951 -->
+    - **951** Spatial lasso/region micro-snapshot AI context, live Probe-to-Ask measurement HUD chips, and side-by-side datasheet pinout vs. schematic/footprint overlay verification (follows 785, 839, 920, 922).
+    <!-- 952 -->
+    - **952** Instant sub-10ms deterministic zero-LLM fast-path board query router and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning (follows 767, 768, 785, 843, 920, 921).
+    <!-- 953 -->
+    - **953** Progressive Draft-Fast to Verify-Deep multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC, ngspice, and EM proof upgrades (follows 755, 842, 843, 920, 923).
+    <!-- 954 -->
+    - **954** Editable personal and team house-rules playbook (.hrstyle.json), 1-click post-edit/rejection rule capture into .hrintent.json, and offline Git/Time Machine change-impact auto-brief (follows 840, 914, 918, 922, 923).
+    <!-- 955 -->
+    - **955** Guided pre-tapeout Design Review Board walkthrough mode writing accepted fixes and reasoned waivers directly into Hazard Explorer (897) and Release Dossier (follows 724, 842, 897, 922, 923).
+    <!-- 956 -->
+    - **956** Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting (follows 825, 829, 906, 922, 924).
+    <!-- 957 -->
+    - **957** Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer (follows 737, 839, 840, 922, 924).
+    <!-- 958 -->
+    - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (follows 769, 811, 821, 920, 922, 923, 925).
 
 <!-- plan_graph: end order -->
 
