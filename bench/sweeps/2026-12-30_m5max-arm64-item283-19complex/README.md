@@ -107,9 +107,16 @@ the project constraints that the DSN path cannot enforce.
 | `bmc-reference-osm` | Microvia and buried via prohibitions |
 | `sdi-mipi-video-converter` | Maximum track widths and differential pair gaps |
 
+The router also rejected `satnogs-comms` after project-rule acceptance. All four attempts
+exited 1 with `input.invalid` and `line 30: ambiguous custom pad J104-1`. The RF shield
+has both a custom and a circular GND pad numbered 1 at (170.307, 101.283) mm.
+Both have front copper and match the same outline location. The [reader](../../../src/dsn_reader.cpp)
+rejects a second match. KiCad found 11 errors before routing. No session exists for an
+after check. The historical session does not establish determinism for this input today.
+
 ### Default settings
 
-2 of 15 accepted boards have all four runs recorded.
+8 of 15 accepted boards have all four runs recorded.
 Repeat compares two single-thread runs. Threads compares the first run with four threads.
 Both require identical session bytes and expansion counts. DRC shows the first run's
 before/after/new counts. A plus marks a lower bound where KiCad capped a category.
@@ -117,7 +124,7 @@ For `EDA-03613-V3-1` the capped category is `malformed_courtyard` in both report
 
 | Board | Routed | Vias | Expansions | SES | Repeat | Threads | DRC |
 | --- | ---: | ---: | ---: | --- | --- | --- | --- |
-| `obc-adcs-board` | pending | — | — | — | — | — | — |
+| `obc-adcs-board` | 927/938 | 431 | 483,129,595 | `bee53777019b` | yes | yes | 26/26/0 |
 | `artix-dc-scm` | pending | — | — | — | — | — | — |
 | `Marble` | pending | — | — | — | — | — | — |
 | `EDA-03613-V3-1` | 622/622 | 343 | 99,940,163 | `5dc2d33e30fc` | yes | yes | 201+/201+/0 |
@@ -126,16 +133,16 @@ For `EDA-03613-V3-1` the capped category is `malformed_courtyard` in both report
 | `haasoscope_pro_adc_fpga_board` | pending | — | — | — | — | — | — |
 | `linecard` | pending | — | — | — | — | — | — |
 | `switch-engine` | refused | — | — | — | — | — | — |
-| `lpddr5-testbed` | pending | — | — | — | — | — | — |
-| `oculink-to-10gbe-adapter` | pending | — | — | — | — | — | — |
-| `iMX8MPLUS-SOM-EVB_Rev_B` | pending | — | — | — | — | — | — |
+| `lpddr5-testbed` | 799/863 | 288 | 227,743,447 | `5eb7a4079f83` | yes | yes | 1/1/0 |
+| `oculink-to-10gbe-adapter` | 1,310/1,311 | 370 | 152,356,885 | `28f2689006b2` | yes | yes | 6/6/0 |
+| `iMX8MPLUS-SOM-EVB_Rev_B` | 984/997 | 625 | 485,294,387 | `46a6b0b775f3` | yes | yes | 4/4/0 |
 | `bmc-reference-osm` | refused | — | — | — | — | — | — |
-| `satnogs-comms` | pending | — | — | — | — | — | — |
+| `satnogs-comms` | input.invalid | — | — | — | — | — | — |
 | `sdi-mipi-video-converter` | refused | — | — | — | — | — | — |
 | `sodimm-ddr5-tester` | pending | — | — | — | — | — | — |
 | `thunderbolt-to-10gbe-adapter` | pending | — | — | — | — | — | — |
-| `thunderbolt-gpu-adapter` | pending | — | — | — | — | — | — |
-| `DFTBoard` | pending | — | — | — | — | — | — |
+| `thunderbolt-gpu-adapter` | 1,047/1,074 | 315 | 302,005,372 | `0149c3a00df9` | yes | yes | 70/70/0 |
+| `DFTBoard` | 1,094/1,187 | 543 | 1,544,747,132 | `979064b02914` | yes | yes | 180/180/0 |
 
 ### Comparing the historical settings
 
@@ -146,8 +153,14 @@ runs directly to the old record, where both the settings and the code differ.
 
 | Board | Routed | Vias | Expansions | SES equal | New DRC |
 | --- | ---: | ---: | ---: | --- | ---: |
+| `obc-adcs-board` | 837 / 837 | 325 / 325 | 159,395,494 / 159,395,494 | yes | 0 / 0 |
 | `EDA-03613-V3-1` | 596 / 596 | 308 / 308 | 66,408,914 / 66,408,914 | yes | 0 / 0 |
 | `ddr5-testbed` | 228 / 228 | 82 / 82 | 83,954,072 / 83,954,072 | yes | 0 / 0 |
+| `lpddr5-testbed` | 736 / 736 | 219 / 219 | 110,207,539 / 110,207,539 | yes | 0 / 0 |
+| `oculink-to-10gbe-adapter` | 1272 / 1271 | 356 / 356 | 171,669,079 / 171,668,976 | no | 0 / 0 |
+| `iMX8MPLUS-SOM-EVB_Rev_B` | 893 / 893 | 626 / 626 | 206,700,511 / 206,700,511 | yes | 0 / 0 |
+| `thunderbolt-gpu-adapter` | 1017 / 1016 | 307 / 307 | 168,678,066 / 168,669,256 | no | 0 / 0 |
+| `DFTBoard` | 1008 / 1008 | 397 / 397 | 262,312,548 / 262,312,548 | yes | 0 / 0 |
 
 ## Repeating the checks
 
