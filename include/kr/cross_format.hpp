@@ -17,6 +17,7 @@
 #include "kr/board.hpp"
 #include "kr/board_input.hpp"
 #include "kr/gerber_reader.hpp"
+#include "kr/hyp_export.hpp"
 #include "kr/input_facts.hpp"
 #include "kr/native_copper_writer.hpp"
 #include "kr/router.hpp"
@@ -288,6 +289,9 @@ std::string write_ses_checked(const Board& board, const RouteResult& route, cons
 // Complete publication also requires a KiCad anchor at each contact.
 SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& route, std::string_view ses_text,
                                         const RouterOptions& opt = {}, bool require_anchors = false);
+
+// Native exchange preflight. Each issue names the affected net or net pair.
+std::vector<std::string> check_exchange_connectivity(const KiCadPcb& pcb);
 
 // Independent exact-geometry copper connectivity check for net `net_idx`.
 // Optionally return one component label per net pad, even for a partial route.

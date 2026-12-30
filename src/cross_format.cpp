@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cross_format.hpp"
+#include "kr/audit_report.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -855,6 +856,60 @@ static bool check_pad_contacts(const Board& board, const RouteResult& route, int
 bool check_copper_connected(const Board& board, const RouteResult& route, int net_idx, bool include_existing,
                             std::vector<int>* components) {
     return check_pad_contacts(board, route, net_idx, include_existing, false, components);
+}
+
+// Native exchange uses the same pad partition as the board audit. Check
+// foreign-net contacts separately, since the partition is per net.
+std::vector<std::string> check_exchange_connectivity(const KiCadPcb& pcb) {
+    std::vector<std::string> errors;
+    bool uncertain = false;
+    for (const auto& [net, part] : extract_connectivity_partition(pcb, &uncertain))
+        if (std::adjacent_find(part.component_ids.begin(), part.component_ids.end(), std::not_equal_to<>()) !=
+            part.component_ids.end()) errors.push_back("unrouted:" + net);
+    if (uncertain) errors.push_back("unverified:pad");
+
+    struct Metal {
+        std::string net;
+        Shape shape;
+        Box box;
+        const KiCadArc* arc;
+    };
+    std::map<std::string, std::vector<Metal>> layers;
+    auto add = [&](const std::string& layer, const std::string& net, Shape shape, const KiCadArc* arc = nullptr) {
+        const auto box = shape.bbox();
+        layers[layer].push_back({net, std::move(shape), box, arc});
+    };
+    for (const auto& fp : pcb.footprints)
+        for (const auto& p : fp.pads)
+            for (const auto& layer : p.copper_layers) add(layer, p.net_name, p.copper_shape_world());
+    for (const auto& v : pcb.vias)
+        for (const auto& layer : v.span_layers) add(layer, v.net_name, Shape::circle(v.position_um, v.size_um / 2));
+    for (const auto& s : pcb.segments)
+        add(s.layer, s.net_name, Shape::capsule(s.start_um, s.end_um, s.width_um / 2));
+    for (const auto& a : pcb.arcs)
+        add(a.layer, a.net_name, Shape::circle(a.start_um, a.length_um() + a.width_um / 2), &a);
+    for (const auto& z : pcb.zones)
+        if (!z.is_keepout)
+            for (const auto& f : z.filled_polygons) add(f.layer, z.net_name, Shape::polygon(f.pts_um));
+
+    auto gap = [](const Metal& a, const Metal& b) {
+        if (a.arc && b.arc)
+            return a.arc->arc_distance_um(*b.arc) - (a.arc->width_um + b.arc->width_um) / 2;
+        if (a.arc) return a.arc->distance_to_shape_um(b.shape) - a.arc->width_um / 2;
+        if (b.arc) return b.arc->distance_to_shape_um(a.shape) - b.arc->width_um / 2;
+        return dist_shape_shape(a.shape, b.shape);
+    };
+    for (auto& [layer, metal] : layers) {
+        std::stable_sort(metal.begin(), metal.end(), [](const Metal& a, const Metal& b) { return a.box.x0 < b.box.x0; });
+        for (auto it = metal.begin(); it != metal.end(); ++it) {
+            const auto box = it->box.inflated(kZeroGap);
+            for (auto j = it + 1; j != metal.end() && j->box.x0 <= box.x1; ++j) {
+                if (it->net == j->net || j->box.y0 > box.y1 || j->box.y1 < box.y0) continue;
+                if (gap(*it, *j) <= kZeroGap) errors.push_back("short:" + layer + ":" + it->net + ":" + j->net);
+            }
+        }
+    }
+    return errors;
 }
 
 SesRoundTripReport verify_ses_roundtrip(const Board& board, const RouteResult& route, std::string_view ses_text,

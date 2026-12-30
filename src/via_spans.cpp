@@ -9,9 +9,11 @@
 #include <limits>
 #include <optional>
 #include <sstream>
+#include <stdexcept>
 #include <utility>
 
 #include "kr/board.hpp"
+#include "kr/kicad_pcb.hpp"
 #include "kr/router.hpp"
 #include "existing.hpp"
 #include "obstacles.hpp"
@@ -583,6 +585,62 @@ ViaKind resolve_via_kind(const Board& board, const FixedVia& via) {
         return vp.kind;
     }
     return ViaKind::Through;
+}
+
+LayerSpan surviving_via_span(LayerSpan barrel, int count, const ViaCuts& cuts) {
+    const auto valid = [count](int stop, double tool) {
+        return stop == -1 ? tool == 0 : stop >= 0 && stop < count && std::isfinite(tool) && tool > 0;
+    };
+    if (!barrel.valid(count) || !valid(cuts.top_cut_end_layer, cuts.top_drill_mm) ||
+        !valid(cuts.bottom_cut_end_layer, cuts.bottom_drill_mm) ||
+        (cuts.any() && !barrel.is_full_through(count)))
+        throw std::invalid_argument("invalid barrel, face or tool");
+    if (cuts.top_cut_end_layer >= 0) barrel.from = cuts.top_cut_end_layer + 1;
+    if (cuts.bottom_cut_end_layer >= 0) barrel.to = cuts.bottom_cut_end_layer - 1;
+    if (barrel.from >= barrel.to) throw std::invalid_argument("cuts leave no conductive layer pair");
+    return barrel;
+}
+
+ViaCuts read_via_cuts(const KiCadPcb& pcb, std::size_t index) {
+    const auto& via = pcb.vias.at(index);
+    const auto& node = pcb.root.items.at(via.top_level_index);
+    const auto layers = pcb.copper_layer_names();
+    const int count = static_cast<int>(layers.size());
+    auto layer = [&](const std::string& name) {
+        auto it = std::find(layers.begin(), layers.end(), name);
+        if (it == layers.end()) throw std::invalid_argument("unknown drill layer");
+        return static_cast<int>(it - layers.begin());
+    };
+    if (node.head() != "via" || node.byte_start != via.byte_start || node.find("post_machining") ||
+        node.find("front_post_machining") || node.find("back_post_machining") ||
+        (!node.find("backdrill") && (!via.backdrill_start_layer.empty() || !via.backdrill_end_layer.empty())))
+        throw std::invalid_argument("missing native via or unsupported machining");
+    ViaCuts cuts;
+    // Reference save 10.0.9: the operation slot is independent of the face.
+    for (auto key : {"backdrill", "tertiary_drill"}) {
+        const auto operations = node.find_all(key);
+        for (const auto* op : operations) {
+            const auto* size = op->find("size");
+            const auto* span = op->find("layers");
+            if (operations.size() != 1 || op->size() != 3 || !span || span->size() != 3 ||
+                !size || size->size() != 2 || via.via_type != "through")
+                throw std::invalid_argument("unsupported drill operation");
+            const int a = layer(span->atom_at(1)), b = layer(span->atom_at(2));
+            const double tool = size->number_at(1);
+            if (op->head() == "backdrill" && (via.backdrill_start_layer != span->atom_at(1) ||
+                via.backdrill_end_layer != span->atom_at(2) || via.backdrill_size_um != tool * 1000))
+                throw std::invalid_argument("native drill metadata disagrees with source");
+            if (std::min(a, b) == 0 && cuts.top_cut_end_layer == -1) {
+                cuts.top_cut_end_layer = std::max(a, b);
+                cuts.top_drill_mm = tool;
+            } else if (std::max(a, b) == count - 1 && cuts.bottom_cut_end_layer == -1) {
+                cuts.bottom_cut_end_layer = std::min(a, b);
+                cuts.bottom_drill_mm = tool;
+            } else throw std::invalid_argument("duplicate or internal drill face");
+        }
+    }
+    surviving_via_span(normalize_span(layer(via.start_layer), layer(via.end_layer)), count, cuts);
+    return cuts;
 }
 
 static LayerSpan subtract_backdrill(const ViaPadstack& via, LayerSpan raw, int num_layers) {
