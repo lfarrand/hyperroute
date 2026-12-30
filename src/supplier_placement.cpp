@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <iterator>
 #include <locale>
@@ -56,7 +57,7 @@ void require(bool valid, const std::string& message) {
 double decimal(const std::string& s) {
     double value = 0;
     const auto end = s.data() + s.size();
-    const auto parsed = std::from_chars(s.data(), end, value);
+    const auto parsed = kr::from_chars_double(s.data(), end, value);
     require(parsed.ec == std::errc{} && parsed.ptr == end, "Invalid placement number");
     return value;
 }

@@ -10,6 +10,7 @@
 #include <atomic>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstring>
@@ -819,7 +820,7 @@ std::string lint_spice_model(std::string_view bytes, std::string_view source) {
         for (std::string word; row >> word;) {
             double value{};
             const auto* end = word.data()+word.size();
-            const auto parsed = std::from_chars(word.data()+word.starts_with('+'), end, value);
+            const auto parsed = kr::from_chars_double(word.data()+word.starts_with('+'), end, value);
             if (parsed.ec == std::errc{} && std::string_view(parsed.ptr, end) == "adc")
                 throw std::runtime_error("ngspice reads " + word + " as attoamperes. Use DC and a number.");
             w.push_back(word);
@@ -1098,7 +1099,7 @@ std::optional<ParsedPassiveValue> parse_passive_value(
         if (idx == cleaned.size()) {
             const std::string num_str = "0." + cleaned.substr(1);
             double v = 0.0;
-            const auto res = std::from_chars(num_str.data(), num_str.data() + num_str.size(), v);
+            const auto res = kr::from_chars_double(num_str.data(), num_str.data() + num_str.size(), v);
             if (res.ec == std::errc{} && std::isfinite(v) && v >= 0.0) {
                 ParsedPassiveValue out;
                 out.role = PartRole::Resistor;
@@ -1135,7 +1136,7 @@ std::optional<ParsedPassiveValue> parse_passive_value(
     if (tail.empty()) {
         // Bare number: only accept when ref_hint identifies a resistor/capacitor/inductor.
         if (hint_role != PartRole::Resistor) return std::nullopt;
-        const auto res = std::from_chars(int_part.data(), int_part.data() + int_part.size(), mantissa);
+        const auto res = kr::from_chars_double(int_part.data(), int_part.data() + int_part.size(), mantissa);
         if (res.ec != std::errc{} || !std::isfinite(mantissa) || mantissa < 0.0) return std::nullopt;
         ParsedPassiveValue out;
         out.role = PartRole::Resistor;
@@ -1153,7 +1154,7 @@ std::optional<ParsedPassiveValue> parse_passive_value(
         const std::string_view unit_tail = tail.substr(fpos);
 
         const std::string num_str = std::string(int_part) + "." + std::string(frac_part);
-        const auto res = std::from_chars(num_str.data(), num_str.data() + num_str.size(), mantissa);
+        const auto res = kr::from_chars_double(num_str.data(), num_str.data() + num_str.size(), mantissa);
         if (res.ec != std::errc{} || !std::isfinite(mantissa) || mantissa < 0.0) return std::nullopt;
         scale = m;
 
@@ -1183,7 +1184,7 @@ std::optional<ParsedPassiveValue> parse_passive_value(
         }
     } else {
         // Standard "<number><prefix><unit>" e.g. "10k", "4.7uF", "100n", "2.2uH", "100mR", "470ohm".
-        const auto res = std::from_chars(int_part.data(), int_part.data() + int_part.size(), mantissa);
+        const auto res = kr::from_chars_double(int_part.data(), int_part.data() + int_part.size(), mantissa);
         if (res.ec != std::errc{} || !std::isfinite(mantissa) || mantissa < 0.0) return std::nullopt;
 
         const std::string tlow = lower_ascii_str(tail);

@@ -5,10 +5,12 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <regex>
 #include <sstream>
 
@@ -54,7 +56,14 @@ Run cli(std::vector<std::string> args) {
 struct TempDir {
     fs::path path;
     TempDir() {
-        path = fs::temp_directory_path() / ("kr_cli_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        static std::atomic<std::uint64_t> seq{0};
+        static const std::uint64_t nonce = [] {
+            std::random_device rd;
+            return (static_cast<std::uint64_t>(rd()) << 32) ^ static_cast<std::uint64_t>(rd());
+        }();
+        path = fs::temp_directory_path() /
+               ("kr_cli_" + std::to_string(nonce) + "_" +
+                std::to_string(seq.fetch_add(1, std::memory_order_relaxed)));
         fs::create_directories(path);
     }
     ~TempDir() {

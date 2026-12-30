@@ -98,7 +98,7 @@ void HeatGrid::add_cell(int x, int y, int grid_width, int grid_height, std::int6
 
 std::vector<int> HeatGrid::normalized(bool history) const {
     const auto& data = counts(history);
-    double peak = *std::max_element(data.begin(), data.end());
+    const double peak = static_cast<double>(*std::max_element(data.begin(), data.end()));
     std::vector<int> result(data.size());
     if (peak)
         for (std::size_t i = 0; i < data.size(); ++i)

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <numbers>
 #include <stdexcept>
@@ -22,7 +23,7 @@ std::optional<double> number(std::string_view& text) {
     }
     if (text.empty()) return {};
     double value = 0;
-    auto r = std::from_chars(text.data(), text.data() + text.size(), value);
+    auto r = kr::from_chars_double(text.data(), text.data() + text.size(), value);
     if (r.ec != std::errc{} || !std::isfinite(value)) return {};
     text.remove_prefix(static_cast<std::size_t>(r.ptr - text.data()));
     return value;

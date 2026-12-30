@@ -664,6 +664,19 @@ jobs:
           run_bg test_hyperroute_mcp_server 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hyperroute_mcp_server.py || rc=1'
           run_bg test_easyeda_to_kicad 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_easyeda_to_kicad.py || rc=1'
           run_bg test_pcm_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pcm_release.py || rc=1'
+          run_bg test_demo_open_ledger 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_demo_open_ledger.py || rc=1'
+          run_bg test_drc_physical_compare 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_drc_physical_compare.py || rc=1'
+          run_bg test_em3d_bem 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_em3d_bem.py || rc=1'
+          run_bg test_item137_macos_release_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item137_macos_release_record.py || rc=1'
+          run_bg test_item137_windows_release_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item137_windows_release_record.py || rc=1'
+          run_bg test_item261_m4pro_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item261_m4pro_record.py || rc=1'
+          run_bg test_item546_m4pro_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item546_m4pro_record.py || rc=1'
+          run_bg test_m4pro_items_321_323_96_macos14 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_m4pro_items_321_323_96_macos14.py || rc=1'
+          run_bg test_multiphysics_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_multiphysics_eval.py || rc=1'
+          run_bg test_package_macos_ai_runtime 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_package_macos_ai_runtime.py || rc=1'
+          run_bg test_phase_cu_mobile_hub 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_phase_cu_mobile_hub.py || rc=1'
+          run_bg test_pyhyperem 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pyhyperem.py || rc=1'
+          run_bg test_verify_items_587_588_live_llm 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_verify_items_587_588_live_llm.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

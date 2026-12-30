@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <functional>
@@ -62,7 +63,7 @@ const std::string& atom_text(const KiCadSExpr& node, std::size_t i) {
 std::optional<double> number_of(const KiCadSExpr& node, std::size_t i) {
     const std::string& text = atom_text(node, i);
     double value = 0.0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    const auto [end, error] = kr::from_chars_double(text.data(), text.data() + text.size(), value);
     if (error != std::errc{} || end != text.data() + text.size() || !std::isfinite(value)) return std::nullopt;
     return value;
 }

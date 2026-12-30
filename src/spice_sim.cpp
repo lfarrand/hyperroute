@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cerrno>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -76,7 +77,7 @@ double number(const std::string& word) {
         {"u", 1e-6}, {"n", 1e-9}, {"p", 1e-12}, {"f", 1e-15}};
     double x{};
     const char* end = word.data() + word.size();
-    auto [ptr, ec] = std::from_chars(word.data() + word.starts_with('+'), end, x);
+    auto [ptr, ec] = kr::from_chars_double(word.data() + word.starts_with('+'), end, x);
     if (ec == std::errc{} && !word.starts_with("+-")) {
         for (const auto& [suffix, factor] : scale)
             if (std::string_view(ptr, end) == suffix && std::isfinite(x * factor)) return x * factor;

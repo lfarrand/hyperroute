@@ -20,6 +20,7 @@
 namespace kr {
 namespace {
 
+#if !defined(_WIN32)
 struct NumericLocale {
 #ifdef _WIN32
     _locale_t handle = _create_locale(LC_ALL, "C");
@@ -51,6 +52,7 @@ T convert(const char* s, const NumericLocale& loc) {
     else return strtod_l(s, nullptr, loc.handle);
 #endif
 }
+#endif
 
 template<class T>
 std::from_chars_result parse(const char* first, const char* last, T& value, std::chars_format fmt) {
@@ -58,6 +60,12 @@ std::from_chars_result parse(const char* first, const char* last, T& value, std:
     const std::from_chars_result invalid{first, std::errc::invalid_argument};
     if (first == last || (fmt != Format::general && fmt != Format::fixed && fmt != Format::scientific))
         return invalid;
+#if defined(_WIN32)
+    T parsed{};
+    const auto res = std::from_chars(first, last, parsed, fmt);
+    if (res.ec == std::errc{}) value = parsed;
+    return res;
+#else
     const bool negative = *first == '-';
     const char* p = first + negative;
     if (starts(p, last, "inf")) {
@@ -161,6 +169,7 @@ std::from_chars_result parse(const char* first, const char* last, T& value, std:
     if (!std::isfinite(result) || result == 0) return range;
     value = negative ? -result : result;
     return {p, {}};
+#endif
 }
 
 }  // namespace

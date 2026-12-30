@@ -74,6 +74,10 @@ ctest --test-dir build -C Release --output-on-failure --parallel 8
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
+Prebuilt Windows x86-64 release archives (`hyperroute.exe`, manual plugin, and KiCad PCM package)
+require the Microsoft Visual C++ Redistributable for Visual Studio (x64) (`MSVCP140.dll`,
+`VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`) installed on the target system.
+
 To build the optional native C++20 desktop GUI (`hyperroute-gui`), pass `-DKR_BUILD_GUI=ON` at configure time:
 
 ```bash

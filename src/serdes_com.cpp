@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <functional>
 #include <cmath>
 #include <cstdint>
@@ -381,7 +382,7 @@ const std::string& scalar(const SNode& node, const char* key) {
 double numeric(const std::string& word) {
     double x{};
     const auto* end = word.data()+word.size();
-    const auto [ptr, error] = std::from_chars(word.data()+word.starts_with('+'), end, x);
+    const auto [ptr, error] = kr::from_chars_double(word.data()+word.starts_with('+'), end, x);
     check(error == std::errc{} && ptr == end && std::isfinite(x), "invalid AMI number");
     return x;
 }

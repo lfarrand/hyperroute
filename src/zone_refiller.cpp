@@ -13,10 +13,86 @@
 #include <tuple>
 #include <utility>
 
+#ifdef _MSC_VER
+#include <intrin.h>
+#endif
+
 namespace kr::zone {
 namespace {
 
+#ifdef _MSC_VER
+struct Wide {
+    std::uint64_t lo = 0;
+    std::int64_t hi = 0;
+
+    constexpr Wide() = default;
+    constexpr Wide(int v) : lo(static_cast<std::uint64_t>(static_cast<std::int64_t>(v))), hi(v < 0 ? -1 : 0) {}
+    constexpr Wide(std::int64_t v) : lo(static_cast<std::uint64_t>(v)), hi(v < 0 ? -1 : 0) {}
+    constexpr Wide(std::uint64_t v) : lo(v), hi(0) {}
+    constexpr Wide(std::uint64_t l, std::int64_t h) : lo(l), hi(h) {}
+
+    constexpr explicit operator bool() const { return lo != 0 || hi != 0; }
+    constexpr explicit operator Nm() const { return static_cast<Nm>(lo); }
+    constexpr explicit operator std::uint64_t() const { return lo; }
+
+    constexpr Wide operator-() const {
+        const std::uint64_t nl = ~lo + 1u;
+        const std::int64_t nh = ~hi + (nl == 0 ? 1 : 0);
+        return {nl, nh};
+    }
+    friend constexpr Wide operator+(Wide a, Wide b) {
+        const std::uint64_t l = a.lo + b.lo;
+        const std::int64_t carry = (l < a.lo) ? 1 : 0;
+        return {l, static_cast<std::int64_t>(static_cast<std::uint64_t>(a.hi) +
+                                             static_cast<std::uint64_t>(b.hi) +
+                                             static_cast<std::uint64_t>(carry))};
+    }
+    friend constexpr Wide operator-(Wide a, Wide b) { return a + (-b); }
+    constexpr Wide& operator+=(Wide b) { *this = *this + b; return *this; }
+    friend Wide operator*(Wide a, Wide b) {
+        const bool neg = (a.hi < 0) != (b.hi < 0);
+        const Wide ua = a.hi < 0 ? -a : a;
+        const Wide ub = b.hi < 0 ? -b : b;
+        std::uint64_t hi_mul = 0;
+        const std::uint64_t lo_mul = _umul128(ua.lo, ub.lo, &hi_mul);
+        const std::uint64_t cross_hi = hi_mul + ua.lo * static_cast<std::uint64_t>(ub.hi) +
+                                       static_cast<std::uint64_t>(ua.hi) * ub.lo;
+        const Wide res{lo_mul, static_cast<std::int64_t>(cross_hi)};
+        return neg ? -res : res;
+    }
+    friend Wide operator/(Wide a, Wide b) {
+        const bool neg = (a.hi < 0) != (b.hi < 0);
+        const Wide ua = a.hi < 0 ? -a : a;
+        const Wide ub = b.hi < 0 ? -b : b;
+        std::uint64_t qlo = 0, qhi = 0, rlo = 0, rhi = 0;
+        const std::uint64_t dlo = ub.lo, dhi = static_cast<std::uint64_t>(ub.hi);
+        for (int bit = 127; bit >= 0; --bit) {
+            rhi = (rhi << 1) | (rlo >> 63);
+            rlo <<= 1;
+            const std::uint64_t in_bit = bit >= 64
+                ? ((static_cast<std::uint64_t>(ua.hi) >> (bit - 64)) & 1u)
+                : ((ua.lo >> bit) & 1u);
+            rlo |= in_bit;
+            if (rhi > dhi || (rhi == dhi && rlo >= dlo)) {
+                const std::uint64_t borrow = (rlo < dlo) ? 1u : 0u;
+                rlo -= dlo;
+                rhi = rhi - dhi - borrow;
+                if (bit >= 64) qhi |= (std::uint64_t{1} << (bit - 64));
+                else qlo |= (std::uint64_t{1} << bit);
+            }
+        }
+        const Wide res{qlo, static_cast<std::int64_t>(qhi)};
+        return neg ? -res : res;
+    }
+    friend constexpr bool operator==(Wide a, Wide b) { return a.lo == b.lo && a.hi == b.hi; }
+    friend constexpr std::strong_ordering operator<=>(Wide a, Wide b) {
+        if (a.hi != b.hi) return a.hi <=> b.hi;
+        return a.lo <=> b.lo;
+    }
+};
+#else
 using Wide = __int128_t;
+#endif
 using Tiles = std::vector<Ring>;
 
 Point operator+(Point a, Point b) {
@@ -448,7 +524,7 @@ Fill refill(const Board& b, const Zone& z) {
             if (i < result.contacts.size()) result.contacts[i].connected = true;
         }
         if (island.anchored || z.islands == IslandPolicy::KeepAll ||
-            (z.islands == IslandPolicy::RemoveBelowArea && island.twice_area_nm2 >= Wide(2) * z.min_area_nm2))
+            (z.islands == IslandPolicy::RemoveBelowArea && Wide(island.twice_area_nm2) >= Wide(2) * z.min_area_nm2))
             result.islands.push_back(std::move(island));
     }
     return result;

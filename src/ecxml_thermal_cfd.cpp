@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <map>
 #include <numbers>
@@ -123,7 +124,7 @@ template<class T>
 T numeric(std::string_view s) {
     T value{};
     const auto end = s.data() + s.size();
-    auto [ptr, error] = std::from_chars(s.data(), end, value);
+    auto [ptr, error] = kr::from_chars_portable(s.data(), end, value);
     require(error == std::errc{} && ptr == end && std::isfinite(value), "invalid number");
     return value;
 }

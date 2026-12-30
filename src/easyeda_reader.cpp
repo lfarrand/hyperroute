@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdio>
 #include <fstream>
@@ -86,7 +87,7 @@ bool parse_double(std::string_view sv, double& out) {
     const std::string s = trim_ascii(sv);
     if (s.empty()) return false;
     double v = 0.0;
-    const auto res = std::from_chars(s.data(), s.data() + s.size(), v, std::chars_format::general);
+    const auto res = kr::from_chars_double(s.data(), s.data() + s.size(), v, std::chars_format::general);
     if (res.ec != std::errc{} || res.ptr != s.data() + s.size() || !std::isfinite(v)) return false;
     out = (v == 0.0) ? 0.0 : v;
     return true;

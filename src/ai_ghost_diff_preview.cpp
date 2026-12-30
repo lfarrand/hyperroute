@@ -115,7 +115,7 @@ void inspect(Revision& r, const KiCadPcb& pcb, const KiCadDesignRules& rules,
         return;
     }
     const auto gaps = report.reference_gaps.size() + report.split_reference_findings.size();
-    r.check(id + "return_plane", gaps, 0);
+    r.check(id + "return_plane", static_cast<double>(gaps), 0);
     if (gaps) {
         // Do not present nominal impedance or propagation over a void as evidence.
         r.incomplete = id + "return-plane discontinuity";

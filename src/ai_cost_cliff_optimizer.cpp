@@ -101,10 +101,10 @@ Findings detect(const Board& b, const FabProfile& f, unsigned qty) {
     }
     if (!front.empty() && !back.empty()) {
         const auto& minority = front.size() < back.size() ? front : back;
-        for (const auto& id : minority) add(SecondSide, id, "opposite_side_parts", minority.size(), 0);
+        for (const auto& id : minority) add(SecondSide, id, "opposite_side_parts", static_cast<double>(minority.size()), 0);
     }
     if (sizes.size() > f.included_tools)
-        for (const auto& id : vias) add(ExtraTools, id, "tools", sizes.size(), f.included_tools);
+        for (const auto& id : vias) add(ExtraTools, id, "tools", static_cast<double>(sizes.size()), f.included_tools);
     if (b.enig && fingers.empty()) add(GoldFinish, "", "enig", 1, 0);
     for (const auto& id : fingers) add(GoldFinish, id, "gold_finger", 1, 0);
     if (unsigned(b.layers) > f.included_layers) add(Layers, "", "layers", b.layers, f.included_layers);
@@ -254,7 +254,7 @@ void source(Report& report, const Board& b, const Config& cfg) {
         bool locked = false;
         for (const auto& id : ids) {
             locked |= b.objects.at(id).locked;
-            if (shortfall) c.objects.push_back(at(b, id, "stock_qty", *a.stock_qty, qty));
+            if (shortfall) c.objects.push_back(at(b, id, "stock_qty", static_cast<double>(*a.stock_qty), static_cast<double>(qty)));
             if (a.lifecycle_status != Lifecycle::Active)
                 c.objects.push_back(at(b, id, a.lifecycle_status == Lifecycle::NRND ? "nrnd" : "obsolete", 1, 0));
             if (a.basic_vs_extended == Library::Extended) c.objects.push_back(at(b, id, "extended", 1, 0));

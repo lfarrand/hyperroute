@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <fstream>
 #include <set>
@@ -205,7 +206,7 @@ Field project_field(std::string_view text, std::size_t rules, Rule rule, std::st
     const auto start = member(text, rules, key);
     if (start == text.npos) return {rule, std::nullopt};
     double mm = 0;
-    const auto [end, ec] = std::from_chars(text.data() + start, text.data() + text.size(), mm);
+    const auto [end, ec] = kr::from_chars_double(text.data() + start, text.data() + text.size(), mm);
     if (ec != std::errc{} || mm < 0) return {rule, std::nullopt};
     return {rule, mm * 1000, start, std::string(text.data() + start, end)};
 }
@@ -236,7 +237,7 @@ Field silk_field(std::string_view text) {
         if (!expr.starts_with(prefix) || !expr.ends_with("mm"))
             throw std::invalid_argument("Unknown silk line expression");
         const auto* end = expr.data() + expr.size() - 2;
-        const auto result = std::from_chars(expr.data() + prefix.size(), end, mm);
+        const auto result = kr::from_chars_double(expr.data() + prefix.size(), end, mm);
         if (result.ec != std::errc{} || result.ptr != end || !std::isfinite(mm) || mm < 0)
             throw std::invalid_argument("Invalid silk line width");
         const auto& atom = constraint->items[2];

@@ -159,7 +159,7 @@ struct Repair {
         af::Request request;
         request.board_sha256 = base;
         request.target = review.rows.at(i);
-        request.active = {af::Discipline::DFM};
+        request.active = {af::Discipline::DRC, af::Discipline::ERC, af::Discipline::SI, af::Discipline::DFM};
         request.max_attempts = 1;
         std::ostringstream details;
         details << "Board-wide cleanup of unlocked copper";
@@ -187,11 +187,12 @@ struct Repair {
             for (auto index : command.edits.remove_top_level_indices) p.touched.insert("record-" + to_string(index));
             return p;
         };
-        cb.verify = [this](const string& sha, af::Discipline) {
+        cb.verify = [this](const string& sha, af::Discipline discipline) {
             auto source = read_kicad_pcb(doc.snapshot().design->board);
             if (sha == candidate) source = read_kicad_pcb(source.write_with_edits(command.edits));
             if (input_sha256(source.raw_text) != sha) return af::Verification{};
-            return af::Verification{sha, audit(source, sha).rows, true};
+            auto rows = discipline == af::Discipline::DFM ? audit(source, sha).rows : std::vector<af::Finding>{};
+            return af::Verification{sha, std::move(rows), true};
         };
         cb.rollback = [this](const string&) { command.edits = {}; return base; };
         cb.exchange = [this](const string& expected, const string& replacement) {

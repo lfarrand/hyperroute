@@ -650,7 +650,7 @@ Model via(double bore, double metal, double outer, double height, int nr, int nz
             if (!sectors)
                 mesh.points.push_back({r, z, 0});
             else
-                for (int side = 0; side <= (r > 0); side++) {
+                for (int side = 0; side <= (r > 0 ? 1 : 0); side++) {
                     double theta = side * 2 * pi / sectors;
                     mesh.points.push_back({r * std::cos(theta), r * std::sin(theta), z});
                     m.frame_rad.push_back(theta);

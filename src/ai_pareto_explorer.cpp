@@ -311,7 +311,8 @@ std::optional<Undo> apply(Board& live, const Candidate& c) {
         fresh->after.bytes() != c.diff.after.bytes() || live.bytes() != fresh->before.bytes()) return {};
     Undo token(live, fresh->after);
     static_assert(std::is_nothrow_swappable_v<Board>);
-    std::swap(live, fresh->after);
+    using std::swap;
+    swap(live, fresh->after);
     return token;
 }
 } // namespace kr::pareto

@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdio>
 #include <limits>
@@ -141,7 +142,7 @@ std::optional<ParsedLengthParts> parse_length_parts(std::string_view text) {
         num_view.remove_prefix(1);
     }
     double val = 0.0;
-    const auto res = std::from_chars(num_view.data(), num_view.data() + num_view.size(),
+    const auto res = kr::from_chars_double(num_view.data(), num_view.data() + num_view.size(),
                                      val, std::chars_format::fixed);
     if (res.ec != std::errc{} || res.ptr != num_view.data() + num_view.size() || !std::isfinite(val)) {
         return std::nullopt;

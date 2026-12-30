@@ -7,6 +7,7 @@
 
 #include <bit>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
@@ -66,7 +67,7 @@ EnclosureMesh read_package(std::string_view bytes) {
     auto numbers = [](std::string_view record, auto& target) {
         for (auto& x : target) {
             record.remove_prefix(record.find("=\"") + 2);
-            auto [end, ec] = std::from_chars(record.data(), record.data() + record.size(), x);
+            auto [end, ec] = kr::from_chars_portable(record.data(), record.data() + record.size(), x);
             if (ec != std::errc{} || end == record.data() + record.size() || *end != '"')
                 FAIL("Invalid mesh coordinate or triangle index");
         }

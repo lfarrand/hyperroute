@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstddef>
 #include <cstdlib>
@@ -285,7 +286,7 @@ template<class T>
 T value(std::string_view s) {
     T v{};
     const auto end = s.data()+s.size();
-    const auto [p, error] = std::from_chars(s.data(), end, v);
+    const auto [p, error] = kr::from_chars_portable(s.data(), end, v);
     check(error == std::errc{} && p == end && std::isfinite(v), "Invalid Xyce number");
     return v;
 }

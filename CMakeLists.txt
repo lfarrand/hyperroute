@@ -468,6 +468,73 @@ add_library(kr_core STATIC
   src/gui_schematic.cpp
   src/gui_schematic_editor.cpp
   src/gui_layer_grid.cpp
+  src/adaptive_block_reuse.cpp
+  src/ai_adaptive_tier_router.cpp
+  src/ai_bench_multimodal_diag.cpp
+  src/ai_bringup_test_gen.cpp
+  src/ai_cost_cliff_optimizer.cpp
+  src/ai_datasheet_rag_bboxes.cpp
+  src/ai_fastpath_prefix_delta.cpp
+  src/ai_ghost_diff_preview.cpp
+  src/ai_gpu_arbiter.cpp
+  src/ai_hw_fw_copilot.cpp
+  src/ai_npu_ort_qual.cpp
+  src/ai_pareto_explorer.cpp
+  src/ai_progressive_verify.cpp
+  src/ai_visual_lasso.cpp
+  src/ai_vlm_datasheet_digitizer.cpp
+  src/apple_silicon_cpu_squeeze.cpp
+  src/cad_extension_platform.cpp
+  src/cam_compare_aoi_audit.cpp
+  src/cli_tui.cpp
+  src/concurrent_project_reconciler.cpp
+  src/copper_legalize.cpp
+  src/cut_capacity.cpp
+  src/daily_edit_ergonomics.cpp
+  src/diff_pair_stagger_crossover.cpp
+  src/electrical_drc_pack.cpp
+  src/em3d_cma.cpp
+  src/em3d_electrothermal.cpp
+  src/em3d_floquet_array.cpp
+  src/em3d_optimetrics.cpp
+  src/enclosure_gasket_mount_fem.cpp
+  src/fdtd_materials.cpp
+  src/gpu_scoped_metal.cpp
+  src/gui_ai_abstention_quickfill.cpp
+  src/gui_ai_ghost_carousel.cpp
+  src/gui_ai_quiet_canvas.cpp
+  src/gui_ai_trust_persistence.cpp
+  src/gui_constraint_matrix.cpp
+  src/gui_hazard_explorer.cpp
+  src/hdi_via_structures.cpp
+  src/ip_export_redactor.cpp
+  src/ipc4761_dfsc_altfit.cpp
+  src/keymap_presets.cpp
+  src/large_board_scaling.cpp
+  src/layer_direction_profile.cpp
+  src/live_stall_replay.cpp
+  src/metal4_timeline_bvh_refit_cpu.cpp
+  src/metal_scoped_kernels_cpu.cpp
+  src/moisture_hygro_fem.cpp
+  src/multichannel_rooms.cpp
+  src/multiphysics_materials.cpp
+  src/open_repair_diagnosis.cpp
+  src/package_micromech_fem.cpp
+  src/padstack_library_editor.cpp
+  src/physics_eval_harness.cpp
+  src/placer_vulkan.cpp
+  src/process_profile_provenance.cpp
+  src/search_efficiency_guards.cpp
+  src/spice_execution_sandbox.cpp
+  src/spice_wca_optimizer.cpp
+  src/srj_io.cpp
+  src/tsv_rc_extract.cpp
+  src/undo_toast_lib_repair.cpp
+  src/wave_longtail_accel.cpp
+  src/worker_shm_transport.cpp
+  src/z_axis_clearance.cpp
+  src/zen5_avx512_accel.cpp
+  src/zone_refiller.cpp
   src/gui_options.cpp
   src/gui_hud_presets.cpp
   src/gui_quick_view.cpp
@@ -526,8 +593,16 @@ target_link_libraries(kr_core PUBLIC Threads::Threads)
 if(APPLE)
   enable_language(OBJCXX)
   set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
-  target_sources(kr_core PRIVATE src/studio_gpu_path_tracer_metal.mm)
-  set_source_files_properties(src/studio_gpu_path_tracer_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_sources(kr_core PRIVATE
+    src/studio_gpu_path_tracer_metal.mm
+    src/gpu_scoped_metal_impl.mm
+    src/metal4_timeline_bvh_refit.mm
+  )
+  set_source_files_properties(
+    src/studio_gpu_path_tracer_metal.mm
+    src/gpu_scoped_metal_impl.mm
+    src/metal4_timeline_bvh_refit.mm
+    PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
 endif()
 
@@ -536,9 +611,9 @@ target_sources(kr_core PRIVATE src/exact_raster.cpp)
 if(APPLE AND KR_ENABLE_METAL)
   enable_language(OBJCXX)
   set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
-  target_sources(kr_core PRIVATE experiments/native_gpu/raster_metal.mm)
-  set_source_files_properties(experiments/native_gpu/raster_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
-  set_source_files_properties(src/exact_raster.cpp PROPERTIES COMPILE_DEFINITIONS KR_ENABLE_METAL=1)
+  target_sources(kr_core PRIVATE experiments/native_gpu/raster_metal.mm src/metal_scoped_kernels.mm)
+  set_source_files_properties(experiments/native_gpu/raster_metal.mm src/metal_scoped_kernels.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_source_files_properties(src/exact_raster.cpp src/metal_scoped_kernels_cpu.cpp PROPERTIES COMPILE_DEFINITIONS KR_ENABLE_METAL=1)
   target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
 endif()
 
@@ -562,11 +637,11 @@ if(KR_FDTD_METAL)
   file(READ "${yee_metal}" yee_source)
   file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/fdtd_yee_metal.inc"
        CONTENT [=[R"metal(@yee_source@)metal"]=] @ONLY)
-  target_sources(kr_core PRIVATE src/fdtd_metal.mm "${yee_metal}")
+  target_sources(kr_core PRIVATE src/fdtd_metal.mm src/fdtd_materials_metal.mm "${yee_metal}")
   set_source_files_properties("${yee_metal}" PROPERTIES HEADER_FILE_ONLY TRUE)
-  set_source_files_properties(src/fdtd_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  set_source_files_properties(src/fdtd_metal.mm src/fdtd_materials_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
   set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED YES)
-  set_source_files_properties(src/fdtd_accel.cpp src/fdtd_metal.mm PROPERTIES COMPILE_DEFINITIONS KR_FDTD_METAL=1)
+  set_source_files_properties(src/fdtd_accel.cpp src/fdtd_metal.mm src/fdtd_materials.cpp src/fdtd_materials_metal.mm PROPERTIES COMPILE_DEFINITIONS KR_FDTD_METAL=1)
   target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
 endif()
 
@@ -765,10 +840,38 @@ endfunction()
 
 # Only the transport and digest are shared with the router. The offline worker
 # has no CLI job executor, editor, service or accelerator dependency.
-add_library(kr_worker_io STATIC src/worker_frame.cpp src/input_sha256.cpp)
+add_library(kr_worker_io STATIC src/worker_frame.cpp src/input_sha256.cpp src/portable_from_chars.cpp)
 target_link_libraries(kr_worker_io PUBLIC Threads::Threads)
 target_include_directories(kr_worker_io PUBLIC include)
 target_link_libraries(kr_core PUBLIC kr_worker_io)
+
+# Isolated LAN concurrent co-design transport (items 887, 894): keeps OpenSSL out of hyperroute's link line.
+set(KR_HAS_CONCURRENT_LAN OFF)
+if(WIN32)
+  set(KR_HAS_CONCURRENT_LAN ON)
+else()
+  find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
+  if(OpenSSL_FOUND)
+    set(KR_HAS_CONCURRENT_LAN ON)
+  endif()
+endif()
+if(KR_HAS_CONCURRENT_LAN)
+  add_library(kr_concurrent_lan STATIC src/concurrent_lan_session.cpp)
+  target_link_libraries(kr_concurrent_lan PUBLIC kr_core)
+  if(WIN32)
+    target_link_libraries(kr_concurrent_lan PRIVATE ws2_32 bcrypt)
+  else()
+    target_link_libraries(kr_concurrent_lan PRIVATE OpenSSL::Crypto)
+    target_compile_definitions(kr_concurrent_lan PRIVATE KR_HAS_OPENSSL=1)
+  endif()
+  if(MSVC)
+    target_compile_options(kr_concurrent_lan PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
+    target_compile_definitions(kr_concurrent_lan PRIVATE _CRT_SECURE_NO_WARNINGS)
+  else()
+    target_compile_options(kr_concurrent_lan PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${KR_WERROR}>:-Werror>)
+  endif()
+  kr_coverage(kr_concurrent_lan)
+endif()
 
 add_library(kr_hr_assets STATIC src/hr_asset_format.cpp)
 target_link_libraries(kr_hr_assets PUBLIC kr_core)

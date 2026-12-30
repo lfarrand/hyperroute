@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <iomanip>
@@ -243,7 +244,7 @@ struct Interpreter {
             value = expr(depth + 1);
             expect(")");
         } else {
-            auto [end, ec] = std::from_chars(input.data(), input.data() + input.size(), value);
+            auto [end, ec] = kr::from_chars_double(input.data(), input.data() + input.size(), value);
             if (ec == std::errc{})
                 input.remove_prefix(size_t(end - input.data()));
             else {

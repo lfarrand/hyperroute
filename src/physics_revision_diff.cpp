@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <iomanip>
 #include <initializer_list>
@@ -67,7 +68,7 @@ double scale(double x, int exponent) {
     }
     token += "e" + std::to_string(exponent);
     double result = 0;
-    const auto parsed = std::from_chars(token.data(), token.data() + token.size(), result);
+    const auto parsed = kr::from_chars_double(token.data(), token.data() + token.size(), result);
     if (parsed.ec != std::errc{} || !std::isfinite(result))
         throw std::invalid_argument("measurement outside representable range");
     return result;

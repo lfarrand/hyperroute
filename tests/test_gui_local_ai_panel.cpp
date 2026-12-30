@@ -11,10 +11,12 @@
 #include "kr/gui_telemetry_tokens.hpp"
 #include "kr/ai_project_memory.hpp"
 
+#include <atomic>
 #include <catch2/catch_test_macros.hpp>
 #include <chrono>
 #include <fstream>
 #include <iomanip>
+#include <random>
 #include <sstream>
 #include <thread>
 
@@ -72,8 +74,18 @@ TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_loc
 }
 
 struct Workspace {
-    fs::path root = fs::canonical(fs::temp_directory_path()) /
-        ("hr-panel-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    static fs::path unique_root() {
+        static std::atomic<std::uint64_t> seq{0};
+        static const std::uint64_t nonce = [] {
+            std::random_device rd;
+            return (static_cast<std::uint64_t>(rd()) << 32) ^ static_cast<std::uint64_t>(rd());
+        }();
+        const auto id = seq.fetch_add(1, std::memory_order_relaxed);
+        const auto ticks = static_cast<std::uint64_t>(std::chrono::steady_clock::now().time_since_epoch().count());
+        return fs::canonical(fs::temp_directory_path()) /
+            ("hr-panel-" + std::to_string(nonce) + "-" + std::to_string(ticks) + "-" + std::to_string(id));
+    }
+    fs::path root = unique_root();
     fs::path path = root / "example.kicad_pcb";
     Workspace() { REQUIRE(fs::create_directory(root)); }
     ~Workspace() { std::error_code ec; fs::remove_all(root, ec); }
@@ -190,10 +202,10 @@ TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cance
     REQUIRE(report.probes.size() == 3);
     REQUIRE(report.outcome == local_ai_manager::Outcome::Pass);
     panel.ask("U1");
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
         panel.poll();
-        std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     INFO(panel.status());
     CHECK(panel.transcript()->buffer().find(input_sha256(power_board)) != std::string::npos);
@@ -231,9 +243,11 @@ TEST_CASE_METHOD(Workspace, "Quick Start citation fits before centering U4", "[g
     GuiLocalAiPanel panel;
     panel.sync(doc, view);
     panel.ask("U4");
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
         panel.poll();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     REQUIRE(panel.transcript()->buffer().find("[ref:U4]") != std::string::npos);
     std::optional<BoardSearchHit> hit;
     REQUIRE(panel.follow(0, doc, view, hit));
@@ -300,8 +314,11 @@ TEST_CASE_METHOD(Workspace, "Compressed datasheet rows resolve to live PDF pages
     auto file = root / "sheet.pdf";
     std::ofstream(file, std::ios::binary) << file_bytes(tree(compressed, "/Filter /FlateDecode"));
     panel.drop(file);
-    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
-    do { frame.render(panel, doc, view); } while (panel.status().starts_with("Indexing") && std::chrono::steady_clock::now() < end);
+    const auto index_end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    do {
+        frame.render(panel, doc, view);
+        if (panel.status().starts_with("Indexing")) std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (panel.status().starts_with("Indexing") && std::chrono::steady_clock::now() < index_end);
     INFO(panel.status());
     REQUIRE(panel.status().starts_with("Indexed"));
     ai_memory::ProjectMemoryStore memory(root);
@@ -309,8 +326,11 @@ TEST_CASE_METHOD(Workspace, "Compressed datasheet rows resolve to live PDF pages
     for (auto text : {"BX4508", "1 VIN Power", "VIN -0.3 42 V", "theta_JA 36.5"})
         CHECK(memory.json().find(text) != std::string::npos);
     panel.ask("U1");
-    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+    const auto ask_end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < ask_end) {
         frame.render(panel, doc, view);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     const auto& cites = panel.transcript()->citations();
     INFO(panel.transcript()->buffer());
     auto found = std::ranges::find(cites, 2u, &ai_copilot::Citation::page);
@@ -524,9 +544,9 @@ TEST_CASE_METHOD(Workspace, "PDF drops require a matching selected part and relo
     frame();
     io.AddKeyEvent(ImGuiKey_Enter, false);
     frame();
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
     while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
-        std::this_thread::yield();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
         frame();
     }
     const auto& transcript = *panel.transcript();
@@ -607,8 +627,11 @@ TEST_CASE_METHOD(Workspace, "Board BOM scanner ingests matched project PDFs and 
     panel.sync(doc, view);
     CHECK_FALSE(panel.regenerate());
     panel.index_project(doc, view);
-    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-    while (panel.status().empty() && std::chrono::steady_clock::now() < end) frame.render(panel, doc, view);
+    const auto index_end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (panel.status().empty() && std::chrono::steady_clock::now() < index_end) {
+        frame.render(panel, doc, view);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     INFO(panel.status());
     REQUIRE(panel.status().starts_with("1 matched"));
     CHECK(panel.status().find("Skipped datasheets/BAD.pdf (unreadable or corrupt)") != std::string::npos);
@@ -632,8 +655,11 @@ TEST_CASE_METHOD(Workspace, "Board BOM scanner ingests matched project PDFs and 
     CHECK_FALSE(panel.regenerate());
     panel.stop();
     REQUIRE(panel.regenerate());
-    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+    const auto regen_end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < regen_end) {
         frame.render(panel, doc, view);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
     CHECK(panel.transcript()->state() == ai_copilot::TurnState::Finished);
     CHECK_FALSE(panel.transcript()->citations().empty());
 }

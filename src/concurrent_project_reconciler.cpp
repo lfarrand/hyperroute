@@ -3,8 +3,7 @@
 #include "kr/concurrent_project_reconciler.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/kicad_pcb.hpp"
-
-#include <clipper2/clipper.h>
+#include "kr/zone_refiller.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -221,50 +220,200 @@ void evaluate(Snapshot& next, const Snapshot& prior, const Objects& all, unsigne
     std::sort(next.hazards.begin(), next.hazards.end());
 }
 
-namespace cl = Clipper2Lib;
-cl::Path64 path(const Polygon& p) {
-    cl::Path64 result;
-    for (auto v : p) result.emplace_back(v.x, v.y);
-    return result;
+// Rebuild from the outline, never from an already clipped result. Stable
+// zone ID breaks priority ties. Uses exact integer-nm kr::zone::refill_zones
+// and stitches adjacent trapezoid slabs back into canonical boundary loops.
+std::vector<Polygon> stitch_loops(const std::vector<zone::Island>& islands) {
+    using Edge = std::pair<Point, Point>;
+    std::map<std::int64_t, std::vector<std::int64_t>> x_ys;
+    std::vector<Edge> raw;
+    for (const auto& isl : islands) {
+        for (const auto& tile : isl.tiles) {
+            for (std::size_t i = 0; i < tile.size(); ++i) {
+                const auto a = tile[i];
+                const auto b = tile[(i + 1) % tile.size()];
+                if (a == b) continue;
+                raw.push_back({{a.x, a.y}, {b.x, b.y}});
+                x_ys[a.x].push_back(a.y);
+                x_ys[b.x].push_back(b.y);
+            }
+        }
+    }
+    for (auto& [x, ys] : x_ys) {
+        std::sort(ys.begin(), ys.end());
+        ys.erase(std::unique(ys.begin(), ys.end()), ys.end());
+    }
+    // Split vertical edges at shared slab x-vertices so interior boundaries cancel cleanly.
+    std::map<Edge, int> counts;
+    auto add_edge = [&](Point u, Point v) {
+        if (u == v) return;
+        auto rev = counts.find({v, u});
+        if (rev != counts.end() && rev->second > 0) {
+            if (--rev->second == 0) counts.erase(rev);
+        } else {
+            ++counts[{u, v}];
+        }
+    };
+    for (const auto& [a, b] : raw) {
+        if (a.x == b.x) {
+            const auto& ys = x_ys.at(a.x);
+            if (a.y < b.y) {
+                auto it = std::lower_bound(ys.begin(), ys.end(), a.y);
+                std::int64_t prev = a.y;
+                for (; it != ys.end() && *it <= b.y; ++it) {
+                    if (*it > prev) {
+                        add_edge({a.x, prev}, {a.x, *it});
+                        prev = *it;
+                    }
+                }
+            } else {
+                auto it = std::upper_bound(ys.begin(), ys.end(), a.y);
+                std::int64_t prev = a.y;
+                while (it != ys.begin()) {
+                    --it;
+                    if (*it < b.y) break;
+                    if (*it < prev) {
+                        add_edge({a.x, prev}, {a.x, *it});
+                        prev = *it;
+                    }
+                }
+            }
+        } else {
+            add_edge(a, b);
+        }
+    }
+    std::map<Point, std::vector<Point>> adj;
+    for (const auto& [e, c] : counts)
+        for (int k = 0; k < c; ++k) adj[e.first].push_back(e.second);
+
+    std::vector<Polygon> loops;
+    while (!adj.empty()) {
+        auto it = adj.begin();
+        const Point start = it->first;
+        Point cur = start;
+        Point prev = it->second.back();
+        // Start with the first outgoing edge from start.
+        Point nxt = it->second.front();
+        it->second.erase(it->second.begin());
+        if (it->second.empty()) adj.erase(it);
+        Polygon poly;
+        poly.push_back(start);
+        prev = start;
+        cur = nxt;
+        while (cur != start) {
+            poly.push_back(cur);
+            auto nit = adj.find(cur);
+            if (nit == adj.end() || nit->second.empty()) break;
+            // If multiple outgoing edges meet at a touching vertex, pick the sharpest right turn.
+            std::size_t pick = 0;
+            if (nit->second.size() > 1) {
+                const double dx0 = static_cast<double>(cur.x - prev.x);
+                const double dy0 = static_cast<double>(cur.y - prev.y);
+                const double in_ang = std::atan2(-dy0, -dx0);
+                double best_delta = 1e9;
+                for (std::size_t k = 0; k < nit->second.size(); ++k) {
+                    const auto cand = nit->second[k];
+                    const double out_ang = std::atan2(static_cast<double>(cand.y - cur.y),
+                                                      static_cast<double>(cand.x - cur.x));
+                    double d = in_ang - out_ang;
+                    while (d <= 0.0) d += 6.28318530717958647692;
+                    if (d < best_delta) {
+                        best_delta = d;
+                        pick = k;
+                    }
+                }
+            }
+            const Point next_pt = nit->second[pick];
+            nit->second.erase(nit->second.begin() + static_cast<std::ptrdiff_t>(pick));
+            if (nit->second.empty()) adj.erase(nit);
+            prev = cur;
+            cur = next_pt;
+        }
+        // Remove collinear interior vertices.
+        Polygon simplified;
+        for (std::size_t i = 0; i < poly.size(); ++i) {
+            const Point a = poly[(i + poly.size() - 1) % poly.size()];
+            const Point b = poly[i];
+            const Point c = poly[(i + 1) % poly.size()];
+            if (exact::orientation(a, b, c) != 0) simplified.push_back(b);
+        }
+        if (simplified.size() >= 3) {
+            std::rotate(simplified.begin(), std::min_element(simplified.begin(), simplified.end()), simplified.end());
+            loops.push_back(std::move(simplified));
+        }
+    }
+    std::sort(loops.begin(), loops.end());
+    return loops;
 }
 
-// Rebuild from the outline, never from an already clipped result. Stable
-// zone ID breaks priority ties. Keep holes oriented opposite to outer rings.
 void refill(Snapshot& s, const Objects& all) {
     Writer bytes;
     for (const auto& [id, z] : all) {
         if (z.edit().kind != Kind::Pour) continue;
-        auto outline = path(z.edit().points);
-        if (!cl::IsPositive(outline)) std::reverse(outline.begin(), outline.end());
-        cl::Paths64 filled{outline};
+        zone::Board zb;
+        std::int64_t min_x = bound, min_y = bound, max_x = -bound, max_y = -bound;
+        zone::Ring zring;
+        for (auto v : z.edit().points) {
+            zring.push_back({v.x, v.y});
+            min_x = std::min(min_x, v.x);
+            min_y = std::min(min_y, v.y);
+            max_x = std::max(max_x, v.x);
+            max_y = std::max(max_y, v.y);
+        }
+        const std::int64_t pad = 1000000;
+        zb.edge = {{min_x - pad, min_y - pad}, {max_x + pad, min_y - pad},
+                   {max_x + pad, max_y + pad}, {min_x - pad, max_y + pad}};
+        zb.edge_clearance_nm = 0;
+        zone::Zone main_zone;
+        main_zone.id = id;
+        main_zone.net = z.edit().nets.front();
+        main_zone.layer = z.edit().scope;
+        main_zone.outline = std::move(zring);
+        main_zone.priority = 1;
+        main_zone.clearance_nm = 0;
+        main_zone.min_thickness_nm = 0;
+        main_zone.islands = zone::IslandPolicy::KeepAll;
+        zb.zones.push_back(std::move(main_zone));
+
         for (const auto& [other, c] : all) {
             const auto& e = c.edit();
             if (!same_layer(z.edit(), e) || e.nets == z.edit().nets) continue;
-            // Guard the round offset's 1 nm tessellation and integer rounding.
-            auto clear = std::max(z.gap, c.gap) + 3;
-            auto cut = [&](const cl::Path64& p, double delta, cl::EndType end) {
-                auto keepout = cl::InflatePaths({p}, delta, cl::JoinType::Round, end, 2, 1);
-                filled = cl::Difference(filled, keepout, cl::FillRule::NonZero);
-            };
+            const std::int64_t clear = std::max(z.gap, c.gap) + 3;
             if (e.kind == Kind::Pour) {
-                if (other < id) cut(path(e.points), clear, cl::EndType::Polygon);
+                if (other < id) {
+                    zone::Zone higher;
+                    higher.id = other;
+                    higher.net = e.nets.front();
+                    higher.layer = e.scope;
+                    for (auto v : e.points) higher.outline.push_back({v.x, v.y});
+                    higher.priority = 2;
+                    higher.clearance_nm = clear;
+                    higher.min_thickness_nm = 0;
+                    higher.islands = zone::IslandPolicy::KeepAll;
+                    zb.zones.push_back(std::move(higher));
+                }
             } else if (e.kind == Kind::Arc) {
-                auto nm = [](Vec2 v) { return Point{std::llround(v.x * 1000), std::llround(v.y * 1000)}; };
-                for (const auto& chord : arc(e).chords(true))
-                    cut(path({nm(chord.start_um), nm(chord.end_um)}), clear + std::ceil(chord.width_um * 500),
-                        cl::EndType::Round);
-            } else {
-                cut(path(e.points), clear + e.radius, cl::EndType::Round);
+                auto nm = [](Vec2 v) -> zone::Point {
+                    return {std::llround(v.x * 1000.0), std::llround(v.y * 1000.0)};
+                };
+                for (const auto& chord : arc(e).chords(true)) {
+                    const std::int64_t diam = 2 * static_cast<std::int64_t>(std::ceil(chord.width_um * 500.0));
+                    zb.strokes.push_back({e.nets.front(), z.edit().scope, nm(chord.start_um), nm(chord.end_um),
+                                          diam, clear, false});
+                }
+            } else if (e.kind == Kind::Track) {
+                zb.strokes.push_back({e.nets.front(), z.edit().scope,
+                                      {e.points[0].x, e.points[0].y}, {e.points[1].x, e.points[1].y},
+                                      2 * e.radius, clear, false});
+            } else if (e.kind == Kind::Via) {
+                zb.strokes.push_back({e.nets.front(), "*",
+                                      {e.points[0].x, e.points[0].y}, {e.points[0].x, e.points[0].y},
+                                      2 * e.radius, clear, false});
             }
         }
+        auto fills = zone::refill_zones(zb, 1);
         auto& rings = s.pours[id];
-        for (auto& ring : filled) {
-            Polygon p;
-            for (auto v : ring) p.push_back({v.x, v.y});
-            std::rotate(p.begin(), std::min_element(p.begin(), p.end()), p.end());
-            rings.push_back(std::move(p));
-        }
-        std::sort(rings.begin(), rings.end());
+        if (!fills.empty()) rings = stitch_loops(fills.front().islands);
         bytes.text(id);
         bytes.text(z.edit().scope);
         bytes.text(z.edit().nets.front());

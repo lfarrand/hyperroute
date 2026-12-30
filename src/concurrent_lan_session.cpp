@@ -3,16 +3,34 @@
 #include "kr/concurrent_lan_session.hpp"
 #include "kr/input_sha256.hpp"
 
-#include <openssl/evp.h>
-#include <openssl/hmac.h>
-#include <openssl/rand.h>
-
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#include <windows.h>
+#ifndef KR_HAS_OPENSSL
+#include <bcrypt.h>
+#endif
+#else
 #include <arpa/inet.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#endif
+
+#if defined(KR_HAS_OPENSSL) || !defined(_WIN32)
+#include <openssl/evp.h>
+#include <openssl/hmac.h>
+#include <openssl/rand.h>
+#endif
 
 #include <algorithm>
 #include <cerrno>
+#include <cstring>
 #include <mutex>
 #include <stdexcept>
 #include <utility>
@@ -32,11 +50,20 @@ template <class T> bool contains(const std::vector<T>& values, const T& x) {
     return std::find(values.begin(), values.end(), x) != values.end();
 }
 
+void cleanse_memory(void* ptr, std::size_t size) {
+#if defined(KR_HAS_OPENSSL) || !defined(_WIN32)
+    OPENSSL_cleanse(ptr, size);
+#else
+    SecureZeroMemory(ptr, size);
+#endif
+}
+
 std::string crypt_frame(const Secret& key, std::uint64_t seq, std::string_view data, bool encrypt) {
     require(seq != UINT64_MAX && data.size() <= max_frame &&
             (encrypt ? data.size() <= max_frame - tag_size : data.size() >= tag_size));
     std::array<unsigned char, 12> nonce{};
     for (unsigned i = 0; i < 8; ++i) nonce[11 - i] = static_cast<unsigned char>(seq >> (8 * i));
+#if defined(KR_HAS_OPENSSL) || !defined(_WIN32)
     std::unique_ptr<EVP_CIPHER_CTX, decltype(&EVP_CIPHER_CTX_free)> ctx(EVP_CIPHER_CTX_new(),
                                                                         EVP_CIPHER_CTX_free);
     require(ctx &&
@@ -58,9 +85,96 @@ std::string crypt_frame(const Secret& key, std::uint64_t seq, std::string_view d
     else
         result.resize(n);
     return result;
+#else
+    struct AlgGuard {
+        BCRYPT_ALG_HANDLE h = nullptr;
+        ~AlgGuard() { if (h) BCryptCloseAlgorithmProvider(h, 0); }
+    } alg;
+    struct KeyGuard {
+        BCRYPT_KEY_HANDLE h = nullptr;
+        ~KeyGuard() { if (h) BCryptDestroyKey(h); }
+    } sym;
+    require(BCryptOpenAlgorithmProvider(&alg.h, BCRYPT_AES_ALGORITHM, nullptr, 0) == 0);
+    const wchar_t mode[] = BCRYPT_CHAIN_MODE_GCM;
+    require(BCryptSetProperty(alg.h, BCRYPT_CHAINING_MODE,
+                              reinterpret_cast<PUCHAR>(const_cast<wchar_t*>(mode)),
+                              static_cast<ULONG>(sizeof(mode)), 0) == 0);
+    require(BCryptGenerateSymmetricKey(alg.h, &sym.h, nullptr, 0,
+                                     const_cast<PUCHAR>(key.data()),
+                                     static_cast<ULONG>(key.size()), 0) == 0);
+    const auto n = data.size() - (encrypt ? 0 : tag_size);
+    std::string result(encrypt ? n + tag_size : n, '\0');
+    std::array<unsigned char, tag_size> tag{};
+    if (!encrypt) std::memcpy(tag.data(), data.data() + n, tag_size);
+    BCRYPT_AUTHENTICATED_CIPHER_MODE_INFO info;
+    BCRYPT_INIT_AUTH_MODE_INFO(info);
+    info.pbNonce = nonce.data();
+    info.cbNonce = static_cast<ULONG>(nonce.size());
+    info.pbTag = tag.data();
+    info.cbTag = static_cast<ULONG>(tag.size());
+    ULONG out_len = 0;
+    auto* in_ptr = n ? reinterpret_cast<PUCHAR>(const_cast<char*>(data.data())) : nonce.data();
+    auto* out_ptr = n ? reinterpret_cast<PUCHAR>(result.data()) : nonce.data();
+    const NTSTATUS status = encrypt
+        ? BCryptEncrypt(sym.h, in_ptr, static_cast<ULONG>(n), &info, nullptr, 0,
+                        out_ptr, static_cast<ULONG>(n), &out_len, 0)
+        : BCryptDecrypt(sym.h, in_ptr, static_cast<ULONG>(n), &info, nullptr, 0,
+                        out_ptr, static_cast<ULONG>(n), &out_len, 0);
+    require(status == 0 && static_cast<std::size_t>(out_len) == n);
+    if (encrypt) std::memcpy(result.data() + n, tag.data(), tag_size);
+    return result;
+#endif
 }
 
+Secret hmac_sha256(const Secret& secret, std::string_view info) {
+    Secret key{};
+#if defined(KR_HAS_OPENSSL) || !defined(_WIN32)
+    require(HMAC(EVP_sha256(), secret.data(), static_cast<int>(secret.size()),
+                 reinterpret_cast<const unsigned char*>(info.data()), info.size(), key.data(),
+                 nullptr) != nullptr);
+#else
+    struct AlgGuard {
+        BCRYPT_ALG_HANDLE h = nullptr;
+        ~AlgGuard() { if (h) BCryptCloseAlgorithmProvider(h, 0); }
+    } alg;
+    struct HashGuard {
+        BCRYPT_HASH_HANDLE h = nullptr;
+        ~HashGuard() { if (h) BCryptDestroyHash(h); }
+    } hash;
+    require(BCryptOpenAlgorithmProvider(&alg.h, BCRYPT_SHA256_ALGORITHM, nullptr,
+                                        BCRYPT_ALG_HANDLE_HMAC_FLAG) == 0);
+    require(BCryptCreateHash(alg.h, &hash.h, nullptr, 0,
+                             const_cast<PUCHAR>(secret.data()),
+                             static_cast<ULONG>(secret.size()), 0) == 0);
+    if (!info.empty()) {
+        require(BCryptHashData(hash.h, reinterpret_cast<PUCHAR>(const_cast<char*>(info.data())),
+                               static_cast<ULONG>(info.size()), 0) == 0);
+    }
+    require(BCryptFinishHash(hash.h, key.data(), static_cast<ULONG>(key.size()), 0) == 0);
+#endif
+    return key;
+}
+
+#ifdef _WIN32
+void ensure_winsock() {
+    static const bool ok = [] {
+        WSADATA wsa{};
+        return WSAStartup(MAKEWORD(2, 2), &wsa) == 0;
+    }();
+    require(ok);
+}
+using NativeSocket = SOCKET;
+constexpr NativeSocket kInvalidSocket = INVALID_SOCKET;
+inline bool valid_socket(NativeSocket s) { return s != INVALID_SOCKET; }
+#else
+inline void ensure_winsock() {}
+using NativeSocket = int;
+constexpr NativeSocket kInvalidSocket = -1;
+inline bool valid_socket(NativeSocket s) { return s >= 0; }
+#endif
+
 sockaddr_in endpoint(const std::string& address, std::uint16_t port) {
+    ensure_winsock();
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
     addr.sin_port = htons(port);
@@ -69,29 +183,50 @@ sockaddr_in endpoint(const std::string& address, std::uint16_t port) {
 }
 
 struct Socket {
-    int fd = -1;
+    NativeSocket fd = kInvalidSocket;
     Socket() = default;
     Socket(const Socket&) = delete;
     Socket& operator=(const Socket&) = delete;
     ~Socket() {
-        if (fd >= 0) ::close(fd);
+        if (valid_socket(fd)) {
+#ifdef _WIN32
+            ::closesocket(fd);
+#else
+            ::close(fd);
+#endif
+        }
     }
-    void init(int socket) {
-        require(socket >= 0);
+    void init(NativeSocket socket) {
+        require(valid_socket(socket));
         fd = socket;
 #ifdef SO_NOSIGPIPE
         int yes = 1;
         require(setsockopt(fd, SOL_SOCKET, SO_NOSIGPIPE, &yes, sizeof yes) == 0);
 #endif
+#ifdef _WIN32
+        DWORD timeout = 5000;
+        require(setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, reinterpret_cast<const char*>(&timeout), sizeof timeout) == 0);
+#else
         timeval timeout{5, 0};
         require(setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &timeout, sizeof timeout) == 0);
+#endif
     }
     void deadline(int seconds) {
+#ifdef _WIN32
+        DWORD timeout = static_cast<DWORD>(seconds) * 1000u;
+        require(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, reinterpret_cast<const char*>(&timeout), sizeof timeout) == 0);
+#else
         timeval timeout{seconds, 0};
         require(setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout) == 0);
+#endif
     }
     void write(std::string_view bytes) {
         while (!bytes.empty()) {
+#ifdef _WIN32
+            auto n = ::send(fd, bytes.data(), static_cast<int>(bytes.size()), 0);
+            if (n == SOCKET_ERROR && WSAGetLastError() == WSAEINTR) continue;
+            require(n > 0);
+#else
 #ifdef MSG_NOSIGNAL
             constexpr int flags = MSG_NOSIGNAL;
 #else
@@ -100,6 +235,7 @@ struct Socket {
             auto n = ::send(fd, bytes.data(), bytes.size(), flags);
             if (n < 0 && errno == EINTR) continue;
             require(n > 0);
+#endif
             bytes.remove_prefix(static_cast<std::size_t>(n));
         }
     }
@@ -107,9 +243,15 @@ struct Socket {
         require(size <= max_frame);
         std::string bytes(size, '\0');
         for (std::size_t i = 0; i < size;) {
+#ifdef _WIN32
+            auto n = ::recv(fd, bytes.data() + i, static_cast<int>(size - i), 0);
+            if (n == SOCKET_ERROR && WSAGetLastError() == WSAEINTR) continue;
+            require(n > 0);
+#else
             auto n = ::recv(fd, bytes.data() + i, size - i, 0);
             if (n < 0 && errno == EINTR) continue;
             require(n > 0);
+#endif
             i += static_cast<std::size_t>(n);
         }
         return bytes;
@@ -130,11 +272,7 @@ struct Channel {
         auto derive = [&](bool from_server) {
             std::string info = from_server ? "KR host" : "KR peer";
             info += server ? own + other : other + own;
-            Secret key;
-            require(HMAC(EVP_sha256(), secret.data(), secret.size(),
-                         reinterpret_cast<const unsigned char*>(info.data()), info.size(), key.data(),
-                         nullptr));
-            return std::make_unique<Frames>(key);
+            return std::make_unique<Frames>(hmac_sha256(secret, info));
         };
         tx = derive(server);
         rx = derive(!server);
@@ -188,12 +326,17 @@ bool valid_key(const Secret& key) { return key != Secret{}; }
 } // namespace
 
 Secret random_secret() {
-    Secret result;
-    require(RAND_priv_bytes(result.data(), result.size()) == 1);
+    Secret result{};
+#if defined(KR_HAS_OPENSSL) || !defined(_WIN32)
+    require(RAND_priv_bytes(result.data(), static_cast<int>(result.size())) == 1);
+#else
+    require(BCryptGenRandom(nullptr, result.data(), static_cast<ULONG>(result.size()),
+                            BCRYPT_USE_SYSTEM_PREFERRED_RNG) == 0);
+#endif
     return result;
 }
 Frames::Frames(Secret key) : key_(key) { require(valid_key(key)); }
-Frames::~Frames() { OPENSSL_cleanse(key_.data(), key_.size()); }
+Frames::~Frames() { cleanse_memory(key_.data(), key_.size()); }
 std::string Frames::seal(std::string_view bytes) {
     auto frame = crypt_frame(key_, sequence_, bytes, true);
     ++sequence_;
@@ -273,7 +416,7 @@ struct LanSession::State {
 
     State(std::string_view genesis, unsigned workers)
         : base(input_sha256(genesis)), project(genesis, workers) {}
-    ~State() { OPENSSL_cleanse(secret.data(), secret.size()); }
+    ~State() { cleanse_memory(secret.data(), secret.size()); }
 
     // Every writer to a channel holds mutex. A failed recipient recovers
     // from history. It cannot roll back a transaction for the other seats.
@@ -282,7 +425,11 @@ struct LanSession::State {
             try {
                 seat.channel->send(event);
             } catch (const std::runtime_error&) {
+#ifdef _WIN32
+                ::shutdown(seat.channel->socket.fd, SD_BOTH);
+#else
                 ::shutdown(seat.channel->socket.fd, SHUT_RDWR);
+#endif
             }
         }
     }
@@ -348,9 +495,9 @@ Snapshot LanSession::snapshot() const {
 std::uint16_t LanSession::listen(const std::string& address, Secret key, std::uint16_t port) {
     auto addr = endpoint(address, port);
     auto& s = *state_;
-    require(s.listener.fd < 0 && valid_key(key));
+    require(!valid_socket(s.listener.fd) && valid_key(key));
     s.listener.init(::socket(AF_INET, SOCK_STREAM, 0));
-    int fd = s.listener.fd;
+    auto fd = s.listener.fd;
     socklen_t length = sizeof addr;
     require(::bind(fd, reinterpret_cast<sockaddr*>(&addr), length) == 0 && ::listen(fd, 16) == 0 &&
             getsockname(fd, reinterpret_cast<sockaddr*>(&addr), &length) == 0);
@@ -360,7 +507,7 @@ std::uint16_t LanSession::listen(const std::string& address, Secret key, std::ui
 
 bool LanSession::serve_one() {
     auto& s = *state_;
-    if (s.listener.fd < 0) return false;
+    if (!valid_socket(s.listener.fd)) return false;
     Channel channel;
     std::string peer;
     bool joined = false, clean = false;

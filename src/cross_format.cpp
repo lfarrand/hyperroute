@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <fstream>
@@ -120,7 +121,7 @@ std::optional<double> parse_power_string_w(std::string_view raw, bool allow_bare
     else if (unit == "uW" || unit == "uw" || unit == "\xC2\xB5W") scale = 1e-6;
     else return std::nullopt;
     double val = 0.0;
-    const auto res = std::from_chars(num_str.data(), num_str.data() + num_str.size(), val, std::chars_format::general);
+    const auto res = kr::from_chars_double(num_str.data(), num_str.data() + num_str.size(), val, std::chars_format::general);
     if (res.ec != std::errc{} || res.ptr != num_str.data() + num_str.size() || !std::isfinite(val) || val < 0.0)
         return std::nullopt;
     return val * scale;

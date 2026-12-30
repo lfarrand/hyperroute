@@ -6,6 +6,14 @@ geometry verifier. KiCad checks the result against the original project rules af
 
 For a first run with three example projects, follow the [first-run tutorial](TUTORIAL.md).
 
+## Windows x64 runtime prerequisite
+
+Prebuilt Windows x86-64 release archives (`hyperroute.exe`, manual plugin, and KiCad PCM package)
+dynamically link the x64 Microsoft Visual C++ Runtime (`MSVCP140.dll`, `MSVCP140_2.dll`,
+`MSVCP140_ATOMIC_WAIT.dll`, `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`). On a clean Windows 10/11
+installation without Visual Studio, install the Microsoft Visual C++ Redistributable (x64) before
+running `hyperroute.exe` or installing the KiCad plugin.
+
 ## Route one copper side
 
 Use an unrouted KiCad 10.0.9 board with one outline and a single schematic sheet.

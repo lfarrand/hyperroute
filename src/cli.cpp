@@ -17,6 +17,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -867,7 +868,7 @@ bool parse_reroute_box(const std::string& spec, std::string& net, Box& box) {
     const char* next = spec.data() + at + 1;
     const char* end = spec.data() + spec.size();
     for (double* value : {&box.x0, &box.y0, &box.x1, &box.y1}) {
-        const auto [ptr, ec] = std::from_chars(next, end, *value);
+        const auto [ptr, ec] = kr::from_chars_double(next, end, *value);
         if (ec != std::errc{} || !valid_length_um(std::abs(*value))) return false;
         if (value == &box.y1) {
             if (ptr != end) return false;

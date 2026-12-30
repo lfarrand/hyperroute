@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -142,7 +143,7 @@ std::optional<T> number(View token) {
     if (token.empty()) return {};
     T n{};
     const auto end = token.data() + token.size();
-    const auto r = std::from_chars(token.data(), end, n);
+    const auto r = kr::from_chars_portable(token.data(), end, n);
     if (r.ec != std::errc{} || r.ptr != end || !std::isfinite(n)) return {};
     return n;
 }

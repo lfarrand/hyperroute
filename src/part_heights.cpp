@@ -3,6 +3,7 @@
 #include "kr/part_heights.hpp"
 
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
@@ -48,7 +49,7 @@ std::optional<double> field_mm(std::string_view text) {
     while (!text.empty() && text.front() == ' ') text.remove_prefix(1);
     double mm = 0;
     const auto end = text.data() + text.size();
-    const auto result = std::from_chars(text.data(), end, mm);
+    const auto result = kr::from_chars_double(text.data(), end, mm);
     if (result.ec != std::errc{} || !std::isfinite(mm) || mm <= 0) return {};
     std::string_view unit(result.ptr, static_cast<std::size_t>(end - result.ptr));
     while (!unit.empty() && unit.front() == ' ') unit.remove_prefix(1);

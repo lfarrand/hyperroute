@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
@@ -69,7 +70,7 @@ std::string format_double_clean(double v) {
 
 bool parse_double_strict(std::string_view s, double& out) {
     if (s.empty()) return false;
-    const auto res = std::from_chars(s.data(), s.data() + s.size(), out);
+    const auto res = kr::from_chars_double(s.data(), s.data() + s.size(), out);
     return res.ec == std::errc{} && res.ptr == s.data() + s.size() && std::isfinite(out);
 }
 

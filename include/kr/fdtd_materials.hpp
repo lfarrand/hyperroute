@@ -60,7 +60,7 @@ FdtdSurface fit_fdtd_surface(const FdtdCopper&, double low_hz, double high_hz, u
 // Half-open cell ranges. Regions may touch but cannot overlap. If supplied,
 // the electric medium replaces the cell's mesh permittivity. Use zero mesh
 // loss tangent on cells modelled by an electric ADE in a port solve.
-struct FdtdRegion {
+struct FdtdMaterialRegion {
     std::array<std::size_t, 3> first, end;
     FdtdMedium magnetic{};
     double magnetic_conductivity = 0; // ohm/m
@@ -68,7 +68,7 @@ struct FdtdRegion {
 };
 
 struct FdtdMaterials {
-    std::vector<FdtdRegion> regions;
+    std::vector<FdtdMaterialRegion> regions;
     std::map<std::size_t, FdtdSurface> surfaces;  // FieldCell::conductor, exposed foil and link faces
     FdtdBackend backend = FdtdBackend::reference; // reference, planes (NEON where available), metal
 };

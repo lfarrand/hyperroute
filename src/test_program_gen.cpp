@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -468,7 +469,7 @@ double tolerance(const KiCadPcb& pcb, const KiCadFootprint& fp, const TestProgra
     if (!end) throw std::invalid_argument("Missing tolerance on " + fp.reference);
     const auto start = text.find_last_not_of("0123456789.", end - 1) + 1;
     double pct = 0;
-    const auto result = std::from_chars(text.data() + start, text.data() + end, pct);
+    const auto result = kr::from_chars_double(text.data() + start, text.data() + end, pct);
     if (result.ec != std::errc{} || result.ptr != text.data() + end || !(pct >= 0 && pct < 100))
         throw std::invalid_argument("Invalid tolerance on " + fp.reference);
     return pct;

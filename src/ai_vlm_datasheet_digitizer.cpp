@@ -138,7 +138,8 @@ std::optional<RegionKind> detect_region(std::string_view heading) {
 
 std::optional<PageCrop> prepare_crop(const RasterPage& p, OverlayBox box) {
     if (p.pdf_sha256.size() != 64 || p.pdf_sha256.find_first_not_of("0123456789abcdef") != std::string::npos ||
-        !inside(box, {p.page_index, 0, 0, scale, scale}) || p.page_index >= std::numeric_limits<int>::max() ||
+        !inside(box, {p.page_index, 0, 0, scale, scale}) ||
+        p.page_index >= static_cast<decltype(p.page_index)>(std::numeric_limits<int>::max()) ||
         !p.width || !p.height || p.dpi < 300 || p.dpi > 2400 ||
         std::uint64_t(p.width) * p.height != p.gray8.size() || p.gray8.size() > 128u * 1024 * 1024)
         return {};

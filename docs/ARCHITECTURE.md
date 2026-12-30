@@ -8921,3 +8921,66 @@ extractor. It checks the full set of reference and pin-number pairs, isolated pi
 and a bijection between source and output nets, allowing renames. Library-only
 documents have no placed pins. The importer also checks the pin numbers in the standalone
 library against the source definitions.
+
+## Merge Train 30 engines (items 95, 137, 202, 217, 263, 295, 641, and Phases CF, CN–DD)
+
+- **Portable parsing, transport, and large-board scaling:** `portable_from_chars.cpp`
+  provides bounded locale-independent decimal floating-point parsing for macOS 14 and
+  cross-platform builds; `worker_shm_transport.cpp` adds optional shared-memory snapshots
+  and SPSC worker channels (item 295); `large_board_scaling.cpp` profiles and guards
+  large-board memory and throughput scaling (item 95); `process_profile_provenance.cpp`
+  audits dated fabrication process profiles against board conditions (item 263).
+- **Scoped GPU, Metal, Vulkan, and silicon CPU kernels:** `gpu_scoped_metal.cpp` and
+  `gpu_scoped_metal_impl.mm` evaluate and verify scoped Metal MIS and BGA escape advice
+  against CPU reference answers (item 202); `metal_scoped_kernels_cpu.cpp` and
+  `metal_scoped_kernels.mm` provide opt-in conflict compaction, tile occupancy, and
+  all-hit box traversal; `placer_vulkan.cpp` requires a uniquely addressable discrete
+  Vulkan compute device for grid placement (item 217); `metal4_timeline_bvh_refit_cpu.cpp`
+  and `metal4_timeline_bvh_refit.mm` implement Metal 4 timeline BVH refit with CPU
+  fallback (item 830); `apple_silicon_cpu_squeeze.cpp` tunes Apple Silicon QoS,
+  performance-core counts, and NEON clearance masks (item 831); `zen5_avx512_accel.cpp`
+  and `wave_longtail_accel.cpp` add runtime-dispatched AVX-512 clearance and wave
+  long-tail acceleration (items 833–836).
+- **Local AI runtime, multimodal UX, and verification (Phases CO, CP, CR, DA, DD):**
+  `ai_npu_ort_qual.cpp` gates offline ONNX NPU execution on strict placement and quantized
+  parity (item 641); `ai_visual_lasso.cpp` captures HiDPI lasso tiles and verifies local
+  VLM findings against spatial evidence (item 814); `ai_ghost_diff_preview.cpp` renders
+  verified ghost diff previews (items 746, 815); `ai_datasheet_rag_bboxes.cpp` indexes
+  datasheet bounding boxes for click-to-page RAG (item 817); `ai_gpu_arbiter.cpp`
+  arbitrates shared GPU slot-0 and speculative drafting (item 819); `ai_hw_fw_copilot.cpp`
+  and `ai_bringup_test_gen.cpp` generate grounded hardware/firmware bring-up checks
+  (items 822, 828); `ai_pareto_explorer.cpp` and `ai_cost_cliff_optimizer.cpp` explore
+  Pareto design choices and fabrication cost cliffs (items 824, 827);
+  `ai_bench_multimodal_diag.cpp` benchmarks multimodal diagnostics (item 825);
+  `ai_vlm_datasheet_digitizer.cpp` and `ai_adaptive_tier_router.cpp` digitize datasheet
+  tables and route prompts across model tiers (items 839, 843);
+  `gui_ai_quiet_canvas.cpp`, `gui_ai_ghost_carousel.cpp`, and
+  `gui_ai_abstention_quickfill.cpp` implement quiet-canvas HUD states, ghost carousels,
+  and abstention/quick-fill controls (items 922–924); `ai_fastpath_prefix_delta.cpp`,
+  `ai_progressive_verify.cpp`, and `gui_ai_trust_persistence.cpp` provide fast-path
+  board queries, progressive verification, and offline session trust persistence
+  (items 952, 953, 958).
+- **Routing, legalization, DRC, and CAD parity (Phases CS–CX):** `zone_refiller.cpp`
+  (item 845), `copper_legalize.cpp` and `cut_capacity.cpp` (items 846–847),
+  `diff_pair_stagger_crossover.cpp`, `open_repair_diagnosis.cpp`, and
+  `search_efficiency_guards.cpp` (items 851–853), `live_stall_replay.cpp`,
+  `cli_tui.cpp`, and `srj_io.cpp` (items 858–859), `gui_constraint_matrix.cpp`,
+  `z_axis_clearance.cpp`, and `multichannel_rooms.cpp` (items 863–865),
+  `cad_extension_platform.cpp` and `spice_execution_sandbox.cpp` (items 881, 906),
+  `hdi_via_structures.cpp`, `spice_wca_optimizer.cpp`, and `padstack_library_editor.cpp`
+  (items 882, 884, 886), `concurrent_project_reconciler.cpp` and
+  `concurrent_lan_session.cpp` (items 887, 894), `ipc4761_dfsc_altfit.cpp`,
+  `electrical_drc_pack.cpp`, and `ip_export_redactor.cpp` (items 891–893),
+  `adaptive_block_reuse.cpp`, `cam_compare_aoi_audit.cpp`, and `gui_hazard_explorer.cpp`
+  (items 895–897), `daily_edit_ergonomics.cpp`, `layer_direction_profile.cpp`,
+  `undo_toast_lib_repair.cpp`, and `keymap_presets.cpp` (items 908–910, 915).
+- **Full-wave 3D EM, materials, and continuum multiphysics (Phases CZ, DB, DC):**
+  `fdtd_materials.cpp` and `fdtd_materials_metal.mm` implement dispersive, magnetic, and
+  SIBC FDTD material models on CPU/NEON/Metal (item 919); `em3d_cma.cpp`,
+  `em3d_floquet_array.cpp`, `em3d_electrothermal.cpp`, and `em3d_optimetrics.cpp` add
+  characteristic mode analysis, Floquet periodic arrays, coupled electro-thermal fields,
+  and optimetrics sweeps (items 930–935); `multiphysics_materials.cpp`,
+  `physics_eval_harness.cpp`, `tsv_rc_extract.cpp`, `package_micromech_fem.cpp`,
+  `moisture_hygro_fem.cpp`, and `enclosure_gasket_mount_fem.cpp` provide viscoelastic
+  materials, blind evaluation harnesses, TSV RC extraction, package micromechanics,
+  moisture diffusion, and enclosure gasket/mount FEM screens (items 940–943, 947–948).

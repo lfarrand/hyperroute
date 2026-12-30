@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <limits>
 #include <locale>
@@ -184,7 +185,7 @@ struct Command {
         space();
         double value = 0;
         auto end = rest.data() + rest.size();
-        auto parsed = std::from_chars(rest.data(), end, value, std::chars_format::fixed);
+        auto parsed = kr::from_chars_double(rest.data(), end, value, std::chars_format::fixed);
         require(parsed.ec == std::errc{} && std::isfinite(value) && value > 0, "Enter a positive decimal value with units.");
         rest.remove_prefix(parsed.ptr - rest.data());
         return value;

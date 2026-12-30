@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <locale>
 #include <map>
@@ -50,7 +51,7 @@ double value(const std::string& word, const std::string& unit) {
         {'u',1e-6}, {'n',1e-9}, {'p',1e-12}, {'f',1e-15}};
     double x{};
     const auto* end = word.data() + word.size();
-    const auto [ptr, ec] = std::from_chars(word.data()+word.starts_with('+'), end, x);
+    const auto [ptr, ec] = kr::from_chars_double(word.data()+word.starts_with('+'), end, x);
     std::string suffix(ptr, end);
     if (!suffix.empty() && scales.contains(suffix[0])) {
         x *= scales.at(suffix[0]);

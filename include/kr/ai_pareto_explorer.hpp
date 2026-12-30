@@ -44,6 +44,18 @@ struct Board {
     std::string bytes() const;
     std::string sha256() const;
     bool operator==(const Board&) const = default;
+    friend void swap(Board& a, Board& b) noexcept {
+        using std::swap;
+        a.pcb.swap(b.pcb);
+        a.context.swap(b.context);
+        a.objects.swap(b.objects);
+        swap(a.width_mm, b.width_mm);
+        swap(a.height_mm, b.height_mm);
+        swap(a.clearance_mm, b.clearance_mm);
+        swap(a.layers, b.layers);
+        swap(a.enig, b.enig);
+        swap(a.finish_required, b.finish_required);
+    }
 };
 
 struct Score {

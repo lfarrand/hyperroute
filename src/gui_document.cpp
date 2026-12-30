@@ -12,9 +12,11 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 #ifdef _WIN32
@@ -30,6 +32,25 @@
 namespace kr {
 namespace {
 namespace fs = std::filesystem;
+
+void rename_retry(const fs::path& src, const fs::path& dst, std::error_code& ec) {
+    fs::rename(src, dst, ec);
+#ifdef _WIN32
+    for (int attempt = 0; attempt < 10 && ec; ++attempt) {
+        if (ec != std::errc::permission_denied && ec.value() != ERROR_ACCESS_DENIED &&
+            ec.value() != ERROR_SHARING_VIOLATION) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ec.clear();
+        fs::rename(src, dst, ec);
+    }
+#endif
+}
+
+void rename_retry(const fs::path& src, const fs::path& dst) {
+    std::error_code ec;
+    rename_retry(src, dst, ec);
+    if (ec) throw fs::filesystem_error("rename", src, dst, ec);
+}
 
 fs::path board_path(const fs::path& path) {
     if (path.extension() != ".kicad_pcb" && path.extension() != ".hr")
@@ -241,7 +262,7 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
                 }
                 if (file.after) {
                     fs::permissions(file.replacement, perms);
-                    fs::rename(file.replacement, file.path);
+                    rename_retry(file.replacement, file.path);
                 } else {
                     fs::remove(file.path);
                 }
@@ -256,7 +277,7 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
         for (auto it = files.rbegin(); it != files.rend(); ++it) {
             if (!it->published) continue;
             std::error_code ec;
-            if (it->before) fs::rename(it->backup, it->path, ec);
+            if (it->before) rename_retry(it->backup, it->path, ec);
             else fs::remove(it->path, ec);
             if (ec) failures += " " + gui_path_text(it->path) + " " + ec.message();
         }

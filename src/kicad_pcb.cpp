@@ -8,6 +8,7 @@
 #include <array>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -3244,7 +3245,7 @@ KiCadClearanceCheckResult check_kicad_edit_clearance_preservation(const KiCadPcb
     auto round_kicad = [](double um) -> double {
         const std::string s = format_mm(um);
         double mm = 0.0;
-        const auto parsed = std::from_chars(s.data(), s.data() + s.size(), mm);
+        const auto parsed = kr::from_chars_double(s.data(), s.data() + s.size(), mm);
         if (parsed.ec == std::errc{}) return mm * 1000.0;
         return std::round(um * 1000.0) / 1000.0;
     };

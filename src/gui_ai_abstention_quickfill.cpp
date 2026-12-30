@@ -7,6 +7,7 @@
 #include "strict_json.hpp"
 
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <map>
 #include <set>
@@ -49,7 +50,7 @@ std::optional<double> parse_value(const MissingInput& field, std::string_view te
     if (text.empty()) return {};
     double value;
     const auto end = text.data() + text.size();
-    const auto [ptr, error] = std::from_chars(text.data(), end, value, std::chars_format::fixed);
+    const auto [ptr, error] = kr::from_chars_double(text.data(), end, value, std::chars_format::fixed);
     if (error != std::errc{} || !std::isfinite(value)) return {};
     auto suffix = trim({ptr, end});
     if (field.unit == InputUnit::Dimensionless) {

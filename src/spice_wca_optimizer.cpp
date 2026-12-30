@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <sstream>
 #include <set>
@@ -53,7 +54,7 @@ std::vector<double> values(const Variable& var) {
         for (std::size_t i = 0; i < codes.size(); i += var.series == Series::E12 ? 2 : 1) {
             const auto digits = std::to_string(codes[i]) + suffix;
             double v{};
-            auto parsed = std::from_chars(digits.data(), digits.data() + digits.size(), v);
+            auto parsed = kr::from_chars_double(digits.data(), digits.data() + digits.size(), v);
             require(parsed.ec == std::errc{} && parsed.ptr == digits.data() + digits.size(),
                     "invalid preferred value");
             if (v >= var.lower && v <= var.upper) grid.push_back(v);

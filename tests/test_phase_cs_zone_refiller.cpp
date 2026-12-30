@@ -172,14 +172,14 @@ void obstacles() {
         auto f = refill_zones(foreign(via))[0];
         REQUIRE(f.islands.size() == 2);
         REQUIRE(!covered(f, {7 * mm, 5 * mm}));
-        REQUIRE(f.contacts[0].connected && f.contacts[1].connected);
+        REQUIRE((f.contacts[0].connected && f.contacts[1].connected));
     }
     Board b = fixture();
     b.pads[0].shape = Shape::Circle;
     b.pads[0].diagonal = true;
     b.strokes.push_back({"GND", "*", b.pads[0].at, b.pads[0].at, 300000, 0, true});
     auto pth = refill_zones(b)[0].contacts[0];
-    REQUIRE(pth.connected && pth.resolved_spokes == 4);
+    REQUIRE((pth.connected && pth.resolved_spokes == 4));
     b.strokes.clear();
     b.pads[0].diagonal = false;
     b.zones[0].min_thickness_nm = 0;

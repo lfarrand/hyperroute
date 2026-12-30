@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <fstream>
 #include <set>
@@ -70,7 +71,7 @@ Str field(const Json& r, size_t i) { return text(r.arr_val.at(i)); }
 
 double number(const Str& s) {
     double result{};
-    auto [end, ec] = std::from_chars(s.data(), s.data() + s.size(), result);
+    auto [end, ec] = kr::from_chars_double(s.data(), s.data() + s.size(), result);
     require(ec == std::errc{} && end == s.data() + s.size() && std::abs(result) <= 1e7, "invalid number");
     return result;
 }

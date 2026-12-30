@@ -4,6 +4,7 @@
 #include "kr/input_sha256.hpp"
 
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <stdexcept>
 
 namespace kr {
@@ -423,7 +424,7 @@ DesignSnippet paste_snippet(std::string_view archive, const RoomNames &parameter
     archive.remove_prefix(64);
     auto number = []<class T>(std::string_view text, T &value) {
         auto end = text.data() + text.size();
-        auto r = std::from_chars(text.data(), end, value);
+        auto r = kr::from_chars_portable(text.data(), end, value);
         require_room(r.ec == std::errc{} && r.ptr == end, "invalid snippet number");
     };
     auto read = [&]() {

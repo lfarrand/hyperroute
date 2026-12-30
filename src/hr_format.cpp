@@ -9,6 +9,7 @@
 #include <array>
 #include <bit>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -285,7 +286,7 @@ std::optional<U64> scalar(View s) {
     if (s.empty()) return {};
     double value = 0;
     const auto end = s.data() + s.size();
-    const auto res = std::from_chars(s.data(), end, value);
+    const auto res = kr::from_chars_double(s.data(), end, value);
     if (res.ec != std::errc{} || res.ptr != end || !std::isfinite(value)) return {};
     return std::bit_cast<U64>(value);
 }
