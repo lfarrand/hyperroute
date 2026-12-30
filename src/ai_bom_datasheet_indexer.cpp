@@ -22,10 +22,9 @@ using View = std::string_view;
 using namespace pdf_datasheet;
 using ai_memory::DatasheetSpec;
 using ai_memory::Fact;
-
 } // namespace
 
-std::string normalize_mpn(View s) {
+std::string normalize_mpn(std::string_view s) {
     std::string out;
     for (char c : s) {
         if (c >= 'a' && c <= 'z') c -= 'a' - 'A';
