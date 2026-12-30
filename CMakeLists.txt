@@ -421,6 +421,7 @@ add_library(kr_core STATIC
   src/scene_export.cpp
   src/scene_worker.cpp
   src/studio_render.cpp
+  src/studio_gpu_path_tracer.cpp
   src/gui_png.cpp
   src/scene_asset_cache.cpp
   src/project_resources.cpp
@@ -519,6 +520,14 @@ add_dependencies(kr_core kr_version_header)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+
+if(APPLE)
+  enable_language(OBJCXX)
+  set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+  target_sources(kr_core PRIVATE src/studio_gpu_path_tracer_metal.mm)
+  set_source_files_properties(src/studio_gpu_path_tracer_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
+endif()
 
 option(KR_ENABLE_METAL "Build the opt-in exact raster experiment on Apple GPUs (item 212)" OFF)
 target_sources(kr_core PRIVATE src/exact_raster.cpp)
@@ -1464,6 +1473,10 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_ai_flm_npu_provider.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_ai_flm_npu_provider.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_studio_gpu_path_tracer.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_studio_gpu_path_tracer.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
   endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)

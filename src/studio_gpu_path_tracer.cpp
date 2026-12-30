@@ -17,7 +17,7 @@ namespace {
 using uint = std::uint32_t;
 using Word = std::uint64_t;
 struct alignas(16) V {
-    float x, y, z;
+    float x, y, z, pad_ = 0;
 };
 V operator+(V a, V b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
 V operator-(V a, V b) { return {a.x - b.x, a.y - b.y, a.z - b.z}; }
@@ -40,23 +40,24 @@ V max(V a, V b) { return {max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)}; }
 KR_STUDIO_CODE(layout_code,
 struct Node {
     V lo, hi;
-    uint skip, first, count;
+    uint skip, first, count, pad;
 };
 struct Triangle {
     V a, ab, ac, colour;
     float metalness, roughness;
-    uint material;
+    uint material, pad;
 };
 struct Params {
     V centre, right, down, eye;
     Word seed;
     uint width, height, pass, nodes;
     float scale, distance, aperture, focus, transmission, mat, up;
+    uint pad0, pad1, pad2;
 };
 struct Hit {
-    float t;
     V normal;
-    uint index;
+    float t;
+    uint index, pad0, pad1;
 };
 )
 
@@ -83,7 +84,7 @@ float inverse(float x) { return abs(x) < 1e-18f ? 1e18f : 1.0f/x; }
 // traversal stack, no stack-depth limit and no recursion on the device.
 Hit trace(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
           Params p, V o, V d) {
-    Hit hit{1e25f, V{0,0,p.up}, 0xffffffffu};
+    Hit hit{V{0,0,p.up}, 1e25f, 0xffffffffu, 0, 0};
     if (d.z*p.up < 0) {
         float t = (p.mat-o.z)/d.z;
         if (t > 0.01f) hit.t = t;
@@ -113,7 +114,7 @@ Hit trace(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
             if (v < 0 || u+v > 1) continue;
             float t = dot(f.ac,q)/det;
             if (t <= 0.01f || t >= hit.t) continue;
-            hit = Hit{t, normalize(cross(f.ab,f.ac)) * (det > 0 ? 1.0f : -1.0f), j};
+            hit = Hit{normalize(cross(f.ab,f.ac)) * (det > 0 ? 1.0f : -1.0f), t, j, 0, 0};
         }
     }
     return hit;
@@ -300,7 +301,7 @@ struct Index {
         const auto normal = cross(u, w);
         if (tris.size() >= 10000000) throw std::length_error("Studio triangle budget exceeded");
         if (dot(normal, normal) > 0)
-            tris.push_back({v, u, w, f.colour, f.metalness, f.roughness, f.material});
+            tris.push_back({v, u, w, f.colour, f.metalness, f.roughness, f.material, 0});
     }
 
     void extrude(const Scene3DPrimitive& obj) {
@@ -363,7 +364,7 @@ struct Index {
             box.join(bounds(tris[i]));
         uint index = uint(nodes.size());
         V pad{0.04f, 0.04f, 0.04f};
-        nodes.push_back({box.lo - pad, box.hi + pad, index + 1, first, end - first});
+        nodes.push_back({box.lo - pad, box.hi + pad, index + 1, first, end - first, 0});
         if (end - first <= 4 || depth >= 48) return true;
         constexpr int bins = 12;
         auto coord = [](V v, int k) { return k == 0 ? v.x : k == 1 ? v.y : v.z; };
@@ -476,7 +477,10 @@ struct Backend {
                  float(s.focus_offset_um),
                  float(s.mask_transmission),
                  float(bottom ? scene.board_bounds_um.max.z + 200 : scene.board_bounds_um.min.z - 200),
-                 bottom ? -1.0f : 1.0f};
+                 bottom ? -1.0f : 1.0f,
+                 0,
+                 0,
+                 0};
 #ifdef __APPLE__
         if (!options.cpu_reference) return dispatch(std::as_bytes(std::span(&p, 1)), out, cancel);
 #endif

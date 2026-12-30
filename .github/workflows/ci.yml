@@ -659,6 +659,7 @@ jobs:
           run_bg test_ai_release_dossier 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_release_dossier.py || rc=1'
           run_bg test_package_ai_runtime 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_package_ai_runtime.py || rc=1'
           run_bg test_prompt_ai_translator 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_ai_translator.py || rc=1'
+          run_bg test_studio_render_hub 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_studio_render_hub.py || rc=1'
           run_bg test_pcm_release 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pcm_release.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
