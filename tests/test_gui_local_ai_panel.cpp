@@ -72,7 +72,7 @@ TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_loc
 }
 
 struct Workspace {
-    fs::path root = fs::temp_directory_path() /
+    fs::path root = fs::canonical(fs::temp_directory_path()) /
         ("hr-panel-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     fs::path path = root / "example.kicad_pcb";
     Workspace() { REQUIRE(fs::create_directory(root)); }

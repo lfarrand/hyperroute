@@ -189,10 +189,12 @@ TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes 
     CHECK(view.editor().selected()->reference == "R1");
     key(ImGuiKey_Delete);
     CHECK(view.editor().objects().empty());
-    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    const auto undo_mod = io.ConfigMacOSXBehaviors ? ImGuiMod_Super : ImGuiMod_Ctrl;
+    io.AddKeyEvent(undo_mod, true);
     key(ImGuiKey_Z);
     REQUIRE(view.editor().objects().size() == 1);
     key(ImGuiKey_Z);
+    io.AddKeyEvent(undo_mod, false);
     CHECK_FALSE(view.dirty());
 }
 
