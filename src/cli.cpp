@@ -6,6 +6,7 @@
 #include "kr/native_board_model.hpp"
 #include "kr/worker_protocol.hpp"
 #include "kr/ai_route_trace.hpp"
+#include "kr/ai_routing_guidance.hpp"
 #include "kr/conflict_path_preview.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
@@ -552,6 +553,8 @@ Options:
                          the window limit is reached, or the bare board has no path (default off)
   --preview-conflicts NET  show one open connection and its conflicts in --report FILE.json
                          (display only, never added to the session or board)
+  --ai-guide             blend short-net order with local fanout demand and report ai_guidance
+  --ai-guide-alpha N     clamp the blend to 0..1 (default 0.35 with --ai-guide, otherwise off)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
@@ -3888,6 +3891,25 @@ static int run_prompt(const std::vector<std::string>& args, std::ostream& out, s
     return result.exit_code;
 }
 
+// Match the router's shortest-first rank. Extra sinks are a local demand
+// estimate when no prediction is supplied. Keep IDs in board index space.
+static AiRoutingGuidance::NetOrder guided_order(const Board& board, double alpha) {
+    std::vector<AiRoutingGuidance::Net> nets;
+    std::vector<double> spans(board.nets.size());
+    for (std::size_t i = 0; i < board.nets.size(); ++i) {
+        const auto& pads = board.nets[i].pads;
+        if (pads.size() < 2) continue;
+        Box box;
+        for (int pad : pads) box.add(board.pads[pad].pos);
+        spans[i] = (box.x1 - box.x0) + (box.y1 - box.y0);
+        nets.push_back({static_cast<int>(i), {std::nullopt, pads.size() - 2}});
+    }
+    std::stable_sort(nets.begin(), nets.end(), [&](const auto& a, const auto& b) {
+        return spans[a.net_id] < spans[b.net_id];
+    });
+    return AiRoutingGuidance::compute_guided_net_order(nets, alpha);
+}
+
 static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
                         JobResult* job) {
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
@@ -4158,6 +4180,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
+    bool ai_guide = false;
+    double guide_alpha = 0.35;
     std::vector<RuleFloor> floors;
     std::vector<fs::path> list_file_inputs;
     bool max_iterations_set = false;
@@ -5520,6 +5544,18 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return kExitUsage;
             }
             preview_net = args[++i];
+            continue;
+        }
+        if (a == "--ai-guide") {
+            ai_guide = true;
+            continue;
+        }
+        if (a == "--ai-guide-alpha") {
+            if (i + 1 >= args.size() || !to_double(args[++i], guide_alpha)) {
+                err << "error: --ai-guide-alpha needs a finite number\n";
+                return kExitUsage;
+            }
+            guide_alpha = std::clamp(guide_alpha, 0.0, 1.0);
             continue;
         }
         if (a == "--explain-unrouted") {
@@ -10173,6 +10209,12 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
+    std::optional<AiRoutingGuidance::NetOrder> guidance;
+    if (ai_guide && guide_alpha > 0) {
+        guidance = guided_order(board, guide_alpha);
+        if (guidance->reordered_nets)
+            for (const auto& net : guidance->order) route_opt.bus_net_order_override.push_back(net.net_id);
+    }
     std::vector<std::string> pareto_rows;
     if (portfolio_pareto) {
         route_opt.on_portfolio_choice = [&](const PortfolioChoice& choice, const RouteResult& result) {
@@ -11040,6 +11082,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
           << ",\n  \"gpu\": " << detail::gpu_json(res.gpu)
           << ",\n  \"copper_audit\": " << copper_audit_json(res.audit)
           << ",\n  \"quality\": " << quality_json(detail::route_quality(board, res));
+        if (guidance) {
+            const auto precision = r.precision(15);
+            r << ",\n  \"ai_guidance\": {\"alpha\":" << guide_alpha
+              << ",\"fallback_used\":" << (guidance->fallback_used ? "true" : "false")
+              << ",\"reordered_nets\":" << guidance->reordered_nets << ",\"net_order\":[";
+            for (std::size_t i = 0; i < guidance->order.size(); ++i)
+                r << (i ? "," : "") << guidance->order[i].net_id;
+            r << "]}";
+            r.precision(precision);
+        }
         if (route_trace) r << ",\n  \"route_trace\": " << route_trace->json(text);
         if (opt.stage_hashes) {
 #ifdef KR_TEST_HASH_SALT
