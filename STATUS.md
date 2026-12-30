@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 925.
+- Items in the plan: 939.
 
 - Done: 719.
 
-- Not done: 206.
+- Not done: 220.
 
 - In progress: 53.
 
-- Open: 152.
+- Open: 166.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Phase DB, Wave 50, items 926 to 939 — Ansys HFSS Full-Wave 3D EM Workstation Parity).** Independent clean-room Parallel CLI audit (`19` runs, `147` verified URLs; [notes](docs/research/ansys-hfss-gap-audit-2026-12-30/NOTES.md)) of Ansys HFSS (`2025 R1`/`2025 R2`/`2026 R1` & `PyAEDT`) against `merge-train-29` (`fa63b816d`) and items `1` to `925` (`51` capabilities: `19` shipped, `6` planned, `3` excluded out of scope, `23` net-new gaps) adds **14 strictly deduplicated clean-room open items** in **Phase DB** (Wave 50, items **926 to 939**): four `P0` items (**926** Palace MFEM physics-driven AMR, 2nd-order curvilinear Gmsh, dispersive/roughness materials & holdout-verified PROM fast sweeps, **927** layered ECAD 2.5D-to-3D conformal mesher & hierarchical sub-domain mesh assembly with SHA-256 instance caching, **928** full-wave 3D FEM Eigenmode solver for cavities/shield cans/SIWs, and **929** automated 2D eigenmode Wave Ports, exact complex-$\gamma(f)$ de-embedding, Kurokawa complex-$Z_{\text{ref}}$ renormalization & Driven Modal/Terminal S-parameters), six `P1` items (**930** native 3D RWG-MoM/BEM & Characteristic Mode Analysis + optional isolated `Bempp-cl`, **931** periodic Floquet unit-cell scan-blindness/FSS solver & finite-array active S-parameter/embedded-pattern synthesis, **932** two-way RF electrothermal loss coupling & thermo-mechanical CTE detuning, **933** general 3D EM Optimetrics + exact reciprocity/adjoint $\partial S/\partial p$ sensitivity, **934** deterministic multi-rank MPI/HIP/CUDA Palace FEM dispatch & parallel sweep orchestration, and **935** `PyAEDT`-class offline `pyhyperem` Python EM/SI/PI SDK & opt-in local IPC daemon), and four `P2` items (**936** BVH-accelerated GO+PO+PTD SBR linked to Huygens sources for installed 24/60/77 GHz radomes/enclosures, **937** bent rigid-flex 3D curved EM cutouts, **938** programmable 3D Electromagnetic Fields Calculator, and **939** open clean-room zero-leakage `.hremcomp` black-box EM component container). Existing item statuses (`1` to `925`) are unchanged.
 
 **30 December 2026 (Item 625 Owner Training Approval — Direct-GitHub 31-Repo Verified MIT KiCad Corpus).** Lee explicitly approved (`training_approved: true`, `release_approved: false` retained on all model weights) the **31 net-new verified MIT GitHub KiCad repositories** (`30` distinct owners, `1,293` third-party/vendor sub-assets stripped, `0` `bench/corpus/` or `sealed_holdout.json` overlap, `47` validated preference/repair records including `13` zero-new-DRC KiCad `10.0.9` before→after repair pairs closing `16` opens), gated on re-running the 13-board replay on a clean pinned `main` build once PR `#488` merges before training ingestion.
 
@@ -2857,6 +2859,36 @@ Beside the waves: item 7 in a separate visible editor session.
     - **924** Actionable abstention quick-fill cards converting missing-data stops into 1-click .hrintent.json/.hrvault parameter entry and immediate deterministic re-verification (follows 812, 817, 829, 840, 842).
     <!-- 925 -->
     - **925** Plain-English offline .hrpack lifecycle manager with USB/LAN sideload and 1-click rollback, 3-second Check My AI Setup self-test/auto-repair, and battery/thermal-aware background throttling (follows 759, 810, 811, 818, 821, 843).
+
+50. **Wave 50.** Ansys HFSS Full-Wave 3D EM Workstation Parity: Palace AMR/curvilinear/PROM fast sweeps, layered ECAD/hierarchical meshing, 3D FEM Eigenmode, 2D eigenmode Wave Ports & Modal/Terminal de-embedding, surface RWG-MoM/CMA, periodic Floquet/finite arrays, two-way RF electrothermal/CTE detuning, 3D EM Optimetrics/adjoint sensitivity, MPI/GPU Palace FEM, pyhyperem SDK, product-scale SBR, bent flex EM, Fields Calculator, and open black-box .hremcomp components.
+    <!-- 926 -->
+    - **926** Physics-driven adaptive tetrahedral mesh refinement (AMR), 2nd-order curvilinear FEM meshing, dispersive/roughness Palace materials, and PROM adaptive fast frequency sweeps (follows 558, 559, 560, 650, 711).
+    <!-- 927 -->
+    - **927** Layered ECAD 2.5D-to-3D conformal mesher (Phi Plus analog) and hierarchical multi-scale sub-domain mesh assembly with instance caching (Mesh Fusion analog) (follows 558, 560, 668, 669, 710, 711).
+    <!-- 928 -->
+    - **928** Full-wave 3D FEM Eigenmode solver for arbitrary cavities, shield cans, SIW/waveguide filters, and resonators (f_n, unloaded Q_u, loss participation ratios, modal fields) (follows 407, 558, 559, 560, 668, 713).
+    <!-- 929 -->
+    - **929** Automated 2D cross-sectional eigenmode Wave Ports, multi-mode separation, exact complex-gamma(f) reference-plane de-embedding, and Driven Modal/Terminal complex-Zref S-parameter engine (follows 542, 558, 559, 560, 710, 711, 712).
+    <!-- 930 -->
+    - **930** 3D Surface Integral Equation (RWG-MoM / BEM) solver and Characteristic Mode Analysis (CMA) for PCB ground-plane, chassis, and metallic enclosure modal engineering (follows 558, 559, 707, 711, 717, 718).
+    <!-- 931 -->
+    - **931** Periodic Floquet unit-cell solver (scan impedance, scan blindness, FSS/radome transmission) and finite-array active S-parameter / embedded-element-pattern synthesis (follows 559, 560, 711, 716, 718).
+    <!-- 932 -->
+    - **932** Two-way RF electrothermal loss coupling and thermo-mechanical CTE detuning loop (RF surface/volume loss -> thermal T(x,y,z) -> sigma(T)/Dk(T)/Df(T) & CTE shift -> re-solved RF S(f) and delta-f0) (follows 560, 670, 671, 711, 901, 919, 926, 928).
+    <!-- 933 -->
+    - **933** General 3D EM Optimetrics engine (multi-variable parameter sweeps, DOE, cost-function geometry optimization, statistical yield) and exact adjoint/direct-differentiation EM sensitivity (dS/dp) (follows 544, 558, 559, 560, 565, 664, 715, 884).
+    <!-- 934 -->
+    - **934** Deterministic multi-rank MPI, AMD HIP / NVIDIA CUDA GPU Palace FEM dispatch, and parallel frequency-chunk / Optimetrics variation orchestration (follows 546, 559, 560, 861, 926, 933).
+    <!-- 935 -->
+    - **935** PyAEDT-class clean-room offline Python EM/SI/PI automation SDK (pyhyperem) and opt-in local UDS/loopback IPC orchestration service (follows 558, 560, 561, 562, 651, 859, 881).
+    <!-- 936 -->
+    - **936** BVH-accelerated asymptotic Shooting-and-Bouncing Rays (GO+PO+PTD) solver linked to full-wave Huygens sources for installed 24/60/77 GHz radar, radomes, and electrically large product enclosures (follows 543, 694, 711, 716, 719, 870).
+    <!-- 937 -->
+    - **937** Bent rigid-flex 3D curved EM cutout export and conformal curvilinear meshing (Omega mesher analog) (follows 558, 560, 668, 673, 926, 929).
+    <!-- 938 -->
+    - **938** Programmable 3D Electromagnetic Fields Calculator (symbolic vector calculus, Poynting flux, surface/volume loss, line V/I integrals, and stored-energy Q post-processor) (follows 543, 545, 560, 727).
+    <!-- 939 -->
+    - **939** Open clean-room black-box EM component container (.hremcomp) encapsulating tangential Huygens equivalent surface currents, passive multiport .sNp, and mechanical keepout envelope (follows 543, 558, 563, 711, 893, 936).
 
 <!-- plan_graph: end order -->
 
