@@ -4,19 +4,21 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 722.
+- Items in the plan: 790.
 
-- Done: 584.
+- Done: 704.
 
-- Not done: 138.
+- Not done: 86.
 
-- In progress: 53.
+- In progress: 58.
 
-- Open: 84.
+- Open: 27.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**30 December 2026 (Merge Train 29, local staging `cf8962bcd`).** Merge Train 29 reconciles the plan to **790 items** (`704` done, `58` in progress, `27` open, `1` blocked). It completes **120 items** across Phases CA–CC, CD, CE, and CG–CK: all **75/75** Phase CA–CC items (**648 to 722**), all **10/10** Phase CD HUD, verification scorecard, 3D telemetry, and preflight co-sim items (**723 to 732**), all **6/6** Phase CE Local AI First-Class UX engines (**733 to 738**), all **7/7** Phase CG live runtime, `.hrpack` bundle, ambient coach, and desktop HUD items (**748 to 754**), all **6/6** Phase CH bundled `hyperroute-ai-worker`, native PDF extractor, spatial tools, engineering workflows, `.hrpack` registry CLI, and first-run QA items (**755 to 760**), all **6/6** Phase CI live GUI-to-worker wiring, speculative/VLM worker, RX 7900 XTX and M5 Max `v6` sweeps (Fast 4B qualified across every GGUF tier at `9/9` sealed owners, `p = 0.001953125`, `0` sealed regressions; `release_approved: false`), KiCad 10 IPC Plugin AI Copilot parity, and multi-hardware QA runner items (**761 to 766**), all **4/4** Phase CJ quantized KV-cache, Slot-0 offload, sparse MoE planner, and benchmark items (**767 to 770**), and all **6/6** Phase CK PDF 1.5+ BOM datasheet indexer, Schematic Copilot and GBNF translator, CMake AI runtime auto-detect/bundler, AI placement/routing steering, Watch Mode Review Pack, and multi-hardware Go/No-Go dossier items (**771 to 776**), plus the PR `#487` Round 2 first-time-user QA fixes, GUI whitespace/padding polish, Brand Identity assets, and Round 4 AI training-source audits (`docs/research/ai-training-sources-round4-neon-2026-12-30/` and `docs/research/ai-training-sources-round4-codex-2026-12-30/`). It adds **Phase CF (Wave 28, items 739 to 747, open)** for high-speed path exchange, electrical checks, and dense-board editing, **Phase CL (Wave 34, items 777 to 781, in progress)** with `777c` (Prompt Studio GBNF translator and KiCad IPC Plugin review controls) and `781b` (User Guide Local AI quick start) already integrated while `777a`, `777b`+`781a`, `778`, and `779` run, and **Phase CM (Wave 35, items 782 to 790, open)** covering native GPU path-traced PCB rendering and local thin-client hub (**782**), full offline EasyEDA Standard/Pro (`.epro`) to KiCad 10 project migration (**783**), scriptable Code-Mode parametric 3D CAD enclosures (**784**), progressive offline JSON-RPC 2.0 `stdio` MCP server (`< 3,000` `o200k_base` tokens; **785**), fast GUI pin-and-auto-place workflow (**786**), schematic double-click hierarchical sub-sheet navigation (**787**), GUI Multi-Board Systems workspace (**788**), interactive GUI Order File Check and Approval Gate (**789**), and unified 3-step First-Run Onboarding Wizard (**790**). **Item 625 owner training approvals (Lee, 2026-12-29 and 2026-12-30):** explicitly approved for training (`training_approved: true` on permissive rows only, mandatory third-party asset stripping and `conflict_check` exclusions enforced; `CameraNexus/sitina1` moved to exclusion; `bench/corpus/` excluded; `release_approved: false` strictly retained on all model weights): Round 3 verified permissive sources, all 11 Group A permissive-core boards, and all 79 unique Round 4 `candidate_permissive` sources across 76 unique owners.
 
 **29 December 2026 (Merge Train 28).** Merge Train 28 integrates the remaining blitz completions, all six Phase BZ Prompt-to-PCB Studio items (**642 to 647**), five mixed/disjoint GPU training sweeps, the live `ub-5` AMD XDNA 1 / XRT diagnostic sweep, and eight research archives onto `origin/main` (`58e4409cb`). It completes **10 items** (**179** thermal placement closed-loop validation with Spearman `0.9985`/`0.9955` and `0` DRC; **316** two-path bit-identical `macos-arm64` release build with `19/19` matching artifacts; **331** copper-weight/mask/margin routing at `+11` connections, `0` regressions, `0` DRC; **640** multi-regime SPICE & PDN verification harness passing `12/12` live `ngspice 45.2` + `Xyce 7.10.0` comparisons; and all **6/6** Phase BZ Prompt-to-PCB Studio items **642 to 647** verified live on KiCad `10.0.9` + `ngspice 47` at `262/262` connections across `80/80` nets with `0` ERC, `0` DRC, and `0` opens), advances **4 items** in `in progress` (**279** read-only `--preview-conflicts` awaiting Lee's 10-connection review; **280** `--portfolio-pareto` 29-board sweep showing `17/29` multi-choice and `56/56` zero-DRC sessions awaiting Lee's shipping sign-off; **532** indexed `build_class_tests` and `SpatialIndex` cutting class storage `-87.4%` with `29/29` byte-identical routes awaiting exclusive StudyPC M2 timing; and **641** live `ub-5` XDNA 1 / XRT `2.21.75` & `2.26.89` hardware validation confirming Linux Phoenix Vitis AI EP absence with zero silent CPU fallback), adds **Phase CA (Wave 23, items 648 to 700)** with **53 strictly deduplicated open items** synthesized from [Neon Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-neon-2026-12-29/NOTES.md) and [Codex Round 2 EDA gap review](docs/research/eda-competitor-gap-r2-codex-2026-12-29/NOTES.md), adds both Round 2 AI training-source catalogs (`docs/research/ai-training-sources-round2-neon-2026-12-29/` and `docs/research/ai-training-sources-round2-codex-2026-12-29/`), adds **Phase CB (Wave 24, items 701 to 705)** with **5 strictly deduplicated open items** synthesized from two independent 2026-12-29 deep research updates ([Neon notes](docs/research/copperweft-2026-12-29-neon/NOTES.md) and [Codex notes](docs/research/copperweft-2026-12-29-codex/NOTES.md)), adds **Phase CC (Wave 25, items 706 to 722)** with **17 strictly deduplicated open items** synthesized from [Codex Antenna review](docs/research/antenna-design-2026-12-29-codex/NOTES.md) and [Neon Antenna review](docs/research/antenna-design-2026-12-29-neon/NOTES.md), and archives mixed/disjoint GPU training evidence on M5 Max MLX, StudyPC RX 9070 XT DirectML, and `ub-5` RX 7900 XTX ROCm (zero weights or datasets in Git).
 
@@ -2353,159 +2355,195 @@ Beside the waves: item 7 in a separate visible editor session.
     - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (in progress; follows 478, 513, 572, 635).
     <!-- 640 -->
     <!-- 648 -->
-    - **648** Cascading interactive push-and-shove, hug-and-push, and coupled differential-pair shove router (follows 423, 436, 469, 474, 500, 600).
     <!-- 649 -->
-    - **649** Multi-unit heterogeneous symbols, cross-sheet unit/gate swapping, and atomic geographical RefDes re-annotation (follows 422, 501, 602).
     <!-- 650 -->
-    - **650** Physical layer stackup and material library editor with causal dispersion, copper roughness, and multi-geometry impedance synthesis (follows 475, 514).
     <!-- 651 -->
-    - **651** Offline IBIS-AMI SerDes channel simulator with sandboxed TX/RX models, eye/BER/jitter/bathtub, and IEEE 802.3 COM (follows 476, 480, 515, 542, 563).
     <!-- 652 -->
-    - **652** High-speed protocol compliance kits for DDR4/DDR5/LPDDR5 byte-lane timing/derating/write-leveling/ODT/SSN, PCIe, Ethernet, USB4, and MIPI (follows 407, 408, 571, 599).
     <!-- 653 -->
-    - **653** Citation-bound offline PDF datasheet extraction to verified symbols, footprints, ratings, and layout rules (follows 481, 602, 620, 623, 643).
     <!-- 654 -->
-    - **654** Editable constraint workbook matrix with live affected-net impact preview (follows 429, 598, 599).
     <!-- 655 -->
-    - **655** Live mask, legend, and fabrication-rule checks during unsaved interactive layout edits (follows 437, 446, 450, 597, 608).
     <!-- 656 -->
-    - **656** Transactional selection-scoped interactive Gloss and rule-aware Retrace (follows 423, 500, 600).
     <!-- 657 -->
-    - **657** Typed schematic signal harnesses and interface bundles, hierarchical parameters, directives, live ERC, and variant-rendered schematics (follows 419, 420, 488, 512, 604).
     <!-- 658 -->
-    - **658** Fabrication-aware padstacks with secondary machining (countersink, counterbore, press-fit, castellations, edge plating, sculpted paste) (follows 595, 606, 607, 608, 609).
     <!-- 659 -->
-    - **659** Clean-room offline schematic and library importers for external EDA formats with pin-to-net isomorphism and loss reports (follows 492, 602, 618).
     <!-- 660 -->
-    - **660** Spatially resolved fiber-weave skew analysis and clearance-verified zig-zag or rotated-route mitigation (follows 507, 515, 569).
     <!-- 661 -->
-    - **661** Parameterized high-speed differential via-transition synthesis with stub resonance and tolerance-swept EM optimization (follows 367, 515, 558, 567, 609).
     <!-- 662 -->
-    - **662** Sequential HDI lamination graph and IPC-2226A / IPC-6012E/F microvia reliability qualification with coupon ledger (follows 263, 574, 609).
     <!-- 663 -->
-    - **663** Cost-optimized discrete decoupling capacitor population optimizer against qualified AC rail targets (follows 407, 555, 556).
     <!-- 664 -->
-    - **664** Statistical Monte Carlo parametric tolerance yield analysis in circuit simulation (follows 478, 507, 513).
     <!-- 665 -->
-    - **665** Mixed-signal event-driven digital logic and analog SPICE co-simulation bridge (follows 635).
     <!-- 666 -->
-    - **666** Time-dependent component electrical and thermal stress and derating analysis (follows 564).
     <!-- 667 -->
-    - **667** Conducted and radiated EMC system fixture, cable, and LISN measurement-network receiver model (follows 543, 564).
     <!-- 668 -->
-    - **668** Board cavities, embedded passives and components, hatched-plane unit-cell impedance, and copper-coin / IMS 3D thermal inlays (follows 514, 558, 612).
     <!-- 669 -->
-    - **669** Die-to-package-to-PCB co-design hierarchy with 3D wire-bond, flip-chip C4/RDL, chiplet terminals, and cascaded channel/PDN verification (follows 407, 443, 542, 563, 602, 614).
     <!-- 670 -->
-    - **670** Enclosure conjugate airflow and thermal CFD handoff via ECXML / JEP181 coupled board-to-enclosure analysis (follows 179, 443, 613).
     <!-- 671 -->
-    - **671** Electro-thermo-mechanical board warpage (IPC-TM-650), modal vibration/Steinberg stress, and IPC-9701B solder-joint fatigue screening (follows 179, 443, 613).
     <!-- 672 -->
-    - **672** Functional safety FMEDA failure-effects and diagnostic-coverage linkage (follows 566, 610).
     <!-- 673 -->
-    - **673** Interactive rigid-flex bend editor with live 3D folded assembly preview (follows 514, 612).
     <!-- 674 -->
-    - **674** Specialist factory process audits (selective-wave, pin-in-paste, press-fit, conformal coating, specialty fab, depaneling strain) and deterministic keepout-aware copper thieving (follows 443, 608, 619).
     <!-- 675 -->
-    - **675** Native clean-room IPC-D-356A bare-board test netlist exporter and audited panel-to-golden-board CAM equivalence verification (follows 506, 595, 605, 619).
     <!-- 676 -->
-    - **676** J-STD-020F / J-STD-033D MSL handling, mixed reflow peak-temperature compatibility, and bottom-side second-reflow retention audit (follows 432, 608).
     <!-- 677 -->
-    - **677** Supplier and factory DFM finding disposition, correction tracking, and resubmission loop (follows 616).
     <!-- 678 -->
-    - **678** Panel utilization and legal array-packing optimizer for order yield and material efficiency (follows 487, 619).
     <!-- 679 -->
-    - **679** Gerber X3 component placement layer exporter and independent verifier (follows 488, 619).
     <!-- 680 -->
-    - **680** Process-rule-driven compensated SMT solder-paste stencil tooling generator (follows 446, 608).
     <!-- 681 -->
-    - **681** SMT pick-and-place feeder allocation and verified placement sequence generator (follows 596, 619).
     <!-- 682 -->
-    - **682** Reviewable ICT and flying-probe electrical test program generator from accessible nodes (follows 264, 265, 610).
     <!-- 683 -->
-    - **683** Clean-room legacy ASCII PCB layout importer with explicit conversion loss report (follows 492, 493, 618).
     <!-- 684 -->
-    - **684** Programmable IO bank-aware pin-assignment exchange and reconciliation (follows 258, 261).
     <!-- 685 -->
-    - **685** Offline material and environmental compliance (IPC-1752A/1754/1755 RoHS/REACH/3TG per fitted assembly) and multi-parameter alternate equivalence (follows 432, 433, 615).
     <!-- 686 -->
-    - **686** Cross-project part-impact (where-used) and PCN/EOL obsolescence sweep across released assemblies (follows 431, 433, 615).
     <!-- 687 -->
-    - **687** Formal cryptographically signed ECO approval governance and OMG ReqIF 1.2 requirements-to-verification traceability across variants (follows 481, 566, 598, 605).
     <!-- 688 -->
-    - **688** Engineering-change-to-released-PLM BOM reconciliation and diff handoff (follows 422, 483, 605, 616).
     <!-- 689 -->
-    - **689** Multi-board system connector and net change propagation to daughter designs (follows 483, 614).
     <!-- 690 -->
-    - **690** Full-scale dimensioned 1:1 harness flattening and nailboard/formboard drawing generator (follows 458, 617).
     <!-- 691 -->
-    - **691** 3D enclosure harness bundle routing, protective covering, and splice placement (follows 456, 617).
     <!-- 692 -->
-    - **692** Cable shield-group modeling and drain-wire termination verification (follows 617).
     <!-- 693 -->
-    - **693** Connected MCAD host interactive change-review bridge beyond file-only IDX (follows 443, 613).
     <!-- 694 -->
-    - **694** Board-outline parametric 3D enclosure shell authoring (follows 402, 443, 456).
     <!-- 695 -->
-    - **695** Networked peer-to-peer / LAN concurrent multi-user layout editing with causal operation log and partition recovery (follows 483, 516).
     <!-- 696 -->
-    - **696** Sandboxed local editor action and plugin extension API proposing undoable changes (follows 7, 409, 645).
     <!-- 697 -->
-    - **697** Versioned external parts-database field binding and refresh (follows 485, 602).
     <!-- 698 -->
-    - **698** New-part library request, review, and release-disposition workflow (follows 432, 485, 602).
     <!-- 699 -->
-    - **699** Deterministic-verifier-gated multi-board AI DFM/SI/DRC auto-remediation loop with prompt-injection isolation (follows 597, 614, 617, 620, 623, 631, 642).
     <!-- 700 -->
-    - **700** Local editing-history next-command suggestion engine in command palette (follows 440, 519, 623, 633).
 
-24. **Wave 24.** FDTD drift gates, non-pad artwork, dual-limit DRC, schematic overview LOD, and manual-first legends.
+24. **Wave 24.** FDTD drift gates, non-pad artwork, dual-limit DRC, schematic overview LOD, and manual-first legends. No open items.
     <!-- 701 -->
-    - **701** Flag FDTD radiation bins provisional when late-window DFT power drift exceeds threshold (follows 539, 540, 543, 559).
     <!-- 702 -->
-    - **702** Verify non-pad solder-mask and solder-paste artwork drawn independently of pads (follows 446, 608).
     <!-- 703 -->
-    - **703** Attribute project-vs-fabrication DRC deltas and audit cached-fill pad-perimeter thermal spokes (follows 373, 598).
     <!-- 704 -->
-    - **704** Add schematic overview zoom-threshold LOD and priority-ordered label occlusion culling (follows 419, 421, 450, 454).
     <!-- 705 -->
-    - **705** Reserve manual reference designator overrides first with compact glyph widening and assembly fallback (follows 450, 655).
 
-25. **Wave 25.** PCB and discrete antenna design, matching, 3D radiation, MIMO, and regulatory pre-screening.
+25. **Wave 25.** PCB and discrete antenna design, matching, 3D radiation, MIMO, and regulatory pre-screening. No open items.
     <!-- 706 -->
-    - **706** Unified installed-antenna intent, frequency-band requirements, evidence ledger, and configuration binding (follows 481, 537, 558, 602, 642, 643, 644, 645, 646, 647).
     <!-- 707 -->
-    - **707** Antenna part and topology placement constraints, multi-layer keepouts, edge/corner counterpoise rules, and 3D clearances enforced in placement, pours, and DRC (follows 345, 443, 509, 537, 602, 611).
     <!-- 708 -->
-    - **708** Discrete non-PCB antenna assembly modeling (ceramic/chip SMT, stamped-metal/spring-contact PIFA, FPC, 3D LDS/MID) resolved into installed electrical and mechanical models (follows 443, 456, 481, 537, 602, 612).
     <!-- 709 -->
-    - **709** Stackup- and solder-mask-aware parametric PCB antenna synthesizer (2.4 GHz IFA/MIFA/PIFA/monopole/dipole/slot, sub-GHz ISM, dual/tri-band 2.4/5/6 GHz, UWB monopole/Vivaldi/bowtie) with Chu-Harrington screening, auto-keepouts, and Pi-match pads (follows 537, 558, 597, 611, 650).
     <!-- 710 -->
-    - **710** Coaxial RF connector launch and CPWG transition synthesizer (SMA/RP-SMA/SMP/U.FL/MHF4/MMCX) with center-pad tapers, per-layer antipads, CPWG via-fence rings, and 3D EM return-current sweeps (follows 456, 515, 541, 558, 560, 561, 567, 611, 650).
     <!-- 711 -->
-    - **711** Radiating 3D EM scene export (kr.em3d.cutout v2 with full ground and physically resolved feed planes) and offline openEMS/Palace/FdtdHuygens complex polarized far-field extraction (follows 538, 539, 540, 541, 542, 543, 545, 558, 559, 560, 561, 565, 568, 611, 650).
     <!-- 712 -->
-    - **712** Automated lumped matching network synthesis (L/Pi/T/multi-band) with real SMD .s2p parasitics, E-series quantization, tolerance Monte Carlo, VNA de-embedding, interactive Smith Chart, and schematic/PCB/BOM sync (follows 478, 479, 513, 515, 541, 542, 544, 545, 555, 563, 568, 602, 664).
     <!-- 713 -->
-    - **713** Multi-branch RF front-end chain (shunt pads, CPWG, baluns, switches, diplexers, SAW/BAW, harmonic filters, FEMs, Friis NF) and shield-can perimeter fence, notch feed-through, and TE/TM cavity resonance audit (follows 537, 558, 611, 650).
     <!-- 714 -->
-    - **714** 13.56 MHz NFC/HF planar loop coil synthesizer and magnetic-coupling tank tuner (Wheeler/Greenhouse/PyPEEC inductance, Cp/SRF, EMC filter, loaded Q damping, ferrite-backing gates) (follows 478, 541, 558, 562, 565, 611).
     <!-- 715 -->
-    - **715** Coupled multi-band and UWB PCB radiator and matching co-optimization across separate bands and wide pulses (follows 478, 541, 543, 544, 558, 559, 565, 611, 650).
     <!-- 716 -->
-    - **716** GNSS L1/L2/L5 RHCP circular-polarized patches and mmWave (24/60/77-81 GHz) inset/series/corporate phased patch arrays with grating-lobe bounds, scan performance, dispersive roughness coupling (650), and etch-bias sweeps (follows 540, 542, 543, 558, 559, 560, 561, 565, 611, 650).
     <!-- 717 -->
-    - **717** Isolated offline thin-wire MoM (NEC-2) solver adapter for external discrete whips, dipoles, helices, and Yagis with segmentation/radius/ground-model guards and PCB-dielectric refusal (follows 541, 543, 559, 568).
     <!-- 718 -->
-    - **718** Multi-antenna MIMO/diversity and radio coexistence analysis (embedded 3D far-field ECC refusing invalid lossy S-only ECC, MEG, phase-swept TARC, S21 isolation, decoupling audits, blocker/TX-noise/harmonic budgets) (follows 479, 541, 542, 543, 558, 560, 561, 563, 566).
     <!-- 719 -->
-    - **719** Installed enclosure, battery, LCD, cable, and body-proximity detuning sweeps measuring match and radiation shifts across host states (follows 443, 456, 538, 541, 543, 558, 560, 561, 565, 568, 650, 694).
     <!-- 720 -->
-    - **720** Standardized tissue-phantom absorbed-power and 1 g / 10 g SAR pre-screening (IEC/IEEE 62209-1528, KDB 865664, KDB 447498 exemption bounds, strictly labeled unvalidated pre-screen) (follows 443, 538, 541, 543, 558, 559, 560, 561, 565, 566, 568, 694).
     <!-- 721 -->
-    - **721** Intentional-radiator regulatory (FCC, ETSI, ISED), modular grant (KDB 996369), conducted-harmonic plus G_real EIRP risk, and OTA TRP/TIS link-budget pre-screening (follows 479, 543, 566, 568, 667).
     <!-- 722 -->
-    - **722** Wireless antenna blocks (pcb_antenna, chip_antenna, rf_connector_launch, nfc_coil_antenna) in Prompt-to-PCB Studio (642-647) with verified RF catalog parts, auto-keepouts, 537/558 handoff, and mandatory RF safety banners (follows 537, 611, 642, 643, 644, 645, 646).
+
+26. **Wave 26.** Ambient-first HUD, verification scorecard, 3D telemetry, and preflight co-sim. No open items.
+    <!-- 723 -->
+    <!-- 724 -->
+    <!-- 725 -->
+    <!-- 726 -->
+    <!-- 727 -->
+    <!-- 728 -->
+    <!-- 729 -->
+    <!-- 730 -->
+    <!-- 731 -->
+    <!-- 732 -->
+
+27. **Wave 27.** Local AI First-Class UX engines and provenance ledger. No open items.
+    <!-- 733 -->
+    <!-- 734 -->
+    <!-- 735 -->
+    <!-- 736 -->
+    <!-- 737 -->
+    <!-- 738 -->
+
+28. **Wave 28.** High-speed path exchange, electrical checks and dense-board editing.
+    <!-- 739 -->
+    - **739** Exchange native net chains with named signal paths (follows 311, 408).
+    <!-- 740 -->
+    - **740** Keep package and series delay budgets through interactive retuning (follows 408, 474, 600, 652).
+    <!-- 741 -->
+    - **741** Apply one stackup profile to routed width, pair gap and delay (follows 475, 650, 654, 660).
+    <!-- 742 -->
+    - **742** Preserve both backdrill cuts on one via through editing and verification (follows 574, 609, 658, 661).
+    <!-- 743 -->
+    - **743** Run routed signal integrity screens in live and batch design checks (follows 408, 542, 597, 655, 703).
+    <!-- 744 -->
+    - **744** Enforce regional layer stacks while routing across rigid and flex boundaries (follows 514, 612, 650, 673).
+    <!-- 745 -->
+    - **745** Measure and gate shove and live rule latency on a dense ten-layer board (follows 597, 648, 655, 656).
+    <!-- 746 -->
+    - **746** Qualify assisted copper edits against real high-speed checks before approval (follows 408, 542, 652, 699, 724, 734, 736, 738).
+    <!-- 747 -->
+    - **747** Export a checked routed-board .hyp file for independent signal analysis (follows 558).
+
+29. **Wave 29.** Local AI live runtime, .hrpack bundles, ambient coach, and desktop HUD. No open items.
+    <!-- 748 -->
+    <!-- 749 -->
+    <!-- 750 -->
+    <!-- 751 -->
+    <!-- 752 -->
+    <!-- 753 -->
+    <!-- 754 -->
+
+30. **Wave 30.** Bundled AI worker, native PDF extraction, spatial tools, and engineering workflows. No open items.
+    <!-- 755 -->
+    <!-- 756 -->
+    <!-- 757 -->
+    <!-- 758 -->
+    <!-- 759 -->
+    <!-- 760 -->
+
+31. **Wave 31.** Live GUI-to-worker wiring, speculative/VLM worker, v6 sweeps, and KiCad plugin parity. No open items.
+    <!-- 761 -->
+    <!-- 762 -->
+    <!-- 763 -->
+    <!-- 764 -->
+    <!-- 765 -->
+    <!-- 766 -->
+
+32. **Wave 32.** Quantized KV-cache, Slot-0 offload, and sparse MoE hardware planning. No open items.
+    <!-- 767 -->
+    <!-- 768 -->
+    <!-- 769 -->
+    <!-- 770 -->
+
+33. **Wave 33.** PDF 1.5+ BOM indexer, schematic Copilot, runtime packaging, Watch Mode, and Go/No-Go dossier. No open items.
+    <!-- 771 -->
+    <!-- 772 -->
+    <!-- 773 -->
+    <!-- 774 -->
+    <!-- 775 -->
+    <!-- 776 -->
+
+34. **Wave 34.** Phase CJ-CK full-surface AI wiring, Round 4 v7 training sweeps, and release qualification.
+    <!-- 777 -->
+    - **777** End-to-end GUI, Schematic Editor, Prompt Studio, and KiCad IPC Plugin wiring for Phase CJ-CK AI features (in progress; follows 761, 765, 767, 768, 769, 771, 772, 774, 775).
+    <!-- 778 -->
+    - **778** Offline RX 7900 XTX v7 ROCm and GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress; follows 625, 634, 763, 770).
+    <!-- 779 -->
+    - **779** Offline M5 Max v7 MLX and Metal GGUF multi-tier training and Item 634 qualification sweep on Round 4 corpus (in progress; follows 625, 634, 764, 770).
+    <!-- 780 -->
+    - **780** Signed .hrpack multi-hardware bundle assembly and live end-to-end hardware QA sign-off (in progress; follows 773, 776, 778, 779).
+    <!-- 781 -->
+    - **781** Local AI User Guide, First-Run documentation, and end-to-end verification sign-off (in progress; follows 771, 772, 773, 775, 777).
+
+35. **Wave 35.** GPU photorealistic render, EasyEDA full migration, Code-Mode 3D CAD, progressive MCP, and GUI workflows.
+    <!-- 782 -->
+    - **782** Native GPU path-traced photorealistic PCB renderer (StudioGpu Vulkan/Metal/D3D, OIDN, STEP/VRML) and authenticated local-network thin-client render hub (follows 442, 453, 517, 728).
+    <!-- 783 -->
+    - **783** End-to-end EasyEDA Standard and EasyEDA Pro (.epro) full offline project converter to KiCad 10 projects with post-import ERC/DRC checklist (follows 618, 659).
+    <!-- 784 -->
+    - **784** Scriptable Code-Mode parametric 3D solid CAD enclosure engine (sandboxed CSG/B-Rep DSL, manifold checks, STEP/STL/3MF) and GUI Enclosure CAD Studio (follows 443, 694, 728, 757).
+    <!-- 785 -->
+    - **785** Local offline JSON-RPC 2.0 stdio MCP server with compact progressive tools/list discovery (< 3,000 o200k_base tokens) and zero network egress (follows 409, 441, 659, 694, 776, 782, 783, 784, 789).
+    <!-- 786 -->
+    - **786** Interactive GUI Pin Key Parts and Auto-Place Rest fast placement solver workflow (< 100 ms preset for ~50-part boards on PC) (follows 509, 550, 774).
+    <!-- 787 -->
+    - **787** Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumb trail, and interactive sheet-block/pin editing (follows 420, 657, 704).
+    <!-- 788 -->
+    - **788** GUI Multi-Board Systems workspace page with manifest SHA-256 status, mate alignment, 3D stacked/exploded preview, continuity matrix, and ECO propagation (follows 614, 689, 728).
+    <!-- 789 -->
+    - **789** Interactive GUI Order File Check and Approval Gate with per-file preview, release diff, approval checkboxes, hash-drift refusal, and signed SHA-256 manifest (follows 508, 605, 606, 724).
+    <!-- 790 -->
+    - **790** Unified 3-step First-Run Onboarding Wizard in hyperroute-gui (toolchain/AI detection, project open/import/create, KiCad 10 IPC and offline MCP setup) (follows 754, 765, 773, 785).
 
 <!-- plan_graph: end order -->
 
@@ -2631,6 +2669,7 @@ The notes below record earlier states. They do not assign the next wave.
 
 See the [decisions](docs/PLAN.md#3-decisions-for-lee) and the [human checks](docs/NEXT_STEPS.md#waiting-for-lee). Decisions 51 to 54 are settled. Decision 42 holds only the migration in 162.
 
+- **Item 625 / Local AI model release sign-off.** Lee granted owner training approval on 2026-12-29 and 2026-12-30 for Round 3 permissive sources, 11 Group A permissive-core boards, and 79 Round 4 `candidate_permissive` sources (`CameraNexus/sitina1` excluded); `release_approved: false` remains enforced on all trained weights pending separate owner release sign-off after Phase CL (`778`–`780`) qualification.
 - **Items 92 and 171.** Use the visible editor to check the native zone and track transaction after item 7.
 - **Items 137 and 224.** Confirm the signing certificates. Keep the identity checks optional while the median exceeds the limit.
 - **Items 260 and 313.** Apply a real swap in KiCad and record the live imports where licensed tools are available.
