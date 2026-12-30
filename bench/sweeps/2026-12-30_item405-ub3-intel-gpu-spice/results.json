@@ -1,0 +1,257 @@
+{
+  "schema_version": 1,
+  "item": 405,
+  "date": "2026-12-30",
+  "host": "ub-3",
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "build": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "cpu": "Intel N100",
+    "compiler": "GCC 15.2.0",
+    "configuration": "Release",
+    "flags": [
+      "-O3",
+      "-DNDEBUG",
+      "-ffp-contract=off",
+      "-Werror"
+    ],
+    "KR_BUILD_GUI": false,
+    "KR_SPICE_VULKAN": true,
+    "KR_SPICE_CUDSS": true,
+    "cudss_available": false,
+    "ngspice": "ngspice-45.2"
+  },
+  "device": {
+    "deviceName": "Intel(R) Graphics (ADL-N)",
+    "vendorID": "0x8086",
+    "deviceID": "0x46d1",
+    "deviceType": "PHYSICAL_DEVICE_TYPE_INTEGRATED_GPU",
+    "driverName": "Intel open-source Mesa driver",
+    "driverInfo": "Mesa 26.2.4-1ubuntu1~26.04.1",
+    "apiVersion": "1.4.354",
+    "driverVersion": "26.2.4",
+    "subgroupSize": 32,
+    "shaderFloat64": false
+  },
+  "device_selector": "ADL-N",
+  "device_limits_injected": false,
+  "default_backend": "CPU",
+  "requested_backend": "Vulkan",
+  "used_backend": "CPU",
+  "refusal": "NoFloat64",
+  "diagnostic": "Vulkan shaderFloat64 is unavailable",
+  "cpu_fallback_enforced": true,
+  "vulkan_factorizations": 0,
+  "pcg_solves": 0,
+  "cpu_direct_solves_per_trace": 4,
+  "reference": "CPU PEX symmetric sparse LDL^T",
+  "max_abs_error_v": 0.0,
+  "byte_identical_percent": 100,
+  "time_step_s": 1e-12,
+  "steps": 4,
+  "probes": [
+    "1",
+    "2"
+  ],
+  "pcg_iteration_limits": [
+    0,
+    1,
+    32
+  ],
+  "repeatability": {
+    "identical_runs": 5,
+    "encoding": "little-endian binary64 in ladder, PCG limit, probe, step order",
+    "sha256": [
+      "309464c84cf511e7342c3eac83befdc4fe910e5d54504630c592c3af45840ff0",
+      "309464c84cf511e7342c3eac83befdc4fe910e5d54504630c592c3af45840ff0",
+      "309464c84cf511e7342c3eac83befdc4fe910e5d54504630c592c3af45840ff0",
+      "309464c84cf511e7342c3eac83befdc4fe910e5d54504630c592c3af45840ff0",
+      "309464c84cf511e7342c3eac83befdc4fe910e5d54504630c592c3af45840ff0"
+    ]
+  },
+  "ladders": [
+    {
+      "nodes": 14000,
+      "cpu_volts": [
+        [
+          0.0004135578688001303,
+          0.0012400190712344111,
+          0.0020651723594789966,
+          0.0020619043059582455
+        ],
+        [
+          7.115558688542567e-05,
+          0.00021355400069446686,
+          0.0003561263613459752,
+          0.0003565604303441263
+        ]
+      ],
+      "default_sha256": "a0474eff1c92e63e4ced3a3f9d58b94ebdf72c2b8573a2a852109b55f6ac2614",
+      "sparse_lu": [
+        {
+          "rms_v": 2.1852793414608445e-19,
+          "peak_v": 4.336808689942018e-19
+        },
+        {
+          "rms_v": 8.598114584441343e-20,
+          "peak_v": 1.6263032587282567e-19
+        }
+      ],
+      "klu": [
+        {
+          "rms_v": 0.0003040683312615075,
+          "peak_v": 0.00040584293647623186
+        },
+        {
+          "rms_v": 5.26609469860085e-05,
+          "peak_v": 7.030744347897119e-05
+        }
+      ],
+      "cli": {
+        "deck_sha256": "b10b303dcb60221bb60ca70af420afbd4790a51f2025d1866470295cec3c4b6d",
+        "default_solver": "sparse-lu",
+        "external_solver": "klu",
+        "default_sha256": "f6135b6dfc574417d84a9e8fde89eca3d0456bcea1187a6d821e8fb58b6dd664",
+        "native_sha256": "f6135b6dfc574417d84a9e8fde89eca3d0456bcea1187a6d821e8fb58b6dd664",
+        "failures": 0,
+        "native_points": 5,
+        "klu_points": 228
+      }
+    },
+    {
+      "nodes": 35000,
+      "cpu_volts": [
+        [
+          0.0004135578688001303,
+          0.0012400190712344111,
+          0.0020651723594789966,
+          0.0020619043059582455
+        ],
+        [
+          7.115558688542567e-05,
+          0.00021355400069446686,
+          0.0003561263613459752,
+          0.0003565604303441263
+        ]
+      ],
+      "default_sha256": "a0474eff1c92e63e4ced3a3f9d58b94ebdf72c2b8573a2a852109b55f6ac2614",
+      "sparse_lu": [
+        {
+          "rms_v": 2.1852793414608445e-19,
+          "peak_v": 4.336808689942018e-19
+        },
+        {
+          "rms_v": 8.598114584441343e-20,
+          "peak_v": 1.6263032587282567e-19
+        }
+      ],
+      "klu": [
+        {
+          "rms_v": 0.0003040683312615075,
+          "peak_v": 0.00040584293647623186
+        },
+        {
+          "rms_v": 5.26609469860085e-05,
+          "peak_v": 7.030744347897119e-05
+        }
+      ],
+      "cli": {
+        "deck_sha256": "e815c6e967e09a0c4eb9d93fab9434f80dbd4a3e711977cb1aa7d712e837e911",
+        "default_solver": "sparse-lu",
+        "external_solver": "klu",
+        "default_sha256": "bf57d99335ada89d36edf4a0b1fed6d7fec3c1de98f3608260a88d937f256311",
+        "native_sha256": "bf57d99335ada89d36edf4a0b1fed6d7fec3c1de98f3608260a88d937f256311",
+        "failures": 0,
+        "native_points": 5,
+        "klu_points": 228
+      }
+    }
+  ],
+  "below_threshold": {
+    "schematic_64": {
+      "native": [
+        {
+          "rms_v": 4.478489964363577e-19,
+          "peak_v": 8.673617379884035e-19
+        },
+        {
+          "rms_v": 2.829850749593843e-19,
+          "peak_v": 5.421010862427522e-19
+        }
+      ],
+      "klu": [
+        {
+          "rms_v": 0.0003040683312615075,
+          "peak_v": 0.00040584293647623186
+        },
+        {
+          "rms_v": 5.26609469860085e-05,
+          "peak_v": 7.030744347897119e-05
+        }
+      ],
+      "native_with_inductor": [
+        {
+          "rms_v": 2.1852793414608445e-19,
+          "peak_v": 4.336808689942018e-19
+        },
+        {
+          "rms_v": 2.428134850732767e-19,
+          "peak_v": 4.336808689942018e-19
+        }
+      ]
+    },
+    "extracted_trace": {
+      "native": [
+        {
+          "rms_v": 1.1196224910908943e-19,
+          "peak_v": 2.168404344971009e-19
+        },
+        {
+          "rms_v": 3.5099330046163563e-20,
+          "peak_v": 6.677343116530718e-20
+        }
+      ],
+      "klu": [
+        {
+          "rms_v": 6.0035532481255415e-06,
+          "peak_v": 9.967215319799216e-06
+        },
+        {
+          "rms_v": 1.5293594511456115e-09,
+          "peak_v": 2.6009172387171883e-09
+        }
+      ]
+    }
+  },
+  "preflight": {
+    "minimum_nodes": 5000,
+    "raised_threshold": 5001,
+    "fp64_denied": [
+      "No",
+      "Unknown"
+    ],
+    "buffer_limit_bytes": 0,
+    "missing_device": "NoDevice"
+  },
+  "catch2": {
+    "item405": {
+      "filter": "[spice_gpu],[sparse_lu],[golden]",
+      "cases": 47,
+      "passed": 47,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 2574
+    },
+    "spice": {
+      "filter": "*spice*,[spice_gpu],[spice_sim],[ngspice],[item640],[sparse_lu],[sparse_sweep],[item636],[sparse_lu_accelerate],[gpu_capability],[pex_extract],[schematic_sweeps],[em3d_macromodel],[ibis],[mlcc],[item407]",
+      "cases": 150,
+      "passed": 150,
+      "failed": 0,
+      "skipped": 0,
+      "assertions": 38374
+    }
+  },
+  "network_scope": "Vulkan probe, API replays, CLI comparisons and both Catch2 filters including child processes",
+  "network_syscalls": 0,
+  "speed_claim": null
+}
