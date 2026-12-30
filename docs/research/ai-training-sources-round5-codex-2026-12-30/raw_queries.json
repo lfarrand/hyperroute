@@ -1,0 +1,758 @@
+{
+  "date": "2026-12-30",
+  "base_commit": "5e8b444d46e00b65d0ba8b0e43c88f3407a4b1b7",
+  "scope": "Discovery metadata only. Ranks are one-based within each original response. Only references retained for review appear in manifest.json. No search excerpts or design files retained.",
+  "parallel_cli": {
+    "research": {
+      "query": "Find lesser known original KiCad hardware on GitHub, GitLab CERN and OHWR: RF VNA calibration hardware, S-parameter fixtures, precision ADC or DAC with ngspice simulations, motor inverters or BMS. List direct repository URLs and hardware license evidence for MIT, BSD, Apache-2.0, CERN-OHL-P-2.0 or CC-BY-4.0 only.",
+      "processor": "base-fast",
+      "run_id": "trun_1c1728550fc444f7b444726414a47aa0",
+      "status": "completed",
+      "repository_links": 3
+    },
+    "search": [
+      {
+        "id": "P1",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "GitHub KiCad BLDC FOC inverter motor driver 3 phase current shunt MIT license PCB",
+        "search_id": "search_7ceaa1c7e965d5e8bb7f254a89e691d7",
+        "results": 18
+      },
+      {
+        "id": "P2",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "site:github.com battery management BMS KiCad PCB passive balancing MIT license hardware",
+        "search_id": "search_04a0c874b5742a8f432f0e73f68b3c80",
+        "results": 18
+      },
+      {
+        "id": "P3",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "site:github.com KiCad bidirectional buck boost USB PD converter hardware CERN-OHL-P or MIT license",
+        "search_id": "search_60f1cc2bed1e22eb15dfd8118ae772ec",
+        "results": 18
+      },
+      {
+        "id": "P4",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "site:github.com KiCad measured S-parameters .s2p VNA RF filter PCB MIT license hardware",
+        "search_id": "search_873ab50fef5696b188e10dd2a4ead01c",
+        "results": 18
+      },
+      {
+        "id": "P5",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "site:github.com KiCad GNSS RF SDR hardware PCB Apache-2.0 MIT CERN OHL P license",
+        "search_id": "search_799d985288b539e6cc80f1bac7c78ce3",
+        "results": 18
+      },
+      {
+        "id": "P6",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "KiCad precision ADC DAC instrumentation hardware ngspice simulation MIT license github",
+        "search_id": "search_855b6a7e99862b93ada46e90267f3411",
+        "results": 18
+      },
+      {
+        "id": "P7",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "site:gitlab.com OR site:gitlab.cern.ch OR site:ohwr.org KiCad instrumentation CERN-OHL-P-2.0 ADC open hardware",
+        "search_id": "search_7a3a78ba190fbf0fc88cc265151ec45d",
+        "results": 18
+      },
+      {
+        "id": "P8",
+        "mode": "advanced",
+        "max_results": 18,
+        "query": "site:github.com KiCad ngspice analog front end PCB simulation hardware MIT license",
+        "search_id": "search_cc1e3c587dcd5836b961e968e0f68769",
+        "results": 18
+      }
+    ],
+    "extract": {
+      "extract_id": "extract_85999e42c957eb90000f6aa793a7f3e6",
+      "objective": "KiCad hardware scope license and measurement data, restrictions, upstream dependencies",
+      "successes": 8,
+      "errors": 0,
+      "requested": 8,
+      "retained_manifest_urls": [
+        "https://github.com/PicoballoonLabs/Debug-Boards",
+        "https://github.com/GyrocopterLLC/flatmcu"
+      ]
+    }
+  },
+  "github_search": [
+    {
+      "id": "G1",
+      "query": "bldc language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 2
+    },
+    {
+      "id": "G2",
+      "query": "bms language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G3",
+      "query": "inverter language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G4",
+      "query": "buck boost language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 1
+    },
+    {
+      "id": "G5",
+      "query": "usb pd language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G6",
+      "query": "rf language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 3
+    },
+    {
+      "id": "G7",
+      "query": "sdr language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G8",
+      "query": "gnss language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G9",
+      "query": "adc language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 2
+    },
+    {
+      "id": "G10",
+      "query": "dac language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G11",
+      "query": "vna language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G12",
+      "query": "ngspice language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G13",
+      "query": "instrumentation language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G14",
+      "query": "mppt language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 1
+    },
+    {
+      "id": "G15",
+      "query": "foc language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G16",
+      "query": "impedance language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G17",
+      "query": "analog front end language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 0
+    },
+    {
+      "id": "G18",
+      "query": "power supply language:\"KiCad Layout\" license:mit fork:false",
+      "per_page": 60,
+      "results": 5
+    },
+    {
+      "id": "G19",
+      "query": "bldc in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G20",
+      "query": "bms in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G21",
+      "query": "inverter in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G22",
+      "query": "buck-boost in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G23",
+      "query": "usb-pd in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 45
+    },
+    {
+      "id": "G24",
+      "query": "rf filter in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G25",
+      "query": "sdr in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G26",
+      "query": "gnss in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G27",
+      "query": "ads1256 in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 2
+    },
+    {
+      "id": "G28",
+      "query": "dac in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G29",
+      "query": "vna in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 32
+    },
+    {
+      "id": "G30",
+      "query": "ngspice in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G31",
+      "query": "instrumentation amplifier in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G32",
+      "query": "mppt in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G33",
+      "query": "foc in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G34",
+      "query": "impedance analyzer in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G35",
+      "query": "analog front end in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G36",
+      "query": "power supply in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G37",
+      "query": "precision adc in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G38",
+      "query": "potentiostat in:name,description,topics kicad in:readme license:mit fork:false size:60..25000",
+      "per_page": 60,
+      "error": "GitHub search API rate limit exceeded"
+    },
+    {
+      "id": "G39",
+      "query": "kicad s2p in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 17
+    },
+    {
+      "id": "G40",
+      "query": "kicad touchstone in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 30
+    },
+    {
+      "id": "G41",
+      "query": "kicad nanovna in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 13
+    },
+    {
+      "id": "G42",
+      "query": "kicad ngspice simulation pcb in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G43",
+      "query": "kicad adc acquisition in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G44",
+      "query": "kicad potentiostat in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 2
+    },
+    {
+      "id": "G45",
+      "query": "kicad motor driver in:readme license:apache-2.0 fork:false size:80..20000",
+      "per_page": 60,
+      "results": 53
+    },
+    {
+      "id": "G46",
+      "query": "kicad bms in:readme license:apache-2.0 fork:false size:80..20000",
+      "per_page": 60,
+      "results": 8
+    },
+    {
+      "id": "G47",
+      "query": "kicad spectrometer in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 8
+    },
+    {
+      "id": "G48",
+      "query": "kicad transimpedance in:readme license:mit fork:false size:80..20000",
+      "per_page": 60,
+      "results": 22
+    },
+    {
+      "id": "G49",
+      "query": "\"s2p\" \"KiCad\" \"measured\" in:readme fork:false size:30..30000",
+      "per_page": 60,
+      "results": 26
+    },
+    {
+      "id": "G50",
+      "query": "\"s1p\" \"KiCad\" antenna in:readme fork:false size:30..30000",
+      "per_page": 60,
+      "results": 20
+    },
+    {
+      "id": "G51",
+      "query": "\"s2p\" \"PCB\" \"VNA\" in:readme fork:false size:30..30000",
+      "per_page": 60,
+      "results": 48
+    },
+    {
+      "id": "G52",
+      "query": "\"S-parameters\" \"KiCad\" \"filter\" in:readme fork:false size:30..30000",
+      "per_page": 60,
+      "results": 60
+    },
+    {
+      "id": "G53",
+      "query": "\"touchstone\" \"nanovna\" \"kicad\" in:readme fork:false size:30..30000",
+      "per_page": 60,
+      "results": 5
+    }
+  ],
+  "sources": {
+    "yassinechouk/buck-pi5": [
+      [
+        "G42",
+        38
+      ]
+    ],
+    "emilefarine/redpitaya-afm": [
+      [
+        "G43",
+        22
+      ]
+    ],
+    "alexWandugu/4in1-ESC-STM32F407-DRV8323": [
+      [
+        "G19",
+        24
+      ]
+    ],
+    "Eminkaya0/passive-868mhz-backscatter-tag": [
+      [
+        "G25",
+        30
+      ],
+      [
+        "G29",
+        16
+      ],
+      [
+        "G41",
+        10
+      ]
+    ],
+    "merouanelakdim/daq-high-precision-module": [
+      [
+        "P6",
+        14
+      ],
+      [
+        "G43",
+        11
+      ]
+    ],
+    "8aChristian/-Smart-Multi-Cell-BMS-USB-C-Power-Delivery-Hub-2S-3S-45W-65W-": [
+      [
+        "P2",
+        13
+      ],
+      [
+        "P3",
+        11
+      ]
+    ],
+    "DerZaske/adc_validation_platform": [
+      [
+        "G19",
+        37
+      ]
+    ],
+    "NozomiNetworks/NN-antenna-manager": [
+      [
+        "P5",
+        1
+      ]
+    ],
+    "GyrocopterLLC/flatmcu": [
+      [
+        "P1",
+        5
+      ],
+      [
+        "G19",
+        3
+      ]
+    ],
+    "heinzmmo/light-barrier-array": [
+      [
+        "G48",
+        11
+      ]
+    ],
+    "tsuyoshi-otake/usb-power-hub": [
+      [
+        "G23",
+        24
+      ]
+    ],
+    "NgxLuis/30W-PD-Power-Bank": [
+      [
+        "G20",
+        17
+      ]
+    ],
+    "plansf/915-MHz-RF-Bandpass-Filter": [
+      [
+        "G24",
+        31
+      ],
+      [
+        "G29",
+        18
+      ],
+      [
+        "G39",
+        5
+      ],
+      [
+        "G40",
+        5
+      ],
+      [
+        "G41",
+        1
+      ],
+      [
+        "G49",
+        4
+      ],
+      [
+        "G51",
+        21
+      ],
+      [
+        "G52",
+        22
+      ],
+      [
+        "G53",
+        2
+      ]
+    ],
+    "melexis/mcm-81339-pcb": [
+      [
+        "G45",
+        15
+      ]
+    ],
+    "Coestaris/hw-uvco": [
+      [
+        "G30",
+        34
+      ],
+      [
+        "G42",
+        24
+      ]
+    ],
+    "btdelen/stm32-bldc-motor-driver": [
+      [
+        "P1",
+        1
+      ],
+      [
+        "G19",
+        31
+      ]
+    ],
+    "CaptainAfabs/QFSAE26-Latching-Circuit": [
+      [
+        "G20",
+        24
+      ]
+    ],
+    "Ooyn/4S-Lithium-ion-BMS": [
+      [
+        "G20",
+        30
+      ]
+    ],
+    "meerzafarnoohani/LT8390-based-12V-Voltage-Regulator": [
+      [
+        "G22",
+        35
+      ]
+    ],
+    "shanebri/ESP32-Supervisor-GNSS-HAT": [
+      [
+        "G26",
+        17
+      ]
+    ],
+    "PicoballoonLabs/Debug-Boards": [
+      [
+        "G29",
+        9
+      ]
+    ],
+    "alejandrodock/polaris-isac-reconfigurable-antenna": [
+      [
+        "G25",
+        45
+      ],
+      [
+        "G40",
+        8
+      ]
+    ],
+    "G3ACE/RFSwitch": [
+      [
+        "G41",
+        3
+      ]
+    ],
+    "justchillzxy/Ads1298-Wireless-EEG-Headset": [
+      [
+        "G43",
+        7
+      ]
+    ],
+    "Veltnix/SpectrumLabV1": [
+      [
+        "G47",
+        1
+      ]
+    ],
+    "shyver/Precision-Light-Sensor-AFE": [
+      [
+        "G48",
+        6
+      ]
+    ],
+    "SatcomRadio/BPF_2nd_order": [
+      [
+        "P4",
+        7
+      ]
+    ],
+    "open-batt/openbms-hardware": [
+      [
+        "P2",
+        1
+      ]
+    ],
+    "EObianom/ADF4351": [
+      [
+        "G24",
+        19
+      ]
+    ],
+    "haddoc/mri-preamplifiers": [
+      [
+        "G29",
+        7
+      ]
+    ],
+    "sour6x/SPECTER": [
+      [
+        "G43",
+        47
+      ]
+    ],
+    "ZiadHatab/vna-switch-terms": [
+      [
+        "G51",
+        4
+      ]
+    ],
+    "mikesmitty/power-manifold": [
+      [
+        "P3",
+        15
+      ]
+    ],
+    "enkhbold470/pd-brick": [
+      [
+        "P3",
+        4
+      ]
+    ],
+    "rcls/gpsfreak": [
+      [
+        "P5",
+        2
+      ]
+    ],
+    "JeyRunner/actonator": [
+      [
+        "G19",
+        12
+      ]
+    ],
+    "Tosainu/gnss-7-seg-clock": [
+      [
+        "G24",
+        16
+      ],
+      [
+        "G26",
+        5
+      ]
+    ],
+    "darshp848/adc-fmc-board": [
+      [
+        "G52",
+        37
+      ]
+    ]
+  },
+  "primary_checks": {
+    "github": [
+      "GET /repos/{owner}/{repo}",
+      "GET /repos/{owner}/{repo}/license",
+      "https://codeload.github.com/{owner}/{repo}/zip/{revision}",
+      "https://raw.githubusercontent.com/{owner}/{repo}/{revision}/{license_path}"
+    ],
+    "gitlab": [
+      {
+        "url": "https://gitlab.com/api/v4/projects/ohwr%2Fproject%2Fopt-adc-10k-32b-1cha/repository/tree?per_page=100",
+        "finding": "Only .ohwr.yaml at root. OHWR lists CERN-OHL-W-2.0."
+      },
+      {
+        "url": "https://gitlab.cern.ch/api/v4/projects/132609/repository/tree?per_page=100",
+        "finding": "KiCad adapter board and sheet but no root license."
+      },
+      {
+        "url": "https://gitlab.cern.ch/api/v4/projects/145965/repository/tree?path=LICENSES",
+        "finding": "ICICLE has BSD, CC-BY-SA and EUPL texts. Instrument software."
+      },
+      {
+        "url": "https://gitlab.com/api/v4/projects/ohwr%2Fproject%2Ffmc-adc-250m-16b-4cha/repository/tree?per_page=100",
+        "finding": "LICENSE.pdf in tree. OHWR lists CERN-OHL-1.1."
+      }
+    ],
+    "screen_limits": "Discovery only. Search errors are recorded below each query. Two archives exceeded 40 MB and three timed out in preliminary screening. None are in the manifest."
+  },
+  "deduplication": {
+    "v7_named_owners": 161,
+    "round4_permissive_owner_labels": 76,
+    "union_before_alias_resolution": 179,
+    "prior_manifest_rows": [
+      83,
+      87,
+      103,
+      25,
+      91,
+      40,
+      86
+    ],
+    "prior_github_repository_lookups": 379,
+    "redirected_or_renamed": 4,
+    "benchmark_board_files": 140,
+    "benchmark_unique_board_sha256": 139,
+    "reviewed_candidate_repository_board_files": 47,
+    "owner_matches": 0,
+    "canonical_url_matches": 0,
+    "board_hash_matches": 0
+  }
+}

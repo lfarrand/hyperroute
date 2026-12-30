@@ -1,0 +1,1647 @@
+[
+  {
+    "id": "r5-codex-01",
+    "title": "Analog 5 A buck converter",
+    "owner": "yassinechouk",
+    "url": "https://github.com/yassinechouk/buck-pi5/tree/8a51b8d31808726e6eee25258e0c8da2cfb3d496",
+    "revision": "8a51b8d31808726e6eee25258e0c8da2cfb3d496",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 245456287,
+    "github_repository_id": 1474131407,
+    "source_archetype": "Power",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/yassinechouk/buck-pi5/blob/8a51b8d31808726e6eee25258e0c8da2cfb3d496/LICENSE",
+    "license_sha256": "ceebc191b8cc47e733dec06dc4e001e8f5119b918d981464981f3f5bf6b31efb",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/yassinechouk/buck-pi5/blob/8a51b8d31808726e6eee25258e0c8da2cfb3d496/README.md",
+    "readme_sha256": "c190a3ade39313b68a6dfeefbf23e692758bb04c36de402c719bb6b48c4dc334",
+    "conflict_check": "README confirms MIT. Use the board and original netlist connectivity only. The generated board.cir is not an independent experiment. Omit generators, component models and LTspice assets.",
+    "why_unconventional_and_high_value": "Trace the switch node, bootstrap and overcurrent comparator across sheets. Distinguish capacitance from ESR and ESL in the ngspice netlist.",
+    "discovery_query": "G42",
+    "result_rank": 38,
+    "board_sha256": {
+      "hardware/kicad/analog-buck-pi5.kicad_pcb": "49ce9e765f746cb132f71cacf840a915ad8261f4b315d1466c4ae006dd3c33cb"
+    },
+    "schematic_sha256": {
+      "hardware/kicad/analog-buck-pi5.kicad_sch": "a9f9e650d14fdb97ef4841a6f663c40104702589b55e33aec90702e8a0426649"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 103,
+      "pads": 331,
+      "segments": 398
+    },
+    "review_priority": 1,
+    "scope": "First-party design facts only. Limit simulation review to the circuit or directives identified here. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 80,
+      "readmes": 4,
+      "boards": 1,
+      "schematics": 8
+    },
+    "supporting_file_sha256": {
+      "simulation/ngspice/board.cir": "5feefc82ee47141402289e2aaa31e04cc9ef6187691a4e1f7a905052c88acb4e"
+    }
+  },
+  {
+    "id": "r5-codex-02",
+    "title": "Atomic force microscope acquisition multiplexer",
+    "owner": "emilefarine",
+    "url": "https://github.com/emilefarine/redpitaya-afm/tree/f8599b0227bdee579ca7aad63d21cff07d23bc70",
+    "revision": "f8599b0227bdee579ca7aad63d21cff07d23bc70",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 146845733,
+    "github_repository_id": 1287579843,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/emilefarine/redpitaya-afm/blob/f8599b0227bdee579ca7aad63d21cff07d23bc70/LICENSE",
+    "license_sha256": "b526157d5b06d61fb79206349f1589a2e41d734e5578753fdcdca209a2e74715",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/emilefarine/redpitaya-afm/blob/f8599b0227bdee579ca7aad63d21cff07d23bc70/README.md",
+    "readme_sha256": "f4fd506be615b1281d6b2364fb1fdd3ecd4b243474fa4d7a9526aa9cc2862fb2",
+    "conflict_check": "README confirms MIT. Its proprietary reference describes replaced equipment. Limit review to the revision B multiplexer, omitting Red Pitaya IP, software, links and exports.",
+    "why_unconventional_and_high_value": "Follow the ADG1409 selector through OPA828 buffers to the summing stage. Compare pF compensation and supply bypass values.",
+    "discovery_query": "G43",
+    "result_rank": 22,
+    "board_sha256": {
+      "hardware/TM_MUX_Board_REV_B/TM_MUX_Board_REV_B.kicad_pcb": "c721ad0460f78e674c4ed05dc0e2df6f8756394be85a7afbd8066638cba505ef"
+    },
+    "schematic_sha256": {
+      "hardware/TM_MUX_Board_REV_B/TM_MUX_Board_REV_B.kicad_sch": "f8052a0cc521acf6271413a5ef62c9a431d6732449b90565a3524b7727c1f0a5"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 183,
+      "pads": 705,
+      "segments": 1272
+    },
+    "review_priority": 2,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 108,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 8
+    }
+  },
+  {
+    "id": "r5-codex-03",
+    "title": "Four-channel quadcopter ESC",
+    "owner": "alexWandugu",
+    "url": "https://github.com/alexWandugu/4in1-ESC-STM32F407-DRV8323/tree/2f3f61a4e7630d2558f5de0f92ac90d4b7650756",
+    "revision": "2f3f61a4e7630d2558f5de0f92ac90d4b7650756",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 194825037,
+    "github_repository_id": 1233160184,
+    "source_archetype": "Motor drive",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/alexWandugu/4in1-ESC-STM32F407-DRV8323/blob/2f3f61a4e7630d2558f5de0f92ac90d4b7650756/LICENSE",
+    "license_sha256": "5c1190f256e868ce2acc99107a8485ce60e4ecf8c0d538393f2f708cd1de088e",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/alexWandugu/4in1-ESC-STM32F407-DRV8323/blob/2f3f61a4e7630d2558f5de0f92ac90d4b7650756/README.md",
+    "readme_sha256": "12bc616fb570252a49dc367c8d9ba4911493c64467402a561a818aa83e96a058",
+    "conflict_check": "README names MIT. Review only the routed controller and matching sheet. Omit component libraries, exports and flight claims.",
+    "why_unconventional_and_high_value": "Distinguish four DRV8323 gate drivers by channel and phase before following a current feedback path to the ADC.",
+    "discovery_query": "G19",
+    "result_rank": 24,
+    "board_sha256": {
+      "project files (kicad)/drone_esc_march_2026.kicad_pcb": "4b820f1f14081ddcf69b120b212af60d7e515d3fdf5c41ef4d1e56921cac6065"
+    },
+    "schematic_sha256": {
+      "project files (kicad)/drone_esc_march_2026.kicad_sch": "86fd5eba67f269a049c489469f9a86637a132d81a6f7addcd3da946abb3fbd7b"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 180,
+      "pads": 819,
+      "segments": 1350
+    },
+    "review_priority": 3,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 17,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    }
+  },
+  {
+    "id": "r5-codex-04",
+    "title": "866.5 MHz energy-harvesting tag",
+    "owner": "Eminkaya0",
+    "url": "https://github.com/Eminkaya0/passive-868mhz-backscatter-tag/tree/60d898e845559507118b88e0c086286113f9bcfc",
+    "revision": "60d898e845559507118b88e0c086286113f9bcfc",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 119530243,
+    "github_repository_id": 1482651232,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/Eminkaya0/passive-868mhz-backscatter-tag/blob/60d898e845559507118b88e0c086286113f9bcfc/LICENSE",
+    "license_sha256": "d63d49f95915e16cad685f526a6d4c34a53b7fb491c069beb40894aee0ccb9d7",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/Eminkaya0/passive-868mhz-backscatter-tag/blob/60d898e845559507118b88e0c086286113f9bcfc/README.md",
+    "readme_sha256": "e5171e6f925a80a4269dc48cac6d48fb268951ac2a01cd2a72798bd604e3f3ff",
+    "conflict_check": "MIT badge and notice agree. Pair only the PIC10LF322 board with the v3 circuit. Exclude all other variants, models, figures and performance claims.",
+    "why_unconventional_and_high_value": "Follow the differential antenna through the matching network to the rectifier. Compare sub-pF values and transient time units in the v3 circuit.",
+    "discovery_query": "G25",
+    "result_rank": 30,
+    "board_sha256": {
+      "hardware/v3_pic10lf322/pasif_etiket_v3.kicad_pcb": "4f78971866f9b273081c920e833553ef81f41f6120944c288ec9f99cf00f0312"
+    },
+    "schematic_sha256": {
+      "hardware/v3_pic10lf322/pasif_etiket_v3.kicad_sch": "8787cd40dad4a5db122505c4ed7ed33cfbf437665e42272a8ea471169f6f4653"
+    },
+    "board_counts": {
+      "format_date": "20240108",
+      "copper_layers": 2,
+      "footprints": 31,
+      "pads": 70,
+      "segments": 101
+    },
+    "review_priority": 4,
+    "scope": "First-party design facts only. Limit simulation review to the circuit or directives identified here. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 109,
+      "readmes": 1,
+      "boards": 4,
+      "schematics": 7
+    },
+    "supporting_file_sha256": {
+      "simulation/spice_kicad10/pasif_etiket_v3_sim.cir": "a0e280faee7417a23d2ece524c565d3eb39e28cf6efa4a5d19e9df2f1afc8ea1"
+    }
+  },
+  {
+    "id": "r5-codex-05",
+    "title": "Four-channel precision DAQ",
+    "owner": "merouanelakdim",
+    "url": "https://github.com/merouanelakdim/daq-high-precision-module/tree/a6ba059e9bb88d000c07ee4254f709369317900c",
+    "revision": "a6ba059e9bb88d000c07ee4254f709369317900c",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 124680137,
+    "github_repository_id": 1153094080,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/merouanelakdim/daq-high-precision-module/blob/a6ba059e9bb88d000c07ee4254f709369317900c/LICENSE",
+    "license_sha256": "684d85a5ca12e806f9f73b59c45ba6c40f7b7af1f77acfe25e1e6d82407e881e",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/merouanelakdim/daq-high-precision-module/blob/a6ba059e9bb88d000c07ee4254f709369317900c/README.md",
+    "readme_sha256": "b76ecb1f590c64e5b61ff5a49310a87bb3006b09354f53905739435fa3a301ab",
+    "conflict_check": "README confirms MIT. Use the DAQ design only. Omit data sheets, fabrication files and external component assets.",
+    "why_unconventional_and_high_value": "Distinguish four filtered inputs from the ADS8681 reference and bypass nets. Test spaced units, including the micro sign.",
+    "discovery_query": "P6",
+    "result_rank": 14,
+    "board_sha256": {
+      "DAQ_4CH_16bit_100kSps.kicad_pcb": "dc04ee7e7ffd090d9da18a0e8fbf85340e97efbba4f518f30156d0b2993b8625"
+    },
+    "schematic_sha256": {
+      "DAQ_4CH_16bit_100kSps.kicad_sch": "d1d67da19377a8bd50442bcdb50fabe6f3a122286c4659c7e499c06f468fcb3c"
+    },
+    "board_counts": {
+      "format_date": "20221018",
+      "copper_layers": 2,
+      "footprints": 40,
+      "pads": 154,
+      "segments": 230
+    },
+    "review_priority": 5,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 22,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 6
+    }
+  },
+  {
+    "id": "r5-codex-06",
+    "title": "Multi-cell BMS and USB-C PD hub",
+    "owner": "8aChristian",
+    "url": "https://github.com/8aChristian/-Smart-Multi-Cell-BMS-USB-C-Power-Delivery-Hub-2S-3S-45W-65W-/tree/201aa1557736132cca597f0e8fc7357195df90f8",
+    "revision": "201aa1557736132cca597f0e8fc7357195df90f8",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 145133332,
+    "github_repository_id": 1351709480,
+    "source_archetype": "Battery",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/8aChristian/-Smart-Multi-Cell-BMS-USB-C-Power-Delivery-Hub-2S-3S-45W-65W-/blob/201aa1557736132cca597f0e8fc7357195df90f8/LICENSE",
+    "license_sha256": "14dbbc62cb42b6673d93db8d045f0f04455449b2b7666ad81f37c5ac3587da15",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/8aChristian/-Smart-Multi-Cell-BMS-USB-C-Power-Delivery-Hub-2S-3S-45W-65W-/blob/201aa1557736132cca597f0e8fc7357195df90f8/README.md",
+    "readme_sha256": "f68f5f22c16d873f216141d49b10270d5f1eda2ed43933bafd6e858a48417bca",
+    "conflict_check": "README explicitly assigns MIT to hardware. Keep SmartMultiCell connectivity. Omit production models and unverified current, compliance and safety claims.",
+    "why_unconventional_and_high_value": "Relate the BQ25792 charger, shunts and charge gate to battery and SMBus nets. Parse voltage suffixes separately from capacitance.",
+    "discovery_query": "P2",
+    "result_rank": 13,
+    "board_sha256": {
+      "SmartMultiCell.kicad_pcb": "e6626a431988a7f7cb67ae76717e15cdee35cec0b29587accc0117610022167f"
+    },
+    "schematic_sha256": {
+      "SmartMultiCell.kicad_sch": "9de5b1f2f2bb6840e8eb1ecca4fe1c42ed90974b3d492dfd8d98ea75ad1b1eb7"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 44,
+      "pads": 256,
+      "segments": 619
+    },
+    "review_priority": 6,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 50,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    }
+  },
+  {
+    "id": "r5-codex-07",
+    "title": "Motor-control ADC validation platform",
+    "owner": "DerZaske",
+    "url": "https://github.com/DerZaske/adc_validation_platform/tree/1f5a3a86e8eb2b03702a93c287dc4015aac3f567",
+    "revision": "1f5a3a86e8eb2b03702a93c287dc4015aac3f567",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 109747590,
+    "github_repository_id": 1222310396,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/DerZaske/adc_validation_platform/blob/1f5a3a86e8eb2b03702a93c287dc4015aac3f567/LICENSE",
+    "license_sha256": "62aaaea16cb3b0bde582d9f7c0a3eb4171a33f892f623a015ed6f1298f005956",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/DerZaske/adc_validation_platform/blob/1f5a3a86e8eb2b03702a93c287dc4015aac3f567/README.md",
+    "readme_sha256": "4b7a210f1e6862682198c6e16a94a67e4c9999707fcca6ed8de49fad5e3a9a1a",
+    "conflict_check": "README confirms MIT and describes a master’s project in progress. Omit both restore backups, firmware and prospective validation results.",
+    "why_unconventional_and_high_value": "Trace jumper selection across analog ground, signal conditioning and ADC inputs. Compare equivalent nF and µF notation.",
+    "discovery_query": "G19",
+    "result_rank": 37,
+    "board_sha256": {
+      "Hardware/AD-Wandler-Validation-Board/AD-Wandler-Validation-Board.kicad_pcb": "e9dfda82cb97a1455cf8dc1aab5fee62c1e160bee6d8e77dcf4c7c9a20fc0883"
+    },
+    "schematic_sha256": {
+      "Hardware/AD-Wandler-Validation-Board/AD-Wandler-Validation-Board.kicad_sch": "bf6a686acedc132a424fc6a3fd09e07d63688b4c1f1540809eb7f4e81a95a0e0"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 246,
+      "pads": 583,
+      "segments": 847
+    },
+    "review_priority": 7,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 72,
+      "readmes": 1,
+      "boards": 3,
+      "schematics": 10
+    }
+  },
+  {
+    "id": "r5-codex-08",
+    "title": "SDR antenna selector",
+    "owner": "NozomiNetworks",
+    "url": "https://github.com/NozomiNetworks/NN-antenna-manager/tree/dadc157eec4c0b50b846958452eaf387028cd8dc",
+    "revision": "dadc157eec4c0b50b846958452eaf387028cd8dc",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 6173878,
+    "github_repository_id": 1385013452,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "CERN-OHL-P-2.0",
+    "license_evidence_url": "https://github.com/NozomiNetworks/NN-antenna-manager/blob/dadc157eec4c0b50b846958452eaf387028cd8dc/LICENSES/CERN-OHL-P-2.0.txt",
+    "license_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+    "github_license_detection": "NOASSERTION",
+    "readme_url": "https://github.com/NozomiNetworks/NN-antenna-manager/blob/dadc157eec4c0b50b846958452eaf387028cd8dc/README.md",
+    "readme_sha256": "cfce651a381a0d3cfdfe6fdc25a5be4389f1c4ee6ad4a3578f9dd8d52a50d2e4",
+    "conflict_check": "Root LICENSE and README assign hardware/ to CERN-OHL-P-2.0. Use only hardware/kicad_project. Exclude Apache software, documentation and any separately marked files. Preserve source notices.",
+    "why_unconventional_and_high_value": "Identify the active RF paths among coaxial ports, control lines and unpopulated capacitor positions.",
+    "discovery_query": "P5",
+    "result_rank": 1,
+    "github_detected_file": "LICENSE",
+    "board_sha256": {
+      "hardware/kicad_project/NN-antenna-manager.kicad_pcb": "acfc128853efe4e50b83310a50dddc18612b2194c14bcf04f32f02727f246db2"
+    },
+    "schematic_sha256": {
+      "hardware/kicad_project/NN-antenna-manager.kicad_sch": "593592d895e6554742b2ae5c6db2b7a3473d3b4c64b26714928684fa1ddb3aef"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 71,
+      "pads": 258,
+      "segments": 592
+    },
+    "review_priority": 8,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 31,
+      "readmes": 2,
+      "boards": 1,
+      "schematics": 1
+    },
+    "scope_evidence_url": "https://github.com/NozomiNetworks/NN-antenna-manager/blob/dadc157eec4c0b50b846958452eaf387028cd8dc/LICENSE"
+  },
+  {
+    "id": "r5-codex-09",
+    "title": "Flatmcu three-phase bridge",
+    "owner": "GyrocopterLLC",
+    "url": "https://github.com/GyrocopterLLC/flatmcu/tree/3aaa0e0ca081db3d43597d0f6659527470e3d8d0",
+    "revision": "3aaa0e0ca081db3d43597d0f6659527470e3d8d0",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 20889081,
+    "github_repository_id": 260508873,
+    "source_archetype": "Motor drive",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/GyrocopterLLC/flatmcu/blob/3aaa0e0ca081db3d43597d0f6659527470e3d8d0/LICENSE",
+    "license_sha256": "de2fb33a7c15c4af4030267befd446aca43e5136604b4a8da644f7ff41bd8619",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/GyrocopterLLC/flatmcu/blob/3aaa0e0ca081db3d43597d0f6659527470e3d8d0/README.md",
+    "readme_sha256": "acf5f68960398a1c461750fde65ef7f6f1a919cfd5d585671e378526b667466f",
+    "conflict_check": "Root MIT covers the design repository. Keep design/flatmcu only. Exclude component assets and the duplicate exported netlist.",
+    "why_unconventional_and_high_value": "Distinguish Hall inputs from shunt current sensing around the DRV8353RS bridge and trace their controller connections.",
+    "discovery_query": "P1",
+    "result_rank": 5,
+    "board_sha256": {
+      "design/flatmcu.kicad_pcb": "84f036f8ed61489bc11a0698e2d075911eb50cad338ccd92e662fdef6ceeb5f8"
+    },
+    "schematic_sha256": {
+      "design/flatmcu.kicad_sch": "23a9abb31451b2fbcc02d73189ac4acb76513baa6efa467381cd17324c6d9a58"
+    },
+    "board_counts": {
+      "format_date": "20221018",
+      "copper_layers": 4,
+      "footprints": 127,
+      "pads": 423,
+      "segments": 1149
+    },
+    "review_priority": 9,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 73,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 3
+    }
+  },
+  {
+    "id": "r5-codex-10",
+    "title": "Photoelectric sensor array",
+    "owner": "heinzmmo",
+    "url": "https://github.com/heinzmmo/light-barrier-array/tree/e8106058a758f0fa895bb4c3d44cc63679645749",
+    "revision": "e8106058a758f0fa895bb4c3d44cc63679645749",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 211725965,
+    "github_repository_id": 1331239840,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/heinzmmo/light-barrier-array/blob/e8106058a758f0fa895bb4c3d44cc63679645749/LICENSE",
+    "license_sha256": "b53c7e8f7ae9fbf9e441e03cb87c4e63baca4f510c9274669fc86356f6b365a7",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/heinzmmo/light-barrier-array/blob/e8106058a758f0fa895bb4c3d44cc63679645749/README.md",
+    "readme_sha256": "7cee293fb200af25913d8777fd97e958ad95c7dd8dafc9c1514bab694c8a580e",
+    "conflict_check": "Root MIT uses typographic quotes. Keep the student board and original circuit wiring only. Omit op-amp models, reports and linked material.",
+    "why_unconventional_and_high_value": "Separate repeated photodiode amplifier channels from the adder. Check compensation units against the LTspice topology.",
+    "discovery_query": "G48",
+    "result_rank": 11,
+    "board_sha256": {
+      "pcb/PSM_HeinzmannKretz.kicad_pcb": "2eb2c4f07a3bb4253b8fd6d74470f12ed4b556ae57266dba43883b04cd795315"
+    },
+    "schematic_sha256": {
+      "pcb/PSM_HeinzmannKretz.kicad_sch": "98a70e39a537fbb3e58cee0750f21e83f4fe09d0bca7bf8074835d330b3d0d11"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 2,
+      "footprints": 48,
+      "pads": 135,
+      "segments": 211
+    },
+    "review_priority": 10,
+    "scope": "First-party design facts only. Limit simulation review to the circuit or directives identified here. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 123,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    },
+    "supporting_file_sha256": {
+      "sim/ltspice/main.asc": "6e2eb23b89de39ebaefae04dedbf0099e7f0f74110077dfafcc992cf47314ced"
+    }
+  },
+  {
+    "id": "r5-codex-11",
+    "title": "Two-channel USB-C power monitor",
+    "owner": "tsuyoshi-otake",
+    "url": "https://github.com/tsuyoshi-otake/usb-power-hub/tree/c92c76cdce7637031ad63e768d00e6ab4d22410c",
+    "revision": "c92c76cdce7637031ad63e768d00e6ab4d22410c",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 167153320,
+    "github_repository_id": 1444185653,
+    "source_archetype": "Power",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/tsuyoshi-otake/usb-power-hub/blob/c92c76cdce7637031ad63e768d00e6ab4d22410c/LICENSE",
+    "license_sha256": "11c78abf2a64595d782707ff43142a21e9378c433eb4edf0914f7fff243b92d7",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/tsuyoshi-otake/usb-power-hub/blob/c92c76cdce7637031ad63e768d00e6ab4d22410c/README.md",
+    "readme_sha256": "80b97b22805ec06edb7e3921c7ccb9269d9e9aab5caad58eea7531cacf2fe9df",
+    "conflict_check": "The personal-use text in design/experiments/cost-estimate concerns customs tax. Keep the electrical board only. Omit the lid, supplier tables, mechanical files and software.",
+    "why_unconventional_and_high_value": "Follow high, medium and low current ranges through two channels to the ADC. Distinguish shunt values from filter capacitance.",
+    "discovery_query": "G23",
+    "result_rank": 24,
+    "board_sha256": {
+      "design/ecad/source/usb-power-hub.kicad_pcb": "35294b5d44efbd1b792cdf4bea1a6537804437c6528ec7ec480ee579fdb0d213"
+    },
+    "schematic_sha256": {
+      "design/ecad/source/usb-power-hub.kicad_sch": "f500133eba9545d412906d0d57a0291252a978345b4eff93171fca09267fbb26"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 4,
+      "footprints": 304,
+      "pads": 891,
+      "segments": 2782
+    },
+    "review_priority": 11,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 275,
+      "readmes": 9,
+      "boards": 2,
+      "schematics": 7
+    }
+  },
+  {
+    "id": "r5-codex-12",
+    "title": "Three-cell PD power bank",
+    "owner": "NgxLuis",
+    "url": "https://github.com/NgxLuis/30W-PD-Power-Bank/tree/a55601e19fff687b4632196aefc50fb1d8318e34",
+    "revision": "a55601e19fff687b4632196aefc50fb1d8318e34",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 282439233,
+    "github_repository_id": 1244495835,
+    "source_archetype": "Battery",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/NgxLuis/30W-PD-Power-Bank/blob/a55601e19fff687b4632196aefc50fb1d8318e34/LICENSE",
+    "license_sha256": "1617fd74e767781e30ce1f7f0d4400f9ca66e7badc31a8b581a6620bf70740e6",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/NgxLuis/30W-PD-Power-Bank/blob/a55601e19fff687b4632196aefc50fb1d8318e34/README.md",
+    "readme_sha256": "f3206bb747ca11a1ddcc79179f5557cd98fee25c707671b1efa3f63b4e350167",
+    "conflict_check": "Root MIT with no contrary hardware notice found. Keep PowerBankPD only. Omit pack imagery, manufacturing assets and safety claims.",
+    "why_unconventional_and_high_value": "Separate cell taps, CC lines and compensation nets. Parse shunt resistance and capacitor ratings with slash-separated voltages.",
+    "discovery_query": "G20",
+    "result_rank": 17,
+    "board_sha256": {
+      "PowerBankPD.kicad_pcb": "31e3c4f172e23e7b4aef3a807193182485416de71aa80622d2152b5e76c54f9f"
+    },
+    "schematic_sha256": {
+      "PowerBankPD.kicad_sch": "4bd38eb9ffff4aad015d57e0341a486bdce709cde6c3159c85ede2c8ca83fd35"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 105,
+      "pads": 599,
+      "segments": 919
+    },
+    "review_priority": 12,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 12,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 3
+    }
+  },
+  {
+    "id": "r5-codex-13",
+    "title": "915 MHz LC band-pass filter",
+    "owner": "plansf",
+    "url": "https://github.com/plansf/915-MHz-RF-Bandpass-Filter/tree/6562019b1725641a35f9fcba7acec949b34f6995",
+    "revision": "6562019b1725641a35f9fcba7acec949b34f6995",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 160994749,
+    "github_repository_id": 1426501233,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/plansf/915-MHz-RF-Bandpass-Filter/blob/6562019b1725641a35f9fcba7acec949b34f6995/LICENSE",
+    "license_sha256": "4963535aa78d86211b84b808cb590b68d9eb234f389404c219a9e3b7fcdcddf8",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/plansf/915-MHz-RF-Bandpass-Filter/blob/6562019b1725641a35f9fcba7acec949b34f6995/README.md",
+    "readme_sha256": "906827cc4d29309b525fe24ec1a9a4e67a71adefc73d8b8ed8b3124520d7dfb6",
+    "conflict_check": "The measurement README reports no acquisitions. Both S2P files say simulated. Keep the main filter and ideal circuit only. Exclude the thru board, vendor fit and both simulated outputs.",
+    "why_unconventional_and_high_value": "Compare an ideal AC sweep with the routed matching network. Detect the absence of physical VNA measurements.",
+    "discovery_query": "G24",
+    "result_rank": 31,
+    "board_sha256": {
+      "hardware/rf915.kicad_pcb": "4297cb3d1ef383b0875f177dd417aa65cd1523d7fdbedbf23f8c670191343f85"
+    },
+    "schematic_sha256": {
+      "hardware/rf915.kicad_sch": "295757733dd865f3a097b760224374b760b742053ec0c7551abf187e57af18b8"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 8,
+      "pads": 22,
+      "segments": 14
+    },
+    "review_priority": 13,
+    "scope": "First-party design facts only. Limit simulation review to the circuit or directives identified here. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 82,
+      "readmes": 2,
+      "boards": 2,
+      "schematics": 1
+    },
+    "supporting_file_sha256": {
+      "simulation/ideal.cir": "de64c99a3909cb5e56bcdbf4bbe5bac5ea1001ffa9b0b2eacda75009953fbd09"
+    },
+    "scope_evidence_url": "https://github.com/plansf/915-MHz-RF-Bandpass-Filter/blob/6562019b1725641a35f9fcba7acec949b34f6995/measurements/README.md"
+  },
+  {
+    "id": "r5-codex-14",
+    "title": "MLX81339 motor-driver master",
+    "owner": "melexis",
+    "url": "https://github.com/melexis/mcm-81339-pcb/tree/c71180b8017e244f630bad03e1673cbecad33f89",
+    "revision": "c71180b8017e244f630bad03e1673cbecad33f89",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 128522,
+    "github_repository_id": 1055376503,
+    "source_archetype": "Motor drive",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "Apache-2.0",
+    "license_evidence_url": "https://github.com/melexis/mcm-81339-pcb/blob/c71180b8017e244f630bad03e1673cbecad33f89/LICENSE",
+    "license_sha256": "d09fefe6f101b17fdcdd3ee168634008846c8915423c4cdbb0cf158e5814f208",
+    "github_license_detection": "Apache-2.0",
+    "readme_url": "https://github.com/melexis/mcm-81339-pcb/blob/c71180b8017e244f630bad03e1673cbecad33f89/README.md",
+    "readme_sha256": "f75cba7cb6c7974e5981b6b873d0c5830a36913dd045dde0d53d83f736496658",
+    "conflict_check": "README directs readers to Apache-2.0. Limit to the MCM-81339 design. Retain required notices. Omit external products, fabrication exports, trademarks and firmware.",
+    "why_unconventional_and_high_value": "Distinguish current monitoring, level shifting and motor-driver control. Identify missing component values without guessing.",
+    "discovery_query": "G45",
+    "result_rank": 15,
+    "board_sha256": {
+      "MCM-81339.kicad_pcb": "64b746873657c61d46068407df4e01240aa45741904a626eaa5c374b42d7b551"
+    },
+    "schematic_sha256": {
+      "MCM-81339.kicad_sch": "04c4040e4c44d28b74d0b8e3c1bbb6b7101a898ca46922c392814e28b56f6712"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 125,
+      "pads": 396,
+      "segments": 701
+    },
+    "review_priority": 14,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 104,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 5
+    }
+  },
+  {
+    "id": "r5-codex-15",
+    "title": "Voltage-controlled oscillator",
+    "owner": "Coestaris",
+    "url": "https://github.com/Coestaris/hw-uvco/tree/c6a41157f3f65736878e0458ea00c909c19b5ab4",
+    "revision": "c6a41157f3f65736878e0458ea00c909c19b5ab4",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 19210828,
+    "github_repository_id": 1465377206,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/Coestaris/hw-uvco/blob/c6a41157f3f65736878e0458ea00c909c19b5ab4/LICENSE",
+    "license_sha256": "28e98dbb9ea3aa80c368d4cb7bdb693b7474c7a716709d8377b368394e0d57d8",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/Coestaris/hw-uvco/blob/c6a41157f3f65736878e0458ea00c909c19b5ab4/README.md",
+    "readme_sha256": "74bca97edae32f7d2c6a1a72c697aa37d4b6ccdd5c905bdb735a507a3653b167",
+    "conflict_check": "README limits MIT to original work. Review revision 1 board facts and independently the revision 2 measurement directives. Exclude submodules, model includes and the unfinished revision 2 board.",
+    "why_unconventional_and_high_value": "Compare trigger and target edges across four period measurements in the revision 2 SPICE deck. Keep revision 1 routing separate.",
+    "discovery_query": "G30",
+    "result_rank": 34,
+    "board_sha256": {
+      "hardware/rev1/uvco_rev1.kicad_pcb": "7d6461e64e019a5498d33646da49f7b53a7cadaee096afb090ed4c744c1aca6c"
+    },
+    "schematic_sha256": {
+      "hardware/rev1/uvco_rev1.kicad_sch": "e01bf27dfdfa11ae7b2498ac5949c9482b351dace9a563ca4048487130cf5715"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 2,
+      "footprints": 136,
+      "pads": 357,
+      "segments": 626
+    },
+    "review_priority": 15,
+    "scope": "First-party design facts only. Limit simulation review to the circuit or directives identified here. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 111,
+      "readmes": 1,
+      "boards": 2,
+      "schematics": 8
+    },
+    "supporting_file_sha256": {
+      "sim/rev2/runs/oscillator_core_cv.spice": "63b9dc70b421a5f2533eb5b664985e705e5a9b85089f2f5cc58b7618de05ec8f"
+    }
+  },
+  {
+    "id": "r5-codex-16",
+    "title": "STM32G431 BLDC controller",
+    "owner": "btdelen",
+    "url": "https://github.com/btdelen/stm32-bldc-motor-driver/tree/7502e042e27a2b85bf271a093c94e4724118159c",
+    "revision": "7502e042e27a2b85bf271a093c94e4724118159c",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 200089892,
+    "github_repository_id": 1231916335,
+    "source_archetype": "Motor drive",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/btdelen/stm32-bldc-motor-driver/blob/7502e042e27a2b85bf271a093c94e4724118159c/LICENSE",
+    "license_sha256": "adea7bfd1d3226b9860734d013fabee1cdeecc1140b911b42f3c8f9e1303796c",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/btdelen/stm32-bldc-motor-driver/blob/7502e042e27a2b85bf271a093c94e4724118159c/README.md",
+    "readme_sha256": "81cb855583bdd5184e9b9c4614b09e142dfca8778ba339ecaf9ac6bbf6360342",
+    "conflict_check": "README explicitly assigns MIT to open hardware. Omit external libraries, plots and any performance claims.",
+    "why_unconventional_and_high_value": "Trace isolated control and brake signals separately from the speed input and DC bus.",
+    "discovery_query": "P1",
+    "result_rank": 1,
+    "board_sha256": {
+      "motor_driver.kicad_pcb": "f2308639220a1a3b7ce179c510df02ce931748a4e966498f759f4aca46e63c95"
+    },
+    "schematic_sha256": {
+      "motor_driver.kicad_sch": "ee24d5e75d3999961ebb5de6bd7a95674aca8eead5299e93dfbf139b7de671a4"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 112,
+      "pads": 357,
+      "segments": 670
+    },
+    "review_priority": 16,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 14,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    }
+  },
+  {
+    "id": "r5-codex-17",
+    "title": "Formula Student accumulator fault latch",
+    "owner": "CaptainAfabs",
+    "url": "https://github.com/CaptainAfabs/QFSAE26-Latching-Circuit/tree/13ebd55498d79b2003433ca43e4be351c6f784fa",
+    "revision": "13ebd55498d79b2003433ca43e4be351c6f784fa",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 212276927,
+    "github_repository_id": 1504053461,
+    "source_archetype": "Battery",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/CaptainAfabs/QFSAE26-Latching-Circuit/blob/13ebd55498d79b2003433ca43e4be351c6f784fa/LICENSE",
+    "license_sha256": "c8e770852572e70ad0f3bd0e7511522b2aee512e47116053b173f460720eb1da",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/CaptainAfabs/QFSAE26-Latching-Circuit/blob/13ebd55498d79b2003433ca43e4be351c6f784fa/README.md",
+    "readme_sha256": "693b5544f9a5a19b93e761f0183e8310db1add5a9afb0ce71c60d829c21424eb",
+    "conflict_check": "README identifies MIT and the current Micro-Fit revision. Omit the archived JST design and all other revisions. No functional safety certification inferred.",
+    "why_unconventional_and_high_value": "Trace insulation and BMS fault paths to shutdown relays. Separate the reset net from documented reset behavior.",
+    "discovery_query": "G20",
+    "result_rank": 24,
+    "board_sha256": {
+      "hardware/kicad_R2.1_MicroFit/QFSAE26_Latch_R2.kicad_pcb": "02d9d25de14b02510a289a6fe759fa0ceab3eeb7c7856a8a14343af5697167d6"
+    },
+    "schematic_sha256": {
+      "hardware/kicad_R2.1_MicroFit/QFSAE26_Latch_R2.kicad_sch": "fd93f7a27b929f93bf9914a67f644b6bce8dd273607d622085070e531d2d8bf2"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 2,
+      "footprints": 61,
+      "pads": 151,
+      "segments": 856
+    },
+    "review_priority": 17,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 92,
+      "readmes": 1,
+      "boards": 2,
+      "schematics": 2
+    }
+  },
+  {
+    "id": "r5-codex-18",
+    "title": "Four-cell shunt balancing board",
+    "owner": "Ooyn",
+    "url": "https://github.com/Ooyn/4S-Lithium-ion-BMS/tree/4365d910e09f55b29280e50a96a26076eae29098",
+    "revision": "4365d910e09f55b29280e50a96a26076eae29098",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 177715522,
+    "github_repository_id": 1178072205,
+    "source_archetype": "Battery",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/Ooyn/4S-Lithium-ion-BMS/blob/4365d910e09f55b29280e50a96a26076eae29098/LICENSE",
+    "license_sha256": "e78dd45f3350b33442f96a7c569238f566e10bdde72a3e078df07ffc6c6d36cb",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/Ooyn/4S-Lithium-ion-BMS/blob/4365d910e09f55b29280e50a96a26076eae29098/README.md",
+    "readme_sha256": "eef0fbcd9fcc6497b4e10334ec418b9b5af9837f5659b444c1639feda9169fa5",
+    "conflict_check": "Root MIT with no contrary hardware notice found. Restrict to Charger design facts. Omit external assets and charging recommendations.",
+    "why_unconventional_and_high_value": "Separate repeated TL431 shunt stages and follow local diode nodes without relying on descriptive net names.",
+    "discovery_query": "G20",
+    "result_rank": 30,
+    "board_sha256": {
+      "hardware/kicad/Charger.kicad_pcb": "cca36e72706d306c848cf2d2cc076b700aafb36b22e23253d2da0ce6821abd59"
+    },
+    "schematic_sha256": {
+      "hardware/kicad/Charger.kicad_sch": "204b7f09aef3c374883830240abf9a7c66176346cb803b6996151538fc714e9d"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 67,
+      "pads": 153,
+      "segments": 236
+    },
+    "review_priority": 18,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 9,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    }
+  },
+  {
+    "id": "r5-codex-19",
+    "title": "LT8390 four-switch converter",
+    "owner": "meerzafarnoohani",
+    "url": "https://github.com/meerzafarnoohani/LT8390-based-12V-Voltage-Regulator/tree/43540bc4553d736da23db16285bcee25c6cb9cb7",
+    "revision": "43540bc4553d736da23db16285bcee25c6cb9cb7",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 200061057,
+    "github_repository_id": 1163552124,
+    "source_archetype": "Power",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/meerzafarnoohani/LT8390-based-12V-Voltage-Regulator/blob/43540bc4553d736da23db16285bcee25c6cb9cb7/LICENSE",
+    "license_sha256": "dd4f0fe855478dd57ca036a366a12b625032cdd62be541981423c5a429d9434e",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/meerzafarnoohani/LT8390-based-12V-Voltage-Regulator/blob/43540bc4553d736da23db16285bcee25c6cb9cb7/README.md",
+    "readme_sha256": "8228be1891c2f82a6dcfcd5c7ca43532286e1b2d81ffefa14fffe2159ba257f3",
+    "conflict_check": "Root MIT with no contrary hardware notice found. Use PCB_V1.0 connectivity only. Omit supplier models and operating-envelope claims.",
+    "why_unconventional_and_high_value": "Keep the two switch nodes distinct and follow bootstrap, reference and soft-start nets. Separate small compensation and bulk capacitances.",
+    "discovery_query": "G22",
+    "result_rank": 35,
+    "board_sha256": {
+      "PCB_V1.0.kicad_pcb": "076c22c1ad8061ec61958f9a3431eaddee4943de0e7d8ce4320d231d1ab64677"
+    },
+    "schematic_sha256": {
+      "PCB_V1.0.kicad_sch": "17b3067fe83061d580b1f6bfce23dfaffa4720c49ebc7fa80762239450991747"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 46,
+      "pads": 114,
+      "segments": 189
+    },
+    "review_priority": 19,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 14,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    }
+  },
+  {
+    "id": "r5-codex-20",
+    "title": "MAX-M10S GNSS supervisor",
+    "owner": "shanebri",
+    "url": "https://github.com/shanebri/ESP32-Supervisor-GNSS-HAT/tree/cf7fbf0fc5757f6890335a48e5349a2968c207b6",
+    "revision": "cf7fbf0fc5757f6890335a48e5349a2968c207b6",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 77253845,
+    "github_repository_id": 1323468716,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/shanebri/ESP32-Supervisor-GNSS-HAT/blob/cf7fbf0fc5757f6890335a48e5349a2968c207b6/LICENSE",
+    "license_sha256": "de00b2ba15f79e633e52a20d8904e603bae62590c557dafde91ab3cbeff219ae",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/shanebri/ESP32-Supervisor-GNSS-HAT/blob/cf7fbf0fc5757f6890335a48e5349a2968c207b6/README.md",
+    "readme_sha256": "bf45da5fbcd89168b8fb67b09bcf1caccad4a0901d244cef295118069bdcb91a",
+    "conflict_check": "Root MIT with no contrary hardware notice found. Restrict to the Argus board. Exclude module internals, vendor material and software.",
+    "why_unconventional_and_high_value": "Separate the receiver supply and reset from the supervisor heartbeat. Identify pF components and nH inductors on the RF side.",
+    "discovery_query": "G26",
+    "result_rank": 17,
+    "board_sha256": {
+      "hardware/Argus-RPI-HAT.kicad_pcb": "14874e6e0d8972e75f4cfd6a41190893246b48f3b8be5a5b6bc595cdb7304a34"
+    },
+    "schematic_sha256": {
+      "hardware/Argus-RPI-HAT.kicad_sch": "1b15bf6d4ba3a0353c821c46a66ad50b62ed77de4d3aacb3b67ab4d72590b4fb"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 75,
+      "pads": 292,
+      "segments": 548
+    },
+    "review_priority": 20,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 17,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 5
+    }
+  },
+  {
+    "id": "r5-codex-21",
+    "title": "VNA calibration fixture",
+    "owner": "PicoballoonLabs",
+    "url": "https://github.com/PicoballoonLabs/Debug-Boards/tree/6f9c851de9db8a2f773d274a2679c9e094a9de11",
+    "revision": "6f9c851de9db8a2f773d274a2679c9e094a9de11",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 225047293,
+    "github_repository_id": 1411894229,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/PicoballoonLabs/Debug-Boards/blob/6f9c851de9db8a2f773d274a2679c9e094a9de11/LICENSE",
+    "license_sha256": "12dede278d7bcf6e2eca9a7900e158fc91a9324cdbe421af5f026e5312731391",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/PicoballoonLabs/Debug-Boards/blob/6f9c851de9db8a2f773d274a2679c9e094a9de11/README.md",
+    "readme_sha256": "7ca45e0304f20e4c600632fc541a795c313d24cda3f93f02a34d306b34b6ef1e",
+    "conflict_check": "README explicitly covers original hardware under MIT. Use RF_CAL only. Exclude unrelated debuggers, firmware, flex cable and production files. No calibration data inferred.",
+    "why_unconventional_and_high_value": "Classify open, short, load and thru connections by pad traversal. Recover the equivalent load from parallel resistors.",
+    "discovery_query": "G29",
+    "result_rank": 9,
+    "board_sha256": {
+      "RF VNA calibrator/RF_CAL.kicad_pcb": "fe931347a47ac7e1103f4b6247eb131934a833f88f54fdb4a261624a92a36da1"
+    },
+    "schematic_sha256": {
+      "RF VNA calibrator/RF_CAL.kicad_sch": "8f8671f20e678764afc6743dca8b59965ab24e44ccc7935a22155e202a461c90"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 7,
+      "pads": 24,
+      "segments": 4
+    },
+    "review_priority": 21,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 72,
+      "readmes": 1,
+      "boards": 4,
+      "schematics": 10
+    }
+  },
+  {
+    "id": "r5-codex-22",
+    "title": "5.2 GHz reconfigurable array",
+    "owner": "alejandrodock",
+    "url": "https://github.com/alejandrodock/polaris-isac-reconfigurable-antenna/tree/613369790d6b93aeac89f04e6a01f79ddfbc2ea3",
+    "revision": "613369790d6b93aeac89f04e6a01f79ddfbc2ea3",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 157970762,
+    "github_repository_id": 1515768380,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/alejandrodock/polaris-isac-reconfigurable-antenna/blob/613369790d6b93aeac89f04e6a01f79ddfbc2ea3/LICENSE",
+    "license_sha256": "82a3112dc69f5b4979aabecbff3c012f0115644ec7d6f1bd24fe041a3d815b27",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/alejandrodock/polaris-isac-reconfigurable-antenna/blob/613369790d6b93aeac89f04e6a01f79ddfbc2ea3/README.md",
+    "readme_sha256": "b065168c047e1e2fcd018d10063ae45eb730154d44b98796d1de21dae417c779",
+    "conflict_check": "README confirms MIT. Use only the original RF board. Omit tuned variants and the five vendor-derived Touchstone files. They do not establish measured board performance.",
+    "why_unconventional_and_high_value": "Trace polarization selection and bias lines independently of main and reference receive paths.",
+    "discovery_query": "G25",
+    "result_rank": 45,
+    "board_sha256": {
+      "hardware/01_PCB_RF_5G2_RO4350B/PCB_RF_5G2.kicad_pcb": "5ca9e14e8504f7e5b38b373b724b6f659575d80941d14bfb1a34a4f5a7ef2557"
+    },
+    "schematic_sha256": {
+      "hardware/01_PCB_RF_5G2_RO4350B/PCB_RF_5G2.kicad_sch": "bd084b77d560e246021e0cf5f0aba5b02cade712d72b1df8d4f249eb1176756e"
+    },
+    "board_counts": {
+      "format_date": "20240108",
+      "copper_layers": 2,
+      "footprints": 28,
+      "pads": 79,
+      "segments": 31
+    },
+    "review_priority": 22,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 360,
+      "readmes": 3,
+      "boards": 8,
+      "schematics": 8
+    }
+  },
+  {
+    "id": "r5-codex-23",
+    "title": "Four-way JFET RF switch",
+    "owner": "G3ACE",
+    "url": "https://github.com/G3ACE/RFSwitch/tree/7c49b853cb37b012640d519141eeb653b65736d7",
+    "revision": "7c49b853cb37b012640d519141eeb653b65736d7",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 366080336,
+    "github_repository_id": 1451399928,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/G3ACE/RFSwitch/blob/7c49b853cb37b012640d519141eeb653b65736d7/LICENSE",
+    "license_sha256": "b9d6c32744847dd7dc51bf529b6671b2502778f617544152d6d589cd31c4b69c",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/G3ACE/RFSwitch/blob/7c49b853cb37b012640d519141eeb653b65736d7/README.md",
+    "readme_sha256": "f21ca96db64448d8164328bc9d6ed8501760ef8d067b591f523c6c4a5e85496d",
+    "conflict_check": "Root MIT with no contrary hardware notice found. Exclude the .portability backup and external component data.",
+    "why_unconventional_and_high_value": "Separate the gate control and RF path for each output. Distinguish coupling capacitors from decoupling.",
+    "discovery_query": "G41",
+    "result_rank": 3,
+    "board_sha256": {
+      "RFSwitch/RFSwitch.kicad_pcb": "e0534256c08a6e410c5de5ccedd3b5041cdb6631b356101b503c69ec3aab7e09"
+    },
+    "schematic_sha256": {
+      "RFSwitch/RFSwitch.kicad_sch": "645d66b9fe7e156048f1a1043bb1fb6faf473fefc12a74e34de243ad21d0163e"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 2,
+      "footprints": 62,
+      "pads": 181,
+      "segments": 160
+    },
+    "review_priority": 23,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 59,
+      "readmes": 2,
+      "boards": 2,
+      "schematics": 2
+    }
+  },
+  {
+    "id": "r5-codex-24",
+    "title": "Eight-channel ADS1298 front end",
+    "owner": "justchillzxy",
+    "url": "https://github.com/justchillzxy/Ads1298-Wireless-EEG-Headset/tree/231a2f60088cc72a0ee5071366b2cc50e93682a3",
+    "revision": "231a2f60088cc72a0ee5071366b2cc50e93682a3",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 357942497,
+    "github_repository_id": 1504103117,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/justchillzxy/Ads1298-Wireless-EEG-Headset/blob/231a2f60088cc72a0ee5071366b2cc50e93682a3/LICENSE",
+    "license_sha256": "17c75104930d19f1a4899737bc413e81cba62ed2f2d7af67cffe21b780001ef3",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/justchillzxy/Ads1298-Wireless-EEG-Headset/blob/231a2f60088cc72a0ee5071366b2cc50e93682a3/README.md",
+    "readme_sha256": "3478bb03c54d37ffe023f3c68e3e12f5963ff92521b7c2c31af83911c6ce90f4",
+    "conflict_check": "Root MIT with no contrary hardware notice found. Keep hardware wiring only. Exclude recordings, personal data, software and clinical interpretations.",
+    "why_unconventional_and_high_value": "Distinguish differential inputs, reference, right-leg drive and converter bypass pins across repeated channels.",
+    "discovery_query": "G43",
+    "result_rank": 7,
+    "board_sha256": {
+      "Hardware/PCB/pcb for eeg.kicad_pcb": "43a7fc36f4d24fd0725fbbd5dc94ae6708411d1b66901f1a92fba0a2e3f28262"
+    },
+    "schematic_sha256": {
+      "Hardware/PCB/pcb for eeg.kicad_sch": "e55f9995481ed0b33925b5d56cb8366f5b0f7818d2ba9b700d70e9051167042c"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 2,
+      "footprints": 50,
+      "pads": 171,
+      "segments": 269
+    },
+    "review_priority": 24,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 62,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 2
+    }
+  },
+  {
+    "id": "r5-codex-25",
+    "title": "AS7263 optical spectrometer",
+    "owner": "Veltnix",
+    "url": "https://github.com/Veltnix/SpectrumLabV1/tree/49de4badce6c6e4b61d84a6cac627b73342a4752",
+    "revision": "49de4badce6c6e4b61d84a6cac627b73342a4752",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 98245236,
+    "github_repository_id": 1163435241,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/Veltnix/SpectrumLabV1/blob/49de4badce6c6e4b61d84a6cac627b73342a4752/LICENSE",
+    "license_sha256": "d78128c747dc802e9ca17554d098a492ea7ed4bbbf7b928ad0d6fa5113de8ed0",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/Veltnix/SpectrumLabV1/blob/49de4badce6c6e4b61d84a6cac627b73342a4752/README.md",
+    "readme_sha256": "56748224ea51cc40176e49d587c035088011a7ff9e9fef4227dbe4e86775888d",
+    "conflict_check": "README identifies MIT. Use SpectrumLabV1 only. Omit firmware, renders, imported models and any spectral data.",
+    "why_unconventional_and_high_value": "Trace sensor, regulator and controller connections, keeping jumper states distinct from populated components.",
+    "discovery_query": "G47",
+    "result_rank": 1,
+    "board_sha256": {
+      "hardware/SpectrumLabV1.kicad_pcb": "d725176cef0a6af175b1f116b53a362b8364e01e464e3de1c71c3c266ddf1ce1"
+    },
+    "schematic_sha256": {
+      "hardware/SpectrumLabV1.kicad_sch": "c2b5191206bdf8beffc9656bfd7d542aa85522f204d343a6aaa2f710352a6111"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 35,
+      "pads": 147,
+      "segments": 578
+    },
+    "review_priority": 25,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 32,
+      "readmes": 2,
+      "boards": 1,
+      "schematics": 6
+    }
+  },
+  {
+    "id": "r5-codex-26",
+    "title": "Photodiode transimpedance amplifier",
+    "owner": "shyver",
+    "url": "https://github.com/shyver/Precision-Light-Sensor-AFE/tree/b92f80e07ffa7434103cf6a282cdb734b2820569",
+    "revision": "b92f80e07ffa7434103cf6a282cdb734b2820569",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 131991951,
+    "github_repository_id": 1188760507,
+    "source_archetype": "Instrumentation",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/shyver/Precision-Light-Sensor-AFE/blob/b92f80e07ffa7434103cf6a282cdb734b2820569/LICENSE",
+    "license_sha256": "b65cbee83b90bb8ed005f5ca75dbec85e5f1a2f58c88f1bf011e8d6f66461ae3",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/shyver/Precision-Light-Sensor-AFE/blob/b92f80e07ffa7434103cf6a282cdb734b2820569/README.md",
+    "readme_sha256": "773527be36cd8668fa344ebd73d332c18d734e68ddca0de9beb826ef12aa7e9b",
+    "conflict_check": "README confirms MIT. Keep original TIA wiring only. Exclude LTspice symbols, models and plotted outputs.",
+    "why_unconventional_and_high_value": "Check three capacitor prefixes in a compact amplifier and compare wiring with its LTspice sheet.",
+    "discovery_query": "G48",
+    "result_rank": 6,
+    "board_sha256": {
+      "kicad/photodiode_TIA/photodiode_TIA.kicad_pcb": "a00e7767c7195a498c5b94ee40559c1f2b8c0fda2997fff72ce7021112192218"
+    },
+    "schematic_sha256": {
+      "kicad/photodiode_TIA/photodiode_TIA.kicad_sch": "30054a59936ee0c691493f5a4a62cd866736578b644431190edcb500f456ce2f"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 2,
+      "footprints": 8,
+      "pads": 30,
+      "segments": 26
+    },
+    "review_priority": 26,
+    "scope": "First-party design facts only. Limit simulation review to the circuit or directives identified here. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 38,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    },
+    "supporting_file_sha256": {
+      "simulation/TIA_Simulation.asc": "853a19badb2f672053e52a964e52fc704c16e161a5f3de70d563d2b29311987f"
+    }
+  },
+  {
+    "id": "r5-codex-27",
+    "title": "Second-order RF prefilter",
+    "owner": "SatcomRadio",
+    "url": "https://github.com/SatcomRadio/BPF_2nd_order/tree/52b2943ab239190f460de3b0248aca9acf015bb9",
+    "revision": "52b2943ab239190f460de3b0248aca9acf015bb9",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 157617210,
+    "github_repository_id": 1073247393,
+    "source_archetype": "RF",
+    "classification": "candidate_permissive",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/SatcomRadio/BPF_2nd_order/blob/52b2943ab239190f460de3b0248aca9acf015bb9/LICENSE",
+    "license_sha256": "b68c999a35549a8e1713042fa103d8bcf7d696f7db6b606957ffaf12f9d69c05",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/SatcomRadio/BPF_2nd_order/blob/52b2943ab239190f460de3b0248aca9acf015bb9/README.md",
+    "readme_sha256": "1e1030d5f924884910ab5ed9112cf05cad6c746537e2b15e2e8ad1932ddc12af",
+    "conflict_check": "Root MIT with no contrary hardware notice found. Use Prefilter board and sheet only. Infer no response curve from layout.",
+    "why_unconventional_and_high_value": "Distinguish shunt and series branches from two coaxial inputs and ground. Resolve short capacitance notation from reference type.",
+    "discovery_query": "P4",
+    "result_rank": 7,
+    "board_sha256": {
+      "Kicad/Prefilter.kicad_pcb": "abf4908ec730b0f424f623cbb6b62c7e15c9c95ce8d608d3a3247aca993c515d"
+    },
+    "schematic_sha256": {
+      "Kicad/Prefilter.kicad_sch": "997ba20aaeb632baaa0a087aca35d2a7ead2be3cea577e1f70daa1cdb8faa25e"
+    },
+    "board_counts": {
+      "format_date": "20240108",
+      "copper_layers": 2,
+      "footprints": 40,
+      "pads": 96,
+      "segments": 18
+    },
+    "review_priority": 27,
+    "scope": "First-party design facts only. Apply the common exclusions in README.md.",
+    "audit_counts": {
+      "repository_files": 17,
+      "readmes": 1,
+      "boards": 1,
+      "schematics": 1
+    }
+  },
+  {
+    "id": "r5-codex-28",
+    "title": "OpenBMS",
+    "owner": "open-batt",
+    "url": "https://github.com/open-batt/openbms-hardware/tree/e5d53a634091c8497ee1d669373ec1b5d39a1a0d",
+    "revision": "e5d53a634091c8497ee1d669373ec1b5d39a1a0d",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 276668796,
+    "github_repository_id": 1212697399,
+    "source_archetype": "Battery",
+    "classification": "hold_copyleft_or_unclear",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://github.com/open-batt/openbms-hardware/blob/e5d53a634091c8497ee1d669373ec1b5d39a1a0d/LICENSE",
+    "license_sha256": "73379305c8635920d41e916c3604362692debb8c3a2b6e17e8d01da831110726",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/open-batt/openbms-hardware/blob/e5d53a634091c8497ee1d669373ec1b5d39a1a0d/README.md",
+    "readme_sha256": "58441123fcd9f4ca34e4be4803f91f8601ec0938e9ea8217c28b275279ea0179",
+    "conflict_check": "Root MIT conflicts with the README badge and text naming CERN OHL-S v2 alongside MIT. Hardware grant unresolved.",
+    "why_unconventional_and_high_value": "Battery protection and balancing.",
+    "discovery_query": "P2",
+    "result_rank": 1,
+    "board_sha256": {
+      "openbms/openbms.kicad_pcb": "52677600c111d975819a1dae8ff869711b4cd526c081db07fa2416f64062f178"
+    },
+    "schematic_sha256": {
+      "openbms/openbms.kicad_sch": "e56159df9c6e7dd690d841006a31dd1bb59851cbbc3f1549096d6bcad0850935"
+    },
+    "board_counts": {
+      "format_date": "20241229",
+      "copper_layers": 4,
+      "footprints": 220,
+      "pads": 680,
+      "segments": 2002
+    },
+    "scope_evidence_url": "https://github.com/open-batt/openbms-hardware/blob/e5d53a634091c8497ee1d669373ec1b5d39a1a0d/README.md"
+  },
+  {
+    "id": "r5-codex-29",
+    "title": "ADF4351 synthesizer",
+    "owner": "EObianom",
+    "url": "https://github.com/EObianom/ADF4351/tree/a35778d90b3af65c74143c6b45f553eed46cf1f4",
+    "revision": "a35778d90b3af65c74143c6b45f553eed46cf1f4",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 31946070,
+    "github_repository_id": 1403291021,
+    "source_archetype": "RF",
+    "classification": "hold_copyleft_or_unclear",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://github.com/EObianom/ADF4351/blob/a35778d90b3af65c74143c6b45f553eed46cf1f4/LICENSE",
+    "license_sha256": "cac0b4594ac7301b8cd69f9099e5992a4e58eed470b18ccd40bac3a329ba3e32",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/EObianom/ADF4351/blob/a35778d90b3af65c74143c6b45f553eed46cf1f4/README.md",
+    "readme_sha256": "916257e355c7a8cc8fdc2fccc6942b7cddb1150778cf0e447e04ecee9eed912d",
+    "conflict_check": "Root MIT but the README grant specifically names the library. Obtain explicit board scope for hardware/ before considering any revision.",
+    "why_unconventional_and_high_value": "Synthesizer and reference routing.",
+    "discovery_query": "G24",
+    "result_rank": 19,
+    "board_sha256": {
+      "hardware/Version_1.0/Version_1.0.kicad_pcb": "ee2ba99d351a474f878ca46f05d1a1b8c8ee3584e9a5250762688ac4777dfb32"
+    },
+    "schematic_sha256": {
+      "hardware/Version_1.0/Version_1.0.kicad_sch": "e243920e5076b24d2f38cf642bae66ae67101f197249787ded53c2385e297999"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 61,
+      "pads": 215,
+      "segments": 252
+    },
+    "scope_evidence_url": "https://github.com/EObianom/ADF4351/blob/a35778d90b3af65c74143c6b45f553eed46cf1f4/README.md"
+  },
+  {
+    "id": "r5-codex-30",
+    "title": "MRI receive preamplifier",
+    "owner": "haddoc",
+    "url": "https://github.com/haddoc/mri-preamplifiers/tree/01703824069c2bbe3ac146e310c54bc39d5d8564",
+    "revision": "01703824069c2bbe3ac146e310c54bc39d5d8564",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 16051834,
+    "github_repository_id": 1491909469,
+    "source_archetype": "RF",
+    "classification": "hold_copyleft_or_unclear",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/haddoc/mri-preamplifiers/blob/01703824069c2bbe3ac146e310c54bc39d5d8564/LICENSE",
+    "license_sha256": "ab3c7566cbdeec3ad47497467f61ad8688adc1009d6b0fe7630e2a8895c55a10",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/haddoc/mri-preamplifiers/blob/01703824069c2bbe3ac146e310c54bc39d5d8564/README.md",
+    "readme_sha256": "c4ca5b11984276395ec26d5c1b54f11c8730bebad647943ead0d4ae3b54f02dd",
+    "conflict_check": "The TL5500 subdirectory README cites a TI reference schematic, BOM and PCB. Hold pending separation of original design from vendor content. Its characterization README reports no measurements.",
+    "why_unconventional_and_high_value": "Low-noise matching networks.",
+    "discovery_query": "G29",
+    "result_rank": 7,
+    "board_sha256": {
+      "tl5500_13c_3t/kicad/tl5500_13c_3t.kicad_pcb": "4b2a3617d0d5f1ddb1c601082a9f985c6fbc398ac8d5249631d23a905d109f79"
+    },
+    "schematic_sha256": {
+      "tl5500_13c_3t/kicad/tl5500_13c_3t.kicad_sch": "3828ef6183eec56ce71be2a6a6a9b1bf2e765ed7a3856eb71052c28271a5065d"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 39,
+      "pads": 125,
+      "segments": 124
+    },
+    "scope_evidence_url": "https://github.com/haddoc/mri-preamplifiers/blob/01703824069c2bbe3ac146e310c54bc39d5d8564/tl5500_13c_3t/README.md"
+  },
+  {
+    "id": "r5-codex-31",
+    "title": "SPECTER test system",
+    "owner": "sour6x",
+    "url": "https://github.com/sour6x/SPECTER/tree/d5022e41d5d65fe8be1e929b50d44a6bb3fa3b3e",
+    "revision": "d5022e41d5d65fe8be1e929b50d44a6bb3fa3b3e",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 133694930,
+    "github_repository_id": 1476556797,
+    "source_archetype": "Instrumentation",
+    "classification": "hold_copyleft_or_unclear",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/sour6x/SPECTER/blob/d5022e41d5d65fe8be1e929b50d44a6bb3fa3b3e/LICENSE",
+    "license_sha256": "8156e69f11b7f75e9ae8d2c22cbdb74f240cb53150e236fee156d3a50f494802",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/sour6x/SPECTER/blob/d5022e41d5d65fe8be1e929b50d44a6bb3fa3b3e/README.md",
+    "readme_sha256": "6dab4f233fd5cb6b31d5d28ff85f20960e493c62d33ce813448b09daf9b93894",
+    "conflict_check": "Root MIT but firmware/SOURCE_NOTES.md asks for a team consent and licensing review before publishing listings. Hold the family pending confirmation of the hardware boundary.",
+    "why_unconventional_and_high_value": "Multi-board generator and measurement path.",
+    "discovery_query": "G43",
+    "result_rank": 47,
+    "board_sha256": {
+      "hardware/PCB2-Generator/SPECTER_Generator.kicad_pcb": "153edcc364b8efb93f15e0000e4bf1d67142a0bbd037b08adb7e3a8e88084765"
+    },
+    "schematic_sha256": {
+      "hardware/PCB2-Generator/SPECTER_Generator.kicad_sch": "48cf8f08f4052bce92ea684131414c74dc7f822e38b0af87e66e6e643d09a2f7"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 2,
+      "footprints": 104,
+      "pads": 383,
+      "segments": 1864
+    },
+    "scope_evidence_url": "https://github.com/sour6x/SPECTER/blob/d5022e41d5d65fe8be1e929b50d44a6bb3fa3b3e/firmware/SOURCE_NOTES.md"
+  },
+  {
+    "id": "r5-codex-32",
+    "title": "Measured VNA switch terms",
+    "owner": "ZiadHatab",
+    "url": "https://github.com/ZiadHatab/vna-switch-terms/tree/c719d9fbf4c35873335adbd8927f7ad42188a25c",
+    "revision": "c719d9fbf4c35873335adbd8927f7ad42188a25c",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 46247580,
+    "github_repository_id": 646609023,
+    "source_archetype": "RF measurements",
+    "classification": "hold_copyleft_or_unclear",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "BSD-3-Clause",
+    "license_evidence_url": "https://github.com/ZiadHatab/vna-switch-terms/blob/c719d9fbf4c35873335adbd8927f7ad42188a25c/LICENSE",
+    "license_sha256": "da981534f726870c84d647b8931c3bbff3554999845dfeaca1352978229f04fe",
+    "github_license_detection": "BSD-3-Clause",
+    "readme_url": "https://github.com/ZiadHatab/vna-switch-terms/blob/c719d9fbf4c35873335adbd8927f7ad42188a25c/README.md",
+    "readme_sha256": "e916a94373e367a97088e1007fd9414917e51c4b0f9fa0280ec34b7da3d10390",
+    "conflict_check": "Root BSD-3-Clause and no contrary notice found. No KiCad pair. Confirm the grant for measurement data before considering it separately. Omit instrument identifiers, images and paper material.",
+    "why_unconventional_and_high_value": "Measured one-port switch terms and two-port line data from an R&S ZVA. A possible measurement-only source.",
+    "discovery_query": "G51",
+    "result_rank": 4,
+    "supporting_file_sha256": {
+      "Measurements/Gamma_12.s1p": "b9e4d0c4c94befc2c193b5f0d516b51eab4b4161ff5fc7df3de5d6372174fec1",
+      "Measurements/line_0_0mm.s2p": "534603a2debee04d5f4f8032e165e0dfaddb3d9c0709b4c4b703a0df1e1cfb71"
+    }
+  },
+  {
+    "id": "r5-codex-33",
+    "title": "Power Manifold",
+    "owner": "mikesmitty",
+    "url": "https://github.com/mikesmitty/power-manifold/tree/dd24000a9ce0cac567da674c473ded4cff34bdbc",
+    "revision": "dd24000a9ce0cac567da674c473ded4cff34bdbc",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 2015782,
+    "github_repository_id": 820488911,
+    "source_archetype": "Power",
+    "classification": "hold_copyleft_or_unclear",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "CERN-OHL-P-2.0",
+    "license_evidence_url": "https://github.com/mikesmitty/power-manifold/blob/dd24000a9ce0cac567da674c473ded4cff34bdbc/LICENSE-hardware",
+    "license_sha256": "d4fefe93d4e64a6478df17654857ebfad512fecd32c7bc06be544f1816830763",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/mikesmitty/power-manifold/blob/dd24000a9ce0cac567da674c473ded4cff34bdbc/README.md",
+    "readme_sha256": "c61399ac8d635d38930f87487f0dcb158f63f60727b371a2419291a674ad2b52",
+    "conflict_check": "Root MIT applies to software. LICENSE-hardware is CERN-OHL-P-2.0 but the README and hardware/THIRD-PARTY.md describe embedded third-party assets. Hold until separable. Exclude reserved images.",
+    "why_unconventional_and_high_value": "Multiport charger backplane.",
+    "discovery_query": "P3",
+    "result_rank": 15,
+    "github_detected_file": "LICENSE",
+    "board_sha256": {
+      "hardware/backplane/backplane.kicad_pcb": "818fef4f695cc5ecaacd6649a1aba1ecd02e59c87da9f8fd38b89454889018f1"
+    },
+    "schematic_sha256": {
+      "hardware/backplane/backplane.kicad_sch": "c3ade68124f061a1da3d08bf437db5d3757d77e4999b0fc62f1980a1da292db6"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 92,
+      "pads": 594,
+      "segments": 823
+    },
+    "scope_evidence_url": "https://github.com/mikesmitty/power-manifold/blob/dd24000a9ce0cac567da674c473ded4cff34bdbc/hardware/THIRD-PARTY.md"
+  },
+  {
+    "id": "r5-codex-34",
+    "title": "PD Brick",
+    "owner": "enkhbold470",
+    "url": "https://github.com/enkhbold470/pd-brick/tree/dcbbc27f110f9bcaaa89b05e5cfb9eebb3ab864e",
+    "revision": "dcbbc27f110f9bcaaa89b05e5cfb9eebb3ab864e",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 53986637,
+    "github_repository_id": 1401056026,
+    "source_archetype": "Power",
+    "classification": "exclude",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "CERN-OHL-S-2.0",
+    "license_evidence_url": "https://github.com/enkhbold470/pd-brick/blob/dcbbc27f110f9bcaaa89b05e5cfb9eebb3ab864e/LICENSE",
+    "license_sha256": "253ad3f89603e728abfa60c36fbcaf8225cf55c1eab12725f19fb3d74d647f3a",
+    "github_license_detection": "CERN-OHL-S-2.0",
+    "readme_url": "https://github.com/enkhbold470/pd-brick/blob/dcbbc27f110f9bcaaa89b05e5cfb9eebb3ab864e/README.md",
+    "readme_sha256": "e73d8cbd3746369e73593f5919b305debaef508e6063acfaaf7c9ac08ae8f42b",
+    "conflict_check": "LICENSE and README explicitly specify CERN-OHL-S-2.0. Outside the permitted set.",
+    "why_unconventional_and_high_value": "Adjustable PD buck-boost supply.",
+    "discovery_query": "P3",
+    "result_rank": 4,
+    "board_sha256": {
+      "kicad/pd_brick.kicad_pcb": "7fd18d3092e47e58632b6e17f438517a1f6eb29b52d68cf5f326c4d3df10baed"
+    },
+    "schematic_sha256": {
+      "kicad/pd_brick.kicad_sch": "68680fba6ea03f8fedd7c8d7cf5ed9f84a009d27a531818db37d20b84352191d"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 120,
+      "pads": 500,
+      "segments": 908
+    }
+  },
+  {
+    "id": "r5-codex-35",
+    "title": "GPSfreak",
+    "owner": "rcls",
+    "url": "https://github.com/rcls/gpsfreak/tree/320ad6579801088951092ac08bfa70045a609530",
+    "revision": "320ad6579801088951092ac08bfa70045a609530",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 655115,
+    "github_repository_id": 1034140310,
+    "source_archetype": "RF",
+    "classification": "exclude",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "CERN-OHL-S-2.0",
+    "license_evidence_url": "https://github.com/rcls/gpsfreak/blob/320ad6579801088951092ac08bfa70045a609530/LICENSE",
+    "license_sha256": "17f4ecff71dddb320f69a6440a0859aba03bc3caf128516c279e84d3a24e72df",
+    "github_license_detection": "NOASSERTION",
+    "readme_url": "https://github.com/rcls/gpsfreak/blob/320ad6579801088951092ac08bfa70045a609530/README.md",
+    "readme_sha256": "3a2c3589ce5635dfa0a56fc7f74d708de57cbf5e92f0ed5eae68312b44af1a69",
+    "conflict_check": "Root LICENSE assigns strongly reciprocal CERN-OHL-S to hardware and GPLv3 to software. COPYING.txt confirms GPLv3.",
+    "why_unconventional_and_high_value": "Disciplined frequency generator.",
+    "discovery_query": "P5",
+    "result_rank": 2,
+    "board_sha256": {
+      "gpsfreak.kicad_pcb": "eb55773c7f5984cb4edf29a2d06f68eb03a59905a14bb1ee556bd30312c11983"
+    },
+    "schematic_sha256": {
+      "gpsfreak.kicad_sch": "5e1d490aa010e651c9e0e157c7ae9f625f1511ab8e10f3b4c51c2b07159a9bc3"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 157,
+      "pads": 541,
+      "segments": 1004
+    },
+    "scope_evidence_url": "https://github.com/rcls/gpsfreak/blob/320ad6579801088951092ac08bfa70045a609530/COPYING.txt"
+  },
+  {
+    "id": "r5-codex-36",
+    "title": "Actonator",
+    "owner": "JeyRunner",
+    "url": "https://github.com/JeyRunner/actonator/tree/654cb4002455826c95d11f76e109b46b32e26781",
+    "revision": "654cb4002455826c95d11f76e109b46b32e26781",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 10253859,
+    "github_repository_id": 1100556112,
+    "source_archetype": "Motor drive",
+    "classification": "exclude",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://github.com/JeyRunner/actonator/blob/654cb4002455826c95d11f76e109b46b32e26781/LICENSE",
+    "license_sha256": "1ec9398f10eacbb32051ecf63e23b12648a72881062e40ffbb3f762e0a14819c",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/JeyRunner/actonator/blob/654cb4002455826c95d11f76e109b46b32e26781/README.md",
+    "readme_sha256": "3416ec45169275748ae1aa39f67b8f5bb5a749dc0fe46c81de7763229fd18557",
+    "conflict_check": "The motorDriver board embeds an Accelerated Designs all-rights-reserved footprint notice. Root MIT does not clear it.",
+    "why_unconventional_and_high_value": "Robot actuator power stage.",
+    "discovery_query": "G19",
+    "result_rank": 12,
+    "board_sha256": {
+      "motor_driver/hardware/motorDriver.kicad_pcb": "a639ba8ab63cefba205cae7009693741232fbd5b5db2c4f41b3743dc4744c21c"
+    },
+    "schematic_sha256": {
+      "motor_driver/hardware/motorDriver.kicad_sch": "c4ace1b7ee7ef045b786e303826722937d14d3888bd0936cd77ecc4f530cf0d3"
+    },
+    "board_counts": {
+      "format_date": "20221018",
+      "copper_layers": 2,
+      "footprints": 177,
+      "pads": 569,
+      "segments": 1638
+    },
+    "scope_evidence_url": "https://github.com/JeyRunner/actonator/blob/654cb4002455826c95d11f76e109b46b32e26781/motor_driver/hardware/motorDriver.kicad_pcb"
+  },
+  {
+    "id": "r5-codex-37",
+    "title": "GNSS clock",
+    "owner": "Tosainu",
+    "url": "https://github.com/Tosainu/gnss-7-seg-clock/tree/dde22654c1850322e4584b122b13c33049ba7cd3",
+    "revision": "dde22654c1850322e4584b122b13c33049ba7cd3",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 6215720,
+    "github_repository_id": 919851058,
+    "source_archetype": "RF",
+    "classification": "exclude",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "CC-BY-SA-4.0",
+    "license_evidence_url": "https://github.com/Tosainu/gnss-7-seg-clock/blob/dde22654c1850322e4584b122b13c33049ba7cd3/LICENSE",
+    "license_sha256": "199342097028b6eeab8b724a3565ddd716cc6c6ace6d7f96f49fe6a727c1d26f",
+    "github_license_detection": "MIT",
+    "readme_url": "https://github.com/Tosainu/gnss-7-seg-clock/blob/dde22654c1850322e4584b122b13c33049ba7cd3/README.md",
+    "readme_sha256": "52cd6ef03277067b043992aa1a08c7e8d4ce418067c775f4d828cde60eb043e8",
+    "conflict_check": "README explicitly assigns hardware/ to CC BY-SA 4.0 despite root MIT. Also identifies third-party receiver assets.",
+    "why_unconventional_and_high_value": "Clock and receiver integration.",
+    "discovery_query": "G24",
+    "result_rank": 16,
+    "board_sha256": {
+      "hardware/gnss-7-seg-clock.kicad_pcb": "4509fe5788951fa34af2afbf8ac9bf929286de6fcc8cf3bc301efb165138c0ad"
+    },
+    "schematic_sha256": {
+      "hardware/gnss-7-seg-clock.kicad_sch": "0aee5e71a7af75fc94ad353f5b36c3e8a29d86baad1e773dc9e5aae0e532cc10"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 2,
+      "footprints": 90,
+      "pads": 399,
+      "segments": 812
+    },
+    "scope_evidence_url": "https://github.com/Tosainu/gnss-7-seg-clock/blob/dde22654c1850322e4584b122b13c33049ba7cd3/README.md"
+  },
+  {
+    "id": "r5-codex-38",
+    "title": "ADC FMC digitizer",
+    "owner": "darshp848",
+    "url": "https://github.com/darshp848/adc-fmc-board/tree/ad494eebd85c68fd215e67eecab21d4714ef2e3c",
+    "revision": "ad494eebd85c68fd215e67eecab21d4714ef2e3c",
+    "forge_or_archive": "GitHub",
+    "github_owner_id": 75503951,
+    "github_repository_id": 1455881067,
+    "source_archetype": "Instrumentation",
+    "classification": "exclude",
+    "training_approved": false,
+    "release_approved": false,
+    "license_spdx": "CERN-OHL-S-2.0",
+    "license_evidence_url": "https://github.com/darshp848/adc-fmc-board/blob/ad494eebd85c68fd215e67eecab21d4714ef2e3c/LICENSE-HARDWARE",
+    "license_sha256": "60da621e82c2d5af57971d90c090a378e4a159ffe9aecf7acd7a23ad62076e37",
+    "github_license_detection": "CC-BY-4.0",
+    "readme_url": "https://github.com/darshp848/adc-fmc-board/blob/ad494eebd85c68fd215e67eecab21d4714ef2e3c/README.md",
+    "readme_sha256": "82115c0d25672eecc6e0d9cb04ede9d18fc0aa03c7c199c0a53ef4fd4426d82f",
+    "conflict_check": "GitHub detects LICENSE-DOCS. README and LICENSE-HARDWARE specify CERN-OHL-S-2.0 for hardware. The separate MIT software grant and CC BY documentation grant do not cover the board.",
+    "why_unconventional_and_high_value": "AD9648 acquisition and AC analysis.",
+    "discovery_query": "G52",
+    "result_rank": 37,
+    "github_detected_file": "LICENSE-DOCS",
+    "board_sha256": {
+      "hardware/kicad/current_measurement.kicad_pcb": "97690b4088b8011a894c3ffd31fb98269cb27a02992f185084991f1b23295328"
+    },
+    "schematic_sha256": {
+      "hardware/kicad/current_measurement.kicad_sch": "f6148b0fe505755cff1dba0eadea2cbe77ef999fdf541fc04e1ef6dc854abb51"
+    },
+    "board_counts": {
+      "format_date": "20260206",
+      "copper_layers": 4,
+      "footprints": 112,
+      "pads": 527,
+      "segments": 723
+    },
+    "scope_evidence_url": "https://github.com/darshp848/adc-fmc-board/blob/ad494eebd85c68fd215e67eecab21d4714ef2e3c/README.md"
+  }
+]
