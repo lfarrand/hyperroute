@@ -1029,6 +1029,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_em3d_pypeec COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_pypeec.py)
   # Plan item 316: deterministic release packaging, comparator, and workflow contract checks.
   add_test(NAME python_reproducible_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reproducible_release.py)
+  add_test(NAME python_package_gui_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_package_gui_release.py)
   add_test(NAME python_pcm_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pcm_release.py)
   set_tests_properties(python_reproducible_release PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_brand_assets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_brand_assets.py)
