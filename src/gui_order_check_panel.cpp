@@ -7,7 +7,8 @@
 #include "imgui.h"
 
 #include <algorithm>
-#include <chrono>
+#include <ctime>
+#include <stdexcept>
 #include <exception>
 #endif
 
@@ -67,6 +68,20 @@ void attempt(GuiOrderCheckPanel& panel, Action action) {
     }
 }
 
+std::string review_time() {
+    const auto now = std::time(nullptr);
+    std::tm utc{};
+#ifdef _WIN32
+    const bool ok = gmtime_s(&utc, &now) == 0;
+#else
+    const bool ok = gmtime_r(&now, &utc) != nullptr;
+#endif
+    char buffer[32];
+    if (!ok || !std::strftime(buffer, sizeof buffer, "%Y-%m-%dT%H:%M:%SZ", &utc))
+        throw std::runtime_error("Cannot timestamp this review");
+    return buffer;
+}
+
 void file_table(GuiOrderCheckPanel& panel, const GuiThemeTokens& theme) {
     using namespace ImGui;
     const auto flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_ScrollX |
@@ -94,11 +109,8 @@ void file_table(GuiOrderCheckPanel& panel, const GuiThemeTokens& theme) {
         if (Checkbox("##approve", &approved)) {
             attempt(panel, [&] {
                 panel.selected = file.path;
-                if (approved) {
-                    auto now = std::chrono::system_clock::now().time_since_epoch();
-                    auto seconds = std::chrono::duration_cast<std::chrono::seconds>(now).count();
-                    panel.gate.approve(file.path, panel.note.data(), std::to_string(seconds) + " UTC epoch s");
-                } else panel.gate.revoke(file.path);
+                if (approved) panel.gate.approve(file.path, panel.note.data(), review_time());
+                else panel.gate.revoke(file.path);
             });
         }
         EndDisabled();
