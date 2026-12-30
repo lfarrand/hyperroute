@@ -2,6 +2,11 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_native_worker_protocol.hpp"
 #include "strict_json.hpp"
+#include "kr/input_sha256.hpp"
+
+#include <cstdlib>
+#include <fstream>
+#include <map>
 
 #include <algorithm>
 #include <array>
@@ -36,7 +41,7 @@ using Value = detail::JsonValue;
 using Kind = Value::Kind;
 constexpr std::array ops{"probe_capabilities", "load_model", "infer_stream", "cancel",
                          "onnx_score",         "self_test",  "shutdown", "prewarm_board",
-                         "load_vision", "infer_vision"};
+                         "load_vision", "infer_vision", "evict_kv", "restore_kv"};
 constexpr std::array events{"capabilities", "loaded", "token", "done", "score", "self_test", "shutdown", "error"};
 
 void check(bool ok) {
@@ -129,6 +134,12 @@ struct Frame {
         check(v.is_int && v.int_val >= low && v.int_val <= high);
         return static_cast<int>(v.int_val);
     }
+    std::uint64_t bytes(const char* key) const {
+        if (!root.obj_val.contains(key)) return 0;
+        const auto& v = field(key, Kind::Number);
+        check(v.is_int && v.int_val >= 0);
+        return static_cast<std::uint64_t>(v.int_val);
+    }
     bool optional_flag(const char* key) const { return root.obj_val.contains(key) && flag(key); }
     double metric(const char* key) const {
         if (!root.obj_val.contains(key)) return 0;
@@ -156,11 +167,163 @@ std::string finish(std::string out) {
 const char* boolean(bool b) { return b ? "true" : "false"; }
 } // namespace
 
+namespace {
+namespace fs = std::filesystem;
+constexpr auto provider_dll = "onnxruntime_vitisai_ep.dll";
+
+bool local_entry(const fs::path& p) {
+#ifdef _WIN32
+    return p.root_name().native().size() == 2 &&
+           !(GetFileAttributesW(p.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    return !fs::is_symlink(fs::symlink_status(p));
+#endif
+}
+
+std::string dll_digest(const fs::path& path) {
+    io(local_entry(path) && fs::is_regular_file(path));
+    const auto size = fs::file_size(path);
+    io(size && size <= 512ULL * 1024 * 1024);
+    std::ifstream file(path, std::ios::binary);
+    std::string bytes(static_cast<std::size_t>(size), '\0');
+    io(file.read(bytes.data(), static_cast<std::streamsize>(size)) && file.peek() == EOF);
+    return input_sha256(bytes);
+}
+
+bool no_spaces(const fs::path& path) {
+    return path.generic_u8string().find_first_of(u8" \t\r\n") == std::u8string::npos;
+}
+} // namespace
+
+bool is_xdna2(std::string_view id) {
+    constexpr std::string_view prefix = "PCI\\VEN_1022&DEV_17F0";
+    return id.size() >= prefix.size() &&
+           (id.size() == prefix.size() || id[prefix.size()] == '&' || id[prefix.size()] == '\\') &&
+           std::equal(prefix.begin(), prefix.end(), id.begin(), [](char a, char b) {
+               return a == (b >= 'a' && b <= 'z' ? b - 'a' + 'A' : b);
+           });
+}
+
+NpuInfo npu_policy(bool xdna2, bool strict_fp32) {
+    NpuInfo result;
+    result.detected = xdna2;
+    if (xdna2) result.vendor = "AMD";
+    if (strict_fp32) {
+        result.precision_mode = "FP32_CPU";
+        result.fallback_reason = "strict_fp32_avoids_bfp16_lowering";
+    } else if (!xdna2) {
+        result.fallback_reason = "xdna2_not_detected";
+    }
+    return result;
+}
+
+fs::path vitisai_override() {
+#ifdef _WIN32
+    std::wstring value(32768, L'\0');
+    const auto size = GetEnvironmentVariableW(L"KR_VITISAI_EP_DIR", value.data(), static_cast<DWORD>(value.size()));
+    if (!size || size >= value.size()) return {};
+    value.resize(size);
+    return fs::path(value);
+#else
+    const auto* value = std::getenv("KR_VITISAI_EP_DIR");
+    return value ? fs::path(value) : fs::path{};
+#endif
+}
+
+fs::path discover_vitisai(const fs::path& windows_apps, const fs::path& override_dir) {
+    std::vector<fs::path> roots;
+    if (!override_dir.empty()) {
+        if (!override_dir.is_absolute()) return {};
+        roots.push_back(override_dir);
+    } else {
+        if (!windows_apps.is_absolute()) return {};
+        std::error_code ec;
+        for (fs::directory_iterator it(windows_apps, ec), end; !ec && it != end; it.increment(ec))
+            if (it->path().filename().u8string().starts_with(u8"WindowsWorkload.EP.AMD.VitisAI.Framework."))
+                roots.push_back(it->path());
+        std::sort(roots.rbegin(), roots.rend());
+    }
+    for (const auto& root : roots) {
+        std::error_code ec;
+        if (!fs::is_directory(root, ec) || !local_entry(root)) continue;
+        fs::path best;
+        for (fs::recursive_directory_iterator it(root, fs::directory_options::skip_permission_denied, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            const auto& path = it->path();
+            if (!local_entry(path) || it.depth() > 8) {
+                it.disable_recursion_pending();
+                continue;
+            }
+            if (path.filename() == provider_dll && it->is_regular_file(ec) && (best.empty() || path < best))
+                best = path;
+        }
+        if (!best.empty()) return best;
+    }
+    return {};
+}
+
+// The trusted installation and worker-private cache have no other writers.
+// Include sidecars in the key. Never reuse a partial, modified or augmented set.
+fs::path stage_vitisai(const fs::path& dll, const fs::path& cache) {
+    io(dll.is_absolute() && dll.filename() == provider_dll && cache.is_absolute() && no_spaces(cache));
+    io(local_entry(dll.parent_path()));
+    std::map<fs::path, std::string> files;
+    for (const auto& entry : fs::directory_iterator(dll.parent_path())) {
+        auto ext = entry.path().extension().string();
+        for (char& c : ext) if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (ext == ".dll" || ext == ".exe") {
+            io(no_spaces(entry.path().filename()));
+            files.emplace(entry.path().filename(), dll_digest(entry.path()));
+        }
+    }
+    io(files.contains(dll.filename()));
+    std::string manifest;
+    for (const auto& [name, hash] : files) {
+        const auto utf8_name = name.u8string();
+        manifest.append(utf8_name.begin(), utf8_name.end());
+        manifest += '\0';
+        manifest += hash;
+    }
+    io(cache == cache.lexically_normal());
+    auto current = cache.root_path();
+    for (const auto& part : cache.relative_path()) {
+        current /= part;
+        if (fs::symlink_status(current).type() == fs::file_type::not_found) fs::create_directory(current);
+        io(local_entry(current) && fs::is_directory(current));
+    }
+    io(no_spaces(fs::canonical(cache)));
+    const auto stage = cache / input_sha256(manifest);
+    fs::create_directory(stage);
+    io(local_entry(stage));
+    // An interrupted copy may have left only part of the set. Fill gaps
+    // without overwriting any existing file, then verify the entire directory.
+    for (const auto& entry : files) {
+        const auto dest = stage / entry.first;
+        if (fs::symlink_status(dest).type() == fs::file_type::not_found)
+            fs::copy_file(dll.parent_path() / entry.first, dest, fs::copy_options::skip_existing);
+    }
+    std::size_t count = 0;
+    for (const auto& entry : fs::directory_iterator(stage)) {
+        const auto it = files.find(entry.path().filename());
+        io(it != files.end() && fs::hard_link_count(entry.path()) == 1 && dll_digest(entry.path()) == it->second);
+        ++count;
+    }
+    io(count == files.size());
+    return stage / dll.filename();
+}
+
 std::string encode(const Request& r) {
     auto out = start(r.id) + ",\"op\":" + quote(ops.at(static_cast<std::size_t>(r.op)));
     if (r.op == Operation::load_model || r.op == Operation::onnx_score)
         out += ",\"pack_path\":" + quote(r.pack_path) + ",\"sha256\":" + quote(r.sha256);
-    if (r.op == Operation::load_model) {
+    if (r.strict_fp32) out += ",\"strict_fp32\":true";
+    if (r.op == Operation::onnx_score && r.int8_qdq) out += ",\"int8_qdq\":true";
+    if (r.op == Operation::evict_kv || r.op == Operation::restore_kv) {
+        out += ",\"board_sha256\":" + quote(r.board_sha256) + ",\"slot_id\":" + std::to_string(r.slot_id);
+        if (r.op == Operation::evict_kv) out += ",\"storage\":" + quote(r.storage);
+    } else if (r.op == Operation::load_model) {
+        out += ",\"kv_type\":" + quote(r.kv_type) + ",\"n_cpu_moe\":" + std::to_string(r.n_cpu_moe);
+        if (r.flash_attn) out += std::string(",\"flash_attn\":") + boolean(*r.flash_attn);
         out += ",\"backend\":" + quote(r.backend) + ",\"context_size\":" + std::to_string(r.context_size) +
                ",\"kv_slots\":" + std::to_string(r.kv_slots) +
                ",\"draft_model_path\":" + quote(r.draft_model_path) + ",\"draft_sha256\":" + quote(r.draft_sha256);
@@ -202,7 +365,10 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
     if (unknown_operation) *unknown_operation = false;
     Frame f(line, request_id);
     Request r;
-    const auto op = f.str("op");
+    auto op = f.str("op");
+    if (op == "probe") op = "probe_capabilities";
+    if (op == "probe_capabilities" || op == "onnx_score") r.strict_fp32 = f.optional_flag("strict_fp32");
+    if (op == "onnx_score") r.int8_qdq = f.optional_flag("int8_qdq");
     if (unknown_operation) *unknown_operation = std::find(ops.begin(), ops.end(), op) == ops.end();
     r.op = lookup<Operation>(ops, op);
     r.id = f.str("id", "");
@@ -217,6 +383,11 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
         r.sha256 = f.str("sha256", "");
     }
     if (r.op == Operation::load_model) {
+        r.kv_type = f.str("kv_type", "f16");
+        check(r.kv_type == "f16" || r.kv_type == "q8_0" || r.kv_type == "q4_0");
+        if (f.root.obj_val.contains("flash_attn")) r.flash_attn = f.flag("flash_attn");
+        check(r.kv_type == "f16" || r.flash_attn.value_or(true));
+        r.n_cpu_moe = f.integer("n_cpu_moe", -1, 65536, 0);
         r.backend = f.str("backend", "auto");
         r.context_size = f.integer("context_size", 32, 131072, r.context_size);
         r.kv_slots = f.integer("kv_slots", 1, 16, r.kv_slots);
@@ -227,10 +398,16 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
         r.mmproj_path = f.str("mmproj_path");
         r.expected_sha256 = f.str("expected_sha256");
     } else if (r.op == Operation::infer_stream || r.op == Operation::infer_vision ||
-               r.op == Operation::prewarm_board) {
+               r.op == Operation::evict_kv || r.op == Operation::restore_kv || r.op == Operation::prewarm_board) {
         r.board_sha256 = f.str("board_sha256");
         check(!r.id.empty() && r.board_sha256.size() == 64 &&
               r.board_sha256.find_first_not_of("0123456789abcdef") == std::string::npos);
+        if (r.op == Operation::evict_kv || r.op == Operation::restore_kv) {
+            r.slot_id = f.integer("slot_id", 0, 0, 0);
+            r.storage = f.str("storage", "ram");
+            check(r.storage == "ram" || r.storage == "nvme" || r.storage == "disk");
+            return r;
+        }
         if (r.op == Operation::prewarm_board) {
             r.prefix_text = f.str("prefix_text");
             r.slot_id = f.integer("slot_id", 0, 0, 0);
@@ -275,8 +452,31 @@ std::string encode(const Response& r) {
         out += boolean(r.fixture);
         out += ",\"locality\":" + quote(r.locality);
     }
+    if (r.event == Event::loaded || r.event == Event::capabilities) {
+        out += ",\"kv_type\":" + quote(r.plan.kv_type) +
+               ",\"flash_attn_mode\":" + quote(r.plan.flash_attn_mode) +
+               ",\"n_cpu_moe\":" + std::to_string(r.plan.n_cpu_moe) +
+               ",\"kv_bytes\":" + std::to_string(r.plan.kv_bytes) +
+               ",\"fp16_bytes\":" + std::to_string(r.plan.fp16_bytes) +
+               ",\"cpu_expert_bytes\":" + std::to_string(r.plan.cpu_expert_bytes);
+        if (r.plan.flash_attn_mode != "auto")
+            out += std::string(",\"flash_attn\":") + boolean(r.plan.flash_attn_mode == "on");
+    }
+    if (r.event == Event::capabilities || r.event == Event::score) {
+        out += std::string(",\"npu_detected\":") + boolean(r.npu.detected) +
+               ",\"npu_vendor\":" + quote(r.npu.vendor) + ",\"npu_ep\":" + quote(r.npu.ep) +
+               ",\"npu_staged_path\":" + quote(r.npu.staged_path) +
+               ",\"npu_precision_mode\":" + quote(r.npu.precision_mode) +
+               ",\"npu_fallback_reason\":" + quote(r.npu.fallback_reason);
+    }
+    if (!r.kv_residency.empty())
+        out += ",\"kv_residency\":" + quote(r.kv_residency) +
+               ",\"snapshot_bytes\":" + std::to_string(r.snapshot_bytes);
     switch (r.event) {
     case Event::capabilities:
+        out += ",\"recommended_tier\":" + quote(r.recommended_tier) +
+               ",\"kv_quant_supported\":" + boolean(r.kv_quant_supported) +
+               ",\"moe_offload_supported\":" + boolean(r.moe_offload_supported);
         out += ",\"llamacpp\":";
         out += boolean(r.llamacpp);
         out += ",\"mtmd\":";
@@ -345,8 +545,29 @@ Response decode_response(std::string_view line) {
         r.fixture = f.flag("fixture");
         r.locality = f.str("locality");
     }
+    r.kv_residency = f.str("kv_residency", "");
+    r.snapshot_bytes = f.bytes("snapshot_bytes");
+    if (r.event == Event::loaded || r.event == Event::capabilities) {
+        r.plan.kv_type = f.str("kv_type", "f16");
+        r.plan.flash_attn_mode = f.str("flash_attn_mode", "auto");
+        r.plan.n_cpu_moe = f.integer("n_cpu_moe", 0, 65536, 0);
+        r.plan.kv_bytes = f.bytes("kv_bytes");
+        r.plan.fp16_bytes = f.bytes("fp16_bytes");
+        r.plan.cpu_expert_bytes = f.bytes("cpu_expert_bytes");
+    }
+    if (r.event == Event::capabilities || r.event == Event::score) {
+        r.npu.detected = f.optional_flag("npu_detected");
+        r.npu.vendor = f.str("npu_vendor", "");
+        r.npu.ep = f.str("npu_ep", "");
+        r.npu.staged_path = f.str("npu_staged_path", "");
+        r.npu.precision_mode = f.str("npu_precision_mode", "");
+        r.npu.fallback_reason = f.str("npu_fallback_reason", "");
+    }
     switch (r.event) {
     case Event::capabilities:
+        r.recommended_tier = f.str("recommended_tier", "");
+        r.kv_quant_supported = f.optional_flag("kv_quant_supported");
+        r.moe_offload_supported = f.optional_flag("moe_offload_supported");
         r.llamacpp = f.flag("llamacpp");
         r.mtmd = f.optional_flag("mtmd");
         r.onnxruntime = f.flag("onnxruntime");
@@ -494,12 +715,16 @@ struct NativeWorkerClient::Process {
         start.lpAttributeList = list;
         PROCESS_INFORMATION pi{};
         // Windows AppContainer process creation rewrites LOCALAPPDATA and requires
-        // SystemRoot in a custom environment block; keep all host variables out.
+        // SystemRoot in a custom environment block. Only pass the explicit
+        // provider installation override through this allowlist.
         std::wstring sysroot(MAX_PATH, L'\0');
         const UINT syslen = GetWindowsDirectoryW(sysroot.data(), static_cast<UINT>(sysroot.size()));
         io(syslen > 0 && syslen < sysroot.size());
         sysroot.resize(syslen);
-        std::wstring environment = L"LOCALAPPDATA=" + sysroot + L'\0' + L"SystemRoot=" + sysroot + L'\0';
+        std::wstring environment;
+        if (auto dir = vitisai_override(); dir.is_absolute() && dir.root_name().native().size() == 2)
+            environment = L"KR_VITISAI_EP_DIR=" + dir.native() + L'\0';
+        environment += L"LOCALAPPDATA=" + sysroot + L'\0' + L"SystemRoot=" + sysroot + L'\0';
         environment.push_back(L'\0');
         std::wstring command = L"hyperroute-ai-worker --sandbox";
         if (fixture) command += L" --fixture-mode";

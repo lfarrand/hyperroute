@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <cstdlib>
 #include <fstream>
 #include <limits>
 #include <memory>
@@ -499,5 +500,195 @@ TEST_CASE("Native worker checks projector digest, image bounds and vision availa
     r.roi_bounds_mm.clear();
     REQUIRE_THROWS(decode_request(encode(r)));
     REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Worker v1 plans validate cache precision and preserve old defaults", "[native-worker]") {
+    const auto old = decode_request(R"({"protocol_version":1,"op":"load_model"})");
+    CHECK(old.kv_type == "f16");
+    CHECK_FALSE(old.flash_attn.has_value());
+    CHECK(old.n_cpu_moe == 0);
+    CHECK(decode_request(R"({"protocol_version":1,"op":"probe"})").op == Operation::probe_capabilities);
+    CHECK(decode_response(R"({"protocol_version":1,"id":"x","event":"loaded","backend":"cpu"})").plan.kv_bytes == 0);
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    load.n_cpu_moe = -1;
+    for (const auto* type : {"f16", "q8_0", "q4_0"}) {
+        load.kv_type = type;
+        load.flash_attn = load.kv_type != "f16";
+        const auto loaded = exchange_one(worker, load);
+        REQUIRE(loaded.event == Event::loaded);
+        CHECK(loaded.plan.kv_type == type);
+        CHECK(loaded.plan.n_cpu_moe == 0);
+        CHECK(loaded.plan.flash_attn_mode == (*load.flash_attn ? "on" : "off"));
+        CHECK(loaded.plan.fp16_bytes == 8388608);
+        CHECK(loaded.plan.kv_bytes == (load.kv_type == "f16" ? 8388608 : load.kv_type == "q8_0" ? 4456448 : 2359296));
+        const auto caps = exchange_one(worker, request(Operation::probe_capabilities));
+        CHECK(caps.plan.kv_bytes == loaded.plan.kv_bytes);
+        CHECK(caps.plan.kv_type == type);
+        CHECK_FALSE(caps.recommended_tier.empty());
+        CHECK(caps.kv_quant_supported == caps.llamacpp);
+        CHECK(caps.moe_offload_supported == caps.llamacpp);
+    }
+    load.flash_attn.reset();
+    load.n_cpu_moe = 2;
+    auto automatic = exchange_one(worker, load);
+    CHECK(automatic.plan.n_cpu_moe == 2);
+    CHECK(automatic.plan.flash_attn_mode == "on");
+    load.flash_attn = false;
+    CHECK_THROWS(decode_request(encode(load)));
+    load.kv_type = "f32";
+    CHECK_THROWS(decode_request(encode(load)));
+    load.kv_type = "f16";
+    load.n_cpu_moe = -2;
+    CHECK_THROWS(decode_request(encode(load)));
+    CHECK_THROWS(decode_request(R"({"protocol_version":1,"op":"load_model","flash_attn":1})"));
+    auto probe = request(Operation::probe_capabilities);
+    probe.strict_fp32 = true;
+    const auto strict = exchange_one(worker, probe);
+    CHECK(strict.npu.precision_mode == "FP32_CPU");
+    CHECK(strict.npu.fallback_reason == "strict_fp32_avoids_bfp16_lowering");
+    CHECK(strict.npu.ep.empty());
+    auto score = request(Operation::onnx_score);
+    score.int8_qdq = true;
+    CHECK(decode_request(encode(score)).int8_qdq);
+}
+
+TEST_CASE("Idle worker restores only the saved Slot-0 prefix and board", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    auto query = prompt();
+    query.grammar = R"(root ::= "ok")";
+    auto warm = query;
+    warm.op = Operation::prewarm_board;
+    warm.prefix_text = "trusted board and rules\n";
+    auto evict = query, restore = query;
+    evict.op = Operation::evict_kv;
+    restore.op = Operation::restore_kv;
+    CHECK(exchange_one(worker, restore).error == "kv_not_evicted");
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    CHECK(stream(worker, query, "ok").prewarmed);
+    auto wrong = evict;
+    wrong.board_sha256[0] = 'f';
+    CHECK(exchange_one(worker, wrong).error == "stale_board");
+    auto saved = exchange_one(worker, evict);
+    REQUIRE(saved.kv_residency == "ram");
+    CHECK(saved.snapshot_bytes == warm.prefix_text.size());
+    CHECK(exchange_one(worker, evict).error == "kv_already_evicted");
+    CHECK(exchange_one(worker, request(Operation::probe_capabilities)).kv_residency == "ram");
+    CHECK(exchange_one(worker, restore).kv_residency == "resident");
+    CHECK(stream(worker, query, "ok").reused_tokens == static_cast<int>(warm.prefix_text.size()));
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    CHECK(stream(worker, query, "ok").prewarmed); // implicit restore
+#ifdef __APPLE__
+    evict.storage = "nvme";
+    const auto disk = exchange_one(worker, evict);
+    REQUIRE(disk.kv_residency == "nvme");
+    CHECK(disk.snapshot_bytes > warm.prefix_text.size());
+    CHECK(stream(worker, query, "ok").prewarmed);
+    evict.storage = "ram";
+#endif
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    wrong.op = Operation::restore_kv;
+    CHECK(exchange_one(worker, wrong).error == "stale_board");
+    CHECK(exchange_one(worker, restore).error == "kv_not_evicted");
+    CHECK_FALSE(stream(worker, query, "ok").kv_cache_hit);
+    CHECK(exchange_one(worker, evict).error == "prefix_not_warmed");
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    auto other = query;
+    other.board_sha256 = wrong.board_sha256;
+    CHECK_FALSE(stream(worker, other, "ok").kv_cache_hit);
+    CHECK_FALSE(stream(worker, query, "ok").prewarmed);
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    CHECK(exchange_one(worker, restore).error == "kv_not_evicted");
+    evict.storage = "network";
+    CHECK_THROWS(decode_request(encode(evict)));
+    restore.slot_id = 1;
+    CHECK_THROWS(decode_request(encode(restore)));
+    restore.slot_id = 0;
+    restore.board_sha256 = "unknown";
+    CHECK_THROWS(decode_request(encode(restore)));
+}
+
+TEST_CASE("Only XDNA2 accelerators qualify and strict FP32 avoids lowering", "[native-worker]") {
+    CHECK(is_xdna2(R"(PCI\VEN_1022&DEV_17F0&SUBSYS_00000000)"));
+    CHECK(is_xdna2(R"(pci\ven_1022&dev_17f0\0)"));
+    CHECK_FALSE(is_xdna2(R"(PCI\VEN_1022&DEV_17F01)"));
+    CHECK_FALSE(is_xdna2("DmlExecutionProvider"));
+    CHECK_FALSE(is_xdna2(R"(PCI\VEN_1002&DEV_17F0)"));
+    auto npu = npu_policy(true, false);
+    CHECK(npu.detected);
+    CHECK(npu.vendor == "AMD");
+    CHECK(npu.precision_mode == "INT8_QDQ");
+    CHECK(npu.ep.empty());
+    CHECK(npu.fallback_reason.empty());
+    CHECK(npu_policy(false, false).fallback_reason == "xdna2_not_detected");
+    CHECK(npu_policy(true, true).precision_mode == "FP32_CPU");
+    Response response;
+    response.event = Event::capabilities;
+    response.npu = npu;
+    response.npu.ep = "VitisAIExecutionProvider";
+    response.npu.staged_path = R"(C:\hr_ep\onnxruntime_vitisai_ep.dll)";
+    const auto decoded = decode_response(encode(response));
+    CHECK(decoded.npu.ep == response.npu.ep);
+    CHECK(decoded.npu.staged_path == response.npu.staged_path);
+    CHECK(decoded.npu.detected);
+}
+
+TEST_CASE("Inbox discovery stages a complete verified no-space provider set", "[native-worker]") {
+    namespace fs = std::filesystem;
+    std::string payload = "provider";
+    const auto root = fs::canonical(fs::temp_directory_path()) / ("hr_ep_" + std::to_string(reinterpret_cast<uintptr_t>(&payload)));
+    REQUIRE(fs::create_directory(root));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+    } cleanup{root};
+    const auto apps = root / "Program Files" / "WindowsApps";
+    const auto package = apps / "WindowsWorkload.EP.AMD.VitisAI.Framework.1.2" / "bin";
+    const auto dll = package / "onnxruntime_vitisai_ep.dll";
+    fs::create_directories(package);
+    std::ofstream(apps / dll.filename()) << "wrong package";
+    CHECK(discover_vitisai(apps).empty());
+    std::ofstream(dll) << payload;
+    std::ofstream(package / "compiler.DLL") << "sidecar";
+    CHECK(discover_vitisai(apps) == dll);
+    CHECK(discover_vitisai({}, package) == dll);
+    const auto previous = vitisai_override();
+#ifdef _WIN32
+    REQUIRE(SetEnvironmentVariableW(L"KR_VITISAI_EP_DIR", package.c_str()));
+    CHECK(discover_vitisai({}, vitisai_override()) == dll);
+    REQUIRE(SetEnvironmentVariableW(L"KR_VITISAI_EP_DIR", previous.empty() ? nullptr : previous.c_str()));
+#else
+    REQUIRE(setenv("KR_VITISAI_EP_DIR", package.c_str(), 1) == 0);
+    CHECK(discover_vitisai({}, vitisai_override()) == dll);
+    if (previous.empty()) unsetenv("KR_VITISAI_EP_DIR");
+    else setenv("KR_VITISAI_EP_DIR", previous.c_str(), 1);
+#endif
+    CHECK(discover_vitisai(apps, "relative").empty());
+    CHECK(discover_vitisai(apps, root / "missing").empty());
+    CHECK_THROWS(stage_vitisai(dll, root / "has spaces"));
+    const auto cache = root / "cache";
+    if (fs::canonical(root).native().find(' ') != fs::path::string_type::npos) {
+        CHECK_THROWS(stage_vitisai(dll, cache));
+        return;
+    }
+    const auto path = stage_vitisai(dll, cache);
+    CHECK(path != dll);
+    CHECK(path.string().find(' ') == std::string::npos);
+    CHECK(stage_vitisai(dll, cache) == path);
+    REQUIRE(fs::exists(path.parent_path() / "compiler.DLL"));
+    std::ofstream(path.parent_path() / "compiler.DLL") << "changed";
+    CHECK_THROWS(stage_vitisai(dll, cache));
+    std::ofstream(package / "compiler.DLL") << "new release";
+    const auto next = stage_vitisai(dll, cache);
+    REQUIRE(next != path);
+    std::ofstream(next.parent_path() / "unexpected.dll") << "unexpected";
+    CHECK_THROWS(stage_vitisai(dll, cache));
 }
 } // namespace

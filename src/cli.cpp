@@ -10215,6 +10215,18 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (guidance->reordered_nets)
             for (const auto& net : guidance->order) route_opt.bus_net_order_override.push_back(net.net_id);
     }
+    // A resumed plan or conflict trace must identify the same priority
+    // policy. Preserve the original options bytes when guidance is bypassed.
+    const auto route_options_json = [&](const NativeCheckpointOptionContext& ctx) {
+        auto json = build_native_checkpoint_options_json(route_opt, ctx);
+        if (guidance) {
+            std::ostringstream extra;
+            extra.imbue(std::locale::classic());
+            extra << ", \"ai_guide_alpha\": " << std::setprecision(17) << guide_alpha;
+            json.insert(json.rfind('}'), extra.str());
+        }
+        return json;
+    };
     std::vector<std::string> pareto_rows;
     if (portfolio_pareto) {
         route_opt.on_portfolio_choice = [&](const PortfolioChoice& choice, const RouteResult& result) {
@@ -10425,7 +10437,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 opt_ctx.via_spans = via_spans;
                 opt_ctx.guide_layers = guide_layers;
 
-                const std::string canonical_opts = build_native_checkpoint_options_json(route_opt, opt_ctx);
+                const std::string canonical_opts = route_options_json(opt_ctx);
                 const std::string opts_sha = input_sha256(canonical_opts);
 
                 if (!resume_file.empty() && !wants_bypass_reserve(active_plan_to_run->decoupling_loops)) {
@@ -10481,7 +10493,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             ctx.pour_layer_cost = pour_layer_cost;
             if (fab_profile) ctx.fab_profile = fab_profile->id;
             grid_router::ConflictReplay replay(input_sha256(raw_dsn_bytes),
-                input_sha256(build_native_checkpoint_options_json(route_opt, ctx)));
+                input_sha256(route_options_json(ctx)));
             if (route_opt.profile_nets && !report.empty()) route_trace.emplace();
             res = replay.route(board, route_opt, route_trace ? &*route_trace : nullptr);
             std::ostringstream json;

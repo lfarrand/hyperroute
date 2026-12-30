@@ -1460,8 +1460,16 @@ other barriers or private boards. Keep the control pending an independent author
 ## Routing guidance and ghost moves
 
 `AiRoutingGuidance` defines the offline `--ai-guide` contract (CK-4, item 774).
-It has no command-line switch or default routing effect. The caller supplies the Tier 2
-GNN outputs from local ONNX inference in baseline net order and grid cell order.
+The CLI leaves it off by default. With `--ai-guide` the blend defaults to 0.35.
+`--ai-guide-alpha` alone has no effect. A zero blend bypasses the override
+and adds nothing to the report. The CLI ranks multi-pad nets by increasing
+half-perimeter of their pad box, breaking ties by board index. Without model
+predictions it counts extra pads beyond two as a demand estimate. A changed
+order feeds the existing pass-one priority list. The router still filters
+unroutable nets and applies the same legality checks. The `ai_guidance` report
+records alpha, the fallback flag, changed positions and proposed board indices.
+Native checkpoints and conflict traces include the active blend in the
+options digest. Library callers can supply Tier 2 predictions directly.
 Clamp each finite prediction to [0, 1]. For a missing or non-finite prediction use
 `n / (n + 1)`, where n counts prior conflicts for a net or competing paths through
 a cell. Each result records whether it used this fallback.
@@ -7869,7 +7877,7 @@ pass their SHA-256 to `apply`. The host checks revision and bytes again and stag
 one `GuiCommand`. Undo and redo use the same document history. The in-memory audit
 records the manifest digest and board digests for each preview and history change.
 
-## Native inference worker (items 755, 762 and 773)
+## Native inference worker (items 755, 762, 773 and 777a)
 
 `hyperroute-ai-worker` is a separate executable. The host uses
 `kr::ai_worker_proto::NativeWorkerClient` in `include/kr/ai_native_worker_protocol.hpp`
@@ -7906,6 +7914,73 @@ without capabilities. The executable and model files must be readable by the
 container. A direct Windows launch outside this confinement, a failed sandbox
 or diagnostic `--sandbox=off` reports false and prevents real model loads.
 The sandbox restricts network access. It does not validate model provenance.
+
+### Live memory planning and idle context (item 777a)
+
+The native worker compiles the item 767, 768 and 769 implementations privately.
+It does not link the router or the older AI executable. The v1 `probe_capabilities`
+operation (also `probe`) adds `recommended_tier`, `kv_quant_supported` and
+`moe_offload_supported`. The tier uses the host's RAM and first recognized GPU.
+The flags describe compiled features. A particular model or device can still
+reject a cache layout.
+
+For `load_model`, `kv_type` selects both planes. The default is `f16` with
+runtime auto attention. Set `flash_attn` to a boolean to override it. Both
+`q8_0` and `q4_0` enable flash attention and reject an explicit false. The host
+must check parity before selecting Q4. The loaded reply and later probes give
+`kv_type`, `flash_attn_mode` (auto, on or off), `n_cpu_moe`, `kv_bytes`,
+`fp16_bytes` and `cpu_expert_bytes`. The cache figures estimate the target
+payload for the requested tokens across all slots, excluding padding, scratch
+and the draft. Zero means an unknown layout. Expert bytes count explicitly
+placed tensor payloads. Omit `n_cpu_moe` or give zero for normal placement.
+A positive count moves the first N routed blocks to CPU. With -1 the worker
+reads the verified GGUF directory before loading, sizes shared tensors and
+the largest routed block, and asks the planner how many blocks to move.
+Dense models need no expert overrides. The draft keeps its own placement.
+
+After `prewarm_board`, send `evict_kv` with a nonempty ID, the same
+`board_sha256`, optional `slot_id` 0 and `storage` set to `ram` (default)
+or `nvme` (`disk` also works). The worker keeps only the warmed part of
+sequence 0, serializes both decoders when drafting, then frees their contexts.
+That also drops ordinary question caches in other slots. Model weights stay
+loaded. The `done` reply and probes expose `kv_residency` and `snapshot_bytes`.
+Send `restore_kv` with the same board or just ask the next text question.
+A different digest on explicit restore returns `stale_board` and purges the
+snapshot. A different question board starts cold. Loading replacement weights
+or prewarming a replacement prefix also discards the snapshot. Include changes
+to rules and datasheets in the board identity or issue another prewarm.
+
+The manager retains the SHA-256 digest in the worker and checks it before
+restoring anything. Disk storage uses a private local directory and one
+ephemeral key per eviction. The OS chooses the physical disk. Windows and
+macOS use system AES-256 CBC with a random IV. Linux uses the system
+libsodium secretbox library if available. If encryption or storage fails,
+eviction fails and the worker keeps the live contexts.
+
+### Windows NPU discovery and precision (item 777a)
+
+The worker checks present Windows ComputeAccelerator devices for
+`PCI\VEN_1022&DEV_17F0`. A display adapter or DirectML alone cannot qualify.
+The probe includes `npu_detected`, `npu_vendor`, `npu_ep`, `npu_staged_path`,
+`npu_precision_mode` and `npu_fallback_reason`. Detection describes hardware.
+A nonempty `npu_ep` requires a registered VitisAI provider reporting an NPU
+hardware device through ONNX Runtime 1.22 or later.
+
+The worker looks under WindowsApps for the installed
+`WindowsWorkload.EP.AMD.VitisAI.Framework.*` package. A trusted installation
+can supply an absolute local `KR_VITISAI_EP_DIR` instead. It must be readable
+in the AppContainer. The worker copies the provider and sibling DLLs and
+executables into a no-space cache under HyperRoute in local app data or
+ProgramData. The cache must be private to the worker. A SHA-256 manifest
+selects the directory and every staged file is checked before registration.
+This keeps spaces in the original installation path out of the compiler path.
+
+The NPU policy is `INT8_QDQ`. On `onnx_score` set `int8_qdq` to true only
+for a trusted, parity-tested QDQ model digest. Legacy FP32 graphs use CPU.
+Set `strict_fp32` on a probe or score to bypass registration and report
+`strict_fp32_avoids_bfp16_lowering`. FP32 or FP16 weights can otherwise
+be lowered to BFP16 and drift from CPU results. Unavailable hardware,
+staging or provider failures leave a CPU path and a fallback reason.
 
 ### Optional runtimes and release archives (item 773)
 
