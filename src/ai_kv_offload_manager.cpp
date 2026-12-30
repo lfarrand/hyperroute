@@ -84,11 +84,19 @@ bool safe_directory(const fs::path& root) {
         return false;
     DWORD path_flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
     DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
-    if (needed == 0 && GetLastError() == ERROR_ACCESS_DENIED) {
-        // Inside a Windows AppContainer, FILE_NAME_NORMALIZED may fail with ERROR_ACCESS_DENIED
-        // when ancestor directories deny traversal; FILE_NAME_OPENED still resolves junctions.
+    if (needed == 0) {
+        // Inside a Windows AppContainer, FILE_NAME_NORMALIZED may fail when ancestor
+        // directories deny traversal; FILE_NAME_OPENED still resolves junctions.
         path_flags = FILE_NAME_OPENED | VOLUME_NAME_DOS;
         needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
+    }
+    bool use_nt_volume = false;
+    if (needed == 0) {
+        // On Windows Server AppContainers, MountPointManager can deny VOLUME_NAME_DOS;
+        // verify the exact kernel NT object path against QueryDosDeviceW instead.
+        path_flags = FILE_NAME_OPENED | VOLUME_NAME_NT;
+        needed = GetFinalPathNameByHandleW(handle, nullptr, 0, path_flags);
+        use_nt_volume = needed > 0;
     }
     if (needed == 0) return false;
     std::wstring resolved(needed, L'\0');
@@ -96,9 +104,22 @@ bool safe_directory(const fs::path& root) {
     if (written == 0 || written >= needed) return false;
     resolved.resize(written);
     std::wstring_view resolved_view(resolved);
-    if (resolved_view.starts_with(L"\\\\?\\")) resolved_view.remove_prefix(4);
     while (resolved_view.size() > 3 && resolved_view.back() == L'\\') resolved_view.remove_suffix(1);
-    auto expected = current.make_preferred().native();
+    std::wstring expected = current.make_preferred().native();
+    if (use_nt_volume) {
+        const std::wstring drive = root.root_name().native();
+        std::wstring nt_device(4096, L'\0');
+        const DWORD dev_len =
+            QueryDosDeviceW(drive.c_str(), nt_device.data(), static_cast<DWORD>(nt_device.size()));
+        if (dev_len == 0) return false;
+        const auto nul = nt_device.find(L'\0');
+        if (nul == std::wstring::npos || nul == 0) return false;
+        nt_device.resize(nul);
+        const std::wstring rel = current.relative_path().make_preferred().native();
+        expected = rel.empty() ? nt_device : (nt_device + L"\\" + rel);
+    } else if (resolved_view.starts_with(L"\\\\?\\")) {
+        resolved_view.remove_prefix(4);
+    }
     std::wstring_view expected_view(expected);
     while (expected_view.size() > 3 && expected_view.back() == L'\\') expected_view.remove_suffix(1);
     if (!same_path_ci(resolved_view, expected_view)) return false;

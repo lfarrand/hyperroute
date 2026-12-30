@@ -33,7 +33,7 @@
 #include <io.h>
 #include <share.h>
 #include <cfgmgr32.h>
-#include <wincrypt.h>
+#include <bcrypt.h>
 #elif defined(__APPLE__)
 #include <dlfcn.h>
 #include <unistd.h>
@@ -296,8 +296,8 @@ void cache_size(ModelPlan& plan, const Request& r, quant::ModelAttentionSpec spe
 // against its in-process SHA-256 before any decryption or backend call.
 class DiskKey {
 #ifdef _WIN32
-    HCRYPTPROV provider = 0;
-    HCRYPTKEY key = 0;
+    std::array<unsigned char, 32> key{};
+    std::array<unsigned char, 16> iv{};
 #else
     std::array<unsigned char, 32> key{};
     std::array<unsigned char, 24> nonce{};
@@ -305,8 +305,8 @@ class DiskKey {
   public:
     ~DiskKey() {
 #ifdef _WIN32
-        if (key) CryptDestroyKey(key);
-        if (provider) CryptReleaseContext(provider, 0);
+        SecureZeroMemory(key.data(), key.size());
+        SecureZeroMemory(iv.data(), iv.size());
 #else
         volatile unsigned char* bytes = key.data();
         for (std::size_t i = 0; i < key.size(); ++i) bytes[i] = 0;
@@ -318,17 +318,45 @@ class DiskKey {
         kv::Snapshot output(input.size() + 16);
 #ifdef _WIN32
         if (encrypt) {
-            if (!CryptAcquireContextW(&provider, nullptr, nullptr, PROV_RSA_AES, CRYPT_VERIFYCONTEXT) ||
-                !CryptGenKey(provider, CALG_AES_256, 0, &key)) return {};
-            BYTE iv[16];
-            if (!CryptGenRandom(provider, sizeof(iv), iv) || !CryptSetKeyParam(key, KP_IV, iv, 0)) return {};
+            if (BCryptGenRandom(nullptr, key.data(), static_cast<ULONG>(key.size()),
+                                BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0 ||
+                BCryptGenRandom(nullptr, iv.data(), static_cast<ULONG>(iv.size()),
+                                BCRYPT_USE_SYSTEM_PREFERRED_RNG) != 0)
+                return {};
         }
-        DWORD length = static_cast<DWORD>(input.size());
-        std::memcpy(output.data(), input.data(), input.size());
-        auto* bytes = reinterpret_cast<BYTE*>(output.data());
-        if (encrypt ? !CryptEncrypt(key, 0, TRUE, 0, bytes, &length, static_cast<DWORD>(output.size()))
-                    : !CryptDecrypt(key, 0, TRUE, 0, bytes, &length)) return {};
-        output.resize(length);
+        BCRYPT_ALG_HANDLE alg = nullptr;
+        if (BCryptOpenAlgorithmProvider(&alg, BCRYPT_AES_ALGORITHM, nullptr, 0) != 0) return {};
+        struct AlgGuard {
+            BCRYPT_ALG_HANDLE h;
+            ~AlgGuard() { if (h) BCryptCloseAlgorithmProvider(h, 0); }
+        } alg_guard{alg};
+        wchar_t mode[] = BCRYPT_CHAIN_MODE_CBC;
+        if (BCryptSetProperty(alg, BCRYPT_CHAINING_MODE, reinterpret_cast<PUCHAR>(mode), sizeof(mode), 0) != 0)
+            return {};
+        BCRYPT_KEY_HANDLE hkey = nullptr;
+        if (BCryptGenerateSymmetricKey(alg, &hkey, nullptr, 0, key.data(), static_cast<ULONG>(key.size()), 0) != 0)
+            return {};
+        struct KeyGuard {
+            BCRYPT_KEY_HANDLE h;
+            ~KeyGuard() { if (h) BCryptDestroyKey(h); }
+        } key_guard{hkey};
+        auto iv_copy = iv;
+        ULONG out_len = 0;
+        const NTSTATUS status = encrypt
+            ? BCryptEncrypt(hkey,
+                            const_cast<PUCHAR>(reinterpret_cast<const unsigned char*>(input.data())),
+                            static_cast<ULONG>(input.size()), nullptr,
+                            iv_copy.data(), static_cast<ULONG>(iv_copy.size()),
+                            reinterpret_cast<PUCHAR>(output.data()), static_cast<ULONG>(output.size()),
+                            &out_len, BCRYPT_BLOCK_PADDING)
+            : BCryptDecrypt(hkey,
+                            const_cast<PUCHAR>(reinterpret_cast<const unsigned char*>(input.data())),
+                            static_cast<ULONG>(input.size()), nullptr,
+                            iv_copy.data(), static_cast<ULONG>(iv_copy.size()),
+                            reinterpret_cast<PUCHAR>(output.data()), static_cast<ULONG>(output.size()),
+                            &out_len, BCRYPT_BLOCK_PADDING);
+        if (status != 0) return {};
+        output.resize(out_len);
 #elif defined(__APPLE__)
         if (encrypt) {
             arc4random_buf(key.data(), key.size());
@@ -391,7 +419,7 @@ fs::path private_directory() {
     if (handle != INVALID_HANDLE_VALUE) {
         DWORD flags = FILE_NAME_NORMALIZED | VOLUME_NAME_DOS;
         DWORD needed = GetFinalPathNameByHandleW(handle, nullptr, 0, flags);
-        if (needed == 0 && GetLastError() == ERROR_ACCESS_DENIED) {
+        if (needed == 0) {
             flags = FILE_NAME_OPENED | VOLUME_NAME_DOS;
             needed = GetFinalPathNameByHandleW(handle, nullptr, 0, flags);
         }
@@ -425,7 +453,7 @@ struct IdlePrefix {
     kv::KvPrefixKey key;
     fs::path directory;
     DiskKey cipher;
-    bool attached = false, manager_loaded = false;
+    bool attached = false, manager_loaded = false, last_crypto_failed = false;
     std::unique_ptr<kv::Slot0Manager> manager;
 
     ~IdlePrefix() {
@@ -453,10 +481,15 @@ struct IdlePrefix {
             manager_loaded = attached = true;
             return true;
         };
+        last_crypto_failed = false;
         backend.save = [this, &state, disk]() -> kv::Snapshot {
             try {
                 auto bytes = state.save_prefix();
-                if (disk) return cipher.transform(bytes, true);
+                if (disk) {
+                    auto enc = cipher.transform(bytes, true);
+                    if (enc.empty()) last_crypto_failed = true;
+                    return enc;
+                }
                 return bytes;
             } catch (...) { return {}; }
         };
@@ -481,8 +514,9 @@ struct IdlePrefix {
         };
         manager = std::make_unique<kv::Slot0Manager>(kv::Policy{UINT64_MAX, 0, directory}, std::move(backend));
         auto lease = manager->acquire_slot0(key, kv::Consumer::CopilotDrawer, 0);
-        require(lease.id && manager->release(lease, 0) &&
-                (disk ? manager->offload_to_disk() : manager->offload_to_ram()), "kv_evict_failed");
+        require(lease.id && manager->release(lease, 0), "kv_evict_failed_lease");
+        const bool offloaded = disk ? manager->offload_to_disk() : manager->offload_to_ram();
+        require(offloaded, last_crypto_failed ? "kv_evict_failed_crypto" : "kv_evict_failed");
     }
 
     void restore() {

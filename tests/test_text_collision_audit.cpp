@@ -7,8 +7,11 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <fstream>
+#include <random>
 #include <sstream>
 
 namespace {
@@ -16,8 +19,13 @@ namespace fs = std::filesystem;
 using namespace kr;
 
 struct Drawings {
-    fs::path dir = fs::temp_directory_path() /
-        ("kr-text-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    static fs::path unique_dir() {
+        static std::atomic<std::uint64_t> seq{0};
+        return fs::temp_directory_path() /
+            ("kr-text-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + "-" +
+             std::to_string(std::random_device{}()) + "-" + std::to_string(++seq));
+    }
+    fs::path dir = unique_dir();
     fs::path sch = dir / "root.kicad_sch", pcb = dir / "board.kicad_pcb", child = dir / "child.kicad_sch";
 
     Drawings() { REQUIRE(fs::create_directory(dir)); }

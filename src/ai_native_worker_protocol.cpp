@@ -797,13 +797,33 @@ struct NativeWorkerClient::Process {
             PWSTR ac_folder = nullptr;
             if (SUCCEEDED(GetAppContainerFolderPath(sid_string, &ac_folder)) && ac_folder) {
                 std::unique_ptr<void, decltype(&CoTaskMemFree)> ac_guard(ac_folder, CoTaskMemFree);
-                const DWORD long_len = GetLongPathNameW(ac_folder, nullptr, 0);
-                if (long_len > 0) {
-                    std::wstring expanded(long_len, L'\0');
-                    const DWORD written = GetLongPathNameW(ac_folder, expanded.data(), long_len);
-                    if (written > 0 && written < long_len) {
-                        expanded.resize(written);
-                        local_appdata = std::move(expanded);
+                HANDLE ac_handle = CreateFileW(ac_folder, FILE_READ_ATTRIBUTES,
+                                               FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
+                                               OPEN_EXISTING, FILE_FLAG_BACKUP_SEMANTICS, nullptr);
+                if (ac_handle != INVALID_HANDLE_VALUE) {
+                    const DWORD final_len = GetFinalPathNameByHandleW(
+                        ac_handle, nullptr, 0, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+                    if (final_len > 0) {
+                        std::wstring resolved(final_len, L'\0');
+                        const DWORD written = GetFinalPathNameByHandleW(
+                            ac_handle, resolved.data(), final_len, FILE_NAME_NORMALIZED | VOLUME_NAME_DOS);
+                        if (written > 0 && written < final_len) {
+                            resolved.resize(written);
+                            if (resolved.starts_with(L"\\\\?\\")) resolved.erase(0, 4);
+                            local_appdata = std::move(resolved);
+                        }
+                    }
+                    CloseHandle(ac_handle);
+                }
+                if (local_appdata.empty()) {
+                    const DWORD long_len = GetLongPathNameW(ac_folder, nullptr, 0);
+                    if (long_len > 0) {
+                        std::wstring expanded(long_len, L'\0');
+                        const DWORD written = GetLongPathNameW(ac_folder, expanded.data(), long_len);
+                        if (written > 0 && written < long_len) {
+                            expanded.resize(written);
+                            local_appdata = std::move(expanded);
+                        }
                     }
                 }
                 if (local_appdata.empty()) local_appdata = ac_folder;

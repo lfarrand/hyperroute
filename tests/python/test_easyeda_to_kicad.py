@@ -192,6 +192,8 @@ class EasyEdaToKiCadTests(unittest.TestCase):
                 self.assertEqual(hashes(dest), hashes(repeat))
 
     def test_offline_and_skipped(self):
+        if sys.platform != "linux":
+            self.skipTest("Linux strace required")
         trace = shutil.which("strace")
         if not trace:
             self.skipTest("strace unavailable")
