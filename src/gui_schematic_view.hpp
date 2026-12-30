@@ -3,19 +3,69 @@
 #pragma once
 
 #include "kr/gui_schematic_view.hpp"
+#include "kr/gui_schematic_editor.hpp"
+#include "kr/gui_schematic_subsheet_nav.hpp"
 #include "kr/gui_theme.hpp"
+#include "kr/ai_schematic_copilot.hpp"
 
 namespace kr {
 
 void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme);
 
+struct GuiSchematicCoach {
+    SchematicIntent intent;
+    SchematicAdvice advice;
+    std::optional<SchematicPatchProposal> preview;
+    std::string question, answer, sheet, error, ref, pin, bus, rail, output;
+    PinIntent limits;
+    PullUpIntent pull;
+    double reference_v = 0;
+    std::uint64_t revision = 0;
+    void update(const GuiSchematicEditor&, bool ask = false);
+    void draw(GuiSchematicEditor&);
+};
+
 class GuiSchematicView {
 public:
     void render(const GuiThemeTokens& theme);
+    bool dirty() const { return editor_.dirty(); }
+    void request_close() { closing_ = true; }
+    const auto& editor() const { return editor_; }
 
 private:
+    using Tool = GuiSchematicEditor::Tool;
+    enum class Request { None, New, Open, Reload, Discard };
+    void activate(Tool tool);
+    void toolbar();
+    void drawer();
+    void inspector();
+    void edit_canvas(const GuiThemeTokens& theme);
+    void dialogs();
+    void save_document(bool save_as);
+    void replace_document();
+    template<class F> void attempt(F action) {
+        try {
+            error_.clear();
+            action();
+        } catch (const std::exception& e) {
+            error_ = e.what();
+        }
+    }
+
+    GuiSchematicEditor editor_;
+    schematic::SubSheetNavigation subsheet_nav_;
+    schematic::SubSheetDialog subsheet_dialog_;
+    GuiSchematicCoach coach_;
     GuiCrossProbe probe_;
-    std::string path_, loaded_, error_;
+    GuiSchematicEditor::Snap snap_;
+    std::optional<schematic::Point> drag_;
+    std::string search_, error_, sync_;
+    Request request_ = Request::None;
+    bool closing_ = false, split_ = false, drawer_open_ = true, inspect_ = true;
+    bool box_ = false;
+    GuiSchematicEditor::Object draft_;
+    std::uint64_t revision_ = 0;
+    int tab_ = -1;
 };
 
 }  // namespace kr

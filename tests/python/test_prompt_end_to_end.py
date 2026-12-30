@@ -63,6 +63,28 @@ class Contracts(unittest.TestCase):
             self.assertEqual(netlist, prompt_schematic.synthesize_schematic(spec, folder))
         return spec, netlist
 
+    def test_starter_circuits(self):
+        templates = prompt_studio_ui.PromptStudioController.list_templates()
+        designs = []
+        for template in templates[:4]:
+            spec = prompt_spec.compile_prompt_to_spec(template["prompt"])
+            with tempfile.TemporaryDirectory() as folder:
+                netlist = prompt_schematic.synthesize_schematic(spec, folder)
+                designs.append({p["ref"]: p for p in netlist["components"]})
+                if "Op-Amp" in template["title"]:
+                    proof = prompt_schematic.verify_schematic(folder, run_erc=False)["spice"]
+                    gain, = [c for c in proof["checks"] if c["metric"] == "gain"]
+                    self.assertEqual((gain["target"], gain["measured"], gain["passed"]), (1, 1, True))
+                prompt_board_build.build_kicad_pcb(spec, netlist, folder)
+        buck, follower, mcu, leds = designs
+        self.assertEqual(buck["J_OUT"]["connections"], {"1": "VBUCK", "2": "GND"})
+        self.assertEqual(follower["U1"]["connections"]["2"], "OUT")
+        self.assertTrue(any(p["part_id"] == "Qwiic" for p in mcu.values()))
+        self.assertEqual(set(leds), {"D1", "D2", "R1", "R2", "J1"})
+        self.assertNotEqual(leds["D1"]["connections"]["2"], leds["D2"]["connections"]["2"])
+        for i in ("1", "2"):
+            self.assertIn(leds["D"+i]["connections"]["2"], leds["R"+i]["connections"].values())
+
     def test_ldo_output_and_explicit_supplies(self):
         for i in (3, 4, 5, 8):
             spec, netlist = self.design(i)
@@ -124,6 +146,27 @@ class Contracts(unittest.TestCase):
             spec = prompt_spec.compile_prompt_to_spec("relay driver, motor driver, screw terminal")
             with self.assertRaisesRegex(ValueError, "Ambiguous output terminal"):
                 prompt_schematic.synthesize_schematic(spec, folder)
+
+    def test_requirements_cannot_disappear_behind_an_indicator(self):
+        for clause in ("wireless", "RF transceiver", "antenna", "three status LEDs", "3 LEDs",
+                       "3 LED indicators", "<em>extra</em>", "two LEDs each with a terminal"):
+            with self.subTest(clause=clause), tempfile.TemporaryDirectory() as folder:
+                report = prompt_to_pcb.run_prompt_to_pcb("5V LED with " + clause, folder)
+                self.assertEqual(report["status"], "incomplete")
+                self.assertFalse(report["unverified_placeholder"]["verified"])
+                self.assertFalse(report["sha256"])
+
+    def test_noop_edit_stops_before_board_build(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            original = Path(tmp) / "original"
+            original.mkdir()
+            spec = prompt_spec.compile_prompt_to_spec("5V LED indicator")
+            (original / "spec.json").write_text(json.dumps(spec))
+            result = prompt_to_pcb.run_prompt_to_pcb("make it fly to Mars", Path(tmp) / "edit",
+                                                      edit_from=original)
+            self.assertEqual(result["status"], "incomplete")
+            self.assertIn("No change detected", result["warnings"][0])
+            self.assertFalse(result["sha256"])
 
     def test_no_placeholder_pinout(self):
         for text in (UNKNOWN, "status LED and unknown custom part XYZ9876", "RP2040 with 3.3V LDO"):
@@ -333,6 +376,11 @@ class Live(unittest.TestCase):
         root = ElementTree.fromstring(svg)
         self.assertEqual(root.tag, SVG + "svg")
         self.assertTrue(any(line.get("stroke") in ("#ffbd63", "#65c5f5") for line in root.iter(SVG + "line")))
+        rejected = submit("/api/edit", {"id": first["id"], "edit": "Make board 500 mm narrower"})
+        self.assertEqual(rejected["status"], "error")
+        self.assertIn("width", rejected["warnings"][0])
+        self.assertEqual(request("/api/job/current"), first)
+        self.assertEqual(request(preview), svg)
         edited = submit("/api/edit", {"id": first["id"], "edit": "make board 5 mm wider"})
         self.assertEqual(edited["status"], "verified", edited["warnings"])
         self.assertEqual(edited["details"]["spec"]["board"]["width_mm"], 40)

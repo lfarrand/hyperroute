@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include <algorithm>
+#include <charconv>
+#include <climits>
 #include <chrono>
 #include <cmath>
 #include <cstdint>
@@ -30,6 +32,9 @@
 #include <dwmapi.h>
 #include <tchar.h>
 #include <windows.h>
+#include <shellapi.h>
+#include <clocale>
+#include <memory>
 
 #include "backends/imgui_impl_dx11.h"
 #include "backends/imgui_impl_win32.h"
@@ -51,6 +56,7 @@ namespace fs = std::filesystem;
 namespace {
 
 struct GuiLaunchArgs {
+    bool explicit_size = false;
     int width = 1440;
     int height = 920;
     int exit_after_frames = 0;
@@ -107,7 +113,7 @@ void print_gui_usage() {
         << "  --screenshot-xray PATH      Render the X-Ray view of --demo-board to PNG\n"
         << "  --xray-net NAME             Highlight this net in --screenshot-xray\n"
         << "  --screenshot-layers PATH    Render Multi-Layer Copper Preview Grid to PNG (loads --demo-board if set)\n"
-        << "  --demo-board PATH           Board file (.kicad_pcb or .dsn) for screenshot capture\n"
+        << "  --demo-board PATH           Board file (.hr, .kicad_pcb or .dsn) for screenshot capture\n"
         << "  --exit-after-frames N       Exit after rendering N frames\n"
         << "  --version                   Print version and exit\n"
         << "  -h, --help                  Print this help text\n";
@@ -117,12 +123,21 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
     for (int i = 1; i < argc; ++i) {
         const std::string a = argv[i];
         auto need_val = [&](std::string& dst) -> bool {
-            if (i + 1 >= argc) {
+            if (i + 1 >= argc || std::string_view(argv[i + 1]).starts_with("--") || !*argv[i + 1]) {
                 std::cerr << "error: " << a << " needs a value\n";
                 return false;
             }
             dst = argv[++i];
             return true;
+        };
+        auto integer = [&](int& value, int lo, int hi) {
+            std::string v;
+            if (!need_val(v)) return false;
+            const auto end = v.data() + v.size();
+            const auto parsed = std::from_chars(v.data(), end, value);
+            if (parsed.ec == std::errc{} && parsed.ptr == end && value >= lo && value <= hi) return true;
+            std::cerr << "error: " << a << " needs an integer from " << lo << " to " << hi << "\n";
+            return false;
         };
         if (a == "-h" || a == "--help") {
             out.print_help = true;
@@ -134,14 +149,16 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
         }
         if (a == "--theme") {
             std::string v;
-            if (!need_val(v) || !kr::gui_parse_theme_mode(v, out.theme_override)) {
+            if (!need_val(v)) return false;
+            if (!kr::gui_parse_theme_mode(v, out.theme_override)) {
                 std::cerr << "error: --theme must be dark, light, or system\n";
                 return false;
             }
             out.has_theme_override = true;
         } else if (a == "--zoom") {
             std::string v;
-            if (!need_val(v) || !kr::gui_parse_zoom(v, out.zoom_override)) {
+            if (!need_val(v)) return false;
+            if (!kr::gui_parse_zoom(v, out.zoom_override)) {
                 std::cerr << "error: --zoom must be between 0.75 and 2.50 (or 75% to 250%)\n";
                 return false;
             }
@@ -149,17 +166,13 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
         } else if (a == "--router") {
             if (!need_val(out.router_binary)) return false;
         } else if (a == "--width") {
-            std::string v;
-            if (!need_val(v)) return false;
-            out.width = std::clamp(std::atoi(v.c_str()), 800, 3840);
+            out.explicit_size = true;
+            if (!integer(out.width, 800, 3840)) return false;
         } else if (a == "--height") {
-            std::string v;
-            if (!need_val(v)) return false;
-            out.height = std::clamp(std::atoi(v.c_str()), 600, 2160);
+            out.explicit_size = true;
+            if (!integer(out.height, 600, 2160)) return false;
         } else if (a == "--exit-after-frames") {
-            std::string v;
-            if (!need_val(v)) return false;
-            out.exit_after_frames = std::max(1, std::atoi(v.c_str()));
+            if (!integer(out.exit_after_frames, 1, INT_MAX)) return false;
         } else if (a == "--screenshot-dark") {
             if (!need_val(out.screenshot_dark)) return false;
         } else if (a == "--screenshot-light") {
@@ -191,7 +204,7 @@ bool parse_gui_launch_args(int argc, char** argv, GuiLaunchArgs& out) {
     return true;
 }
 
-kr::GuiFonts load_system_fonts(float scale) {
+kr::GuiFonts load_system_fonts(float scale, [[maybe_unused]] const std::string& paths = {}) {
     ImGuiIO& io = ImGui::GetIO();
     io.Fonts->Clear();
 
@@ -258,9 +271,33 @@ kr::GuiFonts load_system_fonts(float scale) {
     const float title_px = std::round(21.0f * scale);
     const float mono_px = std::round(13.5f * scale);
 
+    // ImGui 1.91 bakes the atlas up front. Merge only the glyphs used
+    // in filenames so an ASCII-only launch never loads a CJK font.
+#ifdef _WIN32
+    static ImVector<ImWchar> ranges;
+    ranges.clear();
+    if (std::any_of(paths.begin(), paths.end(), [](unsigned char c) { return c >= 128; })) {
+        ImFontGlyphRangesBuilder builder;
+        builder.AddText(paths.c_str());
+        builder.BuildRanges(&ranges);
+    }
+#endif
+    auto merge_paths = [&]([[maybe_unused]] float size) {
+#ifdef _WIN32
+        if (ranges.empty()) return;
+        ImFontConfig fallback;
+        fallback.MergeMode = true;
+        fallback.OversampleH = fallback.OversampleV = 1;
+        for (const auto* font : {"C:/Windows/Fonts/segoeui.ttf", "C:/Windows/Fonts/msyh.ttc",
+                                 "C:/Windows/Fonts/YuGothM.ttc", "C:/Windows/Fonts/malgun.ttf"})
+            if (first_existing({font})) io.Fonts->AddFontFromFileTTF(font, size, &fallback, ranges.Data);
+#endif
+    };
     if (sans_reg) {
         fonts.regular = io.Fonts->AddFontFromFileTTF(sans_reg, base_px, &cfg);
+        merge_paths(base_px);
         fonts.bold = io.Fonts->AddFontFromFileTTF(sans_bold ? sans_bold : sans_reg, base_px, &cfg);
+        merge_paths(base_px);
         fonts.title = io.Fonts->AddFontFromFileTTF(sans_bold ? sans_bold : sans_reg, title_px, &cfg);
     } else {
         fonts.regular = io.Fonts->AddFontDefault();
@@ -269,6 +306,7 @@ kr::GuiFonts load_system_fonts(float scale) {
     }
     if (mono_reg) {
         fonts.mono = io.Fonts->AddFontFromFileTTF(mono_reg, mono_px, &cfg);
+        merge_paths(mono_px);
     } else {
         fonts.mono = fonts.regular;
     }
@@ -312,9 +350,11 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
         else app.set_theme_mode(kr::GuiThemeMode::Dark);
         if (!args.demo_board.empty()) {
             const bool loaded = app.open_quick_board(args.demo_board);
-            if (task.stage == CaptureTask::Stage::Xray && (!loaded || !app.show_xray(args.xray_net))) {
-                std::cerr << "error: cannot capture X-Ray for " << args.demo_board
-                          << " with net '" << args.xray_net << "'. " << app.xray().error << "\n";
+            if (!loaded || (task.stage == CaptureTask::Stage::Xray && !app.show_xray(args.xray_net)) ||
+                (task.stage == CaptureTask::Stage::Layers && !app.layer_error().empty())) {
+                const auto& reason = !loaded ? app.board_error() :
+                    task.stage == CaptureTask::Stage::Layers ? app.layer_error() : app.xray().error;
+                std::cerr << "error: cannot capture " << args.demo_board << ": " << reason << "\n";
                 task.failed = true;
             }
         }
@@ -360,23 +400,32 @@ void prepare_capture_stage(CaptureTask& task, kr::GuiApp& app, const GuiLaunchAr
         app.set_show_advanced(true);
         app.set_modified_only(false);
         if (!args.demo_board.empty()) {
-            const std::string ext = fs::path(args.demo_board).extension().string();
-            const fs::path out_dir = fs::path(task.output_path).parent_path();
-            if (ext == ".kicad_pcb") {
+            const std::string ext = kr::gui_path_text(kr::gui_path(args.demo_board).extension());
+            const fs::path out_dir = kr::gui_path(task.output_path).parent_path();
+            if (ext == ".kicad_pcb" || ext == ".hr") {
                 st.set_string("pcb_in", args.demo_board);
                 st.set_bool("audit_board", true);
-                st.set_string("audit_json", (out_dir / "gui_demo_audit.json").string());
-                st.set_string("report_html", (out_dir / "gui_demo_audit.html").string());
+                st.set_string("audit_json", kr::gui_path_text(out_dir / "gui_demo_audit.json"));
+                st.set_string("report_html", kr::gui_path_text(out_dir / "gui_demo_audit.html"));
                 app.set_category(kr::GuiCategory::AuditsSignoff);
             } else {
                 st.set_string("input", args.demo_board);
-                st.set_string("output", (out_dir / "gui_demo_out.ses").string());
+                st.set_string("output", kr::gui_path_text(out_dir / "gui_demo_out.ses"));
                 st.set_bool("verbose", true);
                 app.set_category(kr::GuiCategory::QuickStart);
             }
         } else {
             st.set_string("doctor", "text");
             app.set_category(kr::GuiCategory::QuickStart);
+        }
+        if (!args.demo_board.empty()) {
+            kr::GuiQuickBoardScene scene;
+            std::string error;
+            if (!kr::gui_load_quick_board_file(args.demo_board, scene, error)) {
+                std::cerr << "error: cannot capture " << args.demo_board << ": " << error << "\n";
+                task.failed = true;
+                return;
+            }
         }
         app.trigger_run();
         task.run_started = true;
@@ -510,8 +559,17 @@ LRESULT WINAPI gui_wnd_proc(HWND hwnd, UINT msg, WPARAM wparam, LPARAM lparam) {
         g_pending_zoom_wheel += static_cast<float>(delta) / static_cast<float>(WHEEL_DELTA);
         return 0;
     }
+    // Some accessibility keyboards send OEM +/- with no scan code. The backend
+    // maps these two punctuation keys by scan code, including inside modals.
+    if ((msg == WM_KEYDOWN || msg == WM_KEYUP) && (wparam == VK_OEM_PLUS || wparam == VK_OEM_MINUS) &&
+        (lparam & 0x00ff0000) == 0)
+        lparam |= static_cast<LPARAM>(MapVirtualKeyW(static_cast<UINT>(wparam), MAPVK_VK_TO_VSC) & 0xff) << 16;
     if (ImGui_ImplWin32_WndProcHandler(hwnd, msg, wparam, lparam)) return TRUE;
     switch (msg) {
+        case WM_CLOSE:
+            if (auto* app = reinterpret_cast<kr::GuiApp*>(GetWindowLongPtrW(hwnd, GWLP_USERDATA));
+                app && !app->confirm_close()) return 0;
+            break;
         case WM_SIZE:
             if (wparam == SIZE_MINIMIZED) return 0;
             g_dx.pending_w = static_cast<UINT>(LOWORD(lparam));
@@ -553,13 +611,29 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     RECT wr{0, 0, args.width, args.height};
     AdjustWindowRect(&wr, WS_OVERLAPPEDWINDOW, FALSE);
-    const int win_w = wr.right - wr.left;
-    const int win_h = wr.bottom - wr.top;
+    int win_w = wr.right - wr.left;
+    int win_h = wr.bottom - wr.top;
+    int x = CW_USEDEFAULT, y = CW_USEDEFAULT;
+    if (!args.automated_mode() && !args.explicit_size) {
+        POINT cursor{};
+        GetCursorPos(&cursor);
+        const auto monitor = MonitorFromPoint(cursor, MONITOR_DEFAULTTOPRIMARY);
+        MONITORINFO info{};
+        info.cbSize = sizeof(info);
+        if (GetMonitorInfoW(monitor, &info)) {
+            const float scale = ImGui_ImplWin32_GetDpiScaleForMonitor(monitor);
+            const auto& work = info.rcWork;
+            win_w = std::min<int>(work.right - work.left, static_cast<int>(win_w * scale));
+            win_h = std::min<int>(work.bottom - work.top, static_cast<int>(win_h * scale));
+            x = work.left + (work.right - work.left - win_w) / 2;
+            y = work.top + (work.bottom - work.top - win_h) / 2;
+        }
+    }
     const std::wstring title = L"HyperRoute Desktop GUI";
 
     HWND hwnd = CreateWindowExW(
         0, wc.lpszClassName, title.c_str(), WS_OVERLAPPEDWINDOW,
-        CW_USEDEFAULT, CW_USEDEFAULT, win_w, win_h,
+        x, y, win_w, win_h,
         nullptr, nullptr, wc.hInstance, nullptr);
     if (!hwnd) {
         if (icon_big) DestroyIcon(icon_big);
@@ -594,6 +668,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
 
     kr::GuiApp app;
+    SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
     app.initialize({}, {}, !args.automated_mode());
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
     if (args.has_zoom_override) app.set_ui_zoom(args.zoom_override, false, false);
@@ -604,7 +679,8 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         : std::clamp(ImGui_ImplWin32_GetDpiScaleForHwnd(hwnd), 1.0f, 2.5f);
     app.set_dpi_scale(dpi_scale);
     float loaded_font_scale = dpi_scale * app.ui_zoom();
-    app.set_fonts(load_system_fonts(loaded_font_scale));
+    std::string font_paths = args.demo_board + app.font_paths();
+    app.set_fonts(load_system_fonts(loaded_font_scale, font_paths));
 
     auto captures = build_capture_queue(args);
     std::size_t capture_idx = 0;
@@ -631,9 +707,11 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         drain_pending_zoom_wheel(app);
 
         const float target_font_scale = dpi_scale * app.ui_zoom();
-        if (std::fabs(target_font_scale - loaded_font_scale) > 0.001f) {
+        const auto next_paths = args.demo_board + app.font_paths();
+        if (std::fabs(target_font_scale - loaded_font_scale) > 0.001f || next_paths != font_paths) {
+            font_paths = next_paths;
             ImGui_ImplDX11_InvalidateDeviceObjects();
-            const kr::GuiFonts rebuilt = load_system_fonts(target_font_scale);
+            const kr::GuiFonts rebuilt = load_system_fonts(target_font_scale, font_paths);
             loaded_font_scale = target_font_scale;
             app.set_fonts(rebuilt);
         }
@@ -855,6 +933,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 
     while (!glfwWindowShouldClose(window)) {
         glfwPollEvents();
+        if (glfwWindowShouldClose(window) && !app.confirm_close()) glfwSetWindowShouldClose(window, false);
         drain_pending_zoom_wheel(app);
         float next_layout_dpi = 1.0f;
         float next_atlas_scale = 1.0f;
@@ -947,6 +1026,19 @@ int run_platform_gui(const GuiLaunchArgs& args) {
 }  // namespace
 
 int main(int argc, char** argv) {
+#ifdef _WIN32
+    const std::unique_ptr<wchar_t*[], decltype(&LocalFree)> wide(
+        CommandLineToArgvW(GetCommandLineW(), &argc), &LocalFree);
+    if (!wide || !std::setlocale(LC_CTYPE, ".UTF8")) {
+        std::cerr << "Cannot read Windows arguments as UTF-8.\n";
+        return 64;
+    }
+    std::vector<std::string> utf8;
+    for (int i = 0; i < argc; ++i) utf8.push_back(kr::gui_path_text(wide[i]));
+    std::vector<char*> pointers;
+    for (auto& arg : utf8) pointers.push_back(arg.data());
+    argv = pointers.data();
+#endif
     GuiLaunchArgs args;
     if (!parse_gui_launch_args(argc, argv, args)) return 64;
     if (args.print_help) {

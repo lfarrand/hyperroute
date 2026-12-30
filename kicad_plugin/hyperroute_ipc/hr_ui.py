@@ -8,6 +8,7 @@ Both classes offer: info(text), error(text), progress(title) giving an object wi
 update(text) -> keep going?, pump() -> keep going? and close(); and table(title, columns,
 rows, on_select), which returns when the user closes it.
 """
+import math
 import os
 import re
 import sys
@@ -139,7 +140,11 @@ def compute_dialog_layout(display_size=(1920, 1080), dpi_scale=1.0, *, dense_boa
     disp_h = max(240, int(display_size[1]))
     scale = max(1.0, float(dpi_scale or 1.0))
 
-    if kind == "settings":
+    if kind == "conflict":
+        base_w, base_h = (900, 560)
+        min_w, min_h = (640, 450)
+        canvas_ratio = 0.4
+    elif kind == "settings":
         base_w, base_h = (980, 680)
         min_w, min_h = (720, 500)
         canvas_ratio = 0.0
@@ -155,8 +160,11 @@ def compute_dialog_layout(display_size=(1920, 1080), dpi_scale=1.0, *, dense_boa
     # Logical DIP targets stay legible under high DPI while clamping to 92% of physical display.
     max_w = int(round(disp_w * 0.92))
     max_h = int(round(disp_h * 0.92))
-    target_w = int(round(base_w * min(scale, 1.35)))
-    target_h = int(round(base_h * min(scale, 1.35)))
+    factor = scale if kind in ("settings", "conflict") else min(scale, 1.35)
+    target_w = round(base_w * factor)
+    target_h = round(base_h * factor)
+    if kind in ("settings", "conflict"):
+        min_w, min_h = round(min_w * factor), round(min_h * factor)
     dlg_w = max(min(min_w, max_w), min(target_w, max_w))
     dlg_h = max(min(min_h, max_h), min(target_h, max_h))
 
@@ -201,8 +209,10 @@ def _display_size(wx):
 
 
 def _dpi_scale(wx):
-    fn = getattr(wx, "GetDPIScaleFactor", None)
-    return float(fn()) if callable(fn) else 1.0
+    display = getattr(wx, "Display", None)
+    if callable(display):
+        return float(display(0).GetScaleFactor())
+    return 1.0
 
 
 def _preview_scale(bounds, width, height, zoom):
@@ -456,15 +466,20 @@ class WxUi:
     def conflict_preview(self, scene):
         """Display only. This dialog never receives a board or a commit controller."""
         wx = self.wx
-        dialog = wx.Dialog(None, title=scene["title"], size=(900, 560),
+        layout = compute_dialog_layout(_display_size(wx), _dpi_scale(wx), kind="conflict")
+        dialog = wx.Dialog(None, title=scene["title"], size=layout["dialog_size"],
                            style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         root = wx.BoxSizer(wx.VERTICAL)
-        canvas = wx.Panel(dialog, size=(800, 320))
+        if hasattr(dialog, "SetMinSize"):
+            dialog.SetMinSize(layout["min_dialog_size"])
+        canvas = wx.Panel(dialog, size=(320, 140))
         canvas.Bind(wx.EVT_PAINT, lambda event: _draw_preview_scene(
             wx, wx.PaintDC(canvas), scene, *canvas.GetClientSize()))
         root.Add(canvas, 2, wx.EXPAND | wx.ALL, 8)
         listing = wx.ListCtrl(dialog, style=wx.LC_REPORT)
         _fill_list(wx, listing, scene["columns"], scene["rows"])
+        if hasattr(listing, "SetMinSize"):
+            listing.SetMinSize((-1, 5 * listing.GetCharHeight() + 32))
         root.Add(listing, 1, wx.EXPAND | wx.ALL, 8)
         root.Add(wx.Button(dialog, wx.ID_CANCEL, "Close"), 0, wx.ALL, 8)
         dialog.SetSizer(root)
@@ -735,7 +750,7 @@ class WxUi:
         btn_row.Add(apply_btn, 0, wx.ALL, 6)
         btn_row.Add(discard_btn, 0, wx.ALL, 6)
         btn_row.Add(why_btn, 0, wx.ALL, 6)
-        root.Add(btn_row, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.EXPAND | wx.ALL, 6)
 
         def on_apply(event):
             res = controller.apply()
@@ -785,7 +800,9 @@ class WxUi:
         root = wx.BoxSizer(wx.VERTICAL)
         root.Add(wx.StaticText(dialog, label=controller.format_summary()), 0, wx.EXPAND | wx.ALL, 8)
 
-        canvas = wx.Panel(dialog, size=(800, 320))
+        if hasattr(dialog, "SetMinSize"):
+            dialog.SetMinSize(layout["min_dialog_size"])
+        canvas = wx.Panel(dialog, size=(320, 140))
 
         def on_paint(event):
             dc = wx.PaintDC(canvas)
@@ -811,7 +828,7 @@ class WxUi:
         cancel_btn.Bind(wx.EVT_BUTTON, on_cancel)
         btn_row.Add(start_btn, 0, wx.ALL, 6)
         btn_row.Add(cancel_btn, 0, wx.ALL, 6)
-        root.Add(btn_row, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.EXPAND | wx.ALL, 6)
 
         dialog.SetSizer(root)
         dialog.ShowModal()
@@ -861,7 +878,7 @@ class WxUi:
         close_btn = wx.Button(dialog, wx.ID_CLOSE, "Close")
         close_btn.Bind(wx.EVT_BUTTON, lambda event: dialog.EndModal(wx.ID_CLOSE))
         btn_row.Add(close_btn, 0, wx.ALL, 6)
-        root.Add(btn_row, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.EXPAND | wx.ALL, 6)
         dialog.SetSizer(root)
         dialog.ShowModal()
         dialog.Destroy()
@@ -879,14 +896,25 @@ class WxUi:
     def _parse_editor_value(field_spec, raw):
         kind = field_spec.kind
         if kind == "bool":
-            return bool(raw)
+            if not isinstance(raw, bool):
+                raise ValueError("expected a checkbox value")
+            return raw
         if kind == "choice":
             return str(raw)
         text = str(raw).strip()
+        def number(value):
+            parsed = float(value)
+            if not math.isfinite(parsed):
+                raise ValueError("expected a finite number")
+            return parsed
+
         if kind == "int":
-            return int(text)
+            try:
+                return int(text)
+            except ValueError as exc:
+                raise ValueError("expected an integer") from exc
         if kind == "float":
-            return float(text)
+            return number(text)
         if kind == "str":
             return text
         if kind == "list":
@@ -906,10 +934,14 @@ class WxUi:
                 k, v = part.split("=", 1)
                 k = k.strip()
                 v_s = v.strip()
+                if field_spec.name == "stage_enabled" and v_s.lower() not in ("true", "false"):
+                    raise ValueError("expected true or false for " + k)
                 if v_s.lower() in ("true", "false"):
+                    if field_spec.name == "layer_cost_multipliers":
+                        raise ValueError("expected a numeric cost for " + k)
                     out[k] = v_s.lower() == "true"
                 else:
-                    out[k] = float(v_s)
+                    out[k] = number(v_s)
             return out
         return raw
 
@@ -973,7 +1005,9 @@ class WxUi:
         root.Add(notebook, 1, wx.EXPAND | wx.ALL, 8)
         btn_row = wx.BoxSizer(wx.HORIZONTAL)
         result = {"action": "cancelled"}
-        tools_row = wx.BoxSizer(wx.HORIZONTAL)
+        if hasattr(wx, "WrapSizer"):
+            btn_row = wx.WrapSizer(wx.HORIZONTAL)
+        tools_row = getattr(wx, "WrapSizer", wx.BoxSizer)(wx.HORIZONTAL)
         any_id = getattr(wx, "ID_ANY", -1)
         compare_btn = wx.Button(dialog, any_id, "Compare Default and Autoroute")
         pair_btn = wx.Button(dialog, any_id, "Inspect Selected Pair")
@@ -982,6 +1016,9 @@ class WxUi:
         autoroute_btn = wx.Button(dialog, any_id, "Run Autoroute (--autoroute)")
         plan_btn = wx.Button(dialog, any_id, "Run Plan (--plan)")
         close_btn = wx.Button(dialog, wx.ID_CANCEL, "Close")
+
+        labels = {spec.key + "." + field.name: spec.title + " / " + field.label
+                  for spec in pt.TAB_SPECIFICATIONS for field in spec.fields}
 
         def commit_editors():
             if not editors:
@@ -996,11 +1033,15 @@ class WxUi:
                         raw = fld.choices[sel] if 0 <= sel < len(fld.choices) else fld.choices[0]
                     else:
                         raw = widget.GetValue()
+                    field_path = tab_key + "." + fld.name
                     parsed = self._parse_editor_value(fld, raw)
                     setattr(getattr(candidate, tab_key), fld.name, parsed)
                 candidate.validate()
-            except Exception as e:
-                self.error("Invalid setting value: %s" % e)
+            except (ValueError, TypeError, pt.ValidationError) as e:
+                path = getattr(e, "field", field_path)
+                label = next((title for key, title in labels.items() if path == key or
+                              path.startswith((key + "[", key + "."))), path)
+                self.error("Invalid setting value: %s: %s" % (label, getattr(e, "reason", str(e))))
                 return False
             controller.settings = candidate
             controller.log.resize(candidate.log_plan.max_log_lines)
@@ -1030,7 +1071,7 @@ class WxUi:
         pair_btn.Bind(wx.EVT_BUTTON, make_action("pair"))
         tools_row.Add(compare_btn, 0, wx.ALL, 6)
         tools_row.Add(pair_btn, 0, wx.ALL, 6)
-        root.Add(tools_row, 0, wx.ALL, 6)
+        root.Add(tools_row, 0, wx.EXPAND | wx.ALL, 6)
         preview_btn.Bind(wx.EVT_BUTTON, make_action("preview"))
         autoroute_btn.Bind(wx.EVT_BUTTON, make_action("autoroute"))
         plan_btn.Bind(wx.EVT_BUTTON, make_action("plan"))
@@ -1039,7 +1080,7 @@ class WxUi:
         btn_row.Add(autoroute_btn, 0, wx.ALL, 6)
         btn_row.Add(plan_btn, 0, wx.ALL, 6)
         btn_row.Add(close_btn, 0, wx.ALL, 6)
-        root.Add(btn_row, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.EXPAND | wx.ALL, 6)
         dialog.SetSizer(root)
         dialog.ShowModal()
         dialog.Destroy()
@@ -1102,7 +1143,7 @@ class WxUi:
         discard_btn.Bind(wx.EVT_BUTTON, on_discard)
         btn_row.Add(apply_btn, 0, wx.ALL, 6)
         btn_row.Add(discard_btn, 0, wx.ALL, 6)
-        root.Add(btn_row, 0, wx.ALL, 6)
+        root.Add(btn_row, 0, wx.EXPAND | wx.ALL, 6)
         dialog.SetSizer(root)
         dialog.ShowModal()
         if controller.status == "open":

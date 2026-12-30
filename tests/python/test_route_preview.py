@@ -1569,6 +1569,7 @@ class FakeWxPreview:
             def Bind(self, evt, handler):
                 if evt == wx.EVT_PAINT:
                     self.paint_handler = handler
+                    wx.widgets["canvas"] = self
             def Refresh(self):
                 self.refreshes += 1
                 if self.paint_handler:

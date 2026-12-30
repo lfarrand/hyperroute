@@ -1,7 +1,7 @@
 # HyperRoute
 
 HyperRoute routes printed circuit boards in KiCad. Run it in the PCB editor, exchange
-Specctra design and session files, or work directly with a native `.kicad_pcb` for
+Specctra design and session files, or work directly with a native `.hr` or `.kicad_pcb` for
 placement, tuning and inspection. Version 0.1 uses the CPU for production routing.
 The GPU kernels are experimental.
 
@@ -85,7 +85,7 @@ Windows builds use built-in Win32 and DirectX 11 libraries with vendored MIT Dea
 
 On macOS the GUI build also uses Python 3 and Apple's `iconutil` to create the icon in `build/hyperroute-gui.app`. The router stays separate. To start the GUI with this router, run `open build/hyperroute-gui.app --args --router "$PWD/build/hyperroute"`.
 
-Select **View schematic** to open a root `.kicad_sch` file. The read-only viewer shows each sheet instance and its pins.
+Select **Schematic editor** to start a sheet or open a root `.kicad_sch` file. Press **A** to place a part, **W** to wire it and **Esc** to select it. Save before using **Split PCB Cross-Probe**.
 
 Select **Local board** to open a KiCad board in the 2D view. The layer panel and the inspector share the selection.
 Part values and board properties use one undo history.
@@ -133,6 +133,21 @@ for the reviewer. The user guide explains each field.
 If the run includes a schematic, the record also gives the result of the KiCad parity check.
 Use `--review-anchors` to list targets for review notes. Use `--review-notes` with
 `--baseline-review` to see which decisions need a new review.
+
+### Save a HyperRoute board
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --save-hr board.hr
+hyperroute --inspect-hr board.hr
+hyperroute --pcb-in board.hr --pcb-out routed.hr
+hyperroute --pcb-in routed.hr --export-kicad routed.kicad_pcb
+```
+
+The conversion commands leave copper alone. Use `--pcb-out` to route. The desktop editor
+opens both formats and chooses the format from the destination suffix on **Save As**.
+The binary board retains comments, original number spellings and unedited records.
+Project and custom rule files stay separate. Keep the same directory and stem to reuse
+them. The wire layout and reader limits are in `docs/HR_FORMAT.md` in the repository.
 
 ### Check a project before a KiCad save
 
@@ -227,6 +242,18 @@ Copy these six files into the `hyperroute_ipc` folder.
 - `tools/connectivity_diff.py`
 - `tools/board_fact_verify.py`
 
+For **Routing settings > Describe Your Board**, also create a `tools/` subfolder
+inside the copied plugin. Copy `prompt_studio_ui.py`, `prompt_to_pcb.py`,
+`prompt_spec.py`, `prompt_schematic.py`, `prompt_board_build.py` and
+`visual_report.py` from the checkout's `tools/` there. Alternatively set
+`HYPERROUTE_SOURCE` to the absolute checkout directory before starting KiCad.
+The launcher uses the plugin's `bin/` executable or `HYPERROUTE` unless `KR_ROUTER` is set.
+
+To run Prompt Studio directly from a checkout, put `hyperroute`, `kicad-cli` and
+`ngspice_con` or `ngspice` on PATH and run
+`python tools/prompt_studio_ui.py --port 0 --browser`. A safety refusal from
+`hyperroute --prompt` returns exit code 2 and generates no board.
+
 Enable **Preferences > Plugins > Enable KiCad API** and restart KiCad.
 The first launch installs Python dependencies. In the PCB editor, use
 **Preferences > PCB Editor > Plugins > Show Button** to show the available actions.
@@ -235,6 +262,7 @@ The first launch installs Python dependencies. In the PCB editor, use
 |---|---|
 | Route unrouted | Start with a partly wired board and fill the remaining gaps. |
 | Route selected nets | Select a pad, track, via or zone to restrict routing to its net. |
+| Route guided net | Select a net and a guide on a User.* layer. Preview the corridor and route along the guide. |
 | Re-route selected parts | Move J1, select it and replace the dangling connections. |
 | Explain unrouted | See the pads, cause, blockers and proof scope for each open connection. Choose a row to zoom to it without editing the board. |
 | Routing settings | Edit a plan, compare two routes or inspect a differential pair. |
@@ -971,8 +999,11 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--auto-stitch` | off | Compute an automatic ground stitching pitch (`2`–`5 mm` from board size) while avoiding foreign copper pours. |
 | `--power-width-fallback` | off | Retry incomplete wide power nets at netclass width, keep the better verified result, and report nets left narrow. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
-| `--pcb-in FILE` | | Optional native `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
-| `--pcb-out FILE` | | Write a lossless native `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and retained copper verbatim. Direct incremental output applies the removals reported by the router even on a partial route. |
+| `--save-hr FILE` | | Convert the board given by `--pcb-in` to a distinct `.hr` file without routing. |
+| `--export-kicad FILE` | | Export the `.hr` board given by `--pcb-in` to a distinct `.kicad_pcb` file without routing. |
+| `--inspect-hr FILE` | | Verify the entire binary board and print its size and entity counts as JSON. Use alone. |
+| `--pcb-in FILE` | | Optional native `.hr` or `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
+| `--pcb-out FILE` | | Write a lossless native `.hr` or `.kicad_pcb` (requires `--pcb-in`) containing all generated KiCad 10 `(zone ...)` power planes plus routed tracks and vias (and opt-in gated teardrops / hygiene repairs) while preserving untouched footprints, silkscreen, metadata, and retained copper verbatim. Direct incremental output applies the removals reported by the router even on a partial route. |
 | `--verify-against-input FILE` | | Compare a native `.kicad_pcb` against reference input `FILE`. Checks component references, copper layers, 2D rigid pad poses, pad geometry and drills, courtyards, locks, outline, cutouts, net partitions, and multilayer zone-family semantic signatures. Use standalone with `--pcb-in` (read-only) or before `--pcb-out` write-back. |
 | `--eco-in FILE` | | Read an item 70 or item 125 ECO JSON file that lists permitted pin swaps or equal-part swaps for `--verify-against-input`. |
 | `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
@@ -1105,6 +1136,8 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--query-point NET@X,Y,LAYER` | | Check a track of the net width at X,Y. List each obstacle, its clearance and the shortfall in µm. |
 | `--query-via-sites NET@X,Y,R` | | List legal through-via sites in a disk of radius R. The grid starts at X,Y. The pitch is `--grid-um` (100 µm if zero or omitted). Use a pitch of at least 0.001 µm and a radius up to 500 steps. |
 | `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never adds the draft to the session or board. |
+| `--ai-guide` | | Opt in to deterministic first-pass net ordering. Blend shortest-first rank with local demand (extra pads beyond two), using no model or network. The route report includes `ai_guidance` with the blend, fallback flag, changed positions and proposed net IDs. Clearance checks are unchanged. |
+| `--ai-guide-alpha` | N | Clamp a finite weight to [0, 1]. Defaults to 0.35 with `--ai-guide`. Without the flag the effective weight is zero. Zero bypasses ordering and telemetry. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there, the bounded window minimal UNSAT core or stated reason (`scoped_core`), and the stage that lost it, on stderr and in the `--report` JSON without changing any route. Bounded window cores state `no solution among K candidates in this window`; `no path` appears only after an obstacle-only bare-board proof. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`). |
 | `--gpu-escape-macros` | off | Give the first search pass BGA escape paths and preferred signal layers. Keep the escape planner on. Build with `-DKR_GPU_ESCAPE_MACROS=ON` for HIP on a discrete `gfx1201` GPU. The CPU checks each score and selects each path. Without HIP or a compatible GPU, the CPU calculates all scores. The JSON report gives the device, fallback reason and batch counts. |
 | `--escape-planner`, `--no-escape-planner` | on | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. Default on (Step C9, plan item 15); `--no-escape-planner` turns it off. |

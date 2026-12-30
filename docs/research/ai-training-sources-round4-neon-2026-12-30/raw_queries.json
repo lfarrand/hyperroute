@@ -1,0 +1,493 @@
+{
+  "date": "2026-12-30",
+  "tool": "parallel-cli",
+  "prior_dedup_baseline": {
+    "indexed_prior_manifest_entries": 414,
+    "indexed_prior_urls": 2303,
+    "indexed_prior_owners": 341,
+    "indexed_prior_repos": 496,
+    "indexed_bench_corpus_names": 171
+  },
+  "parallel_deep_research_runs": [
+    {
+      "run_label": "deep_research_1",
+      "command": "parallel-cli research run --processor pro-fast --text",
+      "run_id": "trun_a9856c0370424028a2510a1e0603e6ac",
+      "scope": "HardwareX/JOH permissive repos, Zenodo/OSF/Dataverse instrumentation & PCB AOI/thermal/X-ray datasets, declarative atopile/tscircuit/SKiDL, permissive SPICE .meas benchmarks",
+      "status": "completed"
+    },
+    {
+      "run_label": "deep_research_2",
+      "command": "parallel-cli research run --processor pro-fast --text",
+      "run_id": "trun_a9856c03704240288afbd4b49c3c0246",
+      "scope": "NASA NTRS/LLIS/NEETS & NIST RF/EMC public-domain standards, Rev A->B hardware errata repos, CERN OHWR/Libre Space/CubeSat permissive licenses, CC-BY-4.0 EE textbooks",
+      "status": "completed"
+    }
+  ],
+  "parallel_extract_batches": [
+    {
+      "batch_label": "extract_web_archives_and_standards",
+      "extract_id": "extract_afa227197227f6bb759b6a7c5d7e4ff8",
+      "urls_extracted": 12,
+      "urls": [
+        "https://osf.io/9dre7/",
+        "https://oer.galileo.usg.edu/engineering-textbooks/4",
+        "https://openwa.pressbooks.pub/nehakardam18",
+        "https://data.mendeley.com/datasets/vdj74sngvn/2",
+        "https://data.mendeley.com/datasets/t9d9zs3bmb/1",
+        "https://data.mendeley.com/datasets/fj4krvmrr5/4",
+        "https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/D3ODGT",
+        "https://data.uni-hannover.de/en/dataset/pcb-calibration-target-expansion-data",
+        "https://www.nist.gov/publications/uncertainty-assessment-standard-antenna-measurements-open-area-test-site",
+        "https://www.nist.gov/publications/electromagnetic-compatibility-and-interference-metrology",
+        "https://www.nist.gov/publications/using-tem-cell-emc-measurements-electronic-equipment",
+        "https://www.nist.gov/publications/interference-and-coexistence-wireless-systems-critical-infrastructure"
+      ]
+    },
+    {
+      "batch_label": "extract_figshare_pressbooks_openshortwave",
+      "extract_id": "extract_d5e4a0649dca0d307283bbdc77976c93",
+      "urls_extracted": 4,
+      "urls": [
+        "https://github.com/TechnikWeber/OpenShortWave/blob/main/README.md",
+        "https://figshare.com/articles/dataset/DsPCBSD_/24970329",
+        "https://figshare.com/articles/dataset/Electronic_component_surface_defect_dataset/30998035",
+        "https://openwa.pressbooks.pub/nehakardam18/front-matter/licenses-and-permissions/"
+      ]
+    }
+  ],
+  "parallel_search_queries": [
+    {
+      "query_id": "q01_hardwarex_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_144e7bdc97ec972330cef20d2493a104",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://www.hardware-x.com/article/S2468-0672(25)00008-2/fulltext",
+        "https://www.hardware-x.com/article/S2468-0672(22)00132-8/fulltext",
+        "https://www.hardware-x.com/article/S2468-0672(18)30059-2/fulltext",
+        "https://www.hardware-x.com/article/S2468-0672(23)00020-2/fulltext",
+        "https://www.hardware-x.com/article/S2468-0672(23)00014-7/fulltext",
+        "https://www.hardware-x.com/article/S2468-0672(22)00035-9/fulltext"
+      ]
+    },
+    {
+      "query_id": "q02_joh_and_academic_osh",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_d3aafde97b8222b0d7bc64b73b935e58",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://openhardware.metajnl.com/",
+        "https://gitlab.awi.de/osbk/hardware-modules/m1",
+        "https://gitlab.awi.de/osbk/hardware-modules/m2",
+        "https://github.com/mitmedialab/generic-pan-tilt-pcb",
+        "https://ojs.lib.uwo.ca/index.php/openhardware/about",
+        "https://github.com/COSMIIC-Community/EvaluationKits-Hardware"
+      ]
+    },
+    {
+      "query_id": "q03_cern_ohwr_and_space",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_c4b15dcb22faf75293c4448f421c73ab",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/pycubed/hardware",
+        "https://codeberg.org/buildacubesat-project/bac-hardware",
+        "https://gitlab.com/ohwr/cern-kicad-libs",
+        "https://github.com/AlbertaSat/BIRDS-X_PCB",
+        "https://github.com/CameronBrooks11/PC104-Standard-KiCad",
+        "https://github.com/MatthiasGeorgImhof/Hardware_CSAT"
+      ]
+    },
+    {
+      "query_id": "q04_zenodo_osf_dataverse_kicad",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_2a8acd786a533081a3eae8937d1b126a",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://huggingface.co/datasets/bshada/open-schematics",
+        "https://huggingface.co/datasets/bshada/open-schematics-v4",
+        "https://github.com/punkfab/pcb-corpus",
+        "https://huggingface.co/datasets/Ju-C/open-schematics",
+        "https://www.embeddedos.org/open-hardware",
+        "https://github.com/liberocan/cansat-pcb"
+      ]
+    },
+    {
+      "query_id": "q05_non_github_forges_kicad",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_2fa8a583979b955fff9fe592b54202a4",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://gitlab.com/ohwr/cern-kicad-libs",
+        "https://gitlab.awi.de/osbk/hardware-modules/i2",
+        "https://gitlab.com/acubesat/obc/obc-pcb",
+        "https://gitlab.awi.de/osbk/hardware-modules/m1",
+        "https://gitlab.awi.de/osbk/hardware-modules/i1",
+        "https://gitlab.awi.de/osbk/hardware-modules/m2"
+      ]
+    },
+    {
+      "query_id": "q06_nasa_ntrs_standards_lessons",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_eba679ac50fc84117bb0ac0a2e1c19da",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://llis.nasa.gov/lesson/768",
+        "https://ntrs.nasa.gov/api/citations/20220012625/downloads/Workshop%20H%20August%2023%2024%20BUILDING%20RELIABLE%20CIRCUIT%20BOARD%20ASSEMBLIES%20-%20THE%20LESSONS%20LEARNED%208.17.2022.pdf",
+        "https://llis.nasa.gov/lesson/794",
+        "https://ntrs.nasa.gov/api/citations/20220012424/downloads/Workshop%20G%20August%2022%20PRINTED%20CIRCUIT%20BOARD%20INSPECTION%20AND%20QUALITY%20CONTROL%208.17.2022.pdf",
+        "https://ntrs.nasa.gov/api/citations/20180005658/downloads/20180005658.pdf",
+        "https://nepp.nasa.gov/index.cfm/27505"
+      ]
+    },
+    {
+      "query_id": "q07_nist_dod_neets_public_domain",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_9a2a61a46e7d12ff57f04eb82132954d",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1099.pdf",
+        "https://www.navsea.navy.mil/Portals/103/Documents/NSWC_Crane/SD-18/Test%20Methods/MILHDBK338B.pdf",
+        "https://quicksearch.dla.mil/Transient/6A3B0B5B974A4074BB14C389F395D0BC.pdf",
+        "https://quicksearch.dla.mil/Transient/1605985C5D8F495085EBFA737231A6CF.pdf",
+        "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1013.pdf",
+        "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1377.pdf"
+      ]
+    },
+    {
+      "query_id": "q08_ccby_ee_courseware_textbooks",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_26d61b731f666c069b09553cf07bb267",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://books.open.tudelft.nl/home/catalog/book/162",
+        "https://oer.galileo.usg.edu/engineering-textbooks/2",
+        "https://openbooks.library.umass.edu/funee",
+        "https://digitalcommons.kennesaw.edu/oertextbooks/23",
+        "https://books.open.tudelft.nl/home/catalog/book/278",
+        "https://alg.manifoldapp.org/projects/laboratory-manual-for-engineering-electronics"
+      ]
+    },
+    {
+      "query_id": "q09_spice_meas_benchmarks",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_10d17078c1a34f5e5fc69aefd8fe4058",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://xyce.sandia.gov/documentation-tutorials/running-the-xyce-regression-suite",
+        "https://github.com/Xyce/Xyce_Regression",
+        "https://github.com/SJTU-YONGFU-RESEARCH-GRP/spice_model_benchmark",
+        "https://ngspice.sourceforge.io/quality.html",
+        "https://ngspice.sourceforge.io/docs/ngspice-html-manual/manual.xhtml",
+        "https://github.com/ngspice/ngspice/blob/master/tests/bin/ngspice.pm"
+      ]
+    },
+    {
+      "query_id": "q10_open_pdk_analog_corpora",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_f6dd414a8164f745a29572eee1f178b6",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://huggingface.co/datasets/pphilip/analog-circuits-sky130",
+        "https://github.com/IHP-GmbH/IHP-Open-PDK",
+        "https://zenodo.org/records/21759759",
+        "https://github.com/2AMLogic/pdks",
+        "https://github.com/laiyao1/AnalogCoder",
+        "https://github.com/idea-fasoc/OpenFASOC"
+      ]
+    },
+    {
+      "query_id": "q11_rev_diff_errata_kicad",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_7ed8bb8235f8acab69e4b3092d42d84f",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/MuffinByteLabs/esp32s3-plant-monitor",
+        "https://github.com/Allegra42/ZEReader-KiCad",
+        "https://github.com/homesensors/hardware",
+        "https://f97.be/conexio/assets/cx-p/kicad-pruefung/rev-b/README-en.md",
+        "https://github.com/lightningspore/shieldsigner-dev/blob/main/kicad/CHANGELOG.md",
+        "https://github.com/MadsRudolph/vinyl-adc/blob/main/hardware/kicad/rev_c/README.md"
+      ]
+    },
+    {
+      "query_id": "q12_oshwa_permissive_complex",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_11a448371d3b2d41a6ad58cd88bd7a0b",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/pedalboard/pedalboard-hw",
+        "https://certification.oshwa.org/cl000016.html",
+        "https://certification.oshwa.org/ch000023.html",
+        "https://github.com/antmicro/signal-integrity-test-board",
+        "https://certification.oshwa.org/list.html",
+        "https://certification.oshwa.org/ch000018.html"
+      ]
+    },
+    {
+      "query_id": "q13_atopile_tscircuit_skidl",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_9cf87f0d3344bfc340c147537a60e33b",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/tscircuit/tscircuit",
+        "https://github.com/atopile/atopile",
+        "https://github.com/devbisme/skidl",
+        "https://github.com/tscircuit/circuit-json-to-kicad",
+        "https://github.com/yaqwsx/KiKit",
+        "https://github.com/jaikr-dev/wled-board-atopile-workshop"
+      ]
+    },
+    {
+      "query_id": "q14_global_non_english_osh",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_cd31d8aab1449be7247128243fbb4f33",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/YamamotoWorksDev/AK4619_Module",
+        "https://github.com/newdigate/teensy-eurorack",
+        "https://github.com/antmicro/audio-latency-tester-board",
+        "https://github.com/antmicro/lpddr4-test-board",
+        "https://github.com/vibeic/awesome-open-ic/blob/main/docs/hardware-boards.md",
+        "https://github.com/greatscottgadgets/urti-mainboard"
+      ]
+    },
+    {
+      "query_id": "q15_pcb_visual_aoi_defect_datasets",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_b9228cfe45e28beb35703803db1833b5",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://figshare.com/articles/dataset/DsPCBSD_/24970329",
+        "https://huggingface.co/datasets/AmazonScience/RobustAD",
+        "https://huggingface.co/datasets/P-E-R-O/unified-pcb-defects-16c",
+        "https://huggingface.co/datasets/kshitij1507/PCB-AOI",
+        "https://huggingface.co/datasets/meta-ai-lab/pcb-inspection-demo",
+        "http://github.com/SSRheart/PCB-Bank"
+      ]
+    },
+    {
+      "query_id": "q16_pcb_thermal_xray_em_datasets",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_36a1c3eba970cf337722a05fd3e348f8",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://huggingface.co/datasets/vikilee9/pcb-near-field-emi",
+        "https://zenodo.org/records/10617721",
+        "https://zenodo.org/api/records/23307359",
+        "https://huggingface.co/datasets/dezoe/pcb-defect-multi-modal-dataset",
+        "https://github.com/hjl6868/PCBCT-seg",
+        "https://zenodo.org/records/8213098"
+      ]
+    },
+    {
+      "query_id": "q17_atopile_tscircuit_boards",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_ba2dc5646a873735a977b94d56d88e71",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/atopile/nonos",
+        "https://github.com/tscircuit/biscuit-boards",
+        "https://github.com/eigenlucy/ESPHome-Panel",
+        "https://github.com/tscircuit/rp2040-motor-controller",
+        "https://github.com/jaikr-dev/wled-board-atopile-workshop",
+        "https://github.com/atopile/spin-servo-drive"
+      ]
+    },
+    {
+      "query_id": "q18_joh_articles_kicad",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_4b78bd792a5a7c36d8417898d34e9026",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://ojs.lib.uwo.ca/index.php/openhardware/article/view/22878?articlesBySimilarityPage=4",
+        "https://eprints.whiterose.ac.uk/id/eprint/203734/1/64ff10bc75742.pdf",
+        "https://www.hardware-x.com/article/S2468-0672%2822%2900026-8/fulltext",
+        "https://www.hardware-x.com/article/S2468-0672(23)00074-3/fulltext",
+        "https://openhardware.metajnl.com/articles/10.5334/joh.2",
+        "https://openhardware.metajnl.com/"
+      ]
+    },
+    {
+      "query_id": "q19_dataverse_osf_hardware",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_9f2b373e31fa2247356873f9622d4afe",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/D3ODGT",
+        "https://huggingface.co/datasets/bshada/open-schematics",
+        "https://zenodo.org/records/10617721",
+        "https://zenodo.org/records/15333233",
+        "https://data.uni-hannover.de/en/dataset/pcb-calibration-target-expansion-data",
+        "https://huggingface.co/datasets/bshada/open-schematics-v4"
+      ]
+    },
+    {
+      "query_id": "q20_pcb_thermal_ir_datasets",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_9c9abd598d33694c0860f6c85b4443fe",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://figshare.com/articles/dataset/Thermal_recordings_from_a_multimodal_dataset_of_high-impedance_faults_in_medium-voltage_covered_conductors/31933821",
+        "https://zenodo.org/records/18760718",
+        "https://orda.shef.ac.uk/articles/dataset/RGB_and_IR_data_-_Paper_Process_Monitoring_of_Thermal_Crimping_Systems_using_Sensorisation_and_Machine_Learning/30833999",
+        "https://data.mendeley.com/datasets/8mg8mkc7k5/3",
+        "https://data.mendeley.com/datasets/8mg8mkc7k5/1",
+        "https://data.uni-hannover.de/en/dataset/pcb-calibration-target-expansion-data"
+      ]
+    },
+    {
+      "query_id": "q21_spice_meas_testbenches",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_3da2592034a65902b2d14a6661ab7df7",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/edneymatheus/open-analog-diamond-testbench",
+        "https://github.com/LaelaZorana/circuit-analysis-lab",
+        "https://github.com/2AMLogic/klayout-tools/blob/main/tests/test_sim_xyce_oracle.py",
+        "https://github.com/ik-786/spice-transient-solver",
+        "https://github.com/CODA-Team/AnalogGym",
+        "https://github.com/SJTU-YONGFU-RESEARCH-GRP/spice_model_benchmark"
+      ]
+    },
+    {
+      "query_id": "q22_global_japan_eu_osh",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_75d63aadd82d8993ca0801c3ae46f718",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/hackwinkel/scope_backend-hardware",
+        "https://github.com/TU-Darmstadt-APQ/phase-frequency_detector",
+        "https://github.com/daniestevez/ADF4158_PCB",
+        "https://github.com/antmicro/signal-integrity-test-board",
+        "https://github.com/boukabache/ACCURATE2_EvalBoard",
+        "https://github.com/BerkeleyLab/Zest"
+      ]
+    },
+    {
+      "query_id": "q23_sourcehut_cern_permissive",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_c454ca3fdcc3c0ff49b002f0f33ae44c",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://gitlab.com/ohwr/cern-kicad-libs",
+        "https://gitlab.com/acubesat/obc/obc-pcb",
+        "https://git.sr.ht/~kdsch/learn-git-kicad",
+        "https://gitlab.awi.de/osbk/hardware-modules/i1",
+        "https://gitlab.awi.de/osbk/hardware-modules/m1",
+        "https://gitlab.awi.de/osbk/hardware-modules/i2"
+      ]
+    },
+    {
+      "query_id": "q24_rev_errata_bringup_fixes",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_22664419826785917fcd4688ca692a63",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/variegated-coffee/open-lcc-board",
+        "https://github.com/Allegra42/ZEReader-KiCad",
+        "https://github.com/marceldale/nest-mini-v2-voice/blob/main/CHANGES.md",
+        "https://github.com/mentalDetector/Quansheng_UV-K5_PCB_R51-V1.4_PCB_Reversing_Rev._0.9",
+        "https://github.com/iandchasse/silkscreen-pcb/blob/master/docs/records/audit-2026-09-30/reports/07_electrical.md",
+        "https://github.com/BitPeppr/Hojicha44/blob/main/notes.md"
+      ]
+    },
+    {
+      "query_id": "q25_highspeed_fpga_pcie_vna",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_efb3579dfa884d44204e74f280b5feb8",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/antmicro/signal-integrity-test-board",
+        "https://github.com/antmicro/rdimm-ddr4-tester",
+        "https://github.com/antmicro/osm-l-bmc-som",
+        "https://github.com/antmicro/ecp5-dc-scm",
+        "https://github.com/BlackPancakes/RP2040-Logic-Analyzer",
+        "https://github.com/antmicro/polarfire-som"
+      ]
+    },
+    {
+      "query_id": "q26_power_mppt_bms_foc_gan",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_265b3245fc9c0bfe14c4b45f8f25b74e",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/jaisor/SNAP_Power_Controller",
+        "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware",
+        "https://github.com/BOAB235/Design_of_1200W_LLC_DCDC",
+        "https://github.com/ajkumar-1907/POWER-ELECTRONICS-LIB",
+        "https://github.com/LibreSolar/bms-c1",
+        "https://github.com/fadushin/solar-esp32"
+      ]
+    },
+    {
+      "query_id": "q27_university_ee_ccby_courses",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_e75474151b2328b81e2a12072de8675d",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://github.com/IAS-Uni-Siegen/PE_course",
+        "https://openwa.pressbooks.pub/nehakardam18",
+        "https://github.com/SiliconWit/analog-electronics",
+        "https://oer.galileo.usg.edu/engineering-textbooks/2",
+        "https://github.com/bmurmann/EE628",
+        "https://openbooks.library.umass.edu/funee"
+      ]
+    },
+    {
+      "query_id": "q28_pcb_xray_aoi_vlm_datasets",
+      "command": "parallel-cli search --mode advanced --max-results 15 --json",
+      "search_id": "search_22abe277474b2e96ceab70c7b993847d",
+      "status": "ok",
+      "result_count": 15,
+      "sample_urls": [
+        "https://huggingface.co/datasets/bshada/open-schematics",
+        "https://github.com/LAD021/ci2n_datasets",
+        "https://huggingface.co/datasets/P-E-R-O/unified-pcb-defects-16c",
+        "https://figshare.com/articles/dataset/DsPCBSD_/24970329",
+        "https://eprint.iacr.org/2022/924",
+        "https://huggingface.co/datasets/dezoe/pcb-defect-multi-modal-dataset"
+      ]
+    }
+  ],
+  "primary_source_verification_summary": {
+    "candidates_screened_before_dedup": 119,
+    "dropped_prior_repo_or_url_dups": 3,
+    "dropped_prior_owner_overlap": 14,
+    "primary_api_verified_net_new": 115,
+    "final_manifest_counts": {
+      "total": 86,
+      "candidate_permissive": 58,
+      "hold_copyleft_or_unclear": 18,
+      "exclude": 10
+    }
+  }
+}

@@ -1,18 +1,24 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_quick_view.hpp"
+#include "kr/gui_layer_grid.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
 #include <limits>
+#include <iomanip>
+#include "kr/dsn_reader.hpp"
+#include "kr/ses_reader.hpp"
+#include "kr/hr_format.hpp"
 #include <map>
 #include <sstream>
 
 #include "board_shapes.hpp"
 #include "gui_runner.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "native_records.hpp"
 
 namespace fs = std::filesystem;
 
@@ -415,23 +421,14 @@ std::vector<GuiVec2> gui_pad_outline_world_mm(const GuiQuickPad& pad) {
 GuiLayerColor gui_copper_layer_color(std::string_view layer_name, int copper_order) {
     if (layer_name == "F.Cu") return {216, 74, 74, 240};
     if (layer_name == "B.Cu") return {66, 134, 232, 240};
-    static constexpr GuiLayerColor kInnerPalette[] = {
-        {222, 170, 44, 230},
-        {48, 182, 140, 230},
-        {172, 110, 224, 230},
-        {232, 128, 64, 230},
-        {78, 192, 214, 230},
-        {214, 96, 162, 230},
-    };
-    constexpr int kCount = static_cast<int>(sizeof(kInnerPalette) / sizeof(kInnerPalette[0]));
-    const int idx = std::max(0, copper_order - 1) % kCount;
-    return kInnerPalette[idx];
+    return gui_layer_grid_color(layer_name, copper_order);
 }
 
 void GuiLayerFilter::reset_for_scene(const GuiQuickBoardScene& scene) {
     copper_visible.assign(scene.copper_layers.size(), true);
     show_pads = true;
     show_vias = true;
+    show_pours = true;
     show_parts = true;
     show_refs = true;
 }
@@ -441,13 +438,115 @@ bool GuiLayerFilter::is_copper_visible(int layer_idx) const {
     return copper_visible[static_cast<std::size_t>(layer_idx)];
 }
 
-bool gui_load_quick_board_text(std::string_view kicad_pcb_text, const std::string& display_name,
-                               GuiQuickBoardScene& out, std::string& error) {
+bool gui_is_dsn(std::string_view path) {
+    const auto dot = path.find_last_of('.');
+    if (dot == std::string_view::npos) return false;
+    const auto ext = path.substr(dot);
+    return ext.size() == 4 && (ext[1] == 'd' || ext[1] == 'D') &&
+           (ext[2] == 's' || ext[2] == 'S') && (ext[3] == 'n' || ext[3] == 'N');
+}
+
+KiCadPcb gui_preview_board(std::string_view text, std::string_view filename, std::string_view session) {
+    if (to_lower_ascii(filename).ends_with(".hr"))
+        return read_hr_bytes(text, {}, UnknownBoardToken::Preserve);
+    const auto start = text.find_first_not_of(" \t\r\n");
+    if (!gui_is_dsn(filename) && (start == text.npos || !text.substr(start).starts_with("(pcb")))
+        return read_kicad_pcb(text, UnknownBoardToken::Preserve);
+
+    // Project DSN geometry into the common preview reader's coordinate system.
+    // This in-memory view is never saved or used as routing input.
+    Board board = read_dsn(text);
+    if (!session.empty()) {
+        const auto stats = apply_initial_session(board, read_ses(session));
+        if (stats.wires_invalid || stats.vias_invalid)
+            throw std::runtime_error("The session contains invalid copper.");
+    }
+    if (board.layers.empty()) throw std::invalid_argument("DSN has no copper layers");
+    std::ostringstream view;
+    view.imbue(std::locale::classic());
+    view << std::fixed << std::setprecision(6) << "(kicad_pcb (version 20241229) (layers";
+    std::vector<std::string> layers;
+    for (std::size_t i = 0; i < board.layers.size(); ++i) {
+        layers.push_back(i == 0 ? "F.Cu" : i + 1 == board.layers.size() ? "B.Cu" : "In" + std::to_string(i) + ".Cu");
+        view << " (" << (i + 1 == board.layers.size() && i ? 31 : i) << " " << layers.back() << " signal)";
+    }
+    view << ")";
+    for (std::size_t i = 0; i < board.nets.size(); ++i)
+        view << "(net " << i + 1 << " " << std::quoted(board.nets[i].name) << ")";
+    for (const auto& ring : board.boundaries) {
+        for (std::size_t i = 0; i < ring.size(); ++i) {
+            const auto a = ring[i], b = ring[(i + 1) % ring.size()];
+            if (a.x == b.x && a.y == b.y) continue;
+            view << "(gr_line (start " << a.x / 1000 << " " << -a.y / 1000 << ") (end "
+                 << b.x / 1000 << " " << -b.y / 1000 << ") (layer Edge.Cuts))";
+        }
+    }
+    std::map<std::string, std::vector<const Pad*>> parts;
+    for (const auto& pad : board.pads) parts[pad.ref].push_back(&pad);
+    for (const auto& [ref, pads] : parts) {
+        const Vec2 origin = pads.front()->pos;
+        view << "(footprint \"DSN\" (layer F.Cu) (at " << origin.x / 1000 << " " << -origin.y / 1000
+             << ") (property \"Reference\" " << std::quoted(ref) << ")";
+        for (const auto* pad : pads) {
+            // A through pad has one shape per layer in many DSN files.
+            // Coalesce equal shapes so the preview counts physical pins once.
+            std::map<std::string, std::vector<std::string>> shapes;
+            for (const auto& copper : pad->copper) {
+                const auto& shape = copper.shape;
+                const auto box = shape.bbox();
+                if (box.empty()) continue;
+                // The 2D and 3D preview use the envelope for polygon pads.
+                const char* kind = shape.kind == Shape::Kind::Circle ? "circle" :
+                                   shape.kind == Shape::Kind::Capsule ? "oval" : "rect";
+                // Specctra image pads often omit the drill diameter entirely.
+                // Use a visual bore only in the preview for through stacks.
+                const bool through = copper.layer < 0 || std::any_of(pad->copper.begin(), pad->copper.end(),
+                    [&](const auto& other) { return other.layer != copper.layer; });
+                std::ostringstream geometry;
+                geometry.imbue(std::locale::classic());
+                geometry << std::fixed << std::setprecision(6) << "(pad " << std::quoted(pad->pin) << (through ? " thru_hole " : " smd ") << kind << " (at "
+                     << ((box.x0 + box.x1) / 2 - origin.x) / 1000 << " "
+                     << (origin.y - (box.y0 + box.y1) / 2) / 1000 << ") (size "
+                     << (box.x1 - box.x0) / 1000 << " " << (box.y1 - box.y0) / 1000 << ")";
+                if (through) geometry << " (drill " << std::min(box.x1 - box.x0, box.y1 - box.y0) / 2000 << ")";
+                geometry << " (layers";
+                shapes[geometry.str()].push_back(copper.layer < 0 ? "*.Cu" : layers.at(copper.layer));
+            }
+            for (const auto& [geometry, names] : shapes) {
+                view << geometry;
+                for (const auto& name : names) view << " " << name;
+                view << ") (net " << pad->net + 1 << "))";
+            }
+        }
+        view << ")";
+    }
+    for (const auto& wire : board.fixed_wires)
+        for (std::size_t i = 1; i < wire.pts.size(); ++i) {
+            const auto a = wire.pts[i - 1], b = wire.pts[i];
+            view << "(segment (start " << a.x / 1000 << " " << -a.y / 1000 << ") (end "
+                 << b.x / 1000 << " " << -b.y / 1000 << ") (width " << wire.width / 1000
+                 << ") (layer " << layers.at(wire.layer) << ") (net " << wire.net + 1 << "))";
+        }
+    for (const auto& via : board.fixed_vias) {
+        const auto& stack = board.vias.at(via.padstack);
+        const int top = via.layer_from < 0 ? stack.layer_from : via.layer_from;
+        const int bot = via.layer_to < 0 ? stack.layer_to : via.layer_to;
+        view << "(via (at " << via.pos.x / 1000 << " " << -via.pos.y / 1000 << ") (size "
+             << stack.diameter / 1000 << ") (drill " << stack.drill / 1000 << ") (layers "
+             << (top < 0 ? layers.front() : layers.at(top)) << " " << (bot < 0 ? layers.back() : layers.at(bot))
+             << ") (net " << via.net + 1 << "))";
+    }
+    view << ")";
+    return read_kicad_pcb(view.view(), UnknownBoardToken::Preserve);
+}
+
+static bool load_preview(std::string_view kicad_pcb_text, const std::string& display_name,
+                         GuiQuickBoardScene& out, std::string& error, std::string_view session) {
     out = GuiQuickBoardScene{};
     error.clear();
 
     try {
-        const KiCadPcb pcb = read_kicad_pcb(kicad_pcb_text, UnknownBoardToken::Preserve);
+        const KiCadPcb pcb = gui_preview_board(kicad_pcb_text, display_name, session);
 
         GuiQuickBoardScene loaded;
         loaded.file_name = display_name;
@@ -526,6 +625,19 @@ bool gui_load_quick_board_text(std::string_view kicad_pcb_text, const std::strin
         }
 
         // Tracks (straight segments + chorded arcs)
+        for (const auto& zone : pcb.zones) {
+            if (zone.is_keepout) continue;
+            for (const auto& polygon : zone.filled_polygons) {
+                const auto layer = layer_map.find(polygon.layer);
+                if (layer == layer_map.end() || polygon.pts_um.size() < 3) continue;
+                std::vector<GuiVec2> ring;
+                for (const auto& p : polygon.pts_um)
+                    ring.push_back({static_cast<float>(p.x * .001), static_cast<float>(p.y * .001)});
+                const auto mesh = gui_triangulate_polygon(ring);
+                for (const auto& t : mesh.tris)
+                    loaded.pours.push_back({layer->second, mesh.vertices[t.i0], mesh.vertices[t.i1], mesh.vertices[t.i2]});
+            }
+        }
         loaded.tracks.reserve(pcb.segments.size() + pcb.arcs.size() * 8u);
         for (const auto& seg : pcb.segments) {
             const double x1 = seg.start_um.x * 0.001;
@@ -652,7 +764,29 @@ bool gui_load_quick_board_text(std::string_view kicad_pcb_text, const std::strin
         return true;
     } catch (const std::exception& ex) {
         out = GuiQuickBoardScene{};
-        error = std::string("Cannot load KiCad board: ") + ex.what();
+        error = std::string(to_lower_ascii(display_name).ends_with(".hr") ? "Cannot load .hr board: " :
+                            gui_is_dsn(display_name) ? "Cannot load DSN: " : "Cannot load KiCad board: ") + ex.what();
+        return false;
+    }
+}
+
+bool gui_load_quick_board_text(std::string_view text, const std::string& name, GuiQuickBoardScene& out,
+                               std::string& error) {
+    return load_preview(text, name, out, error, {});
+}
+
+bool gui_preview_session(GuiQuickBoardScene& scene, const std::string& session, std::string& error) {
+    try {
+        GuiQuickBoardScene routed;
+        const auto bytes = detail::read_native_bytes(gui_path(session));
+        if (bytes.empty()) throw std::runtime_error("Empty session");
+        if (!load_preview(detail::read_native_bytes(gui_path(scene.file_path)), scene.file_name, routed, error, bytes))
+            return false;
+        routed.file_path = scene.file_path;
+        scene = std::move(routed);
+        return true;
+    } catch (const std::exception& ex) {
+        error = std::string("Cannot preview session: ") + ex.what();
         return false;
     }
 }
@@ -666,14 +800,7 @@ bool gui_load_quick_board_file(const std::string& path, GuiQuickBoardScene& out,
     }
     try {
         const auto p = gui_path(path);
-        std::ifstream in(p, std::ios::binary);
-        if (!in) {
-            error = "Cannot open board file '" + path + "'.";
-            return false;
-        }
-        std::ostringstream ss;
-        ss << in.rdbuf();
-        if (!gui_load_quick_board_text(ss.str(), gui_path_text(p.filename()), out, error)) {
+        if (!gui_load_quick_board_text(detail::read_native_bytes(p), gui_path_text(p.filename()), out, error)) {
             return false;
         }
         out.file_path = path;
@@ -688,7 +815,8 @@ bool gui_load_quick_board_file(const std::string& path, GuiQuickBoardScene& out,
 std::string gui_default_routed_pcb_path(const std::string& pcb_in_path) {
     if (pcb_in_path.empty()) return {};
     auto p = gui_path(pcb_in_path);
-    return gui_path_text(p.replace_extension(".routed.kicad_pcb"));
+    if (gui_is_dsn(pcb_in_path)) return gui_path_text(p.replace_extension(".ses"));
+    return gui_path_text(p.replace_extension(to_lower_ascii(pcb_in_path).ends_with(".hr") ? ".routed.hr" : ".routed.kicad_pcb"));
 }
 
 bool gui_quick_open_board(const std::string& path,
@@ -698,27 +826,34 @@ bool gui_quick_open_board(const std::string& path,
                           GuiQuickBoardSync& sync) {
     GuiQuickBoardScene loaded;
     std::string err;
+    const bool dsn = gui_is_dsn(path);
+    const char* input_key = dsn ? "input" : "pcb_in";
+    const char* output_key = dsn ? "output" : "pcb_out";
+    if (dsn || gui_is_dsn(sync.synced_pcb_in)) {
+        opt_state.set_string(dsn ? "pcb_in" : "input", "");
+        opt_state.set_string(dsn ? "pcb_out" : "output", "");
+    }
     if (!gui_load_quick_board_file(path, loaded, err)) {
         scene = GuiQuickBoardScene{};
         sync.synced_pcb_in = path;
         sync.auto_pcb_out.clear();
         sync.load_failed = true;
         sync.load_error = err;
-        opt_state.set_string("pcb_in", path);
-        opt_state.set_string("pcb_out", "");
+        opt_state.set_string(input_key, path);
+        opt_state.set_string(output_key, "");
         return false;
     }
 
     const bool board_changed = (path != sync.synced_pcb_in);
     const std::string new_default_out = gui_default_routed_pcb_path(path);
-    const std::string cur_out = opt_state.value("pcb_out").str_val;
+    const std::string cur_out = opt_state.value(output_key).str_val;
 
     // When opening a different board via Open / Open Another, always reset --pcb-out to
     // the new board's default output path so routing never overwrites a previous board's output.
     if (board_changed || cur_out.empty()) {
-        opt_state.set_string("pcb_out", new_default_out);
+        opt_state.set_string(output_key, new_default_out);
     }
-    opt_state.set_string("pcb_in", path);
+    opt_state.set_string(input_key, path);
 
     scene = std::move(loaded);
     filter.reset_for_scene(scene);
@@ -735,7 +870,9 @@ bool gui_quick_sync_from_options(GuiOptionState& opt_state,
                                  GuiQuickBoardSync& sync,
                                  bool* changed) {
     if (changed) *changed = false;
-    const std::string opt_pcb_in = opt_state.value("pcb_in").str_val;
+    const bool dsn = opt_state.value("pcb_in").str_val.empty() && gui_is_dsn(opt_state.value("input").str_val);
+    const char* output_key = dsn ? "output" : "pcb_out";
+    const std::string opt_pcb_in = opt_state.value(dsn ? "input" : "pcb_in").str_val;
 
     if (opt_pcb_in.empty()) {
         const bool was_nonempty = scene.loaded || !sync.synced_pcb_in.empty() || sync.load_failed;
@@ -755,12 +892,12 @@ bool gui_quick_sync_from_options(GuiOptionState& opt_state,
     const std::string prev_auto_out = sync.auto_pcb_out;
     const std::string prev_default_out = gui_default_routed_pcb_path(sync.synced_pcb_in);
     const std::string new_default_out = gui_default_routed_pcb_path(opt_pcb_in);
-    const std::string cur_out = opt_state.value("pcb_out").str_val;
+    const std::string cur_out = opt_state.value(output_key).str_val;
 
     // Replace stale default output belonging to the old board; preserve an explicit user output
     // if the user set a distinct custom --pcb-out alongside the new --pcb-in.
     if (cur_out.empty() || cur_out == prev_auto_out || (!prev_default_out.empty() && cur_out == prev_default_out)) {
-        opt_state.set_string("pcb_out", new_default_out);
+        opt_state.set_string(output_key, new_default_out);
     }
 
     GuiQuickBoardScene loaded;
@@ -800,12 +937,13 @@ bool gui_quick_build_route_args(const GuiOptionState& opt_state,
         error = "Open a valid KiCad board before routing.";
         return false;
     }
-    const std::string& pcb_in = opt_state.value("pcb_in").str_val;
+    const bool dsn = gui_is_dsn(scene.file_path);
+    const std::string& pcb_in = opt_state.value(dsn ? "input" : "pcb_in").str_val;
     if (pcb_in != scene.file_path) {
         error = "Displayed board and --pcb-in option are out of sync.";
         return false;
     }
-    std::string pcb_out = opt_state.value("pcb_out").str_val;
+    std::string pcb_out = opt_state.value(dsn ? "output" : "pcb_out").str_val;
     if (pcb_out.empty()) {
         pcb_out = gui_default_routed_pcb_path(pcb_in);
     }
@@ -824,7 +962,24 @@ bool gui_quick_build_route_args(const GuiOptionState& opt_state,
         error = "Select an output board file, not a directory.";
         return false;
     }
-    out_args = {"--pcb-in", pcb_in, "--pcb-out", pcb_out, "--autoroute", "--progress"};
+    for (int n = 2; ; ++n) {
+        const auto status = fs::symlink_status(gui_path(pcb_out), ec);
+        if (status.type() == fs::file_type::not_found) break;
+        if (ec || n > 10000) {
+            error = "Cannot find an unused output name for " + pcb_out;
+            return false;
+        }
+        pcb_out = gui_path_text(output.parent_path() / gui_path(gui_path_text(output.stem()) + "-" +
+                                std::to_string(n) + gui_path_text(output.extension())));
+    }
+    if (dsn) out_args = {"--input", pcb_in, "--output", pcb_out, "--progress"};
+    else out_args = {"--pcb-in", pcb_in, "--pcb-out", pcb_out, "--autoroute", "--progress"};
+    GuiOptionState scope;
+    for (const auto& spec : gui_option_catalog())
+        if (spec.group == "Incremental Scope & Protection")
+            scope.mutable_value(spec.id) = opt_state.value(spec.id);
+    const auto args = gui_build_cli_args(scope);
+    out_args.insert(out_args.end(), args.begin(), args.end());
     return true;
 }
 
@@ -843,9 +998,14 @@ bool gui_quick_build_webgl_args(const GuiOptionState& opt_state,
         error = "Open a valid KiCad board before opening the WebGL 3D viewer.";
         return false;
     }
-    const std::string& pcb_in = opt_state.value("pcb_in").str_val;
+    const bool dsn = gui_is_dsn(scene.file_path);
+    const std::string& pcb_in = opt_state.value(dsn ? "input" : "pcb_in").str_val;
     if (pcb_in != scene.file_path) {
         error = "Displayed board and --pcb-in option are out of sync.";
+        return false;
+    }
+    if (dsn) {
+        error = "Live 3D needs a KiCad board. Use the 3D preview for DSN files.";
         return false;
     }
     out_args = {"--live-board", scene.file_path};
@@ -1089,6 +1249,22 @@ std::vector<GuiQuick3DDrawItem> gui_build_3d_scene_items(
         return kBucketInnerCu;
     };
 
+    if (filter.show_pours) {
+        for (const auto& tri : scene.pours) {
+            if (!filter.is_copper_visible(tri.layer)) continue;
+            const float z = layer_z(tri.layer);
+            GuiQuick3DDrawItem item;
+            if (!project_clipped_poly({to_cam(tri.a.x, tri.a.y, z), to_cam(tri.b.x, tri.b.y, z),
+                                       to_cam(tri.c.x, tri.c.y, z)}, cam.fov_deg, origin_x, origin_y,
+                                      view_w, view_h, item.poly, item.depth)) continue;
+            item.kind = GuiQuick3DDrawItem::Kind::Poly;
+            item.bucket = layer_bucket(tri.layer);
+            item.fill = gui_copper_layer_color(scene.copper_layers.at(tri.layer), tri.layer);
+            item.fill.a = 90;
+            item.stroke.a = 0;
+            items.push_back(std::move(item));
+        }
+    }
     // 2. Copper tracks (near-plane clipped segments)
     for (const auto& tr : scene.tracks) {
         if (!filter.is_copper_visible(tr.layer_idx)) continue;

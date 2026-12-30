@@ -220,10 +220,10 @@ void gui_render_layer_grid_pane(GuiLayerGridState& state,
                                 float pane_h,
                                 const GuiLayerGridCallbacks& cb) {
     const bool dark = (tokens.id == GuiThemeId::Dark);
-    const float pad_x = std::round(14.0f * s);
-    const float pad_y = std::round(8.0f * s);
-    const float gap_sm = std::round(6.0f * s);
-    const float gap_md = std::round(10.0f * s);
+    const float pad_x = std::round(tokens.spacing_md * s);
+    const float pad_y = std::round(12.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
+    const float gap_md = std::round(tokens.spacing_md * s);
 
     const ImU32 grid_outer_bg = dark ? IM_COL32(5, 6, 8, 255) : lg_imu32(tokens.canvas_bg);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(grid_outer_bg));
@@ -234,8 +234,10 @@ void gui_render_layer_grid_pane(GuiLayerGridState& state,
 
     if (!state.scene.loaded || state.scene.layers.empty()) {
         ImGui::SetCursorPos(ImVec2(pad_x, pad_y * 2.0f));
+        ImGui::PushTextWrapPos(pane_w - pad_x);
         ImGui::TextColored(lg_imvec4(tokens.text_secondary),
-                           "No copper layers loaded. Open a .kicad_pcb board to inspect its layer stackup.");
+                           "No copper layers loaded. Open a .hr, .kicad_pcb or .dsn board to inspect its layer stackup.");
+        ImGui::PopTextWrapPos();
         ImGui::EndChild();
         ImGui::PopStyleVar();
         ImGui::PopStyleColor(2);
@@ -266,7 +268,7 @@ void gui_render_layer_grid_pane(GuiLayerGridState& state,
         first_tb_item = false;
     };
 
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(8.0f * s), std::round(4.0f * s)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(10.0f * s), std::round(5.0f * s)));
 
     if (solo_mode) {
         const float w_back = lg_btn_w("Back to Grid");
@@ -287,7 +289,7 @@ void gui_render_layer_grid_pane(GuiLayerGridState& state,
         if (ImGui::Button("<##PrevLayer", ImVec2(w_prev, 0.0f))) {
             state.solo_layer_idx = (state.solo_layer_idx + n_layers - 1) % n_layers;
         }
-        ImGui::SameLine(0.0f, std::round(3.0f * s));
+        ImGui::SameLine(0.0f, gap_sm);
         if (ImGui::Button(">##NextLayer", ImVec2(w_next, 0.0f))) {
             state.solo_layer_idx = (state.solo_layer_idx + 1) % n_layers;
         }
@@ -295,9 +297,9 @@ void gui_render_layer_grid_pane(GuiLayerGridState& state,
         const float w_c1 = lg_btn_w("1 Col");
         const float w_c2 = lg_btn_w("2 Col");
         const float w_c4 = lg_btn_w("4 Col");
-        const float seg_w = w_c1 + w_c2 + w_c4;
+        const float seg_w = w_c1 + w_c2 + w_c4 + 2 * gap_sm;
         flow_tb(seg_w, gap_sm);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, gap_sm));
         auto col_btn = [&](const char* lbl, GuiLayerGridColumns cols, float bw) {
             const bool act = (state.columns == cols);
             ImGui::PushStyleColor(ImGuiCol_Button, lg_imvec4(act ? tokens.accent_subtle_bg : tokens.button_bg));
@@ -321,14 +323,14 @@ void gui_render_layer_grid_pane(GuiLayerGridState& state,
     }
 
     const float w_fit = lg_btn_w("Fit##LayersFit");
-    flow_tb(w_fit, gap_sm);
+    flow_tb(w_fit, gap_md);
     if (ImGui::Button("Fit##LayersFit", ImVec2(w_fit, 0.0f))) {
         state.needs_fit = true;
     }
 
     if (cb.on_export_png) {
         const float w_exp = lg_btn_w("Export PNG...");
-        flow_tb(w_exp, gap_sm);
+        flow_tb(w_exp, gap_md);
         if (ImGui::Button("Export PNG...", ImVec2(w_exp, 0.0f))) {
             cb.on_export_png();
         }

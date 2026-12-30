@@ -3,7 +3,10 @@
 #include "kr/gui_xray_view.hpp"
 
 #include "board_shapes.hpp"
+#include "gui_runner.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "native_records.hpp"
+#include "kr/gui_quick_view.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -100,7 +103,7 @@ bool XrayBoard::load_text(std::string_view text, std::string& error) {
     *this = {};
     error.clear();
     try {
-        const auto pcb = read_kicad_pcb(text, UnknownBoardToken::Preserve);
+        const auto pcb = gui_preview_board(text);
         auto names = pcb.copper_layer_names();
         if (names.empty()) names = {"F.Cu", "B.Cu"};
         for (const auto& name : names) layers.push_back({name, {}});
@@ -174,14 +177,13 @@ bool XrayBoard::load_text(std::string_view text, std::string& error) {
 }
 
 bool XrayBoard::load_file(const std::string& path, std::string& error) {
-    std::ifstream in(path, std::ios::binary);
-    std::ostringstream data;
-    if (!in || !(data << in.rdbuf())) {
+    try {
+        return load_text(detail::read_native_bytes(gui_path(path)), error);
+    } catch (const std::exception& e) {
         *this = {};
-        error = "Cannot read X-Ray board '" + path + "'.";
+        error = "Cannot read X-Ray board '" + path + "': " + e.what();
         return false;
     }
-    return load_text(data.view(), error);
 }
 
 std::string xray_sibling(std::string net) {

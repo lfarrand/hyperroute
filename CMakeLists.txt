@@ -47,15 +47,21 @@ add_library(kr_core STATIC
   src/altium_reader.cpp
   src/altium_writer.cpp
   src/gerber_netlist_cert.cpp
+  src/ipc_d356a.cpp
   src/easyeda_reader.cpp
   src/easyeda_pro_reader.cpp
+  src/easyeda_project_converter.cpp
   src/gerber_reader.cpp
+  src/gerber_x3.cpp
   src/aperture_check.cpp
+  src/non_pad_aperture_verify.cpp
   src/gerber_view.cpp
   src/gerber_zip.hpp
   src/pour_cost.cpp
   src/via_spans.cpp
+  src/hdi_lamination.cpp
   src/via_stubs.cpp
+  src/via_transition_synth.cpp
   src/backdrill.cpp
   src/via_span_congestion.cpp
   src/via_protection.cpp
@@ -67,15 +73,23 @@ add_library(kr_core STATIC
   src/fdtd_uncertainty.cpp
   src/fdtd_multiport_tdr.cpp
   src/fdtd_radiation.cpp
+  src/mimo_coexistence.cpp
+  src/sar_prescreen.cpp
   src/fdtd_matching.cpp
+  src/rf_matching_synth.cpp
+  src/antenna_coopt.cpp
   src/fdtd_checkpoint.cpp
   src/fdtd_multiport_tdr.cpp
   src/fdtd_discontinuity_extract.cpp
   src/kicad_pcb.cpp
+  src/hr_format.cpp
+  src/legacy_ascii_pcb_import.cpp
   src/zone_polygon_editor.cpp
   src/kicad_pcb_stream.cpp
   src/zone_refill_preview.cpp
   src/schematic_writer.cpp
+  src/schematic_harnesses.cpp
+  src/external_schematic_import.cpp
   src/design_block.cpp
   src/schematic_arrange.cpp
   src/schematic_editor.cpp
@@ -83,16 +97,43 @@ add_library(kr_core STATIC
   src/select_similar.cpp
   src/circuit_advisor_bridge.cpp
   src/ai_answer_verifier.cpp
+  src/ai_remediation_loop.cpp
+  src/ai_provenance_ledger.cpp
+  src/ai_autofix_studio_bridge.cpp
+  src/ai_tool_reasoning_loop.cpp
+  src/ai_copilot_controller.cpp
+  src/ai_project_memory.cpp
+  src/ai_bom_datasheet_indexer.cpp
+  src/ai_vlm_board_critique.cpp
+  src/ai_house_style_learner.cpp
+  src/ai_ambient_coach.cpp
+  src/ai_hrpack_bundle.cpp
+  src/ai_prompt_refiner.cpp
+  src/ai_first_run_qa.cpp
+  src/ai_spatial_tools.cpp
+  src/ai_engineering_workflows.cpp
+  src/ai_watch_review_pack.cpp
+  src/order_file_gate.cpp
+  src/ai_schematic_copilot.cpp
   src/library_mech_audit.cpp
+  src/part_library_workflow.cpp
   src/idx_exchange.cpp
   src/idx_review.cpp
+  src/mcad_interactive_bridge.cpp
   src/plug_cable_transit.cpp
   src/harness_cut_list.cpp
+  src/harness_3d_router.cpp
+  src/cable_shield_audit.cpp
+  src/harness_nailboard.cpp
   src/multiboard.cpp
+  src/package_codesign.cpp
+  src/multiboard_eco_prop.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
+  src/schematic_lod.cpp
   src/dru_rules.cpp
   src/rule_query.cpp
+  src/mcu_cosim_bridge.cpp
   src/hole_spacing_scope.cpp
   src/rule_area_editor.cpp
   src/operating_power.cpp
@@ -102,26 +143,40 @@ add_library(kr_core STATIC
   src/diff_pair_router.cpp
   src/diff_pair_concentric.cpp
   src/diff_pair_inspector.cpp
+  src/antenna_detuning.cpp
+  src/fiber_weave.cpp
   src/antenna_feed_audit.cpp
+  src/antenna_intent.cpp
+  src/antenna_placement.cpp
+  src/discrete_antenna_assembly.cpp
   src/diff_channel_audit.cpp
   src/protection_audit.cpp
+  src/reliability_preflight_audit.cpp
   src/ground_join_audit.cpp
   src/rigid_flex_audit.cpp
   src/rigid_flex_folds.cpp
+  src/rigid_flex_fold.cpp
   src/diff_pair_tuner.cpp
   src/current_sizing.cpp
   src/current_infer.cpp
   src/part_data.cpp
+  src/board_cavities_inlays.cpp
+  src/parts_db_binding.cpp
   src/thermal_airflow.cpp
+  src/ecxml_thermal_cfd.cpp
   src/thermal_contacts.cpp
   src/interval_verify.cpp
   src/thermal_dc.cpp
+  src/physics_revision_diff.cpp
   src/thermal_validation.cpp
+  src/board_reliability_mech.cpp
   src/dc_cases.cpp
   src/dc_drop_bottleneck.cpp
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
+  src/component_derating.cpp
   src/pdn_impedance.cpp
+  src/decap_optimizer.cpp
   src/mlcc_impedance.cpp
   src/mlcc_ripple_loss.cpp
   src/pdn_cavity.cpp
@@ -133,6 +188,7 @@ add_library(kr_core STATIC
   src/xsignal.cpp
   src/length_match.cpp
   src/strobe_offset_match.cpp
+  src/protocol_compliance.cpp
   src/trapezoid_serpentine.cpp
   src/movable_fills.cpp
   src/channel_arrays.cpp
@@ -147,8 +203,11 @@ add_library(kr_core STATIC
   src/semantic_silkscreen.cpp
   src/text_collision_audit.cpp
   src/fab_drawings.cpp
+  src/fab_padstack.cpp
   src/footprint_gen.cpp
   src/package_3d.cpp
+  src/parametric_enclosure.cpp
+  src/enclosure_code_mode.cpp
   src/antipad_sliver_audit.cpp
   src/parallel_runs.cpp
   src/tool_access_audit.cpp
@@ -158,30 +217,47 @@ add_library(kr_core STATIC
   src/finding_order.cpp
   src/finding_page.cpp
   src/assembly_variant.cpp
+  src/compliance_audit.cpp
+  src/eco_reqif_governance.cpp
+  src/plm_bom_reconcile.cpp
   src/variant_cost.cpp
   src/assembly_stock.cpp
+  src/where_used_eol.cpp
   src/pick_and_place_audit.cpp
   src/nozzle_pickup_audit.cpp
   src/supplier_placement.cpp
+  src/supplier_dfm_loop.cpp
   src/passive_entry_audit.cpp
   src/dfa_solder_audit.cpp
+  src/live_process_rules.cpp
+  src/stencil_tooling.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
+  src/msl_reflow_audit.cpp
+  src/smt_feeder_planner.cpp
   src/part_heights.cpp
   src/test_access_audit.cpp
   src/bsdl.cpp
   src/dft_coverage.cpp
+  src/fmeda_safety.cpp
+  src/test_program_gen.cpp
   src/test_point_inserter.cpp
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
+  src/rf_regulatory_ota.cpp
+  src/emc_system_receiver.cpp
   src/panel.cpp
+  src/panel_packing_opt.cpp
   src/board_audit.cpp
   src/signal_boundary_audit.cpp
   src/outline_shapes.cpp
   src/fab_price_tier.cpp
   src/workbench_palette_drawer.cpp
+  src/command_predictor.cpp
   src/fab_profile_audit.cpp
+  src/dual_limit_drc.cpp
+  src/factory_process_dfm.cpp
   src/fab_weight_mask_rules.cpp
   src/fab_margin_route.cpp
   src/fab_profile_conditions.cpp
@@ -203,6 +279,7 @@ add_library(kr_core STATIC
   src/isolation_slots.cpp
   src/copper_overlap.cpp
   src/audit_report.cpp
+  src/verification_scorecard.cpp
   src/conflict_sat.cpp
   src/unrouted_explain.cpp
   src/unrouted_explain_pool.cpp
@@ -213,8 +290,10 @@ add_library(kr_core STATIC
   src/layout_match.cpp
   src/layout_template.cpp
   src/designator_placement.cpp
+  src/silk_refdes_placer.cpp
   src/floorplan_svg.cpp
   src/ai_routability.cpp
+  src/ai_routing_guidance.cpp
   src/thermal_placement.cpp
   src/place_route_loop.cpp
   src/obstacles.cpp
@@ -254,10 +333,20 @@ add_library(kr_core STATIC
   src/ai_portfolio_selector.cpp
   src/gpu_mis.cpp
   src/ai_device_select.cpp
+  src/local_ai_model_manager.cpp
+  src/ai_native_runtime.cpp
+  src/ai_kv_quant_planner.cpp
   src/ai_npu.cpp
+  src/ai_flm_npu_provider.cpp
+  src/ai_moe_offload_planner.cpp
   src/gpu_capability.cpp
   src/power_planes.cpp
   src/rf_copper.cpp
+  src/coax_launch_synth.cpp
+  src/pcb_antenna_synth.cpp
+  src/rf_frontend_audit.cpp
+  src/patch_array_synth.cpp
+  src/nfc_coil_synth.cpp
   src/rf_primitive.cpp
   src/bga_power_reserve.cpp
   src/pour_island_bridge.cpp
@@ -268,17 +357,25 @@ add_library(kr_core STATIC
   src/routing_plan.cpp
   src/native_plan.cpp
   src/native_checkpoint.cpp
+  src/native_pdf_datasheet.cpp
   src/pin_audit.cpp
   src/pex_extract.cpp
+  src/stackup_dispersion.cpp
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp
+  src/wire_antenna_mom.cpp
+  src/em3d_radiation.cpp
+  src/em3d_field_slices.cpp
+  src/inductive_sensor_synth.cpp
   src/em3d_regime.cpp
   src/em3d_pad_cutout.cpp
   src/em3d_verify.cpp
   src/em3d_macromodel.cpp
   src/switching_stress.cpp
   src/spice_sim.cpp
+  src/monte_carlo_yield.cpp
+  src/mixed_signal_cosim.cpp
   src/external_spice_adapter.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
@@ -286,17 +383,21 @@ add_library(kr_core STATIC
   src/sparse_solver_dispatch.cpp
   src/sparse_lu_accelerate.cpp
   src/ibis.cpp
+  src/serdes_com.cpp
   src/teardrops.cpp
   src/bus_guidance.cpp
   src/pin_assignment.cpp
+  src/fpga_pin_exchange.cpp
   src/bus_router.cpp
   src/swap_contract.cpp
   src/swap_change_record.cpp
   src/swap_schematic_apply.cpp
+  src/multi_unit_reannotate.cpp
   src/gate_loop.cpp
   src/existing.cpp
   src/manual_trace.cpp
   src/trace_drag.cpp
+  src/pns_shove.cpp
   src/trace_via_insert.cpp
   src/pair_part_drag.cpp
   src/verify.cpp
@@ -304,6 +405,7 @@ add_library(kr_core STATIC
   src/widen_kept.cpp
   src/route_quality.cpp
   src/route_tidy.cpp
+  src/interactive_gloss.cpp
   src/topology_lock.cpp
   src/auto_part_move.cpp
   src/clearance_metrics.cpp
@@ -316,10 +418,12 @@ add_library(kr_core STATIC
   src/scene_2d.cpp
   src/scene_2d_js.cpp
   src/live_view_3d.cpp
+  src/assembly_view_3d.cpp
   src/live_scene.cpp
   src/scene_export.cpp
   src/scene_worker.cpp
   src/studio_render.cpp
+  src/studio_gpu_path_tracer.cpp
   src/gui_png.cpp
   src/scene_asset_cache.cpp
   src/project_resources.cpp
@@ -334,6 +438,7 @@ add_library(kr_core STATIC
   src/preflight.cpp
   src/rule_coverage.cpp
   src/rule_formula.cpp
+  src/constraint_workbook.cpp
   src/kicad_rule_support.cpp
   src/zone_fill_check.cpp
   src/zone_signature.cpp
@@ -343,7 +448,9 @@ add_library(kr_core STATIC
   src/canvas_focus_notes.cpp
   src/dense_hit_picker.cpp
   src/gui_document.cpp
+  src/editor_extension_api.cpp
   src/coedit_coordinator.cpp
+  src/collab_oplog.cpp
   src/native_shell.cpp
   src/native_menus.cpp
   src/native_dialogs.cpp
@@ -359,13 +466,18 @@ add_library(kr_core STATIC
   src/gui_pcb.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
+  src/gui_schematic_editor.cpp
   src/gui_layer_grid.cpp
   src/gui_options.cpp
+  src/gui_hud_presets.cpp
   src/gui_quick_view.cpp
+  src/gui_thermal_overlay.cpp
+  include/kr/gui_thermal_overlay.hpp
   src/gui_xray_view.cpp
   include/kr/gui_xray_view.hpp
   src/gui_theme.cpp
   src/gui_theme_custom.cpp
+  src/gui_telemetry_tokens.cpp
 )
 # Keep the HTML report usable offline. Reconfigure when a page changes.
 file(GLOB symptom_pages CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/docs/troubleshooting/*.md")
@@ -410,6 +522,14 @@ add_dependencies(kr_core kr_version_header)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+
+if(APPLE)
+  enable_language(OBJCXX)
+  set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
+  target_sources(kr_core PRIVATE src/studio_gpu_path_tracer_metal.mm)
+  set_source_files_properties(src/studio_gpu_path_tracer_metal.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+  target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
+endif()
 
 option(KR_ENABLE_METAL "Build the opt-in exact raster experiment on Apple GPUs (item 212)" OFF)
 target_sources(kr_core PRIVATE src/exact_raster.cpp)
@@ -474,7 +594,7 @@ if(NOT KR_TEST_HASH_SALT STREQUAL "")
   target_compile_definitions(kr_core PUBLIC KR_TEST_HASH_SALT=${KR_TEST_HASH_SALT})
 endif()
 if(WIN32)
-  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv setupapi cfgmgr32)
+  target_link_libraries(kr_core PRIVATE ws2_32 shell32 advapi32 userenv setupapi cfgmgr32 wintrust crypt32 winhttp)
 endif()
 
 # Step MC6(a) (plan item 78): compile x86-64 AVX2 and AVX-512 exact-copper kernels in isolated
@@ -650,7 +770,33 @@ target_link_libraries(kr_worker_io PUBLIC Threads::Threads)
 target_include_directories(kr_worker_io PUBLIC include)
 target_link_libraries(kr_core PUBLIC kr_worker_io)
 
-add_library(kr_ai STATIC src/ai_worker_protocol.cpp src/ai_worker_client.cpp)
+add_library(kr_hr_assets STATIC src/hr_asset_format.cpp)
+target_link_libraries(kr_hr_assets PUBLIC kr_core)
+kr_coverage(kr_hr_assets)
+add_executable(hyperroute-asset tools/hr_asset_cli.cpp)
+target_link_libraries(hyperroute-asset PRIVATE kr_hr_assets)
+if(MINGW)
+  target_link_options(hyperroute-asset PRIVATE -municode)
+endif()
+kr_coverage(hyperroute-asset)
+add_library(kr_ai_native STATIC src/ai_native_worker_protocol.cpp)
+target_link_libraries(kr_ai_native PUBLIC kr_worker_io)
+add_executable(hyperroute-ai-worker
+  src/ai_native_worker_main.cpp
+  src/ai_kv_offload_manager.cpp
+  src/ai_kv_quant_planner.cpp
+  src/ai_moe_offload_planner.cpp)
+target_link_libraries(hyperroute-ai-worker PRIVATE kr_ai_native)
+if(WIN32)
+  target_compile_definitions(kr_ai_native PRIVATE _WIN32_WINNT=0x0A00)
+  target_compile_definitions(hyperroute-ai-worker PRIVATE _WIN32_WINNT=0x0A00)
+  target_link_libraries(kr_ai_native PRIVATE userenv advapi32 ole32)
+  target_link_libraries(hyperroute-ai-worker PRIVATE advapi32 bcrypt)
+endif()
+include(cmake/HyperRouteAiRuntime.cmake)
+kr_ai_runtime(hyperroute-ai-worker)
+
+add_library(kr_ai STATIC src/ai_worker_protocol.cpp src/ai_worker_client.cpp src/ai_kv_offload_manager.cpp)
 target_link_libraries(kr_ai PUBLIC kr_worker_io)
 if(WIN32)
   target_link_libraries(kr_ai PRIVATE userenv advapi32)
@@ -668,7 +814,16 @@ target_link_libraries(kr_spice_regimes PUBLIC kr_core)
 add_executable(spice_regime_bench src/spice_regime_main.cpp)
 target_link_libraries(spice_regime_bench PRIVATE kr_spice_regimes)
 
-foreach(target kr_worker_io kr_ai hyperroute-ai kr_ai_python kr_spice_regimes spice_regime_bench)
+# Offline deck and response translation. No external solver dependency.
+add_executable(kr_wire_antenna src/wire_antenna_mom.cpp)
+target_compile_definitions(kr_wire_antenna PRIVATE KR_WIRE_ANTENNA_TOOL)
+kr_link_core(kr_wire_antenna)
+
+add_executable(kr_easyeda_to_kicad src/easyeda_project_converter.cpp)
+target_compile_definitions(kr_easyeda_to_kicad PRIVATE KR_EASYEDA_PROJECT_MAIN)
+kr_link_core(kr_easyeda_to_kicad)
+
+foreach(target kr_wire_antenna kr_easyeda_to_kicad kr_worker_io kr_ai_native hyperroute-ai-worker kr_ai hyperroute-ai kr_ai_python kr_spice_regimes spice_regime_bench kr_hr_assets hyperroute-asset)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
   else()
@@ -775,6 +930,13 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_local_ai_panel.cpp
+    src/gui_order_check_panel.cpp
+    src/gui_multiboard_systems_page.cpp
+    src/gui_onboarding_wizard.cpp
+    src/gui_enclosure_studio.cpp
+    src/gui_fast_placement_panel.cpp
+    src/gui_schematic_subsheet_nav.cpp
     src/gui_board_search.cpp
     src/gui_board_search.hpp
     src/gui_schematic_view.cpp
@@ -786,6 +948,37 @@ if(KR_BUILD_GUI)
     src/gui_dialogs.cpp
   )
   kr_link_core(hyperroute-gui kr_imgui)
+  set(KR_AI_WORKER_PATH "" CACHE FILEPATH "Override the sibling offline AI worker")
+  if(KR_AI_WORKER_PATH)
+    target_compile_definitions(hyperroute-gui PRIVATE KR_AI_WORKER_PATH="${KR_AI_WORKER_PATH}")
+  endif()
+  set(KR_AI_TRUSTED_KEY "" CACHE FILEPATH "Trusted Ed25519 PEM public key (key_id.pub)")
+  if(WIN32)
+    set(OPENSSL_USE_STATIC_LIBS TRUE)
+  endif()
+  find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
+  find_program(KR_GUI_KICAD_CLI NAMES kicad-cli)
+  function(kr_gui_local_ai target)
+    if(KR_GUI_KICAD_CLI)
+      set_property(SOURCE src/gui_ai_engineering.cpp TARGET_DIRECTORY ${target} APPEND PROPERTY
+        COMPILE_DEFINITIONS KR_GUI_KICAD_CLI="${KR_GUI_KICAD_CLI}")
+    endif()
+    target_sources(${target} PRIVATE src/gui_ai_worker.cpp src/gui_ai_engineering.cpp)
+    target_link_libraries(${target} PRIVATE kr_ai_native)
+    target_link_libraries(${target} PRIVATE kr_ai)
+    add_dependencies(${target} hyperroute-ai-worker)
+    if(OpenSSL_FOUND)
+      target_link_libraries(${target} PRIVATE OpenSSL::Crypto)
+      target_compile_definitions(${target} PRIVATE KR_AI_OPENSSL)
+    elseif(KR_AI_TRUSTED_KEY)
+      message(FATAL_ERROR "Pinned model keys require OpenSSL Crypto")
+    endif()
+    if(KR_AI_TRUSTED_KEY)
+      target_compile_definitions(${target} PRIVATE KR_AI_TRUSTED_KEY="${KR_AI_TRUSTED_KEY}")
+    endif()
+  endfunction()
+  kr_gui_local_ai(hyperroute-gui)
+  target_compile_definitions(hyperroute-gui PRIVATE KR_HAS_IMGUI=1)
   target_include_directories(hyperroute-gui PRIVATE src)
   if(MSVC)
     target_compile_options(hyperroute-gui PRIVATE /W4 /permissive- /utf-8)
@@ -801,7 +994,7 @@ if(KR_BUILD_GUI)
   endif()
   if(WIN32)
     target_sources(hyperroute-gui PRIVATE src/gui_icon.rc)
-    target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32)
+    target_link_libraries(hyperroute-gui PRIVATE d3d11 dxgi d3dcompiler dxguid dwmapi comdlg32 ole32 shell32 comctl32)
   elseif(APPLE)
     find_package(Python3 REQUIRED COMPONENTS Interpreter)
     find_program(KR_ICONUTIL iconutil REQUIRED)
@@ -999,6 +1192,8 @@ if(KR_BUILD_TESTS AND CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
   # their diagnostics are seen (plan items 220 and 314).
   add_library(fuzz_dsn_compile OBJECT fuzz/fuzz_dsn.cpp)
   kr_link_core(fuzz_dsn_compile)
+  add_library(fuzz_hr_assets_compile OBJECT fuzz/fuzz_hr_assets.cpp)
+  target_link_libraries(fuzz_hr_assets_compile PRIVATE kr_hr_assets)
   add_library(fuzz_altium_reader_compile OBJECT fuzz/fuzz_altium_reader.cpp)
   kr_link_core(fuzz_altium_reader_compile)
   add_library(fuzz_allegro_reader_compile OBJECT fuzz/fuzz_allegro_reader.cpp)
@@ -1011,6 +1206,13 @@ endif()
 
 if(KR_BUILD_TESTS)
   enable_testing()
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME python_datasheet_extractor COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_datasheet_extractor.py")
+    set_tests_properties(python_datasheet_extractor PROPERTIES
+      ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 120)
+  endif()
   if(KR_GPU2_SCREEN)
     find_package(Python3 COMPONENTS Interpreter REQUIRED)
     add_test(NAME gpu2_scores COMMAND kr_gpu2_screen --scores)
@@ -1040,6 +1242,270 @@ if(KR_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
   endif()
   add_subdirectory(tests)
+  if(TARGET kr_gui_tests)
+    target_sources(kr_gui_tests PRIVATE
+      src/gui_local_ai_panel.cpp
+      src/gui_order_check_panel.cpp
+      src/gui_multiboard_systems_page.cpp
+      src/gui_onboarding_wizard.cpp
+      src/gui_enclosure_studio.cpp
+      src/gui_fast_placement_panel.cpp
+      src/gui_schematic_subsheet_nav.cpp
+      tests/test_gui_local_ai_panel.cpp
+      tests/test_order_file_gate.cpp
+      tests/test_gui_multiboard_systems_page.cpp
+      tests/test_gui_onboarding_wizard.cpp
+      tests/test_enclosure_code_mode.cpp
+      tests/test_gui_fast_placement_panel.cpp
+      tests/test_gui_schematic_subsheet_nav.cpp)
+    target_compile_definitions(kr_gui_tests PRIVATE KR_HAS_IMGUI=1)
+    kr_gui_local_ai(kr_gui_tests)
+    find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
+    if(OpenSSL_FOUND)
+      target_link_libraries(kr_gui_tests PRIVATE OpenSSL::Crypto)
+      set_source_files_properties(tests/test_order_file_gate.cpp TARGET_DIRECTORY kr_gui_tests
+        PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
+    endif()
+    set_property(SOURCE tests/test_gui_local_ai_panel.cpp TARGET_DIRECTORY kr_gui_tests APPEND PROPERTY
+      COMPILE_DEFINITIONS KR_NATIVE_WORKER="$<TARGET_FILE:hyperroute-ai-worker>")
+    if(MSVC)
+      target_compile_options(kr_gui_tests PRIVATE /W4 /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
+    endif()
+    if(WIN32)
+      target_link_libraries(kr_gui_tests PRIVATE comctl32)
+    endif()
+  endif()
+  add_executable(test_hr_asset_format tests/test_hr_asset_format.cpp)
+  target_link_libraries(test_hr_asset_format PRIVATE kr_hr_assets Catch2::Catch2WithMain)
+  target_compile_definitions(test_hr_asset_format PRIVATE KR_ASSET_CLI="$<TARGET_FILE:hyperroute-asset>"
+    KR_ASSET_CORPUS="${CMAKE_CURRENT_SOURCE_DIR}/fuzz/hr_asset_corpus")
+  add_dependencies(test_hr_asset_format hyperroute-asset)
+  if(MSVC)
+    target_compile_options(test_hr_asset_format PRIVATE /W4 /bigobj /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
+  else()
+    target_compile_options(test_hr_asset_format PRIVATE -Wall -Wextra $<$<BOOL:${KR_WERROR}>:-Werror>)
+  endif()
+  add_test(NAME test_hr_asset_format COMMAND test_hr_asset_format)
+  target_sources(kr_tests PRIVATE tests/test_non_pad_aperture_verify.cpp)
+  target_sources(kr_tests PRIVATE tests/test_antenna_intent.cpp)
+  target_sources(kr_tests PRIVATE tests/test_coax_launch_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_pcb_antenna_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_antenna_placement.cpp)
+  target_sources(kr_tests PRIVATE tests/test_dual_limit_drc.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_dual_limit_drc.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
+  target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
+  target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
+  target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_patch_array_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_nfc_coil_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mimo_coexistence.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ipc_d356a.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ipc_d356a.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_compliance_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_wire_antenna_mom.cpp)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME python_wire_antenna_nec2 COMMAND "${Python3_EXECUTABLE}"
+             "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_wire_antenna_nec2.py")
+    set_tests_properties(python_wire_antenna_nec2 PROPERTIES
+                         ENVIRONMENT "KR_WIRE_ANTENNA=$<TARGET_FILE:kr_wire_antenna>")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_antenna_detuning.cpp)
+  target_sources(kr_tests PRIVATE tests/test_via_transition_synth.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_via_transition_synth.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_interactive_gloss.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_interactive_gloss.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_hdi_lamination.cpp)
+  target_sources(kr_tests PRIVATE tests/test_decap_optimizer.cpp)
+  target_sources(kr_tests PRIVATE tests/test_monte_carlo_yield.cpp)
+  target_sources(kr_tests PRIVATE tests/test_fiber_weave.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_fiber_weave.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_antenna_coopt.cpp)
+  target_sources(kr_tests PRIVATE tests/test_fab_padstack.cpp)
+  target_sources(kr_tests PRIVATE tests/test_schematic_harnesses.cpp)
+  target_sources(kr_tests PRIVATE tests/test_fpga_pin_exchange.cpp)
+  target_sources(kr_tests PRIVATE tests/test_msl_reflow_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_serdes_com.cpp)
+  target_sources(kr_tests PRIVATE tests/test_protocol_compliance.cpp)
+  target_sources(kr_tests PRIVATE tests/test_eco_reqif_governance.cpp)
+  target_sources(kr_tests PRIVATE tests/test_sar_prescreen.cpp)
+  target_sources(kr_tests PRIVATE tests/test_schematic_lod.cpp)
+  target_sources(kr_tests PRIVATE tests/test_rf_regulatory_ota.cpp)
+  target_sources(kr_tests PRIVATE tests/test_external_schematic_import.cpp)
+  target_sources(kr_tests PRIVATE tests/test_live_process_rules.cpp)
+  target_sources(kr_tests PRIVATE tests/test_board_cavities_inlays.cpp)
+  target_sources(kr_tests PRIVATE tests/test_board_reliability_mech.cpp)
+  target_sources(kr_tests PRIVATE tests/test_plm_bom_reconcile.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_plm_bom_reconcile.cpp TARGET_DIRECTORY kr_tests
+                 APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_remediation_loop.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_ai_remediation_loop.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_factory_process_dfm.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_factory_process_dfm.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_component_derating.cpp)
+  target_sources(kr_tests PRIVATE tests/test_where_used_eol.cpp)
+  target_sources(kr_tests PRIVATE tests/test_em3d_radiation.cpp)
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_Interpreter_FOUND)
+    add_test(NAME python_em3d_radiation COMMAND "${Python3_EXECUTABLE}"
+      "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_em3d_radiation.py")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_stencil_tooling.cpp)
+  target_sources(kr_tests PRIVATE tests/test_constraint_workbook.cpp)
+  target_sources(kr_tests PRIVATE tests/test_silk_refdes_placer.cpp)
+  target_sources(kr_tests PRIVATE tests/test_smt_feeder_planner.cpp)
+  target_sources(kr_tests PRIVATE tests/test_gerber_x3.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_gerber_x3.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_fmeda_safety.cpp)
+  target_sources(kr_tests PRIVATE tests/test_panel_packing_opt.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mixed_signal_cosim.cpp)
+  target_sources(kr_tests PRIVATE tests/test_legacy_ascii_pcb_import.cpp)
+  target_sources(kr_tests PRIVATE tests/test_test_program_gen.cpp)
+  target_sources(kr_tests PRIVATE tests/test_multi_unit_reannotate.cpp)
+  target_sources(kr_tests PRIVATE tests/test_package_codesign.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ecxml_thermal_cfd.cpp)
+  target_sources(kr_tests PRIVATE tests/test_harness_3d_router.cpp)
+  target_sources(kr_tests PRIVATE tests/test_gui_hud_presets.cpp)
+  target_sources(kr_tests PRIVATE tests/test_command_predictor.cpp)
+  target_sources(kr_tests PRIVATE tests/test_em3d_field_slices.cpp)
+  target_sources(kr_tests PRIVATE tests/test_cable_shield_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
+  target_sources(kr_tests PRIVATE tests/test_verification_scorecard.cpp)
+  target_sources(kr_tests PRIVATE tests/test_gui_thermal_overlay.cpp)
+  target_sources(kr_tests PRIVATE tests/test_supplier_dfm_loop.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_supplier_dfm_loop.cpp TARGET_DIRECTORY kr_tests
+                 APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_parts_db_binding.cpp)
+  target_sources(kr_tests PRIVATE tests/test_part_library_workflow.cpp)
+  target_sources(kr_tests PRIVATE tests/test_parametric_enclosure.cpp)
+  target_sources(kr_tests PRIVATE tests/test_rigid_flex_fold.cpp)
+  target_sources(kr_tests PRIVATE tests/test_multiboard_eco_prop.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_multiboard_eco_prop.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_reliability_preflight_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_physics_revision_diff.cpp)
+  target_sources(kr_tests PRIVATE tests/test_harness_nailboard.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_harness_nailboard.cpp TARGET_DIRECTORY kr_tests
+                 APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_gui_telemetry_tokens.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_provenance_ledger.cpp)
+  target_sources(kr_tests PRIVATE tests/test_assembly_view_3d.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_autofix_studio_bridge.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_tool_reasoning_loop.cpp)
+  target_sources(kr_tests PRIVATE tests/test_inductive_sensor_synth.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mcad_interactive_bridge.cpp)
+  target_sources(kr_tests PRIVATE tests/test_editor_extension_api.cpp)
+  if(MSVC)
+    set_property(SOURCE tests/test_editor_extension_api.cpp TARGET_DIRECTORY kr_tests
+      APPEND PROPERTY COMPILE_OPTIONS /W4)
+  endif()
+  if(WIN32)
+    add_executable(kr_extension_fixture tests/test_editor_extension_api.cpp)
+    target_compile_definitions(kr_extension_fixture PRIVATE KR_EXTENSION_FIXTURE_MAIN)
+    add_custom_command(TARGET kr_extension_fixture POST_BUILD
+      COMMAND icacls "$<TARGET_FILE:kr_extension_fixture>" /grant "*S-1-15-2-1:RX" VERBATIM)
+    if(MSVC)
+      target_compile_options(kr_extension_fixture PRIVATE /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
+    endif()
+    add_dependencies(kr_tests kr_extension_fixture)
+    set_property(SOURCE tests/test_editor_extension_api.cpp TARGET_DIRECTORY kr_tests
+      APPEND PROPERTY COMPILE_DEFINITIONS "KR_EXTENSION_FIXTURE=\"$<TARGET_FILE:kr_extension_fixture>\"")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_copilot_controller.cpp)
+  target_sources(kr_tests PRIVATE tests/test_local_ai_model_manager.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_project_memory.cpp)
+  set_source_files_properties(tests/test_ai_project_memory.cpp TARGET_DIRECTORY kr_tests
+    PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
+  target_sources(kr_tests PRIVATE tests/test_emc_system_receiver.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mcu_cosim_bridge.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_mcu_cosim_bridge.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_vlm_board_critique.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_house_style_learner.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_ambient_coach.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_native_runtime.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_hrpack_bundle.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_prompt_refiner.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_first_run_qa.cpp)
+  target_sources(kr_tests PRIVATE tests/test_native_pdf_datasheet.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_spatial_tools.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_engineering_workflows.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_native_worker.cpp)
+  target_link_libraries(kr_tests PRIVATE kr_ai_native)
+  add_dependencies(kr_tests hyperroute-ai-worker)
+  if(MSVC)
+    set_property(SOURCE tests/test_ai_native_worker.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /utf-8 /W4)
+  endif()
+  set_property(SOURCE tests/test_ai_native_worker.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY
+    COMPILE_DEFINITIONS "KR_NATIVE_WORKER=\"$<TARGET_FILE:hyperroute-ai-worker>\"")
+  target_sources(kr_tests PRIVATE tests/test_ai_watch_review_pack.cpp)
+  target_sources(kr_tests PRIVATE src/gui_order_check_panel.cpp tests/test_order_file_gate.cpp)
+  target_sources(kr_tests PRIVATE src/gui_multiboard_systems_page.cpp tests/test_gui_multiboard_systems_page.cpp)
+  target_sources(kr_tests PRIVATE src/gui_onboarding_wizard.cpp tests/test_gui_onboarding_wizard.cpp)
+  target_sources(kr_tests PRIVATE src/gui_enclosure_studio.cpp tests/test_enclosure_code_mode.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_enclosure_code_mode.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE src/gui_fast_placement_panel.cpp tests/test_gui_fast_placement_panel.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_gui_fast_placement_panel.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE src/gui_schematic_subsheet_nav.cpp tests/test_gui_schematic_subsheet_nav.cpp)
+  # Exercise the host signature callbacks with a real key when available.
+  find_package(OpenSSL 1.1.1 QUIET COMPONENTS Crypto)
+  if(OpenSSL_FOUND)
+    target_link_libraries(kr_tests PRIVATE OpenSSL::Crypto)
+    set_source_files_properties(tests/test_ai_watch_review_pack.cpp tests/test_order_file_gate.cpp
+      TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_DEFINITIONS KR_TEST_ED25519=1)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_kv_offload_manager.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_moe_offload_planner.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ai_moe_offload_planner.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_routing_guidance.cpp)
+  target_sources(kr_tests PRIVATE tests/test_ai_kv_quant_planner.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ai_kv_quant_planner.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_ai_flm_npu_provider.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_ai_flm_npu_provider.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_studio_gpu_path_tracer.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_studio_gpu_path_tracer.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
+  target_sources(kr_tests PRIVATE tests/test_easyeda_project_converter.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_easyeda_project_converter.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS "/W4")
+  endif()
   if(KR_FDTD_METAL)
     target_compile_definitions(kr_tests PRIVATE KR_FDTD_METAL=1)
     target_sources(kr_tests PRIVATE tests/test_fdtd_metal.mm)

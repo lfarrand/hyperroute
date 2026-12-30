@@ -47,6 +47,8 @@ def tag_problem(tag, version):
 
 # What a line holds when it states a version of ours: the word, or the product's name.
 VERSION_WORD = re.compile(r"version|hyperroute", re.IGNORECASE)
+# External wire/document standard declarations whose fixed format version is not HyperRoute's version.
+EXTERNAL_FORMAT_VERSION = re.compile(r"<\?xml\s+version=|REQ-IF-VERSION", re.IGNORECASE)
 
 
 def in_string(line, start, end):
@@ -71,7 +73,9 @@ def spells_out(text, version):
     if version.count(".") >= 2:
         return pat.search(text) is not None
     return any(in_string(line, m.start(), m.end())
-               for line in text.splitlines() if VERSION_WORD.search(line) for m in pat.finditer(line))
+               for line in text.splitlines()
+               if VERSION_WORD.search(line) and not EXTERNAL_FORMAT_VERSION.search(line)
+               for m in pat.finditer(line))
 
 
 def spelled_out(version, root=ROOT, dirs=SOURCE_DIRS, exts=SOURCE_EXTS):

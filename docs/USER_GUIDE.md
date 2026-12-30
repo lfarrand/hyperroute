@@ -569,6 +569,104 @@ Check `result["status"]` and `result["artifacts"]` before you use the output.
 Use `client.cancel(event["id"])` to stop the active job.
 After a transport error, call `start()` and open the document again.
 
+## Prompt Studio
+
+From a checkout, run `python tools/prompt_studio_ui.py --port 0 --browser`.
+Put the router on PATH or set `KR_ROUTER` to its executable. Install KiCad CLI for
+electrical and design rule checks and ngspice for the supported analog checks.
+The browser connects to the printed loopback address. Choose a starter or write
+a low-voltage description and select **Generate PCB**. Check **Assumptions & Spec**,
+the BOM, the preview and **DRC & SPICE Proof** before opening the project.
+Use **Download KiCad schematic** in the proof panel to save the generated sheet.
+SPICE is marked as not applicable when there are no analog checks.
+The indicator starter supports one or two LEDs on a shared supply. Requests for
+more LEDs or a separate terminal per indicator need a different design.
+The schematic catalog accepts supplies up to 17 V. Individual parts can have lower limits.
+The CLI returns 2 for a safety refusal and saves the details in `pipeline_report.json`.
+
+Enter a change under **Follow-Up Refinement** and select **Refine**. Invalid sizes leave
+the last board available. **Undo Previous Revision** returns to the preceding project.
+Use **Stop studio** to end the local session. Files remain under `HyperRoute/Boards`
+in your home directory unless you set `--output`.
+
+## Local AI Quick Start
+
+### Run with zero cloud access
+
+1. Install a trusted model pack and a build of `hyperroute-ai-worker` with the
+   matching runtime. Run the local self-test. Look for **100% LOCAL · ZERO NETWORK**
+   in the KiCad 10 copilot. The OS sandbox blocks network access. Inference has
+   zero telemetry and sends no board data to a cloud service. If the worker cannot
+   confirm isolation, keep AI off and check your installation.
+2. For native text generation, set `HYPERROUTE_AI_PACK_PATH` to the verified
+   local GGUF file and `HYPERROUTE_AI_PACK_SHA256` to that file's SHA-256.
+   In [Prompt Studio](#prompt-studio), set `KR_AI_WORKER` to the worker executable
+   before launch. Check **Local AI Translator (Offline GBNF)** and try
+   “5 V LED with a 330 ohm resistor”. The grammar limits what the model may change.
+   **Local AI (GBNF)** identifies a translation. **Deterministic Fallback** means
+   the rule parser ran. Read the status note and check the parts and proof separately.
+3. In the copilot, use Ctrl+K or Command+K to focus the question, Enter to ask
+   and Esc to stop a stream. **Regenerate** repeats the last request on the current
+   selection. Open a citation to check its source. **Watch** counts solver findings
+   quietly. Snooze it for ten minutes or dismiss the current findings. When the host
+   supplies a placement preview, check the wire length, crossing and loop inductance
+   changes before applying the group. **Undo Placement** reverses that group.
+
+Read each claim's evidence badge. **Solver-Verified** means a local check supports
+it. **Datasheet-Cited** points to a specific page. **Board-Read** reports a fact
+from the current board. Treat estimates and unresolved references as unverified.
+Keep the hash-chained review ledger with its entry count and final digest stored
+separately so reviewers can detect changes or missing entries. **Export Design
+Review Pack** saves a local HTML, Markdown and JSON snapshot under
+`HyperRoute/Reviews` in your home directory by default. Keep the displayed
+SHA-256 of `SHA256SUMS` separately to check the exported files.
+
+### Choose a starting tier
+
+Allow extra memory for the board, other applications and longer conversations.
+
+| Tier | Suggested hardware | Good first use |
+| --- | --- | --- |
+| Lite | CPU with 6–8 GB RAM | Short questions on small selections |
+| Fast 4B | GPU with 8–16 GB VRAM or Apple Silicon with 16 GB unified memory | Interactive board review |
+| Pro 8B | GPU with 16–24 GB VRAM or Apple Silicon with 32+ GB unified memory | Longer reviews with more context |
+| Sparse MoE Expert (~30B-A3B) | GPU with 12–16 GB VRAM and 32–128 GB system RAM | Use `--n-cpu-moe` on a compatible backend to keep some expert layers in RAM |
+
+On a Windows 11 Copilot+ PC with an AMD XDNA2 NPU, use a qualified INT8 QDQ
+model with `VitisAIExecutionProvider` if your runtime supports it. For a large
+conversation, try `Q8_0` for the key/value (KV) cache first. Use `Q4_0` if memory
+is tight and your model passes the quality checks. Where supported, offload idle
+state to RAM or local NVMe storage. Resuming can take longer.
+
+### Share signed packs on an air-gapped team
+
+Obtain the publisher's public keys and revocations in `trust.json` through an
+independent trusted channel. Start with a local `releases` folder containing
+the signed `catalog.json` and its `.hrpack` archives. Mirror it on the staging
+machine, then copy the entire `team-packs` folder by USB or over an isolated LAN.
+Run the last two commands on each workstation. Replace `my-pack` with the catalog ID.
+
+```sh
+python3 tools/hrpack_registry.py mirror --source releases --dest team-packs --trust trust.json
+python3 tools/hrpack_registry.py verify --source team-packs --trust trust.json
+python3 tools/hrpack_registry.py install --source team-packs --pack-id my-pack --store models --trust trust.json
+```
+
+These local paths need no internet access. The registry checks Ed25519 signatures
+and payload hashes. Stop if verification fails. The installed archive and the GGUF
+file inside a model release have different digests.
+
+### Reproduce a route with optional guidance
+
+The core autorouter is bit-for-bit deterministic for the same inputs and settings.
+Opening the copilot leaves the route unchanged. The optional Tier-2 GNN supplies
+fixed scores (priors) for net order and search costs. It cannot relax clearance or
+open a forbidden cell. To reproduce a guided run, keep the exact FP32 or INT8
+priors, their order, the model digest and the guidance weight with the job.
+A zero weight restores baseline order and costs. In this release, `--ai-guide`
+names the [offline guidance contract](ARCHITECTURE.md#routing-guidance-and-ghost-moves).
+The standalone router has no command-line switch for it yet.
+
 ## Desktop GUI (`hyperroute-gui`)
 
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
@@ -589,39 +687,72 @@ cmake --build build --config Release --target hyperroute hyperroute-gui --parall
 
 ### Use the desktop GUI
 
+Start in **Quick Start**. Open a native `.hr` file, KiCad board or Specctra DSN and choose **2D + 3D**,
+**2D Only**, **3D Only**, **Layers** or **X-Ray**. Use **Fit** after zooming.
+X-Ray follows the active theme until you select a different background.
+The DSN preview shows copper and the board outline. Polygon pads use their bounding
+rectangles. **Route Board** writes a session for DSN input and a routed copy for native input.
+Quick Start keeps the selected routing scope and publishes successful output under an unused name.
+Choose **View Routed Board** to inspect it. DSN pads spanning layers use a visual bore when
+the file omits the drill diameter. Check the original board for manufacturing dimensions.
+At high zoom, scroll the board toolbar for more actions. Choose **All Options** for the following controls.
+
 1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).
-2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse the ten workspace sections in the left rail. Modified counts appear as badges beside each section.
-3. **Search and filter all 230 options.** Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
+2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse Local Board and the ten option categories in the left rail. Modified counts appear as badges beside each section.
+3. **Search and filter all 327 controls.** The CLI has 335 flag spellings, including aliases and paired switches. Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
 
-### View a schematic
+### Edit a schematic
 
-1. Select **View schematic**. Enter the path to the root `.kicad_sch` file or select **Browse**.
-2. Select **Open**. Select a sheet in the tree. Check the UUID path above the sheet.
-3. Use the wheel to zoom at the pointer. Hold the right mouse button and drag to pan.
-4. Click a pin to see its reference, unit and number. Click again to select the next pin at that position.
-5. Select **Return to parent** to go up one level. Select **Fit** to see the full sheet.
-6. Select **Reload** to read the files again.
+1. Select **Schematic Editor** in Quick Start or All Options. Start on the empty page or select
+   **Open** for a root `.kicad_sch`. The **Sheets** tab lists the sheet instances.
+2. Press **A** for components or **P** for power. Search by name or load a `.kicad_sym` library.
+   Press **R** to rotate or **X** or **Y** to mirror, then click to place. Click again for another part.
+3. Press **W** for a wire or **B** for a bus. Click the start, press **Space** to change the bend
+   and click the end. The inspector offers 45-degree bends. Landing on the middle of a wire
+   adds a junction. **J** places a junction and **Q** marks an unused pin.
+4. Press **L**, **G** or **H** for local, global or hierarchical labels. Enter the net name in
+   the inspector. Turn off **Increment suffix** to repeat a numbered name.
+5. Press **Esc** to select. Drag an object to move it or drag from empty space to select a group.
+   Edit fields in the inspector. **Delete** and **Backspace** remove the selection.
+   Use **Ctrl+Z** to undo and **Ctrl+Y** or **Ctrl+Shift+Z** to redo. Confirm changes to shared sheets.
+6. Select **Run ERC** to check the current revision with KiCad 10.0.9. Click a finding in the
+   **ERC** tab to centre its marker. **Preview PCB sync** lists proposed changes without writing the board.
+7. Select **Save As** for the first save and **Save** or **Ctrl+S** thereafter. An asterisk marks
+   unsaved changes. **Reload** reads the files again. **Split PCB Cross-Probe** opens the saved
+   schematic and matching board. Click a pin to inspect its reference, unit and number.
+
+Use the wheel to zoom at the pointer, drag with the right or middle button to pan and select
+**Fit** to see the full sheet.
 
 Each instance keeps its own view, even when two sheets use the same file.
 Uppercase and lowercase hex digits in a sheet UUID identify the same instance.
 If the root fails to load, the last open view stays on the screen.
-An exclamation mark identifies an incomplete sheet. Select the sheet to read the cause.
+Select a sheet in the tree to read any drawing issues.
 If the viewer cannot identify the reference and unit for a child symbol, it omits the symbol and reports the cause.
 
 The tree accepts up to 64 levels and 4096 instances.
 The viewer cannot show images, tables or text boxes. It uses the desktop font and colors.
 It shows global labels as text.
-Use KiCad to check the final plot. The viewer does not change any source file.
+Use KiCad to check the final plot. The editor reads and saves `.kicad_sch` files only.
+The `.hr_sch` asset format requires conversion before editing. Built-in symbols are embedded
+under HyperRoute library IDs. Load a `.kicad_sym` library to place its exact definitions.
+
+### Inspect model packs and the local worker
+
+Use `python tools/hrpack_registry.py inspect --help` for a single `.hrpack` archive.
+The `verify` command checks a signed `catalog.json` and the packs it lists against your trust file.
+Run `hyperroute-ai-worker --help` for the JSON line protocol. Send one request per line on
+standard input and match each reply on standard output by its id. Start with `probe_capabilities`.
 
 ### Edit a local board
 
-1. Select **Local board** on the left.
-2. Enter the path to a `.kicad_pcb` file or use **Browse**.
+1. Select **Local Board** on the left.
+2. Enter the path to a `.kicad_pcb` or `.hr` file or use **Browse**.
 3. Select **Open**.
 
-The upper pane is for the future 3D view. The lower pane shows the board in 2D.
+The upper pane shows Board Search once you open a board. The lower pane shows the board in 2D.
 The panel on the right shows the active layer by name, even if you hide it.
 
 - To change the active layer, click its name or turn the wheel over the layer panel.
@@ -652,6 +783,20 @@ Use a new name for all three files. Save As stops if a file already exists.
 The document refuses a save if another program changes a source file.
 **Discard edits and reload** replaces all unsaved edits with the files on disk.
 The router uses the paths in the option panel. Save the board before you run the router.
+
+### Automated screenshots and options
+
+Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.
+Set `--theme dark|light|system`, `--zoom 1.5` or `--zoom 150%` (75% to 250%),
+`--router PATH`, `--width N` (800 to 3840), `--height N` (600 to 2160) and
+`--exit-after-frames N` (a positive integer). Each screenshot flag takes a PNG path.
+
+- Use `--screenshot-dark`, `--screenshot-light`, `--screenshot-search` or `--screenshot-run` for All Options.
+- Supply `--demo-board PATH` for `--screenshot-quickstart`, `--screenshot-layers` or
+  `--screenshot-xray`. X-Ray requires a board and accepts `--xray-net NAME`.
+  The other two show their empty states without a board.
+
+## Project and library tools
 
 ### Check a private project save
 
@@ -861,10 +1006,6 @@ Use a new output path. Shell redirection opens the file before validation.
 The program sends a KiCad 10 symbol library to standard output after all rows pass.
 It retains different datasheet numbers in hidden `HR.Pin.*` properties.
 
-### Automated screenshots and options
-
-`hyperroute-gui` accepts `--theme dark|light|system`, `--router PATH`, `--width N`, `--height N`, `--exit-after-frames N`, and deterministic PNG capture flags (`--screenshot-dark`, `--screenshot-light`, `--screenshot-search`, `--screenshot-run`, and `--demo-board PATH`).
-
 ## Check the installation
 
 Use `hyperroute --doctor` alone. Each line gives a status, a capability and a reason.
@@ -936,6 +1077,9 @@ Install:
    `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/session_copper.py`,
    `tools/connectivity_score.py`, `tools/connectivity_diff.py` and `tools/board_fact_verify.py` into the copy.
    The release archive contains all six files.
+   For **Routing settings > Describe Your Board**, set `HYPERROUTE_SOURCE` to the checkout
+   before starting KiCad or install the six additional Prompt Studio files under
+   `hyperroute_ipc/tools/` as described in README.md.
 2. With a source build, put `hyperroute` in the plugin's `bin/` folder, put it on the PATH, or
    set the environment variable `HYPERROUTE` to its full path.
 3. In KiCad: **Preferences > Preferences...**, the **Plugins** page: tick **Enable KiCad API**.
@@ -5715,6 +5859,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `assembly.missing`, `position.missing` | The assembly files do not have the part, so nobody fits it. |
 | `feedback.fail` | The feedback path or the output voltage does not meet the requirement. |
 | `position.package`, `position.side` | The assembly files put an incorrect package or an incorrect side on the pads. |
+| `interface_net_mismatch`, `impossible_drill_span`, `overlapping_drills`, `breakdown_v`, `pin_count_mismatch` | The HDI drill buildup, dielectric withstand voltage or BOM pin count prevents a working or manufacturable board. |
 
 ### The circuit can be unreliable
 
@@ -5763,6 +5908,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `feedback.unknown` | The data cannot show that the regulator supplies the correct voltage. |
 | `preflight.unconnected-pin`, `preflight.parity`, `preflight.unmatched-netclass-pattern`, `preflight.unmatched-dru-selector`, `preflight.dsn-clearance-override`, `rule_coverage.shadowed-netclass-pattern`, `dru.fab_profile_layer_mismatch`, `dru.fab_profile_unknown`, `dru.fab_profile_unsupported_layers` | A rule or a net does not apply where the designer expects it, so the checks can miss a fault. |
 | `input.fills`, `input.geometry`, `input.invalid`, `invalid_manifest`, `missing_data`, `input.locks`, `input.materials`, `input.nets`, `input.read`, `input.spans`, `input.units`, `preflight.outline`, `preflight.pad-count`, `preflight.rules`, `preflight.stack`, `verify.input`, `verdict.board_digest_mismatch`, `operation.failed`, `output.clearance_broken`, `output.write`, `ses.clearance_broken`, `ses.inspection_only`, `ses.invalid_identifier`, `ses.lossy_mapping`, `ses.parse_error`, `ses.stale_supplement`, `ses.unsupported_constraint`, `ses.unsupported_via`, `ses.import_parse_error`, `ses.import_dropped_section`, `ses.import_unsupported_wire`, `ses.import_unsupported_via`, `ses.import_unsupported_resolution`, `ses.import_invalid_identifier` | The program stopped or did not use a part of the input. The state of the board is not known. |
+| `asymmetric_stackup`, `invalid_buildup`, `incomplete_stackup`, `incomplete_profile`, `invalid_via_geometry`, `vippo_cap`, `stagger_pitch`, `unknown_via_override`, `floor_depth_mm`, `power_w_per_mm2`, `missing_boundary`, `pad.identity`, `pad.layer`, `pad.layers`, `pad.shape`, `pad.thermal`, `pad.opening`, `edge`, `library` | HDI buildup, cavity, embedded passive, thermal boundary or fabrication padstack defects can cause lamination, assembly or field failures. |
 
 ### Quality or cost
 
@@ -5781,6 +5927,7 @@ The circuit does not need a change. The finding is about appearance, assembly, p
 | `placement.part_rule_violation`, `placement.utilization_refuse`, `placement.utilization_warn`, `preflight.utilisation`, `floorplan`, `hard_fence_violation`, `overfull_hard_fence`, `contradictory_hard_fences`, `member_too_large_for_fence`, `fixed_part_fence_conflict`, `fence_outside_outline`, `unresolved_ref`, `ambiguous_ref`, `unresolved_group`, `unresolved_glob`, `unresolved_sheet`, `no_board_outline`, `invalid_channel_array` | The placer cannot obey an instruction of the floorplan. The circuit does not need the instruction. |
 | `clearance_board_edge`, `clearance_foreign_pad`, `clearance_foreign_track`, `clearance_foreign_via`, `clearance_foreign_zone`, `clearance_graphic_copper`, `clearance_hole`, `clearance_keepout`, `too_short`, `filter_ratio`, `invalid_geometry`, `existing_teardrop`, `disabled` | The program did not add a teardrop. The connection is complete without it. |
 | `board-probe.location`, `diff_pair`, `net_class`, `net_name`, `npth_pad`, `pth_pad`, `pad`, `via`, `power`, `sense` | This is a name for an object or for a selector. It is not a fault. |
+| `no_microvias` | The HDI lamination check ran on a board with no laser microvias; standard fabrication rules apply instead. |
 
 ## Troubleshooting
 
@@ -6213,6 +6360,31 @@ or `status` field is an explanation and has no row.
 | [`passive_rating.unknown`](troubleshooting/rule-not-supported.md) | A fitted passive part lacks a qualified rating, rail voltage or operating current. | Presence of qualified cached ratings and known rail voltages or currents. | Add qualified ratings to the part cache and declare rail voltages or currents in `--plan` or `--currents-file`. |
 | [`invalid_manifest`](troubleshooting/rule-not-supported.md) | A multi-board assembly manifest has an unsupported version, unknown field, duplicate identifier or invalid mate geometry. | Manifest schema version, board references, connector mate rows and rigid-loop constraints. | Correct the multi-board manifest fields and board references, then run the audit again. |
 | [`missing_data`](troubleshooting/rule-not-supported.md) | A required field, board file or connector datum is absent from a multi-board assembly input. | Presence of each required key in the multi-board manifest and referenced board files. | Supply the missing field or referenced board data before you rely on the assembly check. |
+| [`interface_net_mismatch`](troubleshooting/more-drc-errors.md) | Stacked or meeting HDI via interfaces join two different nets at the same coordinate. | Copper coordinates and net names of upper and lower vias across an HDI press interface. | Separate the vias or reconcile their net assignments before lamination. |
+| [`impossible_drill_span`](troubleshooting/rule-not-supported.md) | A drill span cannot be manufactured by any lamination step in the HDI buildup graph. | Via start and end layers against the available drill pairs in each lamination press. | Adjust the via span or update the HDI buildup sequence to include that drill pair. |
+| [`overlapping_drills`](troubleshooting/more-drc-errors.md) | Two drills share overlapping layer spans at the same location. | Layer-span bitmasks of concentric drills across the HDI press steps. | Remove the redundant drill or assign non-overlapping lamination spans. |
+| [`asymmetric_stackup`](troubleshooting/more-drc-errors.md) | Opposite plies in the HDI stackup are not symmetric in thickness or material. | Mirrored copper and dielectric thicknesses across the board centerline. | Balance opposing ply thicknesses and materials to prevent warpage. |
+| [`invalid_buildup`](troubleshooting/rule-not-supported.md) | The HDI buildup description produces no valid lamination press steps. | Buildup step sequence, core definition and outer copper layer count. | Provide a valid symmetric buildup graph matching the board's copper layers. |
+| [`incomplete_stackup`](troubleshooting/rule-not-supported.md) | The board or HDI process omits required copper or dielectric ply data. | Presence of stackup plies matching all copper layers and buildup steps. | Supply complete copper and dielectric ply thicknesses in the stackup and HDI process. |
+| [`incomplete_profile`](troubleshooting/rule-not-supported.md) | The HDI fabrication profile omits required microvia, stagger or thermal qualification limits. | Positive limits for cap thickness, stagger pitch, reflows and thermal cycles. | Complete all required numeric fields in the HDI capability profile. |
+| [`invalid_via_geometry`](troubleshooting/more-drc-errors.md) | An HDI via has non-finite coordinates or invalid pad or drill dimensions. | Via coordinates, pad diameter and finished or drilled diameter. | Fix the invalid via coordinates or dimensions in the board file. |
+| [`vippo_cap`](troubleshooting/blocked-pad-entry.md) | A via-in-pad plated-over structure lacks sufficient copper cap thickness or fill data. | Declared cap thickness against the profile's `min_cap_um` for VIPPO vias. | Specify filled-and-capped plating meeting `min_cap_um` or move the via out of the pad. |
+| [`stagger_pitch`](troubleshooting/more-drc-errors.md) | Staggered microvia centers are closer than the HDI profile's minimum stagger pitch. | Center-to-center distance between staggered microvias against `min_stagger_um`. | Increase the center spacing between staggered microvias to at least `min_stagger_um`. |
+| [`unknown_via_override`](troubleshooting/rule-not-supported.md) | An HDI process override references a via index outside the board's via table. | Override via indices against `pcb.vias.size()`. | Remove or update stale via override indices after editing the board. |
+| [`no_microvias`](troubleshooting/rule-not-supported.md) | An HDI audit ran on a board containing no laser microvias. | Count of microvias across the board's drill list. | Confirm the board uses microvias or use the standard fabrication audit instead. |
+| [`floor_depth_mm`](troubleshooting/more-drc-errors.md) | A milled board cavity depth disagrees with the stackup thickness down to its target floor layer. | Declared cavity depth in mm against cumulative stackup ply height to `floor_layer`. | Correct the cavity depth or target floor layer to match the stackup. |
+| [`power_w_per_mm2`](troubleshooting/more-drc-errors.md) | An embedded resistive film exceeds its maximum permitted power density. | Film dissipation divided by area in W/mm^2 against `max_w_per_mm2`. | Enlarge the embedded resistor area or reduce dissipated power. |
+| [`breakdown_v`](troubleshooting/more-drc-errors.md) | Applied working or hi-pot voltage meets or exceeds the IMS dielectric breakdown voltage. | Applied voltage against dielectric thickness times breakdown strength. | Increase dielectric thickness, select higher-strength insulation or lower test voltage. |
+| [`missing_boundary`](troubleshooting/rule-not-supported.md) | A cavity, coin or IMS thermal balance check lacks its required thermal boundary condition. | Presence of the boundary condition record in the construction audit input. | Supply the boundary temperature or heat-transfer coefficient before relying on the check. |
+| [`pad.identity`](troubleshooting/rule-not-supported.md) | A fabrication padstack entry has an invalid identifier or non-finite anchor coordinate. | Padstack name syntax and coordinate finiteness. | Give the padstack a valid identifier and finite coordinates. |
+| [`pad.layer`](troubleshooting/rule-not-supported.md) | A fabrication padstack places a land on an out-of-range layer or marks an outer land as removable. | Land layer index, hole presence and `remove_if_unconnected` flag. | Move the land to a valid copper layer and keep outer lands permanent. |
+| [`pad.layers`](troubleshooting/rule-not-supported.md) | A fabrication padstack omits required lands or disagrees with the library's copper layer count. | Padstack land count against `copper_z.size()`. | Define lands for the required outer or full-stack layers. |
+| [`pad.shape`](troubleshooting/more-drc-errors.md) | A fabrication padstack land has an invalid polygon or non-positive dimensions. | Land outline geometry and positive width/height/radius values. | Repair the padstack land dimensions or polygon outline. |
+| [`pad.thermal`](troubleshooting/more-drc-errors.md) | A fabrication padstack thermal relief uses an unsupported spoke count, width or angle. | Thermal relief spoke angle and geometry fields. | Use supported 0, 45 or 90 degree thermal spokes with positive dimensions. |
+| [`pad.opening`](troubleshooting/more-drc-errors.md) | A fabrication padstack solder-mask or paste opening contains a self-intersecting or invalid polygon. | Mask and paste opening polygons for simplicity and validity. | Replace the malformed mask or paste opening with a simple closed polygon. |
+| [`edge`](troubleshooting/more-drc-errors.md) | An edge-plating or board-edge fabrication padstack specification violates geometry or clearance rules. | Edge-plating span, wrap-around continuity and cutout clearances. | Correct the edge-plating span or move conflicting features clear of the board edge. |
+| [`library`](troubleshooting/rule-not-supported.md) | A fabrication padstack library has an invalid name, empty definitions or invalid copper stack heights. | Library identifier, pad/edge count and monotonic `copper_z` heights. | Provide a valid library name, stack heights and at least one padstack or edge definition. |
+| [`pin_count_mismatch`](troubleshooting/more-drc-errors.md) | The part's observed pin count disagrees with the pin table extracted from its local datasheet PDF. | `observed_pin_count` on the BOM component against extracted datasheet pin rows. | Verify the schematic symbol, footprint pin count and matched datasheet revision. |
 
 Some reports give a message without a code. For `impedance_deviations`,
 compare the calculated impedance with the target and tolerance. Check the

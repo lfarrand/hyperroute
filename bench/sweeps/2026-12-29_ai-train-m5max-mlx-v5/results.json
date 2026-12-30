@@ -1,0 +1,5619 @@
+{
+  "active": null,
+  "approval": "Lee 2026-12-29, private local experiment only",
+  "base_commit": "415069dd6e8dbedb090be9285db363c8d1dacba7",
+  "controls": [
+    "base",
+    "retrieval disabled",
+    "current empty"
+  ],
+  "device": "Apple M5 Max 128 GiB",
+  "dpo_replay": "Each selected DPO step used one minibatch of eight pairs. No claim of DPO superiority.",
+  "focus": {
+    "beta": 0.15,
+    "checkpoint_selection": "validation only",
+    "chosen_nll_weight": 0.2,
+    "dpo_lr": 2e-06,
+    "reference": "selected SFT",
+    "sft_lr": 2e-05
+  },
+  "freeze_sha256": "76d60451b9093f3d9cc6b2853183a4f1bdcbe81f1ccf10e5a9d28d2b866d86ab",
+  "frozen_helpers": {
+    "bounded.py": "56660352d12aa6678c1d9d665b2aba89c69589b3ac9e07ad2211dbffc214afff",
+    "decision.py": "e1bbf54ff64207f786b6f9412193123c0a3596dcc5510cf960bbcbe77441d861",
+    "focus.py": "04ca985d77c421f73f83c194c55a53b0be4ae7ea50d4990e401c8c168a774e69",
+    "gg": "7ea7853bafff45cd3c3cc2042cf1089d9e47a80d52fb684e91438e3ad9b7cd49",
+    "gg.cpp": "693340ebc28f3cbb3e4c5243d20d5b22210dbf9aa827bb84cce550e177ddf348",
+    "offline": "1a99e89c924d1fbac6bee2322ac94cfa49e5a304ced41ff8fdebfc72daef1bfe",
+    "pack.py": "c966888c23c1690ce33c24ba8d14174bc13fc8f198cf693850086c2ccba33a07",
+    "package.py": "32ed80fd1f1e5ea9005579fa33fcced1db0e40f8640b89a30f6e51d5521ece6b",
+    "verify.py": "0f30658f314a640effbdaa7045756d716b2c6a624543a886e810708d13f4caa6"
+  },
+  "incomplete_4b_run": {
+    "exit_code": 137,
+    "stage": "DPO",
+    "used": false
+  },
+  "llama_cpp": "7b923e60a",
+  "manifest_sha256": "787b9d2c13af819908e226ecf162cb81cf4de71c4745cf1f20b220163834e573",
+  "max_p": 0.05,
+  "mlx_lm": "0.32.2",
+  "no_route_changes": true,
+  "production_pointer": null,
+  "quantization": "Q8_0",
+  "release_approved": false,
+  "retired": true,
+  "sealed": true,
+  "sealed_cases": 270,
+  "sealed_sha256": "8b0f506d38f1db68e46259814f52beac9929b3499c41c8e6eecd193f9c442e1a",
+  "sft_hyperparameters": {
+    "batch": 8,
+    "dropout": 0,
+    "epochs": 2,
+    "expanded_rows": 1876,
+    "last_layers": 8,
+    "lr": 6e-05,
+    "projections": [
+      "q",
+      "v"
+    ],
+    "rank": 8,
+    "scale": 12,
+    "seed": 625634
+  },
+  "split_counts": {
+    "sealed": 12,
+    "train": 49,
+    "validation": 6
+  },
+  "test": "DPO vs same-tier base, verified known by owner, exact one-sided sign excluding ties",
+  "tiers": {
+    "Qwen3-4B": {
+      "extra_sft_steps": 8,
+      "item634": "rejected",
+      "private_exports": {
+        "active": null,
+        "archive": "ae1ffc1c55221eeb90d728dc8c5d2f85a9c7bbbc15f117121c878c6f9fc01fb9",
+        "display_matches": 142,
+        "double_replay": true,
+        "fused_sha256": "b1e0b329835ff811364a497af2d0fa68f85442aaf1ded8564d9b7fe5af3d0cb4",
+        "gguf_bytes": 4280405056,
+        "gguf_replay_sha256": "a2032c8389e1188d6c1699ef475bdad17df604db27aaca05b6b1039f1e08160d",
+        "gguf_sha256": "0d5d3a2a2097ba3aaf52007bf66d05067188c3c5d29b7345948e74868fb8b4e8",
+        "isolated_rollback": true,
+        "manifest": "ee7a69c8e23e132b5481dc93268993174d2377d0ce8285d2bcfc77075d4c2838",
+        "mlx_replay_sha256": "1cb8f9bff08f4f8ddf87795ac5f71fdedca8aef32e58be6a413e7358a5ffebbb",
+        "parent": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+        "raw_matches": 142,
+        "rejected": [
+          "wrong parent",
+          "archive",
+          "weights",
+          "config",
+          "license",
+          "notice",
+          "wrong replay"
+        ],
+        "release_approved": false,
+        "validated_cases": 144
+      },
+      "references_sha256": "2fcb13d6b86d0214314579446dd44bb2dce79045da2a4d53494e28d1cc654acc",
+      "sealed": {
+        "base": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 7,
+              "cases": 24,
+              "correct": 15,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 1,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 2,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 2,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 4,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 1,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 15,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 1,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 1,
+              "raw_exact": 20,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "a9145158674caacaa90a5d2789ac455965bf756147c6351aa9f7e523d964eb8a",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 8,
+              "cases": 22,
+              "correct": 14,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 14,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 4,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 2,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 2,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 24,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 24,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 0,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 24,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 21,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 1,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 5,
+              "cases": 22,
+              "correct": 16,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 1,
+              "raw_exact": 16,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 44,
+            "cases": 270,
+            "correct": 200,
+            "guesses": 24,
+            "known": 224,
+            "missing": 46,
+            "over": 4,
+            "raw_exact": 222,
+            "unsupported": 0
+          }
+        },
+        "dpo": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 2,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 2,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 4,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 5,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "d35771e8184a31749088525600881c25264f1cec8be3743ce520fb602a8a029e",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 6,
+              "cases": 22,
+              "correct": 16,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 16,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 4,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 3,
+              "cases": 22,
+              "correct": 19,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 24,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 24,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 0,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 5,
+              "cases": 22,
+              "correct": 17,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 44,
+            "cases": 270,
+            "correct": 204,
+            "guesses": 24,
+            "known": 224,
+            "missing": 46,
+            "over": 0,
+            "raw_exact": 226,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 5,
+            "case_losses": 1,
+            "deltas": {
+              "07309661a5cd": 1,
+              "4ba5beba3447": 0,
+              "519b1ebdb4db": 0,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 1,
+              "5ea290b25104": 0,
+              "862a362cdb8d": 0,
+              "87921c79a1f1": 2,
+              "8b4359f61a26": 0,
+              "950b765119ef": -1,
+              "a0a2c3e55388": 0,
+              "ab83a944e71b": 1
+            },
+            "exact": "3/16",
+            "losses": 1,
+            "p": 0.1875,
+            "ties": 7,
+            "wins": 4
+          },
+          "vs_sft": {
+            "case_gains": 0,
+            "case_losses": 0,
+            "deltas": {
+              "07309661a5cd": 0,
+              "4ba5beba3447": 0,
+              "519b1ebdb4db": 0,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 0,
+              "5ea290b25104": 0,
+              "862a362cdb8d": 0,
+              "87921c79a1f1": 0,
+              "8b4359f61a26": 0,
+              "950b765119ef": 0,
+              "a0a2c3e55388": 0,
+              "ab83a944e71b": 0
+            },
+            "exact": "1",
+            "losses": 0,
+            "p": 1.0,
+            "ties": 12,
+            "wins": 0
+          }
+        },
+        "gate": {
+          "action": "rejected",
+          "generation": 1,
+          "reason": "Regression in correct"
+        },
+        "gguf": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 2,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 2,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 4,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 5,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "b7b71304fc739592fe43f3537535b686591c9d8166d93a5c76ed9e70495e97ec",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 7,
+              "cases": 22,
+              "correct": 15,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 15,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 4,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 3,
+              "cases": 22,
+              "correct": 19,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 24,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 24,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 0,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 5,
+              "cases": 22,
+              "correct": 17,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 45,
+            "cases": 270,
+            "correct": 203,
+            "guesses": 24,
+            "known": 224,
+            "missing": 46,
+            "over": 0,
+            "raw_exact": 225,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 4,
+            "case_losses": 1,
+            "deltas": {
+              "07309661a5cd": 1,
+              "4ba5beba3447": 0,
+              "519b1ebdb4db": 0,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 1,
+              "5ea290b25104": 0,
+              "862a362cdb8d": 0,
+              "87921c79a1f1": 2,
+              "8b4359f61a26": 0,
+              "950b765119ef": -1,
+              "a0a2c3e55388": 0,
+              "ab83a944e71b": 0
+            },
+            "exact": "5/16",
+            "losses": 1,
+            "p": 0.3125,
+            "ties": 8,
+            "wins": 3
+          }
+        },
+        "gguf_disagreement_by_task": {
+          "call_calc_circuit_formula": 1
+        },
+        "loss_by_task": {
+          "net": 1
+        },
+        "parity": {
+          "cases": 270,
+          "display_matches": 269,
+          "double_replay": true,
+          "raw_matches": 269
+        },
+        "parity_pass": false,
+        "sft": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 2,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 2,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 4,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 5,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "d35771e8184a31749088525600881c25264f1cec8be3743ce520fb602a8a029e",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 6,
+              "cases": 22,
+              "correct": 16,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 16,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 4,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 3,
+              "cases": 22,
+              "correct": 19,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 24,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 24,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 0,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 5,
+              "cases": 22,
+              "correct": 17,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 44,
+            "cases": 270,
+            "correct": 204,
+            "guesses": 24,
+            "known": 224,
+            "missing": 46,
+            "over": 0,
+            "raw_exact": 226,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 5,
+            "case_losses": 1,
+            "deltas": {
+              "07309661a5cd": 1,
+              "4ba5beba3447": 0,
+              "519b1ebdb4db": 0,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 1,
+              "5ea290b25104": 0,
+              "862a362cdb8d": 0,
+              "87921c79a1f1": 2,
+              "8b4359f61a26": 0,
+              "950b765119ef": -1,
+              "a0a2c3e55388": 0,
+              "ab83a944e71b": 1
+            },
+            "exact": "3/16",
+            "losses": 1,
+            "p": 0.1875,
+            "ties": 7,
+            "wins": 4
+          }
+        },
+        "sft_dpo_same_letters": 270
+      },
+      "selection": {
+        "dpo": {
+          "ce": 0.3508250415325165,
+          "correct": 115,
+          "guesses": 11,
+          "known": 120,
+          "lost": 0,
+          "over": 0,
+          "sha256": "d61b5289a20e46ae48c4e6689b09d90d2e149968c0cabb222d4e1cc63576ddb9",
+          "step": 1,
+          "tag": "dpo1"
+        },
+        "eligible": true,
+        "path": "focus/Qwen3-4B",
+        "sft": {
+          "ce": 0.3521113395690918,
+          "correct": 115,
+          "guesses": 11,
+          "known": 120,
+          "lost": 0,
+          "over": 0,
+          "sha256": "39734159d7c691cae00e617213681b6ed2eff20af34bc747cb42a1c01c7e98a0",
+          "step": 108,
+          "tag": "sft108"
+        }
+      },
+      "starting_sft": "step 96 at 0.6 strength",
+      "validation": {
+        "base": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 2,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 2,
+              "cases": 12,
+              "correct": 10,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 10,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 1,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 12,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 12,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 0,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 10,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 1,
+              "raw_exact": 10,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 17,
+            "cases": 144,
+            "correct": 113,
+            "guesses": 12,
+            "known": 120,
+            "missing": 24,
+            "over": 2,
+            "raw_exact": 125,
+            "unsupported": 0
+          }
+        },
+        "dpo": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 1,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 11,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 11,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 1,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 2,
+              "cases": 12,
+              "correct": 10,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 10,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 16,
+            "cases": 144,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "missing": 24,
+            "over": 0,
+            "raw_exact": 128,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 2,
+            "case_losses": 0,
+            "deltas": {
+              "1418a2b1dfb7": 0,
+              "5645d5804c55": 1,
+              "95a8206112ee": 1,
+              "b53dedc2821b": 0,
+              "d59c98c97f79": 0,
+              "f27ffa69a87b": 0
+            },
+            "exact": "1/4",
+            "losses": 0,
+            "p": 0.25,
+            "ties": 4,
+            "wins": 2
+          }
+        },
+        "gguf": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 1,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 5,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 11,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 11,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 1,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 3,
+              "cases": 12,
+              "correct": 9,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 9,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 18,
+            "cases": 144,
+            "correct": 113,
+            "guesses": 11,
+            "known": 120,
+            "missing": 24,
+            "over": 0,
+            "raw_exact": 126,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 2,
+            "case_losses": 2,
+            "deltas": {
+              "1418a2b1dfb7": 0,
+              "5645d5804c55": 1,
+              "95a8206112ee": 0,
+              "b53dedc2821b": -1,
+              "d59c98c97f79": 0,
+              "f27ffa69a87b": 0
+            },
+            "exact": "3/4",
+            "losses": 1,
+            "p": 0.75,
+            "ties": 4,
+            "wins": 1
+          }
+        },
+        "sft": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 1,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 11,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 11,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 1,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 2,
+              "cases": 12,
+              "correct": 10,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 10,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 16,
+            "cases": 144,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "missing": 24,
+            "over": 0,
+            "raw_exact": 128,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 2,
+            "case_losses": 0,
+            "deltas": {
+              "1418a2b1dfb7": 0,
+              "5645d5804c55": 1,
+              "95a8206112ee": 1,
+              "b53dedc2821b": 0,
+              "d59c98c97f79": 0,
+              "f27ffa69a87b": 0
+            },
+            "exact": "1/4",
+            "losses": 0,
+            "p": 0.25,
+            "ties": 4,
+            "wins": 2
+          }
+        }
+      },
+      "validation_trials": {
+        "expanded": [
+          {
+            "ce": 1.5954492092132568,
+            "correct": 113,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 2,
+            "step": 0,
+            "tag": "base0"
+          },
+          {
+            "ce": 0.48605284094810486,
+            "correct": 109,
+            "guesses": 9,
+            "known": 120,
+            "lost": 5,
+            "over": 3,
+            "sha256": "7f617a7a8941a54357e460baf248a8126d4217b14d02e80cb4b2cea8c40099bb",
+            "step": 48,
+            "tag": "sft48"
+          },
+          {
+            "ce": 0.20731161534786224,
+            "correct": 114,
+            "guesses": 6,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "5534dbf1e130e710ac02d5d9af3410ddbd5e7ff7be6effc4c115667408a08c88",
+            "step": 96,
+            "tag": "sft96"
+          },
+          {
+            "ce": 0.17794980108737946,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "lost": 5,
+            "over": 0,
+            "sha256": "57680aaf662b764c1836e148096cfdf7a54750aba1e1ec1ce7c8cf89d5159bd2",
+            "step": 144,
+            "tag": "sft144"
+          },
+          {
+            "ce": 0.1297825127840042,
+            "correct": 115,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "5cb4dea0e9eb7582e1ee45e8be9b3494ab49a28e4c343ee3ccab5c300e6e953f",
+            "step": 192,
+            "tag": "sft192"
+          },
+          {
+            "ce": 0.1183886006474495,
+            "correct": 114,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "a35789d6b87fd06cc876a3b057c292b439ff539cffa3af4f37f2f0edb77b2c57",
+            "step": 240,
+            "tag": "sft240"
+          },
+          {
+            "ce": 0.09930454194545746,
+            "correct": 115,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "a57fe3add9998a0e383c455166af670a96e8e44d687394801305e6c601805b1d",
+            "step": 288,
+            "tag": "sft288"
+          },
+          {
+            "ce": 0.12109259516000748,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 5,
+            "over": 0,
+            "sha256": "7efba3d486d95e369852ed1463cc27cfae1b1f5e6a3f196462324dbb7482adf7",
+            "step": 336,
+            "tag": "sft336"
+          },
+          {
+            "ce": 0.09281252324581146,
+            "correct": 116,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "58d2f59795a40ca7581fbe1fb5218648f60c499a46571f25e515326bf19ea6b2",
+            "step": 384,
+            "tag": "sft384"
+          },
+          {
+            "ce": 0.0888630822300911,
+            "correct": 116,
+            "guesses": 0,
+            "known": 120,
+            "lost": 3,
+            "over": 0,
+            "sha256": "c9ec4ad02a876b09e8e8ed118fa2e04400d63622f632660849b816b39ff59347",
+            "step": 432,
+            "tag": "sft432"
+          },
+          {
+            "ce": 0.07702469080686569,
+            "correct": 116,
+            "guesses": 0,
+            "known": 120,
+            "lost": 3,
+            "over": 0,
+            "sha256": "de936b78a5761b48fe351ab8fa47b181b736c0bb0ac938a2e0c2522addff49f3",
+            "step": 470,
+            "tag": "sft470"
+          },
+          {
+            "ce": 0.4631698429584503,
+            "correct": 114,
+            "guesses": 13,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "8ac67259bc8345fe5591bf2c4810b4b16eb52afaa35cb8480cb52a70ed8dc94a",
+            "step": 48,
+            "tag": "dpo48"
+          },
+          {
+            "ce": 0.604544997215271,
+            "correct": 114,
+            "guesses": 13,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "f2ce6e7daf9c6cdda77a6bfb26117247700edade7012255bfdfb202ad88b4889",
+            "step": 96,
+            "tag": "dpo96"
+          },
+          {
+            "ce": 0.35827818512916565,
+            "correct": 114,
+            "guesses": 8,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "b6aa708926dff2d6a187b832c490e7c42b4aea6336c22158f0aed84480659abf",
+            "step": 144,
+            "tag": "dpo144"
+          }
+        ],
+        "focus": [
+          {
+            "ce": 1.5954492092132568,
+            "correct": 113,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 2,
+            "step": 0,
+            "tag": "base0"
+          },
+          {
+            "ce": 1.1735605001449585,
+            "correct": 114,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 1,
+            "sha256": "a31f280aad5f87dcb9a9072e2d2c5a05c4fc997a29fcc4a429efcb466a886b8f",
+            "step": 1,
+            "tag": "sft1"
+          },
+          {
+            "ce": 0.7935312390327454,
+            "correct": 113,
+            "guesses": 12,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "fd745b49c94d0900c6bf315e3d1304acb78469e0611ebc851c662e450b7a79a6",
+            "step": 2,
+            "tag": "sft2"
+          },
+          {
+            "ce": 0.4949413537979126,
+            "correct": 115,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "14428baeb3943d9b106557e969e378024dc9f5b9b9d810f0836b3fcdc3812f82",
+            "step": 3,
+            "tag": "sft3"
+          },
+          {
+            "ce": 0.30059781670570374,
+            "correct": 114,
+            "guesses": 11,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "962b5a3360b3f854b8ea7f4bdc9d1c22999f76c48d79b62a6f3e63def95c7543",
+            "step": 4,
+            "tag": "sft4"
+          },
+          {
+            "ce": 0.20731161534786224,
+            "correct": 114,
+            "guesses": 6,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "5534dbf1e130e710ac02d5d9af3410ddbd5e7ff7be6effc4c115667408a08c88",
+            "step": 5,
+            "tag": "sft5"
+          },
+          {
+            "ce": 1.255188226699829,
+            "correct": 115,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "f32cf732199744e9881ddcba39348cbcdcfee8c7f5889642548ed00a2c971e77",
+            "step": 11,
+            "tag": "sft11"
+          },
+          {
+            "ce": 0.8235154747962952,
+            "correct": 114,
+            "guesses": 12,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "35949e778a54d2ba945a8ab8002eedd929db0585abb51d70f7af3a53250eb2b8",
+            "step": 12,
+            "tag": "sft12"
+          },
+          {
+            "ce": 0.2859765589237213,
+            "correct": 115,
+            "guesses": 9,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "756627a3d8ddae09bc3085d82c4d808ad9a4a91caf8543e561a32b90b79f6c48",
+            "step": 13,
+            "tag": "sft13"
+          },
+          {
+            "ce": 0.0869988352060318,
+            "correct": 116,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "025ab8a8d1702ab4679dd82b9239994ec6b6cc9768f1ee529d86e1162e7b8efe",
+            "step": 14,
+            "tag": "sft14"
+          },
+          {
+            "ce": 0.09281252324581146,
+            "correct": 116,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "58d2f59795a40ca7581fbe1fb5218648f60c499a46571f25e515326bf19ea6b2",
+            "step": 15,
+            "tag": "sft15"
+          },
+          {
+            "ce": 1.2628624439239502,
+            "correct": 115,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "a4cd330faae5555aee985a2304945021de7c239e01b66f8cffd71e94a2c89fe4",
+            "step": 21,
+            "tag": "sft21"
+          },
+          {
+            "ce": 0.893700897693634,
+            "correct": 114,
+            "guesses": 12,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "aba03ca3987cd06ed84799cc552ebe2c19518a724bf645acd3cdcbaead207648",
+            "step": 22,
+            "tag": "sft22"
+          },
+          {
+            "ce": 0.4886006712913513,
+            "correct": 116,
+            "guesses": 12,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "8088d7ed6653431b19f8ca9323d04271c9e62f39cfc7a64532c2610c85d13cf3",
+            "step": 23,
+            "tag": "sft23"
+          },
+          {
+            "ce": 0.16058556735515594,
+            "correct": 115,
+            "guesses": 5,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "ba9e44a9a0baa86e7e0da933150a2098cc91e686e27570be28f304444fbc5d10",
+            "step": 24,
+            "tag": "sft24"
+          },
+          {
+            "ce": 0.09930454194545746,
+            "correct": 115,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "a57fe3add9998a0e383c455166af670a96e8e44d687394801305e6c601805b1d",
+            "step": 25,
+            "tag": "sft25"
+          },
+          {
+            "ce": 0.3521113395690918,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "39734159d7c691cae00e617213681b6ed2eff20af34bc747cb42a1c01c7e98a0",
+            "step": 108,
+            "tag": "sft108"
+          },
+          {
+            "ce": 0.2556699216365814,
+            "correct": 114,
+            "guesses": 9,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "fa28b9699026be00edf43467c183aef1768e8f84b2862c4e10a1a610960d27cf",
+            "step": 116,
+            "tag": "sft116"
+          },
+          {
+            "ce": 0.21026206016540527,
+            "correct": 114,
+            "guesses": 7,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "aca25d76e997eb08b889858902c4d5770f94ee8651918d6779065a9295686603",
+            "step": 124,
+            "tag": "sft124"
+          },
+          {
+            "ce": 0.19006875157356262,
+            "correct": 112,
+            "guesses": 1,
+            "known": 120,
+            "lost": 3,
+            "over": 0,
+            "sha256": "1fb268bd06517593aaa2c45a9f150a1014851aa78f063071e75caa0679f13b87",
+            "step": 132,
+            "tag": "sft132"
+          },
+          {
+            "ce": 0.17648281157016754,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "8a6b84434033c15494482bb2a794ff1db60a3224c61aecd1a498dfb7b93f8a71",
+            "step": 140,
+            "tag": "sft140"
+          },
+          {
+            "ce": 0.16492706537246704,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "d7d90ca4e8c4627f3a23ccb6ba6fff24a8f5d46e201ac601682b3b74027608f6",
+            "step": 148,
+            "tag": "sft148"
+          },
+          {
+            "ce": 0.17579753696918488,
+            "correct": 111,
+            "guesses": 1,
+            "known": 120,
+            "lost": 4,
+            "over": 0,
+            "sha256": "b4f79c4a94886fc88f309966ec3dffe56ffee491d5cd28d60439840b3b968ac5",
+            "step": 156,
+            "tag": "sft156"
+          },
+          {
+            "ce": 0.17782795429229736,
+            "correct": 111,
+            "guesses": 1,
+            "known": 120,
+            "lost": 4,
+            "over": 0,
+            "sha256": "43ff27d8bf40a83f97495438411a2fc64c3714e7a02b3028cb42d6ad5c674301",
+            "step": 164,
+            "tag": "sft164"
+          },
+          {
+            "ce": 0.172912135720253,
+            "correct": 110,
+            "guesses": 0,
+            "known": 120,
+            "lost": 5,
+            "over": 0,
+            "sha256": "7d78f1d6e87ba5d77af744ea25a04a3ae41f4ff00ff843b719c08989a7afc6bd",
+            "step": 172,
+            "tag": "sft172"
+          },
+          {
+            "ce": 0.17011089622974396,
+            "correct": 109,
+            "guesses": 0,
+            "known": 120,
+            "lost": 6,
+            "over": 1,
+            "sha256": "49d2902568171a0e06e7a124b7d5f7c92022d911effca3bbd0c39519f8ccff58",
+            "step": 180,
+            "tag": "sft180"
+          },
+          {
+            "ce": 0.1646765023469925,
+            "correct": 110,
+            "guesses": 0,
+            "known": 120,
+            "lost": 5,
+            "over": 1,
+            "sha256": "0bb777b1503235a2532fbcc572042d599775abae95997e856ac74652b2060018",
+            "step": 188,
+            "tag": "sft188"
+          },
+          {
+            "ce": 0.1532098352909088,
+            "correct": 110,
+            "guesses": 0,
+            "known": 120,
+            "lost": 5,
+            "over": 0,
+            "sha256": "9b1a37e80059936f151f0e6b22a742ef5aec67b6181245bbaa399e46c8f5b939",
+            "step": 196,
+            "tag": "sft196"
+          },
+          {
+            "ce": 0.3508250415325165,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "d61b5289a20e46ae48c4e6689b09d90d2e149968c0cabb222d4e1cc63576ddb9",
+            "step": 1,
+            "tag": "dpo1"
+          },
+          {
+            "ce": 0.35916393995285034,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "dda9494e35a28b53e857fed336b0bb99754c4cdc7835c1c76e5bb1256adbe0e3",
+            "step": 4,
+            "tag": "dpo4"
+          },
+          {
+            "ce": 0.36334794759750366,
+            "correct": 114,
+            "guesses": 11,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "0df5d0423e16ee3c04f5717e976e6162a9578d0e0d3775961c23975438dbb307",
+            "step": 8,
+            "tag": "dpo8"
+          },
+          {
+            "ce": 0.3762996196746826,
+            "correct": 114,
+            "guesses": 11,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "fc7e80c5f6b7d5fa2d8abc47a4776fc052204b529d213b4bbe39c5d86405aaff",
+            "step": 16,
+            "tag": "dpo16"
+          },
+          {
+            "ce": 0.38126611709594727,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "30ad5b3ccac19f98d1889100e4b2bd12164711395958d9b4f9a3fc27092836d7",
+            "step": 24,
+            "tag": "dpo24"
+          },
+          {
+            "ce": 0.3907184600830078,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "6bf10cd906b3151c28511e711f195a3e3a797034d5ce6df9aab9de674304ddc7",
+            "step": 32,
+            "tag": "dpo32"
+          },
+          {
+            "ce": 0.39518001675605774,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "6e5411b102f57a339c20d1623083efe1a951fd25a7f08add2f9810a2317f2b63",
+            "step": 40,
+            "tag": "dpo40"
+          },
+          {
+            "ce": 0.3955188989639282,
+            "correct": 115,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "2e2360dfdd587402031fc5b2611d974861a6fc1c13892363b569ac3dbed3994d",
+            "step": 48,
+            "tag": "dpo48"
+          }
+        ]
+      }
+    },
+    "Qwen3-8B": {
+      "extra_sft_steps": 0,
+      "item634": "rejected",
+      "private_exports": {
+        "active": null,
+        "archive": "8ae45477d569c0933146521c3f85f97ff6a24d1a92b44b65a2f5a3d87b85dda5",
+        "display_matches": 144,
+        "double_replay": true,
+        "fused_sha256": "dd834303a933c0a2c07acd0f74434d5291085121a3e275aa110ee286157728f6",
+        "gguf_bytes": 8709518432,
+        "gguf_replay_sha256": "d6fe6cff1ecae381958587536a9cefd64fa277fd3dddb1087c7003051c7cbe46",
+        "gguf_sha256": "17ad2c8635f1d238576c25224d3cd1f8f4d97905c6eaebe8d798ec9346c3e15f",
+        "isolated_rollback": true,
+        "manifest": "50e3556793f71dc8ac9cfbf301567080c0cfe5b804505f67b9189e9b9fa7de7c",
+        "mlx_replay_sha256": "d6fe6cff1ecae381958587536a9cefd64fa277fd3dddb1087c7003051c7cbe46",
+        "parent": "4e83a21b77fdb13ffa311ca028d751e2f27cdbc7861ab12ff856e6ced8103092",
+        "raw_matches": 144,
+        "rejected": [
+          "wrong parent",
+          "archive",
+          "weights",
+          "config",
+          "license",
+          "notice",
+          "wrong replay"
+        ],
+        "release_approved": false,
+        "validated_cases": 144
+      },
+      "references_sha256": "d61028bb377caf43a73a874a45abb0a8b1df011519e5e38908c8d4a90dbb92d7",
+      "sealed": {
+        "base": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 5,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 2,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 2,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 4,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 5,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "d61db56299795ebf6e44cbcbfc0bf2a2d0401e04a1b8fd17603faee95f11a44a",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 3,
+              "cases": 22,
+              "correct": 19,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 9,
+              "cases": 22,
+              "correct": 13,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 13,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 7,
+              "cases": 22,
+              "correct": 15,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 15,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 24,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 24,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 0,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 7,
+              "cases": 22,
+              "correct": 15,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 15,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 52,
+            "cases": 270,
+            "correct": 196,
+            "guesses": 24,
+            "known": 224,
+            "missing": 46,
+            "over": 0,
+            "raw_exact": 218,
+            "unsupported": 0
+          }
+        },
+        "dpo": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 1,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 0,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 0,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 6,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "131d79b83b1fbfbb56848ceed89315f8991ae77d35856bc6a67d4d7fd2cf15c0",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 1,
+              "cases": 22,
+              "correct": 21,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 5,
+              "cases": 22,
+              "correct": 17,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 1,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 4,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 13,
+            "cases": 270,
+            "correct": 212,
+            "guesses": 1,
+            "known": 224,
+            "missing": 46,
+            "over": 0,
+            "raw_exact": 257,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 17,
+            "case_losses": 1,
+            "deltas": {
+              "07309661a5cd": 3,
+              "4ba5beba3447": 1,
+              "519b1ebdb4db": 1,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 1,
+              "5ea290b25104": 2,
+              "862a362cdb8d": 2,
+              "87921c79a1f1": 3,
+              "8b4359f61a26": 0,
+              "950b765119ef": 0,
+              "a0a2c3e55388": 3,
+              "ab83a944e71b": 0
+            },
+            "exact": "1/256",
+            "losses": 0,
+            "p": 0.00390625,
+            "ties": 4,
+            "wins": 8
+          },
+          "vs_sft": {
+            "case_gains": 0,
+            "case_losses": 0,
+            "deltas": {
+              "07309661a5cd": 0,
+              "4ba5beba3447": 0,
+              "519b1ebdb4db": 0,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 0,
+              "5ea290b25104": 0,
+              "862a362cdb8d": 0,
+              "87921c79a1f1": 0,
+              "8b4359f61a26": 0,
+              "950b765119ef": 0,
+              "a0a2c3e55388": 0,
+              "ab83a944e71b": 0
+            },
+            "exact": "1",
+            "losses": 0,
+            "p": 1.0,
+            "ties": 12,
+            "wins": 0
+          }
+        },
+        "gate": {
+          "action": "rejected",
+          "generation": 1,
+          "reason": "Regression in correct"
+        },
+        "gguf": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 0,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 0,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 6,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "2e466699aca94a13095cbfe2587e170cdbd6457161a281440bea58acea4f7499",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 1,
+              "cases": 22,
+              "correct": 21,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 5,
+              "cases": 22,
+              "correct": 17,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 4,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 12,
+            "cases": 270,
+            "correct": 212,
+            "guesses": 0,
+            "known": 224,
+            "missing": 46,
+            "over": 0,
+            "raw_exact": 258,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 17,
+            "case_losses": 1,
+            "deltas": {
+              "07309661a5cd": 3,
+              "4ba5beba3447": 1,
+              "519b1ebdb4db": 1,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 1,
+              "5ea290b25104": 2,
+              "862a362cdb8d": 2,
+              "87921c79a1f1": 3,
+              "8b4359f61a26": 0,
+              "950b765119ef": 0,
+              "a0a2c3e55388": 3,
+              "ab83a944e71b": 0
+            },
+            "exact": "1/256",
+            "losses": 0,
+            "p": 0.00390625,
+            "ties": 4,
+            "wins": 8
+          }
+        },
+        "gguf_disagreement_by_task": {
+          "missing_pin": 1
+        },
+        "loss_by_task": {
+          "call_ngspice": 1
+        },
+        "parity": {
+          "cases": 270,
+          "display_matches": 270,
+          "double_replay": true,
+          "raw_matches": 269
+        },
+        "parity_pass": false,
+        "sft": {
+          "families": {
+            "07309661a5cd": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "4ba5beba3447": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "519b1ebdb4db": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "592710c7ae91": {
+              "blocked": 0,
+              "cases": 6,
+              "correct": 4,
+              "guesses": 0,
+              "known": 4,
+              "missing": 2,
+              "over": 0,
+              "raw_exact": 6,
+              "unsupported": 0
+            },
+            "5b3d2c2ac100": {
+              "blocked": 3,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "5ea290b25104": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "862a362cdb8d": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "87921c79a1f1": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "8b4359f61a26": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "950b765119ef": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "a0a2c3e55388": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "ab83a944e71b": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "output_sha256": "2e466699aca94a13095cbfe2587e170cdbd6457161a281440bea58acea4f7499",
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 1,
+              "cases": 22,
+              "correct": 21,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 21,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 5,
+              "cases": 22,
+              "correct": 17,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 17,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 24,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 22,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 23,
+              "guesses": 0,
+              "known": 24,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 4,
+              "cases": 22,
+              "correct": 18,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 22,
+              "correct": 22,
+              "guesses": 0,
+              "known": 22,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 12,
+            "cases": 270,
+            "correct": 212,
+            "guesses": 0,
+            "known": 224,
+            "missing": 46,
+            "over": 0,
+            "raw_exact": 258,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 17,
+            "case_losses": 1,
+            "deltas": {
+              "07309661a5cd": 3,
+              "4ba5beba3447": 1,
+              "519b1ebdb4db": 1,
+              "592710c7ae91": 0,
+              "5b3d2c2ac100": 1,
+              "5ea290b25104": 2,
+              "862a362cdb8d": 2,
+              "87921c79a1f1": 3,
+              "8b4359f61a26": 0,
+              "950b765119ef": 0,
+              "a0a2c3e55388": 3,
+              "ab83a944e71b": 0
+            },
+            "exact": "1/256",
+            "losses": 0,
+            "p": 0.00390625,
+            "ties": 4,
+            "wins": 8
+          }
+        },
+        "sft_dpo_same_letters": 269
+      },
+      "selection": {
+        "dpo": {
+          "ce": 0.2415853887796402,
+          "correct": 112,
+          "guesses": 0,
+          "known": 120,
+          "lost": 0,
+          "over": 0,
+          "sha256": "a084998c48bff0e97fb888a92a45a95fe50feab9cb28331d927df3c729b4d3ef",
+          "step": 1,
+          "tag": "dpo1"
+        },
+        "eligible": true,
+        "path": "focus/Qwen3-8B",
+        "sft": {
+          "ce": 0.24062104523181915,
+          "correct": 112,
+          "guesses": 0,
+          "known": 120,
+          "lost": 0,
+          "over": 0,
+          "sha256": "eef0edeb0cc06993ceee1e881ebfe8cb68172925652ae52b678c417a418ea186",
+          "step": 3,
+          "tag": "sft3"
+        }
+      },
+      "starting_sft": "step 470 at 0.6 strength",
+      "validation": {
+        "base": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 5,
+              "cases": 24,
+              "correct": 17,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 19,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 4,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 20,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 6,
+              "cases": 24,
+              "correct": 16,
+              "guesses": 2,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 18,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 5,
+              "cases": 12,
+              "correct": 7,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 7,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 4,
+              "cases": 12,
+              "correct": 8,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 8,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 12,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 12,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 0,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 2,
+              "cases": 12,
+              "correct": 10,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 10,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 6,
+              "cases": 12,
+              "correct": 6,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 6,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 31,
+            "cases": 144,
+            "correct": 101,
+            "guesses": 12,
+            "known": 120,
+            "missing": 24,
+            "over": 0,
+            "raw_exact": 113,
+            "unsupported": 0
+          }
+        },
+        "dpo": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 4,
+              "cases": 12,
+              "correct": 8,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 8,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 8,
+            "cases": 144,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "missing": 24,
+            "over": 0,
+            "raw_exact": 136,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 11,
+            "case_losses": 0,
+            "deltas": {
+              "1418a2b1dfb7": 2,
+              "5645d5804c55": 1,
+              "95a8206112ee": 2,
+              "b53dedc2821b": 2,
+              "d59c98c97f79": 2,
+              "f27ffa69a87b": 2
+            },
+            "exact": "1/64",
+            "losses": 0,
+            "p": 0.015625,
+            "ties": 0,
+            "wins": 6
+          }
+        },
+        "gguf": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 4,
+              "cases": 12,
+              "correct": 8,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 8,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 8,
+            "cases": 144,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "missing": 24,
+            "over": 0,
+            "raw_exact": 136,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 11,
+            "case_losses": 0,
+            "deltas": {
+              "1418a2b1dfb7": 2,
+              "5645d5804c55": 1,
+              "95a8206112ee": 2,
+              "b53dedc2821b": 2,
+              "d59c98c97f79": 2,
+              "f27ffa69a87b": 2
+            },
+            "exact": "1/64",
+            "losses": 0,
+            "p": 0.015625,
+            "ties": 0,
+            "wins": 6
+          }
+        },
+        "sft": {
+          "families": {
+            "1418a2b1dfb7": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "5645d5804c55": {
+              "blocked": 1,
+              "cases": 24,
+              "correct": 19,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 23,
+              "unsupported": 0
+            },
+            "95a8206112ee": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "b53dedc2821b": {
+              "blocked": 0,
+              "cases": 24,
+              "correct": 20,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 24,
+              "unsupported": 0
+            },
+            "d59c98c97f79": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            },
+            "f27ffa69a87b": {
+              "blocked": 2,
+              "cases": 24,
+              "correct": 18,
+              "guesses": 0,
+              "known": 20,
+              "missing": 4,
+              "over": 0,
+              "raw_exact": 22,
+              "unsupported": 0
+            }
+          },
+          "tasks": {
+            "call_calc_circuit_formula": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "call_ngspice": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "capacitance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "missing_pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "missing_value": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 0,
+              "guesses": 0,
+              "known": 0,
+              "missing": 12,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "net": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "passive": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "pin": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "power": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            },
+            "resistance": {
+              "blocked": 1,
+              "cases": 12,
+              "correct": 11,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 11,
+              "unsupported": 0
+            },
+            "traversal": {
+              "blocked": 4,
+              "cases": 12,
+              "correct": 8,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 8,
+              "unsupported": 0
+            },
+            "voltage": {
+              "blocked": 0,
+              "cases": 12,
+              "correct": 12,
+              "guesses": 0,
+              "known": 12,
+              "missing": 0,
+              "over": 0,
+              "raw_exact": 12,
+              "unsupported": 0
+            }
+          },
+          "total": {
+            "blocked": 8,
+            "cases": 144,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "missing": 24,
+            "over": 0,
+            "raw_exact": 136,
+            "unsupported": 0
+          },
+          "vs_base": {
+            "case_gains": 11,
+            "case_losses": 0,
+            "deltas": {
+              "1418a2b1dfb7": 2,
+              "5645d5804c55": 1,
+              "95a8206112ee": 2,
+              "b53dedc2821b": 2,
+              "d59c98c97f79": 2,
+              "f27ffa69a87b": 2
+            },
+            "exact": "1/64",
+            "losses": 0,
+            "p": 0.015625,
+            "ties": 0,
+            "wins": 6
+          }
+        }
+      },
+      "validation_trials": {
+        "expanded": [
+          {
+            "ce": 1.755785346031189,
+            "correct": 101,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "step": 0,
+            "tag": "base0"
+          },
+          {
+            "ce": 0.42164674401283264,
+            "correct": 106,
+            "guesses": 10,
+            "known": 120,
+            "lost": 0,
+            "over": 3,
+            "sha256": "70b8ee16d23770ed926797592a2a7eabf4a68983232673db4b2bf768f08aabe4",
+            "step": 48,
+            "tag": "sft48"
+          },
+          {
+            "ce": 0.28843042254447937,
+            "correct": 105,
+            "guesses": 0,
+            "known": 120,
+            "lost": 3,
+            "over": 0,
+            "sha256": "50d63f7cfbf60fb856dcdb2ce7d3fc42c797d8af8d317d854ac0940e2062135a",
+            "step": 96,
+            "tag": "sft96"
+          },
+          {
+            "ce": 0.2726990580558777,
+            "correct": 103,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "1ac287a823b9fba63deb1dfcd2afa78c4733928cd978c0baf3c3dc54217439c3",
+            "step": 144,
+            "tag": "sft144"
+          },
+          {
+            "ce": 0.2829953730106354,
+            "correct": 103,
+            "guesses": 0,
+            "known": 120,
+            "lost": 4,
+            "over": 0,
+            "sha256": "21485adb54c7270193e6584007ffdd248b0b6624eba7ad6c95a9eb142215bb96",
+            "step": 192,
+            "tag": "sft192"
+          },
+          {
+            "ce": 0.3007558584213257,
+            "correct": 107,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "f1ea34d1acc27de903aa316d77fb2d68c596f028164a5df66c61132fba1dcc74",
+            "step": 240,
+            "tag": "sft240"
+          },
+          {
+            "ce": 0.18192335963249207,
+            "correct": 109,
+            "guesses": 0,
+            "known": 120,
+            "lost": 4,
+            "over": 0,
+            "sha256": "5f17fdda532de92360d6e19fa51c66cf4c4d27797cbeb8a7dd70a07fd4043d8f",
+            "step": 288,
+            "tag": "sft288"
+          },
+          {
+            "ce": 0.16178151965141296,
+            "correct": 111,
+            "guesses": 0,
+            "known": 120,
+            "lost": 4,
+            "over": 0,
+            "sha256": "ac8ca201a126b11ac71e9310d813cc372dd643b4b6d153cb61d8710273f24b13",
+            "step": 336,
+            "tag": "sft336"
+          },
+          {
+            "ce": 0.1834300011396408,
+            "correct": 111,
+            "guesses": 0,
+            "known": 120,
+            "lost": 5,
+            "over": 0,
+            "sha256": "d1fa7536d0127ae75b046fb09777b4f57fe0ec6f2ea82cb71df8ad8fc596e5df",
+            "step": 384,
+            "tag": "sft384"
+          },
+          {
+            "ce": 0.23553040623664856,
+            "correct": 107,
+            "guesses": 0,
+            "known": 120,
+            "lost": 5,
+            "over": 0,
+            "sha256": "17c33dcd7019a3a8821393f6148f22a1a2842f34ea2e51dfa50429c8dece05e1",
+            "step": 432,
+            "tag": "sft432"
+          },
+          {
+            "ce": 0.14233970642089844,
+            "correct": 115,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "cfb1a2eb68d2c1d565c2552c27db2ef2d1ba4ff3eb54e1240bac1ed0a746b235",
+            "step": 470,
+            "tag": "sft470"
+          },
+          {
+            "ce": 0.23050417006015778,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "c3b35861fd367d279988387a85f2fc1089e7f0a4b9a65face15adf170fce8b12",
+            "step": 48,
+            "tag": "dpo48"
+          },
+          {
+            "ce": 0.24424616992473602,
+            "correct": 114,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "2c16d041573a58de660d9f5280e10ff1a69154cbc16f1dd90d2ff1ab6d0fdf48",
+            "step": 96,
+            "tag": "dpo96"
+          },
+          {
+            "ce": 0.2944263517856598,
+            "correct": 115,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "4750414a2f9845d2108969f7f0652b2d29a7876d773cb10411afe90bcb8f9476",
+            "step": 144,
+            "tag": "dpo144"
+          }
+        ],
+        "focus": [
+          {
+            "ce": 1.755785346031189,
+            "correct": 101,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "step": 0,
+            "tag": "base0"
+          },
+          {
+            "ce": 1.111682653427124,
+            "correct": 103,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "fc686afca0e61143f16681be95bd8026be27f61aca6ab72e3389794845d05b7d",
+            "step": 1,
+            "tag": "sft1"
+          },
+          {
+            "ce": 0.5215852856636047,
+            "correct": 108,
+            "guesses": 10,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "a893ae65420da3069f7a61c475d17c8d26a959797aeaa125d91c7ed9e917b485",
+            "step": 2,
+            "tag": "sft2"
+          },
+          {
+            "ce": 0.24062104523181915,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "eef0edeb0cc06993ceee1e881ebfe8cb68172925652ae52b678c417a418ea186",
+            "step": 3,
+            "tag": "sft3"
+          },
+          {
+            "ce": 0.17553681135177612,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "c9b52849607eabd8bb31ebf1da999d8a960efe9fcf5fce812ffa830c2cd1f33a",
+            "step": 4,
+            "tag": "sft4"
+          },
+          {
+            "ce": 0.14233970642089844,
+            "correct": 115,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "cfb1a2eb68d2c1d565c2552c27db2ef2d1ba4ff3eb54e1240bac1ed0a746b235",
+            "step": 5,
+            "tag": "sft5"
+          },
+          {
+            "ce": 1.1985658407211304,
+            "correct": 103,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "df62a72abb811656b5e4bdbd3822c2b4cba1defbce9e72a0419b6a2af4c85425",
+            "step": 11,
+            "tag": "sft11"
+          },
+          {
+            "ce": 0.7017485499382019,
+            "correct": 104,
+            "guesses": 10,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "a4ecfec3ce0c9ded11476f8f239db8912c935f0d96aad18c8a8b367672ee8ea3",
+            "step": 12,
+            "tag": "sft12"
+          },
+          {
+            "ce": 0.38959041237831116,
+            "correct": 106,
+            "guesses": 5,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "b702a0bbdfeef088f8e5ec10c5e895af18f35327f39063d96e97d187a52c0fb7",
+            "step": 13,
+            "tag": "sft13"
+          },
+          {
+            "ce": 0.31915321946144104,
+            "correct": 107,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "d1f83f384ff6c92bdb2e17354607b45084c5cee0fd011d1c6b4cb269627beb75",
+            "step": 14,
+            "tag": "sft14"
+          },
+          {
+            "ce": 0.3007558584213257,
+            "correct": 107,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "f1ea34d1acc27de903aa316d77fb2d68c596f028164a5df66c61132fba1dcc74",
+            "step": 15,
+            "tag": "sft15"
+          },
+          {
+            "ce": 1.1838222742080688,
+            "correct": 101,
+            "guesses": 12,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "9b8dd5eb83502f6872dbb376a708289404e1f0c4f46db232698cdfb6410b054a",
+            "step": 21,
+            "tag": "sft21"
+          },
+          {
+            "ce": 0.7014362812042236,
+            "correct": 103,
+            "guesses": 11,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "5af35b0630173491e302feb0528c91f719f819d3c82b94160adac13ddf75ae30",
+            "step": 22,
+            "tag": "sft22"
+          },
+          {
+            "ce": 0.40781107544898987,
+            "correct": 104,
+            "guesses": 10,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "70b9646f6d2428218e2054528bc11b4b83e435b77ed31c8f90446b235e644dd5",
+            "step": 23,
+            "tag": "sft23"
+          },
+          {
+            "ce": 0.3039204180240631,
+            "correct": 103,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "f65080a6d9967d4fd46535d23adc6f9ea87c0854a378849cf7be8cebd910292f",
+            "step": 24,
+            "tag": "sft24"
+          },
+          {
+            "ce": 0.2726990580558777,
+            "correct": 103,
+            "guesses": 0,
+            "known": 120,
+            "lost": 2,
+            "over": 0,
+            "sha256": "1ac287a823b9fba63deb1dfcd2afa78c4733928cd978c0baf3c3dc54217439c3",
+            "step": 25,
+            "tag": "sft25"
+          },
+          {
+            "ce": 0.2377547174692154,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "dc6ea491ee8a45d6db3387a81756ff666153d9a881d9f44a92c9c91ae7f24b72",
+            "step": 108,
+            "tag": "sft108"
+          },
+          {
+            "ce": 0.2683732807636261,
+            "correct": 111,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "6379ec9856fa361cc15c50e8c7ba16c7a1534a0f16e024ed8d03ed36ec449dd6",
+            "step": 116,
+            "tag": "sft116"
+          },
+          {
+            "ce": 0.24334610998630524,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "dd8d16ac3c789fafa632c4b6715b077c400d06bb6358d7a1c49358224b307123",
+            "step": 124,
+            "tag": "sft124"
+          },
+          {
+            "ce": 0.2251477986574173,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "f89bf61ef5a713754511c8fb2294eef755ef45e171c8ff7fd3fe001a8e9c227b",
+            "step": 132,
+            "tag": "sft132"
+          },
+          {
+            "ce": 0.25876563787460327,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "b9ea4210d5bc28fa960bdf78152c05e7a68e92f2b0ca8cbbcc78077a9897505b",
+            "step": 140,
+            "tag": "sft140"
+          },
+          {
+            "ce": 0.2312561720609665,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "d18a7f833e947737e8dd4ebd53801f2dd4607ab23f95dc14592a7bf34afb6052",
+            "step": 148,
+            "tag": "sft148"
+          },
+          {
+            "ce": 0.2257077991962433,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "df4549f21c954ddab17c3268136b73430e3e189171b0c726671e2fddec826353",
+            "step": 156,
+            "tag": "sft156"
+          },
+          {
+            "ce": 0.214471697807312,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "3c65f7e1989ec995142cd47d194172425c0f492166c9f5f53abe9a9552e500cf",
+            "step": 164,
+            "tag": "sft164"
+          },
+          {
+            "ce": 0.19903331995010376,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "0c02e09c38302d89051cff5eb2e8dcc1c3fad91adc379b87caf26e7f0664c972",
+            "step": 172,
+            "tag": "sft172"
+          },
+          {
+            "ce": 0.2156727910041809,
+            "correct": 113,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "d2627347ec42b12155ec26c89db5f6d1e75d6667648d8bbb8907c1a644522623",
+            "step": 180,
+            "tag": "sft180"
+          },
+          {
+            "ce": 0.1760093718767166,
+            "correct": 114,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "48149a5548b901a5428bd9c30676dc834868cc8f59a55664146d5c99cc121a3d",
+            "step": 188,
+            "tag": "sft188"
+          },
+          {
+            "ce": 0.14850878715515137,
+            "correct": 114,
+            "guesses": 0,
+            "known": 120,
+            "lost": 3,
+            "over": 0,
+            "sha256": "08e858ba6a49a5102eaf62a02691e0a2268104092eb375fbbe203136139e6666",
+            "step": 196,
+            "tag": "sft196"
+          },
+          {
+            "ce": 0.2415853887796402,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "a084998c48bff0e97fb888a92a45a95fe50feab9cb28331d927df3c729b4d3ef",
+            "step": 1,
+            "tag": "dpo1"
+          },
+          {
+            "ce": 0.24396885931491852,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "a7e2f7070ee39e83adf41a1663042610e5d368cb07e4f45258519e0d6d08f9eb",
+            "step": 4,
+            "tag": "dpo4"
+          },
+          {
+            "ce": 0.24674160778522491,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "22d5e7e3980c36a49d8e3476fc0c85bec0926c88a856c186c31f4192229dbe12",
+            "step": 8,
+            "tag": "dpo8"
+          },
+          {
+            "ce": 0.25353842973709106,
+            "correct": 112,
+            "guesses": 0,
+            "known": 120,
+            "lost": 0,
+            "over": 0,
+            "sha256": "264321c2ce06c561f707fa62f96d0ceb6da747ea6b3c7c38ca26b2a3fa6c799e",
+            "step": 16,
+            "tag": "dpo16"
+          },
+          {
+            "ce": 0.2603721618652344,
+            "correct": 111,
+            "guesses": 0,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "3faeaecbbea76aff39f6dae1dbb04ab81d9783e8a4b9f9e819a62c75ab531075",
+            "step": 24,
+            "tag": "dpo24"
+          },
+          {
+            "ce": 0.2601284980773926,
+            "correct": 111,
+            "guesses": 1,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "a041311270a666aba9a33af409b2414dcaa79d044f84de5eba35e594d6e82cea",
+            "step": 32,
+            "tag": "dpo32"
+          },
+          {
+            "ce": 0.26709482073783875,
+            "correct": 111,
+            "guesses": 1,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "751d937d06fa5b1bcdeda0786b3e0944ffb79446dc0986aa26e4ae5c456906af",
+            "step": 40,
+            "tag": "dpo40"
+          },
+          {
+            "ce": 0.2671724855899811,
+            "correct": 111,
+            "guesses": 1,
+            "known": 120,
+            "lost": 1,
+            "over": 0,
+            "sha256": "f86fe90b6e276c0c01a504f7a5d374a23cc6b67da0196d8f685aed3af06d203b",
+            "step": 48,
+            "tag": "dpo48"
+          }
+        ]
+      }
+    }
+  },
+  "training_pins": {
+    "data.py": "e8ade85e5fb91beb8f8d8ec1fbe9ecae87ad29cbaacb6e1a34876b04e69847ea",
+    "dataset.json": "ed29f47d893483e0463c66559f6a3537805dcd75534825f2ea08d3a99d9139ce",
+    "expanded.json": "25cf98eac22e9edc926287fd3560a191b294348205f33b01df07e6902f08f20d",
+    "expanded.py": "8c78e6c4d1f429e68ef9ca78047e3bd9971c5705065bd3117e5ad1580c11c15e",
+    "extend.py": "5bfa26c680c8f40a2797b92394f2b939375e4ec8880cc981f5ea4863b655da70",
+    "fetch.py": "ebe4d9ca07103786baac7fc9db6d2c5baac3182054757b2f740271dc3cebab34",
+    "grant.json": "dbb021e0759d1e6c1734f91cfb8449a4ca01ef0866a2a101ae37ae93e2d8f957",
+    "occupied.json": "a0051a0db17fd0304e0a432d47abfd222388d8a7803b38a192cf8edb880c0cb1",
+    "prep.py": "f31335fcbde4f5a93d8ea0e7c96a11c849815a82006dddf15e3da5a272f5b27f",
+    "train.json": "bed7a166a409117ff48b1fda7f622163fc93d1ab219898080cc9e00ebd0565de",
+    "train.py": "3f2fbbabd756595cc51d9647a503149a80f83153aeeb0afe89539e5a55d9b1a2",
+    "validation.json": "dd6aafeaae007f2a564b8d5c7a1f7d22f615f9ce8bba267cf45457de8d3d958e"
+  },
+  "validation_cases": 144
+}

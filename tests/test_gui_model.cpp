@@ -122,6 +122,20 @@ TEST_CASE("Local blocker repair keeps the order of the pad requests", "[gui_mode
     CHECK(kr::gui_build_cli_args(state) == args);
 }
 
+TEST_CASE("Prompt and NPU discovery need no route paths", "[gui_model]") {
+    kr::GuiOptionState state;
+    state.set_bool("ai_npus", true);
+    CHECK(kr::gui_validate_state(state).empty());
+    state.set_string("prompt", "5 V LED");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_bool("ai_npus", false);
+    state.set_string("prompt_out", "project");
+    state.set_string("prompt_edit", "prior");
+    CHECK(kr::gui_validate_state(state).empty());
+    state.set_string("input", "wrong.dsn");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}
+
 TEST_CASE("Job file is a standalone GUI option", "[gui_model][job_spec]") {
     kr::GuiOptionState state;
     state.set_string("job_file", "request.json");
@@ -582,7 +596,8 @@ TEST_CASE("GUI zoom clamping, stepping, formatting, and parsing", "[gui_theme]")
     CHECK(kr::gui_zoom_percent(parsed) == 125);
     CHECK(kr::gui_parse_zoom(" 150% ", parsed));
     CHECK(kr::gui_zoom_percent(parsed) == 150);
-    CHECK(kr::gui_parse_zoom("75", parsed));
+    CHECK_FALSE(kr::gui_parse_zoom("99", parsed));
+    CHECK(kr::gui_parse_zoom("75%", parsed));
     CHECK(kr::gui_zoom_percent(parsed) == 75);
     CHECK(kr::gui_parse_zoom("2.5", parsed));
     CHECK(kr::gui_zoom_percent(parsed) == 250);

@@ -143,6 +143,18 @@ void GuiPcb::fit() {
                                1e-6, 4.0);
 }
 
+void GuiPcb::fit_at(Vec2 center) {
+    fit();
+    if (bounds_.empty()) return;
+    // Preserve the fit on both sides of an off-centre citation.
+    const double half_width = std::max(center.x - bounds_.x0, bounds_.x1 - center.x);
+    const double half_height = std::max(center.y - bounds_.y0, bounds_.y1 - center.y);
+    const double scale = .45 * std::min(camera_.size.x / std::max(500., half_width),
+                                        camera_.size.y / std::max(500., half_height));
+    camera_.scale = std::clamp(scale, 1e-6, camera_.scale);
+    pan((camera_.center - center) * camera_.scale);
+}
+
 void GuiPcb::zoom(Vec2 pixel, double delta) {
     if (!camera_.contains(pixel) || !delta || bounds_.empty()) return;
     fit_ = false;

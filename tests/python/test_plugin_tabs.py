@@ -2099,6 +2099,21 @@ class FakeInteractiveTabsWx(FakeNotebookWx):
 
 
 class Item92LockstepAndNativeZoneGuardTest(unittest.TestCase):
+    def test_display_scale_uses_the_display_instance(self):
+        wx = mock.Mock()
+        wx.Display.return_value.GetScaleFactor.return_value = 2.0
+        self.assertEqual(hr_ui._dpi_scale(wx), 2.0)
+        wx.Display.assert_called_once_with(0)
+
+    def test_numeric_and_checkbox_fields_are_typed(self):
+        for name, kind, raw in (("cost", "float", "nan"), ("cost", "float", "-inf"),
+                                ("enabled", "bool", "false"), ("enabled", "bool", 1),
+                                ("stage_enabled", "map", "route=1"),
+                                ("layer_cost_multipliers", "map", "F.Cu=true"),
+                                ("layer_cost_multipliers", "map", "B.Cu=inf")):
+            with self.subTest(raw=raw), self.assertRaises(ValueError):
+                hr_ui.WxUi._parse_editor_value(pt.FieldSpec(name, "Test", kind), raw)
+
     def test_lockstep_bus_corridors_guide_layers_and_place_settings_roundtrip(self):
         s = pt.PluginTabSettings()
         s.route.bus_corridors = True
@@ -2253,6 +2268,8 @@ class Item92LockstepAndNativeZoneGuardTest(unittest.TestCase):
             )
             self.assertEqual(pt.open_tabs_dialog(ctrl, wx=wx_bad), "cancelled")
             self.assertTrue(any("Invalid setting value" in m[0] for m in wx_bad.messages))
+            self.assertTrue(any(tab.title + " / " + field.label in wx_bad.messages[0][0]
+                                for tab in pt.TAB_SPECIFICATIONS for field in tab.fields))
 
             # Cover editor value formatting/parsing helpers directly.
             self.assertEqual(hr_ui.WxUi._format_editor_value("list", ["A", "B"]), "A, B")

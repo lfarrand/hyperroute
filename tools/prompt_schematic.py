@@ -14,7 +14,8 @@ import sys
 import tempfile
 import uuid
 
-if __package__:
+# Manual IPC installs put the shared helper beside the launcher, one level above tools/.
+if __package__ and Path(__file__).with_name("kicad_roundtrip.py").is_file():
     from .kicad_roundtrip import run_hidden
 else:
     from kicad_roundtrip import run_hidden
@@ -198,13 +199,18 @@ class _Board:
         # prompts and unrelated project metadata stay out of the artifacts.
         fields = ("edge", "edge_preference", "voltage_v", "rail_voltage_v", "vin_v",
                   "vout_v", "output_voltage_v", "vout", "pins", "pin_count", "cutoff_hz",
-                  "gain", "response", "current_ma", "target_current_ma", "current_a")
+                  "gain", "response", "resistance_ohm", "current_ma", "target_current_ma", "current_a")
         self.inputs = dict(project_name=self.project, blocks=[
             dict(id=key, kind=k, params={f: p[f] for f in fields if f in p})
             for key, (k, p) in blocks.items()])
         self.inputs["safety"] = dict(status=spec.get("safety", {}).get("status", "ok"))
         if "rail_voltage_v" in spec:
             self.inputs["rail_voltage_v"] = spec["rail_voltage_v"]
+        for rail in spec.get("rails", []):
+            voltage = rail["voltage_v"]
+            if isinstance(voltage, (float, int)) and voltage > 17:
+                raise ValueError(f"{rail['name']} is {voltage:g} V. The schematic catalog supports up to 17 V. "
+                                 "Choose a lower supply or a design rated for the higher voltage.")
         rails = {r["name"]: _number(r["voltage_v"], 0, 17) for r in spec.get("rails", [])}
         _require(len(rails) == len(spec.get("rails", [])) and rails.get("GND", 0) == 0,
                  "Invalid rails")
@@ -291,13 +297,13 @@ class _Board:
             self.voltage = _number(default if supply is None else supply, 1.8, 17)
         self.power.update([self.vin, self.rail])
 
-    def add(self, part_id, nets, value=None, nominal=None, *, block_id=None, edge=None):
+    def add(self, part_id, nets, value=None, nominal=None, *, block_id=None, edge=None, reference=None):
         _require(part_id in VERIFIED_PART_CATALOG, f"Unverified part {part_id}")
         part = VERIFIED_PART_CATALOG[part_id]
         _require(len(nets) == len(part["pins"]), "Pin count mismatch")
         prefix = part["prefix"]
         self.counts[prefix] += 1
-        ref = prefix + str(self.counts[prefix])
+        ref = reference or prefix + str(self.counts[prefix])
         connections = {pin["number"]: net for pin, net in zip(part["pins"], nets)}
         self.components.append(dict(
             ref=ref, block_id=block_id or self.key, part_id=part_id, value=value or part["value"],
@@ -349,7 +355,9 @@ class _Board:
             else:
                 # Without an input jack the terminal supplies the board.
                 output = self.kinds["barrel_jack"] or self.kinds["usb_c_power"]
-                self.add(f"Terminal{n}", [rail if output else vin, gnd, *signals])
+                self.add(f"Terminal{n}", [rail if output else vin, gnd, *signals],
+                         reference="J_OUT" if output and self.kinds["buck_regulator"]
+                         and self.kinds["screw_terminal"] == 1 else None)
         elif kind == "buck_regulator":
             src, voltage, vout = self.stages[self.key]
             _number(voltage, 4.5, 17)
@@ -397,18 +405,26 @@ class _Board:
             src = "FILTER" if self.kinds["rc_filter"] else "IN"
             if src == "IN":
                 self.add("Header2", [src, gnd], "Input")
-            self.add("MCP6002", ["OUT", "INV", src, gnd, gnd, "SPARE", "SPARE", rail])
+            inv = "OUT" if gain == 1 else "INV"
+            amp = self.add("MCP6002", ["OUT", inv, src, gnd, gnd, "SPARE", "SPARE", rail])
             self.output("Header2", ["OUT", gnd], "Output")
             self.cap(rail, 100e-9)
-            feedback = self.resistor("OUT", "INV", _e24((gain - 1) * 10000) if gain > 1 else 0)
-            self.check("gain", gain, [feedback, self.resistor("INV", gnd, 10000)])
+            if gain == 1:
+                self.check("gain", gain, [amp])
+            else:
+                feedback = self.resistor("OUT", "INV", _e24((gain - 1) * 10000))
+                self.check("gain", gain, [feedback, self.resistor("INV", gnd, 10000)])
         elif kind == "led_indicator":
             v = _number(p.get("rail_voltage_v", p.get("voltage_v", self.voltage)), 2.1, 15)
             _require(v == self.voltage, "LED voltage disagrees with supply")
             ma = _number(p.get("current_ma", p.get("target_current_ma", 5)), .1, 20)
             if "current_a" in p:
                 ma = _number(p["current_a"], .0001, .02) * 1000
-            r = _e24((v - 2) * 1000 / ma)
+            if "resistance_ohm" in p:
+                r = _number(p["resistance_ohm"], 1, 1e7)
+                ma = (v - 2) * 1000 / r
+            else:
+                r = _e24((v - 2) * 1000 / ma)
             _require((v - 2)**2 / r <= .125 and (v - 2) / r <= .020, "LED rating exceeded")
             ref = self.resistor(rail, local + "A", r)
             self.add("LED", [gnd, local + "A"])
@@ -658,6 +674,11 @@ def _probe(check, components):
     """Return independent idealized circuit cards, analysis, probe and closed form."""
     metric = check["metric"]
     parts = [components[ref] for ref in check["refs"]]
+    if metric == "gain" and check["target"] == 1:
+        pins = parts[0]["connections"]
+        _require(pins["1"] == pins["2"] == "OUT", "Follower needs direct negative feedback")
+        # Ideal closed-loop follower. Pin connectivity is checked above.
+        return (["Vin in 0 0.01", "E1 out 0 in 0 1"], "op", "v(out)/v(in)", 1.0)
     a = parts[0]["nominal"]
     b = parts[-1]["nominal"]
     supply = check.get("supply")
@@ -706,6 +727,8 @@ def _spice(netlist, enabled):
             measured = float(matches[0])
             _require(math.isfinite(measured), "Nonfinite ngspice result")
         tolerance = .01 if check["metric"] in ("feedback_v", "ldo_v") else .10
+        if check["metric"] == "gain" and check["target"] == 1:
+            tolerance = 0
         passed = (math.isclose(measured, expected, rel_tol=1e-4) and
                   math.isclose(measured, check["target"], rel_tol=tolerance))
         results.append(dict(**check, analytical=expected, measured=measured, passed=passed,

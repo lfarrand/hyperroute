@@ -8,6 +8,8 @@ import json
 import os
 from pathlib import Path
 import runpy
+import shutil
+import subprocess
 import sys
 import tempfile
 import threading
@@ -21,6 +23,7 @@ sys.path.insert(0, str(ROOT))
 
 from kicad_plugin.hyperroute_ipc import prompt_studio as bridge
 from tools import prompt_studio_ui as ui
+from tools import prompt_ai_translator as translator, prompt_schematic, prompt_spec
 
 
 PCB = """(kicad_pcb
@@ -50,6 +53,18 @@ def generate(prompt, out_dir, *, progress_cb, edit_from=None):
     return {"status": "verified", "assumptions": ["Two layers"], "warnings": [],
             "drc_summary": {"violations": 0, "unconnected": 0}, "routing_summary": {"routed": 2, "total": 2},
             "spice": {"status": "passed"}, "stages": [{"stage": "spice", "status": "passed"}]}
+
+
+def circuit(prompt, out_dir, *, progress_cb, edit_from=None):
+    """Use real compiler and catalog data with the fixture's routing proof."""
+    result = generate(prompt, out_dir, progress_cb=progress_cb, edit_from=edit_from)
+    if edit_from:
+        spec = prompt_spec.apply_prompt_edit(json.loads((edit_from / "spec.json").read_bytes()), prompt)
+    else:
+        spec = prompt_spec.compile_prompt_to_spec(prompt)
+    (out_dir / "spec.json").write_bytes(json.dumps(spec).encode())
+    result["bom"] = [dict(part, verified=True) for part in prompt_schematic._Board(spec).components]
+    return result
 
 
 class ControllerTest(unittest.TestCase):
@@ -86,6 +101,13 @@ class ControllerTest(unittest.TestCase):
         self.assertEqual(self.opened, [Path(first["folder"]) / "test.kicad_pro"])
         self.assertEqual(active.read_bytes(), b"original")
 
+    def test_no_analog_checks_requires_an_explicit_empty_check_list(self):
+        for checks, status in (([], "verified"), (["failed check"], "review")):
+            def with_checks(*args, **kwargs):
+                return dict(generate(*args, **kwargs), spice={"status": "not_applicable", "checks": checks})
+            self.controller.runner = with_checks
+            self.assertEqual(self.controller.submit_prompt("MCU breakout")["status"], status)
+
     def test_proof_requires_consistent_evidence(self):
         for overrides in ({"drc_summary": {}}, {"drc_summary": {"violations": False, "unconnected": 0}},
                           {"drc_summary": {"violations": 0, "unconnected": 1}},
@@ -117,6 +139,33 @@ class ControllerTest(unittest.TestCase):
         with mock.patch.dict(sys.modules, {"tools.prompt_to_pcb": None}):
             with self.assertRaisesRegex(RuntimeError, "unavailable"):
                 c.submit_prompt("LED")
+
+    def test_manual_plugin_uses_its_tools_and_binary(self):
+        plugin = self.root / "hyperroute_ipc"
+        (plugin / "tools").mkdir(parents=True)
+        script = plugin / "tools/prompt_studio_ui.py"
+        for name in ("prompt_studio_ui", "prompt_to_pcb", "prompt_spec", "prompt_schematic",
+                     "prompt_board_build", "visual_report"):
+            shutil.copy(ROOT / "tools" / (name + ".py"), plugin / "tools")
+        for name in ("kicad_roundtrip", "kicad_noswig", "session_copper"):
+            shutil.copy(ROOT / "tools" / (name + ".py"), plugin)
+        shutil.copy(bridge.__file__, plugin)
+        # Exercise the actual imports with only the installed files on the search path.
+        result = subprocess.run([sys.executable, "-I", "-c",
+            "import sys, runpy; sys.path.insert(0, '.'); "
+            "from tools import prompt_to_pcb, prompt_schematic; "
+            "sys.argv = ['studio', '--help']; runpy.run_path('tools/prompt_studio_ui.py', run_name='__main__')"],
+            cwd=plugin, capture_output=True, text=True, timeout=30)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--browser", result.stdout)
+        (plugin / "bin").mkdir()
+        binary = plugin / "bin" / ("hyperroute.exe" if os.name == "nt" else "hyperroute")
+        binary.touch()
+        with mock.patch.object(bridge, "__file__", str(plugin / "prompt_studio.py")), \
+                mock.patch.dict(os.environ, {}, clear=True), mock.patch.object(bridge.subprocess, "Popen") as run:
+            bridge.launch_studio()
+            self.assertEqual(run.call_args.args[0][1], str(script))
+            self.assertEqual(run.call_args.kwargs["env"]["KR_ROUTER"], str(binary))
 
     def test_launcher_and_openers_use_argument_vectors(self):
         with mock.patch.dict(os.environ, HYPERROUTE_SOURCE=str(ROOT)), mock.patch.object(bridge.subprocess, "Popen") as run:
@@ -189,6 +238,9 @@ class HTTPTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         self.root = Path(tmp.name).resolve()
         self.opener = mock.Mock()
+        env = mock.patch.dict(os.environ, HYPERROUTE_AI_PACK_PATH="", HYPERROUTE_AI_PACK_SHA256="")
+        env.start()
+        self.addCleanup(env.stop)
         self.server = ui.StudioServer(self.root, 0, generate, self.opener)
         self.thread = threading.Thread(target=self.server.serve_forever, args=(0.01,))
         self.thread.start()
@@ -226,12 +278,179 @@ class HTTPTest(unittest.TestCase):
         self.server.worker.submit(lambda: None).result(timeout=5)
         return self.request("/api/job/" + pending["id"])
 
+    def translate(self, text, *, edit=False, enabled=True):
+        action, field = ("refine", "edit") if edit else ("generate", "prompt")
+        pending = self.request("/api/" + action, {field: text, "local_ai": enabled}, 202)
+        self.server.worker.submit(lambda: None).result(timeout=180)
+        return self.request("/api/job/" + pending["id"])
+
+    def test_default_requires_sandbox_and_verified_model(self):
+        with mock.patch.dict(os.environ, KR_AI_WORKER="native", HYPERROUTE_AI_PACK_PATH=__file__,
+                             HYPERROUTE_AI_PACK_SHA256="a" * 64), mock.patch.object(ui, "_bridge") as factory:
+            worker = factory.return_value.return_value
+            caps = dict(sandbox_enforced=False, llamacpp=True)
+            worker.probe_capabilities.return_value = caps
+            self.assertNotIn('id="localAI" checked', ui.studio_html("token"))
+            worker._prepare_model.assert_not_called()
+            caps["sandbox_enforced"] = True
+            worker._prepare_model.side_effect = RuntimeError("digest mismatch")
+            self.assertNotIn('id="localAI" checked', ui.studio_html("token"))
+            worker._prepare_model.side_effect = None
+            self.assertIn('id="localAI" checked', ui.studio_html("token"))
+            self.assertEqual(worker.shutdown.call_count, 3)
+
+    def test_native_worker_without_pack_and_safety_gate(self):
+        self.server.controller.runner = circuit
+        with mock.patch.dict(os.environ, KR_AI_WORKER="hyperroute-ai-worker.exe",
+                             HYPERROUTE_AI_PACK_PATH="", HYPERROUTE_AI_PACK_SHA256=""):
+            self.assertNotIn('id="localAI" checked', ui.studio_html("token"))
+            starter = next(t for t in self.request("/api/templates") if "Dual LED" in t["title"])
+            self.assertEqual(self.translate(starter["prompt"])["status"], "verified")
+            with mock.patch.object(ui, "_translate", side_effect=AssertionError):
+                self.assertEqual(self.translate("240V AC mains dimmer")["status"], "refused")
+
+    def test_local_ai_round_trip_and_generated_evidence(self):
+        self.server.controller.runner = circuit
+        with mock.patch.dict(os.environ, KR_AI_WORKER=""):
+            self.assertIn('id="localAI">Local AI Translator (Offline GBNF)', self.request("/"))
+        self.request("/api/generate", {"prompt": "LED", "local_ai": "false"}, 400)
+        requests = []
+
+        def stdio(worker, request):
+            self.assertEqual(worker, "local-worker")
+            self.assertTrue(request["grammar"].startswith("root ::= "))
+            requests.append(request)
+            spec = request["spec"]
+            if not request["edits"]:
+                spec["board"]["width_mm"] = 48
+                spec["blocks"][0]["edge"] = "bottom"
+            return json.dumps(spec)
+
+        prompt = "5 V LED with a 330 ohm resistor"
+        with mock.patch.dict(os.environ, KR_AI_WORKER="local-worker"), mock.patch.object(translator, "_stdio", stdio):
+            page = self.request("/")
+            for text in ('id="localAI">', 'local_ai:$("localAI").checked', 'run("refine"',
+                         'job.provenance', 'job.translator_note', '$("localAI").checked = job.local_ai'):
+                self.assertIn(text, page)
+            off = self.translate(prompt, enabled=False)
+            self.assertFalse(off["local_ai"])
+            self.assertFalse(requests)
+            first = self.translate(prompt)
+            self.assertEqual(first["status"], "verified", first["warnings"])
+            self.assertEqual(first["prompt"], prompt)
+            self.assertEqual(first["provenance"], "Local AI (GBNF)")
+            self.assertTrue(first["local_ai"])
+            spec = first["details"]["spec"]
+            self.assertEqual(spec["board"]["width_mm"], 48)
+            self.assertIn("board.width_mm", [a["field"] for a in first["details"]["suggestions"]])
+            self.assertEqual(spec["blocks"][0]["edge"], "bottom")
+            self.assertEqual(spec["blocks"][0]["params"]["resistance_ohm"], 330)
+            edited = self.translate("make board 5 mm narrower", edit=True)
+            self.assertEqual(edited["status"], "verified", edited["warnings"])
+            self.assertEqual(edited["details"]["spec"]["board"]["width_mm"], 43)
+            self.assertEqual(requests[-1]["edits"], edited["edits"])
+            self.assertEqual(self.request("/api/undo", {}), first)
+            self.assertEqual(self.request("/api/undo", {}), off)
+
+    def test_native_transport_passes_grammar_and_closes_even_on_cancellation(self):
+        self.server.controller.runner = circuit
+        with mock.patch.dict(os.environ, KR_AI_WORKER="native", HYPERROUTE_AI_PACK_PATH="model.gguf",
+                             HYPERROUTE_AI_PACK_SHA256="a" * 64), mock.patch(
+                "kicad_plugin.hyperroute_ipc.ai_copilot.NativeWorkerBridge") as bridge:
+            def stream(request, emit):
+                seed = request["prompt"].split("\n", 1)[1]
+                self.assertTrue(request["grammar"].startswith("root ::= "))
+                self.assertEqual(request["board_sha256"], hashlib.sha256(seed.encode()).hexdigest())
+                emit(seed[:20])
+                emit(seed[20:])
+                return {"cancelled": False}
+            bridge.return_value.infer_stream.side_effect = stream
+            job = self.translate("5 V LED")
+            self.assertEqual(job["provenance"], "Local AI (GBNF)")
+            self.assertEqual(job["status"], "verified", job["warnings"])
+            self.assertEqual(bridge.call_args.args[0], ["native", "--sandbox"])
+            self.assertEqual(bridge.call_args.kwargs["model"]["sha256"], "a" * 64)
+            bridge.return_value.infer_stream.side_effect = None
+            bridge.return_value.infer_stream.return_value = {"cancelled": True}
+            self.assertEqual(self.translate("5 V LED")["status"], "review")
+            self.assertEqual(bridge.return_value.shutdown.call_count, 2)
+
+    def test_unsupported_or_unfulfilled_never_reaches_verified_runner(self):
+        self.server.controller.runner = mock.Mock(side_effect=circuit)
+        with mock.patch.dict(os.environ, KR_AI_WORKER=""), mock.patch.object(translator.shutil, "which", return_value=None):
+            for prompt in ("5V LED with RF transceiver", "LED and Wi‑Fi", "LED with Bluetooth",
+                           "LED <svg onload=x>",
+                           "three LEDs", "LED with two 330 ohm resistors", "3.3V I2C with 1k pull-ups",
+                           "5V LED with a 100nF capacitor", "2xLEDs"):
+                with self.subTest(prompt=prompt):
+                    job = self.translate(prompt)
+                    self.assertEqual(job["status"], "error", job)
+                    self.assertFalse(job["preview"])
+            for prompt in ("LED high voltage", "LED with 90V supply"):
+                job = self.translate(prompt)
+                self.assertEqual(job["status"], "refused", job)
+                self.assertFalse(job["preview"])
+            self.server.controller.runner.assert_not_called()
+            first = self.translate("5V LED")
+            self.assertEqual(first["provenance"], "Deterministic Fallback")
+            self.assertEqual(first["status"], "verified")
+            self.assertIn("unavailable", first["translator_note"])
+            for edit in ("add wireless", "add three LEDs", "move LED to interior",
+                         "change to 2 layers", "make it fly", "add <img>"):
+                self.assertEqual(self.translate(edit, edit=True)["status"], "error")
+                self.assertEqual(self.request("/api/job/current"), first)
+
+            self.assertEqual(self.translate("add 230V", edit=True)["status"], "refused")
+
+    def test_rejected_proposal_and_substituted_bom(self):
+        def substitute(worker, request):
+            request["spec"]["blocks"][0]["params"]["resistance_ohm"] = 470
+            return request["spec"]
+
+        self.server.controller.runner = circuit
+        prompt = "5 V LED with 330 ohm resistor"
+        with mock.patch.dict(os.environ, KR_AI_WORKER="worker"), mock.patch.object(translator, "_stdio", substitute):
+            job = self.translate(prompt)
+            self.assertEqual(job["status"], "review")
+            self.assertEqual(job["provenance"], "Deterministic Fallback")
+            self.assertEqual(job["details"]["bom"][0]["nominal"], 330)
+
+        def wrong_parts(*args, **kwargs):
+            result = circuit(*args, **kwargs)
+            result["bom"][0]["nominal"] = 470
+            return result
+
+        self.server.controller.runner = wrong_parts
+        with mock.patch.dict(os.environ, KR_AI_WORKER="worker"), mock.patch.object(
+                translator, "_stdio", side_effect=FileNotFoundError):
+            job = self.translate(prompt)
+            self.assertEqual(job["status"], "review")
+            self.assertIn("differ", job["warnings"][0])
+        with mock.patch.object(ui, "_translate", side_effect=ImportError):
+            self.assertEqual(self.translate(prompt)["status"], "review")
+
+    def test_five_catalog_starters_with_worker(self):
+        self.server.controller.runner = circuit
+        with mock.patch.dict(os.environ, KR_AI_WORKER="worker"), mock.patch.object(
+                translator, "_stdio", side_effect=lambda worker, req: req["spec"]):
+            for item in self.request("/api/templates"):
+                job = self.translate(item["prompt"])
+                self.assertEqual(job["status"], "verified", job["warnings"])
+                self.assertEqual(job["provenance"], "Local AI (GBNF)")
+                expected = prompt_spec.compile_prompt_to_spec(item["prompt"])
+                self.assertEqual(prompt_schematic._Board(expected).components,
+                                 prompt_schematic._Board(job["details"]["spec"]).components)
+
     def test_local_page_and_templates(self):
         host, port = self.server.server_address
         self.assertEqual(host, "127.0.0.1")
         self.assertGreater(port, 0)
         page = self.request("/")
-        self.assertNotRegex(page, r"https?://|(?:src|href)=|@import")
+        self.assertNotRegex(page, r'https?://|(?:src|href)=(?!"/favicon.ico")|@import')
+        self.assertIn("<svg", self.request("/favicon.ico"))
+        for token in ('id="theme"', 'data-theme=dark', '#prompt,#edit', 'Showing the previous revision',
+                      'proof.erc', 'proof.spice', '#bom tbody'):
+            self.assertIn(token, page)
         for label in ("Describe Your Board", "Generate PCB", "Follow-Up Refinement", "Undo Previous Revision",
                       'role="status"', 'aria-label="Zoom out"', 'for="prompt"', 'role="tabpanel"',
                       "prefers-color-scheme", "REFUSED · Safety Gate", "REVIEW REQUIRED", self.server.token):
@@ -241,7 +460,7 @@ class HTTPTest(unittest.TestCase):
         for stage in ui.STAGES:
             self.assertIn(html.escape(stage), page)
         self.assertEqual(self.request("/api/job/current"), {})
-        self.request("/api/stop", {})
+        self.request("/api/stop", {"id": "stale-tab"})
         self.thread.join(5)
         self.assertFalse(self.thread.is_alive())
 
@@ -274,6 +493,36 @@ class HTTPTest(unittest.TestCase):
         self.opener.side_effect = OSError("No local opener")
         self.request("/api/open", {}, 500)
 
+    def test_schematic_download_uses_the_checked_revision(self):
+        def generate_sheet(prompt, out_dir, **kwargs):
+            result = generate(prompt, out_dir, **kwargs)
+            (out_dir / "test.kicad_sch").write_bytes(b"(kicad_sch)")
+            return result
+
+        self.server.controller.runner = generate_sheet
+        job = self.submit()
+        self.assertTrue(job["schematic"])
+        url = "/api/preview/" + job["id"] + "/design.kicad_sch"
+        Path(job["folder"], "test.kicad_sch").write_bytes(b"changed")
+        self.assertEqual(self.request(url), "(kicad_sch)")
+        with self.assertRaisesRegex(ValueError, "changed"):
+            self.server.controller.schematic_text()
+
+    def test_local_aliases_and_failed_edits(self):
+        for host in ("localhost", "[::1]", "127.0.0.1"):
+            address = f"{host}:{self.server.server_port}"
+            self.request("/", Host=address, Origin="http://" + address)
+            self.request("/", status=403, Host=address, Origin="http://localhost:1")
+        first = self.submit()
+        folders = set(self.root.iterdir())
+        self.server.controller.runner = bridge._run
+        for text in ("asdfghjkl qwerty 12345 !!!", "24 V input to 5 V buck"):
+            job = self.submit(text)
+            self.assertEqual(job["status"], "error")
+            self.assertIn("17 V" if "24" in text else text, job["warnings"][0])
+            self.assertEqual(self.request("/api/job/current"), first)
+            self.assertEqual(set(self.root.iterdir()), folders)
+
     def test_running_and_single_writer(self):
         started, finish = threading.Event(), threading.Event()
         def run(prompt, out_dir, **kwargs):
@@ -291,6 +540,13 @@ class HTTPTest(unittest.TestCase):
             self.request("/api/generate", {"prompt": "other"}, 409)
         finally:
             finish.set()
+
+    def test_json_size_boundary(self):
+        body = b'{"prompt":"LED"}'.ljust(64 * 1024)
+        error = self.request("/api/generate", body + b" ", 400)
+        self.assertIn("64 KiB", error["error"])
+        self.assertFalse(self.server.jobs)
+        self.request("/api/generate", body, 202)
 
     def test_errors_invalid_json_and_security(self):
         for data in (b"[", b"[]", b"\xff", {}, {"prompt": " "}, {"prompt": 123}, b"x"*65537):

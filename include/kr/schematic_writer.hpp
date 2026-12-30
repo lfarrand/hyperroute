@@ -76,6 +76,8 @@ struct SchematicLibSymbol {
     std::vector<SchematicLibPolyline> polylines;
     std::vector<SchematicLibPin> pins;
     std::map<std::string, std::string> library_metadata = {};
+    // Preserve graphics, alternate bodies and fields imported from a symbol library.
+    std::string source_symbol = {};
 };
 
 // Validate the complete pin,signal,type,pad CSV against a .kicad_mod and
@@ -84,10 +86,11 @@ std::string import_pin_table(std::string_view name, std::string_view csv,
                              std::string_view footprint, std::size_t datasheet_count);
 
 // Return a built-in KiCad 10 library symbol definition, or std::nullopt when unknown.
-// Built-in symbols cover Device:R, Device:C, Device:L, Device:D,
-// Connector_Generic:Conn_01x02, Connector_Generic:Conn_01x04,
+// Built-ins include passives, transistors, analog parts, connectors, switches,
 // power:PWR_FLAG, and power:<RAIL> (GND, +3V3, +5V, +12V, VCC, VDD, or any named rail).
 std::optional<SchematicLibSymbol> builtin_schematic_lib_symbol(std::string_view lib_id);
+
+SchematicLibSymbol read_schematic_library_symbol(const KiCadSExpr& node, std::string_view source);
 
 namespace detail {
 struct JsonValue;
@@ -127,6 +130,7 @@ struct SchematicSymbol {
     bool dnp = false;
     std::string uuid;  // optional; deterministic UUIDv5 is derived when empty
     std::vector<SchematicProperty> extra_properties;
+    std::map<std::string, std::string> instance_references = {};
 };
 
 struct SchematicWire {
@@ -301,6 +305,8 @@ struct SchematicSymbolUpdate {
     std::optional<double> y_mm;
     std::optional<double> angle_deg;
     std::vector<std::pair<std::string, std::string>> set_properties;
+    std::optional<std::string> mirror = {};
+    std::string reference_path = {};
 };
 
 struct SchematicLabelUpdate {

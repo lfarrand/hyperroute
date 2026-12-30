@@ -1,0 +1,836 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "gui_app.hpp"
+#include "gui_ai_engineering.hpp"
+#include "gui_ai_worker.hpp"
+#include "gui_pdf_fixture.hpp"
+#include "kr/input_sha256.hpp"
+#include "kr/ai_hrpack_bundle.hpp"
+#include <algorithm>
+#include "imgui_internal.h"
+#include "kr/gui_telemetry_tokens.hpp"
+#include "kr/ai_project_memory.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <chrono>
+#include <fstream>
+#include <iomanip>
+#include <sstream>
+#include <thread>
+
+namespace {
+using namespace kr;
+namespace fs = std::filesystem;
+
+TEST_CASE("Local AI controls have visible text and boundaries", "[gui_local_ai_panel]") {
+    for (auto theme : {GuiThemeId::Light, GuiThemeId::Dark}) {
+        GuiAppearancePrefs prefs;
+        if (theme == GuiThemeId::Light) prefs.builtin_preset = GuiThemePresetId::Light;
+        for (bool contrast : {false, true}) {
+            const auto t = gui_telemetry::resolve_tokens(prefs, theme, {contrast, true});
+            CHECK(t.text_px >= 12);
+            CHECK(gui_telemetry::contrast_ratio(t.text, t.hud_solid) >= 4.5);
+            CHECK(gui_telemetry::contrast_ratio(t.parameter, t.hud_solid) >= 3);
+        }
+    }
+}
+
+TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_local_ai_panel]") {
+    auto* ctx = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {1440, 920};
+    io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+    GuiApp app;
+    app.initialize({}, {}, false);
+    auto frame = [&] {
+        app.sync_theme();
+        ImGui::NewFrame();
+        app.render_frame();
+        ImGui::Render();
+    };
+    frame();
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    io.AddKeyEvent(ImGuiKey_K, true);
+    frame();
+    frame();
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    CHECK(drawer->Active);
+    io.AddKeyEvent(ImGuiKey_K, false);
+    io.AddKeyEvent(ImGuiMod_Ctrl, false);
+    frame();
+    CHECK(ctx->ActiveId == drawer->GetID("##Question"));
+    io.AddKeyEvent(ImGuiMod_Ctrl, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_K, true);
+    frame();
+    frame();
+    CHECK_FALSE(drawer->Active);
+    ImGui::DestroyContext(ctx);
+}
+
+struct Workspace {
+    fs::path root = fs::canonical(fs::temp_directory_path()) /
+        ("hr-panel-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::path path = root / "example.kicad_pcb";
+    Workspace() { REQUIRE(fs::create_directory(root)); }
+    ~Workspace() { std::error_code ec; fs::remove_all(root, ec); }
+};
+
+TEST_CASE_METHOD(Workspace, "Hygiene preview is private, stale-safe and one document edit", "[gui_local_ai_panel]") {
+    std::ofstream(path) << R"((kicad_pcb (version 20240108) (generator "test")
+      (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+      (net 1 "DATA")
+      (footprint "pkg" (layer "F.Cu") (at 10 10) (property "Reference" "U1") (property "Value" "A")
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "DATA")))
+      (footprint "pkg" (layer "F.Cu") (at 20 10) (property "Reference" "U2") (property "Value" "B")
+        (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "DATA")))
+      (segment (start 10 10) (end 20 10) (width 0.25) (layer "F.Cu") (net 1))
+      (via (at 20 10) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))))";
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiPanel panel;
+    panel.sync(doc, view);
+    CHECK_FALSE(panel.apply(doc));
+    CHECK_FALSE(panel.undo(doc));
+    CHECK_FALSE(panel.preview(doc, view, panel.findings()));
+    const auto initial = doc.snapshot();
+    bool ok = false;
+    for (std::size_t i = 0; i < panel.findings() && !ok; ++i) ok = panel.preview(doc, view, i);
+    INFO(panel.status());
+    REQUIRE(ok);
+    REQUIRE_FALSE(doc.preview());
+    REQUIRE_FALSE(doc.dirty());
+    SECTION("revision changed even though bytes are identical") {
+        doc.open(path);
+        CHECK_FALSE(panel.apply(doc));
+        CHECK_FALSE(doc.dirty());
+    }
+    SECTION("undo restores the exact saved design") {
+        REQUIRE(panel.apply(doc));
+        CHECK(doc.dirty());
+        CHECK(read_kicad_pcb(doc.snapshot().design->board).vias.empty());
+        CHECK_FALSE(panel.apply(doc));
+        REQUIRE(panel.undo(doc));
+        const auto restored = doc.snapshot();
+        CHECK(restored.design->board == initial.design->board);
+        CHECK(restored.design->project == initial.design->project);
+        CHECK(restored.design->rules == initial.design->rules);
+        CHECK_FALSE(doc.dirty());
+        CHECK_FALSE(doc.can_undo());
+    }
+}
+
+const std::string power_board = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+ (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (5 "F.SilkS" user) (35 "F.Fab" user) (25 "Edge.Cuts" user))
+ (setup (pad_to_mask_clearance 0))
+ (net 1 "VIN") (net 2 "SW") (net 3 "GND") (net 4 "OPEN")
+ (footprint "Buck" (layer "F.Cu") (at 20 10)
+   (property "Reference" "U1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (property "Value" "BX4508" (at 0 -2) (layer "F.Fab") (hide yes))
+   (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "VIN"))
+   (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND"))
+   (pad "4" smd rect (at 2 2) (size 1 1) (layers "F.Cu" "F.Mask") (net "SW")))
+ (footprint "Bypass" (layer "F.Cu") (at 10 10)
+   (property "Reference" "C1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "VIN"))
+   (pad "2" smd rect (at 0 4) (size 1 1) (layers "F.Cu" "F.Mask") (net "GND")))
+ (footprint "Choke" (layer "F.Cu") (at 28 12)
+   (property "Reference" "L1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "SW")))
+ (footprint "Header" (layer "F.Cu") (at 12 20)
+   (property "Reference" "J1" (at 0 -2) (layer "F.SilkS") (hide yes))
+   (pad "1" thru_hole circle (at 0 0) (size 1.5 1.5) (drill 0.8) (layers "*.Cu" "*.Mask") (net "OPEN"))
+   (pad "2" thru_hole circle (at 8 0) (size 1.5 1.5) (drill 0.8) (layers "*.Cu" "*.Mask") (net "OPEN")))
+ (segment (start 10 10) (end 20 10) (width 0.3) (layer "F.Cu") (net "VIN"))
+ (segment (start 20 14) (end 10 14) (width 0.3) (layer "F.Cu") (net "GND"))
+ (segment (start 22 12) (end 28 12) (width 0.3) (layer "F.Cu") (net "SW"))
+ (gr_rect (start 4 4) (end 34 26) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+)
+)";
+
+struct Frame {
+    ImGuiContext* ctx = ImGui::CreateContext();
+    std::optional<BoardSearchHit> hit;
+    Frame() {
+        auto& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = {1440, 920};
+        io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+    }
+    ~Frame() { ImGui::DestroyContext(ctx); }
+    void render(GuiLocalAiPanel& panel, GuiDocument& doc, GuiPcb& view) {
+        ImGui::NewFrame();
+        panel.render(doc, view, hit, GuiThemeId::Dark, 50, true);
+        ImGui::Render();
+    }
+};
+
+TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cancellation", "[gui_local_ai_panel]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiHost host;
+    host.worker_path = gui_path(KR_NATIVE_WORKER);
+    host.fixture_mode = true;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    panel.sync(doc, view);
+    REQUIRE(panel.verified());
+    auto report = panel.self_test();
+    REQUIRE(report.probes.size() == 3);
+    REQUIRE(report.outcome == local_ai_manager::Outcome::Pass);
+    panel.ask("U1");
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
+        panel.poll();
+        std::this_thread::yield();
+    }
+    INFO(panel.status());
+    CHECK(panel.transcript()->buffer().find(input_sha256(power_board)) != std::string::npos);
+    panel.ask("VIN");
+    Frame frame;
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    frame.render(panel, doc, view);
+    CHECK(panel.transcript()->state() == ai_copilot::TurnState::Cancelled);
+    CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Pass);
+    for (int i = 0; i < 12; ++i) {
+        panel.ask("inspect_pad_fanout");
+        panel.stop();
+        CHECK(panel.self_test().outcome == local_ai_manager::Outcome::Pass);
+    }
+}
+
+TEST_CASE("A worker without inference cannot pass the production self-test", "[gui_cl]") {
+    gui_ai::Worker worker(gui_path(KR_NATIVE_WORKER), false);
+    if (!worker.caps.llamacpp && !worker.caps.onnxruntime) {
+        const auto report = worker.test();
+        REQUIRE(report.outcome != local_ai_manager::Outcome::Pass);
+        REQUIRE_FALSE(report.probes.empty());
+        CHECK(report.probes.front().reason.find("No inference runtime") != std::string::npos);
+    }
+}
+
+TEST_CASE_METHOD(Workspace, "Quick Start citation fits before centering U4", "[gui_cl]") {
+    auto board = power_board;
+    board.replace(board.find("U1"), 2, "U4");
+    std::ofstream(path) << board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiPanel panel;
+    panel.sync(doc, view);
+    panel.ask("U4");
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+        panel.poll();
+    REQUIRE(panel.transcript()->buffer().find("[ref:U4]") != std::string::npos);
+    std::optional<BoardSearchHit> hit;
+    REQUIRE(panel.follow(0, doc, view, hit));
+    REQUIRE(panel.wants_board());
+    REQUIRE(hit);
+    view.resize({800, 600});
+    panel.focus_after_resize(view);
+    CHECK(view.camera().scale > .001);
+    CHECK(std::abs(view.camera().center.x - 20000) < .01);
+    CHECK(std::abs(view.camera().center.y - 10000) < .01);
+    CHECK_FALSE(view.draw_order().empty());
+}
+
+TEST_CASE_METHOD(Workspace, "Import verified binary HRPK0001 including multi-chunk weights", "[gui_cl]") {
+    const auto source = root / "source", archive = root / "test.hrpack";
+    fs::create_directory(source);
+    std::size_t bytes = 0;
+    SECTION("small") { bytes = 32; }
+    SECTION("over two MiB") { bytes = (2u << 20) + 1; }
+    std::ofstream(source / "model.gguf", std::ios::binary) << std::string(bytes, 'x');
+    std::string pinned;
+    ai_hrpack::create_hrpack(source, archive,
+        {"Test", "1", "Fast4B", {"GGUF"}, "MIT", "test", true, true, 65536},
+        [&](auto, auto data) { pinned = data; return std::string(64, '\xaa'); });
+    GuiLocalAiHost host;
+    host.verify = [&](auto id, auto data, auto hex) {
+        return id == "test" && data == pinned && hex == std::string(128, 'a');
+    };
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    const auto dest = root / "local-ai" / "bundles" / input_sha256(pinned) / "model.gguf";
+    GuiLocalAiPanel untrusted;
+    untrusted.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    CHECK_FALSE(untrusted.install(archive, true));
+    CHECK_FALSE(fs::exists(dest));
+    std::fstream patch(archive, std::ios::in | std::ios::out | std::ios::binary);
+    patch.seekp(-1, std::ios::end);
+    patch.put('y').flush();
+    CHECK_FALSE(panel.install(archive));
+    CHECK_FALSE(fs::exists(dest));
+    patch.seekp(-1, std::ios::end);
+    patch.put('x');
+    patch.close();
+    REQUIRE(panel.install(archive));
+    CHECK(fs::file_size(dest) == bytes);
+    CHECK(panel.status().find("Ed25519 and SHA-256 verified") != std::string::npos);
+    GuiLocalAiPanel reopened(host);
+    reopened.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    REQUIRE(reopened.install(archive));
+    std::fstream(dest, std::ios::binary | std::ios::in | std::ios::out).put('z');
+    CHECK_FALSE(reopened.install(archive));
+    CHECK(reopened.status().find("SHA-256 mismatch") != std::string::npos);
+}
+
+TEST_CASE_METHOD(Workspace, "Compressed datasheet rows resolve to live PDF pages", "[gui_local_ai_panel]") {
+    std::ofstream(path) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    Frame frame;
+    GuiLocalAiPanel panel;
+    frame.hit.emplace().target.primary_index = 0;
+    auto file = root / "sheet.pdf";
+    std::ofstream(file, std::ios::binary) << file_bytes(tree(compressed, "/Filter /FlateDecode"));
+    panel.drop(file);
+    auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+    do { frame.render(panel, doc, view); } while (panel.status().starts_with("Indexing") && std::chrono::steady_clock::now() < end);
+    INFO(panel.status());
+    REQUIRE(panel.status().starts_with("Indexed"));
+    ai_memory::ProjectMemoryStore memory(root);
+    memory.reload();
+    for (auto text : {"BX4508", "1 VIN Power", "VIN -0.3 42 V", "theta_JA 36.5"})
+        CHECK(memory.json().find(text) != std::string::npos);
+    panel.ask("U1");
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+        frame.render(panel, doc, view);
+    const auto& cites = panel.transcript()->citations();
+    INFO(panel.transcript()->buffer());
+    auto found = std::ranges::find(cites, 2u, &ai_copilot::Citation::page);
+    REQUIRE(found != cites.end());
+    REQUIRE(panel.follow(static_cast<std::size_t>(found - cites.begin()), doc, view, frame.hit));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    CHECK_FALSE(frame.ctx->OpenPopupStack.empty());
+    const auto rating = std::ranges::find(cites, 4u, &ai_copilot::Citation::page);
+    REQUIRE(rating != cites.end());
+    const auto index = static_cast<std::size_t>(rating - cites.begin());
+    REQUIRE(panel.follow(index, doc, view, frame.hit));
+    const auto digest = input_sha256(file_bytes(tree(compressed, "/Filter /FlateDecode")));
+    std::ofstream(root / (digest + ".pdf"), std::ios::binary) << "changed";
+    CHECK_FALSE(panel.follow(index, doc, view, frame.hit));
+}
+
+TEST_CASE_METHOD(Workspace, "Board tools and engineering workflows use the live revision", "[gui_local_ai_panel]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    gui_ai::Engineering e;
+    e.reset(doc.snapshot(), read_kicad_pcb(power_board));
+    e.stage.gnd_net = e.reference.reference_net = "GND";
+    e.run(0);
+    INFO(e.result);
+    REQUIRE(e.verified);
+    CHECK(e.result.starts_with("40 mm"));
+    e.run(1);
+    REQUIRE(e.verified);
+    CHECK(e.result.find("1 split") != std::string::npos);
+    for (int i : {2, 3, 4}) {
+        e.run(i);
+        CHECK_FALSE(e.detail.empty());
+    }
+    e.red_team();
+    REQUIRE(e.review);
+    CHECK(e.review->findings.size() == 8);
+    using D = ai_workflows::Discipline;
+    CHECK(e.checks.at(D::PowerTree).detail.starts_with("1 of 1"));
+    CHECK(e.checks.at(D::DecouplingPlacement).detail.find("10 mm") != std::string::npos);
+    CHECK(e.checks.at(D::BomAndObsolescence).detail.starts_with("4 of 4"));
+    CHECK_FALSE(e.checks.contains(D::CrystalStartupMargin));
+    auto clock = power_board;
+    for (auto pos = clock.find("\"SW\""); pos != std::string::npos; pos = clock.find("\"SW\""))
+        clock.replace(pos, 4, "\"CLK\"");
+    clock.replace(clock.find("\"L1\""), 4, "\"J2\"");
+    gui_ai::Engineering other;
+    other.design.board = clock;
+    other.red_team();
+    CHECK(other.checks.at(D::CrystalStartupMargin).detail.starts_with("1 of 1"));
+    CHECK(other.checks.at(D::ConnectorAmpacity).detail.find(" A at ") != std::string::npos);
+    CHECK(e.review->signoff_verdict == ai_workflows::Verdict::IncompleteUnassessed);
+    e.insert.intent = ai_workflows::Intent::AddResetSupervisor;
+    e.insert.output = "RESET";
+    e.insert.ground = "GND";
+    e.input_mv = 3300;
+    e.insert.zone = "Near U1";
+    e.insert.keepout = "No vias under U1";
+    e.insert.width_um = 250;
+    e.insert.clearance_um = 200;
+    e.insert.references = {{"supervisor", "U2"}};
+    e.parts["supervisor"] = {"RST42", "3.3 V", "Reset", "SOT23", "RST42.pdf", 2, 5500,
+                             {{"VDD","1"}, {"GND","2"}, {"RESET","3"}}};
+    e.preview_insert();
+    INFO(e.plan->refusal);
+    REQUIRE(e.plan->schematic.symbols.size() == 1);
+    REQUIRE(e.plan->pcb.footprints.size() == 1);
+    REQUIRE(e.stage_insert());
+    CHECK_FALSE(e.stage_insert());
+    REQUIRE(e.design.undo());
+    CHECK(e.design.pending.empty());
+    if (!e.cli.empty()) {
+        e.unblock(doc.snapshot());
+        INFO(e.note);
+        REQUIRE(e.repairs);
+        REQUIRE(e.repairs->ranked.size() == 1);
+        CHECK(e.repairs->ranked.front().new_drc == 0);
+        doc.stage(e.changes.at("OPEN"));
+        REQUIRE(doc.preview());
+        doc.accept();
+        CHECK(doc.dirty());
+        doc.undo();
+        CHECK_FALSE(doc.dirty());
+    }
+}
+
+#ifdef KR_AI_OPENSSL
+TEST_CASE_METHOD(Workspace, "Only trusted signed payloads activate", "[gui_local_ai_panel]") {
+    const std::string manifest = R"({"signature":"7c4013d85da4b95752286ef339574a8830b675e180d8f7bc2ffa56d68678efd876c6b421c0958716d6816aed40ee7af849dbda53649011df95c61de7a00c2609","backend":"CPU_ONLY","disk_bytes":3,"evaluation_item634_passed":true,"files":[{"bytes":3,"path":"model.onnx","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"key_id":"test","license_spdx":"Apache-2.0","min_ram_gb":2,"min_vram_gb":0,"pack_id":"micro","quantization":"ONNX_INT8","release_approved":true,"schema_version":1,"signature_algorithm":"Ed25519","tier":"Tier1_OnnxMicro","version":"1"})";
+    const std::string trial = R"({"signature":"56078453d0fa4d13d383594ca6419a92870f5112921e217768df72bf9c9db21c9630b3de4b5ccdc26724234424a88c679cd96567bc8560cd9c0321add8c3ed05","backend":"CPU_ONLY","disk_bytes":3,"evaluation_item634_passed":true,"files":[{"bytes":3,"path":"model.onnx","sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"}],"key_id":"test","license_spdx":"Apache-2.0","min_ram_gb":2,"min_vram_gb":0,"pack_id":"micro","quantization":"ONNX_INT8","release_approved":false,"schema_version":1,"signature_algorithm":"Ed25519","tier":"Tier1_OnnxMicro","version":"1"})";
+    auto file = root / "micro.hrpack";
+    auto key = root / "test.pub";
+    std::ofstream(key) << R"(-----BEGIN PUBLIC KEY-----
+MCowBQYDK2VwAyEAaAuxPxUhXgPayS2XYCjwHrhbDnMDTOUtn9ordAON/ts=
+-----END PUBLIC KEY-----
+)";
+    std::ofstream(file) << manifest;
+    std::ofstream(root / "model.onnx") << "abc";
+    GuiLocalAiHost host;
+    host.worker_path = gui_path(KR_NATIVE_WORKER);
+    host.fixture_mode = true;
+    GuiLocalAiPanel untrusted(host);
+    untrusted.initialize(root / "prefs");
+    CHECK_FALSE(untrusted.install(file));
+    CHECK_FALSE(untrusted.install(file, true));
+    host.trusted_key = key;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    std::ofstream(file) << "{" + manifest.substr(manifest.find("\"backend\""));
+    CHECK_FALSE(panel.install(file, true));
+    std::ofstream(file) << trial;
+    CHECK_FALSE(panel.install(file));
+    GuiLocalAiPanel experimental(host);
+    experimental.initialize(root / "experimental" / "prefs");
+    const auto allowed = experimental.install(file, true);
+    INFO(experimental.status());
+    REQUIRE(allowed);
+    std::ofstream(file) << manifest;
+    std::ofstream(root / "model.onnx") << "bad";
+    CHECK_FALSE(panel.install(file));
+    CHECK_FALSE(panel.install(file, true));
+    std::ofstream(root / "model.onnx") << "abc";
+    auto modified = manifest;
+    modified.replace(modified.find("Apache-2.0"), 10, "MIT");
+    std::ofstream(file) << modified;
+    CHECK_FALSE(panel.install(file));
+    CHECK_FALSE(fs::exists(root / "local-ai/active.json"));
+    std::ofstream(file) << manifest;
+    REQUIRE(panel.install(file));
+    CHECK(fs::exists(root / "local-ai/active.json"));
+}
+#endif
+
+// A one-page text PDF, with offsets calculated from the actual byte stream.
+std::string page(const std::string& part) {
+    std::ostringstream pdf, offsets;
+    pdf << "%PDF-1.4\n";
+    int number = 0;
+    auto add = [&](const std::string& body) {
+        offsets << std::setfill('0') << std::setw(10) << pdf.tellp() << " 00000 n \n";
+        pdf << ++number << " 0 obj\n" << body << "\nendobj\n";
+    };
+    add("<< /Type /Catalog /Pages 2 0 R >>");
+    add("<< /Type /Pages /Count 1 /Kids [3 0 R] >>");
+    add("<< /Type /Page /Parent 2 0 R /Resources << /Font << /F1 4 0 R >> >> "
+        "/MediaBox [0 0 220 220] /Contents 5 0 R >>");
+    add("<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>");
+    const auto text = "BT /F1 12 Tf 12 20 Td (" + part + " pin table) Tj ET";
+    add("<< /Length " + std::to_string(text.size()) + " >>\nstream\n" + text + "\nendstream");
+    auto start = pdf.tellp();
+    pdf << "xref\n0 6\n0000000000 65535 f \n" << offsets.str()
+        << "trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n" << start << "\n%%EOF\n";
+    return pdf.str();
+}
+
+TEST_CASE_METHOD(Workspace, "PDF drops require a matching selected part and reloadable evidence", "[gui_local_ai_panel]") {
+    std::ifstream input("native-front.kicad_pcb");
+    std::string board{std::istreambuf_iterator<char>(input), {}};
+    board.insert(board.find("(property \"Reference\" \"U1\""), "(property \"Value\" \"AMP42\") ");
+    std::ofstream(path) << board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    auto* ctx = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {1440, 920};
+    io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+    GuiLocalAiPanel panel;
+    std::optional<BoardSearchHit> hit;
+    auto frame = [&] {
+        ImGui::NewFrame();
+        panel.render(doc, view, hit, GuiThemeId::Dark, 50, true);
+        ImGui::Render();
+    };
+    auto run = [&](const std::string& part) {
+        auto file = root / "test sheet.PDF";
+        std::ofstream(file, std::ios::binary) << page(part);
+        panel.drop(file);
+        frame();
+        auto end = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+        while (panel.status().starts_with("Indexing") && std::chrono::steady_clock::now() < end) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(10));
+            frame();
+        }
+    };
+    run("AMP42");
+    CHECK(panel.status().starts_with("Select one fitted IC"));
+    hit.emplace().target.primary_index = 1;
+    run("UNRELATED");
+    INFO(panel.status());
+    CHECK_FALSE(fs::exists(root / ".hyperroute-memory.json"));
+    REQUIRE(panel.status().starts_with("PDF text does not identify"));
+    run("AMP42");
+    INFO(panel.status());
+    REQUIRE(panel.status() == "Indexed test sheet.PDF -> bound to U1");
+    ai_memory::ProjectMemoryStore memory(root);
+    memory.reload();
+    CHECK(memory.json().find("AMP42 pin table") != std::string::npos);
+    panel.toggle();
+    frame();
+    panel.toggle();
+    frame();
+    frame();
+    io.AddInputCharactersUTF8("U1");
+    frame();
+    io.AddKeyEvent(ImGuiKey_Enter, true);
+    frame();
+    io.AddKeyEvent(ImGuiKey_Enter, false);
+    frame();
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
+        std::this_thread::yield();
+        frame();
+    }
+    const auto& transcript = *panel.transcript();
+    INFO(transcript.buffer());
+    REQUIRE(transcript.state() == ai_copilot::TurnState::Finished);
+    REQUIRE(transcript.buffer().find("[datasheet:AMP42#p1]") != std::string::npos);
+    bool saw_net = false, saw_page = false;
+    for (std::size_t i = 0; i < transcript.citations().size(); ++i) {
+        REQUIRE(panel.follow(i, doc, view, hit));
+        REQUIRE(hit);
+        if (transcript.citations()[i].id == "RETURN") {
+            saw_net = true;
+            CHECK(hit->kind == BoardObjectKind::Net);
+            CHECK(hit->target.position_um.y == 10000);
+        }
+        if (transcript.citations()[i].page == 1) {
+            saw_page = true;
+            CHECK(hit->label == "U1");
+        }
+    }
+    CHECK(saw_net);
+    CHECK(saw_page);
+    doc.open(path);
+    CHECK_FALSE(panel.follow(0, doc, view, hit));
+    CHECK_FALSE(doc.dirty());
+    ImGui::DestroyContext(ctx);
+}
+} // namespace
+
+TEST_CASE("Tier budgets keep the viewport reserve and gate Q4 by parity", "[gui_cl]") {
+    GuiPackPlan plan;
+    const ai_moe::Hardware host{128, 16};
+    for (int tier = 0; tier < 4; ++tier) {
+        plan.tier = static_cast<ai_moe::Tier>(tier);
+        plan.calculate(host, false);
+        REQUIRE(plan.split.status == ai_moe::Status::Ok);
+        CHECK(plan.cache.has_value() == (tier != 0));
+    }
+    CHECK(plan.split.n_cpu_moe == 35);
+    CHECK(plan.split.gpu_vram_used == 7'960'000'000);
+    CHECK(plan.split.system_ram_used == 11'200'000'000);
+    plan.cpu_layers = 40;
+    plan.calculate(host, false);
+    CHECK(plan.split.n_cpu_moe == 40);
+    CHECK(plan.split.gpu_vram_used == 6'360'000'000);
+    CHECK(plan.split.system_ram_used == 12'800'000'000);
+    using enum ai_kv_quant::KvQuantType;
+    plan.flash = true;
+    plan.precision = Q4_0;
+    plan.calculate(host, false);
+    CHECK(plan.precision == FP16);
+    auto bytes = plan.cache->bytes;
+    for (auto type : {Q8_0, Q4_0}) {
+        plan.precision = type;
+        plan.calculate(host, true);
+        CHECK(plan.cache->bytes < bytes);
+        bytes = plan.cache->bytes;
+    }
+    plan.flash = false;
+    plan.calculate(host, true);
+    CHECK(plan.precision == FP16);
+}
+
+TEST_CASE_METHOD(Workspace, "Board BOM scanner ingests matched project PDFs and regenerates grounded turns", "[gui_cl]") {
+    std::ofstream(path, std::ios::binary) << std::string(power_board).replace(
+        power_board.find("\"Bypass\"") + 8, 0, " (property \"Value\" \"BAD\")");
+    fs::create_directory(root / "datasheets");
+    std::ofstream(root / "datasheets" / "BAD.pdf", std::ios::binary) << "broken";
+    std::ofstream(root / "BX4508.pdf", std::ios::binary)
+        << file_bytes(tree(compressed, "/Filter /FlateDecode"));
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    Frame frame;
+    GuiLocalAiPanel panel;
+    panel.toggle();
+    panel.sync(doc, view);
+    CHECK_FALSE(panel.regenerate());
+    panel.index_project(doc, view);
+    const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+    while (panel.status().empty() && std::chrono::steady_clock::now() < end) frame.render(panel, doc, view);
+    INFO(panel.status());
+    REQUIRE(panel.status().starts_with("1 matched"));
+    CHECK(panel.status().find("Skipped datasheets/BAD.pdf (unreadable or corrupt)") != std::string::npos);
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    const int first = 1;
+    ImGui::ActivateItemByID(ImHashStr("Open page 2", 0, ImHashData(&first, sizeof(first), drawer->ID)));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    REQUIRE_FALSE(frame.ctx->OpenPopupStack.empty());
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
+    frame.render(panel, doc, view);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, false);
+    frame.render(panel, doc, view);
+    CHECK(frame.ctx->OpenPopupStack.empty());
+    CHECK(panel.open());
+    ai_memory::ProjectMemoryStore store(root);
+    store.reload();
+    CHECK(store.json().find("BX4508") != std::string::npos);
+    panel.ask("U1");
+    CHECK_FALSE(panel.regenerate());
+    panel.stop();
+    REQUIRE(panel.regenerate());
+    while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end)
+        frame.render(panel, doc, view);
+    CHECK(panel.transcript()->state() == ai_copilot::TurnState::Finished);
+    CHECK_FALSE(panel.transcript()->citations().empty());
+}
+
+TEST_CASE_METHOD(Workspace, "Watch debounces the board and exports a verified review without overwriting", "[gui_cl]") {
+    std::ofstream(path) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    gui_ai::LiveWatch watch;
+    watch.tick(doc, 0);
+    watch.tick(doc, 249);
+    REQUIRE_FALSE(watch.task.valid());
+    watch.tick(doc, 250);
+    REQUIRE(watch.task.valid());
+    watch.task.wait();
+    watch.tick(doc, 251);
+    REQUIRE(watch.report.advisories.size() == 1);
+    const auto row = watch.report.advisories.front();
+    CHECK(row.evidence == WatchEvidence::SolverVerified);
+    CHECK(row.object == "C1");
+    watch.controller.mute(row.rule, row.object, 500);
+    CHECK(watch.controller.report(499).advisories.empty());
+    CHECK(watch.controller.report(500).advisories.size() == 1);
+    watch.controller.mute(row.rule, row.object);
+    CHECK(watch.controller.report(501).advisories.empty());
+    DesignReviewInput input;
+    input.watch = watch.report;
+    input.board = "board <test>";
+    input.revision_sha256 = input_sha256(doc.snapshot().design->board);
+    auto dir = gui_ai::write_review(input, root);
+    auto pack = export_design_review_pack(input);
+    auto read = [&](const char* name) {
+        std::ifstream in(dir / name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(in), {});
+    };
+    CHECK(read("review.html") == pack.html);
+    CHECK(read("review.json") == pack.json);
+    CHECK(read("review.md") == pack.markdown);
+    CHECK(read("manifest.json") == pack.manifest);
+    CHECK(gui_ai::write_review(input, root).filename() == dir.filename().string() + "-rev2");
+    CHECK(gui_ai::write_review(input, root).filename() == dir.filename().string() + "-rev3");
+    CHECK(read("manifest.json") == pack.manifest);
+}
+
+TEST_CASE_METHOD(Workspace, "Ghost placement is revision bound with private preview and one undo", "[gui_cl]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    gui_ai::PlacementCards cards;
+    AiRoutingGuidance::PlacementProgress progress;
+    progress.cancel = true;
+    cards.suggest(doc.snapshot(), &progress);
+    CHECK(progress.checked == 0);
+    progress.cancel = false;
+    progress.budget = 1;
+    cards.suggest(doc.snapshot(), &progress);
+    CHECK(progress.checked == 1);
+    // The sample header violates the connector edge constraint.
+    cards.suggest(doc.snapshot());
+    CHECK(cards.moves.empty());
+    auto unrouted = power_board;
+    const auto header = unrouted.find(" (footprint \"Header\"");
+    unrouted.erase(header, unrouted.find(" (gr_rect") - header);
+    std::ofstream(path, std::ios::binary) << unrouted;
+    doc.open(path);
+    cards.suggest(doc.snapshot());
+    REQUIRE_FALSE(cards.moves.empty());
+    cards.preview(doc, 0);
+    REQUIRE(doc.preview());
+    CHECK(doc.preview()->board != unrouted);
+    CHECK_FALSE(doc.dirty());
+    REQUIRE(cards.apply(doc));
+    CHECK(doc.dirty());
+    REQUIRE(cards.undo(doc));
+    CHECK(doc.snapshot().design->board == unrouted);
+    CHECK_THROWS(cards.preview(doc, 0));
+    CHECK_FALSE(cards.undo(doc));
+}
+
+TEST_CASE_METHOD(Workspace, "Coach verifies a live pin and applies a single reversible patch", "[gui_cl]") {
+    SchematicProjectSpec spec;
+    spec.project_name = "support";
+    spec.root_sheet.file_name = "support.kicad_sch";
+    auto lib = *builtin_schematic_lib_symbol("Device:R");
+    lib.lib_id = "Test:Power";
+    lib.pins[0].name = "VDD";
+    spec.root_sheet.lib_symbols.push_back(lib);
+    SchematicSymbol chip;
+    chip.lib_id = lib.lib_id;
+    chip.reference = "U1";
+    chip.value = "Controller";
+    chip.x_mm = chip.y_mm = 50.8;
+    spec.root_sheet.symbols.push_back(chip);
+    spec.root_sheet.global_labels.push_back({"+3V3", "passive", 50.8, 46.99, 0, 1.27, "left", {}});
+    spec.root_sheet.global_labels.push_back({"GND", "passive", 50.8, 54.61, 0, 1.27, "left", {}});
+    const auto file = root / spec.root_sheet.file_name;
+    std::ofstream(file, std::ios::binary) << generate_schematic_project(spec).front().content;
+    GuiSchematicEditor editor;
+    editor.open(file);
+    GuiSchematicCoach coach;
+    coach.question = "Where is U1.1?";
+    coach.update(editor, true);
+    INFO(coach.error);
+    INFO(coach.advice.to_json());
+    REQUIRE(coach.advice.citations.size() == 1);
+    REQUIRE_FALSE(coach.advice.findings.empty());
+    REQUIRE(coach.advice.findings.front().patch);
+    auto patch = *coach.advice.findings.front().patch;
+    REQUIRE(editor.apply_coach(coach.intent, patch));
+    CHECK(editor.dirty());
+    CHECK_FALSE(editor.apply_coach(coach.intent, patch));
+    editor.undo();
+    CHECK_FALSE(editor.dirty());
+    CHECK_FALSE(editor.apply_coach(coach.intent, patch));
+    coach.question = "U99";
+    coach.update(editor, true);
+    CHECK(coach.advice.citations.empty());
+}
+
+TEST_CASE_METHOD(Workspace, "Pack manager uses the host slot only after idle offload is enabled", "[gui_cl]") {
+    namespace offload = ai_kv_offload;
+    std::uint64_t allocated = 0;
+    offload::Backend backend{
+        [&](const auto&) { allocated = 4; return true; },
+        [] { return offload::Snapshot{'t', 'e', 's', 't'}; },
+        [&](auto bytes) { allocated = bytes.size(); return true; },
+        [&] { allocated = 0; },
+        [&] { return allocated; }
+    };
+    GuiLocalAiHost host;
+    host.slot = std::make_shared<offload::Slot0Manager>(offload::Policy{128, 1, root}, backend);
+    const auto hash = input_sha256("cache");
+    const auto lease = host.slot->acquire_slot0({hash, hash, hash, hash, "FP16"}, offload::Consumer::CopilotDrawer, 1);
+    REQUIRE(host.slot->release(lease, 2));
+    GuiDocument doc;
+    GuiPcb view;
+    Frame frame;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs");
+    panel.toggle();
+    // Let the drawer claim keyboard focus before activating another control.
+    for (int i = 0; i < 3; ++i) frame.render(panel, doc, view);
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    ImGui::ActivateItemByID(drawer->GetID("Pack manager"));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    auto* setup = ImGui::FindWindowByName("Local AI setup & pack manager");
+    REQUIRE(setup);
+    CHECK(host.slot->telemetry().residency == offload::Residency::GpuResident);
+    ImGui::ActivateItemByID(setup->GetID("Idle offload to RAM / NVMe"));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
+    CHECK(host.slot->telemetry().residency == offload::Residency::RamOffloaded);
+    REQUIRE(host.slot->offload_to_disk());
+    frame.render(panel, doc, view);
+    CHECK(host.slot->telemetry().residency == offload::Residency::DiskOffloaded);
+}
+
+TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and XDNA2 NPU summary", "[gui_cl]") {
+    ai_worker_proto::Response caps;
+    CHECK(gui_ai::format_npu_summary(caps) == "NPU not present in worker probe");
+    caps.npu.detected = true;
+    caps.npu.vendor = "AMD XDNA2";
+    caps.npu.ep = "VitisAIExecutionProvider";
+    caps.npu.precision_mode = "INT8_QDQ";
+    CHECK(gui_ai::format_npu_summary(caps) == "AMD XDNA2 · VitisAIExecutionProvider (INT8_QDQ)");
+    caps.npu.ep.clear();
+    caps.npu.fallback_reason = "vitisai_ep_not_found";
+    CHECK(gui_ai::format_npu_summary(caps) == "AMD XDNA2 · fallback: vitisai_ep_not_found (INT8_QDQ)");
+
+    gui_ai::Worker worker(fs::path(KR_NATIVE_WORKER), true);
+    CHECK(worker.supports_kv_offload());
+    CHECK_FALSE(worker.has_warm_prefix());
+    const auto applied = worker.apply_plan("q8_0", true, 12);
+    CHECK(applied.plan.kv_type == "q8_0");
+    CHECK(applied.plan.flash_attn_mode == "on");
+    CHECK(applied.plan.n_cpu_moe == 12);
+
+    ai_copilot::InferenceRequest req;
+    req.question = "check slot";
+    req.context.board_prefix = "BOARD_PREFIX_TOKEN_ALPHA";
+    req.context.selection_focus = "U1";
+    req.cancelled = std::make_shared<std::atomic<bool>>(false);
+    const auto board_hash = input_sha256("board-777a-777b");
+    std::string reply;
+    worker.stream(req, board_hash, [&](std::string tok) { reply += tok; });
+    REQUIRE_FALSE(reply.empty());
+    REQUIRE(worker.has_warm_prefix());
+    CHECK_FALSE(worker.kv_evicted());
+
+    const auto evicted = worker.evict_kv("ram");
+    CHECK(evicted.kv_residency == "ram");
+    CHECK(worker.kv_evicted());
+    CHECK(worker.caps.kv_residency == "ram");
+
+    const auto restored = worker.restore_kv();
+    CHECK(restored.kv_residency == "resident");
+    CHECK(restored.prewarmed);
+    CHECK_FALSE(worker.kv_evicted());
+}

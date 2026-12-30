@@ -7,3 +7,4 @@ bench/corpus/** -text
 bench/corpus/complex/**/*.kicad_pcb filter=lfs diff=lfs merge=lfs -text
 # Fuzz inputs that once broke something, kept byte for byte (some hold NUL bytes).
 fuzz/regressions/** -text
+fuzz/hr_corpus/*.hr binary

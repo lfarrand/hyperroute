@@ -70,7 +70,7 @@ float calc_combo_width(const char* const* items, int count, float min_w = 0.0f) 
 }
 
 bool read_text_file(const std::string& path, std::string& out, std::string& error) {
-    std::ifstream in(fs::path(path), std::ios::binary);
+    std::ifstream in(gui_path(path), std::ios::binary);
     if (!in) {
         error = "Cannot open file '" + path + "'";
         return false;
@@ -82,7 +82,7 @@ bool read_text_file(const std::string& path, std::string& out, std::string& erro
 }
 
 bool write_text_file(const std::string& path, const std::string& content, std::string& error) {
-    std::ofstream out(fs::path(path), std::ios::binary | std::ios::trunc);
+    std::ofstream out(gui_path(path), std::ios::binary | std::ios::trunc);
     if (!out) {
         error = "Cannot write file '" + path + "'";
         return false;
@@ -101,6 +101,7 @@ GuiApp::GuiApp() {
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
     tokens_ = gui_theme_tokens(active_theme_id_);
+    onboarding_wizard_.skip();
 }
 
 void GuiApp::initialize(const GuiFonts& fonts,
@@ -109,6 +110,11 @@ void GuiApp::initialize(const GuiFonts& fonts,
     fonts_ = fonts;
     persist_prefs_ = persist_prefs;
     prefs_path_ = prefs_path_override.empty() ? gui_default_prefs_path() : prefs_path_override;
+#ifdef KR_AI_WORKER_PATH
+    local_ai_.initialize(gui_path(prefs_path_), gui_path(KR_AI_WORKER_PATH));
+#else
+    local_ai_.initialize(gui_path(prefs_path_));
+#endif
     system_theme_ = gui_detect_system_theme();
 
     if (persist_prefs_) {
@@ -204,10 +210,10 @@ void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied)
     st.PopupBorderSize = border_px;
     st.FrameBorderSize = border_px;
 
-    st.WindowPadding = ImVec2(0.0f, 0.0f);
-    st.FramePadding = ImVec2(std::round(10.0f * s), std::round(6.0f * s));
-    st.ItemSpacing = ImVec2(std::round(8.0f * s), std::round(8.0f * s));
-    st.ItemInnerSpacing = ImVec2(std::round(6.0f * s), std::round(4.0f * s));
+    st.WindowPadding = ImVec2(std::round(12.0f * s), std::round(10.0f * s));
+    st.FramePadding = ImVec2(std::round(12.0f * s), std::round(7.0f * s));
+    st.ItemSpacing = ImVec2(std::round(10.0f * s), std::round(10.0f * s));
+    st.ItemInnerSpacing = ImVec2(std::round(tokens_.spacing_sm * s), std::round(6.0f * s));
     st.ScrollbarSize = std::round(11.0f * s);
 
     ImVec4* col = st.Colors;
@@ -235,6 +241,10 @@ void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied)
     col[ImGuiCol_Button] = to_imvec4(tokens_.button_bg);
     col[ImGuiCol_ButtonHovered] = to_imvec4(tokens_.button_hover_bg);
     col[ImGuiCol_ButtonActive] = to_imvec4(tokens_.button_active_bg);
+    col[ImGuiCol_Tab] = col[ImGuiCol_TabDimmed] = col[ImGuiCol_Button];
+    col[ImGuiCol_TabHovered] = col[ImGuiCol_ButtonHovered];
+    col[ImGuiCol_TabSelected] = col[ImGuiCol_TabDimmedSelected] = to_imvec4(tokens_.accent_subtle_bg);
+    col[ImGuiCol_TabSelectedOverline] = col[ImGuiCol_TabDimmedSelectedOverline] = to_imvec4(tokens_.accent_primary);
     col[ImGuiCol_Header] = to_imvec4(tokens_.accent_subtle_bg);
     col[ImGuiCol_HeaderHovered] = to_imvec4(tokens_.button_hover_bg);
     col[ImGuiCol_HeaderActive] = to_imvec4(tokens_.accent_subtle_bg);
@@ -248,26 +258,33 @@ void GuiApp::sync_theme(const std::function<void(GuiThemeId)>& on_theme_applied)
     col[ImGuiCol_NavHighlight] = to_imvec4(tokens_.focus_ring);
     col[ImGuiCol_ModalWindowDimBg] = ImVec4(0.0f, 0.0f, 0.0f, active_theme_id_ == GuiThemeId::Dark ? 0.62f : 0.35f);
 
+    xray().view.dark = active_theme_id_ == GuiThemeId::Dark;
     if (on_theme_applied) on_theme_applied(active_theme_id_);
 }
 
 bool GuiApp::show_xray(const std::string& net) {
     quick_view_.split_mode = GuiQuickSplitMode::Xray;
-    return !xray().view.before.layers.empty() && xray().view.spotlight(net);
+    if (xray().view.before.layers.empty()) return false;
+    if (xray().view.spotlight(net)) {
+        xray().error.clear();
+        return true;
+    }
+    xray().error = "Net '" + net + "' was not found in the loaded board.";
+    return false;
 }
 
 bool GuiApp::open_quick_board(const std::string& path) {
+    quick_view_.preview_error.clear();
     const bool ok = gui_quick_open_board(path, state_, quick_view_.scene, quick_view_.filter, quick_view_.sync);
     xray().sync(quick_view_.scene, state_.value("pcb_out").str_val);
+    xray().view.dark = active_theme_id_ == GuiThemeId::Dark;
     if (!ok) {
         quick_view_.layer_grid.scene = GuiLayerGridScene{};
         quick_view_.layer_grid.reset_view();
-        toast_message_ = quick_view_.sync.load_error;
-        toast_until_time_ = ImGui::GetTime() + 4.5;
         return false;
     }
-    std::string lg_err;
-    if (!gui_layer_grid_sync_from_quick_scene(quick_view_.scene, quick_view_.layer_grid.scene, lg_err)) {
+    layer_error_.clear();
+    if (!gui_layer_grid_sync_from_quick_scene(quick_view_.scene, quick_view_.layer_grid.scene, layer_error_)) {
         quick_view_.layer_grid.scene = GuiLayerGridScene{};
     }
     quick_view_.layer_grid.reset_view();
@@ -285,7 +302,7 @@ std::string GuiApp::take_pending_export_png() {
 
 void GuiApp::notify_export_png_result(bool ok, const std::string& path, const std::string& error) {
     if (ok) {
-        toast_message_ = "Exported PNG: " + fs::path(path).filename().string();
+        toast_message_ = "Exported PNG: " + gui_path_text(gui_path(path).filename());
         toast_until_time_ = ImGui::GetTime() + 3.5;
     } else {
         toast_message_ = "Export failed: " + error;
@@ -296,7 +313,7 @@ void GuiApp::notify_export_png_result(bool ok, const std::string& path, const st
 bool GuiApp::trigger_run() {
     if (runner_.is_running()) return false;
     const auto issues = gui_validate_state(state_);
-    if (gui_has_validation_errors(issues)) {
+    if (gui_build_cli_args(state_).empty() || gui_has_validation_errors(issues)) {
         toast_message_ = "Fix validation errors before running HyperRoute.";
         toast_until_time_ = ImGui::GetTime() + 4.0;
         return false;
@@ -306,38 +323,27 @@ bool GuiApp::trigger_run() {
     const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
     const bool started = state_.value("job_file").str_val.empty()
         ? runner_.start_job(bin, request) : runner_.start(bin, request.args);
-    if (started) {
-        const std::string& inp = state_.value("input").str_val;
-        const std::string& pcb = state_.value("pcb_in").str_val;
-        if (!inp.empty()) gui_prefs_record_recent(prefs_.recent_inputs, inp);
-        else if (!pcb.empty()) gui_prefs_record_recent(prefs_.recent_inputs, pcb);
-        save_prefs_if_enabled();
-        return true;
-    }
-    return false;
+    // A spawned process has not yet parsed the input. Only successfully opened
+    // boards belong in Recent Boards.
+    return started;
 }
 
 void GuiApp::draw_brand_icon(ImDrawList* dl, ImVec2 pos, float size) const {
-    const float r = size * 0.22f;
-    const float border_lw = std::max(1.0f, size * 0.04f);
-    const float trace_lw = std::max(1.5f, size * 0.072f);
-    const ImVec2 pmax(pos.x + size, pos.y + size);
-    dl->AddRectFilled(pos, pmax, to_imu32(tokens_.accent_secondary_bg), r);
-    dl->AddRect(pos, pmax, to_imu32(tokens_.accent_secondary, 0.75f), r, 0, border_lw);
-
-    const ImU32 copper = to_imu32(tokens_.accent_secondary);
-    const ImU32 pad_hole = to_imu32(tokens_.accent_secondary_bg);
-    const ImVec2 a(pos.x + size * 0.26f, pos.y + size * 0.72f);
-    const ImVec2 b(pos.x + size * 0.46f, pos.y + size * 0.72f);
-    const ImVec2 c(pos.x + size * 0.56f, pos.y + size * 0.28f);
-    const ImVec2 d(pos.x + size * 0.75f, pos.y + size * 0.28f);
-    dl->AddLine(a, b, copper, trace_lw);
-    dl->AddLine(b, c, copper, trace_lw);
-    dl->AddLine(c, d, copper, trace_lw);
-    dl->AddCircleFilled(a, size * 0.13f, copper);
-    dl->AddCircleFilled(a, size * 0.055f, pad_hole);
-    dl->AddCircleFilled(d, size * 0.13f, copper);
-    dl->AddCircleFilled(d, size * 0.055f, pad_hole);
+    const ImU32 face = IM_COL32(15, 29, 45, 255);
+    dl->AddRectFilled(pos, ImVec2(pos.x + size, pos.y + size), face, size * 0.22f);
+    for (bool lower : {false, true}) {
+        const auto point = [&](float x, float y) {
+            const float scale = size / 100.0f;
+            return ImVec2(pos.x + (lower ? 100 - x : x) * scale, pos.y + (lower ? 100 - y : y) * scale);
+        };
+        const ImU32 ink = lower ? IM_COL32(255, 171, 72, 255) : IM_COL32(67, 230, 220, 255);
+        const ImVec2 trace[] = {point(20, 22), point(25, 17), point(32, 17), point(32, 45),
+                                point(33.515f, 45), point(57.515f, 21), point(74, 21), point(74, 33),
+                                point(62.485f, 33), point(38.485f, 57), point(20, 57)};
+        dl->AddConcavePolyFilled(trace, IM_ARRAYSIZE(trace), ink);
+        dl->AddCircleFilled(point(74, 27), size * 0.12f, ink);
+        dl->AddCircleFilled(point(74, 27), size * 0.05f, face);
+    }
 }
 
 void GuiApp::draw_category_icon(ImDrawList* dl, GuiCategory cat, ImVec2 c, float r, ImU32 col) const {
@@ -435,12 +441,11 @@ bool GuiApp::draw_toggle_switch(const char* id, bool* value) const {
     const float knob_inset = std::max(2.0f, 3.2f * s);
 
     ImVec2 p = ImGui::GetCursorScreenPos();
-    ImGui::InvisibleButton(id, ImVec2(width, height));
-    bool changed = false;
-    if (ImGui::IsItemClicked()) {
-        *value = !(*value);
-        changed = true;
-    }
+    const bool changed = ImGui::InvisibleButton(id, ImVec2(width, height), ImGuiButtonFlags_EnableNav);
+    if (changed) *value = !*value;
+    if (ImGui::IsItemFocused())
+        ImGui::GetWindowDrawList()->AddRect({p.x - 3*s, p.y - 3*s}, {p.x + width + 3*s, p.y + height + 3*s},
+                                            to_imu32(tokens_.focus_ring), radius + 3*s, 0, 2*s);
     const bool hovered = ImGui::IsItemHovered();
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
@@ -465,14 +470,19 @@ void GuiApp::render_frame() {
     const bool zoom_mod = io.KeyCtrl;
 #endif
     if (zoom_mod) {
-        if (ImGui::IsKeyPressed(ImGuiKey_K, false)) {
+        if (ImGui::IsKeyPressed(ImGuiKey_K, false)) local_ai_.toggle();
+        if (ImGui::IsKeyPressed(ImGuiKey_F, false)) {
             focus_search_next_frame_ = true;
         }
-        if (ImGui::IsKeyPressed(ImGuiKey_Equal, true) || ImGui::IsKeyPressed(ImGuiKey_KeypadAdd, true)) {
+        // Route zoom through the focused modal and text fields as well as the main window.
+        const auto zoom_key = [&](ImGuiKey key) {
+            return ImGui::Shortcut(io.KeyMods | key, ImGuiInputFlags_RouteAlways | ImGuiInputFlags_Repeat);
+        };
+        if (zoom_key(ImGuiKey_Equal) || zoom_key(ImGuiKey_KeypadAdd)) {
             step_ui_zoom(+1, true);
-        } else if (ImGui::IsKeyPressed(ImGuiKey_Minus, true) || ImGui::IsKeyPressed(ImGuiKey_KeypadSubtract, true)) {
+        } else if (zoom_key(ImGuiKey_Minus) || zoom_key(ImGuiKey_KeypadSubtract)) {
             step_ui_zoom(-1, true);
-        } else if (ImGui::IsKeyPressed(ImGuiKey_0, false) || ImGui::IsKeyPressed(ImGuiKey_Keypad0, false)) {
+        } else if (zoom_key(ImGuiKey_0) || zoom_key(ImGuiKey_Keypad0)) {
             reset_ui_zoom(true);
         }
         if (io.MouseWheel != 0.0f) {
@@ -491,24 +501,21 @@ void GuiApp::render_frame() {
         ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
 
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
     ImGui::Begin("##HyperRouteRoot", nullptr, root_flags);
-    ImGui::PopStyleVar(2);
+    ImGui::PopStyleVar();
 
     const float total_w = vp->WorkSize.x;
     const float total_h = vp->WorkSize.y;
     const float desired_sidebar_w = std::round(tokens_.sidebar_width * s);
-    const float sidebar_w = std::clamp(desired_sidebar_w,
+    const float sidebar_w = std::min(total_w * 0.45f, std::clamp(desired_sidebar_w,
                                        std::min(std::round(210.0f * s), total_w * 0.35f),
-                                       std::max(std::round(210.0f * s), total_w * 0.32f));
+                                       std::max(std::round(210.0f * s), total_w * 0.32f)));
     bool header_two_row = false;
     int quick_header_rows = 1;
     const float header_h = (app_mode_ == GuiAppMode::QuickStart)
         ? compute_quick_header_height(total_w, quick_header_rows)
         : compute_header_height(total_w, sidebar_w, header_two_row);
-    const bool xray_mode = app_mode_ == GuiAppMode::QuickStart && quick_view_.split_mode == GuiQuickSplitMode::Xray;
-    const float body_h = xray_mode ? std::max(1.0f, total_h - header_h - ImGui::GetStyle().ItemSpacing.y)
-                                    : std::max(std::round(200.0f * s), total_h - header_h);
+    const float body_h = std::max(1.0f, total_h - header_h - ImGui::GetStyle().ItemSpacing.y);
 
     if (app_mode_ == GuiAppMode::QuickStart) {
         bool synced_changed = false;
@@ -517,12 +524,13 @@ void GuiApp::render_frame() {
         if (synced_changed || xray().input != quick_view_.scene.file_path || xray().output != output) {
             quick_view_.needs_fit = true;
             xray().sync(quick_view_.scene, output);
+            xray().view.dark = active_theme_id_ == GuiThemeId::Dark;
         }
         if (synced_changed ||
             quick_view_.scene.loaded != quick_view_.layer_grid.scene.loaded ||
             quick_view_.scene.file_path != quick_view_.layer_grid.scene.file_path) {
-            std::string lg_err;
-            if (!gui_layer_grid_sync_from_quick_scene(quick_view_.scene, quick_view_.layer_grid.scene, lg_err)) {
+            layer_error_.clear();
+            if (!gui_layer_grid_sync_from_quick_scene(quick_view_.scene, quick_view_.layer_grid.scene, layer_error_)) {
                 quick_view_.layer_grid.scene = GuiLayerGridScene{};
             }
             quick_view_.layer_grid.reset_view();
@@ -544,8 +552,8 @@ void GuiApp::render_frame() {
         GuiQuickCallbacks cb;
         cb.on_pick_board = [this]() {
             std::string picked;
-            if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Open KiCad Board",
-                                     "KiCad Board (*.kicad_pcb)", state_.value("pcb_in").str_val, picked)) {
+            if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Open Board",
+                                     "Board (*.kicad_pcb;*.hr;*.dsn)", state_.value("pcb_in").str_val, picked)) {
                 open_quick_board(picked);
             }
         };
@@ -566,10 +574,8 @@ void GuiApp::render_frame() {
             const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
             JobRequest request;
             request.args = std::move(route_args);
-            if (runner_.start_job(bin, request)) {
-                toast_message_ = "Routing started for " + quick_view_.scene.file_name;
-                toast_until_time_ = ImGui::GetTime() + 3.0;
-            } else {
+            toast_message_.clear();
+            if (!runner_.start_job(bin, request, true)) {
                 toast_message_ = runner_.snapshot().status_detail;
                 toast_until_time_ = ImGui::GetTime() + 4.0;
             }
@@ -600,8 +606,8 @@ void GuiApp::render_frame() {
         cb.on_export_layers_png = [this]() {
             std::string initial;
             if (!quick_view_.scene.file_path.empty()) {
-                const fs::path p(quick_view_.scene.file_path);
-                initial = (p.parent_path() / (p.stem().string() + "_layers.png")).string();
+                const auto p = gui_path(quick_view_.scene.file_path);
+                initial = gui_path_text(p.parent_path() / gui_path(gui_path_text(p.stem()) + "_layers.png"));
             }
             std::string out_path;
             if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export Multi-Layer Copper Preview PNG",
@@ -614,22 +620,23 @@ void GuiApp::render_frame() {
         gui_render_quick_start_body(quick_view_, tokens_, fonts_, s, total_w, body_h,
                                     prefs_.recent_inputs, runner_.snapshot(), cb);
     } else {
-        const float min_dock_h = std::min(std::round(165.0f * s), body_h * 0.45f);
-        const float max_dock_h = std::max(min_dock_h, body_h - std::round(160.0f * s));
+        const bool compact = body_h < 580 * s;
+        const float min_dock_h = std::min(std::round(165.0f * s), body_h * 0.24f);
+        const float max_dock_h = compact ? body_h * 0.30f : std::max(min_dock_h, body_h - 160 * s);
         float dock_h = std::clamp(std::round(dock_height_ * s), min_dock_h, max_dock_h);
 
         // Main split: Sidebar (left) | Workspace + Bottom Dock (right)
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0, 0));
         render_sidebar(sidebar_w, body_h);
-        ImGui::SameLine();
+        ImGui::SameLine(sidebar_w);
 
-        const float right_w = std::max(std::round(320.0f * s), total_w - sidebar_w);
+        const float right_w = total_w - sidebar_w;
         ImGui::BeginGroup();
         const float splitter_h = std::max(5.0f, std::round(5.0f * s));
-        const float work_h = std::max(std::round(120.0f * s), body_h - dock_h - splitter_h);
+        const float work_h = std::max(1.0f, body_h - dock_h - splitter_h);
         if (board_view_) render_pcb(right_w, work_h);
         else render_workspace(right_w, work_h);
 
+        ImGui::SetCursorPosY(ImGui::GetItemRectMax().y - ImGui::GetWindowPos().y);
         // Draggable horizontal splitter between option workspace and execution dock
         {
             const ImVec2 sp = ImGui::GetCursorScreenPos();
@@ -650,12 +657,37 @@ void GuiApp::render_frame() {
                         to_imu32((hovered || active) ? tokens_.accent_primary : tokens_.border_default), 1.0f);
         }
 
+        ImGui::SetCursorPosY(ImGui::GetItemRectMax().y - ImGui::GetWindowPos().y);
         render_execution_dock(right_w, dock_h);
         ImGui::EndGroup();
-        ImGui::PopStyleVar();
 
         render_import_cli_modal();
     }
+
+    if (local_ai_.open() && app_mode_ == GuiAppMode::QuickStart && quick_view_.scene.loaded &&
+        !document_.dirty() && !document_.preview() && document_.path() != fs::absolute(gui_path(quick_view_.scene.file_path)) &&
+        (board_path_input_ != quick_view_.scene.file_path || document_error_.empty())) {
+        board_path_input_ = quick_view_.scene.file_path;
+        document_action([&] { document_.open(gui_path(board_path_input_)); }, true);
+    }
+    const bool visible = app_mode_ == GuiAppMode::AllOptions && board_view_;
+    const auto revision = document_.revision();
+    local_ai_.set_schematic(schematic_.editor());
+    local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
+    if (document_.revision() != revision) {
+        board_hit_.reset();
+        pcb_.load(document_.snapshot(), false);
+        board_search_.load(document_.snapshot());
+    }
+    if (local_ai_.wants_board()) {
+        app_mode_ = GuiAppMode::AllOptions;
+        board_view_ = true;
+    }
+    render_order_check_window();
+    render_systems_window();
+    render_onboarding_wizard();
+    render_enclosure_window();
+    render_fast_placement_window();
 
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
@@ -664,7 +696,7 @@ void GuiApp::render_frame() {
         const ImVec2 pad(std::round(16.0f * s), std::round(9.0f * s));
         const ImVec2 box_sz(ts.x + pad.x * 2.0f, ts.y + pad.y * 2.0f);
         const ImVec2 p0(vp->WorkPos.x + total_w - box_sz.x - std::round(20.0f * s),
-                        vp->WorkPos.y + header_h + std::round(14.0f * s));
+                        vp->WorkPos.y + header_h + body_h * 0.55f);
         const ImVec2 p1(p0.x + box_sz.x, p0.y + box_sz.y);
         const float toast_r = std::round(8.0f * s);
         fg->AddRectFilled(p0, p1, to_imu32(tokens_.status_info_bg), toast_r);
@@ -678,10 +710,10 @@ void GuiApp::render_frame() {
 float GuiApp::compute_quick_header_height(float width, int& rows) const {
     const float s = ui_scale();
     const float pad_x = std::round(16.0f * s);
-    const float pad_y = std::round(8.0f * s);
-    const float gap_sm = std::round(6.0f * s);
-    const float gap_md = std::round(12.0f * s);
-    const float row_gap = std::round(6.0f * s);
+    const float pad_y = std::round(10.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
+    const float gap_md = std::round(tokens_.spacing_md * s);
+    const float row_gap = gap_sm;
     const float icon_sz = std::round(32.0f * s);
     const float frame_h = ImGui::GetFrameHeight();
     const float single_h = std::max(std::round(tokens_.header_height * s), frame_h + std::round(18.0f * s));
@@ -693,19 +725,19 @@ float GuiApp::compute_quick_header_height(float width, int& rows) const {
                                              std::round(7.0f * s), std::round(3.0f * s));
     const float brand_w = icon_sz + std::round(10.0f * s) + title_sz.x + std::round(8.0f * s) + ver_sz.x;
 
-    const float mode_w = calc_button_width("Quick Start") + calc_button_width("All Options");
+    const float mode_w = calc_button_width("Quick Start") + calc_button_width("All Options") +
+                         calc_button_width("Schematic Editor") + 2 * gap_sm;
     char zoom_lbl[32];
     std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
     const float right_w = calc_button_width("Dark") + calc_button_width("Light") +
-                          calc_button_width("Auto") + gap_sm + calc_button_width(zoom_lbl);
+                          calc_button_width("Auto") + 2 * gap_sm + gap_md + calc_button_width(zoom_lbl);
     const float inner_w = width - pad_x * 2.0f;
 
-    if (quick_view_.split_mode == GuiQuickSplitMode::Xray && quick_view_.scene.loaded &&
-        width < 780 * s && brand_w + gap_sm + calc_button_width(zoom_lbl) <= inner_w) {
+    if (width < 780 * s) {
         rows = 0;
-        return single_h;
+        return frame_h + pad_y * 2;
     }
-    if (brand_w + gap_md + mode_w + gap_md + right_w <= inner_w) {
+    if (brand_w + gap_md + mode_w + gap_md + right_w + local_ai_.header_width() + gap_md <= inner_w) {
         rows = 1;
         return single_h;
     }
@@ -721,10 +753,10 @@ float GuiApp::compute_quick_header_height(float width, int& rows) const {
 void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
     const float s = ui_scale();
     const float pad_x = std::round(16.0f * s);
-    const float pad_y = std::round(8.0f * s);
-    const float gap_sm = std::round(6.0f * s);
-    const float gap_md = std::round(12.0f * s);
-    const float row_gap = std::round(6.0f * s);
+    const float pad_y = std::round(10.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
+    const float gap_md = std::round(tokens_.spacing_md * s);
+    const float row_gap = gap_sm;
     const float frame_h = ImGui::GetFrameHeight();
     const float icon_sz = std::round(32.0f * s);
 
@@ -735,6 +767,40 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
+    if (rows == 0) {
+        char label[32];
+        std::snprintf(label, sizeof(label), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
+        ImGui::SetCursorPos({pad_x, pad_y});
+        draw_brand_icon(dl, ImGui::GetCursorScreenPos(), frame_h);
+        ImGui::Dummy({frame_h, frame_h});
+        ImGui::SameLine();
+        if (width >= 630 * s) {
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextUnformatted("HyperRoute");
+            ImGui::SameLine();
+        }
+        // Keep the popup in this same child and ID scope across zoom changes.
+        schematic_.render(tokens_);
+        ImGui::SameLine();
+        if (ImGui::Button("All Options")) app_mode_ = GuiAppMode::AllOptions;
+        ImGui::SameLine();
+        if (ImGui::Button("Theme")) ImGui::OpenPopup("Theme menu");
+        if (ImGui::BeginPopup("Theme menu")) {
+            if (ImGui::MenuItem("Dark")) set_theme_mode(GuiThemeMode::Dark);
+            if (ImGui::MenuItem("Light")) set_theme_mode(GuiThemeMode::Light);
+            if (ImGui::MenuItem("Auto")) set_theme_mode(GuiThemeMode::System);
+            ImGui::EndPopup();
+        }
+        if (ImGui::GetItemRectMax().x + calc_button_width(label) + gap_sm <= origin.x + width - pad_x) {
+            ImGui::SameLine();
+            if (ImGui::Button(label)) reset_ui_zoom(true);
+        }
+        local_ai_.header(ImGui::GetItemRectMax().x - origin.x + gap_md, pad_y, active_theme_id_, true);
+        ImGui::EndChild();
+        ImGui::PopStyleVar();
+        ImGui::PopStyleColor();
+        return;
+    }
     const float row1_h = (rows == 1) ? header_h : (std::max(icon_sz, frame_h) + pad_y * 2.0f);
 
     // Brand mark + Title + Version pill
@@ -764,7 +830,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
 
     const float w_qs = calc_button_width("Quick Start");
     const float w_ao = calc_button_width("All Options");
-    const float mode_w = w_qs + w_ao;
+    const float mode_w = w_qs + w_ao + calc_button_width("Schematic Editor") + 2 * gap_sm;
 
     char zoom_lbl[32];
     std::snprintf(zoom_lbl, sizeof(zoom_lbl), "%d%%##QuickZoom", gui_zoom_percent(ui_zoom_));
@@ -772,11 +838,11 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
     const float w_light = calc_button_width("Light");
     const float w_auto = calc_button_width("Auto");
     const float w_zoom = calc_button_width(zoom_lbl);
-    const float right_w = w_dark + w_light + w_auto + gap_sm + w_zoom;
+    const float right_w = w_dark + w_light + w_auto + 2 * gap_sm + gap_md + w_zoom;
 
     auto draw_mode_switch = [&](float x, float y) {
         ImGui::SetCursorPos(ImVec2(x, y));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, ImGui::GetStyle().ItemSpacing.y));
         auto mode_btn = [&](const char* lbl, GuiAppMode m, float bw) {
             const bool act = (app_mode_ == m);
             ImGui::PushStyleColor(ImGuiCol_Button, to_imvec4(act ? tokens_.accent_subtle_bg : tokens_.button_bg));
@@ -791,12 +857,14 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         mode_btn("Quick Start", GuiAppMode::QuickStart, w_qs);
         ImGui::SameLine();
         mode_btn("All Options", GuiAppMode::AllOptions, w_ao);
+        ImGui::SameLine();
+        schematic_.render(tokens_);
         ImGui::PopStyleVar();
     };
 
     auto draw_theme_and_zoom = [&](float x, float y) {
         ImGui::SetCursorPos(ImVec2(x, y));
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, ImGui::GetStyle().ItemSpacing.y));
         auto th_btn = [&](const char* lbl, GuiThemeMode m, float bw) {
             const bool act = (theme_mode_ == m);
             ImGui::PushStyleColor(ImGuiCol_Button, to_imvec4(act ? tokens_.accent_subtle_bg : tokens_.button_bg));
@@ -813,7 +881,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         th_btn("Auto", GuiThemeMode::System, w_auto);
         ImGui::PopStyleVar();
 
-        ImGui::SameLine(0.0f, gap_sm);
+        ImGui::SameLine(0.0f, gap_md);
         const bool zoomed = (gui_zoom_percent(ui_zoom_) != 100);
         ImGui::PushStyleColor(ImGuiCol_Button, to_imvec4(zoomed ? tokens_.accent_subtle_bg : tokens_.button_bg));
         ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(zoomed ? tokens_.accent_subtle_fg : tokens_.text_secondary));
@@ -824,24 +892,24 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         }
     };
 
-    if (rows == 0) {
-        ImGui::SetCursorPos({width - pad_x - w_zoom, (header_h - frame_h) / 2});
-        if (ImGui::Button(zoom_lbl, {w_zoom, 0})) reset_ui_zoom(true);
-    } else if (rows == 1) {
+    if (rows == 1) {
         const float ctrl_y = std::round((header_h - frame_h) * 0.5f);
-        const float right_x = width - pad_x - right_w;
+        const float right_x = width - pad_x - right_w - local_ai_.header_width() - gap_md;
         const float mode_x = std::clamp(std::round((width - mode_w) * 0.5f),
                                         brand_end_x,
                                         std::max(brand_end_x, right_x - mode_w - gap_md));
         draw_mode_switch(mode_x, ctrl_y);
-        draw_theme_and_zoom(right_x, ctrl_y);
+        local_ai_.header(right_x, ctrl_y, active_theme_id_);
+        draw_theme_and_zoom(width - pad_x - right_w, ctrl_y);
     } else if (rows == 2) {
+        local_ai_.header(brand_end_x, pad_y, active_theme_id_);
         const float row2_y = pad_y + std::max(icon_sz, frame_h) + row_gap;
         draw_mode_switch(pad_x, row2_y);
         draw_theme_and_zoom(std::max(pad_x + mode_w + gap_md, width - pad_x - right_w), row2_y);
     } else {
         const float row2_y = pad_y + std::max(icon_sz, frame_h) + row_gap;
         const float row3_y = row2_y + frame_h + row_gap;
+        local_ai_.header(brand_end_x, pad_y, active_theme_id_);
         draw_mode_switch(pad_x, row2_y);
         draw_theme_and_zoom(pad_x, row3_y);
     }
@@ -854,8 +922,8 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
 float GuiApp::compute_header_height(float width, float sidebar_w, bool& two_row) const {
     const float s = ui_scale();
     const float pad_x = std::round(16.0f * s);
-    const float gap_sm = std::round(6.0f * s);
-    const float gap_md = std::round(10.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
+    const float gap_md = std::round(tokens_.spacing_md * s);
     const float icon_sz = std::round(32.0f * s);
     const float frame_h = ImGui::GetFrameHeight();
     const float row_h = std::max(std::round(tokens_.header_height * s), frame_h + std::round(18.0f * s));
@@ -867,22 +935,26 @@ float GuiApp::compute_header_height(float width, float sidebar_w, bool& two_row)
                                              std::round(7.0f * s), std::round(3.0f * s));
     const float w_mode_back = calc_button_width("Quick Start");
     const float brand_end_x = pad_x + icon_sz + std::round(10.0f * s) + title_sz.x + std::round(8.0f * s) +
-                              ver_sz.x + gap_sm + w_mode_back + gap_md;
+                              ver_sz.x + gap_md + w_mode_back + gap_md;
 
     const float w_seg = std::max(calc_button_width("Basic"), calc_button_width("Advanced"));
     char chip_lbl[64];
     std::snprintf(chip_lbl, sizeof(chip_lbl), "Modified (%zu)##ModChip", state_.modified_count());
     const float w_mod = calc_button_width(chip_lbl);
-    const float w_clear = search_query_.empty() ? 0.0f : (calc_button_width("Clear##Search") + std::round(4.0f * s));
-    const float chips_w = w_clear + gap_md + w_seg * 2.0f + gap_sm + w_mod;
+    const float w_clear = search_query_.empty() ? 0.0f : (calc_button_width("Clear##Search") + gap_sm);
+    const float chips_w = w_clear + gap_md + w_seg * 2.0f + 2 * gap_sm + w_mod;
 
     const float right_tools_w = calc_button_width("Import CLI") + calc_button_width("Load") +
                                 calc_button_width("Save") + calc_button_width("Reset") + gap_sm * 3.0f;
     const float min_search_w = std::round(140.0f * s);
-    const float needed_w = brand_end_x + min_search_w + chips_w + gap_md + right_tools_w + pad_x;
+    const float needed_w = brand_end_x + local_ai_.header_width() + gap_md + min_search_w + chips_w + gap_md + right_tools_w + pad_x;
     (void)sidebar_w;
     two_row = (needed_w > width);
     if (!two_row) return row_h;
+    const float left = width < 780 * s ? pad_x + w_mode_back + gap_md * 2 + calc_button_width("View")
+                                       : brand_end_x + local_ai_.header_width() + gap_md;
+    if (width < left + right_tools_w + pad_x)
+        return frame_h * 3 + std::round(36.0f * s);
     return std::round(10.0f * s) + frame_h + std::round(8.0f * s) + frame_h + std::round(10.0f * s);
 }
 
@@ -890,50 +962,55 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
     const float s = ui_scale();
     const float pad_x = std::round(16.0f * s);
     const float pad_y = std::round(10.0f * s);
-    const float gap_sm = std::round(6.0f * s);
-    const float gap_md = std::round(10.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
+    const float gap_md = std::round(tokens_.spacing_md * s);
     const float frame_h = ImGui::GetFrameHeight();
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.header_bg));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad_x, pad_y));
-    ImGui::BeginChild("##HeaderBar", ImVec2(width, header_h), false,
-                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    const bool compact = width < 780 * s;
+    ImGui::BeginChild("##HeaderBar", ImVec2(width, header_h), false, ImGuiWindowFlags_HorizontalScrollbar);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 origin = ImGui::GetWindowPos();
     const float row1_h = two_row ? (frame_h + pad_y * 2.0f) : header_h;
     const float row1_ctrl_y = std::round((row1_h - frame_h) * 0.5f);
 
-    // Brand mark + Title + Version pill
-    const float icon_sz = std::round(32.0f * s);
-    draw_brand_icon(dl, ImVec2(origin.x + pad_x, origin.y + std::round((row1_h - icon_sz) * 0.5f)), icon_sz);
+    float qs_btn_x = pad_x;
+    if (!compact) {
+        // Brand mark + Title + Version pill
+        const float icon_sz = std::round(32.0f * s);
+        draw_brand_icon(dl, ImVec2(origin.x + pad_x, origin.y + std::round((row1_h - icon_sz) * 0.5f)), icon_sz);
 
-    if (fonts_.title) ImGui::PushFont(fonts_.title);
-    const ImVec2 title_sz = ImGui::CalcTextSize("HyperRoute");
-    const float title_x = pad_x + icon_sz + std::round(10.0f * s);
-    ImGui::SetCursorPos(ImVec2(title_x, std::round((row1_h - title_sz.y) * 0.5f)));
-    ImGui::TextUnformatted("HyperRoute");
-    if (fonts_.title) ImGui::PopFont();
+        if (fonts_.title) ImGui::PushFont(fonts_.title);
+        const ImVec2 title_sz = ImGui::CalcTextSize("HyperRoute");
+        const float title_x = pad_x + icon_sz + std::round(10.0f * s);
+        ImGui::SetCursorPos(ImVec2(title_x, std::round((row1_h - title_sz.y) * 0.5f)));
+        ImGui::TextUnformatted("HyperRoute");
+        if (fonts_.title) ImGui::PopFont();
 
-    const std::string ver = std::string("v") + KR_VERSION;
-    const float badge_font_px = 12.0f * s;
-    const float badge_pad_x = std::round(7.0f * s);
-    const float badge_pad_y = std::round(3.0f * s);
-    const ImVec2 ver_sz = measure_pill_badge(ver.c_str(), fonts_.mono, badge_font_px, badge_pad_x, badge_pad_y);
-    const float ver_x = title_x + title_sz.x + std::round(8.0f * s);
-    draw_pill_badge(dl, ImVec2(origin.x + ver_x, origin.y + std::round((row1_h - ver_sz.y) * 0.5f)), ver.c_str(),
-                    to_imu32(tokens_.accent_secondary_bg),
-                    to_imu32(tokens_.accent_secondary_fg),
-                    to_imu32(tokens_.accent_secondary, 0.35f),
-                    fonts_.mono, badge_font_px, badge_pad_x, badge_pad_y);
-    const float qs_btn_x = ver_x + ver_sz.x + gap_sm;
+        const std::string ver = std::string("v") + KR_VERSION;
+        const float badge_font_px = 12.0f * s;
+        const float badge_pad_x = std::round(7.0f * s);
+        const float badge_pad_y = std::round(3.0f * s);
+        const ImVec2 ver_sz = measure_pill_badge(ver.c_str(), fonts_.mono, badge_font_px, badge_pad_x, badge_pad_y);
+        const float ver_x = title_x + title_sz.x + std::round(8.0f * s);
+        draw_pill_badge(dl, ImVec2(origin.x + ver_x, origin.y + std::round((row1_h - ver_sz.y) * 0.5f)), ver.c_str(),
+                        to_imu32(tokens_.accent_secondary_bg),
+                        to_imu32(tokens_.accent_secondary_fg),
+                        to_imu32(tokens_.accent_secondary, 0.35f),
+                        fonts_.mono, badge_font_px, badge_pad_x, badge_pad_y);
+        qs_btn_x = ver_x + ver_sz.x + gap_md;
+    }
     const float qs_btn_w = calc_button_width("Quick Start");
     ImGui::SetCursorPos(ImVec2(qs_btn_x, row1_ctrl_y));
     ImGui::PushStyleColor(ImGuiCol_Button, to_imvec4(tokens_.button_bg));
     ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_secondary));
     if (ImGui::Button("Quick Start", ImVec2(qs_btn_w, 0.0f))) app_mode_ = GuiAppMode::QuickStart;
     ImGui::PopStyleColor(2);
-    const float brand_end_x = qs_btn_x + qs_btn_w + gap_md;
+    const float ai_x = qs_btn_x + qs_btn_w + gap_md;
+    local_ai_.header(ai_x, row1_ctrl_y, active_theme_id_, compact);
+    const float brand_end_x = ai_x + (compact ? calc_button_width("View") + gap_md : local_ai_.header_width() + gap_md);
 
     // Pre-measure right toolbar buttons dynamically so Reset never clips off the right edge.
     const float w_import = calc_button_width("Import CLI");
@@ -949,8 +1026,8 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
     char chip_lbl[64];
     std::snprintf(chip_lbl, sizeof(chip_lbl), "Modified (%zu)##ModChip", mod_n);
     const float w_mod = calc_button_width(chip_lbl);
-    const float w_clear = search_query_.empty() ? 0.0f : (calc_button_width("Clear##Search") + std::round(4.0f * s));
-    const float chips_total_w = w_clear + gap_md + w_seg * 2.0f + gap_sm + w_mod;
+    const float w_clear = search_query_.empty() ? 0.0f : (calc_button_width("Clear##Search") + gap_sm);
+    const float chips_total_w = w_clear + gap_md + w_seg * 2.0f + 2 * gap_sm + w_mod;
 
     auto draw_right_toolbar = [&](float start_x, float y) {
         ImGui::SetCursorPos(ImVec2(start_x, y));
@@ -970,7 +1047,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
                     state_ = std::move(loaded);
                     gui_prefs_record_recent(prefs_.recent_presets, picked);
                     save_prefs_if_enabled();
-                    toast_message_ = "Loaded preset from " + fs::path(picked).filename().string();
+                    toast_message_ = "Loaded preset from " + gui_path_text(gui_path(picked).filename());
                 } else {
                     toast_message_ = "Preset error: " + err;
                 }
@@ -986,7 +1063,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
                 if (write_text_file(picked, gui_serialize_preset_json(state_), err)) {
                     gui_prefs_record_recent(prefs_.recent_presets, picked);
                     save_prefs_if_enabled();
-                    toast_message_ = "Saved preset to " + fs::path(picked).filename().string();
+                    toast_message_ = "Saved preset to " + gui_path_text(gui_path(picked).filename());
                 } else {
                     toast_message_ = "Save error: " + err;
                 }
@@ -1003,7 +1080,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
 
     auto draw_search_and_chips = [&](float start_x, float y, float max_right_x) {
         const float avail_search = max_right_x - start_x - chips_total_w;
-        const float search_w = std::clamp(avail_search, std::round(110.0f * s), std::round(430.0f * s));
+        const float search_w = std::clamp(avail_search, ImGui::GetFrameHeight(), std::round(430.0f * s));
 
         ImGui::SetCursorPos(ImVec2(start_x, y));
         if (focus_search_next_frame_) {
@@ -1011,12 +1088,12 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
             focus_search_next_frame_ = false;
         }
         ImGui::SetNextItemWidth(search_w);
-        if (ImGui::InputTextWithHint("##GlobalSearch", "Search options, flags, or units... (Ctrl+K)", &search_query_)) {
+        if (ImGui::InputTextWithHint("##GlobalSearch", search_w > 180 * s ? "Search options (Ctrl+F)" : "Search", &search_query_)) {
             board_view_ = false;
         }
 
-        if (!search_query_.empty()) {
-            ImGui::SameLine(0.0f, std::round(4.0f * s));
+        if (w_clear > 0) {
+            ImGui::SameLine(0.0f, gap_sm);
             if (ImGui::Button("Clear##Search", ImVec2(calc_button_width("Clear##Search"), 0.0f))) {
                 search_query_.clear();
             }
@@ -1024,7 +1101,7 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
 
         ImGui::SameLine(0.0f, gap_md);
         {
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, ImGui::GetStyle().ItemSpacing.y));
             auto seg_btn = [&](const char* label, bool active) -> bool {
                 ImGui::PushStyleColor(ImGuiCol_Button, to_imvec4(active ? tokens_.accent_subtle_bg : tokens_.button_bg));
                 ImGui::PushStyleColor(ImGuiCol_ButtonHovered, to_imvec4(active ? tokens_.accent_subtle_bg : tokens_.button_hover_bg));
@@ -1066,9 +1143,10 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
         draw_search_and_chips(search_x, row1_ctrl_y, right_start_x - gap_md);
         draw_right_toolbar(std::max(brand_end_x, right_start_x), row1_ctrl_y);
     } else {
-        draw_right_toolbar(std::max(brand_end_x, right_start_x), row1_ctrl_y);
+        const bool wrap = right_start_x < brand_end_x;
         const float row2_y = pad_y + frame_h + std::round(8.0f * s);
-        draw_search_and_chips(pad_x, row2_y, width - pad_x);
+        draw_right_toolbar(wrap ? pad_x : std::max(brand_end_x, right_start_x), wrap ? row2_y : row1_ctrl_y);
+        draw_search_and_chips(pad_x, wrap ? row2_y + frame_h + std::round(8.0f * s) : row2_y, width - pad_x);
     }
 
     ImGui::EndChild();
@@ -1078,11 +1156,11 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
 
 void GuiApp::render_sidebar(float width, float height) {
     const float s = ui_scale();
-    const float pad = std::round(12.0f * s);
+    const float pad = std::round(14.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.sidebar_bg));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad, pad));
-    ImGui::BeginChild("##Sidebar", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding,
-                      ImGuiWindowFlags_NoScrollbar);
+    ImGui::BeginChild("##Sidebar", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding);
 
     ImDrawList* dl = ImGui::GetWindowDrawList();
     const ImVec2 win_pos = ImGui::GetWindowPos();
@@ -1090,24 +1168,24 @@ void GuiApp::render_sidebar(float width, float height) {
                 ImVec2(win_pos.x + width - 1.0f, win_pos.y + height),
                 to_imu32(tokens_.border_default), 1.0f);
 
-    const float inner_w = width - pad * 2.0f;
+    const float inner_w = ImGui::GetContentRegionAvail().x;
     const float line_h = ImGui::GetTextLineHeight();
     const float frame_h = ImGui::GetFrameHeight();
     const float btn_h = std::max(std::round(26.0f * s), frame_h);
     const float item_sp_y = ImGui::GetStyle().ItemSpacing.y;
     // Exact dynamic footer height for Appearance + Zoom + CLI row so nothing clips at any zoom.
     const float footer_h = line_h + btn_h + btn_h + std::max(line_h, frame_h) +
-                           std::round(42.0f * s) + item_sp_y * 4.0f;
-    const float nav_h = std::max(std::round(80.0f * s), height - footer_h - pad * 2.0f);
+                           1.0f + item_sp_y * 6.0f;
+    const float nav_h = std::max(std::round(58.0f * s), height - footer_h - pad * 2.0f);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
     ImGui::BeginChild("##SidebarScroll", ImVec2(inner_w, nav_h), false);
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemInnerSpacing);
 
     // Section 1: Workspace Categories
     if (fonts_.bold) ImGui::PushFont(fonts_.bold);
     ImGui::TextColored(to_imvec4(tokens_.text_muted), "WORKSPACE");
     if (fonts_.bold) ImGui::PopFont();
-    ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
 
     const float row_h = std::max(std::round(32.0f * s), line_h + std::round(12.0f * s));
     const float row_rad = std::round(6.0f * s);
@@ -1115,24 +1193,20 @@ void GuiApp::render_sidebar(float width, float height) {
     const float cat_badge_px = std::round(6.0f * s);
     const float cat_badge_py = std::round(2.0f * s);
 
-    if (ImGui::Selectable("Local board", board_view_, 0, ImVec2(inner_w - 2, 28))) {
-        board_view_ = true;
-        search_query_.clear();
-    }
-    if (board_view_) render_document();
-
-    for (std::size_t idx = 0; idx < kGuiCategoryCount; ++idx) {
-        const auto cat = static_cast<GuiCategory>(idx);
-        const bool selected = !board_view_ && search_query_.empty() && active_category_ == cat;
-        const std::size_t mod_cnt = state_.modified_count_in_category(cat);
+    for (std::size_t idx = 0; idx <= kGuiCategoryCount; ++idx) {
+        const bool local = idx == 0;
+        const auto cat = local ? GuiCategory::QuickStart : static_cast<GuiCategory>(idx - 1);
+        const bool selected = local ? board_view_ :
+            !board_view_ && search_query_.empty() && active_category_ == cat;
+        const std::size_t mod_cnt = local ? 0 : state_.modified_count_in_category(cat);
 
         const ImVec2 row_pos = ImGui::GetCursorScreenPos();
         const float row_w = std::max(40.0f, ImGui::GetContentRegionAvail().x - 2.0f);
         char btn_id[48];
         std::snprintf(btn_id, sizeof(btn_id), "##CatRow_%zu", idx);
         if (ImGui::InvisibleButton(btn_id, ImVec2(row_w, row_h))) {
-            active_category_ = cat;
-            board_view_ = false;
+            if (!local) active_category_ = cat;
+            board_view_ = local;
             search_query_.clear();
         }
         const bool hovered = ImGui::IsItemHovered();
@@ -1150,8 +1224,12 @@ void GuiApp::render_sidebar(float width, float height) {
         }
 
         const ImU32 icon_col = to_imu32(selected ? tokens_.accent_subtle_fg : tokens_.text_secondary);
-        draw_category_icon(rdl, cat, ImVec2(row_pos.x + std::round(17.0f * s), row_pos.y + row_h * 0.5f),
-                           6.2f * s, icon_col);
+        const ImVec2 center(row_pos.x + std::round(17*s), row_pos.y + row_h * 0.5f);
+        if (local) {
+            rdl->AddRect({center.x - 7*s, center.y - 6*s}, {center.x + 7*s, center.y + 6*s}, icon_col, 2*s, 0, s);
+            for (float dx : {-4.f, 0.f, 4.f})
+                rdl->AddCircleFilled({center.x + dx*s, center.y - 2*s}, 1.2f*s, icon_col);
+        } else draw_category_icon(rdl, cat, center, 6.2f * s, icon_col);
 
         float right_limit = row_pos.x + row_w - std::round(6.0f * s);
         if (mod_cnt > 0) {
@@ -1168,12 +1246,13 @@ void GuiApp::render_sidebar(float width, float height) {
             right_limit = bx - std::round(4.0f * s);
         }
 
-        const char* label = gui_category_label(cat);
+        const char* label = local ? "Local Board" : gui_category_label(cat);
         ImFont* label_font = selected && fonts_.bold ? fonts_.bold : fonts_.regular;
         const ImU32 text_col = to_imu32(selected ? tokens_.accent_subtle_fg : tokens_.text_primary);
         const ImVec2 ts = label_font ? label_font->CalcTextSizeA(label_font->FontSize, FLT_MAX, 0.0f, label)
                                      : ImGui::CalcTextSize(label);
         const float text_x = row_pos.x + std::round(32.0f * s);
+        if (hovered && text_x + ts.x > right_limit) ImGui::SetTooltip("%s", label);
         rdl->PushClipRect(ImVec2(text_x, row_pos.y), ImVec2(std::max(text_x + 4.0f, right_limit), row_pos.y + row_h), true);
         if (label_font) {
             rdl->AddText(label_font, label_font->FontSize,
@@ -1182,17 +1261,16 @@ void GuiApp::render_sidebar(float width, float height) {
             rdl->AddText(ImVec2(text_x, row_pos.y + (row_h - ts.y) * 0.5f), text_col, label);
         }
         rdl->PopClipRect();
+        if (local && board_view_) render_document();
     }
+    schematic_.render(tokens_);
 
-    ImGui::Dummy(ImVec2(0, std::round(10.0f * s)));
     ImGui::Separator();
-    ImGui::Dummy(ImVec2(0, std::round(8.0f * s)));
 
     // Section 2: Quick Presets
     if (fonts_.bold) ImGui::PushFont(fonts_.bold);
     ImGui::TextColored(to_imvec4(tokens_.text_muted), "QUICK PRESETS");
     if (fonts_.bold) ImGui::PopFont();
-    ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
 
     const float preset_btn_h = std::max(std::round(28.0f * s), frame_h);
     const float preset_btn_w = std::max(40.0f, ImGui::GetContentRegionAvail().x - 2.0f);
@@ -1219,22 +1297,36 @@ void GuiApp::render_sidebar(float width, float height) {
         }
     }
 
+    ImGui::PopStyleVar();
     ImGui::EndChild();
     ImGui::PopStyleColor();
 
-    // Footer: Theme Switcher + UI Zoom + Router Binary
+    // Footer: Order Check + Multi-Board Systems + Theme Switcher + UI Zoom + Router Binary
     ImGui::Separator();
-    ImGui::Dummy(ImVec2(0, std::round(6.0f * s)));
+    if (ImGui::Button("Order File Check...", ImVec2(inner_w, btn_h))) {
+        open_order_check();
+    }
+    if (ImGui::Button("Multi-Board Systems...", ImVec2(inner_w, btn_h))) {
+        open_systems_page();
+    }
+    if (ImGui::Button("Setup Wizard...", ImVec2(inner_w, btn_h))) {
+        open_setup_wizard();
+    }
+    if (ImGui::Button("Enclosure CAD...", ImVec2(inner_w, btn_h))) {
+        open_enclosure_studio();
+    }
+    if (ImGui::Button("Fast Placement...", ImVec2(inner_w, btn_h))) {
+        open_fast_placement();
+    }
 
     // Theme mode segmented switch: Dark | Light | Auto
     {
         if (fonts_.bold) ImGui::PushFont(fonts_.bold);
         ImGui::TextColored(to_imvec4(tokens_.text_muted), "APPEARANCE");
         if (fonts_.bold) ImGui::PopFont();
-        ImGui::Dummy(ImVec2(0, std::round(2.0f * s)));
 
-        const float bw = std::floor(inner_w / 3.0f);
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+        const float bw = std::floor((inner_w - 2 * gap_sm) / 3.0f);
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, ImGui::GetStyle().ItemSpacing.y));
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(4.0f * s), std::round(4.0f * s)));
         auto theme_btn = [&](const char* lbl, GuiThemeMode m, float w) {
             const bool active = (theme_mode_ == m);
@@ -1249,12 +1341,11 @@ void GuiApp::render_sidebar(float width, float height) {
         ImGui::SameLine();
         theme_btn("Light", GuiThemeMode::Light, bw);
         ImGui::SameLine();
-        theme_btn("Auto", GuiThemeMode::System, inner_w - bw * 2.0f);
+        theme_btn("Auto", GuiThemeMode::System, inner_w - bw * 2.0f - 2 * gap_sm);
         ImGui::PopStyleVar(2);
     }
 
     // Compact UI Zoom readout and reset control: ZOOM  [-] [100%] [+]
-    ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
     {
         ImGui::AlignTextToFramePadding();
         if (fonts_.bold) ImGui::PushFont(fonts_.bold);
@@ -1267,10 +1358,10 @@ void GuiApp::render_sidebar(float width, float height) {
         const float w_minus = calc_button_width("-##ZoomOut", std::round(24.0f * s));
         const float w_pct = calc_button_width(pct_lbl, std::round(50.0f * s));
         const float w_plus = calc_button_width("+##ZoomIn", std::round(24.0f * s));
-        const float zoom_ctrl_w = w_minus + w_pct + w_plus;
-        ImGui::SameLine(std::max(ImGui::GetCursorPosX() + std::round(6.0f * s), width - pad - zoom_ctrl_w));
+        const float zoom_ctrl_w = w_minus + w_pct + w_plus + 2 * gap_sm;
+        ImGui::SameLine(pad + inner_w - zoom_ctrl_w);
 
-        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, ImGui::GetStyle().ItemSpacing.y));
         const char* zoom_tip =
 #ifdef __APPLE__
             "Zoom: Cmd/Ctrl+Scroll, Cmd/Ctrl+/-, Cmd/Ctrl+0 to reset";
@@ -1302,22 +1393,21 @@ void GuiApp::render_sidebar(float width, float height) {
         ImGui::PopStyleVar(2);
     }
 
-    ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
     {
         std::error_code ec;
-        const bool bin_ok = !router_binary_.empty() && fs::is_regular_file(router_binary_, ec);
-        const std::string bin_name = router_binary_.empty() ? "hyperroute" : fs::path(router_binary_).filename().string();
+        const bool bin_ok = !router_binary_.empty() && fs::is_regular_file(gui_path(router_binary_), ec);
+        const std::string bin_name = router_binary_.empty() ? "hyperroute" : gui_path_text(gui_path(router_binary_).filename());
         ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(7.0f * s), std::round(3.0f * s)));
         const float locate_w = calc_button_width("Locate");
         const float text_max_w = std::max(40.0f, inner_w - locate_w - std::round(6.0f * s));
         const ImVec2 cli_pos = ImGui::GetCursorScreenPos();
         ImDrawList* cdl = ImGui::GetWindowDrawList();
-        const std::string cli_lbl = std::string("CLI: ") + bin_name + (bin_ok ? "" : " (PATH)");
+        const std::string cli_lbl = std::string("CLI: ") + bin_name + (bin_ok ? "" : gui_path(router_binary_).has_parent_path() ? " (missing)" : " (PATH)");
         cdl->PushClipRect(cli_pos, ImVec2(cli_pos.x + text_max_w, cli_pos.y + frame_h), true);
         ImGui::AlignTextToFramePadding();
         ImGui::TextColored(to_imvec4(bin_ok ? tokens_.status_ok_fg : tokens_.status_warn_fg), "%s", cli_lbl.c_str());
         cdl->PopClipRect();
-        ImGui::SameLine(width - pad - locate_w);
+        ImGui::SameLine(pad + inner_w - locate_w);
         if (ImGui::Button("Locate", ImVec2(locate_w, 0.0f))) {
             std::string picked;
             if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select hyperroute executable",
@@ -1356,18 +1446,20 @@ void GuiApp::document_action(const std::function<void()>& action, bool reset) {
 }
 
 void GuiApp::render_document() {
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(5, 5));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 4));
+    const float s = ui_scale();
+    const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(8 * s), std::round(5 * s)));
     const bool loaded = !document_.path().empty();
     const bool staged = document_.preview() != nullptr;
     const auto input_path = [this] {
         return fs::path(std::u8string(board_path_input_.begin(), board_path_input_.end()));
     };
     ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##BoardFile", "Board path (.kicad_pcb)", &board_path_input_);
+    ImGui::InputTextWithHint("##BoardFile", "Board path (.hr or .kicad_pcb)", &board_path_input_);
     if (ImGui::Button("Browse")) {
         std::string picked;
-        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select a board", "Board (*.kicad_pcb)",
+        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select a board", "Board (*.kicad_pcb;*.hr)",
                                  board_path_input_, picked)) board_path_input_ = picked;
     }
     ImGui::SameLine();
@@ -1390,7 +1482,8 @@ void GuiApp::render_document() {
         ImGui::EndDisabled();
         ImGui::BeginDisabled(staged);
         if (ImGui::Button("Save board")) document_action([&] { document_.save(); });
-        ImGui::SameLine();
+        if (ImGui::GetItemRectSize().x + gap + calc_button_width("Save As") <= ImGui::GetContentRegionAvail().x)
+            ImGui::SameLine();
         ImGui::BeginDisabled(!loaded || board_path_input_.empty());
         if (ImGui::Button("Save As")) document_action([&] { document_.save_as(input_path()); });
         ImGui::EndDisabled();
@@ -1431,6 +1524,8 @@ void GuiApp::render_board_search() {
     if (ImGui::InputTextWithHint("##BoardSearch",
             "Search board  |  cat:pin layer:F.Cu net:GND x:0mm..25mm y:0mil..500mil", &board_query_)) {
         BoardSearchQuery query;
+        board_hit_.reset();
+        pcb_.clear_selection();
         query.text = board_query_;
         board_search_.search(std::move(query));
     }
@@ -1460,14 +1555,13 @@ void GuiApp::render_board_search() {
                 const auto& hit = hits[row];
                 ImGui::PushID(i);
                 ImGui::BeginDisabled(document_.preview() != nullptr);
-                if (ImGui::Selectable("##Hit", board_hit_ && board_hit_->object_key == hit.object_key)) {
+                const auto label = std::string(board_object_kind_name(hit.kind)) + "  " + hit.label + "  " + hit.detail;
+                if (ImGui::Selectable(label.c_str(), board_hit_ && board_hit_->object_key == hit.object_key)) {
                     board_hit_ = board_search_.select(*page, row, document_.revision());
                     if (board_hit_) focus_board_hit(*page->index);
                 }
                 ImGui::EndDisabled();
                 if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", hit.object_key.c_str());
-                ImGui::SameLine(0, 0);
-                ImGui::Text("%s  %s  %s", board_object_kind_name(hit.kind), hit.label.c_str(), hit.detail.c_str());
                 ImGui::PopID();
             }
         }
@@ -1524,24 +1618,25 @@ bool GuiApp::matches_board_hit(const GuiPcbObject& obj) const {
 void GuiApp::render_pcb(float width, float height) {
     constexpr auto fixed = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse;
     const float panel = std::clamp(width * 0.26f, 200.0f, 286.0f);
-    const float center = width - panel;
+    const float s = ui_scale();
+    const float center = width - panel - ImGui::GetStyle().ItemSpacing.x;
     const float upper = std::max(32.0f, std::floor(height * 0.24f));
     const float layers = std::floor(height * 0.46f);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.card_bg));
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(10, 8));
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(6, 3));
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(14 * s), std::round(10 * s)));
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(std::round(8 * s), std::round(5 * s)));
     ImGui::BeginGroup();
     ImGui::BeginChild("##Board3D", ImVec2(center, upper), ImGuiChildFlags_Borders, fixed);
     if (!document_.path().empty()) render_board_search();
-    else ImGui::TextColored(to_imvec4(tokens_.text_muted), "3D  /  Reserved for the board view");
+    else ImGui::TextColored(to_imvec4(tokens_.text_muted), "Open a board to search its contents");
     ImGui::EndChild();
-    render_canvas(center, height - upper);
+    render_canvas(center, height - upper - ImGui::GetStyle().ItemSpacing.y);
     ImGui::EndGroup();
     ImGui::SameLine();
     ImGui::BeginGroup();
     render_layers(panel, layers);
-    render_inspector(panel, height - layers);
+    render_inspector(panel, height - layers - ImGui::GetStyle().ItemSpacing.y);
     ImGui::EndGroup();
     ImGui::PopStyleVar(2);
     ImGui::PopStyleColor();
@@ -1549,7 +1644,7 @@ void GuiApp::render_pcb(float width, float height) {
 
 void GuiApp::render_layers(float width, float height) {
     ImGui::BeginChild("##Layers", ImVec2(width, height), ImGuiChildFlags_Borders, ImGuiWindowFlags_NoScrollWithMouse);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 3));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemInnerSpacing);
     const auto& layers = pcb_.layers();
     const auto& io = ImGui::GetIO();
     const auto previous = pcb_.active();
@@ -1587,26 +1682,29 @@ void GuiApp::render_canvas(float width, float height) {
                       ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted("2D");
-    ImGui::SameLine(0, 10);
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     if (ImGui::Button("Fit")) pcb_.fit();
-    ImGui::SameLine(0, 10);
+    ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Wheel to zoom  /  Middle drag to pan");
-    ImGui::Dummy(ImVec2(0, 6));
+    ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (document_.path().empty()) ImGui::TextWrapped("Open a local board to inspect it.");
     else if (pcb_.draw_order().empty()) ImGui::TextWrapped("No visible board objects.");
     else if (size.x > 0 && size.y > 0) {
         pcb_.resize({size.x, size.y});
+        local_ai_.focus_after_resize(pcb_);
         const auto& io = ImGui::GetIO();
         const Vec2 pixel{io.MousePos.x - origin.x, io.MousePos.y - origin.y};
-        ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle);
+        ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
         if (ImGui::IsItemHovered() && io.MouseWheel && !ImGui::IsAnyItemActive())
             pcb_.zoom(pixel, io.MouseWheel);
-        if (ImGui::IsItemActive() && ImGui::IsMouseDragging(ImGuiMouseButton_Middle))
+        if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
+            ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
+            (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
-        if (ImGui::IsItemClicked() && !pcb_.value_pending()) {
+        const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
+        if (!lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1671,6 +1769,7 @@ void GuiApp::render_canvas(float width, float height) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
+        local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
     }
     ImGui::EndChild();
@@ -1679,7 +1778,7 @@ void GuiApp::render_canvas(float width, float height) {
 
 void GuiApp::render_inspector(float width, float height) {
     ImGui::BeginChild("##Inspector", ImVec2(width, height), ImGuiChildFlags_Borders);
-    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(6, 5));
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemInnerSpacing);
     ImGui::TextColored(to_imvec4(tokens_.text_muted), "INSPECTOR");
     ImGui::Separator();
     const auto& board = pcb_.board();
@@ -1763,7 +1862,6 @@ void GuiApp::render_workspace(float width, float height) {
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(20.0f * s), std::round(14.0f * s)));
     ImGui::BeginChild("##Workspace", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding);
     const float card_w = std::max(120.0f, ImGui::GetContentRegionAvail().x - std::round(6.0f * s));
-    schematic_.render(tokens_);
     const auto& catalog = gui_option_catalog();
     const bool searching = !search_query_.empty();
     const auto matches = gui_filter_options(state_, search_query_, !searching, active_category_,
@@ -1779,9 +1877,10 @@ void GuiApp::render_workspace(float width, float height) {
     }
 
     // Category / Search Header
+    ImGui::PushTextWrapPos(0);
     if (fonts_.title) ImGui::PushFont(fonts_.title);
     if (searching) {
-        ImGui::Text("Search Results (%zu matches)", matches.size());
+        ImGui::Text("Search Results (%zu %s)", matches.size(), matches.size() == 1 ? "match" : "matches");
     } else if (modified_only_) {
         ImGui::Text("%s - Modified Options (%zu)", gui_category_label(active_category_), matches.size());
     } else {
@@ -1789,13 +1888,15 @@ void GuiApp::render_workspace(float width, float height) {
     }
     if (fonts_.title) ImGui::PopFont();
 
-    ImGui::TextColored(to_imvec4(tokens_.text_secondary), "%s",
+    const bool short_view = height < 325 * s;
+    if (!short_view) ImGui::TextColored(to_imvec4(tokens_.text_secondary), "%s",
                        searching ? "Instant fuzzy search across all CLI options, flags, groups, and units."
                                  : gui_category_description(active_category_));
-    ImGui::Dummy(ImVec2(0, std::round(6.0f * s)));
+    ImGui::PopTextWrapPos();
 
     // Inline Validation Banner
-    if (!issues.empty()) {
+    if (!issues.empty() && (!short_view || !option_errors.empty() ||
+        ImGui::CollapsingHeader("Setup Checklist"))) {
         std::size_t err_cnt = 0;
         std::size_t warn_cnt = 0;
         for (const auto& iss : issues) {
@@ -1821,9 +1922,13 @@ void GuiApp::render_workspace(float width, float height) {
         for (std::size_t k = 0; k < show_n; ++k) {
             const auto& iss = issues[k];
             const GuiColor& line_col = (iss.severity == GuiIssueSeverity::Error) ? tokens_.status_error_fg : tokens_.status_warn_fg;
-            ImGui::TextColored(to_imvec4(line_col), "  - %s", iss.message.c_str());
+            ImGui::PushTextWrapPos(0);
+            ImGui::TextColored(to_imvec4(line_col), "- %s", iss.message.c_str());
+            ImGui::PopTextWrapPos();
             if (!iss.option_id.empty()) {
-                ImGui::SameLine(0.0f, std::round(10.0f * s));
+                if (ImGui::GetItemRectMax().x + calc_button_width("Jump") + 12*s <
+                    ImGui::GetWindowPos().x + ImGui::GetWindowContentRegionMax().x)
+                    ImGui::SameLine(0, 10*s);
                 char jmp[48];
                 std::snprintf(jmp, sizeof(jmp), "Jump##ValJump_%zu", k);
                 if (ImGui::SmallButton(jmp)) {
@@ -1888,7 +1993,7 @@ void GuiApp::render_workspace(float width, float height) {
         for (const auto& gname : group_order) {
             const auto& idxs = grouped[gname];
             ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.card_bg));
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(16.0f * s), std::round(14.0f * s)));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(20.0f * s), std::round(16.0f * s)));
             const std::string cid = "##Card_" + gname;
             ImGui::BeginChild(cid.c_str(), ImVec2(card_w, 0.0f),
                               ImGuiChildFlags_Border | ImGuiChildFlags_AutoResizeY);
@@ -1898,29 +2003,23 @@ void GuiApp::render_workspace(float width, float height) {
             if (fonts_.bold) ImGui::PopFont();
             ImGui::SameLine(0.0f, std::round(10.0f * s));
             ImGui::TextColored(to_imvec4(tokens_.text_muted), "(%zu)", idxs.size());
-            ImGui::Dummy(ImVec2(0, std::round(3.0f * s)));
             ImGui::Separator();
-            ImGui::Dummy(ImVec2(0, std::round(6.0f * s)));
 
             for (std::size_t k = 0; k < idxs.size(); ++k) {
                 const auto& spec = catalog[idxs[k]];
                 const auto eit = option_errors.find(spec.id);
                 render_option_row(spec, eit != option_errors.end(), eit != option_errors.end() ? eit->second : "");
                 if (k + 1 < idxs.size()) {
-                    ImGui::Dummy(ImVec2(0, std::round(2.0f * s)));
                     ImGui::Separator();
-                    ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
                 }
             }
 
             ImGui::EndChild();
             ImGui::PopStyleVar();
             ImGui::PopStyleColor();
-            ImGui::Dummy(ImVec2(0, std::round(12.0f * s)));
         }
     }
 
-    ImGui::Dummy(ImVec2(0, std::round(10.0f * s)));
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
@@ -1932,24 +2031,26 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
     const bool modified = state_.is_modified(spec.id);
     const float avail_w = ImGui::GetContentRegionAvail().x;
     const float col_gap = std::round(14.0f * s);
-    const float gap_sm = std::round(6.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
     const float reset_btn_w = modified ? calc_button_width("Reset") : 0.0f;
     const float browse_w = (spec.type == GuiOptionType::FilePath || spec.type == GuiOptionType::DirPath)
         ? calc_button_width("Browse") : 0.0f;
     const float add_w = (spec.type == GuiOptionType::RepeatableList) ? calc_button_width("Add") : 0.0f;
-    const float min_right_w = std::min(
-        avail_w * 0.54f,
-        std::max(std::round(170.0f * s),
-                 std::round(90.0f * s) + browse_w + add_w + reset_btn_w + gap_sm * 2.0f));
-    const float left_w = std::max(std::round(140.0f * s),
-                                  std::min(avail_w * 0.56f, avail_w - col_gap - min_right_w));
-    const float right_x = left_w + col_gap;
-    const float right_w = std::max(std::round(120.0f * s), avail_w - right_x);
+    const float tri_w = 3 * calc_button_width("Auto") + 2 * gap_sm;
+    const float min_right_w = (spec.type == GuiOptionType::TriStateFlag ? tri_w :
+        std::max(std::round(170 * s), std::round(90 * s) + browse_w + add_w + gap_sm)) +
+        reset_btn_w + (modified ? gap_sm : 0);
+    const bool stacked = avail_w < min_right_w + col_gap + std::round(180 * s);
+    const float left_w = stacked ? avail_w : std::min(avail_w * 0.56f, avail_w - col_gap - min_right_w);
+    const float offset = stacked ? 0 : left_w + col_gap;
+    const float right_x = ImGui::GetCursorPosX() + offset;
+    const float right_w = avail_w - offset;
 
     const float row_start_y = ImGui::GetCursorPosY();
     ImDrawList* dl = ImGui::GetWindowDrawList();
 
     // Left column: Label, CLI flag pill, unit pill, modified indicator, summary text
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImGui::GetStyle().ItemInnerSpacing);
     ImGui::BeginGroup();
     const float left_screen_x = ImGui::GetCursorScreenPos().x;
     const float left_screen_right = left_screen_x + left_w - std::round(4.0f * s);
@@ -2027,13 +2128,15 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
         ImGui::PopTextWrapPos();
         ImGui::EndTooltip();
     }
+    ImGui::PopStyleVar();
     const float left_end_y = ImGui::GetCursorPosY();
 
     // Right column: Interactive typed control + Reset ghost button
-    ImGui::SetCursorPos(ImVec2(right_x, row_start_y + std::round(2.0f * s)));
+    ImGui::SetCursorPos(ImVec2(right_x, stacked ? left_end_y : row_start_y + std::round(2.0f * s)));
     ImGui::BeginGroup();
 
-    const float ctrl_w = std::max(std::round(80.0f * s), right_w - reset_btn_w - (modified ? gap_sm : 0.0f));
+    const bool wrap_reset = modified && right_w < min_right_w;
+    const float ctrl_w = wrap_reset ? right_w : right_w - reset_btn_w - (modified ? gap_sm : 0.0f);
     auto& val = state_.mutable_value(spec.id);
 
     switch (spec.type) {
@@ -2050,8 +2153,8 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
         }
         case GuiOptionType::TriStateFlag: {
             const float tri_min = std::max({calc_button_width("Auto"), calc_button_width("On"), calc_button_width("Off")});
-            const float bw = std::max(tri_min, std::min(std::round(68.0f * s), std::floor(ctrl_w / 3.0f)));
-            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(0.0f, 0.0f));
+            const float bw = std::max(tri_min, std::min(std::round(68.0f * s), std::floor((ctrl_w - 2 * gap_sm) / 3.0f)));
+            ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap_sm, ImGui::GetStyle().ItemSpacing.y));
             auto tri_btn = [&](const char* lbl, GuiTriState target) {
                 const bool act = (val.tri_val == target);
                 ImGui::PushStyleColor(ImGuiCol_Button, to_imvec4(act ? tokens_.accent_subtle_bg : tokens_.button_bg));
@@ -2157,7 +2260,7 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
     }
 
     if (modified) {
-        ImGui::SameLine(0.0f, gap_sm);
+        if (!wrap_reset) ImGui::SameLine(0.0f, gap_sm);
         ImGui::PushStyleColor(ImGuiCol_Button, ImVec4(0, 0, 0, 0));
         ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(tokens_.border_subtle));
         ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_muted));
@@ -2175,24 +2278,23 @@ void GuiApp::render_option_row(const GuiOptionSpec& spec, bool has_error, const 
 
 void GuiApp::render_execution_dock(float width, float height) {
     const float s = ui_scale();
-    const float pad_x = std::round(18.0f * s);
-    const float pad_y = std::round(10.0f * s);
-    const float gap_sm = std::round(6.0f * s);
-    const float gap_md = std::round(10.0f * s);
+    const float pad_x = std::round(20.0f * s);
+    const float pad_y = std::round(12.0f * s);
+    const float gap_sm = ImGui::GetStyle().ItemInnerSpacing.x;
+    const float gap_md = std::round(tokens_.spacing_md * s);
     const float frame_h = ImGui::GetFrameHeight();
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.dock_bg));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(pad_x, pad_y));
-    ImGui::BeginChild("##ExecDock", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding,
-                      ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoScrollWithMouse);
+    ImGui::BeginChild("##ExecDock", ImVec2(width, height), ImGuiChildFlags_AlwaysUseWindowPadding);
     const float dock_inner_w = ImGui::GetContentRegionAvail().x;
 
     const GuiRunSnapshot snap = runner_.snapshot();
     const auto cli_args = gui_build_cli_args(state_);
-    const std::string bin_display = router_binary_.empty() ? "hyperroute" : fs::path(router_binary_).filename().string();
+    const std::string bin_display = router_binary_.empty() ? "hyperroute" : gui_path_text(gui_path(router_binary_).filename());
     const std::string cmd_str = gui_format_cli_command(bin_display, cli_args, shell_style_);
     const auto issues = gui_validate_state(state_);
-    const bool has_errors = gui_has_validation_errors(issues);
+    const bool has_errors = cli_args.empty() || gui_has_validation_errors(issues);
 
     // Top Action Bar inside Execution Dock
     ImDrawList* dl = ImGui::GetWindowDrawList();
@@ -2251,67 +2353,81 @@ void GuiApp::render_execution_dock(float width, float height) {
         ImGui::Dummy(ImVec2(bsz.x + std::round(4.0f * s), row_h));
     }
 
+    const bool collapsed_tools = dock_inner_w < 900 * s || height < 180 * s;
     const float row_right_edge = ImGui::GetWindowPos().x + pad_x + dock_inner_w;
     auto place_dock_item = [&](float item_w, float gap) {
         const float cur_right = ImGui::GetItemRectMax().x;
-        if (cur_right + gap + item_w <= row_right_edge) {
+        if (!collapsed_tools && cur_right + gap + item_w <= row_right_edge) {
             ImGui::SameLine(0.0f, gap);
         }
     };
 
-    const char* shell_names[] = {"POSIX", "PowerShell", "cmd"};
-    const float shell_w = calc_combo_width(shell_names, 3);
-    place_dock_item(shell_w, gap_md);
-    ImGui::SetNextItemWidth(shell_w);
-    int shell_idx = static_cast<int>(shell_style_);
-    if (ImGui::Combo("##ShellStyle", &shell_idx, shell_names, 3)) {
-        shell_style_ = static_cast<GuiShellStyle>(shell_idx);
+    if (collapsed_tools) {
+        ImGui::SameLine(0, gap_md);
+        if (ImGui::Button("Tools")) ImGui::OpenPopup("Run tools");
     }
-
-    const float w_copy = calc_button_width("Copy CLI");
-    place_dock_item(w_copy, std::round(8.0f * s));
-    if (ImGui::Button("Copy CLI", ImVec2(w_copy, 0.0f))) {
-        ImGui::SetClipboardText(cmd_str.c_str());
-        toast_message_ = "Command copied to clipboard.";
-        toast_until_time_ = ImGui::GetTime() + 2.5;
-    }
-
-    // Quick open HTML report button (when report_html exists)
-    std::error_code ec;
-    const std::string& html_out = state_.value("report_html").str_val;
-    const bool html_ready = !html_out.empty() && fs::is_regular_file(html_out, ec);
-    const float w_html = calc_button_width("Open HTML");
-    place_dock_item(w_html, gap_sm);
-    ImGui::BeginDisabled(!html_ready);
-    if (ImGui::Button("Open HTML", ImVec2(w_html, 0.0f))) {
-        gui_open_external_target(html_out);
-    }
-    ImGui::EndDisabled();
-
-    // Quick Live 3D Viewer button (opens detected loopback URL or launches --live-board on --pcb-in)
-    const std::string& pcb_in = state_.value("pcb_in").str_val;
-    const bool can_open_live = !snap.live_viewer_url.empty() || (!pcb_in.empty() && !runner_.is_running());
-    const char* live_lbl = snap.live_viewer_url.empty() ? "Live 3D" : "Open Live UI";
-    const float w_live = calc_button_width(live_lbl);
-    place_dock_item(w_live, gap_sm);
-    ImGui::BeginDisabled(!can_open_live);
-    if (ImGui::Button(live_lbl, ImVec2(w_live, 0.0f))) {
-        if (!snap.live_viewer_url.empty()) {
-            gui_open_external_target(snap.live_viewer_url);
-        } else if (!pcb_in.empty()) {
-            const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-            runner_.start(bin, {"--live-board", pcb_in});
+    if (!collapsed_tools || ImGui::BeginPopup("Run tools")) {
+        const char* shell_names[] = {"POSIX", "PowerShell", "cmd"};
+        const float shell_w = calc_combo_width(shell_names, 3);
+        place_dock_item(shell_w, gap_md);
+        ImGui::SetNextItemWidth(shell_w);
+        int shell_idx = static_cast<int>(shell_style_);
+        if (ImGui::Combo("##ShellStyle", &shell_idx, shell_names, 3)) {
+            shell_style_ = static_cast<GuiShellStyle>(shell_idx);
         }
-    }
-    ImGui::EndDisabled();
 
-    const float w_clear_log = calc_button_width("Clear Log");
-    place_dock_item(w_clear_log, gap_sm);
-    if (ImGui::Button("Clear Log", ImVec2(w_clear_log, 0.0f))) runner_.clear_log();
+        const float w_copy = calc_button_width("Copy CLI");
+        place_dock_item(w_copy, std::round(8.0f * s));
+        if (ImGui::Button("Copy CLI", ImVec2(w_copy, 0.0f))) {
+            ImGui::SetClipboardText(cmd_str.c_str());
+            toast_message_ = "Command copied to clipboard.";
+            toast_until_time_ = ImGui::GetTime() + 2.5;
+        }
+
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("Copy the command for the current options.");
+
+        // Quick open HTML report button (when report_html exists)
+        std::error_code ec;
+        const std::string& html_out = state_.value("report_html").str_val;
+        const bool html_ready = !html_out.empty() && fs::is_regular_file(gui_path(html_out), ec);
+        const float w_html = calc_button_width("Open HTML");
+        place_dock_item(w_html, gap_sm);
+        ImGui::BeginDisabled(!html_ready);
+        if (ImGui::Button("Open HTML", ImVec2(w_html, 0.0f))) {
+            gui_open_external_target(html_out);
+        }
+        ImGui::EndDisabled();
+
+        // Quick Live 3D Viewer button (opens detected loopback URL or launches --live-board on --pcb-in)
+        const std::string& pcb_in = state_.value("pcb_in").str_val;
+        const bool can_open_live = !snap.live_viewer_url.empty() || (!pcb_in.empty() && !runner_.is_running());
+        const char* live_lbl = snap.live_viewer_url.empty() ? "Live 3D" : "Open Live UI";
+        const float w_live = calc_button_width(live_lbl);
+        place_dock_item(w_live, gap_sm);
+        ImGui::BeginDisabled(!can_open_live);
+        if (ImGui::Button(live_lbl, ImVec2(w_live, 0.0f))) {
+            if (!snap.live_viewer_url.empty()) {
+                gui_open_external_target(snap.live_viewer_url);
+            } else if (!pcb_in.empty()) {
+                const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
+                runner_.start(bin, {"--live-board", pcb_in});
+            }
+        }
+        ImGui::EndDisabled();
+
+        const float w_clear_log = calc_button_width("Clear Log");
+        place_dock_item(w_clear_log, gap_sm);
+        if (ImGui::Button("Clear Log", ImVec2(w_clear_log, 0.0f))) runner_.clear_log();
+
+        if (collapsed_tools) ImGui::EndPopup();
+    }
 
     // Right-aligned primary Run / Stop CTA button (wraps cleanly if zoom/window is narrow).
     if (fonts_.bold) ImGui::PushFont(fonts_.bold);
-    const float cta_w = std::max(calc_button_width("Run HyperRoute"), calc_button_width("Stop HyperRoute")) +
+    const bool small = dock_inner_w < 310 * s;
+    const char* run_label = small ? "Run" : "Run HyperRoute";
+    const char* stop_label = small ? "Stop" : "Stop HyperRoute";
+    const float cta_w = std::max(calc_button_width(run_label), calc_button_width(stop_label)) +
                         std::round(12.0f * s);
     if (fonts_.bold) ImGui::PopFont();
     const float cta_h = std::max(std::round(28.0f * s), frame_h);
@@ -2328,7 +2444,7 @@ void GuiApp::render_execution_dock(float width, float height) {
         ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_on_accent));
         ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(tokens_.status_error_border));
         if (fonts_.bold) ImGui::PushFont(fonts_.bold);
-        if (ImGui::Button("Stop HyperRoute", ImVec2(cta_w, cta_h))) runner_.stop();
+        if (ImGui::Button(stop_label, ImVec2(cta_w, cta_h))) runner_.stop();
         if (fonts_.bold) ImGui::PopFont();
         ImGui::PopStyleColor(4);
     } else {
@@ -2339,44 +2455,55 @@ void GuiApp::render_execution_dock(float width, float height) {
         ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_on_accent));
         ImGui::PushStyleColor(ImGuiCol_Border, to_imvec4(tokens_.accent_primary));
         if (fonts_.bold) ImGui::PushFont(fonts_.bold);
-        if (ImGui::Button("Run HyperRoute", ImVec2(cta_w, cta_h))) trigger_run();
+        if (ImGui::Button(run_label, ImVec2(cta_w, cta_h))) trigger_run();
         if (fonts_.bold) ImGui::PopFont();
         ImGui::PopStyleColor(5);
         ImGui::EndDisabled();
         if (has_errors && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
-            ImGui::SetTooltip("Resolve validation errors in the banner above before running.");
+            ImGui::SetTooltip("%s", cli_args.empty() ? "Choose a board or configure a command first." :
+                              "Resolve validation errors in the banner above before running.");
         }
     }
 
-    ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
 
-    // Monospace live command preview strip
-    ImGui::PushStyleColor(ImGuiCol_FrameBg, to_imvec4(tokens_.code_bg));
-    ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_code));
-    if (fonts_.mono) ImGui::PushFont(fonts_.mono);
-    std::string readonly_cmd = cmd_str;
-    ImGui::SetNextItemWidth(dock_inner_w);
-    ImGui::InputText("##LiveCmdPreview", &readonly_cmd, ImGuiInputTextFlags_ReadOnly);
-    if (fonts_.mono) ImGui::PopFont();
-    ImGui::PopStyleColor(2);
+    // Keep the log visible when only two rows fit. Copy CLI stays in Tools.
+    if (height >= 130 * s) {
+        // Monospace live command preview strip
+        ImGui::PushStyleColor(ImGuiCol_FrameBg, to_imvec4(tokens_.code_bg));
+        ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.text_code));
+        if (fonts_.mono) ImGui::PushFont(fonts_.mono);
+        std::string readonly_cmd = snap.status == GuiRunStatus::Idle ? cmd_str :
+            gui_format_cli_command(snap.binary, snap.executed_args, shell_style_);
+        ImGui::SetNextItemWidth(dock_inner_w);
+        ImGui::InputText("##LiveCmdPreview", &readonly_cmd, ImGuiInputTextFlags_ReadOnly);
+        if (snap.status != GuiRunStatus::Idle && ImGui::IsItemHovered())
+            ImGui::SetTooltip("Last job arguments. Clear Log to preview the current options.");
+        if (fonts_.mono) ImGui::PopFont();
+        ImGui::PopStyleColor(2);
 
-    ImGui::Dummy(ImVec2(0, std::round(4.0f * s)));
+    }
 
     // Live streaming console log box
-    const float log_h = std::max(std::round(48.0f * s), ImGui::GetContentRegionAvail().y);
+    const float log_h = std::max(ImGui::GetTextLineHeight() + std::round(16 * s), ImGui::GetContentRegionAvail().y);
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.code_bg));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(std::round(10.0f * s), std::round(8.0f * s)));
     ImGui::BeginChild("##ConsoleLog", ImVec2(dock_inner_w, log_h),
                       ImGuiChildFlags_Border | ImGuiChildFlags_AlwaysUseWindowPadding);
     if (fonts_.mono) ImGui::PushFont(fonts_.mono);
     ImGui::PushTextWrapPos(0.0f);
+    if (snap.status != GuiRunStatus::Idle) {
+        ImGui::TextWrapped("Executed: %s", gui_format_cli_command(snap.binary, snap.launch_args, shell_style_).c_str());
+        if (snap.launch_args != snap.executed_args)
+            ImGui::TextWrapped("Job arguments: %s", gui_format_cli_command(snap.binary, snap.executed_args, shell_style_).c_str());
+        if (!snap.published_output.empty()) ImGui::TextWrapped("Saved: %s", snap.published_output.c_str());
+    }
     if (snap.lines.empty()) {
         ImGui::TextColored(to_imvec4(tokens_.text_muted),
                            "Ready. Configure options above or pick a Quick Preset, then click Run HyperRoute.");
     } else {
         for (const auto& line : snap.lines) {
             ImVec4 line_col = to_imvec4(tokens_.text_primary);
-            if (line.find("error:") != std::string::npos || line.find("FAIL") != std::string::npos) {
+            if (snap.status == GuiRunStatus::SpawnFailed || line.find("error:") != std::string::npos || line.find("FAIL") != std::string::npos) {
                 line_col = to_imvec4(tokens_.status_error_fg);
             } else if (line.find("warning:") != std::string::npos) {
                 line_col = to_imvec4(tokens_.status_warn_fg);
@@ -2451,6 +2578,211 @@ void GuiApp::render_import_cli_modal() {
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar();
+}
+
+void GuiApp::open_order_check(const std::filesystem::path& folder) {
+    order_check_error_.clear();
+    std::filesystem::path target = folder;
+    if (target.empty()) {
+        std::string initial;
+        if (!document_.path().empty()) initial = gui_path_text(document_.path().parent_path());
+        else if (!quick_view_.scene.file_path.empty())
+            initial = gui_path_text(gui_path(quick_view_.scene.file_path).parent_path());
+        std::string picked;
+        if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select fabrication output folder", "", initial, picked) &&
+            !picked.empty()) {
+            target = gui_path(picked);
+        } else if (!initial.empty()) {
+            target = gui_path(initial);
+        }
+    }
+    if (!target.empty()) {
+        try {
+            order_check_ = std::make_unique<GuiOrderCheckPanel>(target);
+        } catch (const std::exception& e) {
+            order_check_.reset();
+            order_check_error_ = e.what();
+        }
+    }
+    show_order_check_ = true;
+}
+
+void GuiApp::render_order_check_window() {
+    if (!show_order_check_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.90f, std::round(980.0f * s)),
+               std::min(vp->WorkSize.y * 0.86f, std::round(640.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Order File Check & Approval Gate", &show_order_check_, ImGuiWindowFlags_NoCollapse)) {
+        if (ImGui::Button("Choose Output Folder...")) {
+            std::string initial = order_check_ ? gui_path_text(order_check_->gate.root()) : "";
+            std::string picked;
+            if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select fabrication output folder", "", initial, picked) &&
+                !picked.empty()) {
+                open_order_check(gui_path(picked));
+            }
+        }
+        if (!order_check_error_.empty()) {
+            ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", order_check_error_.c_str());
+        } else if (order_check_) {
+            draw_order_check_panel(*order_check_, tokens_);
+        } else {
+            ImGui::TextWrapped("Select a fabrication output folder to review file hashes, diffs, and per-file approvals.");
+        }
+    }
+    ImGui::End();
+}
+
+void GuiApp::open_systems_page(const std::filesystem::path& folder) {
+    systems_page_error_.clear();
+    std::filesystem::path target = folder;
+    if (target.empty()) {
+        std::string initial;
+        if (!document_.path().empty()) initial = gui_path_text(document_.path().parent_path());
+        else if (!quick_view_.scene.file_path.empty())
+            initial = gui_path_text(gui_path(quick_view_.scene.file_path).parent_path());
+        std::string picked;
+        if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select multi-board system folder", "", initial, picked) &&
+            !picked.empty()) {
+            target = gui_path(picked);
+        } else if (!initial.empty()) {
+            target = gui_path(initial);
+        }
+    }
+    if (!target.empty()) {
+        try {
+            systems_page_.load(target);
+        } catch (const std::exception& e) {
+            systems_page_error_ = e.what();
+        }
+    }
+    show_systems_page_ = true;
+}
+
+void GuiApp::render_systems_window() {
+    if (!show_systems_page_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
+               std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Multi-Board Systems", &show_systems_page_, ImGuiWindowFlags_NoCollapse)) {
+        if (ImGui::Button("Choose System Folder...")) {
+            std::string picked;
+            if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select multi-board system folder", "", "", picked) &&
+                !picked.empty()) {
+                open_systems_page(gui_path(picked));
+            }
+        }
+        if (!systems_page_error_.empty()) {
+            ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", systems_page_error_.c_str());
+        } else {
+            draw_multiboard_systems_page(
+                systems_page_, tokens_,
+                [this](const std::filesystem::path& board_path, const GuiMultiboardSystemsPage::Board&) {
+                    open_quick_board(gui_path_text(board_path));
+                });
+        }
+    }
+    ImGui::End();
+}
+
+void GuiApp::render_onboarding_wizard() {
+    if (!onboarding_wizard_.visible()) return;
+    GuiOnboardingWizard::Host host;
+    host.recent_projects = prefs_.recent_inputs;
+    host.installed_pack = [this]() -> std::string {
+        return local_ai_.verified() ? "Verified local worker" : "";
+    };
+    host.self_test = [this]() { return local_ai_.self_test(); };
+    host.choose_project = [this](GuiOnboardingWizard::Entry entry, std::string_view recent)
+        -> std::optional<std::string> {
+        if (entry == GuiOnboardingWizard::Entry::Recent && !recent.empty()) {
+            std::string path(recent);
+            if (open_quick_board(path)) return path;
+            return std::nullopt;
+        }
+        std::string picked;
+        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select KiCad project or board",
+                                 "Board (*.kicad_pcb;*.hr;*.dsn)", "", picked) &&
+            !picked.empty() && open_quick_board(picked)) {
+            return picked;
+        }
+        return std::nullopt;
+    };
+    draw_onboarding_wizard(onboarding_wizard_, host, tokens_, fonts_.title, fonts_.bold);
+}
+
+void GuiApp::render_enclosure_window() {
+    if (!show_enclosure_studio_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
+               std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Enclosure CAD Studio", &show_enclosure_studio_, ImGuiWindowFlags_NoCollapse)) {
+        enclosure_studio_.draw(
+            pcb_.board(), tokens_,
+            [](EnclosureFormat fmt, const std::string& bytes) {
+                const char* filter = fmt == EnclosureFormat::Step ? "STEP (*.step)"
+                                   : fmt == EnclosureFormat::ThreeMF ? "3MF (*.3mf)"
+                                   : fmt == EnclosureFormat::Obj ? "OBJ (*.obj)"
+                                   : "STL (*.stl)";
+                std::string out_path;
+                if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export Enclosure Solid", filter, "", out_path) &&
+                    !out_path.empty()) {
+                    std::ofstream out(gui_path(out_path), std::ios::binary | std::ios::trunc);
+                    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+                    if (!out) throw std::runtime_error("Failed to write enclosure file.");
+                }
+            },
+            static_cast<std::size_t>(document_.revision()));
+    }
+    ImGui::End();
+}
+
+void GuiApp::open_fast_placement() {
+    fast_placement_error_.clear();
+    if (!pcb_.board().footprints.empty()) {
+        try {
+            fast_placement_.load(pcb_.board());
+        } catch (const std::exception& e) {
+            fast_placement_error_ = e.what();
+        }
+    }
+    show_fast_placement_ = true;
+}
+
+void GuiApp::render_fast_placement_window() {
+    if (!show_fast_placement_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.88f, std::round(760.0f * s)),
+               std::min(vp->WorkSize.y * 0.86f, std::round(560.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Fast Placement", &show_fast_placement_, ImGuiWindowFlags_NoCollapse)) {
+        if (!fast_placement_error_.empty()) {
+            ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", fast_placement_error_.c_str());
+        } else if (fast_placement_.original().parts.empty()) {
+            ImGui::TextWrapped("Open a board to pin key parts and run deterministic fast placement.");
+        } else {
+            std::vector<std::string> sel;
+            if (const auto* obj = pcb_.selected(); obj && obj->kind == GuiPcbKind::Part) {
+                sel.push_back(pcb_.board().footprints.at(obj->index).reference);
+            }
+            draw_fast_placement_panel(fast_placement_, fast_placement_state_, sel);
+        }
+    }
+    ImGui::End();
 }
 
 }  // namespace kr

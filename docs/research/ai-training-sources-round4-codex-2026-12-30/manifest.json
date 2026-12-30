@@ -1,0 +1,1083 @@
+[
+  {
+    "id": "rcb-reset",
+    "title": "RCB-F9T timing receiver adapter",
+    "owner": "carstenandrich",
+    "url": "https://github.com/carstenandrich/Adapter_RCB_F9T/tree/3f7ca248cb293a266e626b77706b5d8b57b8704e",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Lab rework and EDA correction",
+    "classification": "candidate_permissive",
+    "license_spdx": "CERN-OHL-P-2.0",
+    "license_evidence_url": "https://github.com/carstenandrich/Adapter_RCB_F9T/blob/3f7ca248cb293a266e626b77706b5d8b57b8704e/LICENSE.txt",
+    "conflict_check": "Same permissive text at both ends. No contrary notices in board, sheet or README. Omit the Python tool and stale fabrication files.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_eco_autofix",
+      "tier3_red_team",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "Two KiCad board and sheet pairs",
+    "why_unconventional_and_high_value": "Rev 1 pulled active-low NRST down through R41. The author reports operation after removal. R41 disappears from both files and FB41 moves away from the hole. Rev 2 was unbuilt at this revision.",
+    "training_approved": false,
+    "discovery_query": "hist",
+    "result_rank": 6,
+    "revision": "3f7ca248cb293a266e626b77706b5d8b57b8704e",
+    "license_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+    "before_revision": "0b18ade71828f568b9e2b09c8f803eb74ed2738c",
+    "change_url": "https://github.com/carstenandrich/Adapter_RCB_F9T/commit/915670866a9d71d3efc6d4ff0edbf99fbb8d20e8",
+    "before_tag": "rev-1",
+    "after_tag": "rev-2",
+    "board_sha256": {
+      "Adapter_RCB_F9T.kicad_pcb": "3cd5790d70089ee7a9caf3bf3c7a71689b0a47debe59855fe73fb0f668932b1d"
+    },
+    "before_board_sha256": {
+      "Adapter_RCB_F9T.kicad_pcb": "991dbfa844dfa669a03a874749e78a65620ef1cf8eb66ed9e7af990e8dac494f"
+    }
+  },
+  {
+    "id": "mist-1010",
+    "title": "MIST.1010 FPGA board",
+    "owner": "UzixLS",
+    "url": "https://github.com/UzixLS/mist1010-board/tree/803038f2f173a9b4bd2cf95c222a2d7754514df9",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Multi-revision electrical and mechanical errata",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/UzixLS/mist1010-board/blob/803038f2f173a9b4bd2cf95c222a2d7754514df9/LICENSE",
+    "conflict_check": "Root MIT text. Checked all six pcb revisions, README and errata for overrides. Exclude covers, binaries, photos and external upstream projects.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_eco_autofix",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "Six main board and schematic pairs, A through C1, plus six Rev A errata",
+    "why_unconventional_and_high_value": "Compare pcb/rev.A/ERRATA.txt with A1 for USB polarity, VGA bit weighting, R49 on the wrong RTC net and connector setbacks. A1 adds new files beside A.",
+    "training_approved": false,
+    "discovery_query": "fix",
+    "result_rank": 15,
+    "revision": "803038f2f173a9b4bd2cf95c222a2d7754514df9",
+    "license_sha256": "0e11449de6545915bc45848aa476934bb2ab2956f53cf27b227f89afb997200c",
+    "before_revision": "f5ed2eafb236f6be43954e6ff64e33e702055284",
+    "change_url": "https://github.com/UzixLS/mist1010-board/commit/e38b935332f6a88b0cb5e51a115815e0778bbdf5",
+    "board_sha256": {
+      "pcb/rev.A/mist1010.kicad_pcb": "d88b2cea639d8958e44f6047d699deff87fea9e257a9dbbfe83ee01e08a1fb2b",
+      "pcb/rev.A1/mist1010.kicad_pcb": "0fead47e0e5c10d721175ee1355710338ce40c95dfafd1c43fa8db5dbf77ba77",
+      "pcb/rev.A2/mist1010.kicad_pcb": "210731497d3605f1373e875310d45e0c1ba9cb3d9b1e08c6d87710deef616a5f",
+      "pcb/rev.B/mist1010.kicad_pcb": "64da53f11ef22ca6243f52062f21b22ddd75b349b0434a0149b0b888de8eed6d",
+      "pcb/rev.C/mist1010.kicad_pcb": "c0a2ef739a26ab1a635bc06ae097de82f3754b372d6f920fbc9291be5324bdf7",
+      "pcb/rev.C1/mist1010.kicad_pcb": "93b0ad6f73eea9a723f7e10a1c041cc6b29709634d7b305aae03725348920155"
+    }
+  },
+  {
+    "id": "rpdap",
+    "title": "RPDAP debugger",
+    "owner": "rubenbaldewsing",
+    "url": "https://github.com/rubenbaldewsing/RPDAP/tree/0cfa54563264aceb2af728fd54f5d30e35d6ff87",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "atopile connector correction with routed variants",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/rubenbaldewsing/RPDAP/blob/0cfa54563264aceb2af728fd54f5d30e35d6ff87/LICENSE",
+    "conflict_check": "Both archives have MIT. Checked ATO, board and README notices. The extra LICENCE names a SEGGER STEP model. Exclude parts, STEP and dependencies.",
+    "target_ai_tiers": [
+      "tier3_prompt_to_pcb",
+      "tier2_gnn",
+      "tier3_eco_autofix",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "main.ato and modules/debug-connectors.ato plus three routed debugger variants on both sides of the change",
+    "why_unconventional_and_high_value": "SWDIO moves from pad 7 to 13 and SWCLK from 9 to 11. Compare rpdap, rpdap_compact and rpdap_stick. Isolate the header change from dependency and placement edits.",
+    "training_approved": false,
+    "discovery_query": "code",
+    "result_rank": 10,
+    "revision": "0cfa54563264aceb2af728fd54f5d30e35d6ff87",
+    "license_sha256": "e2ccfb7ac46eebaa8b4d588ff6ddd3f66aa7c5b061e8427e47520884ebad87e5",
+    "before_revision": "f53266efc0b2eee491c26f39a7df565636cb5a4d",
+    "change_url": "https://github.com/rubenbaldewsing/RPDAP/commit/396a47e3fbcf0826c0a54026aeaa4edd9aacea01",
+    "before_tag": "v0.1.0",
+    "after_tag": "v0.1.2",
+    "board_sha256": {
+      "layouts/rpdap/rpdap.kicad_pcb": "2d9da378a38d726cf9f16efa48f3c914f5deb7092c1da4f20c9137ed1759877b",
+      "layouts/rpdap_compact/rpdap_compact.kicad_pcb": "b1d2815719ae715d3cd46fb2cad3ea201cd8532015f534df3bed440020027dc0",
+      "layouts/rpdap_stick/rpdap_stick.kicad_pcb": "635dc1a04d2d68afdf388faea9f633a61f717e4e657e25d71f04dcc5835681b8"
+    },
+    "before_board_sha256": {
+      "layouts/rpdap/rpdap.kicad_pcb": "72f73944c974a08592832109d206653157c6518938f4a49772599a89c126cb70",
+      "layouts/rpdap_compact/rpdap_compact.kicad_pcb": "a534abcd4d3d70d77685d2416690aac33adb80f58d4afa85c65ebd93e7679aa6",
+      "layouts/rpdap_stick/rpdap_stick.kicad_pcb": "a40f65f882851198d77344db5241e456c824583388b9b6bb0961a8623db65ce6"
+    }
+  },
+  {
+    "id": "pmic-loops",
+    "title": "SKY130 OTA and LDO",
+    "owner": "nilaymastaadmi",
+    "url": "https://github.com/nilaymastaadmi/analog-pmic-sky130/tree/66a09ae0039bb3f2965a46426b9e657cf9294f5e",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Measurement mistakes and corrected testbenches",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/nilaymastaadmi/analog-pmic-sky130/blob/66a09ae0039bb3f2965a46426b9e657cf9294f5e/LICENSE",
+    "conflict_check": "MIT grant and NOTICE agree on original work. No opposing terms in these decks. Exclude models/, patched foundry parameters, external curves and scripts.",
+    "target_ai_tiers": [
+      "tier3_spice",
+      "tier3_red_team",
+      "tier3_eco_autofix",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "Seven SPICE files under ota/ and ldo/ plus the measurement-error notes",
+    "why_unconventional_and_high_value": "Use XL vin vout vref 0 vbias_n ldo and psrr_1k versus phu to test field lookup. Three failure modes cover phase units, false input tracking and a loop break that diverted DC load.",
+    "training_approved": false,
+    "discovery_query": "op",
+    "result_rank": 4,
+    "revision": "66a09ae0039bb3f2965a46426b9e657cf9294f5e",
+    "license_sha256": "85e24c601a4d744ac8d77f91a94436e0146f3648c91929ccb55b17a0840dab26"
+  },
+  {
+    "id": "diamond",
+    "title": "Diamond inverter testbench",
+    "owner": "edneymatheus",
+    "url": "https://github.com/edneymatheus/open-analog-diamond-testbench/tree/c7a2bc04cf8c13c3924125d0290a5e2ba627e6cb",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Pin wrapper and cross-analysis measurements",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/edneymatheus/open-analog-diamond-testbench/blob/c7a2bc04cf8c13c3924125d0290a5e2ba627e6cb/LICENSE.txt",
+    "conflict_check": "MIT grant in LICENSE.txt. Root deck has no contrary notice. README reserves outside models. Omit PDK, tutorial, extracted cells and results.",
+    "target_ai_tiers": [
+      "tier3_spice",
+      "tier3_red_team",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "Only tb_diamond_inverter.spice",
+    "why_unconventional_and_high_value": "DUT_WRAPPER orders VDD, VIN, VOUT, VSS. Contrast tphl triggered on input rise with trise measured entirely on output. A failed measure must not inherit a previous corner value.",
+    "training_approved": false,
+    "discovery_query": "net",
+    "result_rank": 1,
+    "revision": "c7a2bc04cf8c13c3924125d0290a5e2ba627e6cb",
+    "license_sha256": "8891a7244cc1488f787e94404b615df15e119bfcf0abfa5205bc08b1d8a304ec"
+  },
+  {
+    "id": "ams-checks",
+    "title": "Mixed-signal PLL and SAR ADC checks",
+    "owner": "VLSIDA",
+    "url": "https://github.com/VLSIDA/cocotbext-ams/tree/c64ad5c8a5b0a7550243520ab5d08651306edf0d",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "SPICE and cocotb assertion pairs",
+    "classification": "candidate_permissive",
+    "license_spdx": "BSD-3-Clause",
+    "license_evidence_url": "https://github.com/VLSIDA/cocotbext-ams/blob/c64ad5c8a5b0a7550243520ab5d08651306edf0d/LICENSE",
+    "conflict_check": "Root BSD text includes non-endorsement. Checked both example trees and README. Python headers are consistent. Exclude simulator code and dependencies.",
+    "target_ai_tiers": [
+      "tier3_spice",
+      "tier3_red_team",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "Two .sp files and two test scripts under examples/pll and examples/sar_adc",
+    "why_unconventional_and_high_value": "The PLL check requires more than ten transitions, which cannot prove lock. SAR input 0.9 V maps to int(0.9 / 1.8 * 1023) with absolute error below five codes.",
+    "training_approved": false,
+    "discovery_query": "wave",
+    "result_rank": 16,
+    "revision": "c64ad5c8a5b0a7550243520ab5d08651306edf0d",
+    "license_sha256": "cd7201282c2f3c5830c18390308016cb759b6eae63e8a6c75a2c1a7bb0756bce"
+  },
+  {
+    "id": "transient-examples",
+    "title": "Transient solver public examples",
+    "owner": "ik-786",
+    "url": "https://github.com/ik-786/spice-transient-solver/tree/fea74f99f4bf6aa1fb77853d983813c936209643",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Printed quantities and reference waveforms",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/ik-786/spice-transient-solver/blob/fea74f99f4bf6aa1fb77853d983813c936209643/LICENSE",
+    "conflict_check": "MIT text and public examples checked. Omit every hidden test, duplicated development deck, oracle and benchmark answer. Never evaluate on this benchmark after using its examples.",
+    "target_ai_tiers": [
+      "tier3_spice",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "Only two .cir and two .expected.csv files in environment/app/examples",
+    "why_unconventional_and_high_value": "Diode clamp requests v(a) and i(vcl). NMOS amplifier requests v(d) and i(vdd). Match signs, sample times and CSV columns to .print tran.",
+    "training_approved": false,
+    "discovery_query": "bench",
+    "result_rank": 13,
+    "revision": "fea74f99f4bf6aa1fb77853d983813c936209643",
+    "license_sha256": "1f1738c0fd18fb0eea7f68932d7dcfceda40b4e6f164c9f5d31be7b5e212587f"
+  },
+  {
+    "id": "led-columns",
+    "title": "WLED column workshop",
+    "owner": "jaikr-dev",
+    "url": "https://github.com/jaikr-dev/wled-board-atopile-workshop/tree/9c50df5b772f381a3ed31814969f3dd8548ab597",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Hierarchical atopile layout reuse",
+    "classification": "candidate_permissive",
+    "license_spdx": "Apache-2.0",
+    "license_evidence_url": "https://github.com/jaikr-dev/wled-board-atopile-workshop/blob/9c50df5b772f381a3ed31814969f3dd8548ab597/LICENSE",
+    "conflict_check": "Root Apache grant and README agree. No conflicting ATO or board notices. Exclude parts, images and build snapshots.",
+    "target_ai_tiers": [
+      "tier3_prompt_to_pcb",
+      "tier2_gnn"
+    ],
+    "estimated_artifacts": "main.ato, LEDColumn.ato and two layouts under layouts/",
+    "why_unconventional_and_high_value": "Five LEDColumn instances share power but chain data. Compare a 78-segment reusable layout with the 262-segment parent without duplicating timestamped exports.",
+    "training_approved": false,
+    "discovery_query": "code",
+    "result_rank": 12,
+    "revision": "9c50df5b772f381a3ed31814969f3dd8548ab597",
+    "license_sha256": "81c5c4029a9ef1ced4b2965af8f4a3c19bfd3061515466f98e019124a9dc2269",
+    "board_sha256": {
+      "layouts/default/default.kicad_pcb": "283fa798dc9de8d3ebb7d20df2f1967ad94dbf23106cf1d9688573cdab98f716",
+      "layouts/led_column/led_column.kicad_pcb": "d53b96a56b7fde52d02e73a9786a007db172e86e6162f1e23eeac0fe03be529a"
+    }
+  },
+  {
+    "id": "radio-carrier",
+    "title": "nRF52840 and SX1281 carrier",
+    "owner": "mentarus",
+    "url": "https://github.com/mentarus/nrf52-pro-micro-sx1281-carrier-board/tree/6cdd90250d059dc13902ada4c9fbb70501cecfe6",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Constrained module-to-module atopile design",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/mentarus/nrf52-pro-micro-sx1281-carrier-board/blob/6cdd90250d059dc13902ada4c9fbb70501cecfe6/LICENSE",
+    "conflict_check": "Root MIT text. No notice conflict in main module, README or board. Exclude imported module definitions and vendor assets.",
+    "target_ai_tiers": [
+      "tier3_prompt_to_pcb",
+      "tier2_gnn",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "main.ato and layouts/communicator/communicator.kicad_pcb",
+    "why_unconventional_and_high_value": "Reconcile SPI and a switched radio supply with a four-footprint carrier routed below a castellated module. Preserve pin names when translating prose into a net graph.",
+    "training_approved": false,
+    "discovery_query": "code",
+    "result_rank": 8,
+    "revision": "6cdd90250d059dc13902ada4c9fbb70501cecfe6",
+    "license_sha256": "f706e9f9f0e00217b4057305b706bb327b43312e4ef2115323f7a9b9cf446bc8",
+    "board_sha256": {
+      "layouts/communicator/communicator.kicad_pcb": "44aefcee4d255549f730581ef293e52d555874559f7b390edbc4db6b8f9115fa"
+    }
+  },
+  {
+    "id": "skimibowi",
+    "title": "SKiDL Microcontroller Board Wizard",
+    "owner": "jvestman",
+    "url": "https://github.com/jvestman/skimibowi/tree/594bae55117fc2f8c2e765576d2818a1280b2eb6",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Generator, generated program and netlist",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/jvestman/skimibowi/blob/594bae55117fc2f8c2e765576d2818a1280b2eb6/LICENSE",
+    "conflict_check": "MIT grant agrees with source headers. README and selected Python files carry no conflicting terms. Exclude imported libraries.",
+    "target_ai_tiers": [
+      "tier3_prompt_to_pcb",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "One ESP-12E walkthrough in README.md plus esp_generator.py and generator_functions.py",
+    "why_unconventional_and_high_value": "Trace reset, boot LED and supply choices through generated SKiDL to a KiCad netlist. Stop at connectivity. No routed board is supplied.",
+    "training_approved": false,
+    "discovery_query": "ski",
+    "result_rank": 3,
+    "revision": "594bae55117fc2f8c2e765576d2818a1280b2eb6",
+    "license_sha256": "4f4323ce4d8da52368b8721c2458c2509eeb429377a1fce1a74956e4ace1747a"
+  },
+  {
+    "id": "cyber-egg",
+    "title": "BornHack 2026 Cyber Ægg",
+    "owner": "Ranzbak",
+    "url": "https://codeberg.org/Ranzbak/bornhack2026-hardware/src/commit/f15aaebfc7b38a7d6d03b03f140e608578ad7b57",
+    "forge_or_archive": "Codeberg",
+    "source_archetype": "Radio badge prototype with hierarchical power and antenna paths",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://codeberg.org/Ranzbak/bornhack2026-hardware/src/commit/f15aaebfc7b38a7d6d03b03f140e608578ad7b57/LICENSE",
+    "conflict_check": "Badge.Team MIT text. Scanned all sheets, board and readme. Exclude embedded graphics, photos, logos and component libraries.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_datasheet_qa",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "One board with 193 footprints and 11 KiCad sheets",
+    "why_unconventional_and_high_value": "Compare SX1262, nRF52840, NFC and power sheets against 1,418 segments. The week-long battery target is a design objective without measured lifetime.",
+    "training_approved": false,
+    "discovery_query": "cb",
+    "result_rank": 9,
+    "revision": "f15aaebfc7b38a7d6d03b03f140e608578ad7b57",
+    "license_sha256": "b1d618abf6aebd1c6d20e90ff4274594f291ec36b8dc136d177c968ba3a039c7",
+    "board_sha256": {
+      "bornhack2026-hardware.kicad_pcb": "d28613b41dcae93d6833e8b8ae5e12fd26da779ceb089ea2e0b12ef8fdab196e"
+    }
+  },
+  {
+    "id": "pendulum-foc",
+    "title": "Compact SimpleFOC controller",
+    "owner": "maruta",
+    "url": "https://github.com/maruta/Compact-SimpleFOC-Board/tree/2cae3f52c267065e2711685add55a4cc107c0d36",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Inverted pendulum motor and current sensing",
+    "classification": "candidate_permissive",
+    "license_spdx": "MIT",
+    "license_evidence_url": "https://github.com/maruta/Compact-SimpleFOC-Board/blob/2cae3f52c267065e2711685add55a4cc107c0d36/LICENSE",
+    "conflict_check": "MIT explicitly covers repository files. No contrary notices in the pair. README excludes Ultra Librarian models. Omit models, manufacturing files and video.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "bldc.kicad_pcb and bldc.kicad_sch, 66 footprints and 637 segments",
+    "why_unconventional_and_high_value": "Compare INA240 sense paths with TMC6300 switching paths near an MT6835 magnetic sensor. README identifies the tested motor.",
+    "training_approved": false,
+    "discovery_query": "lab",
+    "result_rank": 5,
+    "revision": "2cae3f52c267065e2711685add55a4cc107c0d36",
+    "license_sha256": "999f528e35ac74fb059164e9ff4537fdca1e55c42c5f41e24ec6358742d110dd",
+    "board_sha256": {
+      "bldc.kicad_pcb": "119c153035506aa89cc98d072b43e651579da9602a8de2c2832f601cbbc4d299"
+    }
+  },
+  {
+    "id": "charger-latch",
+    "title": "PD-UniCharger",
+    "owner": "ArthorH",
+    "url": "https://github.com/ArthorH/PD-UniCharger/tree/d7d244dded3eab32553c4da9e94bde4bd300b6bd",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Documented power-cycle failure",
+    "classification": "candidate_permissive",
+    "license_spdx": "CERN-OHL-P-2.0",
+    "license_evidence_url": "https://github.com/ArthorH/PD-UniCharger/blob/d7d244dded3eab32553c4da9e94bde4bd300b6bd/License.txt",
+    "conflict_check": "Permissive text matches README and no conflicting embedded notices in either KiCad file. Exclude vendor assets.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_eco_autofix",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "One board and one sheet in PCB source/ plus protection notes",
+    "why_unconventional_and_high_value": "Battery reconnection can leave the reverse-polarity protection latched. Contrast a cold start with reconnection. The author describes a future Rev B, so no verified fix exists.",
+    "training_approved": false,
+    "discovery_query": "hist",
+    "result_rank": 11,
+    "revision": "d7d244dded3eab32553c4da9e94bde4bd300b6bd",
+    "license_sha256": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f",
+    "board_sha256": {
+      "PCB source/Universal_battery_charger.kicad_pcb": "4df80dac83d7797405fff5555fcf2045b4f51eccfe3b9c60e62cd8922e6f3e89"
+    }
+  },
+  {
+    "id": "power-sensor",
+    "title": "PowerSensor3 hardware",
+    "owner": "Schoonderbeek, Gijs",
+    "url": "https://zenodo.org/records/15039399",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Modular power measurement boards",
+    "classification": "candidate_permissive",
+    "license_spdx": "CERN-OHL-P-2.0",
+    "license_evidence_url": "https://zenodo.org/api/records/15039399",
+    "conflict_check": "Root LICENSE, README, board and sheet notices agree on CERN-OHL-P v2. Two title blocks spell CERN as CERH, with correct silkscreen and sheet grants. Keep ASTRON notices. Exclude Local_Library, models and docs.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "Six KiCad pairs in powersensor3-v1.0.1.zip",
+    "why_unconventional_and_high_value": "A baseboard accepts four modules. Compare current ranges and PCIe versus USB-C interfaces across five module designs. Keep all six together when splitting.",
+    "training_approved": false,
+    "discovery_query": "ee",
+    "result_rank": 3,
+    "doi": "10.5281/zenodo.15039399",
+    "creators": [
+      "Schoonderbeek, Gijs",
+      "van der Vlugt, Steven",
+      "Romein, John",
+      "Oostrum, Leon"
+    ],
+    "archive_sha256": {
+      "powersensor3-v1.0.1.zip": "a726651c2599c9d06e7ddf9ef95c1f8477d196bdbbb29c8fe1a77a9db8f77f52"
+    },
+    "license_member": "powersensor3-v1.0.1/LICENSE",
+    "license_sha256": "1b0ac74323adc5932ea5d80170ff424e1d82709851ce39acf85106bfdac2c5c7",
+    "board_sha256": {
+      "powersensor3-v1.0.1/BaseBoard/Hardware/PS3_BB.kicad_pcb": "de2444956f35b34b1f3a20985156d5360f1000dd757b708aa84c84ee72b7a2ca",
+      "powersensor3-v1.0.1/SensorModule_15A/Hardware/PowerSenor3_15A.kicad_pcb": "9c04a43b44be614377b2cbd5599e9421191d56940961224977311e1651d2901b",
+      "powersensor3-v1.0.1/SensorModule_20A/Hardware/PowerSenor3.kicad_pcb": "6d8914bc814df588cfa2414744575d5d8fd140c604b19e92041bc4e285e56f4b",
+      "powersensor3-v1.0.1/SensorModule_35A/Hardware/PowerSenor3_35A.kicad_pcb": "c11ad93bc25d63eff3e13829e9bcc6417701523668f14247526fd24aac1ceff7",
+      "powersensor3-v1.0.1/SensorModule_PCIe/Hardware/PowerSenor3.kicad_pcb": "c5f9a5be9ee6405193819e038f5df0823bfb9ddb1443bc9291e70b2dffe7f694",
+      "powersensor3-v1.0.1/SensorModule_USBC/Hardware/PowerSenor3_USBC.kicad_pcb": "55ecb3366f072fee51fadce99c4f4f089361f934903af783151c98f64d68ae7c"
+    }
+  },
+  {
+    "id": "oasis-iepe",
+    "title": "OASIS-UROS V1.1 Project Files",
+    "owner": "Zobel, Oliver Maximilian",
+    "url": "https://zenodo.org/records/13763227",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "IEPE sensor acquisition",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/13763227",
+    "conflict_check": "Read Attribution 4.0 International in the hardware ZIP. Both KiCad files lack contrary notices. Exclude the separate software, case, footprints and fab package.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "OASIS.kicad_pcb and OASIS.kicad_sch in oasis-uros-hardware.zip",
+    "why_unconventional_and_high_value": "142 footprints and 1,491 segments give a real acquisition layout. Distinguish the recommended physical bottom protection from an electrical shield claim.",
+    "training_approved": false,
+    "discovery_query": "ee",
+    "result_rank": 1,
+    "doi": "10.5281/zenodo.13763227",
+    "creators": [
+      "Zobel, Oliver Maximilian",
+      "Maierhofer, Johannes",
+      "Köstler, Andreas",
+      "Rixen, Daniel J."
+    ],
+    "archive_sha256": {
+      "oasis-uros-hardware.zip": "c9730a0aeee6389f9218669068e0f1a989c0b4f1f6c60642e9b9bc518f0404ef"
+    },
+    "license_member": "LICENSE",
+    "license_sha256": "eb284ce540b38ea402ab353a716e51a9210064dd8e291b9e40415ae50cb4e28a",
+    "board_sha256": {
+      "OASIS.kicad_pcb": "311b3845e99176594538cfca93f695cee01f94d840a132ed9cc2789f36ea0b47"
+    }
+  },
+  {
+    "id": "chamber-lines",
+    "title": "Measured scattering parameters for the coupling of stochastic electromagnetic fields to transmission line networks of single-wire lines above a ground plane in a reverberation chamber",
+    "owner": "Kasper, Johanna",
+    "url": "https://zenodo.org/records/167116",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Reverberation chamber coupling",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/167116",
+    "conflict_check": "CC BY 4.0 record. Checked ZIP inventory, both text axes, MAT header and decompressed array for notices. No competing terms found. Omit other fixtures and MATLAB.zip.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_red_team",
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "Only network_L11/ in rawdata.zip, one MAT matrix and two numeric axes",
+    "why_unconventional_and_high_value": "Three single-wire lines above ground offer a measured EM case. The complex 3 × 3 × 72 × 5001 matrix matches 72 alpha and 5,001 frequency entries. Any derived plot needs terminal mapping. Do not equate this fixture with board emissions.",
+    "training_approved": false,
+    "discovery_query": "emp",
+    "result_rank": 7,
+    "doi": "10.5281/zenodo.167116",
+    "creators": [
+      "Kasper, Johanna",
+      "Magdowski, Mathias",
+      "Vick, Ralf"
+    ],
+    "sample_sha256": {
+      "network_L11/alphas.out": "fa455cebcc7ed5e5185dfe4d117fbb5eece63239e826600fd1825b85c2f41b45",
+      "network_L11/freqs.out": "91a2ca0ace39f3fb1acd91158953010bbaa045d6cfc7141073abb16539840c41",
+      "network_L11/s_supermatrix.mat": "be15a7ac6547954c74465ae4dac93ad30e8776d7995ec4cef98428432480db70"
+    }
+  },
+  {
+    "id": "cell-heating",
+    "title": "Measurement Dataset of Thermal Fault Emulation of a 46Ah High-Power Kokam Nano Pouch Cell via Uniform and Local Heating",
+    "owner": "Klink, Jacob",
+    "url": "https://zenodo.org/records/13903526",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Spatial thermal fault measurements",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/13903526",
+    "conflict_check": "CC BY 4.0 deposit. Scanned selected CSV and PNG files and record description. No contrary notice. Omit Validation.zip, pickles, publication and unrelated cell data.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_red_team",
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "Four CSV traces for local and uniform heating and calibration, plus two sensor diagrams",
+    "why_unconventional_and_high_value": "Map T_1_C through T_6_C against current and voltage. Only uniform heating adds T_7_C and T_8_C. Preserve missing samples. Cell surface readings cannot establish PCB junction temperature.",
+    "training_approved": false,
+    "discovery_query": "heat",
+    "result_rank": 7,
+    "doi": "10.5281/zenodo.13903526",
+    "creators": [
+      "Klink, Jacob"
+    ],
+    "archive_sha256": {
+      "LocalThermalFault.zip": "f9959cdc4f2ae5e808bf1ef9b04d424ff64955aff95f9fdb29985ac1d2663c99",
+      "SensorPositions.zip": "0b186f0e34ef6ee75bd7f305081636cf7fdcf2a417bff49da3e9cfb3ed74b132",
+      "ThermalCalibration.zip": "ef1ec81c4afcdc3085a8412f9b42599a2272d9c162a3fdeae911e2cf6343c307",
+      "UniformThermalFault.zip": "093b7f3555c3b5f4019c14210401b28eecd303c8e83bbd7a5ac9b5e664f44048"
+    }
+  },
+  {
+    "id": "sun-cycling",
+    "title": "Analog and digital sun sensor thermal test measurements",
+    "owner": "Anger, Marius Alexander",
+    "url": "https://zenodo.org/records/14066602",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Space sensor thermal cycling",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/14066602",
+    "conflict_check": "CC BY 4.0 deposit and all CSV headers and text checked. No contrary notice. Keep the two runs and all channels in one family.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "21 CSV files including two external temperature logs",
+    "why_unconventional_and_high_value": "Align internal sensor data with the Omega logger. The author flags incorrect soak time on the first run and explicitly says no vacuum despite tvac filenames.",
+    "training_approved": false,
+    "discovery_query": "heat",
+    "result_rank": 14,
+    "doi": "10.5281/zenodo.14066602",
+    "creators": [
+      "Anger, Marius Alexander"
+    ],
+    "csv_set_sha256": "7587ec6230840bfb56add095605c4924500132d57fdd6b83f4e209ec31e00978"
+  },
+  {
+    "id": "pcb-vision",
+    "title": "PCB-Vision: A Multiscene RGB-Hyperspectral Benchmark Dataset of Printed Circuit Boards",
+    "owner": "Arbash, Elias",
+    "url": "https://zenodo.org/records/10617721",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Component segmentation",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/10617721",
+    "conflict_check": "CC BY 4.0 record. Checked full ZIP directory and three selected members by byte range and CRC. No conflicting notices found. Exclude the other images, hyperspectral files and linked code.",
+    "target_ai_tiers": [
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "One verified RGB image and two corresponding masks from PCBDataset.zip",
+    "why_unconventional_and_high_value": "RGB/48.jpg pairs with General/48.png and Monoseg/48.png under RGB. Distinguish ICs, capacitors and connectors from background. The index has 53 such triplets.",
+    "training_approved": false,
+    "discovery_query": "vlm",
+    "result_rank": 1,
+    "doi": "10.14278/rodare.2704",
+    "creators": [
+      "Arbash, Elias",
+      "Fuchs, Margret",
+      "Lorenz, Sandra",
+      "Rasti, Behnood",
+      "Ghamisi, Pedram",
+      "Gloaguen, Richard"
+    ],
+    "sample_sha256": {
+      "RGB/48.jpg": "9448d3f54f7117f03908b481732adeccf699c011d5f92b354dc4424d8526acbd",
+      "RGB/General/48.png": "0f1f053887339d57d6036fae9325985ec6309de643206060549454e267819788",
+      "RGB/Monoseg/48.png": "81a5badf84da4ab03c766aa2c1f889cb929eac82d61bf77168f25a72d5347023"
+    }
+  },
+  {
+    "id": "mpi-lighting",
+    "title": "MPI-PCB Dataset",
+    "owner": "Candido de Oliveira, Diulhio",
+    "url": "https://zenodo.org/records/8213098",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Illumination and viewpoint variation",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/8213098",
+    "conflict_check": "CC BY 4.0 deposit, ZIP directory and selected JPEG checked. No conflicting notice found. Reserve all test files. Reconcile the count mismatch before wider review.",
+    "target_ai_tiers": [
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "One verified original/train/good/1686.jpg from original.zip",
+    "why_unconventional_and_high_value": "A single assembly photographed repeatedly can test viewpoint sensitivity. The archive lists 1,687 good train images. It also lists 56 defect JPEGs where the description says 55.",
+    "training_approved": false,
+    "discovery_query": "vlm",
+    "result_rank": 2,
+    "doi": "10.5281/zenodo.8213098",
+    "creators": [
+      "Candido de Oliveira, Diulhio",
+      "Nassu, Bogdan Tomoyuki",
+      "Wehrmeister, Marco Aurelio"
+    ],
+    "sample_sha256": {
+      "original/train/good/1686.jpg": "4ef34dc874f2f4022e4411c582b4f01313bf9fc1c6c611991a95a3902f1397cf"
+    }
+  },
+  {
+    "id": "strand-inspection",
+    "title": "Stripped Wire Dataset",
+    "owner": "Scheck, Albert",
+    "url": "https://zenodo.org/records/16686806",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Wire-end visual inspection",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/16686806",
+    "conflict_check": "CC BY 4.0 record. Checked all ZIP names and JPEGs for notices. Keep test labels and images and the separate PatchCore set out.",
+    "target_ai_tiers": [
+      "vlm_visual_critique",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "Only three JPEGs in Insulated_wire_dataset/train/VLM/",
+    "why_unconventional_and_high_value": "Wire-end inspection gives a narrow visual task adjacent to PCB assembly. The source distinguishes pulled from cut strands. Never infer continuity from appearance.",
+    "training_approved": false,
+    "discovery_query": "vlm",
+    "result_rank": 17,
+    "doi": "10.5281/zenodo.16686806",
+    "creators": [
+      "Scheck, Albert",
+      "Bründl, Patrick"
+    ],
+    "archive_sha256": {
+      "Insulated_wire_dataset.zip": "22754426bae0d15420bd7a10198dadf3dc2925a81e5b2fdb6dad95b5d05d3cbd"
+    },
+    "sample_sha256": {
+      "Insulated_wire_dataset/train/VLM/01.jpg": "80b6edf9a7c9aaabbdfe4313c1f16e15c3214ef6878052cc7971f84c59eaa9f7",
+      "Insulated_wire_dataset/train/VLM/02.jpg": "91dc380858c2e740856e3f0e55ac8699dde8bef3670d4dc1d87f034e34167c1d",
+      "Insulated_wire_dataset/train/VLM/03.jpg": "117f2d2642fde7c0393a92c89e3cb2499189f07b79a6d0adedefccfa2c110bae"
+    }
+  },
+  {
+    "id": "openamp-path",
+    "title": "OpenAmp-BLE: A low-cost wireless amperometric readout platform for three-electrode biosensors, demonstrated with an enzymatic glucose sensor",
+    "owner": "Alam, Syed Muhammad",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13825650",
+    "forge_or_archive": "HardwareX via Europe PMC",
+    "source_archetype": "Measured signal path and bias",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC13825650/fullTextXML",
+    "conflict_check": "JATS permissions link CC BY 4.0. Signal path, electrode pad assignment and transfer-function prose only. The article assigns CERN-OHL-S to the separate hardware. Exclude drawings, hardware and all supplements.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_spice",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "One article, specified author prose only",
+    "why_unconventional_and_high_value": "Trace PAD1, PAD3 and the R6–R7 setpoint. Distinguish 10 kΩ feedback from 9.09 kΩ effective transimpedance after passive attenuation.",
+    "training_approved": false,
+    "discovery_query": "jou",
+    "result_rank": 7,
+    "doi": "10.1016/j.ohx.2026.e00861",
+    "xml_sha256": "a703bcf47292f3f94aa482355865caf2ab22366816260b1f62d8e3d10dc3b905"
+  },
+  {
+    "id": "mystat-inspection",
+    "title": "MYSTAT: A compact potentiostat/galvanostat for general electrochemistry measurements",
+    "owner": "Irving, P",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9041188",
+    "forge_or_archive": "HardwareX via Europe PMC",
+    "source_archetype": "Instrument inspection and calibration",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC9041188/fullTextXML",
+    "conflict_check": "JATS permissions link CC BY 4.0. Author prose on power, inspection, calibration and validation only. The design package is GPLv3. Exclude all hardware, software, illustrations and supplements.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "One article, specified author prose only",
+    "why_unconventional_and_high_value": "Link separate USB power and communications to initial short checks, noise measurements and Ohm’s law tests. Distinguish converter resolution from instrument noise.",
+    "training_approved": false,
+    "discovery_query": "jou",
+    "result_rank": 1,
+    "doi": "10.1016/j.ohx.2020.e00163",
+    "xml_sha256": "2cced131b1311517cb978e91c8ae9206db3930a4b6ffa3914a4e508541e3f8a3"
+  },
+  {
+    "id": "kickstat-bias",
+    "title": "KickStat: A Coin-Sized Potentiostat for High-Resolution Electrochemical Analysis",
+    "owner": "Hoilett, Orlando S",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7219484",
+    "forge_or_archive": "Sensors (Basel, Switzerland) via Europe PMC",
+    "source_archetype": "Bias generation and noise analysis",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC7219484/fullTextXML",
+    "conflict_check": "JATS permissions link CC BY 4.0. Only the circuit and noise discussion in sections 2.2–2.4 and 3.1. Exclude figures, references, linked firmware, hardware and application procedures.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_spice"
+    ],
+    "estimated_artifacts": "One article, specified author prose only",
+    "why_unconventional_and_high_value": "Identify the LMP91000 VREF terminal driven by an external DAC. The reported 60 Hz coupling is a hypothesis, not an established source.",
+    "training_approved": false,
+    "discovery_query": "jou",
+    "result_rank": 9,
+    "doi": "10.3390/s20082407",
+    "xml_sha256": "d1bb14efd82b85dfb9ad3922bfa0874a417e96b1dd23000a1d131a32c3bc3d47"
+  },
+  {
+    "id": "array-shift",
+    "title": "The multi-channel potentiostat: Development and evaluation of a scalable mini-potentiostat array for investigating electrochemical reaction mechanisms",
+    "owner": "Pansodtee, Pattawong",
+    "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8445456",
+    "forge_or_archive": "PLoS ONE via Europe PMC",
+    "source_archetype": "Multichannel analog front end",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://www.ebi.ac.uk/europepmc/webservices/rest/PMC8445456/fullTextXML",
+    "conflict_check": "JATS permissions link CC BY 4.0. Only the input and output stage paragraphs of Materials and methods. Exclude figures, application protocols, supporting files and external designs.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_spice"
+    ],
+    "estimated_artifacts": "One article, specified author prose only",
+    "why_unconventional_and_high_value": "Map the MCP4728 output to the level-shifted bipolar target. Track how shunt selection constrains current range and where conversion takes place.",
+    "training_approved": false,
+    "discovery_query": "jou",
+    "result_rank": 14,
+    "doi": "10.1371/journal.pone.0257167",
+    "xml_sha256": "d56fb09327883630782627df5767395c77a9fa901a5515225d664a198875289b"
+  },
+  {
+    "id": "meter-pairs",
+    "title": "Basic Motor Control, Using Meters for Troubleshooting and Crisscross Voltmeter Method",
+    "owner": "Aaron Lee and Chad Flinn",
+    "url": "https://pressbooks.bccampus.ca/basicmotorcontrol/chapter/crisscross-voltmeter-method",
+    "forge_or_archive": "BCcampus Pressbooks",
+    "source_archetype": "Worked troubleshooting chapters",
+    "classification": "candidate_permissive",
+    "license_spdx": "CC-BY-4.0",
+    "license_evidence_url": "https://pressbooks.bccampus.ca/basicmotorcontrol/chapter/meters",
+    "conflict_check": "Both HTML footers and structured licence fields specify CC BY 4.0. No contrary grant found for author prose. Omit embeds and illustrations.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "Two chapters, original text only",
+    "why_unconventional_and_high_value": "Pose offline circuit questions about probe endpoints, line versus load side and why resistance readings require an isolated circuit. Retain safety qualifications.",
+    "training_approved": false,
+    "discovery_query": "oer",
+    "result_rank": 15,
+    "chapter_sha256": {
+      "oer02": "5d3651b241d168b8c9c6fe92ceee773e65aef8b7eac81faab15dc02eb802168b",
+      "oer14": "44dfe24ac90a16988090e0240ed78203ef19fe8f36ba28e918c14317b90b2d41"
+    }
+  },
+  {
+    "id": "vco-revision",
+    "title": "3374 dual oscillator",
+    "owner": "alanbog",
+    "url": "https://github.com/alanbog/3374-VCO/tree/c51ad49ca9e30f6f03a61f7abbc2d49ef34aee02",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Low-note tuning revision",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://github.com/alanbog/3374-VCO/blob/c51ad49ca9e30f6f03a61f7abbc2d49ef34aee02/license.txt",
+    "conflict_check": "Current license.txt says CERN-OHL-P-2.0. Neither side of the Rev 1 change contained a licence. No retroactive permission assumed.",
+    "target_ai_tiers": [
+      "tier3_eco_autofix",
+      "tier3_spice"
+    ],
+    "estimated_artifacts": "Two historical snapshots",
+    "why_unconventional_and_high_value": "Oscillator revision changed low-note tuning. No Oberheim retest is reported.",
+    "training_approved": false,
+    "discovery_query": "git",
+    "result_rank": 9,
+    "revision": "c51ad49ca9e30f6f03a61f7abbc2d49ef34aee02",
+    "license_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+    "before_revision": "e265c1e0c6f1a4d24614b48c8dedb77f1026efb7",
+    "change_url": "https://github.com/alanbog/3374-VCO/commit/ffd3dffef787cc8b24749f53fc1cdfb9ad482d8d"
+  },
+  {
+    "id": "roadside-poe",
+    "title": "ESP32-C5 ITS-G5 receiver",
+    "owner": "opentrafficmap",
+    "url": "https://codeberg.org/opentrafficmap/its-g5-receiver/src/commit/45b20e72db70113bd5121038be30956847830799",
+    "forge_or_archive": "Codeberg",
+    "source_archetype": "Ethernet and PoE errata",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://codeberg.org/opentrafficmap/its-g5-receiver/src/commit/45b20e72db70113bd5121038be30956847830799/README.md",
+    "conflict_check": "No grant found in archive, README or KiCad files. Open publication is insufficient.",
+    "target_ai_tiers": [
+      "tier3_eco_autofix",
+      "tier2_gnn"
+    ],
+    "estimated_artifacts": "One PCB and revision notes",
+    "why_unconventional_and_high_value": "R44 and R45 rework precedes a PoE jumper and added I2C pull-ups.",
+    "training_approved": false,
+    "discovery_query": "cb",
+    "result_rank": 7,
+    "revision": "45b20e72db70113bd5121038be30956847830799"
+  },
+  {
+    "id": "tsx-stm32",
+    "title": "STM32F302 tscircuit board",
+    "owner": "superfansizhe-beep",
+    "url": "https://github.com/superfansizhe-beep/tscircuit-stm32f302-board/tree/7139b415e77596f1b09ebf7f6a1e09c86696296f",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "TSX and exported board",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://github.com/superfansizhe-beep/tscircuit-stm32f302-board/blob/7139b415e77596f1b09ebf7f6a1e09c86696296f/README.md",
+    "conflict_check": "No licence file or grant in README or package.json. Package is marked private.",
+    "target_ai_tiers": [
+      "tier3_prompt_to_pcb"
+    ],
+    "estimated_artifacts": "16 TSX files and one KiCad export",
+    "why_unconventional_and_high_value": "Power, MCU and UART modules could expose a translation boundary.",
+    "training_approved": false,
+    "discovery_query": "tsc",
+    "result_rank": 3,
+    "revision": "7139b415e77596f1b09ebf7f6a1e09c86696296f"
+  },
+  {
+    "id": "braille-keys",
+    "title": "MetaBraille PCB",
+    "owner": "oskars",
+    "url": "https://codeberg.org/oskars/metabraille_pcb/src/commit/3bd9627d63449e34684b2baa6c8d71cdb0fe60b7",
+    "forge_or_archive": "Codeberg",
+    "source_archetype": "Accessibility hardware",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "CERN-OHL-S-2.0",
+    "license_evidence_url": "https://codeberg.org/oskars/metabraille_pcb/src/commit/3bd9627d63449e34684b2baa6c8d71cdb0fe60b7/LICENSE",
+    "conflict_check": "Strongly reciprocal text and README SPDX notice. Certification does not change the grant.",
+    "target_ai_tiers": [
+      "tier2_gnn"
+    ],
+    "estimated_artifacts": "Two board and sheet pairs",
+    "why_unconventional_and_high_value": "Thumb buttons and mainboard split hand geometry from electrical topology.",
+    "training_approved": false,
+    "discovery_query": "cb",
+    "result_rank": 5,
+    "revision": "3bd9627d63449e34684b2baa6c8d71cdb0fe60b7",
+    "license_sha256": "91f4851ecb6c053ae233609f7cb35076555450d5a8e996c2dde02bf3d50d47f6"
+  },
+  {
+    "id": "emr-tablet",
+    "title": "Patchouli",
+    "owner": "yukidama",
+    "url": "https://gitlab.com/yukidama/patchouli/-/tree/66220cf6b79ac70db98465dfefd31833c34e0764",
+    "forge_or_archive": "GitLab",
+    "source_archetype": "EMR pen tablet",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "CERN-OHL-S-2.0",
+    "license_evidence_url": "https://gitlab.com/yukidama/patchouli/-/blob/66220cf6b79ac70db98465dfefd31833c34e0764/LICENSE.hard",
+    "conflict_check": "LICENSE.hard is strongly reciprocal. Separate software terms cannot license the boards.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "Seven KiCad boards",
+    "why_unconventional_and_high_value": "Coil arrays and analog front end provide an unusual electromagnetic layout family.",
+    "training_approved": false,
+    "discovery_query": "gl",
+    "result_rank": 9,
+    "revision": "66220cf6b79ac70db98465dfefd31833c34e0764",
+    "license_sha256": "253ad3f89603e728abfa60c36fbcaf8225cf55c1eab12725f19fb3d74d647f3a"
+  },
+  {
+    "id": "passstat",
+    "title": "PassStat 1 and 2",
+    "owner": "Maisonhaute",
+    "url": "https://zenodo.org/records/5719382",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Potentiostat hardware and firmware",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://zenodo.org/api/records/5719382",
+    "conflict_check": "Zenodo CC BY metadata conflicts with a deposited GPLv3 LICENSE. The paper specifies CERN-OHL-S v2 hardware and GPLv3 software. No rights inferred for the 7z files. Daniel Rose is identified by the article.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "tier3_spice"
+    ],
+    "estimated_artifacts": "One mixed deposit",
+    "why_unconventional_and_high_value": "Cyclic and square-wave voltammetry are documented beside source packages.",
+    "training_approved": false,
+    "discovery_query": "ee",
+    "result_rank": 2,
+    "doi": "10.5281/zenodo.5719382",
+    "creators": [
+      "Maisonhaute",
+      "Campagnolo",
+      "Rose, Daniel"
+    ],
+    "article_url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9058825"
+  },
+  {
+    "id": "cryo-standards",
+    "title": "Measurement dataset for Impedance Standard Substrate Characterization and EM model Definition for Cryogenic and Quantum-Computing Applications",
+    "owner": "Shokrolahzade, Ehsan",
+    "url": "https://zenodo.org/records/13969418",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Cryogenic impedance standards",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://zenodo.org/api/records/13969418",
+    "conflict_check": "Record has no license field. Downloadable ZIP does not establish permission.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "31 Touchstone .s2p files",
+    "why_unconventional_and_high_value": "Substrate measurements could distinguish cryogenic and room-temperature models.",
+    "training_approved": false,
+    "discovery_query": "emp",
+    "result_rank": 10,
+    "doi": "10.5281/zenodo.13969418",
+    "creators": [
+      "Shokrolahzade, Ehsan",
+      "Sebastiano, Fabio",
+      "Mubarak, Faisal",
+      "Babaei, Masoud",
+      "Spirito, Marco"
+    ]
+  },
+  {
+    "id": "equipment-guidance",
+    "title": "MIL-HDBK-454B, General Guidelines for Electronic Equipment",
+    "owner": "Department of Defense",
+    "url": "https://www.dla.mil/portals/104/documents/landAndMaritime/v/va/pSMC/documents/lM_MIL_HDBK_454B_151030.pdf",
+    "forge_or_archive": "Defense Logistics Agency",
+    "source_archetype": "Engineering handbook",
+    "classification": "hold_copyleft_or_unclear",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://www.dla.mil/portals/104/documents/landAndMaritime/v/va/pSMC/documents/lM_MIL_HDBK_454B_151030.pdf#page=1",
+    "conflict_check": "Parallel extract identifies a DoD handbook. Direct download returned HTTP 403. No section-level federal authorship or third-party clearance established.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa",
+      "tier3_red_team"
+    ],
+    "estimated_artifacts": "One handbook lead",
+    "why_unconventional_and_high_value": "Equipment design guidelines could support citation checks if provenance is established.",
+    "training_approved": false,
+    "discovery_query": "dod",
+    "result_rank": 1
+  },
+  {
+    "id": "ossc-notices",
+    "title": "OSSC Pro",
+    "owner": "marqs85",
+    "url": "https://github.com/marqs85/ossc_pro_hw/tree/de843c1e1fa01766f6853390d61cfbd99e83dff0",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "FPGA video supply correction",
+    "classification": "exclude",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://github.com/marqs85/ossc_pro_hw/blob/de843c1e1fa01766f6853390d61cfbd99e83dff0/LICENSE",
+    "conflict_check": "Root CERN-OHL-P conflicts with Accelerated Designs all-rights-reserved footprint text inside ossc_pro.kicad_pcb and buttonpanel/panel.kicad_pcb. Exclude this bundle.",
+    "target_ai_tiers": [
+      "tier3_eco_autofix",
+      "tier2_gnn"
+    ],
+    "estimated_artifacts": "Seven PCB files in the archive",
+    "why_unconventional_and_high_value": "A supply correction is recorded for the v1.6 schematic.",
+    "training_approved": false,
+    "discovery_query": "pow",
+    "result_rank": 13,
+    "revision": "de843c1e1fa01766f6853390d61cfbd99e83dff0",
+    "license_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+  },
+  {
+    "id": "hf-transformer",
+    "title": "Small end-fed antenna adapter",
+    "owner": "hkzlab",
+    "url": "https://codeberg.org/hkzlab/smol_EFRW_unun/src/commit/b391ccf2c7d46455590b1d1bd153a938ef01f565",
+    "forge_or_archive": "Codeberg",
+    "source_archetype": "HF matching network with VNA photo",
+    "classification": "exclude",
+    "license_spdx": "CC-BY-NC-SA-4.0",
+    "license_evidence_url": "https://codeberg.org/hkzlab/smol_EFRW_unun/src/commit/b391ccf2c7d46455590b1d1bd153a938ef01f565/LICENSE",
+    "conflict_check": "LICENSE is Attribution-NonCommercial-ShareAlike 4.0.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "One PCB and sheet",
+    "why_unconventional_and_high_value": "The README gives a measurement load for the analyzer photo.",
+    "training_approved": false,
+    "discovery_query": "cb",
+    "result_rank": 4,
+    "revision": "b391ccf2c7d46455590b1d1bd153a938ef01f565",
+    "license_sha256": "e66c269d4819aaab34b49ef5220c4ddab6756f21bb5180761a4eb8561f2b7bbd"
+  },
+  {
+    "id": "pico-link",
+    "title": "Pico Link hardware",
+    "owner": "coroiu",
+    "url": "https://github.com/coroiu/pico-link-hw/tree/38e26cdd7909283538959a0d8d2a59a6ff36d03d",
+    "forge_or_archive": "GitHub",
+    "source_archetype": "Radio assembly",
+    "classification": "exclude",
+    "license_spdx": "PolyForm-Noncommercial-1.0.0",
+    "license_evidence_url": "https://github.com/coroiu/pico-link-hw/blob/38e26cdd7909283538959a0d8d2a59a6ff36d03d/LICENSE.md",
+    "conflict_check": "LICENSE.md and NOTICE explicitly restrict commercial use of PCB, BOM and enclosure.",
+    "target_ai_tiers": [
+      "tier2_gnn"
+    ],
+    "estimated_artifacts": "One PCB",
+    "why_unconventional_and_high_value": "Radio layout and enclosure are presented together.",
+    "training_approved": false,
+    "discovery_query": "fix",
+    "result_rank": 2,
+    "revision": "38e26cdd7909283538959a0d8d2a59a6ff36d03d",
+    "license_sha256": "c0ea4a896d2c8c394b29f9427589996db826cd501c512279ff0ed3ef48fabbe5"
+  },
+  {
+    "id": "dslr-restriction",
+    "title": "PCB DSLR DATASET",
+    "owner": "martin kampel",
+    "url": "https://zenodo.org/records/3886553",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Recycling images and IC boxes",
+    "classification": "exclude",
+    "license_spdx": "NOASSERTION",
+    "license_evidence_url": "https://zenodo.org/api/records/3886553",
+    "conflict_check": "Metadata says CC BY 4.0 but the description explicitly limits availability to non-commercial research. Exclude all parts.",
+    "target_ai_tiers": [
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "748 images reported",
+    "why_unconventional_and_high_value": "Multiple views and IC boxes would support segmentation.",
+    "training_approved": false,
+    "discovery_query": "vlm",
+    "result_rank": 3,
+    "doi": "10.5281/zenodo.3886553",
+    "creators": [
+      "martin kampel",
+      "Christopher Pramerdorfer"
+    ]
+  },
+  {
+    "id": "probe-nd",
+    "title": "Shielded Loop Probe for RF Magnetic Fields",
+    "owner": "De Zanche, Nicola",
+    "url": "https://zenodo.org/records/17970106",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Shielded magnetic loop probe",
+    "classification": "exclude",
+    "license_spdx": "CC-BY-ND-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/17970106",
+    "conflict_check": "Record assigns CC BY-ND 4.0. No derivative-use assumption.",
+    "target_ai_tiers": [
+      "tier2_gnn",
+      "vlm_visual_critique"
+    ],
+    "estimated_artifacts": "One design ZIP",
+    "why_unconventional_and_high_value": "Probe geometry could contextualize field scans.",
+    "training_approved": false,
+    "discovery_query": "zen",
+    "result_rank": 12,
+    "doi": "10.5281/zenodo.17970106",
+    "creators": [
+      "De Zanche, Nicola"
+    ]
+  },
+  {
+    "id": "component-nc",
+    "title": "Datasets for Automating the Generation of Hardware Component Knowledge Bases",
+    "owner": "Hsiao, Luke",
+    "url": "https://zenodo.org/records/2647544",
+    "forge_or_archive": "Zenodo",
+    "source_archetype": "Hardware knowledge-base extraction",
+    "classification": "exclude",
+    "license_spdx": "CC-BY-NC-SA-4.0",
+    "license_evidence_url": "https://zenodo.org/api/records/2647544",
+    "conflict_check": "Record assigns CC BY-NC-SA 4.0. No permission inferred for any underlying datasheets.",
+    "target_ai_tiers": [
+      "tier3_datasheet_qa"
+    ],
+    "estimated_artifacts": "Three archives",
+    "why_unconventional_and_high_value": "Op-amp, transistor and circular connector data target part-field lookup.",
+    "training_approved": false,
+    "discovery_query": "data",
+    "result_rank": 7,
+    "doi": "10.5281/zenodo.2647544",
+    "creators": [
+      "Hsiao, Luke",
+      "Wu, Sen",
+      "Chiang, Nicholas",
+      "Ré, Christopher",
+      "Levis, Philip"
+    ]
+  }
+]

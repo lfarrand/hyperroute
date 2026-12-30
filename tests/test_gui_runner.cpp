@@ -4,6 +4,7 @@
 
 #ifdef KR_TEST_RUNNER_BUTTONS
 #include "gui_app.hpp"
+#include "imgui_internal.h"
 #include <fstream>
 #include <random>
 
@@ -29,6 +30,7 @@ TEST_CASE("All Options runs a structured job and a saved request", "[gui_runner]
         CHECK_FALSE(snap.lines.empty());
         return snap.job_result;
     };
+    CHECK_FALSE(app.trigger_run());
     app.state().set_bool("version", true);
     REQUIRE(run());
     app.state().set_bool("version", false);
@@ -68,12 +70,25 @@ TEST_CASE("Quick Start exposes launch errors from both board buttons", "[gui_run
         ImGui::Render();
     };
     frame();
-    // Built-in font, 100% zoom, native-front.kicad_pcb. Route Board and Open WebGL 3D.
-    for (float x : {790.f, 910.f}) {
+    for (const char* label : {"Route Board", "Open WebGL 3D"}) {
         REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
         frame();
-        io.AddMousePosEvent(x, 94.f);
+        frame();  // Let the toolbar auto-size before measuring its buttons.
         frame();
+        ImGuiWindow* bar = nullptr;
+        for (auto* child : context.ctx->Windows)
+            if (child->Active && std::string_view(child->Name).find("##QuickBoardBar") != std::string_view::npos)
+                bar = child;
+        REQUIRE(bar);
+        context.ctx->NavWindow = bar;
+        context.ctx->NavId = bar->GetID(label);
+        frame();
+        REQUIRE(context.ctx->NavIdIsAlive);
+        const auto pos = ImGui::WindowRectRelToAbs(bar, bar->NavRectRel[ImGuiNavLayer_Main]).GetCenter();
+        io.AddMousePosEvent(pos.x, pos.y);
+        frame();
+        CAPTURE(label, pos.x, pos.y, bar->Pos.x, bar->Pos.y);
+        REQUIRE(context.ctx->HoveredId == bar->GetID(label));
         io.AddMouseButtonEvent(0, true);
         frame();
         io.AddMouseButtonEvent(0, false);
@@ -155,6 +170,50 @@ TEST_CASE("Runner resolves the CLI next to the executable", "[gui_runner]") {
     CHECK(kr::gui_sibling_binary(bundle / "gui") == bundle / cli.filename());
     CHECK(kr::gui_find_hyperroute_binary(KR_RUNNER_CLI) == KR_RUNNER_CLI);
     CHECK(!kr::gui_find_hyperroute_binary().empty());
+}
+
+TEST_CASE("Quick Start publishes once and never replaces a concurrent output", "[gui_runner][job_spec]") {
+    Workspace work;
+    const auto source = work.dir / u8"\u677f.DSN";
+    const auto target = work.dir / u8"\u677f.ses";
+    fs::copy_file(fs::path(KR_SOURCE_DIR) / "tests/fixtures/bypass/alternate.dsn", source);
+    GuiProcessRunner runner;
+    kr::JobRequest job;
+    job.args = {"--input", gui_path_text(source), "--report", gui_path_text(target)};
+    REQUIRE_FALSE(runner.start_job(KR_RUNNER_CLI, job, true));
+    CHECK_FALSE(fs::exists(target));
+    job.args = {"--input", gui_path_text(source), "--output", gui_path_text(target), "--threads", "1"};
+    REQUIRE(runner.start_job(KR_RUNNER_CLI, job, true));
+    const auto run = finish(runner);
+    INFO(run.status_detail);
+    REQUIRE(run.exit_code == kr::kExitOk);
+    CHECK(run.route_input == job.args[1]);
+    REQUIRE(run.launch_args.size() == 2);
+    CHECK(run.launch_args.front() == "--job-file");
+    CHECK(run.published_output == job.args[3]);
+    REQUIRE(run.executed_args.size() == job.args.size());
+    CHECK(run.executed_args[3] != job.args[3]);
+    CHECK_FALSE(fs::exists(kr::gui_path(run.executed_args[3]).parent_path()));
+    kr::GuiQuickBoardScene scene;
+    std::string error;
+    REQUIRE(kr::gui_load_quick_board_file(job.args[1], scene, error));
+    REQUIRE(kr::gui_preview_session(scene, run.published_output, error));
+    CHECK(scene.track_count > 0);
+
+    // A file appeared after the name was selected. Even a successful CLI
+    // must not clobber it at publication time.
+    REQUIRE((std::ofstream(target) << "preserve").good());
+    REQUIRE(runner.start_job(KR_RUNNER_CLI, job, true));
+    auto blocked = finish(runner);
+    CHECK(blocked.exit_code != kr::kExitOk);
+    CHECK(blocked.published_output.empty());
+    CHECK(kr::read_job_file(target) == "preserve");
+    job.args[1] = gui_path_text(work.dir / "missing.dsn");
+    REQUIRE(runner.start_job(KR_RUNNER_CLI, job, true));
+    const auto failed = finish(runner);
+    CHECK(failed.exit_code != kr::kExitOk);
+    CHECK(failed.published_output.empty());
+    CHECK(kr::read_job_file(target) == "preserve");
 }
 
 TEST_CASE("Runner passes Unicode input and output names to the CLI", "[gui_runner][unicode]") {

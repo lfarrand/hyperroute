@@ -1,0 +1,780 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/ai_native_worker_protocol.hpp"
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cstdlib>
+#include <fstream>
+#include <future>
+#include <limits>
+#include <memory>
+
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#include <aclapi.h>
+#include <userenv.h>
+#endif
+
+namespace {
+using namespace kr::ai_worker_proto;
+using namespace std::chrono_literals;
+
+#ifdef _WIN32
+// Capability-free Windows AppContainer workers can only read files explicitly
+// granted to the HyperRoute.NativeAI AppContainer SID.
+void grant_worker_read(const std::filesystem::path& path) {
+    PSID sid = nullptr;
+    REQUIRE(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(L"HyperRoute.NativeAI", &sid)));
+    std::unique_ptr<void, decltype(&FreeSid)> sid_guard(sid, FreeSid);
+    PACL old_dacl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    auto wpath = path.wstring();
+    REQUIRE(GetNamedSecurityInfoW(wpath.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                                  &old_dacl, nullptr, &sd) == ERROR_SUCCESS);
+    std::unique_ptr<void, decltype(&LocalFree)> sd_guard(sd, LocalFree);
+    EXPLICIT_ACCESSW ea{};
+    ea.grfAccessPermissions = FILE_GENERIC_READ;
+    ea.grfAccessMode = GRANT_ACCESS;
+    ea.grfInheritance = NO_INHERITANCE;
+    ea.Trustee.TrusteeForm = TRUSTEE_IS_SID;
+    ea.Trustee.TrusteeType = TRUSTEE_IS_UNKNOWN;
+    ea.Trustee.ptstrName = static_cast<LPWSTR>(sid);
+    PACL new_dacl = nullptr;
+    REQUIRE(SetEntriesInAclW(1, &ea, old_dacl, &new_dacl) == ERROR_SUCCESS);
+    std::unique_ptr<void, decltype(&LocalFree)> dacl_guard(new_dacl, LocalFree);
+    REQUIRE(SetNamedSecurityInfoW(wpath.data(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION, nullptr, nullptr,
+                                  new_dacl, nullptr) == ERROR_SUCCESS);
+}
+#endif
+
+Request request(Operation op) {
+    Request r;
+    r.op = op;
+    r.id = "a\"\\\t\n雪";
+    return r;
+}
+
+Request prompt() {
+    auto r = request(Operation::infer_stream);
+    r.board_sha256 = std::string(64, 'a');
+    r.prompt = "inspect U1";
+    return r;
+}
+
+Response receive(NativeWorkerClient& worker) {
+    auto r = worker.read(10s);
+    REQUIRE(r.has_value());
+    return *r;
+}
+
+Response exchange_one(NativeWorkerClient& worker, const Request& r) {
+    worker.send(r);
+    auto reply = receive(worker);
+    REQUIRE(reply.id == r.id);
+    return reply;
+}
+
+Response stream(NativeWorkerClient& worker, const Request& r, const std::string& expected) {
+    worker.send(r);
+    std::string text;
+    int count = 0;
+    for (;;) {
+        auto event = receive(worker);
+        REQUIRE(event.id == r.id);
+        if (event.event == Event::done) {
+            REQUIRE_FALSE(event.cancelled);
+            REQUIRE(event.generated_tokens == count);
+            REQUIRE(text == expected);
+            return event;
+        }
+        REQUIRE(event.event == Event::token);
+        text += event.token;
+        ++count;
+    }
+}
+
+TEST_CASE("Native worker attests isolation and answers three health probes", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER);
+    auto caps = exchange_one(worker, request(Operation::probe_capabilities));
+    REQUIRE(caps.event == Event::capabilities);
+    REQUIRE(caps.sandbox_enforced);
+    REQUIRE_FALSE(caps.fixture);
+    REQUIRE(caps.locality == "100% LOCAL · ZERO NETWORK");
+    auto health = exchange_one(worker, request(Operation::self_test));
+    REQUIRE(health.event == Event::self_test);
+    REQUIRE(health.sandbox_enforced);
+    REQUIRE(health.runtime_ok == (caps.llamacpp || caps.onnxruntime));
+    REQUIRE(health.grounded_json);
+    REQUIRE(health.missing_input_refused);
+    REQUIRE_FALSE(worker.read(2ms));
+    auto load = request(Operation::load_model);
+    load.pack_path = "missing.gguf";
+    load.sha256 = std::string(64, 'f');
+    load.draft_model_path = "draft.gguf";
+    load.draft_sha256 = std::string(64, '0');
+    auto failure = exchange_one(worker, load);
+    REQUIRE(failure.event == Event::error);
+    if (!caps.llamacpp) REQUIRE(failure.error == "backend_unavailable");
+    auto score = request(Operation::onnx_score);
+    score.features = {-1.25F, 0, 1.0e-8F};
+    REQUIRE(decode_request(encode(score)).features == score.features);
+    auto scored = exchange_one(worker, score);
+    REQUIRE(scored.event == Event::error);
+    if (!caps.onnxruntime) REQUIRE(scored.error == "backend_unavailable");
+    if (!caps.llamacpp) REQUIRE(exchange_one(worker, prompt()).error == "backend_unavailable");
+    load.pack_path = "fixture";
+    REQUIRE(exchange_one(worker, load).event == Event::error);
+    REQUIRE(worker.shutdown());
+    REQUIRE(worker.shutdown());
+    REQUIRE_THROWS(worker.send(load));
+    REQUIRE_THROWS(worker.read(1s));
+}
+
+TEST_CASE("Native worker reuses only matching token prefixes in retained board slots", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    REQUIRE(exchange_one(worker, request(Operation::probe_capabilities)).fixture);
+    auto fixture_health = exchange_one(worker, request(Operation::self_test));
+    REQUIRE(fixture_health.event == Event::self_test);
+    REQUIRE(fixture_health.runtime_ok);
+    auto r = prompt();
+    auto expected = "{\"board_sha256\":\"" + r.board_sha256 + "\"}";
+    REQUIRE_FALSE(stream(worker, r, expected).kv_cache_hit);
+    REQUIRE(stream(worker, r, expected).reused_tokens == 9);
+    r.prompt = "inspect U2";
+    r.grammar = R"(root ::= "OK\n雪")";
+    REQUIRE(stream(worker, r, "OK\n雪").reused_tokens == 9);
+    r.prompt = "different";
+    REQUIRE_FALSE(stream(worker, r, "OK\n雪").kv_cache_hit);
+    r.board_sha256[0] = 'b';
+    REQUIRE_FALSE(stream(worker, r, "OK\n雪").kv_cache_hit);
+    r.board_sha256[0] = 'a';
+    REQUIRE_FALSE(stream(worker, r, "OK\n雪").kv_cache_hit);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    load.kv_slots = 2;
+    REQUIRE(exchange_one(worker, load).backend == "fixture");
+    r.max_tokens = 1;
+    REQUIRE_FALSE(stream(worker, r, "O").kv_cache_hit);
+    r.board_sha256[0] = 'b';
+    REQUIRE_FALSE(stream(worker, r, "O").kv_cache_hit);
+    r.board_sha256[0] = 'a';
+    REQUIRE(stream(worker, r, "O").kv_cache_hit);
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Native worker refuses malformed frames and grammar without poisoning the stream", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    for (auto frame :
+         {"{", "[]", "{}", R"({"protocol_version":2,"op":"shutdown"})",
+          R"({"protocol_version":1,"op":"shutdown","op":"self_test"})",
+          R"({"protocol_version":1,"op":"cancel"})", R"({"protocol_version":1,"op":"load_model","kv_slots":0})",
+          R"({"protocol_version":1,"op":"load_model","context_size":131072,"kv_slots":3})",
+          R"({"protocol_version":1,"op":"load_model","pack_path":"a\u0000b"})",
+          R"({"protocol_version":1,"op":"onnx_score","features":[1e80]})"}) {
+        worker.send_line(frame);
+        REQUIRE(receive(worker).error == "invalid_request");
+    }
+    worker.send_line(R"({"protocol_version":1,"id":"missing","op":"bad"})");
+    auto unknown = receive(worker);
+    CHECK(unknown.id == "missing");
+    CHECK(unknown.error == "unknown_operation");
+    worker.send_line(R"({"protocol_version":2,"id":"version","op":"shutdown"})");
+    CHECK(receive(worker).id == "version");
+    worker.send_line(R"({"protocol_version":1,"id":"slots","op":"load_model","kv_slots":0})");
+    CHECK(receive(worker).id == "slots");
+    auto r = prompt();
+    auto line = encode(r);
+    line.replace(line.find("\"temperature\":0"), 15, "\"temperature\":1");
+    REQUIRE_THROWS(decode_request(line));
+    r.board_sha256 = "wrong";
+    REQUIRE_THROWS(decode_request(encode(r)));
+    r = prompt();
+    for (auto rule :
+         {"bad", "root = \"a\"", "root ::= ", "root ::= \"unclosed", "root ::= [0-9]", "root ::= \"x\" junk"}) {
+        r.grammar = rule;
+        REQUIRE(exchange_one(worker, r).error == "invalid_grammar");
+    }
+    r.prompt.clear();
+    REQUIRE(exchange_one(worker, r).error == "missing_input");
+    r = prompt();
+    r.max_tokens = 5000;
+    REQUIRE(exchange_one(worker, r).error == "context_exceeded");
+    REQUIRE(exchange_one(worker, request(Operation::cancel)).error == "not_active");
+    REQUIRE_THROWS(worker.send_line("a\nb"));
+    REQUIRE_THROWS(worker.send_line(std::string(max_line + 1, ' ')));
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Native worker cancels only the addressed active stream and remains reusable", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    load.context_size = 65536;
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    auto r = prompt();
+    r.max_tokens = 32768;
+    r.grammar = "root ::= \"" + std::string(32768, 'x') + "\"";
+    worker.send(r);
+    REQUIRE(receive(worker).event == Event::token);
+    auto wrong = request(Operation::cancel);
+    wrong.id = "another";
+    worker.send(wrong);
+    worker.send(request(Operation::self_test));
+    worker.send(request(Operation::cancel));
+    bool mismatch = false, busy = false, cancelled = false;
+    while (!cancelled || !mismatch || !busy) {
+        auto event = receive(worker);
+        if (event.event == Event::done) {
+            REQUIRE(event.id == r.id);
+            REQUIRE(event.cancelled);
+            REQUIRE(event.generated_tokens < r.max_tokens);
+            cancelled = true;
+        } else if (event.event == Event::error) {
+            if (event.id == wrong.id)
+                mismatch = event.error == "not_active";
+            else
+                busy = event.error == "busy";
+        } else
+            REQUIRE(event.event == Event::token);
+    }
+    r.grammar = R"(root ::= "ok")";
+    stream(worker, r, "ok");
+    r.grammar = "root ::= \"" + std::string(32768, 'x') + "\"";
+    worker.send(r);
+    REQUIRE(receive(worker).event == Event::token);
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Native frame limits, FP32 replies, child failure and forced reap", "[native-worker]") {
+    auto r = prompt();
+    for (auto s : {"\x80", "\xc2", "\xe0\x80\x80", "\xed\xa0\x80", "\xf4\x90\x80\x80", "\xf0xxx"}) {
+        r.prompt = s;
+        REQUIRE_THROWS(encode(r));
+    }
+    r.prompt = "😀";
+    REQUIRE(decode_request(encode(r)).prompt == r.prompt);
+    r.prompt.assign(max_line, 'x');
+    REQUIRE_THROWS(encode(r));
+    Response out;
+    out.event = Event::score;
+    out.score = 0.375F;
+    REQUIRE(decode_response(encode(out)).score == out.score);
+    out.score = std::numeric_limits<float>::infinity();
+    REQUIRE_THROWS(encode(out));
+    out.event = Event::capabilities;
+    out.devices = {"cpu", "metal"};
+    REQUIRE(decode_response(encode(out)).devices == out.devices);
+    out.event = Event::done;
+    out.kv_cache_hit = true;
+    REQUIRE_THROWS(decode_response(encode(out)));
+    REQUIRE_THROWS(NativeWorkerClient("nonexistent-worker-directory/worker"));
+    NativeWorkerClient force(KR_NATIVE_WORKER);
+    REQUIRE_FALSE(force.shutdown(0ms));
+    NativeWorkerClient eof(KR_NATIVE_WORKER);
+    REQUIRE(exchange_one(eof, request(Operation::shutdown)).event == Event::shutdown);
+    REQUIRE_THROWS(eof.read(5s));
+}
+
+TEST_CASE("Native worker verifies full, partial and rejected batches with and without grammar", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    auto r = prompt();
+    r.max_tokens = 8;
+    auto collect = [&](std::vector<std::string>& tokens) {
+        worker.send(r);
+        for (;;) {
+            auto event = receive(worker);
+            REQUIRE(event.id == r.id);
+            if (event.event == Event::done) return event;
+            REQUIRE(event.event == Event::token);
+            tokens.push_back(event.token);
+        }
+    };
+    for (auto grammar : {"", R"(root ::= "AB雪CDEFG")"}) {
+        r.grammar = grammar;
+        load.draft_model_path.clear();
+        REQUIRE(exchange_one(worker, load).event == Event::loaded);
+        std::vector<std::string> target;
+        auto baseline = collect(target);
+        REQUIRE(target.size() == 8);
+        REQUIRE_FALSE(baseline.speculative_enabled);
+        REQUIRE(baseline.speculative_draft_tokens == 0);
+        REQUIRE(baseline.speculative_acceptance_rate == 0);
+        for (auto mode : {"fixture", "fixture-partial", "fixture-zero"}) {
+            load.draft_model_path = mode;
+            REQUIRE(exchange_one(worker, load).event == Event::loaded);
+            std::vector<std::string> actual;
+            auto done = collect(actual);
+            REQUIRE(actual == target);
+            REQUIRE(done.generated_tokens == 8);
+            REQUIRE(done.speculative_enabled);
+            REQUIRE(done.tokens_per_sec > 0);
+            bool full = load.draft_model_path == "fixture";
+            bool partial = load.draft_model_path == "fixture-partial";
+            REQUIRE(done.speculative_draft_tokens == (full ? 8 : partial ? 14 : 26));
+            REQUIRE(done.speculative_accepted_tokens == (full ? 8 : partial ? 4 : 0));
+            REQUIRE(done.speculative_acceptance_rate ==
+                    static_cast<double>(done.speculative_accepted_tokens) / done.speculative_draft_tokens);
+        }
+        r.speculative_k = 0;
+        std::vector<std::string> disabled;
+        REQUIRE_FALSE(collect(disabled).speculative_enabled);
+        REQUIRE(disabled == target);
+        r.speculative_k = 4;
+    }
+    load.draft_model_path = "unknown";
+    REQUIRE(exchange_one(worker, load).error == "incompatible_draft");
+    r.speculative_k = 17;
+    REQUIRE_THROWS(decode_request(encode(r)));
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Native worker prewarms slot zero and discards superseded or cancelled prefixes", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    load.context_size = 131072;
+    load.kv_slots = 2;
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    auto r = prompt();
+    r.grammar = R"(root ::= "ok")";
+    auto warm = r;
+    warm.op = Operation::prewarm_board;
+    warm.prefix_text = "U1\nrules\nbound datasheet\n";
+    warm.id = "prepare";
+    auto line = encode(warm);
+    line.replace(line.find("\"id\""), 4, "\"request_id\"");
+    REQUIRE(decode_request(line).id == warm.id);
+    line.insert(1, R"("id":"conflict",)");
+    REQUIRE_THROWS(decode_request(line));
+    warm.slot_id = 1;
+    REQUIRE_THROWS(decode_request(encode(warm)));
+    warm.slot_id = 0;
+    auto ready = exchange_one(worker, warm);
+    REQUIRE(ready.event == Event::done);
+    REQUIRE(ready.prewarmed);
+    auto first = stream(worker, r, "ok");
+    REQUIRE(first.prewarmed);
+    REQUIRE(first.kv_cache_hit);
+    REQUIRE(first.reused_tokens == static_cast<int>(warm.prefix_text.size()));
+    r.board_sha256[0] = 'b';
+    REQUIRE_FALSE(stream(worker, r, "ok").kv_cache_hit);
+    r.board_sha256 = warm.board_sha256;
+    auto cold = stream(worker, r, "ok");
+    REQUIRE_FALSE(cold.prewarmed);
+    REQUIRE_FALSE(cold.kv_cache_hit);
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    warm.prefix_text.clear();
+    REQUIRE(exchange_one(worker, warm).error == "missing_input");
+    REQUIRE_FALSE(stream(worker, r, "ok").kv_cache_hit);
+    warm.prefix_text.assign(131072, 'p');
+    REQUIRE(exchange_one(worker, warm).error == "context_exceeded");
+    warm.prefix_text.pop_back();
+    worker.send(warm);
+    worker.send(r); // The reader must remain able to cancel the prefix.
+    auto cancel = request(Operation::cancel);
+    cancel.id = warm.id;
+    worker.send(cancel);
+    auto stopped = receive(worker);
+    REQUIRE(stopped.event == Event::done);
+    REQUIRE(stopped.id == warm.id);
+    REQUIRE(stopped.cancelled);
+    REQUIRE(stopped.prewarm_cancelled);
+    REQUIRE_FALSE(stopped.prewarmed);
+    auto skipped = receive(worker);
+    REQUIRE(skipped.id == r.id);
+    REQUIRE(skipped.cancelled);
+    REQUIRE_FALSE(stream(worker, r, "ok").kv_cache_hit);
+    warm.prefix_text.resize(64000);
+    worker.send(warm);
+    worker.send(r);
+    REQUIRE(receive(worker).prewarmed);
+    REQUIRE(receive(worker).token == "o");
+    REQUIRE(receive(worker).token == "k");
+    REQUIRE(receive(worker).prewarmed);
+    worker.send(warm);
+    auto newer = warm;
+    newer.id = "new";
+    newer.board_sha256[0] = 'c';
+    newer.prefix_text = "new board";
+    worker.send(newer);
+    REQUIRE(receive(worker).id == warm.id);
+    REQUIRE(receive(worker).prewarmed);
+    r.board_sha256 = newer.board_sha256;
+    REQUIRE(stream(worker, r, "ok").prewarmed);
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Native worker checks projector digest, image bounds and vision availability", "[native-worker]") {
+    auto load = request(Operation::load_vision);
+    auto r = prompt();
+    r.op = Operation::infer_vision;
+    r.geometry_context = "U1 pin 1";
+    r.roi_bounds_mm = {-1.25F, 2, 4, 5};
+    r.image_width = 1;
+    r.image_height = 1;
+    r.rgba_hex = "0011aaff";
+    auto decoded = decode_request(encode(r));
+    REQUIRE(decoded.geometry_context == r.geometry_context);
+    REQUIRE(decoded.roi_bounds_mm == r.roi_bounds_mm);
+    NativeWorkerClient plain(KR_NATIVE_WORKER);
+    REQUIRE(exchange_one(plain, load).error == "vision_unavailable");
+    REQUIRE(exchange_one(plain, r).error == "vision_unavailable");
+    REQUIRE(plain.shutdown());
+
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    REQUIRE(exchange_one(worker, r).error == "vision_unavailable");
+    struct TempFile {
+        std::filesystem::path path;
+        ~TempFile() {
+            std::error_code ec;
+            std::filesystem::remove(path, ec);
+        }
+    } file{std::filesystem::path(KR_NATIVE_WORKER).parent_path() /
+           ("vision-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()) + ".bin")};
+    auto write = [&](const std::string& data) {
+        std::ofstream out(file.path, std::ios::binary);
+        out << data;
+        out.close();
+        REQUIRE(out.good());
+    };
+    write("abc");
+#ifdef _WIN32
+    grant_worker_read(file.path);
+#endif
+    auto path = std::filesystem::absolute(file.path).u8string();
+    load.mmproj_path.assign(path.begin(), path.end());
+    load.expected_sha256 = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+    REQUIRE(exchange_one(worker, load).backend == "fixture");
+    auto valid = exchange_one(worker, r);
+    REQUIRE(valid.event == Event::done);
+    REQUIRE(valid.generated_tokens == 0);
+    r.image_width = 4097;
+    REQUIRE(exchange_one(worker, r).error == "invalid_dimensions");
+    r.image_width = 1;
+    for (auto invalid : {"", "0", "0123", "ffgg0000"}) {
+        r.rgba_hex = invalid;
+        REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    }
+    r.image_path = load.mmproj_path;
+    REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    r.rgba_hex.clear();
+    write("abcd");
+    REQUIRE(exchange_one(worker, r).event == Event::done);
+    r.image_width = r.image_height = 0;
+    REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    write(std::string("\x89PNG\r\n\x1a\n\0\0\0\rIHDR\0\0\x20\0\0\0\0\1", 24) +
+          std::string(9, 'x') + std::string("\0\0\0\0IEND\xae\x42\x60\x82", 12));
+    REQUIRE(exchange_one(worker, r).error == "invalid_dimensions");
+    // A 32 by 32 RGB PNG. Damage the header CRC, chunk length and data CRC.
+    constexpr char png[] =
+        "\x89\x50\x4e\x47\x0d\x0a\x1a\x0a\x00\x00\x00\x0d\x49\x48\x44\x52"
+        "\x00\x00\x00\x20\x00\x00\x00\x20\x08\x02\x00\x00\x00\xfc\x18\xed"
+        "\xa3\x00\x00\x00\x28\x49\x44\x41\x54\x78\x9c\xed\xcd\xb1\x0d\x00"
+        "\x00\x0c\xc2\x30\xfe\x7f\xba\x7d\x02\x36\x4b\x99\xe3\x5c\x32\x6d"
+        "\x7b\x07\x00\x00\x00\x00\x00\x00\x00\x00\x00\xc5\x1e\x32\xc3\xfc"
+        "\x2e\x3c\xbe\x90\x90\x00\x00\x00\x00\x49\x45\x4e\x44\xae\x42\x60"
+        "\x82";
+    write(std::string(png, sizeof(png) - 1));
+    REQUIRE(exchange_one(worker, r).error == "vision_unavailable"); // no fixture PNG decoder
+    for (std::size_t offset : {30U, 33U, 84U}) {
+        std::string damaged(png, sizeof(png) - 1);
+        damaged[offset] ^= 1;
+        write(damaged);
+        REQUIRE(exchange_one(worker, r).error == "invalid_image");
+    }
+    write(std::string(16 * 1024 * 1024 + 1, 'x'));
+    REQUIRE(exchange_one(worker, r).error == "invalid_size");
+    for (auto bad : {"../image.png", "foo/../image.png", R"(foo\..\image.png)", "//host/share"}) {
+        r.image_path = bad;
+        REQUIRE(exchange_one(worker, r).error == "invalid_path");
+    }
+    write("tampered");
+    REQUIRE(exchange_one(worker, load).error == "sha256_mismatch");
+    REQUIRE(exchange_one(worker, r).error == "vision_unavailable");
+    load.mmproj_path = "../projector";
+    REQUIRE(exchange_one(worker, load).error == "invalid_path");
+    r.roi_bounds_mm[2] = -2;
+    REQUIRE_THROWS(decode_request(encode(r)));
+    r.roi_bounds_mm.clear();
+    REQUIRE_THROWS(decode_request(encode(r)));
+    REQUIRE(worker.shutdown());
+}
+
+TEST_CASE("Worker v1 plans validate cache precision and preserve old defaults", "[native-worker]") {
+    const auto old = decode_request(R"({"protocol_version":1,"op":"load_model"})");
+    CHECK(old.kv_type == "f16");
+    CHECK_FALSE(old.flash_attn.has_value());
+    CHECK(old.n_cpu_moe == 0);
+    CHECK(decode_request(R"({"protocol_version":1,"op":"probe"})").op == Operation::probe_capabilities);
+    CHECK(decode_response(R"({"protocol_version":1,"id":"x","event":"loaded","backend":"cpu"})").plan.kv_bytes == 0);
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    load.n_cpu_moe = -1;
+    for (const auto* type : {"f16", "q8_0", "q4_0"}) {
+        load.kv_type = type;
+        load.flash_attn = load.kv_type != "f16";
+        const auto loaded = exchange_one(worker, load);
+        REQUIRE(loaded.event == Event::loaded);
+        CHECK(loaded.plan.kv_type == type);
+        CHECK(loaded.plan.n_cpu_moe == 0);
+        CHECK(loaded.plan.flash_attn_mode == (*load.flash_attn ? "on" : "off"));
+        CHECK(loaded.plan.fp16_bytes == 8388608);
+        CHECK(loaded.plan.kv_bytes == (load.kv_type == "f16" ? 8388608 : load.kv_type == "q8_0" ? 4456448 : 2359296));
+        const auto caps = exchange_one(worker, request(Operation::probe_capabilities));
+        CHECK(caps.plan.kv_bytes == loaded.plan.kv_bytes);
+        CHECK(caps.plan.kv_type == type);
+        CHECK_FALSE(caps.recommended_tier.empty());
+        CHECK(caps.kv_quant_supported == caps.llamacpp);
+        CHECK(caps.moe_offload_supported == caps.llamacpp);
+    }
+    load.flash_attn.reset();
+    load.n_cpu_moe = 2;
+    auto automatic = exchange_one(worker, load);
+    CHECK(automatic.plan.n_cpu_moe == 2);
+    CHECK(automatic.plan.flash_attn_mode == "on");
+    load.flash_attn = false;
+    CHECK_THROWS(decode_request(encode(load)));
+    load.kv_type = "f32";
+    CHECK_THROWS(decode_request(encode(load)));
+    load.kv_type = "f16";
+    load.n_cpu_moe = -2;
+    CHECK_THROWS(decode_request(encode(load)));
+    CHECK_THROWS(decode_request(R"({"protocol_version":1,"op":"load_model","flash_attn":1})"));
+    auto probe = request(Operation::probe_capabilities);
+    probe.strict_fp32 = true;
+    const auto strict = exchange_one(worker, probe);
+    CHECK(strict.npu.precision_mode == "FP32_CPU");
+    CHECK(strict.npu.fallback_reason == "strict_fp32_avoids_bfp16_lowering");
+    CHECK(strict.npu.ep.empty());
+    auto score = request(Operation::onnx_score);
+    score.int8_qdq = true;
+    CHECK(decode_request(encode(score)).int8_qdq);
+}
+
+TEST_CASE("Multi-input GNN onnx_score tensors and vector logits round-trip and fail closed", "[native-worker]") {
+    auto req = request(Operation::onnx_score);
+    req.tensors = {
+        {"nodes", {1, 2, 4}, {1.0F, 2.0F, 3.0F, 4.0F, -1.0F, 0.0F, 0.5F, 2.5F}},
+        {"adjacency", {1, 2, 2}, {1.0F, 0.5F, 0.5F, 1.0F}},
+    };
+    const auto decoded = decode_request(encode(req));
+    REQUIRE(decoded.tensors == req.tensors);
+    CHECK(decoded.features.empty());
+
+    Response resp;
+    resp.event = Event::score;
+    resp.id = req.id;
+    resp.scores = {0.1F, -0.2F, 0.3F, 0.4F, 0.5F, -0.6F, 0.7F, 0.8F, -0.9F, 1.0F, 1.1F, 1.2F, 1.3F, 1.4F, 1.5F};
+    resp.score = resp.scores.front();
+    const auto decoded_resp = decode_response(encode(resp));
+    REQUIRE(decoded_resp.scores == resp.scores);
+    CHECK(decoded_resp.score == resp.score);
+
+    // Reject shape/data mismatch, zero dim, duplicate tensor name, and mixed features+tensors.
+    for (const char* bad : {
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","tensors":[{"name":"nodes","shape":[1,2],"data":[1.0]}]})",
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","tensors":[{"name":"nodes","shape":[1,0],"data":[]}]})",
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","tensors":[{"name":"nodes","shape":[1,1],"data":[1.0]},{"name":"nodes","shape":[1,1],"data":[2.0]}]})",
+             R"({"protocol_version":1,"id":"1","op":"onnx_score","features":[1.0],"tensors":[{"name":"nodes","shape":[1,1],"data":[1.0]}]})"}) {
+        CHECK_THROWS(decode_request(bad));
+    }
+}
+
+TEST_CASE("Idle worker restores only the saved Slot-0 prefix and board", "[native-worker]") {
+    NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+    auto load = request(Operation::load_model);
+    load.pack_path = "fixture";
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    auto query = prompt();
+    query.grammar = R"(root ::= "ok")";
+    auto warm = query;
+    warm.op = Operation::prewarm_board;
+    warm.prefix_text = "trusted board and rules\n";
+    auto evict = query, restore = query;
+    evict.op = Operation::evict_kv;
+    restore.op = Operation::restore_kv;
+    CHECK(exchange_one(worker, restore).error == "kv_not_evicted");
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    CHECK(stream(worker, query, "ok").prewarmed);
+    auto wrong = evict;
+    wrong.board_sha256[0] = 'f';
+    CHECK(exchange_one(worker, wrong).error == "stale_board");
+    auto saved = exchange_one(worker, evict);
+    REQUIRE(saved.kv_residency == "ram");
+    CHECK(saved.snapshot_bytes == warm.prefix_text.size());
+    CHECK(exchange_one(worker, evict).error == "kv_already_evicted");
+    CHECK(exchange_one(worker, request(Operation::probe_capabilities)).kv_residency == "ram");
+    CHECK(exchange_one(worker, restore).kv_residency == "resident");
+    CHECK(stream(worker, query, "ok").reused_tokens == static_cast<int>(warm.prefix_text.size()));
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    CHECK(stream(worker, query, "ok").prewarmed); // implicit restore
+#if defined(__APPLE__) || defined(_WIN32)
+    evict.storage = "nvme";
+    const auto disk = exchange_one(worker, evict);
+    INFO("evict error: " << disk.error);
+    REQUIRE(disk.kv_residency == "nvme");
+    CHECK(disk.snapshot_bytes > warm.prefix_text.size());
+    CHECK(exchange_one(worker, restore).kv_residency == "resident");
+    CHECK(stream(worker, query, "ok").reused_tokens == static_cast<int>(warm.prefix_text.size()));
+    const auto disk_implicit = exchange_one(worker, evict);
+    INFO("disk_implicit error: " << disk_implicit.error);
+    REQUIRE(disk_implicit.kv_residency == "nvme");
+    CHECK(disk_implicit.snapshot_bytes > warm.prefix_text.size());
+    CHECK(stream(worker, query, "ok").prewarmed);
+    evict.storage = "ram";
+#endif
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    wrong.op = Operation::restore_kv;
+    CHECK(exchange_one(worker, wrong).error == "stale_board");
+    CHECK(exchange_one(worker, restore).error == "kv_not_evicted");
+    CHECK_FALSE(stream(worker, query, "ok").kv_cache_hit);
+    CHECK(exchange_one(worker, evict).error == "prefix_not_warmed");
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    auto other = query;
+    other.board_sha256 = wrong.board_sha256;
+    CHECK_FALSE(stream(worker, other, "ok").kv_cache_hit);
+    CHECK_FALSE(stream(worker, query, "ok").prewarmed);
+    REQUIRE(exchange_one(worker, warm).prewarmed);
+    REQUIRE(exchange_one(worker, evict).kv_residency == "ram");
+    REQUIRE(exchange_one(worker, load).event == Event::loaded);
+    CHECK(exchange_one(worker, restore).error == "kv_not_evicted");
+    evict.storage = "network";
+    CHECK_THROWS(decode_request(encode(evict)));
+    restore.slot_id = 1;
+    CHECK_THROWS(decode_request(encode(restore)));
+    restore.slot_id = 0;
+    restore.board_sha256 = "unknown";
+    CHECK_THROWS(decode_request(encode(restore)));
+}
+
+TEST_CASE("Only XDNA2 accelerators qualify and strict FP32 avoids lowering", "[native-worker]") {
+    CHECK(is_xdna2(R"(PCI\VEN_1022&DEV_17F0&SUBSYS_00000000)"));
+    CHECK(is_xdna2(R"(pci\ven_1022&dev_17f0\0)"));
+    CHECK_FALSE(is_xdna2(R"(PCI\VEN_1022&DEV_17F01)"));
+    CHECK_FALSE(is_xdna2("DmlExecutionProvider"));
+    CHECK_FALSE(is_xdna2(R"(PCI\VEN_1002&DEV_17F0)"));
+    auto npu = npu_policy(true, false);
+    CHECK(npu.detected);
+    CHECK(npu.vendor == "AMD");
+    CHECK(npu.precision_mode == "INT8_QDQ");
+    CHECK(npu.ep.empty());
+    CHECK(npu.fallback_reason.empty());
+    CHECK(npu_policy(false, false).fallback_reason == "xdna2_not_detected");
+    CHECK(npu_policy(true, true).precision_mode == "FP32_CPU");
+    Response response;
+    response.event = Event::capabilities;
+    response.npu = npu;
+    response.npu.ep = "VitisAIExecutionProvider";
+    response.npu.staged_path = R"(C:\hr_ep\onnxruntime_vitisai_ep.dll)";
+    const auto decoded = decode_response(encode(response));
+    CHECK(decoded.npu.ep == response.npu.ep);
+    CHECK(decoded.npu.staged_path == response.npu.staged_path);
+    CHECK(decoded.npu.detected);
+}
+
+TEST_CASE("Inbox discovery stages a complete verified no-space provider set", "[native-worker]") {
+    namespace fs = std::filesystem;
+    std::string payload = "provider";
+    const auto root = fs::canonical(fs::temp_directory_path()) / ("hr_ep_" + std::to_string(reinterpret_cast<uintptr_t>(&payload)));
+    REQUIRE(fs::create_directory(root));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+    } cleanup{root};
+    const auto apps = root / "Program Files" / "WindowsApps";
+    const auto package = apps / "WindowsWorkload.EP.AMD.VitisAI.Framework.1.2" / "bin";
+    const auto dll = package / "onnxruntime_vitisai_ep.dll";
+    fs::create_directories(package);
+    std::ofstream(apps / dll.filename()) << "wrong package";
+    CHECK(discover_vitisai(apps).empty());
+    std::ofstream(dll) << payload;
+    std::ofstream(package / "compiler.DLL") << "sidecar";
+    CHECK(discover_vitisai(apps) == dll);
+    CHECK(discover_vitisai({}, package) == dll);
+    const auto previous = vitisai_override();
+#ifdef _WIN32
+    REQUIRE(SetEnvironmentVariableW(L"KR_VITISAI_EP_DIR", package.c_str()));
+    CHECK(discover_vitisai({}, vitisai_override()) == dll);
+    REQUIRE(SetEnvironmentVariableW(L"KR_VITISAI_EP_DIR", previous.empty() ? nullptr : previous.c_str()));
+#else
+    REQUIRE(setenv("KR_VITISAI_EP_DIR", package.c_str(), 1) == 0);
+    CHECK(discover_vitisai({}, vitisai_override()) == dll);
+    if (previous.empty()) unsetenv("KR_VITISAI_EP_DIR");
+    else setenv("KR_VITISAI_EP_DIR", previous.c_str(), 1);
+#endif
+    CHECK(discover_vitisai(apps, "relative").empty());
+    CHECK(discover_vitisai(apps, root / "missing").empty());
+    CHECK_THROWS(stage_vitisai(dll, root / "has spaces"));
+    const auto cache = root / "cache";
+    if (fs::canonical(root).native().find(' ') != fs::path::string_type::npos) {
+        CHECK_THROWS(stage_vitisai(dll, cache));
+        return;
+    }
+    const auto path = stage_vitisai(dll, cache);
+    CHECK(path != dll);
+    CHECK(path.string().find(' ') == std::string::npos);
+    CHECK(stage_vitisai(dll, cache) == path);
+    REQUIRE(fs::exists(path.parent_path() / "compiler.DLL"));
+    std::ofstream(path.parent_path() / "compiler.DLL") << "changed";
+    CHECK_THROWS(stage_vitisai(dll, cache));
+    std::ofstream(package / "compiler.DLL") << "new release";
+    const auto next = stage_vitisai(dll, cache);
+    REQUIRE(next != path);
+    std::ofstream(next.parent_path() / "unexpected.dll") << "unexpected";
+    CHECK_THROWS(stage_vitisai(dll, cache));
+}
+
+TEST_CASE("Parallel native workers initialize sandbox and offload cleanly", "[native-worker]") {
+    constexpr int kWorkers = 4;
+    std::vector<std::future<std::string>> jobs;
+    jobs.reserve(kWorkers);
+    for (int i = 0; i < kWorkers; ++i) {
+        jobs.push_back(std::async(std::launch::async, [i]() -> std::string {
+            try {
+                NativeWorkerClient worker(KR_NATIVE_WORKER, true);
+                auto caps = exchange_one(worker, request(Operation::probe_capabilities));
+                if (!caps.sandbox_enforced) return "sandbox_not_enforced";
+                auto load = request(Operation::load_model);
+                load.pack_path = "fixture";
+                if (exchange_one(worker, load).event != Event::loaded) return "load_failed";
+                auto warm = prompt();
+                warm.op = Operation::prewarm_board;
+                warm.prefix_text = "parallel slot0 prefix " + std::to_string(i) + "\n";
+                if (!exchange_one(worker, warm).prewarmed) return "prewarm_failed";
+                auto evict = prompt();
+                evict.op = Operation::evict_kv;
+#if defined(__APPLE__) || defined(_WIN32)
+                evict.storage = "nvme";
+                const std::string expected_residency = "nvme";
+#else
+                evict.storage = "ram";
+                const std::string expected_residency = "ram";
+#endif
+                auto evicted = exchange_one(worker, evict);
+                if (evicted.kv_residency != expected_residency)
+                    return "evict_failed:" + evicted.error + ":" + evicted.kv_residency;
+                auto restore = prompt();
+                restore.op = Operation::restore_kv;
+                if (exchange_one(worker, restore).kv_residency != "resident") return "restore_failed";
+                if (!worker.shutdown()) return "shutdown_failed";
+                return {};
+            } catch (const std::exception& ex) {
+                return std::string("exception:") + ex.what();
+            }
+        }));
+    }
+    for (auto& job : jobs) {
+        const auto err = job.get();
+        INFO("worker failure: " << err);
+        REQUIRE(err.empty());
+    }
+}
+} // namespace

@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 100 100" role="img">
+<title>HyperRoute</title>
+<defs>
+  <linearGradient id="base" x2="0" y2="1"><stop stop-color="#1E3449"/><stop offset="1" stop-color="#070F1B"/></linearGradient>
+  <linearGradient id="rim" x2="0" y2="1"><stop stop-color="#6F96B2"/><stop offset="1" stop-color="#162A3E"/></linearGradient>
+  <linearGradient id="signal" x2="0" y2="1"><stop stop-color="#70FDE6"/><stop offset="1" stop-color="#0FB9E1"/></linearGradient>
+  <linearGradient id="copper" x2="0" y2="1"><stop stop-color="#FF8032"/><stop offset="1" stop-color="#FFCF63"/></linearGradient>
+</defs>
+<rect x="4" y="4" width="92" height="92" rx="21" fill="url(#rim)"/>
+<rect x="4.9" y="4.9" width="90.2" height="90.2" rx="20.1" fill="url(#base)"/>
+<path fill="url(#signal)" fill-rule="evenodd" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+<path fill="url(#copper)" fill-rule="evenodd" transform="rotate(180 50 50)" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+</svg>

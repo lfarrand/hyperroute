@@ -252,9 +252,9 @@ std::string estimate_text(const RouteResourceEstimate& e) {
         << "Grid " << e.cols << " x " << e.rows << " x " << e.layers << " layers, " << e.cells
         << " cells at " << clean(e.grid_um) << " um, " << e.connections << " connections\nPeak memory (MiB) ";
     write_range(out, e.peak_mib, false);
-    out << "\nStudyPC time (s) ";
+    out << "\nReference PC time (s) ";
     write_range(out, e.seconds, false);
-    out << "\nFit " << e.demos << ", " << e.krt;
+    out << "\nBased on reference PC measurements of KiCad demos and the routing corpus";
     if (e.low_confidence) out << ", low confidence";
     if (e.out_of_domain) out << ", outside fitted domain";
     return out.str() + '\n';

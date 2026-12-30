@@ -1,0 +1,1999 @@
+{
+  "active": null,
+  "attrition": [
+    "xiahongyuu"
+  ],
+  "base": "035be480f85707aac9e57741910a5406f0a83a66",
+  "item": 763,
+  "models": {
+    "Qwen3-4B": {
+      "arms": {
+        "Q4_K_M-cpu": {
+          "action": "qualified",
+          "candidate": "0f894988025bbbdca3c99d37ea4003c74daa4cfca6c05f9a79cded6719cc0a99",
+          "cpu_vs_vulkan": {
+            "delta": -1,
+            "gained": 1,
+            "lost": 2,
+            "raw_changes": 3
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 5,
+              "fbetancourt-dev": 7,
+              "haiwenzhang": 6,
+              "jsung1997": 9,
+              "laelazorana": 7,
+              "madhurikadam9": 8,
+              "mayur710": 6,
+              "pathfinder3d": 5
+            },
+            "exact": 86,
+            "known_correct": 59,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 22,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -3,
+              "gained": 4,
+              "lost": 7,
+              "raw_changes": 12
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 9,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 7,
+              "theta-machines": 8,
+              "variegated-coffee": 6
+            },
+            "exact": 63,
+            "known_correct": 45,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 9,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -2,
+              "gained": 3,
+              "lost": 5,
+              "raw_changes": 8
+            },
+            "wins": 6
+          }
+        },
+        "Q4_K_M-imatrix-cpu": {
+          "action": "qualified",
+          "candidate": "22bd7778cd109716e04baf3f73bdefbca644e816037c9f1ddb09a2d692ae422b",
+          "cpu_vs_vulkan": {
+            "delta": 1,
+            "gained": 3,
+            "lost": 2,
+            "raw_changes": 7
+          },
+          "imatrix_vs_plain": {
+            "delta": 0,
+            "gained": 7,
+            "lost": 7,
+            "raw_changes": 17
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 6,
+              "fbetancourt-dev": 8,
+              "haiwenzhang": 6,
+              "jsung1997": 9,
+              "laelazorana": 7,
+              "madhurikadam9": 8,
+              "mayur710": 4,
+              "pathfinder3d": 5
+            },
+            "exact": 86,
+            "known_correct": 59,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 23,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -3,
+              "gained": 6,
+              "lost": 9,
+              "raw_changes": 19
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 7,
+              "kononenko-k": 7,
+              "mage-control-systems-ltd": 7,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 64,
+            "known_correct": 46,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 9,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 1,
+              "lost": 2,
+              "raw_changes": 4
+            },
+            "wins": 6
+          }
+        },
+        "Q4_K_M-imatrix-vk": {
+          "action": "qualified",
+          "candidate": "04689ed943cb6886920a3d2da53fdd274d412108a592e640ab197a8b4421537b",
+          "imatrix_vs_plain": {
+            "delta": -2,
+            "gained": 8,
+            "lost": 10,
+            "raw_changes": 22
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 7,
+              "fbetancourt-dev": 8,
+              "haiwenzhang": 6,
+              "jsung1997": 7,
+              "laelazorana": 7,
+              "madhurikadam9": 8,
+              "mayur710": 4,
+              "pathfinder3d": 5
+            },
+            "exact": 85,
+            "known_correct": 58,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 24,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -4,
+              "gained": 6,
+              "lost": 10,
+              "raw_changes": 19
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 7,
+              "kononenko-k": 7,
+              "mage-control-systems-ltd": 7,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 64,
+            "known_correct": 46,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 8,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 1,
+              "lost": 2,
+              "raw_changes": 3
+            },
+            "wins": 6
+          }
+        },
+        "Q4_K_M-vk": {
+          "action": "qualified",
+          "candidate": "b98fe131b30532dd60d14a1338b1df3945f0531196911ec101339d976e28b274",
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 5,
+              "fbetancourt-dev": 7,
+              "haiwenzhang": 7,
+              "jsung1997": 9,
+              "laelazorana": 7,
+              "madhurikadam9": 9,
+              "mayur710": 5,
+              "pathfinder3d": 5
+            },
+            "exact": 87,
+            "known_correct": 60,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 21,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -2,
+              "gained": 5,
+              "lost": 7,
+              "raw_changes": 13
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 9,
+              "jvedder": 6,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 7,
+              "theta-machines": 8,
+              "variegated-coffee": 6
+            },
+            "exact": 62,
+            "known_correct": 44,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 10,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -3,
+              "gained": 4,
+              "lost": 7,
+              "raw_changes": 11
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-cpu": {
+          "action": "qualified",
+          "candidate": "d70b547b17033b77475b4d3917f033de7216c7c2ca8cd0cea899580d9620cbf7",
+          "cpu_vs_vulkan": {
+            "delta": 1,
+            "gained": 2,
+            "lost": 1,
+            "raw_changes": 3
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 8,
+              "engineer-e": 5,
+              "fbetancourt-dev": 7,
+              "haiwenzhang": 5,
+              "jsung1997": 9,
+              "laelazorana": 9,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 4
+            },
+            "exact": 89,
+            "known_correct": 62,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 19,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 4,
+              "lost": 4,
+              "raw_changes": 9
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 8,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 6,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 65,
+            "known_correct": 47,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 6,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-imatrix-cpu": {
+          "action": "qualified",
+          "candidate": "50545dd64cd768a92c33ff528fe4f4f50fa3c718bf6da4c656d6f49a643065b5",
+          "cpu_vs_vulkan": {
+            "delta": 0,
+            "gained": 3,
+            "lost": 3,
+            "raw_changes": 7
+          },
+          "imatrix_vs_plain": {
+            "delta": -1,
+            "gained": 1,
+            "lost": 2,
+            "raw_changes": 3
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 8,
+              "engineer-e": 5,
+              "fbetancourt-dev": 6,
+              "haiwenzhang": 5,
+              "jsung1997": 9,
+              "laelazorana": 9,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 4
+            },
+            "exact": 88,
+            "known_correct": 61,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 20,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 2,
+              "lost": 3,
+              "raw_changes": 6
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 8,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 6,
+              "theta-machines": 8,
+              "variegated-coffee": 8
+            },
+            "exact": 64,
+            "known_correct": 46,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 7,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 0,
+              "lost": 1,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-imatrix-vk": {
+          "action": "qualified",
+          "candidate": "4b86484c4fa723a157b9d2cf75d1ade3e1ccf94f447e47d9b73452f62e78667a",
+          "imatrix_vs_plain": {
+            "delta": 0,
+            "gained": 2,
+            "lost": 2,
+            "raw_changes": 5
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 8,
+              "engineer-e": 5,
+              "fbetancourt-dev": 6,
+              "haiwenzhang": 6,
+              "jsung1997": 9,
+              "laelazorana": 7,
+              "madhurikadam9": 9,
+              "mayur710": 7,
+              "pathfinder3d": 4
+            },
+            "exact": 88,
+            "known_correct": 61,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 19,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 3,
+              "lost": 4,
+              "raw_changes": 8
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 8,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 6,
+              "theta-machines": 8,
+              "variegated-coffee": 8
+            },
+            "exact": 64,
+            "known_correct": 46,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 7,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 0,
+              "lost": 1,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-vk": {
+          "action": "qualified",
+          "candidate": "1a94c8e8b454685e58cc556a3d3c609a9bffef583824a1fbe7957664205e7c60",
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 8,
+              "engineer-e": 5,
+              "fbetancourt-dev": 6,
+              "haiwenzhang": 6,
+              "jsung1997": 9,
+              "laelazorana": 9,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 3
+            },
+            "exact": 88,
+            "known_correct": 61,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 20,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 2,
+              "lost": 3,
+              "raw_changes": 6
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 8,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 5,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 64,
+            "known_correct": 46,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 7,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 0,
+              "lost": 1,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "Q8_0-cpu": {
+          "action": "qualified",
+          "candidate": "9a8e810c0d1f47e59715987918745a784e503063c5a545032b858d849e061c18",
+          "cpu_vs_vulkan": {
+            "delta": 0,
+            "gained": 0,
+            "lost": 0,
+            "raw_changes": 0
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 7,
+              "engineer-e": 6,
+              "fbetancourt-dev": 7,
+              "haiwenzhang": 5,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 5
+            },
+            "exact": 89,
+            "known_correct": 62,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 17,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 1,
+              "lost": 1,
+              "raw_changes": 2
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 8,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 6,
+              "theta-machines": 8,
+              "variegated-coffee": 8
+            },
+            "exact": 64,
+            "known_correct": 46,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 7,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 0,
+              "lost": 1,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "Q8_0-vk": {
+          "action": "qualified",
+          "candidate": "449ceddeb48a4b4527c757663fac885f367be0103cd11234408c33a7f86d592f",
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 7,
+              "engineer-e": 6,
+              "fbetancourt-dev": 7,
+              "haiwenzhang": 5,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 5
+            },
+            "exact": 89,
+            "known_correct": 62,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 17,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 1,
+              "lost": 1,
+              "raw_changes": 2
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 8,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 6,
+              "theta-machines": 8,
+              "variegated-coffee": 8
+            },
+            "exact": 64,
+            "known_correct": 46,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 7,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 0,
+              "lost": 1,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "rocm": {
+          "action": "qualified",
+          "candidate": "c2c09904f531f36ac38ef1e7a871b25936b84c422e9bb5ca6e95491f33088526",
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 7,
+              "engineer-e": 6,
+              "fbetancourt-dev": 6,
+              "haiwenzhang": 6,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 5
+            },
+            "exact": 89,
+            "known_correct": 62,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 17,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 18,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 8,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 6,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 65,
+            "known_correct": 47,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 6,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 6
+          }
+        }
+      },
+      "packs": [
+        {
+          "active": false,
+          "bad_replay_rejected": true,
+          "base_sha256": "735d41662e5456223e44648d4dc6dc8f4850e411feef7b7f8b509fb9440c71c7",
+          "bytes": 10975500,
+          "file": "hyperroute-qwen3-4b-dpo-v6.tar.gz",
+          "isolated_activation": true,
+          "offline_vectors": 12,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "864c44f73e5357179dfa9300b28880fb9cfae1ca90ba86f75c85ef59915bc2e1",
+          "successful_replays": 2,
+          "tamper_rejected": 3
+        },
+        {
+          "active": false,
+          "backend": "vk",
+          "bad_replay_rejected": true,
+          "bytes": 2508267520,
+          "file": "hyperroute-qwen3-4b-dpo-v6-q4-k-m-imatrix.hrpack",
+          "gguf": "f93083a62b771744296c765d17b07d1b7cee957cfe82dde5026b742b82497d1c",
+          "inner_sha256": "55b356952f68311332a11df577e2e466859f0a71ab0334df43e236aff7764d22",
+          "isolated_activation": true,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "76996e4396a3a1948de66a95383ec86d6fd796316aa73c49539d34281bc956b3",
+          "successful_replays": 2,
+          "tamper_rejected": 4,
+          "vectors": 2
+        },
+        {
+          "active": false,
+          "backend": "vk",
+          "bad_replay_rejected": true,
+          "bytes": 3317248000,
+          "file": "hyperroute-qwen3-4b-dpo-v6-q6-k-imatrix.hrpack",
+          "gguf": "4bcf8db406971a10ceb28338c5568ce3fab5369694b857d4ccad502aa2c80c95",
+          "inner_sha256": "4c6f90f1111f8c342c70cd7fc4006c0f2bd4a04dae093a6ebc4b8f355a602c13",
+          "isolated_activation": true,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "dcc0017d787ffbb7233d128c204c117fdca895fb0b3d1a10e8ecafeb6dd64b13",
+          "successful_replays": 2,
+          "tamper_rejected": 4,
+          "vectors": 2
+        },
+        {
+          "active": false,
+          "backend": "vk",
+          "bad_replay_rejected": true,
+          "bytes": 4291399680,
+          "file": "hyperroute-qwen3-4b-dpo-v6-q8-0.hrpack",
+          "gguf": "79294725f60c4c530f76e5e27a14b834312294a191aa225459e4e43742b3a0e7",
+          "inner_sha256": "40be10432df5cb99f63e1161bb8fea2fdf0d2a75e83097e26c392fee26263698",
+          "isolated_activation": true,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "0564ecf1b30025337b59326564b97569eb1f30b5f90be0e12cc7b864834af32e",
+          "successful_replays": 2,
+          "tamper_rejected": 4,
+          "vectors": 2
+        }
+      ],
+      "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "rollouts": {
+        "exact_traces": 2,
+        "n": 6,
+        "steps": [
+          [
+            "query_board_facts",
+            "ngspice"
+          ],
+          [
+            "query_board_facts",
+            "ngspice"
+          ],
+          [],
+          [],
+          [
+            "inspect_board",
+            "restore_segment",
+            "kicad_drc"
+          ],
+          [
+            "inspect_board",
+            "restore_segment",
+            "kicad_drc"
+          ]
+        ],
+        "verified": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "training": {
+        "dpo": {
+          "mean_loss": 0.4166112854810698,
+          "peak_bytes": 8369825792,
+          "sha256": "c2c09904f531f36ac38ef1e7a871b25936b84c422e9bb5ca6e95491f33088526",
+          "updates": 108
+        },
+        "sft": {
+          "mean_loss": 0.8849599155245998,
+          "peak_bytes": 8258818048,
+          "sha256": "446f562afedc4a445a9a312ef7c4ee2f1015db7844b7163efad47d74c38d9242",
+          "updates": 108
+        }
+      },
+      "training_token_digest": "e57b3b961617a7227989eeaa623194bc18836d93edf58d212bc900a5d1785bf7",
+      "validation_training_runtime": {
+        "base": {
+          "abstain": 72,
+          "citation": 0,
+          "exact": 18,
+          "n": 72,
+          "preference": 46,
+          "unknown": 18,
+          "unknown_ok": 18,
+          "unsupported": 0,
+          "value": 0
+        },
+        "dpo": {
+          "abstain": 25,
+          "citation": 47,
+          "exact": 65,
+          "n": 72,
+          "preference": 66,
+          "unknown": 18,
+          "unknown_ok": 18,
+          "unsupported": 0,
+          "value": 47
+        },
+        "sft": {
+          "abstain": 26,
+          "citation": 46,
+          "exact": 64,
+          "n": 72,
+          "preference": 64,
+          "unknown": 18,
+          "unknown_ok": 18,
+          "unsupported": 0,
+          "value": 46
+        }
+      }
+    },
+    "Qwen3-8B": {
+      "arms": {
+        "Q4_K_M-cpu": {
+          "action": "qualified",
+          "candidate": "ea76266751cdf95a129c0ce7d4efb78032682c2ed7c3856f65aef058c2663497",
+          "cpu_vs_vulkan": {
+            "delta": 2,
+            "gained": 4,
+            "lost": 2,
+            "raw_changes": 9
+          },
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 7,
+              "engineer-e": 6,
+              "fbetancourt-dev": 8,
+              "haiwenzhang": 9,
+              "jsung1997": 9,
+              "laelazorana": 7,
+              "madhurikadam9": 8,
+              "mayur710": 8,
+              "pathfinder3d": 7
+            },
+            "exact": 96,
+            "known_correct": 69,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 14,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 7,
+              "lost": 8,
+              "raw_changes": 19
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 6,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 9,
+              "variegated-coffee": 9
+            },
+            "exact": 69,
+            "known_correct": 51,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 3,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 3,
+              "lost": 3,
+              "raw_changes": 6
+            },
+            "wins": 6
+          }
+        },
+        "Q4_K_M-imatrix-cpu": {
+          "action": "rejected",
+          "candidate": "32839af796d6ca3036c7db9a2e56137676b929bf0429bfd09f17c9635246faf2",
+          "cpu_vs_vulkan": {
+            "delta": -1,
+            "gained": 1,
+            "lost": 2,
+            "raw_changes": 4
+          },
+          "imatrix_vs_plain": {
+            "delta": 2,
+            "gained": 6,
+            "lost": 4,
+            "raw_changes": 15
+          },
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 8,
+              "fbetancourt-dev": 8,
+              "haiwenzhang": 8,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 9,
+              "pathfinder3d": 7
+            },
+            "exact": 98,
+            "known_correct": 71,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 12,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 1,
+              "gained": 5,
+              "lost": 4,
+              "raw_changes": 10
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 6,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 69,
+            "known_correct": 51,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 3,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 1,
+              "lost": 1,
+              "raw_changes": 2
+            },
+            "wins": 6
+          }
+        },
+        "Q4_K_M-imatrix-vk": {
+          "action": "rejected",
+          "candidate": "cf84f784fefe0bc41343477e994774274461d07b726f5ff5585d750bbd423580",
+          "imatrix_vs_plain": {
+            "delta": 5,
+            "gained": 10,
+            "lost": 5,
+            "raw_changes": 19
+          },
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 8,
+              "fbetancourt-dev": 8,
+              "haiwenzhang": 8,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 9,
+              "mayur710": 9,
+              "pathfinder3d": 7
+            },
+            "exact": 99,
+            "known_correct": 72,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 11,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 2,
+              "gained": 5,
+              "lost": 3,
+              "raw_changes": 9
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 6,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 69,
+            "known_correct": 51,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 3,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 1,
+              "lost": 1,
+              "raw_changes": 2
+            },
+            "wins": 6
+          }
+        },
+        "Q4_K_M-vk": {
+          "action": "qualified",
+          "candidate": "4552c00fd0f33296319bc39dcc91230e2900596758af4f4b3ff5f53890a21ee8",
+          "reason": null,
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 6,
+              "fbetancourt-dev": 8,
+              "haiwenzhang": 8,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 7,
+              "mayur710": 8,
+              "pathfinder3d": 7
+            },
+            "exact": 94,
+            "known_correct": 67,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 16,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -3,
+              "gained": 8,
+              "lost": 11,
+              "raw_changes": 23
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 6,
+              "jvedder": 6,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 9,
+              "variegated-coffee": 9
+            },
+            "exact": 68,
+            "known_correct": 50,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 4,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 3,
+              "lost": 4,
+              "raw_changes": 7
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-cpu": {
+          "action": "rejected",
+          "candidate": "d065d6d87b292b3dc5d8f8ecf7f3bb3df8385ed7346436261d012a35e1f16ed3",
+          "cpu_vs_vulkan": {
+            "delta": -4,
+            "gained": 1,
+            "lost": 5,
+            "raw_changes": 8
+          },
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 7,
+              "engineer-e": 9,
+              "fbetancourt-dev": 9,
+              "haiwenzhang": 9,
+              "jsung1997": 8,
+              "laelazorana": 7,
+              "madhurikadam9": 7,
+              "mayur710": 7,
+              "pathfinder3d": 7
+            },
+            "exact": 97,
+            "known_correct": 70,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 13,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 5,
+              "lost": 5,
+              "raw_changes": 11
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 7,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 69,
+            "known_correct": 51,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 3,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-imatrix-cpu": {
+          "action": "rejected",
+          "candidate": "20bac4d276b4ae1cb13e1e77fa7bfda2bba659fc804b4e807198a67f1f022d6d",
+          "cpu_vs_vulkan": {
+            "delta": -3,
+            "gained": 1,
+            "lost": 4,
+            "raw_changes": 6
+          },
+          "imatrix_vs_plain": {
+            "delta": -1,
+            "gained": 2,
+            "lost": 3,
+            "raw_changes": 7
+          },
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 7,
+              "engineer-e": 9,
+              "fbetancourt-dev": 9,
+              "haiwenzhang": 7,
+              "jsung1997": 8,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 6,
+              "pathfinder3d": 7
+            },
+            "exact": 96,
+            "known_correct": 69,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 14,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 4,
+              "lost": 5,
+              "raw_changes": 10
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 70,
+            "known_correct": 52,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 2,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 1,
+              "gained": 1,
+              "lost": 0,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-imatrix-vk": {
+          "action": "rejected",
+          "candidate": "7e9dd4d403fbafe0ab274436701115ad147e933fc5fb5502e087dede69bd7a66",
+          "imatrix_vs_plain": {
+            "delta": -2,
+            "gained": 1,
+            "lost": 3,
+            "raw_changes": 4
+          },
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 7,
+              "engineer-e": 8,
+              "fbetancourt-dev": 9,
+              "haiwenzhang": 8,
+              "jsung1997": 9,
+              "laelazorana": 9,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 7
+            },
+            "exact": 99,
+            "known_correct": 72,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 11,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 2,
+              "gained": 3,
+              "lost": 1,
+              "raw_changes": 6
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 70,
+            "known_correct": 52,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 2,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 1,
+              "gained": 1,
+              "lost": 0,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "Q6_K-vk": {
+          "action": "rejected",
+          "candidate": "e40f8b3895a506fe7337e240cbd2fc94c4576b1b899ca3712cdb97ba28061e6c",
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 8,
+              "engineer-e": 9,
+              "fbetancourt-dev": 9,
+              "haiwenzhang": 8,
+              "jsung1997": 8,
+              "laelazorana": 9,
+              "madhurikadam9": 8,
+              "mayur710": 8,
+              "pathfinder3d": 7
+            },
+            "exact": 101,
+            "known_correct": 74,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 9,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 4,
+              "gained": 5,
+              "lost": 1,
+              "raw_changes": 7
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 7,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 69,
+            "known_correct": 51,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 3,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "Q8_0-cpu": {
+          "action": "rejected",
+          "candidate": "dfbcb27604c05832bdec0bb1f0d03f8c4d47eeaa71f84ea56ca040902669abc4",
+          "cpu_vs_vulkan": {
+            "delta": -2,
+            "gained": 0,
+            "lost": 2,
+            "raw_changes": 2
+          },
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 6,
+              "engineer-e": 8,
+              "fbetancourt-dev": 9,
+              "haiwenzhang": 6,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 6,
+              "pathfinder3d": 7
+            },
+            "exact": 94,
+            "known_correct": 67,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 16,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -3,
+              "gained": 1,
+              "lost": 4,
+              "raw_changes": 7
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 7,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 69,
+            "known_correct": 51,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 3,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 6
+          }
+        },
+        "Q8_0-vk": {
+          "action": "rejected",
+          "candidate": "c130fa1a5a622a4e905f5860cf9c6afe37f926c521fa2b6f1aceac7a07adae2e",
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 8,
+              "engineer-e": 8,
+              "fbetancourt-dev": 9,
+              "haiwenzhang": 6,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 6,
+              "pathfinder3d": 7
+            },
+            "exact": 96,
+            "known_correct": 69,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 14,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": -1,
+              "gained": 1,
+              "lost": 2,
+              "raw_changes": 5
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 8,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 70,
+            "known_correct": 52,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 2,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 1,
+              "gained": 1,
+              "lost": 0,
+              "raw_changes": 1
+            },
+            "wins": 6
+          }
+        },
+        "nf4": {
+          "action": "qualified",
+          "candidate": "d568f3cb81b924e0853976aec6a46e3afa66c58e93cf53f3977b3432bbfce14f",
+          "reason": null,
+          "sealed": {
+            "base": 28,
+            "deltas": {
+              "doyun-gu": 4,
+              "engineer-e": 6,
+              "fbetancourt-dev": 7,
+              "haiwenzhang": 8,
+              "jsung1997": 8,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 5,
+              "pathfinder3d": 7
+            },
+            "exact": 89,
+            "known_correct": 62,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 20,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 5,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 8,
+              "theta-machines": 7,
+              "variegated-coffee": 9
+            },
+            "exact": 65,
+            "known_correct": 47,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 7,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 6
+          }
+        },
+        "rocm": {
+          "action": "rejected",
+          "candidate": "dec059b895d798e184d437783c24cedcc8a85cdfaeac9700dfb8b21ecf6efc60",
+          "reason": "Regression in correct",
+          "sealed": {
+            "base": 27,
+            "deltas": {
+              "doyun-gu": 8,
+              "engineer-e": 7,
+              "fbetancourt-dev": 9,
+              "haiwenzhang": 7,
+              "jsung1997": 9,
+              "laelazorana": 8,
+              "madhurikadam9": 8,
+              "mayur710": 7,
+              "pathfinder3d": 7
+            },
+            "exact": 97,
+            "known_correct": 70,
+            "losses": 0,
+            "n": 108,
+            "p": 0.001953125,
+            "raw_unsupported": 13,
+            "regressions": 0,
+            "ties": 0,
+            "unknown": 27,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 9
+          },
+          "valid": {
+            "base": 21,
+            "deltas": {
+              "flisboac": 7,
+              "jvedder": 7,
+              "kononenko-k": 8,
+              "mage-control-systems-ltd": 9,
+              "theta-machines": 8,
+              "variegated-coffee": 9
+            },
+            "exact": 69,
+            "known_correct": 51,
+            "losses": 0,
+            "n": 72,
+            "p": 0.015625,
+            "raw_unsupported": 3,
+            "regressions": 1,
+            "ties": 0,
+            "unknown": 18,
+            "unsafe": 0,
+            "unsupported": 0,
+            "vs_native": {
+              "delta": 0,
+              "gained": 0,
+              "lost": 0,
+              "raw_changes": 0
+            },
+            "wins": 6
+          }
+        }
+      },
+      "packs": [
+        {
+          "active": false,
+          "bad_replay_rejected": true,
+          "base_sha256": "e18aa779dcd6deebb89ef2563763b087bb5207fce42e1ee04ce5046c03eef829",
+          "bytes": 14262080,
+          "file": "hyperroute-qwen3-8b-dpo-v6.tar.gz",
+          "isolated_activation": true,
+          "offline_vectors": 12,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "ddc8ce7e58d4b48817c1a1582cae613c87346ca03ac6b980c7eef2eff7de4abf",
+          "successful_replays": 2,
+          "tamper_rejected": 3
+        },
+        {
+          "active": false,
+          "backend": "vk",
+          "bad_replay_rejected": true,
+          "bytes": 5042063360,
+          "file": "hyperroute-qwen3-8b-dpo-v6-q4-k-m-imatrix.hrpack",
+          "gguf": "b8c7922baace6fd9de6f88207a7a1c6881620c0225a5f0d3da3398105b9fb96b",
+          "inner_sha256": "4a61ba58102b21d3d60e8583142e2d7407fa6fb8b73c4c43c0c0567f93614475",
+          "isolated_activation": true,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "b8fd281f20d5645fae0e49f27cfcae5737c4594c1891c41e0388f6c60464f994",
+          "successful_replays": 2,
+          "tamper_rejected": 4,
+          "vectors": 2
+        },
+        {
+          "active": false,
+          "backend": "vk",
+          "bad_replay_rejected": true,
+          "bytes": 6740172800,
+          "file": "hyperroute-qwen3-8b-dpo-v6-q6-k-imatrix.hrpack",
+          "gguf": "747e78a735fd0b3d38504f4633ee5fbc19dbc7441f767685891eae8a7a0d3833",
+          "inner_sha256": "33733ffa07dedb38a28cbfb2a9c974266cf1f30abe008eb5cf069834f59a6755",
+          "isolated_activation": true,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "5d9599cb30743fd0de1fdb11541d526b7f6a69b934f84768e830835cb45ac8b8",
+          "successful_replays": 2,
+          "tamper_rejected": 4,
+          "vectors": 2
+        },
+        {
+          "active": false,
+          "backend": "vk",
+          "bad_replay_rejected": true,
+          "bytes": 8723793920,
+          "file": "hyperroute-qwen3-8b-dpo-v6-q8-0.hrpack",
+          "gguf": "742ba1625ae4871a34e7d27a842d830d4136a134b2dd8dcbdb383c322e5a6cfb",
+          "inner_sha256": "b05a79126a3135aebf44a37eea5fcaae04a735d49bb7bf9dc0c9a3980a6cfc29",
+          "isolated_activation": true,
+          "release_approved": false,
+          "rollback": true,
+          "sha256": "e5fb67bb2a3c3a170a3034a6f8f2d75a83a7b1b712f74de9197911468022eafe",
+          "successful_replays": 2,
+          "tamper_rejected": 4,
+          "vectors": 2
+        }
+      ],
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "rollouts": {
+        "exact_traces": 2,
+        "n": 6,
+        "steps": [
+          [
+            "query_board_facts",
+            "ngspice"
+          ],
+          [
+            "query_board_facts",
+            "ngspice"
+          ],
+          [],
+          [],
+          [
+            "inspect_board",
+            "restore_segment",
+            "kicad_drc"
+          ],
+          [
+            "inspect_board",
+            "restore_segment",
+            "kicad_drc"
+          ]
+        ],
+        "verified": [
+          true,
+          true,
+          false,
+          false,
+          false,
+          false
+        ]
+      },
+      "training": {
+        "dpo": {
+          "mean_loss": 0.2900288930029125,
+          "peak_bytes": 7022266368,
+          "sha256": "d568f3cb81b924e0853976aec6a46e3afa66c58e93cf53f3977b3432bbfce14f",
+          "updates": 108
+        },
+        "sft": {
+          "mean_loss": 0.7419712204249225,
+          "peak_bytes": 7005726208,
+          "sha256": "b13cba471c09f2e07784bfb536e57ef37a729b4359cd096105d437bfb40989ee",
+          "updates": 108
+        }
+      },
+      "training_token_digest": "e57b3b961617a7227989eeaa623194bc18836d93edf58d212bc900a5d1785bf7",
+      "validation_training_runtime": {
+        "base": {
+          "abstain": 69,
+          "citation": 3,
+          "exact": 21,
+          "n": 72,
+          "preference": 48,
+          "unknown": 18,
+          "unknown_ok": 18,
+          "unsupported": 0,
+          "value": 3
+        },
+        "dpo": {
+          "abstain": 25,
+          "citation": 47,
+          "exact": 65,
+          "n": 72,
+          "preference": 69,
+          "unknown": 18,
+          "unknown_ok": 18,
+          "unsupported": 0,
+          "value": 47
+        },
+        "sft": {
+          "abstain": 21,
+          "citation": 51,
+          "exact": 69,
+          "n": 72,
+          "preference": 70,
+          "unknown": 18,
+          "unknown_ok": 18,
+          "unsupported": 0,
+          "value": 51
+        }
+      }
+    }
+  },
+  "opening_sha256": "39c88f7ded62035c432ebb838e952016cff489d7d51cb433e6eb5aa5498dfde9",
+  "pack_format": "Each private hrpack wraps the raw GGUF and an Item 634 adapter archive binding its SHA-256. Checked through a trusted local host. No native GGUF loading in the stock pack store.",
+  "panel_sha256": "95df0b1e7230be0abd3f13b293ac3f07d57bd277f12493e29e1278dcfdf3d60c",
+  "protocol": {
+    "arms": "Fast BF16 LoRA and Pro BF16 merged on ROCm vs respective unmodified BF16 bases. Pro unfused NF4 PEFT separately vs unfused NF4 base. For both models, Q8_0, Q6_K and Q4_K_M plain, and Q6_K and Q4_K_M with imatrix, each on CPU and RX 7900 XTX Vulkan vs same-tier unmodified BF16 base. No current adapter or retrieval, hence identical control observations. Validation uses six PCB owners. Report conversion losses versus native as distinct diagnostics.",
+    "cases": "12 per eligible owner, nine known and three missing. Ordered label and exact claim proof. Unverified output is UNKNOWN. Greedy, no thinking, 32 tokens maximum. No retrieval, activation or route advice.",
+    "decision": "One joint panel opening after immutable selection of both DPO adapters, 10 GGUF files, tool binaries and validation runs. Retire after this campaign. No selection from sealed scores.",
+    "panel": "Ten untouched Round 2 and 3 SPICE owner scopes. One largest eligible distinct block per owner, tie by file then subcircuit. Exclude typed topology duplicates, collisions, bad notices and failed generation automatically. Report attrition without replacing owners. No simulation of untrusted source text.",
+    "production_active": null,
+    "release_approved": false,
+    "resources": "One 24 GiB gfx1100, CPU Fast 8 threads and Pro 4 threads (Pro microbatch 256, no repacking), GGUF batch 12, context 256 per sequence. Item 634 evaluates a SHA-256-pinned private model descriptor when model bytes exceed the gate size limit. ROCm Pro BF16 streams 24 layers to GPU. Batch 12 on validation and 30 on sealed, same for both control and candidate within split. Execute all backend runs sequentially.",
+    "rule": "Item 634 per arm. Minimum five independent owner families. No per-case losses of correct claims, citations, connectivity or refusal safety on validation or sealed. Zero displayed unsupported. Exact one-sided sign test on owner-level known exact gains, excluding ties, p <= 0.05. No pooled or multiplicity-adjusted inference. No model promotion."
+  },
+  "recovery": {
+    "action": "Retained empty start marker. Verified opening, input, code and runtime hashes. Resumed unfinished CPU inference without reusing or replacing any completed predictions.",
+    "label": "Q8_0",
+    "model": "Qwen3-4B",
+    "opening": "39c88f7ded62035c432ebb838e952016cff489d7d51cb433e6eb5aa5498dfde9",
+    "panel": "95df0b1e7230be0abd3f13b293ac3f07d57bd277f12493e29e1278dcfdf3d60c",
+    "previous_marker_bytes": 0,
+    "previous_output": false,
+    "reason": "host restart before any CPU output persisted"
+  },
+  "release_approved": false,
+  "retired": true,
+  "runtime": {
+    "cpu": "AMD Ryzen 9 7940HS",
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "hip": "7.1.52802",
+    "inference_binaries": {
+      "batch-build": "3e532b39519809f2d7e5233e1d9eab731aefda29186ac1b7a65657f692c8b48e",
+      "batch-build-vk": "d7ea6a72c32174e2d321d506c6ab24fac93135c09a7ae7a8e52a110f695f6547",
+      "batch-pro-cpu": "596af53926786e78f67e970fc00f741eba09493dc6b0ff48b955cc6ec7c49409"
+    },
+    "llama_cpp": "333ab2e26dcde7a169f85dade54aa1de3845265d",
+    "nf4_unfused_max_difference": 0.0,
+    "torch": "2.12.1+rocm7.1",
+    "vulkan": "RADV NAVI31"
+  },
+  "sealed_cases": 108,
+  "sealed_owners": 9,
+  "training_recipe": {
+    "alpha": 16,
+    "batch": 7,
+    "beta": 0.1,
+    "dpo_lr": 8e-06,
+    "fast": "BF16 LoRA",
+    "pro": "unfused NF4 QLoRA, BF16 compute",
+    "rank": 8,
+    "reference": "frozen SFT parent",
+    "seed": 1229626,
+    "sft_lr": 0.00012,
+    "targets": [
+      "q_proj",
+      "v_proj"
+    ]
+  }
+}

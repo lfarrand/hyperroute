@@ -35,6 +35,8 @@ struct GuiQuickViewState {
     GuiLayerGridState layer_grid;
     GuiQuickSplitMode split_mode = GuiQuickSplitMode::Split2D3D;
     bool needs_fit = true;
+    bool expanded = false;
+    std::string preview_error;
 };
 
 struct GuiQuickCallbacks {

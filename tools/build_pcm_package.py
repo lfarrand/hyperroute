@@ -92,7 +92,9 @@ def payload():
     files = {name: ipc / name for name in release.ipc_sources()}
     files.update({name: ROOT / "tools" / name for name in release.IPC_SHARED})
     files.update({name: ROOT / name for name in ("LICENSE", "NOTICE")})
-    return {"plugins/" + name: source for name, source in files.items()}
+    sources = {"plugins/" + name: source for name, source in files.items()}
+    sources["resources/icon.png"] = ROOT / "assets/brand/icons/pcm-64.png"
+    return sources
 
 
 def package_path(folder, platform):
@@ -119,7 +121,7 @@ def check(path, platform):
         plugin = json.loads(archive.read("plugins/plugin.json"))
         if plugin["identifier"] != IDENTIFIER or plugin["runtime"]["type"] != "python":
             raise ValueError("Incorrect IPC identifier or runtime")
-        size = sum(info.file_size for info in archive.infolist() if info.filename.startswith("plugins/"))
+        size = sum(info.file_size for info in archive.infolist() if info.filename != "metadata.json")
         inside = json.loads(archive.read("metadata.json"))
         validate(inside)
         if inside != metadata(platform, size):

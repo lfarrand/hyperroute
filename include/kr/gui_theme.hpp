@@ -100,8 +100,8 @@ struct GuiThemeTokens {
     float border_width = 1.0f;
     float sidebar_width = 252.0f;
     float header_height = 54.0f;
-    float spacing_sm = 6.0f;
-    float spacing_md = 12.0f;
+    float spacing_sm = 8.0f;
+    float spacing_md = 16.0f;
     float spacing_lg = 18.0f;
     float font_size_base = 15.0f;
     float font_size_heading = 19.0f;

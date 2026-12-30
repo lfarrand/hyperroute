@@ -13,6 +13,12 @@
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
+#include "kr/gui_enclosure_studio.hpp"
+#include "kr/gui_fast_placement_panel.hpp"
+#include "kr/gui_local_ai_panel.hpp"
+#include "kr/gui_multiboard_systems_page.hpp"
+#include "kr/gui_onboarding_wizard.hpp"
+#include "kr/gui_order_check_panel.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -53,6 +59,14 @@ public:
     const GuiThemeTokens& tokens() const { return tokens_; }
 
     // Programmatic helpers for automated self-test and screenshot capture.
+    std::string font_paths() const {
+        auto paths = quick_view_.scene.file_path + board_path_input_ + gui_path_text(schematic_.editor().path());
+        for (const auto& path : prefs_.recent_inputs) paths += path;
+        for (const auto& path : prefs_.recent_presets) paths += path;
+        // Typing ASCII into a path field must not rebuild the font atlas.
+        std::erase_if(paths, [](unsigned char c) { return c < 128; });
+        return paths;
+    }
     GuiOptionState& state() { return state_; }
     const GuiPcb& pcb() const { return pcb_; }
     const auto& board_hit() const { return board_hit_; }
@@ -65,6 +79,8 @@ public:
         quick_view_.layer_grid.needs_fit = true;
     }
     bool open_quick_board(const std::string& path);
+    const std::string& board_error() const { return quick_view_.sync.load_error; }
+    const std::string& layer_error() const { return layer_error_; }
     bool show_xray(const std::string& net);
     XrayCanvas& xray() { return quick_view_.xray; }
     std::string take_pending_export_png();
@@ -75,9 +91,24 @@ public:
     void set_modified_only(bool mod) { modified_only_ = mod; }
     void set_router_binary(const std::string& bin) { router_binary_ = bin; }
     bool trigger_run();
+    void open_order_check(const std::filesystem::path& folder = {});
+    bool order_check_open() const { return show_order_check_; }
+    void open_systems_page(const std::filesystem::path& folder = {});
+    bool systems_page_open() const { return show_systems_page_; }
+    void open_setup_wizard() { onboarding_wizard_.reopen_from_help(); }
+    bool setup_wizard_open() const { return onboarding_wizard_.visible(); }
+    void open_enclosure_studio() { show_enclosure_studio_ = true; }
+    bool enclosure_studio_open() const { return show_enclosure_studio_; }
+    void open_fast_placement();
+    bool fast_placement_open() const { return show_fast_placement_; }
 
     // Render full window frame; fills the entire main viewport.
     void render_frame();
+    bool confirm_close() {
+        if (!schematic_.dirty()) return true;
+        schematic_.request_close();
+        return false;
+    }
 
 private:
     void save_prefs_if_enabled();
@@ -99,6 +130,11 @@ private:
     void render_execution_dock(float width, float height);
     void render_option_row(const GuiOptionSpec& spec, bool has_error, const std::string& error_text);
     void render_import_cli_modal();
+    void render_order_check_window();
+    void render_systems_window();
+    void render_onboarding_wizard();
+    void render_enclosure_window();
+    void render_fast_placement_window();
     void draw_brand_icon(ImDrawList* dl, ImVec2 pos, float size) const;
     void draw_category_icon(ImDrawList* dl, GuiCategory cat, ImVec2 center, float radius, ImU32 color) const;
     bool draw_toggle_switch(const char* id, bool* value) const;
@@ -106,8 +142,23 @@ private:
     GuiFonts fonts_{};
     GuiAppMode app_mode_ = GuiAppMode::QuickStart;
     GuiQuickViewState quick_view_;
+    std::string layer_error_;
     GuiOptionState state_;
     GuiDocument document_;
+    GuiLocalAiPanel local_ai_;
+    std::unique_ptr<GuiOrderCheckPanel> order_check_;
+    bool show_order_check_ = false;
+    std::string order_check_error_;
+    GuiMultiboardSystemsPage systems_page_;
+    bool show_systems_page_ = false;
+    std::string systems_page_error_;
+    GuiOnboardingWizard onboarding_wizard_;
+    GuiEnclosureStudio enclosure_studio_;
+    bool show_enclosure_studio_ = false;
+    GuiFastPlacementController fast_placement_;
+    FastPlacementPanelState fast_placement_state_;
+    bool show_fast_placement_ = false;
+    std::string fast_placement_error_;
     GuiBoardSearch board_search_;
     std::string board_query_;
     std::uint64_t board_results_generation_ = 0;

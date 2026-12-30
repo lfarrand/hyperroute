@@ -14,19 +14,8 @@ namespace kr {
 namespace {
 
 ImU32 tint(const std::string& layer, float alpha, bool dark) {
-    static constexpr ImU32 inner[]{
-        IM_COL32(213, 138, 18, 255), IM_COL32(208, 164, 26, 255),
-        IM_COL32(58, 151, 101, 255), IM_COL32(143, 87, 198, 255), IM_COL32(7, 165, 187, 255)};
-    ImU32 rgb = IM_COL32(209, 47, 49, 255);
-    if (layer == "B.Cu") rgb = IM_COL32(32, 80, 193, 255);
-    if (layer.starts_with("In")) {
-        unsigned index = 0;
-        for (char c : std::string_view(layer).substr(2)) {
-            if (c < '0' || c > '9') break;
-            index = 10 * index + static_cast<unsigned>(c - '0');
-        }
-        rgb = inner[(index + 4) % 5];
-    }
+    const auto copper = gui_copper_layer_color(layer, 0);
+    const ImU32 rgb = IM_COL32(copper.r, copper.g, copper.b, 255);
     ImVec4 color = ImGui::ColorConvertU32ToFloat4(rgb);
     if (dark) {
         color.x = color.x * 0.76f + 0.24f;
@@ -153,14 +142,15 @@ void XrayCanvas::sync(const GuiQuickBoardScene& scene, const std::string& pcb_ou
 void XrayCanvas::controls(float scale) {
     const float start = ImGui::GetCursorScreenPos().x;
     const float width = ImGui::GetContentRegionAvail().x;
-    const float gap = 6 * scale;
+    const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     bool wrap = false;
-    auto flow = [&](float w) {
-        if (!wrap && ImGui::GetItemRectMax().x + gap + w <= start + width) ImGui::SameLine(0, gap);
+    auto flow = [&](float w, bool new_group) {
+        const float spacing = new_group ? 2 * gap : gap;
+        if (!wrap && ImGui::GetItemRectMax().x + spacing + w <= start + width) ImGui::SameLine(0, spacing);
         wrap = false;
     };
-    auto button = [&](const char* label, bool selected = false) {
-        flow(ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2 + 2);
+    auto button = [&](const char* label, bool selected = false, bool new_group = false) {
+        flow(ImGui::CalcTextSize(label).x + ImGui::GetStyle().FramePadding.x * 2, new_group);
         if (selected) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonActive));
         const bool click = ImGui::Button(label);
         if (selected) ImGui::PopStyleColor();
@@ -171,14 +161,17 @@ void XrayCanvas::controls(float scale) {
     ImGui::SetNextItemWidth(field);
     net_menu(*this);
     if (button("Show All", view.net.empty())) view.spotlight({});
-    if (button("Light Table", !view.dark)) view.dark = false;
+    if (button("Light Table", !view.dark, true)) view.dark = false;
     if (button("Dark X-Ray", view.dark)) view.dark = true;
-    flow(field);
-    ImGui::SetNextItemWidth(field);
+    flow(field, true);
     int pct = view.opacity();
-    if (ImGui::SliderInt("##Opacity", &pct, 10, 85, "Context Opacity  %d%%")) view.set_opacity(pct);
+    ImGui::AlignTextToFramePadding();
+    ImGui::Text("Context Opacity %d%%", pct);
+    flow(field, false);
+    ImGui::SetNextItemWidth(field);
+    if (ImGui::SliderInt("##Opacity", &pct, 10, 85, "")) view.set_opacity(pct);
 
-    if (button("Single", !view.compare)) {
+    if (button("Single", !view.compare, true)) {
         view.compare = false;
         view.needs_fit = true;
         if (!view.spotlight(view.net, !view.sibling.empty())) view.spotlight({});
@@ -190,8 +183,8 @@ void XrayCanvas::controls(float scale) {
         std::error_code ec;
         if (browse || !std::filesystem::is_regular_file(path, ec)) {
             std::string selection;
-            if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Compare KiCad board",
-                                     "KiCad Board (*.kicad_pcb)", path, selection)) picked = selection;
+            if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Compare board",
+                                     "Board (*.kicad_pcb;*.hr)", path, selection)) picked = selection;
             path = std::move(selection);
         }
         if (!path.empty()) {
@@ -199,7 +192,7 @@ void XrayCanvas::controls(float scale) {
             if (!view.spotlight(view.net, !view.sibling.empty())) view.spotlight({});
         }
     }
-    if (button("Export PNG...")) {
+    if (button("Export PNG...", false, true)) {
         std::string path;
         if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export X-Ray", "PNG image (*.png)", "xray.png", path)) {
             export_path = std::move(path);

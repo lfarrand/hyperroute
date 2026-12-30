@@ -1,0 +1,477 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/gui_onboarding_wizard.hpp"
+
+#include "strict_json.hpp"
+
+#include <algorithm>
+#include <exception>
+#include <utility>
+
+#ifdef KR_HAS_IMGUI
+#include "imgui.h"
+#endif
+
+namespace kr {
+namespace {
+
+using Wizard = GuiOnboardingWizard;
+using Check = Wizard::Check;
+using Status = Wizard::Status;
+namespace ai = local_ai_manager;
+
+// The strict parser validates escaped code points. Validate raw UTF-8 too,
+// including values supplied by the file picker before they reach the writer.
+bool valid_text(std::string_view text) {
+    if (text.empty() || text.size() > 32768) return false;
+    for (std::size_t i = 0; i < text.size();) {
+        const auto c = static_cast<unsigned char>(text[i++]);
+        if (c < 32 || c == 127) return false;
+        if (c < 128) continue;
+        if (c < 0xc2 || c > 0xf4) return false;
+        const std::size_t count = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+        if (text.size() - i < count) return false;
+        const auto second = static_cast<unsigned char>(text[i]);
+        if ((c == 0xe0 && second < 0xa0) || (c == 0xed && second >= 0xa0) ||
+            (c == 0xf0 && second < 0x90) || (c == 0xf4 && second >= 0x90)) return false;
+        for (std::size_t j = 0; j < count; ++j)
+            if ((text[i++] & 0xc0) != 0x80) return false;
+    }
+    return true;
+}
+
+bool local_path(std::string_view path) {
+    if (!valid_text(path)) return false;
+    if (path[0] == '/') return !path.starts_with("//") && !path.starts_with("/\\");
+    return path.size() > 3 && ((path[0] >= 'A' && path[0] <= 'Z') || (path[0] >= 'a' && path[0] <= 'z')) &&
+           path[1] == ':' && (path[2] == '/' || path[2] == '\\');
+}
+
+std::size_t separator(std::string_view path) {
+    return path.find_last_of(path.starts_with('/') ? "/" : "/\\");
+}
+
+bool project_path(std::string_view path) {
+    if (!local_path(path)) return false;
+    const auto name = path.substr(separator(path) + 1);
+    if (name.size() <= 10) return false;
+    std::string ext(name.substr(name.size() - 10));
+    for (char& c : ext)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    return ext == ".kicad_pcb" || ext == ".kicad_pro";
+}
+
+// Only validated text (no control characters) or the empty selection.
+std::string quote(std::string_view text) {
+    std::string out = "\"";
+    for (char c : text) {
+        if (c == '"' || c == '\\') out += '\\';
+        out += c;
+    }
+    return out + '"';
+}
+
+template<class Callback, class Format>
+Check inspect(const Callback& callback, const char* unavailable, Format format) {
+    if (!callback) return {Status::Neutral, unavailable};
+    try {
+        return format(callback());
+    } catch (const std::exception& e) {
+        return {Status::Attention, e.what()};
+    }
+}
+
+Check plugin(const std::function<Check()>& callback) {
+    return inspect(callback, "Enable the KiCad API in Preferences > Plugins.",
+                   [](Check result) { return result; });
+}
+
+}  // namespace
+
+void GuiOnboardingWizard::next() {
+    if (visible()) step_ = step_ == Step::Tools ? Step::Project : Step::Agents;
+}
+
+void GuiOnboardingWizard::back() {
+    if (visible()) step_ = step_ == Step::Agents ? Step::Project : Step::Tools;
+}
+
+void GuiOnboardingWizard::skip() {
+    if (visible()) dismissed_ = true;
+}
+
+void GuiOnboardingWizard::finish() {
+    if (visible() && step_ == Step::Agents) completed_ = true;
+}
+
+void GuiOnboardingWizard::reopen_from_help() {
+    step_ = Step::Tools;
+    completed_ = dismissed_ = probed_ = false;
+    project_error_.clear();
+    checks_ = {};
+}
+
+void GuiOnboardingWizard::probe(const Host& host) {
+    if (!visible() || probed_) return;
+    probed_ = true;
+    checks_.kicad = inspect(host.kicad_version, "Check that kicad-cli is on PATH.", [](std::string v) {
+        const bool ready = v.starts_with("10.") && v.size() > 3 && v[3] >= '0' && v[3] <= '9';
+        if (ready) return Check{Status::Ready, "kicad-cli " + v};
+        return Check{Status::Attention, (v.empty() ? "" : "Found " + v + ". ") + "Add KiCad 10 to PATH."};
+    });
+    checks_.ngspice = inspect(host.ngspice_version, "Optional for circuit simulation.", [](std::string v) {
+        if (v.empty()) return Check{Status::Neutral, "Add ngspice to PATH to simulate circuits."};
+        return Check{Status::Ready, "Version " + v + " for circuit simulation"};
+    });
+    checks_.devices = inspect(host.devices, "Check local hardware in Local AI.", [](const Devices& d) {
+        const auto rec = ai::recommend(d.hardware);
+        const auto gpu = d.hardware.gpu_vendor.empty() ? "GPU unknown" : "GPU " + d.hardware.gpu_vendor;
+        const auto npu = d.npu.empty() ? "NPU unknown" : "NPU " + d.npu;
+        constexpr const char* tiers[] = {"AI off", "Micro ONNX", "Fast 4B", "Pro 8B", "Pro 14B+"};
+        return Check{rec.tier == ai::Tier::Tier0_Disabled ? Status::Neutral : Status::Ready,
+                     gpu + "  /  " + npu + "  /  Recommended: " + tiers[static_cast<unsigned>(rec.tier)]};
+    });
+    checks_.pack = inspect(host.installed_pack, "Import a trusted .hrpack in Local AI.", [](std::string pack) {
+        if (pack.empty()) return Check{Status::Neutral, "Import a trusted .hrpack in Local AI."};
+        return Check{Status::Ready, std::move(pack)};
+    });
+    checks_.self_test = {Status::Neutral, "Run the optional test with an installed pack."};
+    checks_.ipc = plugin(host.ipc_status);
+}
+
+void GuiOnboardingWizard::run_self_test(const Host& host) {
+    if (!visible() || step_ != Step::Tools) return;
+    checks_.self_test = inspect(host.self_test, "Enable a local pack first.", [](const ai::SelfTestReport& r) {
+        for (const auto& p : r.probes) {
+            if (p.outcome != ai::Outcome::Pass)
+                return Check{Status::Attention, p.reason.empty() ? "Check the local AI worker." : p.reason};
+        }
+        if (r.outcome == ai::Outcome::Pass && !r.probes.empty())
+            return Check{Status::Ready, "Local AI self-test passed."};
+        return Check{Status::Attention, "Check the pack and worker in Local AI."};
+    });
+}
+
+void GuiOnboardingWizard::register_plugin(const Host& host) {
+    if (visible() && step_ == Step::Agents) checks_.ipc = plugin(host.register_ipc);
+}
+
+bool GuiOnboardingWizard::choose(const Host& host, Entry entry, std::string_view recent) {
+    if (!visible() || step_ != Step::Project) return false;
+    project_error_.clear();
+    if (!host.choose_project) {
+        project_error_ = "Open a project from the workspace after setup.";
+        return false;
+    }
+    if (entry == Entry::Recent && !project_path(recent)) {
+        project_error_ = "Choose a local KiCad project.";
+        return false;
+    }
+    try {
+        auto path = host.choose_project(entry, entry == Entry::Recent ? recent : std::string_view{});
+        if (!path) return false;
+        if (!project_path(*path)) {
+            project_error_ = "Select a local .kicad_pcb or .kicad_pro file.";
+            return false;
+        }
+        project_ = std::move(*path);
+        return true;
+    } catch (const std::exception& e) {
+        project_error_ = e.what();
+        return false;
+    }
+}
+
+std::string GuiOnboardingWizard::save_state_json() const {
+    return std::string("{\"schema_version\":1,\"completed\":") + (completed_ ? "true" : "false") +
+           ",\"dismissed\":" + (dismissed_ ? "true" : "false") +
+           ",\"last_step\":" + std::to_string(static_cast<int>(step_)) +
+           ",\"selected_project_path\":" + quote(project_) + "}";
+}
+
+bool GuiOnboardingWizard::load_state_json(std::string_view json, std::string& error) {
+    using Value = detail::JsonValue;
+    using Kind = Value::Kind;
+    error.clear();
+    if (json.size() > 256 * 1024) {
+        error = "Onboarding state exceeds 256 KiB.";
+        return false;
+    }
+    Value doc;
+    if (!detail::StrictJsonParser(json).parse(doc, error)) return false;
+    const auto field = [&](const char* key, Kind kind) -> const Value* {
+        const auto it = doc.obj_val.find(key);
+        return it != doc.obj_val.end() && it->second.kind == kind ? &it->second : nullptr;
+    };
+    const auto* version = field("schema_version", Kind::Number);
+    const auto* done = field("completed", Kind::Bool);
+    const auto* skipped = field("dismissed", Kind::Bool);
+    const auto* step = field("last_step", Kind::Number);
+    const auto* path = field("selected_project_path", Kind::String);
+    if (doc.obj_val.size() != 5 || !version || !version->is_int || version->int_val != 1 ||
+        !done || !skipped || !step || !step->is_int || step->int_val < 1 || step->int_val > 3 ||
+        (done->bool_val && (skipped->bool_val || step->int_val != 3)) ||
+        !path || (!path->str_val.empty() && !project_path(path->str_val))) {
+        error = "Invalid onboarding fields or unsupported schema.";
+        return false;
+    }
+    reopen_from_help();
+    completed_ = done->bool_val;
+    dismissed_ = skipped->bool_val;
+    step_ = static_cast<Step>(step->int_val);
+    project_ = path->str_val;
+    return true;
+}
+
+std::string GuiOnboardingWizard::mcp_config_json(const Host& host) const {
+    if (project_.empty() || !local_path(host.server_script) ||
+        host.server_script.substr(separator(host.server_script) + 1) != "hyperroute_mcp_server.py" ||
+        !valid_text(host.python) ||
+        (host.python.find_first_of("/\\") != std::string::npos && !local_path(host.python))) return {};
+    // The compact, read-only catalogue is the server default. Scope it to the
+    // selected project directory and pass separate argv entries, never a shell.
+    const auto pos = separator(project_);
+    // Never offer a drive or filesystem root as the agent workspace.
+    const auto root = project_.substr(0, pos);
+    const auto first = project_.front() == '/' ? 1u : 3u;
+    const auto delimiters = project_.front() == '/' ? "/" : "/\\";
+    if (root.find_first_not_of(delimiters, first) == std::string::npos) return {};
+    for (auto start = static_cast<std::size_t>(first); start < pos;) {
+        const auto end = project_.find_first_of(delimiters, start);
+        const auto part = std::string_view(project_).substr(start, end - start);
+        if (part == "." || part == "..") return {};
+        start = end + 1;
+    }
+    return "{\"mcpServers\":{\"hyperroute\":{\"command\":" + quote(host.python) +
+           ",\"args\":[" + quote(host.server_script) + ",\"--project\"," + quote(root) + "]}}}";
+}
+
+#ifdef KR_HAS_IMGUI
+namespace {
+
+ImVec4 color(const GuiColor& c) { return {c.r, c.g, c.b, c.a}; }
+
+void label(const char* text, ImFont* font) {
+    if (font) ImGui::PushFont(font);
+    ImGui::TextUnformatted(text);
+    if (font) ImGui::PopFont();
+}
+
+void note(const std::string& text, const GuiColor& ink) {
+    ImGui::PushStyleColor(ImGuiCol_Text, color(ink));
+    ImGui::PushTextWrapPos(0);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+}
+
+void readiness(const GuiThemeTokens& t, ImFont* bold, const char* name, const Check& check) {
+    const bool ok = check.status == Status::Ready;
+    const bool warn = check.status == Status::Attention;
+    const auto& fg = ok ? t.status_ok_fg : warn ? t.status_warn_fg : t.text_secondary;
+    const auto& bg = ok ? t.status_ok_bg : warn ? t.status_warn_bg : t.button_bg;
+    const char* badge = ok ? "Ready" : warn ? "Check" : "Optional";
+    const auto size = ImGui::CalcTextSize(badge);
+    const float pad = ImGui::GetFontSize() * 0.65f;
+    const auto start = ImGui::GetCursorScreenPos();
+    const float right = start.x + ImGui::GetContentRegionAvail().x;
+    const float left = right - size.x - 2 * pad;
+    label(name, bold);
+    if (ImGui::GetItemRectMax().x + pad < left) {
+        auto* draw = ImGui::GetWindowDrawList();
+        draw->AddRectFilled({left, start.y - 3}, {right, start.y + size.y + 3},
+                            ImGui::GetColorU32(color(bg)), t.radius_pill);
+        draw->AddText({left + pad, start.y}, ImGui::GetColorU32(color(fg)), badge);
+    } else {
+        ImGui::TextColored(color(fg), "%s", badge);
+    }
+    note(check.detail, t.text_secondary);
+}
+
+void tools_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, ImFont* bold) {
+    const auto& c = w.checks();
+    readiness(t, bold, "KiCad 10", c.kicad);
+    ImGui::Separator();
+    readiness(t, bold, "ngspice", c.ngspice);
+    ImGui::Separator();
+    readiness(t, bold, "Local hardware", c.devices);
+    ImGui::Separator();
+    readiness(t, bold, "Local AI pack", c.pack);
+    ImGui::Separator();
+    readiness(t, bold, "Self-test", c.self_test);
+    ImGui::BeginDisabled(!host.self_test);
+    if (ImGui::Button("Run local self-test")) w.run_self_test(host);
+    ImGui::EndDisabled();
+}
+
+bool project_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, ImFont* bold) {
+    using Entry = Wizard::Entry;
+    const auto option = [&](Entry entry, const char* action, const char* detail) {
+        const float width = 12 * ImGui::GetFontSize();
+        const bool inline_note = ImGui::GetContentRegionAvail().x > 2 * width;
+        if (ImGui::Button(action, {std::min(width, ImGui::GetContentRegionAvail().x), 0}))
+            w.choose(host, entry);
+        if (inline_note) {
+            ImGui::SameLine(0, t.spacing_md);
+            ImGui::AlignTextToFramePadding();
+        }
+        note(detail, t.text_secondary);
+    };
+    ImGui::BeginDisabled(!host.choose_project);
+    option(Entry::Open, "Open existing", "Choose a .kicad_pcb board or .kicad_pro project.");
+    option(Entry::Import, "Import project", "Convert an external design to a local project.");
+    option(Entry::Starter, "Start a design", "Use Prompt Studio or explore a demo board.");
+    ImGui::EndDisabled();
+    ImGui::Separator();
+    label("Recent projects", bold);
+    bool any = false;
+    std::string selected;
+    for (const auto& path : host.recent_projects) {
+        if (!project_path(path)) continue;
+        any = true;
+        ImGui::PushID(path.c_str());
+        ImGui::BeginDisabled(!host.choose_project);
+        const auto name = path.substr(separator(path) + 1);
+        if (ImGui::Selectable(name.c_str(), path == w.project(), ImGuiSelectableFlags_NoAutoClosePopups))
+            selected = path;
+        if (ImGui::IsItemHovered() || ImGui::IsItemFocused()) ImGui::SetTooltip("%s", path.c_str());
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
+    // Opening a project may reorder the host's recent list.
+    const bool picked_recent = !selected.empty() && w.choose(host, Entry::Recent, selected);
+    if (!any) note("Projects you open will appear here.", t.text_secondary);
+    ImGui::Separator();
+    if (!host.choose_project) note("Open a project from the workspace after setup.", t.text_secondary);
+    if (!w.project_error().empty()) note(w.project_error(), t.status_warn_fg);
+    if (!w.project().empty()) note("Selected: " + w.project(), t.accent_subtle_fg);
+    return picked_recent;
+}
+
+void agents_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, ImFont* bold) {
+    readiness(t, bold, "KiCad 10 IPC plugin", w.checks().ipc);
+    ImGui::BeginDisabled(!host.register_ipc);
+    if (ImGui::Button("Register plugin")) w.register_plugin(host);
+    ImGui::EndDisabled();
+    ImGui::Separator();
+    label("Offline MCP client", bold);
+    note("Compact discovery  /  Read-only  /  Local stdio", t.text_secondary);
+    const auto config = w.mcp_config_json(host);
+    if (!config.empty()) {
+        note(config, t.text_code);
+        if (ImGui::Button("Copy configuration")) ImGui::SetClipboardText(config.c_str());
+    } else {
+        note(w.project().empty() ? "Go back and select a project to generate the configuration."
+                                 : "Check the local server path and choose a dedicated project folder.", t.text_secondary);
+    }
+    ImGui::Separator();
+    label("Routing workspace", bold);
+    note(w.project().empty() ? "Choose a board after setup." : w.project(), t.text_secondary);
+}
+
+}  // namespace
+
+void draw_onboarding_wizard(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t,
+                            ImFont* title, ImFont* bold) {
+    using Step = Wizard::Step;
+    if (!w.visible()) return;
+    w.probe(host);
+    constexpr const char* popup = "HyperRoute setup###kr_onboarding";
+    if (!ImGui::IsPopupOpen(popup)) ImGui::OpenPopup(popup);
+    const auto* view = ImGui::GetMainViewport();
+    const float em = ImGui::GetFontSize();
+    const float gap = t.spacing_sm;
+    const float width = std::min(48 * em, view->WorkSize.x - 2 * gap);
+    const float height = std::min(37 * em, view->WorkSize.y - 2 * gap);
+    ImGui::SetNextWindowPos(view->GetWorkCenter(), ImGuiCond_Always, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({width, height});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {t.spacing_lg, t.spacing_lg});
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, t.radius_card);
+    ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, t.radius_card);
+    ImGui::PushStyleVar(ImGuiStyleVar_FrameRounding, t.radius_control);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, {em, 0.6f * em});
+    ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, {gap, gap});
+    ImGui::PushStyleColor(ImGuiCol_Text, color(t.text_primary));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, color(t.canvas_bg));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, color(t.card_bg));
+    ImGui::PushStyleColor(ImGuiCol_Border, color(t.border_default));
+    ImGui::PushStyleColor(ImGuiCol_Separator, color(t.border_default));
+    ImGui::PushStyleColor(ImGuiCol_NavCursor, color(t.focus_ring));
+    ImGui::PushStyleColor(ImGuiCol_Button, color(t.button_bg));
+    ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color(t.button_hover_bg));
+    ImGui::PushStyleColor(ImGuiCol_ButtonActive, color(t.button_active_bg));
+    ImGui::PushStyleColor(ImGuiCol_Header, color(t.accent_subtle_bg));
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, color(t.button_hover_bg));
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, color(t.button_active_bg));
+    constexpr auto flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
+                           ImGuiWindowFlags_NoSavedSettings;
+    if (ImGui::BeginPopupModal(popup, nullptr, flags)) {
+        if (ImGui::IsWindowAppearing()) ImGui::SetNavCursorVisible(true);
+        const auto step = w.step();
+        const int index = static_cast<int>(step) - 1;
+        const bool last = step == Step::Agents;
+        const bool narrow = width < 28 * em;
+        const char* primary = !last ? "Next" : narrow ? "Finish" : "Finish & Start Routing";
+        const float full = ImGui::GetContentRegionAvail().x;
+        ImGui::TextColored(color(t.accent_subtle_fg), "HYPERROUTE    /    STEP %d OF 3", index + 1);
+        const auto p = ImGui::GetCursorScreenPos();
+        const float segment = (full - 2 * gap) / 3;
+        for (int i = 0; i < 3; ++i) {
+            const float x = p.x + static_cast<float>(i) * (segment + gap);
+            const auto& bar = i <= index ? t.accent_primary : t.border_default;
+            ImGui::GetWindowDrawList()->AddRectFilled({x, p.y}, {x + segment, p.y + 4},
+                                                      ImGui::GetColorU32(color(bar)), 2);
+        }
+        ImGui::Dummy({0, gap});
+        constexpr const char* headings[] = {"Tools & Local AI", "Your Project", "Agents & Editor Link"};
+        constexpr const char* intro[] = {"Checks run on this device. Nothing is downloaded.",
+                                         "Choose a starting point now or continue without a project.",
+                                         "Both connections are optional. Your files stay on this device."};
+        label(headings[index], title);
+        if (height > 25 * em) note(intro[index], t.text_secondary);
+        ImGui::Spacing();
+        const float body = ImGui::GetContentRegionAvail().y - ImGui::GetFrameHeight() - 2 * gap;
+        bool focus_primary = false;
+        ImGui::PushID(index);
+        if (ImGui::BeginChild("content", {0, std::max(em, body)},
+                              ImGuiChildFlags_Borders | ImGuiChildFlags_NavFlattened)) {
+            // Navigation can remove the focused control, as can opening a recent file.
+            focus_primary = ImGui::IsWindowAppearing();
+            if (step == Step::Tools) tools_page(w, host, t, bold);
+            if (step == Step::Project && project_page(w, host, t, bold)) focus_primary = true;
+            if (last) agents_page(w, host, t, bold);
+        }
+        ImGui::EndChild();
+        ImGui::PopID();
+        ImGui::Spacing();
+        if (ImGui::Button("Skip") || ImGui::IsKeyPressed(ImGuiKey_Escape, false)) w.skip();
+        ImGui::SameLine();
+        const float button = ImGui::CalcTextSize(primary).x + 3 * em;
+        const float back = ImGui::CalcTextSize("Back").x + 2 * em;
+        const float right = full + ImGui::GetStyle().WindowPadding.x;
+        if (step != Step::Tools) {
+            ImGui::SetCursorPosX(right - button - gap - back);
+            if (ImGui::Button("Back")) w.back();
+            ImGui::SameLine();
+        }
+        ImGui::SetCursorPosX(right - button);
+        ImGui::PushStyleColor(ImGuiCol_Text, color(t.text_on_accent));
+        ImGui::PushStyleColor(ImGuiCol_Button, color(t.accent_primary));
+        ImGui::PushStyleColor(ImGuiCol_ButtonHovered, color(t.accent_primary_hover));
+        ImGui::PushStyleColor(ImGuiCol_ButtonActive, color(t.accent_primary_active));
+        if (focus_primary) ImGui::SetKeyboardFocusHere();
+        if (ImGui::Button(primary, {button, 0})) {
+            if (last) w.finish();
+            else w.next();
+        }
+        ImGui::SetItemDefaultFocus();
+        ImGui::PopStyleColor(4);
+        if (!w.visible()) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    ImGui::PopStyleColor(12);
+    ImGui::PopStyleVar(6);
+}
+#endif
+
+}  // namespace kr

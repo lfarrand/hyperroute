@@ -7,6 +7,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -15,7 +16,7 @@ import tempfile
 _TEMPLATES = (
     ("USB-C 5V→3.3V 2A Buck", "USB-C 5 V input, 3.3 V 2 A buck converter with an output terminal."),
     ("1 kHz RC Filter + Op-Amp", "Build a 1 kHz RC low-pass filter with a unity-gain op-amp buffer."),
-    ("MCU I2C Qwiic Breakout", "A 3.3 V MCU I2C breakout with Qwiic connectors and pull-ups."),
+    ("MCU I2C Qwiic Breakout", "65 x 35 mm board. A 3.3 V MCU I2C breakout with Qwiic connectors and pull-ups."),
     ("Dual LED Indicator & Terminal", "Two LED indicators with current-limiting resistors and a 5 V terminal."),
     ("5V Relay Driver", "A 5 V relay driver with a transistor, flyback diode and low-voltage terminals."),
 )
@@ -23,11 +24,17 @@ _TEMPLATES = (
 
 def launch_studio():
     """Start an independent, stoppable studio from the local HyperRoute checkout."""
-    root = Path(os.environ.get("HYPERROUTE_SOURCE", Path(__file__).resolve().parents[2]))
+    plugin = Path(__file__).resolve().parent
+    default = plugin if (plugin / "tools" / "prompt_studio_ui.py").is_file() else plugin.parents[1]
+    root = Path(os.environ.get("HYPERROUTE_SOURCE", default))
     script = root / "tools" / "prompt_studio_ui.py"
     if not script.is_absolute() or not script.is_file():
         raise FileNotFoundError("Set HYPERROUTE_SOURCE to the absolute path of your HyperRoute checkout.")
-    return subprocess.Popen([sys.executable, str(script), "--port", "0", "--browser"], cwd=root)
+    env = os.environ.copy()
+    binary = plugin / "bin" / ("hyperroute.exe" if os.name == "nt" else "hyperroute")
+    if "HYPERROUTE" in env or binary.is_file():
+        env.setdefault("KR_ROUTER", env.get("HYPERROUTE", str(binary)))
+    return subprocess.Popen([sys.executable, str(script), "--port", "0", "--browser"], cwd=root, env=env)
 
 
 def _open(path):
@@ -81,6 +88,9 @@ def _verification_warnings(result, parts, files):
         yield "Catalog verification is missing for one or more parts."
     spice = result.get("spice") or {}
     passed = spice.get("status") in ("passed", "ok", "verified")
+    if spice.get("status") == "not_applicable" and spice.get("checks") == []:
+        # The schematic verifier emits this only when there are no analog checks.
+        passed = True
     if (spice.get("errors") or spice.get("passed", passed) is not True
             or ("status" in spice and not passed)):
         yield "No passing SPICE simulation was reported."
@@ -142,21 +152,35 @@ class PromptStudioController:
             raise ValueError("Generate a board before refining it.")
         return self._submit(previous["prompt"], previous["edits"] + [edit], progress)
 
-    def _submit(self, prompt, edits, progress):
+    @staticmethod
+    def safety_blocked(request):
+        return re.search(r"\b(mains|medical|life[- ]support|pacemaker|(?:110|120|220|230|240)\s*v(?:ac)?)\b",
+                         request, re.I) is not None
+
+    def refuse(self, prompt, edits, reason, progress=None):
+        """Record a translator safety refusal without calling the board generator."""
+        return self._submit(prompt, edits, progress, refusal=reason)
+
+    def _submit(self, prompt, edits, progress, refusal=None):
         if not all(isinstance(s, str) and s.strip() for s in [prompt, *edits]):
             raise ValueError("Describe the board or change first.")
         folder = Path(tempfile.mkdtemp(prefix="board-", dir=self.root))
         report = progress or (lambda *args: None)
         report("spec", 0, "Checking design scope")
         request = edits[-1] if edits else prompt
-        if re.search(r"\b(mains|medical|life[- ]support|pacemaker|(?:110|120|220|230|240)\s*v(?:ac)?)\b",
-                     request, re.I):
-            result = {"status": "refused", "warnings": ["Mains and medical designs require specialist review."]}
+        if refusal is not None or self.safety_blocked(request):
+            reason = refusal or "Mains and medical designs require specialist review."
+            result = {"status": "refused", "warnings": [reason]}
         else:
             source = Path(self._history[-1]["folder"]) if edits else None
             if source and source.resolve() != source:
                 raise ValueError("Unsafe edit source")
             result = self.runner(request, folder, edit_from=source, progress_cb=report)
+        # Preserve diagnostic boards for review, but never publish a failed edit
+        # or a request that stopped before it could produce a board.
+        if result.get("status") == "incomplete" and (edits or not any(folder.glob("*.kicad_pcb"))):
+            shutil.rmtree(folder)
+            raise ValueError(" ".join(result.get("warnings", [])) or "Could not generate this board.")
         # Freeze the JSON report now so later runner mutations cannot rewrite history.
         result = json.loads(json.dumps(result, allow_nan=False))
         status = result.get("status", "needs_review")
@@ -188,6 +212,19 @@ class PromptStudioController:
                         project=project, can_undo=bool(self._history))
         self._history.append(snapshot)
         return self.current
+
+    def schematic_text(self):
+        """Return only the schematic checked for this revision, never a client-supplied path."""
+        current = self.current
+        sheets = [f for f in current["files"] if f["path"].endswith(".kicad_sch")]
+        if len(sheets) != 1:
+            return None
+        path = Path(sheets[0]["path"])
+        _check_file(Path(current["folder"]), path)
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != sheets[0]["sha256"]:
+            raise ValueError("Generated schematic changed after verification.")
+        return data.decode("utf-8")
 
     def board_text(self):
         current = self.current

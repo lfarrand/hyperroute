@@ -17,6 +17,7 @@
 
 #include "kr/board_input.hpp"
 #include "kr/checkpoint.hpp"
+#include "kr/hr_format.hpp"
 #include "kr/dsn_reader.hpp"
 #include "strict_json.hpp"
 
@@ -1602,7 +1603,14 @@ bool write_native_plan_checkpoint(const NativePlanCheckpointConfig& cfg,
     }
     // Step 1: atomically write the updated native .kicad_pcb board file with durable sync.
     std::string io_err;
-    if (!write_file_atomic(cfg.pcb_out_path, state.native_pcb_text, &io_err, nullptr, /*durable_sync=*/true)) {
+    if (detect_board_format(cfg.pcb_out_path) == BoardFormatKind::HyperRouteHr) {
+        try {
+            write_hr_file(cfg.pcb_out_path, read_kicad_pcb(state.native_pcb_text));
+        } catch (const std::exception& e) {
+            error = e.what();
+            return false;
+        }
+    } else if (!write_file_atomic(cfg.pcb_out_path, state.native_pcb_text, &io_err, nullptr, /*durable_sync=*/true)) {
         error = "Cannot write checkpoint board '" + cfg.pcb_out_path.string() + "': " + io_err;
         return false;
     }
@@ -2021,6 +2029,8 @@ bool load_and_verify_native_checkpoint(const fs::path& checkpoint_json_path,
     }
     try {
         out_state.native_pcb_text = read_file(pcb_path.string());
+        if (out_state.native_pcb_text.starts_with(hr_magic))
+            out_state.native_pcb_text = read_hr_bytes(out_state.native_pcb_text).raw_text;
     } catch (const std::exception& e) {
         out_error = "Cannot read checkpoint board '" + pcb_path.string() + "': " + e.what();
         return false;

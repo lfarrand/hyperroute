@@ -69,6 +69,7 @@ private:
     std::vector<std::shared_ptr<const GuiDesign>> history_;
     std::size_t cursor_ = 0;
     std::shared_ptr<const GuiDesign> saved_;
+    std::string saved_hr_;  // exact bytes for conflict detection, including non-default compression
     std::shared_ptr<const GuiDesign> preview_;
 };
 

@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="10 10 80 80" role="img">
+<title>HyperRoute</title>
+<path fill="#0E1116" fill-rule="evenodd" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+<path fill="#0E1116" fill-rule="evenodd" transform="rotate(180 50 50)" d="M20 22L25 17H32V45H33.515L57.515 21H63.608A12 12 0 1 1 63.608 33H62.485L38.485 57H20ZM69 27a5 5 0 1 0 10 0a5 5 0 1 0-10 0Z"/>
+</svg>

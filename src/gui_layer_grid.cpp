@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_layer_grid.hpp"
+#include "gui_runner.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -14,6 +15,7 @@
 
 #include "board_shapes.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "native_records.hpp"
 
 namespace fs = std::filesystem;
 
@@ -1031,7 +1033,7 @@ bool gui_load_layer_grid_text(std::string_view kicad_pcb_text,
     error.clear();
 
     try {
-        const KiCadPcb pcb = read_kicad_pcb(kicad_pcb_text, UnknownBoardToken::Preserve);
+        const KiCadPcb pcb = gui_preview_board(kicad_pcb_text, display_name);
 
         GuiLayerGridScene loaded;
         loaded.file_name = display_name;
@@ -1368,15 +1370,8 @@ bool gui_load_layer_grid_file(const std::string& path,
         return false;
     }
     try {
-        const fs::path p(path);
-        std::ifstream in(p, std::ios::binary);
-        if (!in) {
-            error = "Cannot open board file '" + path + "'.";
-            return false;
-        }
-        std::ostringstream ss;
-        ss << in.rdbuf();
-        if (!gui_load_layer_grid_text(ss.str(), p.filename().string(), out, error)) {
+        const auto p = gui_path(path);
+        if (!gui_load_layer_grid_text(detail::read_native_bytes(p), gui_path_text(p.filename()), out, error)) {
             return false;
         }
         out.file_path = path;

@@ -1,0 +1,1925 @@
+{
+  "active": null,
+  "base_commit": "9f973897bb179a88c2e0389202e3bd3c1dbe6504",
+  "calibration": {
+    "alternate_q4": {
+      "chunks": 128,
+      "rows": 768,
+      "shuffle_seed": 779629,
+      "training_prompt_sha256": {
+        "Qwen3-4B": "ca9f2ce83330f44ec846fbbf8ff8d6a23b6b3739b54a6acf9fd5f01088d9e424",
+        "Qwen3-8B": "ca9f2ce83330f44ec846fbbf8ff8d6a23b6b3739b54a6acf9fd5f01088d9e424"
+      }
+    },
+    "chunks": 32,
+    "first_sft_examples": 192,
+    "sha256": "97c288ad7dc096b6a7c91719cf374e93ba07bcc7a1916f22c975608afe794ff2",
+    "split": "train"
+  },
+  "data": {
+    "dev": {
+      "role": "Live telemetry only",
+      "rows": 24,
+      "sha256": "6b847179fab242d9f771eae232c60b3ff88f2ab77686f85f973e4a2d8d9a7dae",
+      "tasks": {
+        "call_ngspice": 2,
+        "measurement": 4,
+        "missing_pin": 2,
+        "missing_value": 2,
+        "net": 2,
+        "next_ngspice": 2,
+        "passive": 2,
+        "terminal": 6,
+        "traversal": 2
+      }
+    },
+    "extra-train": {
+      "rows": 1372,
+      "sha256": "3f292067a5d57a7080c51a52b2a5c43dbb2dea1a51cbfef6d6d48e10b982cd0c",
+      "tasks": {
+        "call_ngspice": 77,
+        "capacitance": 17,
+        "measurement": 128,
+        "missing_pin": 8,
+        "missing_value": 10,
+        "net": 65,
+        "next_calc_circuit_formula": 68,
+        "next_ngspice": 45,
+        "pin": 41,
+        "query": 9,
+        "resistance": 74,
+        "scope_license": 68,
+        "scope_missing": 68,
+        "terminal": 596,
+        "traversal": 98
+      }
+    },
+    "pairs": {
+      "rows": 1024,
+      "sha256": "9c59352e53dce3759db359953f2174e9f6afe4297a001a3d4e50c63d1a513102",
+      "tasks": {
+        "call_ngspice": 64,
+        "capacitance": 16,
+        "measurement": 199,
+        "missing_pin": 32,
+        "missing_value": 32,
+        "net": 80,
+        "next_calc_circuit_formula": 64,
+        "next_ngspice": 64,
+        "pin": 16,
+        "query": 64,
+        "resistance": 16,
+        "terminal": 313,
+        "traversal": 64
+      }
+    },
+    "sft": {
+      "rows": 5291,
+      "sha256": "03ce7fcbb73e7213c100fff542b1308e740460235cc261600a61740882dc5bd4",
+      "tasks": {
+        "call_calc_circuit_formula": 205,
+        "call_ngspice": 205,
+        "capacitance": 188,
+        "declaration": 40,
+        "eco": 16,
+        "eco_net": 48,
+        "emc": 12,
+        "measurement": 600,
+        "missing_field": 300,
+        "missing_pin": 139,
+        "missing_value": 528,
+        "net": 139,
+        "net_index": 357,
+        "next_calc_circuit_formula": 205,
+        "next_ngspice": 205,
+        "passive": 84,
+        "pin": 139,
+        "power": 83,
+        "query": 410,
+        "resistance": 205,
+        "rf": 27,
+        "terminal": 847,
+        "traversal": 226,
+        "voltage": 83
+      }
+    },
+    "tune": {
+      "rows": 1280,
+      "sha256": "e686e830b771e346856d726ca4f742047c63b571bc5feeb867e208f97cde17ae",
+      "tasks": {
+        "call_ngspice": 96,
+        "capacitance": 32,
+        "missing_pin": 16,
+        "missing_value": 16,
+        "net": 128,
+        "next_calc_circuit_formula": 64,
+        "next_ngspice": 96,
+        "pin": 128,
+        "query": 128,
+        "resistance": 96,
+        "terminal": 96,
+        "traversal": 384
+      },
+      "tier": "Pro"
+    },
+    "validation": {
+      "rows": 216,
+      "sha256": "081fbe29097c195c83a3e7c534e6939d84cc7dd25e92934b0ae8882632fb5011",
+      "tasks": {
+        "call_calc_circuit_formula": 12,
+        "call_ngspice": 12,
+        "capacitance": 12,
+        "missing_pin": 12,
+        "missing_value": 12,
+        "net": 12,
+        "next_calc_circuit_formula": 12,
+        "next_ngspice": 12,
+        "passive": 12,
+        "pin": 12,
+        "power": 12,
+        "query": 24,
+        "resistance": 12,
+        "terminal": 24,
+        "traversal": 12,
+        "voltage": 12
+      }
+    }
+  },
+  "date": "2026-12-30",
+  "exclusions": [
+    "Benchmark and reference boards",
+    "CameraNexus/sitina1",
+    "All holds and exclusions except the eleven named private Group A overrides",
+    "v1 through v6 owners retired from sealed selection",
+    "Third-party assets, figures, firmware, models and upstream execution"
+  ],
+  "grants_sha256": [
+    "d6c3cf2fd56e9b583f4347d54542775946b9cd3fb6909b446ff93f7ff13cf5a3",
+    "9b7374f9d45b918b82265a0e5b456909f14a4c2d083b212e93c3057e5faf74b5",
+    "03056942df8b936a68b6754c75b4c4fc65b2857191575bca7e12934a6aa76a76"
+  ],
+  "item": 779,
+  "models": {
+    "Qwen3-30B-A3B": {
+      "repo": "Qwen/Qwen3-30B-A3B-GGUF",
+      "revision": "e4d4bafdfb96a411a163846265362aceb0b9c63a",
+      "sha256": "0d003f6662faee786ed5da3e31b29c978de5ae5d275c8794c606a7f3c01aa8f5",
+      "variant": "Q4_K_M"
+    },
+    "Qwen3-4B": {
+      "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "sha256": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203"
+    },
+    "Qwen3-8B": {
+      "revision": "b968826d9c46dd6066d109eabc6255188de91218",
+      "sha256": "4e83a21b77fdb13ffa311ca028d751e2f27cdbc7861ab12ff856e6ced8103092"
+    }
+  },
+  "owner_counts": {
+    "audit_only_train": 65,
+    "circuit_or_measurement_train": 89,
+    "sealed_reserved": 16,
+    "total": 177,
+    "train": 154,
+    "validation": 7
+  },
+  "prior_screen_sha256": "dcda75b69b4b7d58d0706513f2036cbd15127856cae4d7bebc2b7f4ee3be0197",
+  "production": null,
+  "release_approved": false,
+  "round4": {
+    "audit_sha256": {
+      "codex": "6abb2e036d6351f9f3cf2e5d8967b2548db76eccc0926fffb7f6605b98090672",
+      "neon": "dd19553fce39cfce962153899dfb7748398d2641e0adebc9ef90f472ea6873b3"
+    },
+    "distinct_urls": 79,
+    "first_manifest_owner_labels_after_url_deduplication": 74,
+    "input_rows": {
+      "codex": 26,
+      "neon": 58
+    },
+    "overlap": 5,
+    "owner_strings_before_deduplication": 76,
+    "scope": "Intersect permissions on repeated URLs. Use no survey images or NIST figures. Counts include audit-only records."
+  },
+  "schema_version": 1,
+  "scope": "Item 625 private v7, 2026-12-30. Train and calibrate only on train. No retrieval, sharing, release or activation.",
+  "sealed_files_commitment": "073cc0047cd842eac4142cfd4af461b6944382dce0b716a4c3849301b58ddc96",
+  "sealed_roster_sha256": "9bcf53b8e38f7350358839a042db37911f0736e860f472752f6cabdb5c361290",
+  "sources": [
+    {
+      "license": "CERN-OHL-P-2.0 AND MIT",
+      "owner": "gallicchio",
+      "revision": "16c3e2fb4a028b9525484d5ff66e5f32a3fec9ad",
+      "role": "training",
+      "source_set_sha256": "55d3f1f3795a624f57009677a1658a1c0df90510aaa401b34ce9cc18c59b6e31",
+      "url": "https://github.com/gallicchio/BenchRF"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "mehdi-ldj",
+      "revision": "18fc8509f1d39d90e03c8ba5171ad3fe2d79c279",
+      "role": "training",
+      "source_set_sha256": "36e5d446bdeba3e209ac435a7b37b7466527fdf964eb40497f045fd37fe65ec9",
+      "url": "https://github.com/Mehdi-Ldj/usb-can-rs485-dongle"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "gerhardmalberg",
+      "revision": "9aa976c289820253000bae025cf8e88dceaa9ef1",
+      "role": "training",
+      "source_set_sha256": "f073f83e28d16c40d00fd23fc0ec42faaa82c85ddee8512fc7c65ff83645c771",
+      "url": "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "pionixpublic",
+      "revision": "4b71526c811eeb8301a01fa5e46e48c1943d0da9",
+      "role": "training",
+      "source_set_sha256": "e539988dc8329762f60e2ec2fd7d8383d97de444738d1b075ff3b0e539b1668e",
+      "url": "https://github.com/PionixPublic/cb-eval-board"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "nohpei",
+      "revision": "fb6f89dc168761988e760ff747835060ed9c4fc7",
+      "role": "training",
+      "source_set_sha256": "7700fedf6c5808ccde6f2a53b77b730686130c9040671c909241e2e65683ba45",
+      "url": "https://github.com/NohPei/GeoMCU"
+    },
+    {
+      "license": "Apache-2.0",
+      "owner": "robojackets",
+      "revision": "dfdf81a12ed3a483fe5ddf723f1c6dfbae9436b3",
+      "role": "training",
+      "source_set_sha256": "592c8f2b9a20186f457181afa0b55b9b696427dcf753ce57ab783b3d7a628282",
+      "url": "https://github.com/RoboJackets/robocup-pcb"
+    },
+    {
+      "license": "Apache-2.0",
+      "owner": "antmicro",
+      "revision": "ea69666fa06f66a0691e50eebff9356cc2a08e32",
+      "role": "training",
+      "source_set_sha256": "053493428e59d76715f78d0421cf81701493247a501165f3a31982302d765c52",
+      "url": "https://github.com/antmicro/ov9281-camera-board"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "mitmedialab",
+      "revision": "9a0c21770e967b68a4ab5e6a5ae65d44953b1125",
+      "role": "training",
+      "source_set_sha256": "a5b701d609bfbdfa4d6ddf5a655ff399d3aa07037b896157a86356ef92fce187",
+      "url": "https://github.com/mitmedialab/generic-pan-tilt-pcb"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "pedalboard",
+      "revision": "a5da295ab9cdf77b1722d2244231fc5e60a1fc20",
+      "role": "training",
+      "source_set_sha256": "6405514ee20fba5c0213d5291a94ee337427ee77cb0107ae1fe84f1446647662",
+      "url": "https://github.com/pedalboard/pedalboard-hw"
+    },
+    {
+      "license": "MIT",
+      "owner": "atopile",
+      "revision": "619eda7f777558a3e500dbad9cc2941712881495",
+      "role": "training",
+      "source_set_sha256": "8df4e9bc9db42cd5e432f0a9caed136f152dd3b9a3ff942f4c1bbf401161a705",
+      "url": "https://github.com/atopile/atopile"
+    },
+    {
+      "license": "MIT",
+      "owner": "circuit-synth",
+      "revision": "3aaff18c056de7cbe8f5b0a3e1e6e7e7895f544e",
+      "role": "training",
+      "source_set_sha256": "a8298e4c977063891db1cc0bc6a037cbffec03e8a4f95d5ae26c8d322250518e",
+      "url": "https://github.com/circuit-synth/circuit-synth"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "owner": "szymontex",
+      "revision": "be80abdc8c5fddb366bbb997897e76d3adc9d885",
+      "role": "training",
+      "source_set_sha256": "c389331d0c1249c4d6e722cd86330bb1bf91d2e64ffe737860451e513640dcef",
+      "url": "https://github.com/szymontex/codeyourpcb"
+    },
+    {
+      "license": "MIT",
+      "owner": "manicpxy",
+      "revision": "b080ee933433a347a70a187185cf5bac6cab7423",
+      "role": "training",
+      "source_set_sha256": "1e8d2d1d628b614e0fe8b1c599dbfa70c33b5d014df4354b6a71ec85d32b7e5b",
+      "url": "https://github.com/manicpxy/dual-synchronous-buck-converter"
+    },
+    {
+      "license": "MIT",
+      "owner": "cimos",
+      "revision": "8af046d6a1839320a360a4b6790ac11eb27a78ae",
+      "role": "training",
+      "source_set_sha256": "d0fda5e43314c11c401e27302a3508f3371807a7bd879d06c1bbf57f3a0c6205",
+      "url": "https://github.com/Cimos/kicad-druid"
+    },
+    {
+      "license": "MIT",
+      "owner": "attahiruj",
+      "revision": "6ee0d38037a4fab0fa3987ac47a652784fcf7e78",
+      "role": "training",
+      "source_set_sha256": "2d79c6b7533229bd71d10de23039363caaf7df2020d8972d163a23046438f722",
+      "url": "https://github.com/attahiruj/kicad-evaltor"
+    },
+    {
+      "license": "Apache-2.0",
+      "owner": "idea-fasoc",
+      "revision": "0e962c9f9c37c30a5a4115c7e3023159dc1d0ad1",
+      "role": "training",
+      "source_set_sha256": "e8f5d81cd226e6159609bedd6004c203b54262b9e01dff8c124eca74cd49379b",
+      "url": "https://github.com/idea-fasoc/openfasoc-tapeouts"
+    },
+    {
+      "license": "MIT",
+      "owner": "takzen",
+      "revision": "c687f70a38cedb0da224a4e00ee1e85a91d90880",
+      "role": "training",
+      "source_set_sha256": "4cf3666fed6bc55c72fd68f1555605f65a0e815391c083450f07caec5278ce8f",
+      "url": "https://github.com/takzen/pcb-inspector"
+    },
+    {
+      "license": "Apache-2.0",
+      "owner": "pollen-robotics",
+      "revision": "5e51c0f28ae9aa3106cba077602d2e8df75e9215",
+      "role": "training",
+      "source_set_sha256": "7848cf1791490c12708b2fefd1a6e8f7b9cc1c9253502a8263a21815dbb9819a",
+      "url": "https://github.com/pollen-robotics/elec_Poulpe_2d"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "owner": "berkeleyhci",
+      "revision": "3a16864c0b2016176d13314ff3fee8c7eee3df3a",
+      "role": "training",
+      "source_set_sha256": "0aa11e90f7cb4a388cad8dc62cff5dd80afe451c7d138c5476ba15db841c0f74",
+      "url": "https://github.com/BerkeleyHCI/PolymorphicBlocks"
+    },
+    {
+      "license": "MIT",
+      "owner": "ajkumar-1907",
+      "revision": "244045cae8e9f00db82695ba72c1f2bd14855f76",
+      "role": "training",
+      "source_set_sha256": "b51f9e31708770ef111518875271f3bccce255969f8f87350ff79d0fef47ef9c",
+      "url": "https://github.com/ajkumar-1907/POWER-ELECTRONICS-LIB"
+    },
+    {
+      "license": "Apache-2.0",
+      "owner": "fossasia",
+      "revision": "c9d668747cf6cb6dd6fb204b8ea2e61044dfdfcc",
+      "role": "training",
+      "source_set_sha256": "a5a8c81fd3b5c48028f5b35536b74c696718f9439d4e92279d0374a7bfff1c75",
+      "url": "https://github.com/fossasia/pslab-hardware"
+    },
+    {
+      "license": "MIT OR Apache-2.0",
+      "owner": "vul-os",
+      "revision": "d8cf54d452867eb5fca43e35d5bb63d60c618511",
+      "role": "training",
+      "source_set_sha256": "45efebc6f4a8bcf09b0a68f5c34a15d7d2f533edd22bf87d3b63a6b989f63e5a",
+      "url": "https://github.com/vul-os/sirboard"
+    },
+    {
+      "license": "MIT",
+      "owner": "devbisme",
+      "revision": "b2794d9532617f1ec25dd0603258788bcf0dd596",
+      "role": "training",
+      "source_set_sha256": "f9b9f7d4f470a03cf22825e774d267ca38c21713c4f0fdda5c1131806434870c",
+      "url": "https://github.com/devbisme/skidl"
+    },
+    {
+      "license": "MIT",
+      "owner": "eevengers",
+      "revision": "cbcece0018b1c86109eba6a193d4ebe7c6f52e0a",
+      "role": "training",
+      "source_set_sha256": "6c2fa26b5170711797726444070ae3525ca54a95462d68b3e87597c84db0f834",
+      "url": "https://github.com/EEVengers/ThunderScope"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "sukrucankilic",
+      "revision": "c994f27b51086e5d0f1101507162d55bdb2cc00b",
+      "role": "training",
+      "source_set_sha256": "1c39dba376a139472c8f0da735dde360356d81b912a120508fd252076a08a4e3",
+      "url": "https://github.com/sukrucankilic/vmum-v6x"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "devjamescollier",
+      "revision": "28c0d373279e8f39a8755ebc16b77757f787f8c9",
+      "role": "training",
+      "source_set_sha256": "d8efe3c03ad3000b9c5661767c0a842d3b9b7b3b72494801c3512290c2d02eaa",
+      "url": "https://github.com/devjamescollier/Dual-Channel_Embedded_Power_Supply_Board"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "sametgokmen",
+      "revision": "df0479cafefb8c3352a888f8290c349f4ecdf8ba",
+      "role": "training",
+      "source_set_sha256": "5cac130b5e8fa87575000593d6af4b1c755b3e32fae062df7f5c240bede49ff1",
+      "url": "https://github.com/sametgokmen/ppg-pulse-sensor"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "joeltroughton",
+      "revision": "3fdb82477a9f5ed1c374189c9d4eb9d7cdb289f6",
+      "role": "training",
+      "source_set_sha256": "85e239a8905d47d3e42bc32c995ea65bc2d54d5dc39993cd6e720b71eb3cb6ad",
+      "url": "https://github.com/joeltroughton/uSMU"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "pierrejay",
+      "revision": "3ef76dede5bd7c72822831bd381079f3cb282ff5",
+      "role": "training",
+      "source_set_sha256": "c984bca5071878605c40aa0e175f8213c75ee1c9d6a3d5c2f761e1bfcd44ed70",
+      "url": "https://github.com/pierrejay/10base-t1l-usb-adapter"
+    },
+    {
+      "license": "CC-BY-4.0",
+      "owner": "telmomm",
+      "revision": "ea0efd2f0d5047cceef29464ca7e2b358a121cb9",
+      "role": "training",
+      "source_set_sha256": "1237c5542a726e975103840272627a4fe6a6f8241d1a49ee75ea5e42fbc568b2",
+      "url": "https://github.com/telmomm/nanovna-measurement-course"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "openservocore",
+      "revision": "573e21f47a61508dad21d003d59fec5446c1bd6e",
+      "role": "training",
+      "source_set_sha256": "08d92a870e3c91dbd591a23f6a57a7ffe239295e3886844bc817bd795202eb57",
+      "url": "https://github.com/OpenServoCore/osc-dev-m007"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "deanelectronics",
+      "revision": "8aa56ec1d38d48ca4002befa6661df5af2ba02b7",
+      "role": "training",
+      "source_set_sha256": "f977f9376f95dc445b8650f3a8befbdb349b4880756d5a919c2930faa09000b1",
+      "url": "https://github.com/deanelectronics/labla-pi5-logic-analyzer"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "awi-osbk",
+      "revision": "2111843b7b0d41166591535a85ba6c17e48f266a",
+      "role": "training",
+      "source_set_sha256": "b1ac51d19fe3249fbb46b4c1f5e28128144cef2d1c802c3c92c8f0b12b8a2044",
+      "url": "https://gitlab.awi.de/osbk/hardware-modules/i1"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "awi-osbk",
+      "revision": "acbd8da0381d7169764606bcb9293086659a3bae",
+      "role": "training",
+      "source_set_sha256": "c0af366d794048d1a4f1a0e7f6caadfbd5c2c666640c8169f127da8a7fe0434a",
+      "url": "https://gitlab.awi.de/osbk/hardware-modules/i2"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "soccentric-polaris",
+      "revision": "66b83bb057e25291f99d6458692bbc4f1729cbb7",
+      "role": "training",
+      "source_set_sha256": "d04a9344be3bfbab92ee91f1186217f6b3aa8b2ab5e3ed1da37a211b0a0d3df7",
+      "url": "https://github.com/soccentric-polaris/Polaris-Hardware-Reference-Design"
+    },
+    {
+      "license": "MIT",
+      "owner": "ncsu-high-powered-rocketry-club",
+      "revision": "748246e7b31e527e3aeeba9b3b09537f1703ec63",
+      "role": "training",
+      "source_set_sha256": "99661a09d2b634a7edf396d6d0a849bc5371d14815e89ed3eed328e3eccbabe0",
+      "url": "https://github.com/NCSU-High-Powered-Rocketry-Club/FIRM-KiCad"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "teklabsdigital",
+      "revision": "aba956370e9605277b855f118796df938cafe13e",
+      "role": "training",
+      "source_set_sha256": "9a832776cc4575b7dd58e2c6ac27169ba52e5b95d320b7cfa6480f3289273ebe",
+      "url": "https://github.com/teklabsdigital/hw-obd2-dongle"
+    },
+    {
+      "license": "MIT",
+      "owner": "raithchr",
+      "revision": "e58b0cb03168ae59a152e82bae862e9596178476",
+      "role": "training",
+      "source_set_sha256": "6505cd157590a49a12733f32232f132e29159958ec0fe886ac68bacb1160e4f8",
+      "url": "https://gitlab.com/RaithChr/lavarand-trng"
+    },
+    {
+      "license": "CC-BY-4.0",
+      "owner": "frameworkcomputer",
+      "revision": "2904a95d60d4ba771c5c3c56d6fdba7078243fe8",
+      "role": "training",
+      "source_set_sha256": "479929bc82e6703698b73aab83b782c947eecc7fe6e5ecf556607ec2cf916a5f",
+      "url": "https://github.com/FrameworkComputer/ExpansionCards"
+    },
+    {
+      "license": "BSD-3-Clause",
+      "owner": "scikit-rf",
+      "revision": "280c1eed543b533537c0e7e7d3aba9b43590dee3",
+      "role": "training",
+      "source_set_sha256": "1122e3f84e3f717814b532f0f03c618e815f38242918644a367231c63319a87a",
+      "url": "https://github.com/scikit-rf/scikit-rf"
+    },
+    {
+      "license": "MIT",
+      "owner": "teraytech",
+      "revision": "1ae960799e0048960539dba38e34655237a50236",
+      "role": "training",
+      "source_set_sha256": "fec17f267eaf0f8b54381fa67ba22c0d6454015d4681014c58e730be2d6a06a7",
+      "url": "https://github.com/TerayTech/microstrip_filters"
+    },
+    {
+      "license": "CC-BY-4.0",
+      "owner": "stanlayk",
+      "revision": "1876716c2bf2a2a7874027023469ca976220e6cc",
+      "role": "training",
+      "source_set_sha256": "f7e8511b57ba21c5bf148f1b35844c2a251cb3d0a02ae4bdfd8e267a1a25301b",
+      "url": "https://github.com/StanlayK/emc-shielding-data"
+    },
+    {
+      "license": "Apache-2.0",
+      "owner": "rmskkn",
+      "revision": "b4b2780adbe026408554ea84eb2ed878b8efa513",
+      "role": "training",
+      "source_set_sha256": "49d3c5859245caf1ee207dc499bfb02dd58898e66bf67dc4b313dcce8bfe3308",
+      "url": "https://github.com/rmskkn/better_erc"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "openservocore",
+      "revision": "9770178205f94d8e6a8b4bc9d777fe984c029f31",
+      "role": "training",
+      "source_set_sha256": "94c3fe77723767191cc24218db878222ba91a8f135c75c314bb11998eddd6b2c",
+      "url": "https://github.com/OpenServoCore/open-servo-core"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "hanqaqa",
+      "revision": "53b14b66d64f25c55f88971c1c1b51656126bd30",
+      "role": "training",
+      "source_set_sha256": "92fcd142f4cca0fe19e19b9a0de0df3232224a790fef10cf831628879dabcca5",
+      "url": "https://github.com/Hanqaqa/Easyduino"
+    },
+    {
+      "license": "Apache-2.0",
+      "owner": "sabas0ba",
+      "revision": "57fdfde0544612fe9f96dccf219d92645eeb6f26",
+      "role": "training",
+      "source_set_sha256": "910ffd46d4de3edb54d861046438410aeb9ee767ca11f88dc130a424f816205f",
+      "url": "https://github.com/sabas0ba/kicad_skills"
+    },
+    {
+      "license": "MIT",
+      "owner": "mszalawiga",
+      "revision": "ca4f8e48cbbb5a8a21de4121974827c7984ebcc4",
+      "role": "training",
+      "source_set_sha256": "8afa6dae7cf9f45069e02cf868b87a03359cef915c117e24a7364d9fed8abb55",
+      "url": "https://github.com/MSzalawiga/Payload-Control-Board"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "machdyne",
+      "revision": "b163187f1871adf0214f20eefdd27779fd43fd5f",
+      "role": "training",
+      "source_set_sha256": "885fbb227ab4d15d5d33f9b1fbbfd238fc6a32ae6cf4951ba9487d4235f7182a",
+      "url": "https://github.com/machdyne/kolsch"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "dcmini-org",
+      "revision": "853a425240b63aba7aa4f0544cb02e57113fe858",
+      "role": "training",
+      "source_set_sha256": "ef773184a61a61d9ea154ce435a69fc37a9f9c3ab62a0fc151b829506d283fec",
+      "url": "https://github.com/dcmini-org/dcmini-hw"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "jmears63",
+      "revision": "f4d1856cd5e943afe6692443a08b63bd9a69fe60",
+      "role": "training",
+      "source_set_sha256": "cde10a7d7b8a85d1589454b59201d7b2f381ab678a864f4eda99989a1abb310d",
+      "url": "https://github.com/jmears63/batgizmo-logger-kicad"
+    },
+    {
+      "license": "MIT",
+      "owner": "project-emerge",
+      "revision": "4f857b723aef9172997b72e0c1bf1c0196e244f2",
+      "role": "training",
+      "source_set_sha256": "3a0d9bc5c2b13a114c785e2b37df9b31303f93b3248e5e7099828fa74ce53975",
+      "url": "https://github.com/Project-Emerge/rover-circuit"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "r2-antmicro-osm-l-som"
+      ],
+      "license": "Apache-2.0",
+      "owner": "antmicro",
+      "revision": "241e7d299ee2facb4149a8df5f21f0102b09e6a9",
+      "role": "training",
+      "source_set_sha256": "b3b9e0fd833f97cb7597ab8694bde08e5f2d9c266c63fc7660cee61aebee6d0d",
+      "url": "https://github.com/antmicro/osm-l-bmc-som"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "freedom"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "beagleboard",
+      "revision": "3f99c08de7d81991f95eb2c23f30798a129ffdcf",
+      "role": "training",
+      "source_set_sha256": "17cb00908643f1bc9600a2ff4fa815f7a32632c97c36a8936a902bab58f86bc2",
+      "url": "https://github.com/beagleboard/beagleconnect-freedom"
+    },
+    {
+      "ids": [
+        "r4-eco-beech215-prop"
+      ],
+      "license": "MIT",
+      "owner": "billmallard",
+      "revision": "da1868521a347c24ed71f7208771d44dca63ab07",
+      "role": "training",
+      "source_set_sha256": "463cc219f125273beee69af951dfbe4a0563024eac02fba75794bedf6f6b2a56",
+      "url": "https://github.com/billmallard/Beech215PropController"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "accurate-hold"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "boukabache",
+      "revision": "7ba23bdc660fb232a2bcb783df9d95c5cc768b11",
+      "role": "training",
+      "source_set_sha256": "af8494080a2dc378b3f22759cb5208e16b381d5baf484cc3cf41278523646c4a",
+      "url": "https://github.com/boukabache/ACCURATE2_EvalBoard"
+    },
+    {
+      "ids": [
+        "r4-sci-pc104-cubesat-kicad"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "cameronbrooks11",
+      "revision": "e074bc1ffe8a2ad9ba9a24092696fd371730b380",
+      "role": "training",
+      "source_set_sha256": "c0d0b59b2152ead574f530bff60b2d8a995e5c001a6328d33a3a0bb3f4e782f1",
+      "url": "https://github.com/CameronBrooks11/PC104-Standard-KiCad"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "seed-hold"
+      ],
+      "license": "CERN-OHL-P-2.0 with separate component terms",
+      "owner": "daisyaudio",
+      "revision": "5f979f2d4fa3e2eded1152127a567347f031e893",
+      "role": "training",
+      "source_set_sha256": "4fbcad71ea4babbb6bdf95c703b3c445fc215b4524c6d28c37a88a40de72cf3f",
+      "url": "https://github.com/daisyaudio/Seed3-DevKit-Eurorack"
+    },
+    {
+      "ids": [
+        "r4-spice-zams"
+      ],
+      "license": "Apache-2.0",
+      "owner": "ds54e",
+      "revision": "feb8d0c8ffe3297e6f5acea08b16f6d426b6611d",
+      "role": "training",
+      "source_set_sha256": "cb9e8e16057a92f0e9a057678e4b4949d3eda077f83d932ec40f31ab00246ffa",
+      "url": "https://github.com/ds54e/zams"
+    },
+    {
+      "ids": [
+        "r4-decl-kicad-yaml"
+      ],
+      "license": "MIT",
+      "owner": "edcs",
+      "revision": "bcc7bd4abc45bff8af70e5bfc41b7016f2ad484c",
+      "role": "training",
+      "source_set_sha256": "f329a5e920182db001cebbc121c1caa22c7b1275a9847a3b7fb1346eda361f15",
+      "url": "https://github.com/edcs/kicad-yaml"
+    },
+    {
+      "ids": [
+        "r4-spice-diamond-sg13g2",
+        "diamond"
+      ],
+      "license": "MIT",
+      "owner": "edneymatheus",
+      "revision": "c7a2bc04cf8c13c3924125d0290a5e2ba627e6cb",
+      "role": "training",
+      "source_set_sha256": "44705d2ce600cad07105f057e919e8e0cf58fc20bbf3a4e807894f28407c14d1",
+      "url": "https://github.com/edneymatheus/open-analog-diamond-testbench"
+    },
+    {
+      "ids": [
+        "r4-decl-eigenlucy-esphome"
+      ],
+      "license": "MIT",
+      "owner": "eigenlucy",
+      "revision": "36110ab82dfbeae9b19ae47f81f40bfd8cf12f07",
+      "role": "training",
+      "source_set_sha256": "75066bb68e40cfdc09e0509b0f78bfde2271459a6b6d817129baa9a79f8493f6",
+      "url": "https://github.com/eigenlucy/ESPHome-Panel"
+    },
+    {
+      "ids": [
+        "r4-decl-eigenlucy-uvlamp"
+      ],
+      "license": "MIT",
+      "owner": "eigenlucy",
+      "revision": "8f4f363c6e634d33eb33e0825d4c9dcb646a6e62",
+      "role": "training",
+      "source_set_sha256": "6704d6f614315dc7f27a38556df55828c3c2cbc4074f9a862e121ce95d137b2e",
+      "url": "https://github.com/eigenlucy/uv-lamp"
+    },
+    {
+      "ids": [
+        "r4-decl-eugenio-atostat"
+      ],
+      "license": "MIT",
+      "owner": "eugenio",
+      "revision": "530939c99a598bb59c4f1d747423fca5da183fba",
+      "role": "training",
+      "source_set_sha256": "8c455b3ebb2fcf2b8f6952a7b31c5a7a28a3f9cf2ea8670d84a6c9cbbc17f10f",
+      "url": "https://github.com/eugenio/atostat"
+    },
+    {
+      "ids": [
+        "r4-sci-kubisat"
+      ],
+      "license": "MIT",
+      "owner": "gredzikk",
+      "revision": "2ebe92349db16ce17456633a3f89055a221368d3",
+      "role": "training",
+      "source_set_sha256": "39f9828f35134a44fb8552e8fa0f3601cd63e665e2521f5dd27f4e4362434d7f",
+      "url": "https://github.com/gredzikk/kubisat"
+    },
+    {
+      "ids": [
+        "r4-std-kicad-pcb-workshop"
+      ],
+      "license": "MIT / CC-BY-4.0",
+      "owner": "hegheyuxel",
+      "revision": "074167e7d1b14099f8214529c0b1b4d2fe2869c5",
+      "role": "training",
+      "source_set_sha256": "9aab11ec5a2f46955b9e129b344bf460adf97f2aaceea10f422be792eb5d0aad",
+      "url": "https://github.com/hegheyuxel/KiCad-PCB-Design-Workshop"
+    },
+    {
+      "ids": [
+        "r4-spice-transient-solver",
+        "transient-examples"
+      ],
+      "license": "MIT",
+      "owner": "ik-786",
+      "revision": "fea74f99f4bf6aa1fb77853d983813c936209643",
+      "role": "training",
+      "source_set_sha256": "112a60987476dc69e6d64c09b2df6a02089c7dffc875b3a51214fbb351175da3",
+      "url": "https://github.com/ik-786/spice-transient-solver"
+    },
+    {
+      "ids": [
+        "r4-decl-wled-atopile",
+        "led-columns"
+      ],
+      "license": "Apache-2.0",
+      "owner": "jaikr-dev",
+      "revision": "9c50df5b772f381a3ed31814969f3dd8548ab597",
+      "role": "training",
+      "source_set_sha256": "e2b9a2fcf67b55b749f198e6f6fbd791c2ac4ce052377afc2204665865e38150",
+      "url": "https://github.com/jaikr-dev/wled-board-atopile-workshop"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "jonathanrandall"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "jonathanrandall",
+      "revision": "66a2616b3bff252392b95749a6af20d1ba99755e",
+      "role": "training",
+      "source_set_sha256": "da4b33947c608fd75d1c444769f03e2de92b2c19c14a04e37ae6293f17a97322",
+      "url": "https://github.com/jonathanrandall/four_motor_controller"
+    },
+    {
+      "ids": [
+        "r4-eco-shieldsigner"
+      ],
+      "license": "MIT",
+      "owner": "lightningspore",
+      "revision": "3bd391b68bab758e4f2062e35e94d9070c0b62a2",
+      "role": "training",
+      "source_set_sha256": "1f904d050623f72e33deafc7d52fea20e2f87e987fa894ede6a41bc78c311c2d",
+      "url": "https://github.com/lightningspore/shieldsigner-dev"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "r3-hold-vinyl-adc"
+      ],
+      "license": "private only, README MIT with personal and educational qualification",
+      "owner": "madsrudolph",
+      "revision": "a9bbc4526a0ef3ae44873ee6ab4d16ea4afb2c28",
+      "role": "training",
+      "source_set_sha256": "04569bb496998a9d16d2fc6f45a36a45142d01758b10eb926a818ddd71aa7ea5",
+      "url": "https://github.com/MadsRudolph/vinyl-adc"
+    },
+    {
+      "ids": [
+        "r4-decl-circuit-weaver"
+      ],
+      "license": "MIT",
+      "owner": "mattpainter701",
+      "revision": "6ae2043fff109959cd4aa591ae2b30bc550e4fd3",
+      "role": "training",
+      "source_set_sha256": "3dc5c214ba45fbf0c3db854d6f6f608d7245d78c93909a78478bb8962592bcdb",
+      "url": "https://github.com/mattpainter701/circuit-weaver"
+    },
+    {
+      "ids": [
+        "radio-carrier"
+      ],
+      "license": "MIT",
+      "owner": "mentarus",
+      "revision": "6cdd90250d059dc13902ada4c9fbb70501cecfe6",
+      "role": "training",
+      "source_set_sha256": "cc4b07fddb327aa0343c4d39ebc079f1dda712cfa9ac63fbbacb93364d6a1894",
+      "url": "https://github.com/mentarus/nrf52-pro-micro-sx1281-carrier-board"
+    },
+    {
+      "ids": [
+        "r4-eco-muffinbyte-esp32s3"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "muffinbytelabs",
+      "revision": "04b98e40dccaddb10dd7cda698122e4241da181c",
+      "role": "training",
+      "source_set_sha256": "edde76cc0f830d67d1591d70a23360313005bda1993cf4a69dae20773811116a",
+      "url": "https://github.com/MuffinByteLabs/esp32s3-plant-monitor"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "r3-hold-jpl-open-source-rover"
+      ],
+      "license": "Apache-2.0",
+      "owner": "nasa-jpl",
+      "revision": "725d5b7e10a92ba8dc64480ce287313c68fa150f",
+      "role": "training",
+      "source_set_sha256": "544bf2dc2a20a3202201cf8295d307382dd3b35626d61484fbfb886759619a8d",
+      "url": "https://github.com/nasa-jpl/open-source-rover"
+    },
+    {
+      "ids": [
+        "r4-osh-funcgen-1mhz"
+      ],
+      "license": "CERN-OHL-P-2.0 / MIT",
+      "owner": "nfs25",
+      "revision": "d9a300581165cb9e1976b4debfc77ff5ae685cfa",
+      "role": "training",
+      "source_set_sha256": "a0b87b31c141cc9c3c524a1264863ebb6343dc72f701aec713fe379593fcebb2",
+      "url": "https://github.com/nfs25/open-source-function-generator"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "iris-hold"
+      ],
+      "license": "CERN-OHL-P-2.0 with vendor exclusions",
+      "owner": "openic-org",
+      "revision": "11a960ee4e2f1894588fb71ddbc1d89d58b71881",
+      "role": "training",
+      "source_set_sha256": "c539fcbe13f3869812c13900799b4f221657060d2fbec688ef7c3e276805b1d6",
+      "url": "https://github.com/openic-org/iris-128"
+    },
+    {
+      "ids": [
+        "r4-sci-osrf-ovc"
+      ],
+      "license": "CERN-OHL-P-2.0 / Apache-2.0 / CC0-1.0",
+      "owner": "osrf",
+      "revision": "88c1077f226477ac807aa9ecdf3ab58a07da1fb8",
+      "role": "training",
+      "source_set_sha256": "3a7d35478a2081416cc63d33c4fdb86833f1e75a69b872f3e77dd93f13a3b416",
+      "url": "https://github.com/osrf/ovc"
+    },
+    {
+      "ids": [
+        "r4-eco-kv260-ias2rf"
+      ],
+      "license": "Apache-2.0",
+      "owner": "pablosoage",
+      "revision": "0e27c533d2b63d76af30d1d19b6837c0e3c862dd",
+      "role": "training",
+      "source_set_sha256": "e6f3a64072aa05b7bfd89186685cdf4de6a9646aedf03cc3352b3e1d272159e4",
+      "url": "https://github.com/PabloSoage/kv260-ias2rf"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "r2-hold-pionix-yeti"
+      ],
+      "license": "CERN-OHL-P-2.0 (mixed footprints)",
+      "owner": "pionixpublic",
+      "revision": "0a9f9c9bd2c6b347671518fcea7e06e2410d8df6",
+      "role": "training",
+      "source_set_sha256": "e854b4c216dcfccf97be5b4ed67cf059974237682598c54152ccd8c72b27d07c",
+      "url": "https://github.com/PionixPublic/reference-hardware"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "r2-linear-psu"
+      ],
+      "license": "CERN-OHL-P-2.0 AND MIT",
+      "owner": "pmatecki97",
+      "revision": "3e73d85216523c99861ef4eda9b9acf1732c07b8",
+      "role": "training",
+      "source_set_sha256": "d2aece94debba5c458eb3939380a247a8b63642696ec7688b6857ecaed7a1dd3",
+      "url": "https://github.com/pmatecki97/linear-lab-psu-0-30v-3a"
+    },
+    {
+      "group": "A",
+      "ids": [
+        "sensy"
+      ],
+      "license": "MIT AND CERN-OHL-P-2.0",
+      "owner": "protocentral",
+      "revision": "e2878aabd8ee3822821a76956e176485c05cfb50",
+      "role": "training",
+      "source_set_sha256": "f1c7da150e0a13348ef3a9ed071d72a9264af38e74de825a647a8f87d0dbf2dd",
+      "url": "https://github.com/Protocentral/protocentral_sensything_hardware"
+    },
+    {
+      "ids": [
+        "r4-osh-stm32-adc-dac"
+      ],
+      "license": "MIT",
+      "owner": "republicofmakers",
+      "revision": "ba8eaf21e43be88a12ed6ec01f71e368222f080c",
+      "role": "training",
+      "source_set_sha256": "93609980976c37bd2e15031847e91d89f923b157e9322b40760c5ed3eb36a744",
+      "url": "https://github.com/republicofmakers/HW-KICAD-MCU-STM32-External-ADC-DAC"
+    },
+    {
+      "ids": [
+        "rpdap"
+      ],
+      "license": "MIT",
+      "owner": "rubenbaldewsing",
+      "revision": "0cfa54563264aceb2af728fd54f5d30e35d6ff87",
+      "role": "training",
+      "source_set_sha256": "a292ee9d62455dd7155f0956235793e996d1692da7a3f527f7cdf6e4b29fd30f",
+      "url": "https://github.com/rubenbaldewsing/RPDAP"
+    },
+    {
+      "ids": [
+        "r4-osh-simplebldc"
+      ],
+      "license": "MIT",
+      "owner": "techn0man1ac",
+      "revision": "1574b3d65bac637b89d35b9f9cabd75677cfa6cc",
+      "role": "training",
+      "source_set_sha256": "79d9b1f0d70486e7e7e0384588bd2f339d93fa7e8da43314e6b827e8750b7758",
+      "url": "https://github.com/techn0man1ac/SimpleBLDC"
+    },
+    {
+      "ids": [
+        "r4-osh-openshortwave"
+      ],
+      "license": "CERN-OHL-P-2.0 / MIT / CC-BY-4.0",
+      "owner": "technikweber",
+      "revision": "b8713b7c6a0c21665cddbf0c121356e4bd4cc527",
+      "role": "training",
+      "source_set_sha256": "1a41cead8f1a3efcefd0a62b9945e7c85bf4c456c6c5a3a21d24f53898cfcd0a",
+      "url": "https://github.com/TechnikWeber/OpenShortWave"
+    },
+    {
+      "ids": [
+        "r4-decl-kikit"
+      ],
+      "license": "MIT",
+      "owner": "yaqwsx",
+      "revision": "0039e886bedd4538de840c219bd4df40b88257c1",
+      "role": "training",
+      "source_set_sha256": "45a94d615700521bc039ff8e7240c55138a7f4e91e7dc1ee16f135ec92943efa",
+      "url": "https://github.com/yaqwsx/KiKit"
+    },
+    {
+      "ids": [
+        "array-shift"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "pansodtee, pattawong",
+      "revision": "PMC8445456",
+      "role": "audit only",
+      "source_set_sha256": "507ca42599cfa5d797beb3cf515e30a0d0879d3b6f5cbfc2e1ede392ae442cbc",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC8445456"
+    },
+    {
+      "ids": [
+        "chamber-lines"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "kasper, johanna",
+      "revision": "167116",
+      "role": "audit only",
+      "source_set_sha256": "9a99dc447bfbf47576cd54d802901b48199c989366e6f3562c8866fda9d9c1c6",
+      "url": "https://zenodo.org/records/167116"
+    },
+    {
+      "ids": [
+        "cyber-egg"
+      ],
+      "license": "MIT",
+      "owner": "ranzbak",
+      "revision": "f15aaebfc7b38a7d6d03b03f140e608578ad7b57",
+      "role": "audit only",
+      "source_set_sha256": "5a46349e68a66131d872d9c2d1195131f85a165a71a88c26f693cc8b372355ed",
+      "url": "https://codeberg.org/Ranzbak/bornhack2026-hardware/src/commit/f15aaebfc7b38a7d6d03b03f140e608578ad7b57"
+    },
+    {
+      "ids": [
+        "kickstat-bias"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "hoilett, orlando s",
+      "revision": "PMC7219484",
+      "role": "audit only",
+      "source_set_sha256": "0697bc218622fcd0f3d60998a74ce013e1ef0a0171fb47fe9da412688a2de689",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC7219484"
+    },
+    {
+      "ids": [
+        "meter-pairs"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "aaron lee and chad flinn",
+      "revision": "crisscross-voltmeter-method",
+      "role": "audit only",
+      "source_set_sha256": "d6f9265095d92ae74785f3c1796654d19b3f98d445bed277594a54700fcaf197",
+      "url": "https://pressbooks.bccampus.ca/basicmotorcontrol/chapter/crisscross-voltmeter-method"
+    },
+    {
+      "ids": [
+        "r4-vis-zenodo-mpipcb",
+        "mpi-lighting"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "candido de oliveira, diulhio",
+      "revision": "8213098",
+      "role": "audit only",
+      "source_set_sha256": "b1bab1b346914020bb42df1227815f359db776a849140d77fe6b6ee66d3c93cc",
+      "url": "https://zenodo.org/records/8213098"
+    },
+    {
+      "ids": [
+        "mystat-inspection"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "irving, p",
+      "revision": "PMC9041188",
+      "role": "audit only",
+      "source_set_sha256": "172f5d8c39341ab5002525297f7e9ce04f3dd03f5c5c0c5f0439e7e3cc0fd808",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC9041188"
+    },
+    {
+      "ids": [
+        "oasis-iepe"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "zobel, oliver maximilian",
+      "revision": "13763227",
+      "role": "audit only",
+      "source_set_sha256": "467a062cc5d86eb8f1574532c06c348abc423f641d87d77e3b3466a097a6e2ce",
+      "url": "https://zenodo.org/records/13763227"
+    },
+    {
+      "ids": [
+        "openamp-path"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "alam, syed muhammad",
+      "revision": "PMC13825650",
+      "role": "audit only",
+      "source_set_sha256": "f2b88c705eb722b8470312c40dc3892711fff16ab41ed670151ff33af2263bc8",
+      "url": "https://pmc.ncbi.nlm.nih.gov/articles/PMC13825650"
+    },
+    {
+      "ids": [
+        "r4-vis-zenodo-pcbvision",
+        "pcb-vision"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "arbash, elias",
+      "revision": "10617721",
+      "role": "audit only",
+      "source_set_sha256": "5f3d3a3e6d956649eef3dab83fa67bd644f811f0a38ff3533e6d9dafeef6b036",
+      "url": "https://zenodo.org/records/10617721"
+    },
+    {
+      "ids": [
+        "power-sensor"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "schoonderbeek, gijs",
+      "revision": "15039399",
+      "role": "audit only",
+      "source_set_sha256": "ab242fb0fcc4b66cc2ffb63ffc28ee3584a83e2b6325727d4cf67887c3486aa2",
+      "url": "https://zenodo.org/records/15039399"
+    },
+    {
+      "ids": [
+        "r4-decl-schgen"
+      ],
+      "license": "Apache-2.0",
+      "owner": "kidmosey",
+      "revision": "6a4c0e1e5d0a5ad3811beec3b8c1dd4ddfea281b",
+      "role": "audit only",
+      "source_set_sha256": "af57fffbf86de2760f45fbebbd1d28b5cdfb65ddd38a8068f52ff272c9930777",
+      "url": "https://github.com/kidmosey/SchGen/tree/6a4c0e1e5d0a5ad3811beec3b8c1dd4ddfea281b"
+    },
+    {
+      "ids": [
+        "r4-osh-codeberg-bbcmicro"
+      ],
+      "license": "MIT",
+      "owner": "turmoni",
+      "revision": "bbc_micro_kicad",
+      "role": "audit only",
+      "source_set_sha256": "9513d244c1051f4afd0686e755412a1411791cac4101ebbc4936835b1e2e886c",
+      "url": "https://codeberg.org/turmoni/bbc_micro_kicad"
+    },
+    {
+      "ids": [
+        "r4-osh-teensy-eurorack"
+      ],
+      "license": "MIT",
+      "owner": "newdigate",
+      "revision": "237c0e698e3afaa43a0606a6f96fa6ea0d4e08a0",
+      "role": "audit only",
+      "source_set_sha256": "b9a76154cfc625da0c592a92eb3adb84216a7a687b78e5348d199eac88be8aa7",
+      "url": "https://github.com/newdigate/teensy-eurorack/tree/237c0e698e3afaa43a0606a6f96fa6ea0d4e08a0"
+    },
+    {
+      "ids": [
+        "r4-sci-embl-microfpga"
+      ],
+      "license": "MIT",
+      "owner": "mufpga",
+      "revision": "7f3e23543c9948c55b7f8a445d99c93e96935c93",
+      "role": "audit only",
+      "source_set_sha256": "a85e5252eb7408e1885ba4b3b8586f11e8e7e6c1c1f5cdf239ba41eb23da17e6",
+      "url": "https://github.com/mufpga/MicroFPGA-electronics/tree/7f3e23543c9948c55b7f8a445d99c93e96935c93"
+    },
+    {
+      "ids": [
+        "r4-sci-nrel-opet"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "natlabrockies",
+      "revision": "7523b2b96a57109c2c694d3a35bebe4ede9908fb",
+      "role": "audit only",
+      "source_set_sha256": "de355b7b2e6523a4ab0d94147e9afa8ba188f63aa580b65ef425b8691c74cbea",
+      "url": "https://github.com/NREL/opet-hardware/tree/7523b2b96a57109c2c694d3a35bebe4ede9908fb"
+    },
+    {
+      "ids": [
+        "r4-sci-openvent-bristol"
+      ],
+      "license": "MIT",
+      "owner": "open-vent-bristol",
+      "revision": "58e4e2b82c1182110302c8bd8613aae13a4d9b00",
+      "role": "audit only",
+      "source_set_sha256": "e90cedbe3c59ff79689cebcf09f37064f0cbde3d5b065587d888274c888e01f4",
+      "url": "https://github.com/Open-Vent-Bristol/OpenVent-Bristol_KiCad/tree/58e4e2b82c1182110302c8bd8613aae13a4d9b00"
+    },
+    {
+      "ids": [
+        "r4-sci-uci-nanostat"
+      ],
+      "license": "MIT",
+      "owner": "peterjburke",
+      "revision": "da3e52d8c82da95579ceaed8b8f02be1973c5ff5",
+      "role": "audit only",
+      "source_set_sha256": "099a61c56bbea1097e3b914cb873f0fe13798e3ea9aba6c7d43070527fb68596",
+      "url": "https://github.com/PeterJBurke/Nanostat/tree/da3e52d8c82da95579ceaed8b8f02be1973c5ff5"
+    },
+    {
+      "ids": [
+        "r4-sci-zenodo-openmct"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "openmct authors (hardwarex / zenodo)",
+      "revision": "19986592",
+      "role": "audit only",
+      "source_set_sha256": "d667b35aa49522bba3fd3971f02a5a58872bd49832a610db4d951bbff274b871",
+      "url": "https://zenodo.org/records/19986592"
+    },
+    {
+      "ids": [
+        "r4-spice-analogcoder"
+      ],
+      "license": "MIT",
+      "owner": "laiyao1",
+      "revision": "591a865427bc1e271c8b1f3c88d8be13c350df4f",
+      "role": "audit only",
+      "source_set_sha256": "9d74e96f66f948eae9783af5192c98eeb2d3bcb06e19b8d0b81e5e82516a846d",
+      "url": "https://github.com/laiyao1/AnalogCoder/tree/591a865427bc1e271c8b1f3c88d8be13c350df4f"
+    },
+    {
+      "ids": [
+        "r4-std-nasa-hdbk-4001"
+      ],
+      "license": "US-Gov-17-USC-105",
+      "owner": "nasa technical reports server (us government)",
+      "revision": "19980218875",
+      "role": "audit only",
+      "source_set_sha256": "f95dd556169ebffee1eea65397649f8d6d24c291abd3477010e0706ca39b4725",
+      "url": "https://ntrs.nasa.gov/citations/19980218875"
+    },
+    {
+      "ids": [
+        "r4-std-nasa-pcb-inspection-2018"
+      ],
+      "license": "US-Gov-17-USC-105",
+      "owner": "nasa goddard space flight center (us government)",
+      "revision": "20180005658",
+      "role": "audit only",
+      "source_set_sha256": "eaa33035bfe19050ed30a28eec8bacc2614e4d30739def06bc68cb9ccd37f861",
+      "url": "https://ntrs.nasa.gov/citations/20180005658"
+    },
+    {
+      "ids": [
+        "r4-std-nist-tn1013-tem-cell"
+      ],
+      "license": "US-Gov-17-USC-105",
+      "owner": "national institute of standards and technology (us government)",
+      "revision": "nbstechnicalnote1013.pdf",
+      "role": "audit only",
+      "source_set_sha256": "cdea603ee0a08126f1f30feff213ceef7d9ab37ca258c2eea1f156d4c2d13d9a",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1013.pdf"
+    },
+    {
+      "ids": [
+        "r4-std-nist-tn1099-emc-metrology"
+      ],
+      "license": "US-Gov-17-USC-105",
+      "owner": "national institute of standards and technology (us government)",
+      "revision": "nbstechnicalnote1099.pdf",
+      "role": "audit only",
+      "source_set_sha256": "2b8b8956dd686d2d44a14db90039bd3f9088f7af65a4a7f4c4359b9c11ad4c6b",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1099.pdf"
+    },
+    {
+      "ids": [
+        "r4-std-nist-tn1507-oats-antenna"
+      ],
+      "license": "US-Gov-17-USC-105",
+      "owner": "national institute of standards and technology (us government)",
+      "revision": "nbstechnicalnote1507.pdf",
+      "role": "audit only",
+      "source_set_sha256": "47986e3d5b466526419f7e8180e4bdda8b8cd0cf26bfbda424a796e44be60598",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1507.pdf"
+    },
+    {
+      "ids": [
+        "r4-std-nist-tn1885-wireless-coex"
+      ],
+      "license": "US-Gov-17-USC-105",
+      "owner": "national institute of standards and technology (us government)",
+      "revision": "NIST.TN.1885.pdf",
+      "role": "audit only",
+      "source_set_sha256": "71c9fa5a962bbc1a93aaeb95eed40bd8eec2d9d7cf8f715fa7dcd7836e860d05",
+      "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1885.pdf"
+    },
+    {
+      "ids": [
+        "r4-vis-dataverse-ee-3d"
+      ],
+      "license": "CC0-1.0",
+      "owner": "benedikt scheffler & patrick brundl (harvard dataverse)",
+      "revision": "D3ODGT",
+      "role": "audit only",
+      "source_set_sha256": "bf9290719a2cbdbce0a437bcab8a84cdf2a4381707682e6caa8a45366c47a9b7",
+      "url": "https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/D3ODGT"
+    },
+    {
+      "ids": [
+        "r4-vis-figshare-dspcbsd"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "dspcbsd+ authors (figshare)",
+      "revision": "24970329",
+      "role": "audit only",
+      "source_set_sha256": "25d5af2ed7853c161dc462d8c082f07bc02a3eddcd821099af04ea02a648d087",
+      "url": "https://figshare.com/articles/dataset/DsPCBSD_/24970329"
+    },
+    {
+      "ids": [
+        "r4-vis-figshare-ecf"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "ecf-dataset authors (figshare)",
+      "revision": "30998035",
+      "role": "audit only",
+      "source_set_sha256": "8df79d0ab86fe399e8247271cfdf72fcfc96a250b74fc393acce23504ce9fba2",
+      "url": "https://figshare.com/articles/dataset/Electronic_component_surface_defect_dataset/30998035"
+    },
+    {
+      "ids": [
+        "r4-vis-github-deeppcb"
+      ],
+      "license": "MIT",
+      "owner": "phoenixtreeember",
+      "revision": "08e98c4db5922613fb97176eb3d6497d48260cb1",
+      "role": "audit only",
+      "source_set_sha256": "27a9f56c291cca6df3e455bbd0de138387b52c54845e1ddd3237003f514689a5",
+      "url": "https://github.com/PhoenixTreeember/DeepPCB/tree/08e98c4db5922613fb97176eb3d6497d48260cb1"
+    },
+    {
+      "ids": [
+        "r4-vis-mendeley-defectdet"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "mendeley data authors (10.17632/t9d9zs3bmb.1)",
+      "revision": "1",
+      "role": "audit only",
+      "source_set_sha256": "7e2c9f19588020b2eaac66695d61a0dc10b1a2b1ea213b84920fccc093998425",
+      "url": "https://data.mendeley.com/datasets/t9d9zs3bmb/1"
+    },
+    {
+      "ids": [
+        "r4-vis-mendeley-mixedpcb"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "v. kumar ancha et al. (mendeley data 10.17632/fj4krvmrr5.4)",
+      "revision": "4",
+      "role": "audit only",
+      "source_set_sha256": "53b67cbfd72e6ff4a823c9dea0542d7b482ed98cab48a85821925a8089a61acb",
+      "url": "https://data.mendeley.com/datasets/fj4krvmrr5/4"
+    },
+    {
+      "ids": [
+        "r4-vis-mendeley-pcbdefect"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "mendeley data authors (10.17632/vdj74sngvn.2)",
+      "revision": "2",
+      "role": "audit only",
+      "source_set_sha256": "927715d8d6736128d78c837e691721aabf5a7f73a43ebf182177b55650695319",
+      "url": "https://data.mendeley.com/datasets/vdj74sngvn/2"
+    },
+    {
+      "ids": [
+        "r4-vis-pcbct-seg"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "hjl6868",
+      "revision": "2786b057682235de0f10876443f9491edd3151fe",
+      "role": "audit only",
+      "source_set_sha256": "f2e6e0e7e031684fca68fec28ef510340dd242c138a7bcbfe6c44aac180963ae",
+      "url": "https://github.com/hjl6868/PCBCT-seg/tree/2786b057682235de0f10876443f9491edd3151fe"
+    },
+    {
+      "ids": [
+        "r4-vis-zenodo-pcbspdefect"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "pcbspdefect authors (zenodo)",
+      "revision": "23307359",
+      "role": "audit only",
+      "source_set_sha256": "abcc0b8858776796162704df0fad443b9e36ac33289195caa0cc491dfe2f0494",
+      "url": "https://zenodo.org/records/23307359"
+    },
+    {
+      "ids": [
+        "skimibowi"
+      ],
+      "license": "MIT",
+      "owner": "jvestman",
+      "revision": "594bae55117fc2f8c2e765576d2818a1280b2eb6",
+      "role": "audit only",
+      "source_set_sha256": "fd09bc8f47445a5f0e36ea40809a2f992a9573ba854994aae15116dc7f81a00a",
+      "url": "https://github.com/jvestman/skimibowi/tree/594bae55117fc2f8c2e765576d2818a1280b2eb6"
+    },
+    {
+      "ids": [
+        "strand-inspection"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "scheck, albert",
+      "revision": "16686806",
+      "role": "audit only",
+      "source_set_sha256": "32b47d4e60ff9769a6fa0e9b0e4ee7c333d440cbba4f4387dfc0d7692f7196ba",
+      "url": "https://zenodo.org/records/16686806"
+    },
+    {
+      "ids": [
+        "r2-kicad-tools"
+      ],
+      "license": "MIT",
+      "owner": "2amlogic",
+      "revision": "5cd76928f413ad84f788f05cfa91bf87632bdd19",
+      "role": "audit only",
+      "source_set_sha256": "e5c4a4efab482d748bb62ee711150bc83e69a6bab29bd77ffadbcc019fc9e255",
+      "url": "https://github.com/2AMLogic/kicad-tools"
+    },
+    {
+      "ids": [
+        "r3-aklofas-kicad-happy"
+      ],
+      "license": "MIT",
+      "owner": "aklofas",
+      "revision": "84dd153ff6bb4f9489d8d2d1876bdc94b338bda1",
+      "role": "audit only",
+      "source_set_sha256": "cb50fdea40f7bbaf53e2f80ac094ee88a118b2e8e7aec51be778bd4e275b0642",
+      "url": "https://github.com/aklofas/kicad-happy"
+    },
+    {
+      "ids": [
+        "r2-align-public"
+      ],
+      "license": "BSD-3-Clause",
+      "owner": "align-analoglayout",
+      "revision": "8d3cc2e9aa5511315203eb5cbfd00d2c88fdbd18",
+      "role": "audit only",
+      "source_set_sha256": "541b4f18a0f31fb4e3edfa5bb8b51c629aefeb6d381f3b71664c4ff62f4b77ca",
+      "url": "https://github.com/ALIGN-analoglayout/ALIGN-public"
+    },
+    {
+      "ids": [
+        "r2-circuitgenome"
+      ],
+      "license": "MIT",
+      "owner": "analog-ml",
+      "revision": "984d26db35be728b2b969184aaf1da8a7778e3b8",
+      "role": "audit only",
+      "source_set_sha256": "43b99e07cee7ae44426234f727f5cffde77b521bb05cb3e30120a61616d7588d",
+      "url": "https://github.com/analog-ml/CircuitGenome"
+    },
+    {
+      "ids": [
+        "r3-falcon-analog-ml"
+      ],
+      "license": "MIT",
+      "owner": "asalmehradfar",
+      "revision": "845145c0091fd10c3eaa0bc3d32ca95bfc519550",
+      "role": "audit only",
+      "source_set_sha256": "64cb5fa2e6d129de97208003107a0288345cdb275af9b9317944a1075c89dbf8",
+      "url": "https://github.com/AsalMehradfar/FALCON"
+    },
+    {
+      "ids": [
+        "r3-aicircuit-analog-rf"
+      ],
+      "license": "MIT",
+      "owner": "avestimehrresearchgroup",
+      "revision": "eaf803a6b17151bd44b7ec1bbcc36a8a8897d751",
+      "role": "audit only",
+      "source_set_sha256": "50cd9ac59c2cc698ad47ccc8f3516489900b94a6d7d1dca8217a81ea1fa50457",
+      "url": "https://github.com/AvestimehrResearchGroup/AICircuit"
+    },
+    {
+      "ids": [
+        "r2-azonenberg-checklist"
+      ],
+      "license": "BSD-3-Clause",
+      "owner": "azonenberg",
+      "revision": "70d8b77d07f7e559a887baf14a22113f4855f2f5",
+      "role": "audit only",
+      "source_set_sha256": "113d241d728504ba49b8ad7bfd4dfd1dcd3abf781cdb686d98ea2a553d7c75bf",
+      "url": "https://github.com/azonenberg/pcb-checklist"
+    },
+    {
+      "ids": [
+        "r2-42pt-checklist"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "badboyrio",
+      "revision": "0ea576f7515801308d121680f8820db192b1ac1a",
+      "role": "audit only",
+      "source_set_sha256": "68f9235d9945c956b8464ee13d05a4cfe9bdc5e025f40a89b4cc5fbf1ac7209a",
+      "url": "https://github.com/badboyrio/pcb-design-review-checklist"
+    },
+    {
+      "ids": [
+        "r3-cknievel-aitee-dataset"
+      ],
+      "license": "Apache-2.0",
+      "owner": "cknievel",
+      "revision": "651b8120d30e05c196cdf86edc790e9c820d6770",
+      "role": "audit only",
+      "source_set_sha256": "d55ba43bc3cc315686ecff9d605e22d8f0a79d01097ef144196c28af47f91f22",
+      "url": "https://github.com/CKnievel/aitee-dataset"
+    },
+    {
+      "ids": [
+        "dpspice"
+      ],
+      "license": "Apache-2.0",
+      "owner": "doyun-gu",
+      "revision": "e83f2a64ab12e822ff6e8a14dc6c9315676a9de6",
+      "role": "training",
+      "source_set_sha256": "7df502964412f34f4fad1a386adbf2fc3fa7fdf1074f84344522110592ee6167",
+      "url": "https://github.com/doyun-gu/dpspice-ecce2026"
+    },
+    {
+      "ids": [
+        "r2-haasoscope-pro"
+      ],
+      "license": "MIT",
+      "owner": "drandyhaas",
+      "revision": "7932cb1acdad7f706d55f05e5d71010db31d6646",
+      "role": "audit only",
+      "source_set_sha256": "aa1915802ee238d9e2e4a2b0f92fd1cf7a4932e89a44e67de1dd3748c70ffc6b",
+      "url": "https://github.com/drandyhaas/HaasoscopePro"
+    },
+    {
+      "ids": [
+        "r3-electgpl-pcb-thermal-sim"
+      ],
+      "license": "MIT",
+      "owner": "electgpl",
+      "revision": "283f3df549f26fc42d88cf517df5740e983f4f22",
+      "role": "audit only",
+      "source_set_sha256": "348fbea0088f3bd007fbbe2eac975be7d32fcf0aad5c9de4fb39445af73bfa18",
+      "url": "https://github.com/electgpl/PCB-Thermal-Simulator"
+    },
+    {
+      "ids": [
+        "r2-sky130-opamp"
+      ],
+      "license": "Apache-2.0",
+      "owner": "embelon",
+      "revision": "c26869301dd6ff19d408ab07793db91e0b400f47",
+      "role": "audit only",
+      "source_set_sha256": "0a7b817191eb2dcb04674d69dd3d52c0d6e8140800867589daaa0606e5d68a74",
+      "url": "https://github.com/embelon/SKY130_OpAmp"
+    },
+    {
+      "ids": [
+        "rectifier"
+      ],
+      "license": "BSD-3-Clause",
+      "owner": "engineer-e",
+      "revision": "42f93ff1a3c23fe51170aa3a6503db09fa375a1c",
+      "role": "training",
+      "source_set_sha256": "2fb384b3e1f185c95c30b44cb0a80296ab9be74ffa5659a2d6b06270482cbc1a",
+      "url": "https://github.com/engineer-e/Design-and-Simulation-of-Power-Conversion"
+    },
+    {
+      "ids": [
+        "led-switch"
+      ],
+      "license": "MIT",
+      "owner": "fbetancourt-dev",
+      "revision": "626a7bb30610a530ee9705858b790400e5f9bb16",
+      "role": "training",
+      "source_set_sha256": "c364d2201ec78fc94bba82500a38b4d6b749071a08c77c5a1d301061202a43c5",
+      "url": "https://github.com/fbetancourt-dev/eda-ngspice-simulation-guide"
+    },
+    {
+      "ids": [
+        "feast"
+      ],
+      "license": "CC0-1.0",
+      "owner": "feastorg",
+      "revision": "be58cb61fba4a372442abfbd248d98257d2b349a",
+      "role": "audit only",
+      "source_set_sha256": "aa33d2e3d101938c555234fba0cb1a7c90655271644432e8ee008f97cceb584d",
+      "url": "https://github.com/feastorg/KiCad-Simulation-Examples"
+    },
+    {
+      "ids": [
+        "r3-fxp-ee-skills"
+      ],
+      "license": "MIT",
+      "owner": "fxp",
+      "revision": "3414c334d07aa87df52f796e1be5525783fb27e5",
+      "role": "audit only",
+      "source_set_sha256": "8b9d71208a4a62a40373a22e043f40654a287a0bdba441bd8388641fa60c9f23",
+      "url": "https://github.com/fxp/ee-skills"
+    },
+    {
+      "ids": [
+        "glasgow"
+      ],
+      "license": "0BSD OR Apache-2.0",
+      "owner": "glasgowembedded",
+      "revision": "dea426cd629db21d567ed5848f4a2f2320ba2c26",
+      "role": "audit only",
+      "source_set_sha256": "edfb334b8b08b52b68d05436a6d3df3bcf531f425864235d711160ff6aa7deb2",
+      "url": "https://github.com/GlasgowEmbedded/glasgow"
+    },
+    {
+      "ids": [
+        "r2-sky130-pr"
+      ],
+      "license": "Apache-2.0",
+      "owner": "google",
+      "revision": "f62031a1be9aefe902d6d54cddd6f59b57627436",
+      "role": "audit only",
+      "source_set_sha256": "4821070cb7505f646d7807b3fe5675bbdbf9ee5e68bdf2cf790286689048f219",
+      "url": "https://github.com/google/skywater-pdk-libs-sky130_fd_pr"
+    },
+    {
+      "ids": [
+        "sisim"
+      ],
+      "license": "Apache-2.0",
+      "owner": "haiwenzhang",
+      "revision": "0eb4d1b70ff5d2caf58b0c30cc18c6008b2e6773",
+      "role": "training",
+      "source_set_sha256": "0e8af5e2c73a7b52ddde5e8018a11daf6cd9d7bd25b471605872dafd0f69389d",
+      "url": "https://github.com/HaiwenZhang/SISim"
+    },
+    {
+      "ids": [
+        "r2-quad-power-profiler"
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "owner": "i2cjak",
+      "revision": "06921f647a34a17271e835d2c900a063be787716",
+      "role": "audit only",
+      "source_set_sha256": "aa53f4aded1241351a54929866f7cbed52d5594ca8cd4983258d4a767cbc6945",
+      "url": "https://github.com/i2cjak/Quad_Power_Profiler"
+    },
+    {
+      "ids": [
+        "r2-ihp-open-pdk"
+      ],
+      "license": "Apache-2.0",
+      "owner": "ihp-gmbh",
+      "revision": "e73adb4045731ddec21634146d536380057f6a26",
+      "role": "audit only",
+      "source_set_sha256": "cf71df4652c752e5c199b10628ae93241d229bf859a4cf2e03d0fedf420fa4b8",
+      "url": "https://github.com/IHP-GmbH/IHP-Open-PDK"
+    },
+    {
+      "ids": [
+        "r2-iic-jku-analog"
+      ],
+      "license": "Apache-2.0",
+      "owner": "iic-jku",
+      "revision": "4fd6d65b790e434fe6bb5ef4694e6c1e90345285",
+      "role": "audit only",
+      "source_set_sha256": "927b2f98f90e3e8e7e6fbed69d2ca06f09e8557cfff787f9252dce5694cc5734",
+      "url": "https://github.com/iic-jku/analog-circuit-design"
+    },
+    {
+      "ids": [
+        "r2-sky130-bandgap"
+      ],
+      "license": "Apache-2.0",
+      "owner": "johnkustin",
+      "revision": "7f9bb8bf0318db0888ac9a0bc881b0f2f36ea06b",
+      "role": "audit only",
+      "source_set_sha256": "6e6d924f6bc0ce2f1339e1910b4e16b0d53717b66782bc558574f254bdd430da",
+      "url": "https://github.com/johnkustin/bandgapReferenceCircuit"
+    },
+    {
+      "ids": [
+        "mirror"
+      ],
+      "license": "Apache-2.0",
+      "owner": "jsung1997",
+      "revision": "4002cfbe4edffb1b224fc7e5d079f825bef5f875",
+      "role": "training",
+      "source_set_sha256": "8238c6a0058911b7450d5cca08ef07c9ee7ef5fb3e0ac91c449e63295d4e8ae4",
+      "url": "https://github.com/jsung1997/UnitScope"
+    },
+    {
+      "ids": [
+        "r3-ltwmori-designguard"
+      ],
+      "license": "MIT",
+      "owner": "ltwmori",
+      "revision": "c13fe88e03b100945ec57bb693e146b9bec8d0da",
+      "role": "audit only",
+      "source_set_sha256": "97aad9fd2e4e0ae098c6521d4399bd707a81c8d8b9763685fdab852365e6c2c3",
+      "url": "https://github.com/ltwmori/designGuardDesktopApp"
+    },
+    {
+      "ids": [
+        "passives"
+      ],
+      "license": "MIT",
+      "owner": "mayur710",
+      "revision": "06168cbb7a50e1de35e1c6e7f9daf32ed23d7582",
+      "role": "training",
+      "source_set_sha256": "c5169086d8e49c9996a0138a9839353643de2446a94ec7909f180b82cabd8721",
+      "url": "https://github.com/Mayur710/PSICE-SIMULATIONS"
+    },
+    {
+      "ids": [
+        "r2-moteus"
+      ],
+      "license": "Apache-2.0",
+      "owner": "mjbots",
+      "revision": "5d9c6693123a68a71894b2b1acdaa12868313307",
+      "role": "audit only",
+      "source_set_sha256": "9196aff6d5746dab2a4884362e0be4dae84b39f82ad66d3dbfaf1b90d34b37c0",
+      "url": "https://github.com/mjbots/moteus"
+    },
+    {
+      "ids": [
+        "ng-rc"
+      ],
+      "license": "BSD-3-Clause",
+      "owner": "ngspice",
+      "revision": "69fd6d4793d81182fc66ae090076c4e0d07fed84",
+      "role": "audit only",
+      "source_set_sha256": "fab60f66572f25e9786ad980e9d9e39bd5e97029a4e1945df4fe591442cf327e",
+      "url": "https://github.com/ngspice/ngspice"
+    },
+    {
+      "ids": [
+        "r2-mlc4p-docs"
+      ],
+      "license": "CC-BY-4.0",
+      "owner": "nicschn93",
+      "revision": "8df9a22350ca08db2647e4c7bf80c7f7e207d0f5",
+      "role": "audit only",
+      "source_set_sha256": "fa1aefd915a1d2606ff74b0d6ae32dab0cc69579e6179291af068d26d3775750",
+      "url": "https://github.com/nicschn93/MLC4P"
+    },
+    {
+      "ids": [
+        "r3-openpe-power-rules"
+      ],
+      "license": "Apache-2.0",
+      "owner": "open-power-electronics",
+      "revision": "ce32ef122d729890365785e25450585bc5916dda",
+      "role": "audit only",
+      "source_set_sha256": "14493e3fd960e7d09236e52baf4c6c56531f799280aa7f68b576fa2d12330d8c",
+      "url": "https://github.com/Open-Power-Electronics/OpenPE"
+    },
+    {
+      "ids": [
+        "r2-panyam-agni"
+      ],
+      "license": "Apache-2.0",
+      "owner": "panyam",
+      "revision": "6d8f9e86ca0325485692348ee9ea13f183e0472a",
+      "role": "audit only",
+      "source_set_sha256": "2132558eb930b9f52b5979905ccdf3779e26c23b2846cb9151c35ccdc7676603",
+      "url": "https://github.com/panyam/agni"
+    },
+    {
+      "ids": [
+        "step-controls"
+      ],
+      "license": "Apache-2.0",
+      "owner": "pathfinder3d",
+      "revision": "06fc193af52a40ee1eb4c017a3e8a0e07822c402",
+      "role": "training",
+      "source_set_sha256": "2d6d7ed88fe2b3ccb1e617fc94aeddb58ed83faf33d57bdbda75f2257f00310f",
+      "url": "https://github.com/Pathfinder3D/semiconductor-examples"
+    },
+    {
+      "ids": [
+        "r3-gerber-check"
+      ],
+      "license": "MIT",
+      "owner": "ramalamadingdong",
+      "revision": "930a02354626be1be16584c2cfdd438f9f61318d",
+      "role": "audit only",
+      "source_set_sha256": "19e1d0939c348f1b2d8eddd51ccc982f505878b796188036fee8d278a98d763e",
+      "url": "https://github.com/ramalamadingdong/gerber-check"
+    },
+    {
+      "ids": [
+        "r2-xschem-sky130"
+      ],
+      "license": "Apache-2.0",
+      "owner": "stefanschippers",
+      "revision": "2bfd7d654e12492d47986b78e68bb770e633b5da",
+      "role": "audit only",
+      "source_set_sha256": "6a7cd46b11a2384f7b11319ba2b13008cda96ee5f6ef84794f244c4139975ff5",
+      "url": "https://github.com/StefanSchippers/xschem_sky130"
+    },
+    {
+      "ids": [
+        "r2-tscircuit-core"
+      ],
+      "license": "MIT",
+      "owner": "tscircuit",
+      "revision": "da6ca1e91ead2e3c35b8a55fc3c505a721f5c330",
+      "role": "audit only",
+      "source_set_sha256": "cc67a9c20ea472a8db88a881ea7135c7fc1f5e4a346cafdf956a42bff05f99e7",
+      "url": "https://github.com/tscircuit/core"
+    },
+    {
+      "ids": [
+        "ota-label"
+      ],
+      "license": "Apache-2.0",
+      "owner": "xiahongyuu",
+      "revision": "8cefac8bbd1c39b7b1859c02c4f8280598ed3503",
+      "role": "training",
+      "source_set_sha256": "c98d7a795b6498692e4fc30e00cbda16c924dec2eba0d1941c4429f158918ed4",
+      "url": "https://github.com/XIAHONGYUU/AnalogNetlistLabel"
+    },
+    {
+      "ids": [
+        "r2-pcb-guardrails"
+      ],
+      "license": "MIT",
+      "owner": "y-watanabe11",
+      "revision": "ce740a81eaa901f2d39b8fbd85579cc1bee5f38f",
+      "role": "audit only",
+      "source_set_sha256": "5f3edf5e55904995cbffb65affa35fb694c833296070deba7b2a5be5c31a31d7",
+      "url": "https://github.com/Y-Watanabe11/pcb-guardrails"
+    },
+    {
+      "ids": [
+        "spicebench"
+      ],
+      "license": "Apache-2.0",
+      "owner": "yogvidwankhede",
+      "revision": "d3d2f6c304c7947a77621aa1f5865afdaf18aaca",
+      "role": "audit only",
+      "source_set_sha256": "fd4944373ad10c7d1050520aeb125667190bddcbb92e15baddba7dca5f7c8a3b",
+      "url": "https://github.com/yogvidwankhede/SpiceBench"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "mage-control-systems-ltd",
+      "revision": "62c61373314aa8868e0dece16168d2609cbe5602",
+      "role": "validation",
+      "source_set_sha256": "83388e28cb4ef42bf757a9150d11a64a2f987a37cbcc49f8a74c358eae1fdbe8",
+      "url": "https://github.com/Mage-Control-Systems-Ltd/CANBOB"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "kononenko-k",
+      "revision": "b05cf09906c4bbb11d92d8b18b25df11f1327d8f",
+      "role": "validation",
+      "source_set_sha256": "4ada1a0318e9a2b13400fa9ecc5cc5d28eb3bad4f9ea949d09a98d91c3c84230",
+      "url": "https://github.com/Kononenko-K/ADAU1701_module"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "theta-machines",
+      "revision": "aaea83479fd6d5a84c3b7ba7949092fed5298f8d",
+      "role": "validation",
+      "source_set_sha256": "e8ac9a0446ee40ed2b059a3e93d3763142bdbfc160d281c586241837072e49b9",
+      "url": "https://github.com/theta-machines/DEV-G2-NANO"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "jvedder",
+      "revision": "dbc2c6033f98b8297a6a8a4374471db937e0404e",
+      "role": "validation",
+      "source_set_sha256": "f1873782b5dd54477f4aa9c5681572220a0af1084d011616923e916deb6aeeb1",
+      "url": "https://github.com/jvedder/Biploar-power-supply-KiCAD"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "metro94",
+      "revision": "71cc221146b7838203234cabfecb61e0fe65e7a8",
+      "role": "validation",
+      "source_set_sha256": "95d5f14bdcf4b98cd42fa408232dd57953afed2551808fe02c8606494bd9fe90",
+      "url": "https://github.com/metro94/TinyHub"
+    },
+    {
+      "license": "CERN-OHL-P-2.0",
+      "owner": "flisboac",
+      "revision": "d9a3df8f7c786e2cf9ca4c8c12eb74aa3b1ab28f",
+      "role": "validation",
+      "source_set_sha256": "3ae274b8c83e0f25db879c723779ea27a06b2af7e490f4c6089ce2d61e47fd0b",
+      "url": "https://github.com/flisboac/kicad-usb-pd-power-manager"
+    },
+    {
+      "ids": [
+        "r4-std-bmurmann-ee628"
+      ],
+      "license": "MIT",
+      "owner": "bmurmann",
+      "revision": "584e8c54505435cd715e9d2c3c268aa132de0af5",
+      "role": "validation",
+      "source_set_sha256": "e4534e1c41974338828bcc4679a645b9f522802322b191899a36cfcc9b8d1343",
+      "url": "https://github.com/bmurmann/EE628"
+    },
+    {
+      "ids": [
+        "r4-std-bmurmann-mos-book"
+      ],
+      "license": "CC-BY-4.0 / BSD-3-Clause",
+      "owner": "bmurmann",
+      "revision": "de27e862689ba41fb4957aa94366026d02d5724a",
+      "role": "validation",
+      "source_set_sha256": "87cf6cf0850a6e8a2c642daeac25bff7164616889b433ce349acfea3521d2d4f",
+      "url": "https://github.com/bmurmann/Book-on-MOS-stages"
+    }
+  ]
+}

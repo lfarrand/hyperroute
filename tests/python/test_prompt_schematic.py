@@ -147,6 +147,15 @@ class SchematicTests(unittest.TestCase):
         n = self.build("buck_regulator ldo_regulator", buck_regulator={"vin_v": 12})
         self.assertEqual(by_id(n, "AMS1117-3.3")["connections"]["3"], "VBUCK")
 
+    def test_explicit_indicator_resistance_survives_replay(self):
+        import prompt_spec
+        for value in ("1k resistor", "1 kOhm", "1 kΩ"):
+            with self.subTest(value=value):
+                board = prompt_spec.compile_prompt_to_spec("5 V LED indicator with " + value)
+                netlist = ps.synthesize_schematic(board, self.out)
+                self.assertEqual(by_id(netlist, "R")["value"], "1k")
+                ps.verify_schematic(self.out, run_erc=False, run_spice=False)
+
     def test_values(self):
         n = self.build("led_indicator", led_indicator={"rail_voltage_v": 3.3, "current_a": .01})
         self.assertEqual(by_id(n, "R")["value"], "130")
@@ -158,7 +167,10 @@ class SchematicTests(unittest.TestCase):
             self.assertEqual("IN" in c["connections"].values(), response == "high_pass")
             self.assertEqual(by_id(n, "MCP6002")["connections"]["3"], "FILTER")
             self.assertEqual(n["checks"][1]["target"], 4.3)
-        self.assertEqual(by_id(self.build("opamp_stage", opamp_stage={"gain": 1}), "R")["value"], "0")
+        follower = self.build("opamp_stage", opamp_stage={"gain": 1})
+        amp = by_id(follower, "MCP6002")
+        self.assertEqual(amp["connections"]["1"], amp["connections"]["2"])
+        self.assertFalse(any(p["part_id"] == "R" for p in follower["components"]))
 
     def test_package_api_and_review(self):
         with mock.patch.object(sys, "path", [str(ROOT), *sys.path]):

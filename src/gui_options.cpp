@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_options.hpp"
+#include "gui_runner.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -47,7 +48,7 @@ std::string trim_copy(std::string_view sv) {
 }
 
 std::string lower_ext(std::string_view path) {
-    return ascii_lower(fs::path(path).extension().string());
+    return ascii_lower(gui_path_text(gui_path(std::string(path)).extension()));
 }
 
 std::string format_double_clean(double v) {
@@ -175,25 +176,34 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("prompt_edit", "--prompt-edit", "Previous Project", C::QuickStart, "Prompt to PCB", T::DirPath)
             .desc("Apply the description as an edit and save a snapshot for undo."));
     add(SpecBuilder("input", "--input", "Primary Board / DSN Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
-            .filter("Specctra DSN (*.dsn);;KiCad PCB (*.kicad_pcb);;Altium/Allegro (*.PcbDoc;*.PrjPcb;*.brd);;Gerber Job (*.gbrjob)")
+            .filter("Specctra DSN (*.dsn);;PCB (*.kicad_pcb;*.hr);;Other boards (*.PcbDoc;*.PrjPcb;*.brd);;Gerber Job (*.gbrjob)")
             .hint("board.dsn or board.kicad_pcb")
             .desc("Specctra DSN to route, or native board for pair inspection, tuning, swaps, or preflight.",
                   "Primary input file: .dsn for routing, .kicad_pcb for pair/channel inspection, tuning, pin swaps, "
                   "preflight, current inference, or cross-format inspection (.PcbDoc, .PrjPcb, .brd, .gbrjob)."));
     add(SpecBuilder("output", "--output", "Session / Board Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .out_path()
-            .filter("Specctra Session (*.ses);;KiCad PCB (*.kicad_pcb)")
+            .filter("Specctra Session (*.ses);;PCB (*.kicad_pcb;*.hr)")
             .hint("board.ses or tuned.kicad_pcb")
             .desc("Output .ses session file for routing, or new .kicad_pcb for tuning, swaps, or length matching."));
-    add(SpecBuilder("pcb_in", "--pcb-in", "Native KiCad PCB Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
-            .filter("KiCad PCB (*.kicad_pcb)")
+    add(SpecBuilder("pcb_in", "--pcb-in", "Native PCB Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .filter("PCB (*.kicad_pcb;*.hr)")
             .hint("board.kicad_pcb")
-            .desc("Native .kicad_pcb for stackup weights, lossless write-back, placement, audits, or DC cases."));
-    add(SpecBuilder("pcb_out", "--pcb-out", "Native KiCad PCB Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .desc("Native .hr or .kicad_pcb for stackup weights, lossless write-back, placement, audits, or DC cases."));
+    add(SpecBuilder("save_hr", "--save-hr", "Save as .hr", C::QuickStart, "Board conversion", T::FilePath)
+            .out_path().filter("HyperRoute (*.hr)").hint("board.hr")
+            .desc("Convert --pcb-in to a HyperRoute board without routing."));
+    add(SpecBuilder("export_kicad", "--export-kicad", "Export to KiCad", C::QuickStart, "Board conversion", T::FilePath)
+            .out_path().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
+            .desc("Export a HyperRoute board from --pcb-in without routing."));
+    add(SpecBuilder("inspect_hr", "--inspect-hr", "Verify .hr", C::QuickStart, "Board conversion", T::FilePath)
+            .filter("HyperRoute (*.hr)").hint("board.hr")
+            .desc("Check all sections and report the board counts as JSON. Use alone."));
+    add(SpecBuilder("pcb_out", "--pcb-out", "Native PCB Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .out_path()
-            .filter("KiCad PCB (*.kicad_pcb)")
+            .filter("PCB (*.kicad_pcb;*.hr)")
             .hint("routed.kicad_pcb")
-            .desc("Write a lossless native .kicad_pcb with generated planes, routed copper, and gated repairs (requires --pcb-in)."));
+            .desc("Write a lossless native .hr or .kicad_pcb with generated planes, routed copper, and gated repairs (requires --pcb-in)."));
     add(SpecBuilder("report", "--report", "JSON Summary Report", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .out_path()
             .filter("JSON Report (*.json)")
@@ -221,7 +231,7 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("require_complete", "--require-complete", "Require a Complete Route", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Save the session and board only if all required pads connect and the checks pass."));
     add(SpecBuilder("estimate", "--estimate", "Pre-Run Resource Estimate", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
-            .desc("Estimate grid size, peak memory and StudyPC time range without routing."));
+            .desc("Estimate grid size, peak memory and reference PC time range without routing."));
     add(SpecBuilder("checkpoint", "--checkpoint", "Save Best-So-Far Checkpoints", C::QuickStart, "Run Control & Diagnostics", T::BoolFlag)
             .desc("Atomically write the best session so far to --output whenever a pass improves the score."));
     add(SpecBuilder("initial_session", "--initial-session", "Resume Initial Session", C::QuickStart, "Run Control & Diagnostics", T::FilePath)
@@ -241,7 +251,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .choices({"", "text", "json"}, "")
             .desc("Inspect local CPU, SIMD, memory, and KiCad installation and exit (standalone mode)."));
     add(SpecBuilder("board_facts", "--board-facts", "Board Facts Git Summary", C::QuickStart, "Standalone Utilities", T::FilePath)
-            .adv().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
+            .adv().filter("PCB (*.kicad_pcb;*.hr)").hint("board.kicad_pcb")
             .desc("Print a deterministic text summary of a KiCad board for Git diffing (standalone mode)."));
     add(SpecBuilder("job_file", "--job-file", "Job Request", C::QuickStart, "Standalone Utilities", T::FilePath)
             .adv().filter("Job JSON (*.json)")
@@ -450,6 +460,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("preview_conflicts", "--preview-conflicts", "Preview Conflicts on Net", C::RoutingSearch, "Repair, Recovery & Cleanup", T::String)
             .adv().hint("NET")
             .desc("Show a read-only path for one open connection in the JSON report. Never writes the path to copper."));
+    add(SpecBuilder("ai_guide", "--ai-guide", "AI-Guided Net Ordering", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv()
+            .desc("Blend short-net order with local fanout demand and report ai_guidance in --report."));
+    add(SpecBuilder("ai_guide_alpha", "--ai-guide-alpha", "AI Guidance Blend Weight", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Double)
+            .adv().def_dbl(0.35, 0.0, 1.0)
+            .desc("Clamp the --ai-guide blend weight to 0..1 (default 0.35 when --ai-guide is enabled)."));
     add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
 
@@ -469,7 +485,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Read-only inspection of multi-span differential channels on --input .kicad_pcb."));
 
     add(SpecBuilder("match_lengths", "--match-lengths", "Length Matching Target PCB", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
-            .filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
+            .filter("PCB (*.kicad_pcb;*.hr)").hint("board.kicad_pcb")
             .desc("Run single-ended and bus/group length matching on a native .kicad_pcb."));
     add(SpecBuilder("time_matching", "--time-matching", "Propagation Delay Matching", C::DiffPairsLength, "Length & Delay Matching", T::BoolFlag)
             .desc("Match propagation delay in picoseconds (microstrip/stripline, via barrel, die delay)."));
@@ -626,7 +642,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .adv().filter("Bypass Loops JSON (*.json)").hint("loops.json")
             .desc("Read decoupling_loops to reserve bypass copper before routing other nets."));
     add(SpecBuilder("reuse_layout", "--reuse-layout", "Reference Board For Reuse", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::FilePath)
-            .filter("KiCad PCB (*.kicad_pcb)").hint("old_board.kicad_pcb")
+            .filter("PCB (*.kicad_pcb;*.hr)").hint("old_board.kicad_pcb")
             .desc("Place unlocked parts of --pcb-in from a reference .kicad_pcb revision without routing."));
     add(SpecBuilder("reuse_variant", "--reuse-variant", "Layout Reuse Strategy", C::PlacementFloorplan, "Floorplan & Layout Reuse", T::EnumChoice)
             .choices({"keep", "pull", "ignore"}, "keep")
@@ -650,7 +666,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Check --input .kicad_pcb, .kicad_pro, and .kicad_dru for faults before routing."));
 
     add(SpecBuilder("verify_against_input", "--verify-against-input", "Verify Against Reference PCB", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
-            .filter("KiCad PCB (*.kicad_pcb)").hint("before.kicad_pcb")
+            .filter("PCB (*.kicad_pcb;*.hr)").hint("before.kicad_pcb")
             .desc("Compare --pcb-in or written board against reference input for untouched geometry and netlist."));
     add(SpecBuilder("eco_in", "--eco-in", "Authorized ECO Swaps JSON", C::AuditsSignoff, "Integrity & Contracts", T::FilePath)
             .adv().filter("ECO JSON (*.json)").hint("eco.json")
@@ -869,7 +885,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .def_int(0, 0.0, 65535.0)
             .desc("Loopback port on 127.0.0.1 for the live viewer (0 = ephemeral OS port; implies --live)."));
     add(SpecBuilder("live_board", "--live-board", "View Board or Package", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
-            .filter("Board or package (*.kicad_pcb *.glb)").hint("board.kicad_pcb or package.glb")
+            .filter("Board or package (*.hr;*.kicad_pcb;*.glb)").hint("board.kicad_pcb or package.glb")
             .desc("Open a KiCad board or a package GLB in the local viewer."));
     add(SpecBuilder("live_hold", "--live-hold", "Hold Viewer Open After Route", C::LiveReports, "Interactive 2D & 3D Viewer", T::BoolFlag)
             .desc("Keep the --live browser server open after routing finishes until Stop or Ctrl+C."));
@@ -1632,6 +1648,20 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         issues.push_back({GuiIssueSeverity::Warning, std::move(id), std::move(msg)});
     };
 
+    if (state.value("ai_npus").bool_val) {
+        if (state.modified_count() != 1) add_err("ai_npus", "Use --ai-npus alone");
+        return issues;
+    }
+    const auto& prompt = state.value("prompt").str_val;
+    const bool project = !state.value("prompt_out").str_val.empty();
+    const bool edit = !state.value("prompt_edit").str_val.empty();
+    if (!prompt.empty() || project || edit) {
+        if (prompt.find_first_not_of(" \t\r\n") == std::string::npos)
+            add_err("prompt", "--prompt needs a non-empty board description");
+        else if (state.modified_count() != 1u + project + edit)
+            add_err("prompt", "Use --prompt only with --prompt-out or --prompt-edit");
+        return issues;
+    }
     if (!state.value("job_file").str_val.empty()) {
         if (gui_build_cli_args(state).size() != 2) add_err("job_file", "Use --job-file alone");
         return issues;
@@ -1778,7 +1808,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const std::string& report = state.value("report").str_val;
 
     if (!state.value("preview_conflicts").str_val.empty() &&
-        (state.value("estimate").bool_val || ascii_lower(fs::path(report).extension().string()) != ".json"))
+        (state.value("estimate").bool_val || ascii_lower(gui_path_text(gui_path(report).extension())) != ".json"))
         add_err("report", "--preview-conflicts requires routing with --report FILE.json");
     if (!pcb_out.empty() && pcb_in.empty()) {
         add_err("pcb_out", "--pcb-out requires --pcb-in");
@@ -1797,6 +1827,11 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         add_err("bypass_loops", "Do not combine --bypass-loops with --place-only");
     }
 
+    const bool inspect_hr = !state.value("inspect_hr").str_val.empty();
+    const bool convert_hr = !state.value("save_hr").str_val.empty() || !state.value("export_kicad").str_val.empty();
+    if (inspect_hr && state.modified_count() != 1) add_err("inspect_hr", "Use --inspect-hr alone.");
+    if (convert_hr && (pcb_in.empty() || state.modified_count() != 2))
+        add_err("pcb_in", "Select --pcb-in and one conversion destination.");
     const bool doctor_mode = !state.value("doctor").str_val.empty();
     const bool version_mode = state.value("version").bool_val;
     const bool help_mode = state.value("help").bool_val;
@@ -1836,8 +1871,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (state.value("package_3d").bool_val && !gen_footprint_mode)
         add_err("package_3d", "--package-3d requires --gen-footprint");
     if (live_board_mode && lower_ext(state.value("live_board").str_val) != ".kicad_pcb" &&
-        lower_ext(state.value("live_board").str_val) != ".glb") {
-        add_err("live_board", "--live-board requires a .kicad_pcb or .glb file");
+        lower_ext(state.value("live_board").str_val) != ".hr" && lower_ext(state.value("live_board").str_val) != ".glb") {
+        add_err("live_board", "--live-board requires a .hr, .kicad_pcb or .glb file");
     }
 
     const bool audit_implied = state.value("audit_board").bool_val ||
@@ -1903,7 +1938,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     const bool estimate_mode = state.value("estimate").bool_val;
-    if (!doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode &&
+    if (!inspect_hr && !convert_hr && !doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
         if (estimate_mode && input.empty() && pcb_in.empty()) {
             add_err("input", "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");
@@ -2128,7 +2163,7 @@ bool gui_parse_cli_args(const std::vector<std::string>& args,
     std::size_t start = 0;
     if (!args.empty() && !args[0].empty() && args[0][0] != '-') {
         // Allow leading executable name ("hyperroute", "hyperroute.exe", path/to/hyperroute)
-        const std::string lower0 = ascii_lower(fs::path(args[0]).filename().string());
+        const std::string lower0 = ascii_lower(gui_path_text(gui_path(args[0]).filename()));
         if (lower0 == "hyperroute" || lower0 == "hyperroute.exe") {
             start = 1;
         }

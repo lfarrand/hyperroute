@@ -1,3 +1,9 @@
+add_executable(fuzz_hr_assets fuzz_hr_assets.cpp)
+target_link_libraries(fuzz_hr_assets PRIVATE kr_hr_assets)
+target_compile_options(kr_hr_assets PRIVATE -fsanitize=fuzzer-no-link,address,undefined -fno-sanitize-recover=undefined)
+target_compile_options(fuzz_hr_assets PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
+target_link_options(fuzz_hr_assets PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
+
 add_executable(fuzz_dsn fuzz_dsn.cpp)
 kr_link_core(fuzz_dsn)
 target_compile_options(fuzz_dsn PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
@@ -9,7 +15,7 @@ target_compile_definitions(fuzz_kicad_pcb_libfuzzer PRIVATE KR_LIBFUZZER=1)
 target_compile_options(fuzz_kicad_pcb_libfuzzer PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
 target_link_options(fuzz_kicad_pcb_libfuzzer PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)
 
-foreach(_target fuzz_altium_reader fuzz_allegro_reader fuzz_gerber_reader fuzz_easyeda_pro)
+foreach(_target fuzz_hr_format fuzz_altium_reader fuzz_allegro_reader fuzz_gerber_reader fuzz_easyeda_pro)
   add_executable(${_target} ${_target}.cpp)
   kr_link_core(${_target})
   target_compile_options(${_target} PRIVATE -fsanitize=fuzzer,address,undefined -fno-sanitize-recover=undefined)

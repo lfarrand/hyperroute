@@ -1,0 +1,3150 @@
+{
+  "active": false,
+  "bases": {
+    "Qwen2.5-1.5B-Instruct": {
+      "files": {
+        "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "config.json": "98d2ff8cc47488d08a2b0b3acf4eb99ef210779b42bd48605f6b8e36acdbf670",
+        "generation_config.json": "e558847a8b4402616f1273797b015104dc266fe4b520056fca88823ba8f8ebe6",
+        "merges.txt": "599bab54075088774b1733fde865d5bd747cbcc7a547c5bc12610e874e26f5e3",
+        "model.safetensors": "dd924a11b4c220f385b51ffa522daea7c9f3d850e31b162bb5661df483c6d3ee",
+        "tokenizer.json": "c0382117ea329cdf097041132f6d735924b697924d6f6fc3945713e96ce87539",
+        "tokenizer_config.json": "5b5d4f65d0acd3b2d56a35b56d374a36cbc1c8fa5cf3b3febbbfabf22f359583",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "id": "Qwen/Qwen2.5-1.5B-Instruct",
+      "license": "Apache-2.0",
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "sha256": "545b8d3f2ddffc124153bcad5d69c3743e23b92fdaac76dd8ba46f2f1e7398b4"
+    },
+    "Qwen3-4B": {
+      "files": {
+        "LICENSE": "832dd9e00a68dd83b3c3fb9f5588dad7dcf337a0db50f7d9483f310cd292e92e",
+        "config.json": "8ba006f74fecfaaeb392872a60f4a480e7ec9860153d2e1b769ec81f9a147f8a",
+        "generation_config.json": "2325da0f15bb848e018c5ae071b7943332e9f871d6b60e2ed22ca97d4cb993d2",
+        "merges.txt": "8831e4f1a044471340f7c0a83d7bd71306a5b867e95fd870f74d0c5308a904d5",
+        "model-00001-of-00003.safetensors": "328a91d3122359d5547f9d79521205bc0a46e1f79a792dfe650e99fc2d651223",
+        "model-00002-of-00003.safetensors": "6cd087b316306a68c562436b5492edbcf6e16c6dba3a1308279caa5a58e21ca5",
+        "model-00003-of-00003.safetensors": "e4bf436957184f4eeb86a80e9db394503f1f56446b2e6b7edeac5b81470f4ca1",
+        "model.safetensors.index.json": "6dc0981b8829fead746441f68f38f24c5ca4a3a66351f652c26c6df0efc43ab2",
+        "tokenizer.json": "aeb13307a71acd8fe81861d94ad54ab689df773318809eed3cbe794b4492dae4",
+        "tokenizer_config.json": "d5d09f07b48c3086c508b30d1c9114bd1189145b74e982a265350c923acd8101",
+        "vocab.json": "ca10d7e9fb3ed18575dd1e277a2579c16d108e32f27439684afa0e10b1440910"
+      },
+      "id": "Qwen/Qwen3-4B",
+      "license": "Apache-2.0",
+      "revision": "1cfa9a7208912126459214e8b04321603b3df60c",
+      "sha256": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203"
+    }
+  },
+  "dataset": {
+    "consent": "91269c7fd0a2ba443a36049401d770013e06b91c65bb1118b154059f0cc3204b",
+    "generator": "4218cadad5aea18289a727bab2bbffd0738fad79",
+    "proofs": {
+      "ak4619": "bb65348345a31f5f19b663fe149a04f4d8197005346747fd551a6ed80e1b45c7",
+      "benchrf": "1a296d41b59dfbfdae40c9ac74aec543a498fc9ea291687f2db16c29f8b78963",
+      "bipolar": "79d39912c05197362d6d059e4f3037d5c964d504f0a3371258e2f66a8a9afb32",
+      "can485": "2d0e4c4964dbd7897941be41a27a5cf4cbc5908cdde578e43f7c0d468867a5ce",
+      "canbardo": "98de7e730d30c8aaef34bb0118e277d3f5da995079e01f16c7071d85072b1125",
+      "canbob": "aad7f56365fd0ae95d7f8614fc0f58b6c79015e5e5c54eb9037557c6fe5be7cd",
+      "cap-sense": "7a30b9431b07aefa6d55d13db9ccaf9ae994e0795bf05fb910e5d6ed4550ea11",
+      "cell-monitor": "feb9155cf9bb7d1946d0ad2f63549511cf1089f44f172682ef039f222d6b37b2",
+      "chargebridge": "87a3fcbf93ff4831261616fc03c8e1b0cd6a67e10aa62d2b624225c554542718",
+      "eth-pmod": "619df364a1a3ae711d76d86c30f571f1c3c5d2a98cf35d711422fc34934db108",
+      "g2": "7a84ab86b9c37be4b55ade9b69bae81d624f45a768f7b57b0e76f27ca7f14c77",
+      "geomcu": "a2b1069209640fa49370dd19abc5fa8699f16ce70cc37f686d40916fcdd75714",
+      "motorboard": "a1edcc93064d77be7d58393123cee4daa59206d1cd521a9e0ee5651962cbf321",
+      "ov9281": "5fed637caadb0cc2bc4bd2fbbeeec3edb76375b0d1d113b4afc3a026d170e104",
+      "pan-tilt": "8167d8ea65be6356bcc1130c6e8e866dd0a2c45c498aed31c2698bd287c339a3",
+      "pedalboard": "cdbbb7cc62fea63b64872b559892d41d6eb0a32ec16d43cadcdcec46503c709e",
+      "r2-dual-sync-buck": "248607341941df3473b90cb9d13be054f4cae48acadd024c21f960977542148c",
+      "r2-pollen-poulpe": "15b60d21353fc506c09fb347747adcf4955215dfbb36e42cae5ba229187b16a8",
+      "r2-power-elec-lib": "2e35f11f79fb47b8f755eea3e77da344f4e1b4105907ab162ea816056d74f653",
+      "r2-pslab-v6": "2bb43a625fb5bb3a655fa013d6c4bdb1ab16c9306da84fdaebd8982fcce705ea",
+      "r2-thunderscope": "08fcb4f910823b07e5b9fd37bf61321eb5b187a44609ff3a14180367e332e850",
+      "r2-vmum-v6x": "3026caaa44c2609e20eb07385bed99e1a8111fa3339ab6ead0425624396a775f",
+      "s1-ecg": "75d89a35e2e70559e0ad6e6b7b0c6fa6c9b6a32fbefb43d3a0af29716f63aaad",
+      "sigmadsp": "87eebbbed4daacbaf00e235977becd24cec2ec83dfe5c26669921b52c4154cef",
+      "sonatino": "6af7886e719e2dc16160accd0763cd850290a5d75e80f06a4050d67844e557fb",
+      "twin-buck": "c38405b2bf4cc5e5b4ef6ff0f2abac34c73ff8339722c21efc977b47b44abcf4"
+    },
+    "release_approved": false,
+    "seed": 20261229,
+    "source_inventory": "378ff67de9867b536e459ddf7e98835ebe0a70a3a29725949eba7aaa5665bbde",
+    "sources": {
+      "ak4619": {
+        "files": {
+          "AK4619_Module/AK4619_Module.kicad_pcb": "c58edfe0147e9cae954e9aec526428d719cc3b36a72ea1799e44b4781e32cc0d",
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "AK4619_Module/AK4619_Module.kicad_pcb",
+        "revision": "516a69de74d0e167ecbf3c3fb6360e562255ea64",
+        "url": "https://github.com/YamamotoWorksDev/AK4619_Module"
+      },
+      "benchrf": {
+        "files": {
+          "LICENSE-HARDWARE.txt": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+          "hardware/BenchRF.kicad_pcb": "8d4dd1b82e0a931c58eda9a1a51fe816f7854e3bc8cdc7a5565945e3a5030667"
+        },
+        "license": "CERN-OHL-P-2.0 AND MIT",
+        "notice": "LICENSE-HARDWARE.txt",
+        "pcb": "hardware/BenchRF.kicad_pcb",
+        "revision": "16c3e2fb4a028b9525484d5ff66e5f32a3fec9ad",
+        "url": "https://github.com/gallicchio/BenchRF"
+      },
+      "bipolar": {
+        "files": {
+          "Bipolar power supply.kicad_pcb": "09304caa120a681e38fb71b4ef037b406eb675e3345a28d3bf5ba4c20bcb3128",
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "Bipolar power supply.kicad_pcb",
+        "revision": "dbc2c6033f98b8297a6a8a4374471db937e0404e",
+        "url": "https://github.com/jvedder/Biploar-power-supply-KiCAD"
+      },
+      "can485": {
+        "files": {
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "hardware/rev-a/CAN485-dongle.kicad_pcb": "70f6ac361e35e8070054ecf8c8baa4d6edfae3b264b27f22ac141359cc75e381"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "hardware/rev-a/CAN485-dongle.kicad_pcb",
+        "revision": "18fc8509f1d39d90e03c8ba5171ad3fe2d79c279",
+        "url": "https://github.com/Mehdi-Ldj/usb-can-rs485-dongle"
+      },
+      "canbardo": {
+        "files": {
+          "Kicad_8_files/CANbardo.kicad_pcb": "62a06100e5e85a9410e8eb7095a9864b5dcbf976538a210202a4b63b788cb8fc",
+          "LICENSE": "998bbda42e05647f92645d2cb0f230e74a857251d45a00b872ba46c273236a7e"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "Kicad_8_files/CANbardo.kicad_pcb",
+        "revision": "f8039cdb47e5a8b519c09cd2419a08294491fed3",
+        "url": "https://github.com/CANbardo/canbardo"
+      },
+      "canbob": {
+        "files": {
+          "LICENSE-CERN-OHL-P": "7519475f9fa2a54246281e451545bee2da5d1d603495825514416376e5b7de40",
+          "hardware/PCB/CANBOB (MAGE-CANBOB-003).kicad_pcb": "0b4204dd718a9e0abf21e7c1d6a8e91e01526a82a7b77fc76dfa48261d5a5756"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE-CERN-OHL-P",
+        "pcb": "hardware/PCB/CANBOB (MAGE-CANBOB-003).kicad_pcb",
+        "revision": "62c61373314aa8868e0dece16168d2609cbe5602",
+        "url": "https://github.com/Mage-Control-Systems-Ltd/CANBOB"
+      },
+      "cap-sense": {
+        "files": {
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "hardware/brk_fdc2214_v2.kicad_pcb": "7cbe2ddbc2264291a62ac3a1027db57916ad3f01c1c1e72fb2c489d841d8f23a"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "hardware/brk_fdc2214_v2.kicad_pcb",
+        "revision": "fa7d920b12e2d583bde3b135f1471377d15f1b4b",
+        "url": "https://github.com/Protocentral/protocentral_fdc2214_hardware"
+      },
+      "cell-monitor": {
+        "files": {
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "design/battery_management_system_cell_monitoring_unit.kicad_pcb": "b92cd2ed8caa1a8fcfab974ca8d72a39a4d9751de31d644ae3a684754b466cdc"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "design/battery_management_system_cell_monitoring_unit.kicad_pcb",
+        "revision": "9aa976c289820253000bae025cf8e88dceaa9ef1",
+        "url": "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware"
+      },
+      "chargebridge": {
+        "files": {
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "cb-eval-board/cb-eval-board.kicad_pcb": "a5c283c81b311a5c83f77cbc8dabe1d78b4c37f9de27ec5daf19b2c1389e0e2d"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "cb-eval-board/cb-eval-board.kicad_pcb",
+        "revision": "4b71526c811eeb8301a01fa5e46e48c1943d0da9",
+        "url": "https://github.com/PionixPublic/cb-eval-board"
+      },
+      "eth-pmod": {
+        "files": {
+          "LICENSE.txt": "1c0148a880b898e7d6897dbb9ac903285f8d7e3f1c999c18b11be270964c48df",
+          "kicad/ethernet-pmod.kicad_pcb": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE.txt",
+        "pcb": "kicad/ethernet-pmod.kicad_pcb",
+        "revision": "a9add2332c45e6b08aac4c5f9187f12ab66ab294",
+        "url": "https://github.com/swetland/ethernet-pmod"
+      },
+      "g2": {
+        "files": {
+          "LICENSE.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "kicad/DEV-G2-NANO.kicad_pcb": "d2d04c64318a69d323f52ae65ca2b190b632b316db39978cf16ad665c84c7101"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE.txt",
+        "pcb": "kicad/DEV-G2-NANO.kicad_pcb",
+        "revision": "aaea83479fd6d5a84c3b7ba7949092fed5298f8d",
+        "url": "https://github.com/theta-machines/DEV-G2-NANO"
+      },
+      "geomcu": {
+        "files": {
+          "GeoMCU.kicad_pcb": "5d4fc62d186ea6e6dad846d8b3af8e5c29941159a5fd8f60a1abbaf5429d3968",
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "GeoMCU.kicad_pcb",
+        "revision": "fb6f89dc168761988e760ff747835060ed9c4fc7",
+        "url": "https://github.com/NohPei/GeoMCU"
+      },
+      "motorboard": {
+        "files": {
+          "LICENSE": "ea481735e947cf38e551a65a5b01b04793270c6b5da6c924378344e20ecec031",
+          "boards/rev-2026/motorboard-v1.0/motorboard-v1.0.kicad_pcb": "0753ad4c9d3323570c05b7fcdf433f30aeb43baee46fb9d345e75740b69a3b5d"
+        },
+        "license": "Apache-2.0",
+        "notice": "LICENSE",
+        "pcb": "boards/rev-2026/motorboard-v1.0/motorboard-v1.0.kicad_pcb",
+        "revision": "dfdf81a12ed3a483fe5ddf723f1c6dfbae9436b3",
+        "url": "https://github.com/RoboJackets/robocup-pcb"
+      },
+      "ov9281": {
+        "files": {
+          "LICENSE": "143d552f75f2f7534e00f0662f1c60ea9429d5aa3739f0937c5ce700159494b3",
+          "ov9281-dual-camera-board.kicad_pcb": "9a73c217474afa28fb8cb29f26af0eab4f69481db1f7559e9a1aa26540d7f382"
+        },
+        "license": "Apache-2.0",
+        "notice": "LICENSE",
+        "pcb": "ov9281-dual-camera-board.kicad_pcb",
+        "revision": "ea69666fa06f66a0691e50eebff9356cc2a08e32",
+        "url": "https://github.com/antmicro/ov9281-camera-board"
+      },
+      "pan-tilt": {
+        "files": {
+          "LICENSE": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "generic-pan-tilt-pcb/generic-pan-tilt-pcb.kicad_pcb": "054e580fbb4904d1c3ee6477a24fbfb99c90ccf18ddebda4daca6409e32b78b2"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "generic-pan-tilt-pcb/generic-pan-tilt-pcb.kicad_pcb",
+        "revision": "9a0c21770e967b68a4ab5e6a5ae65d44953b1125",
+        "url": "https://github.com/mitmedialab/generic-pan-tilt-pcb"
+      },
+      "pedalboard": {
+        "files": {
+          "LICENSE.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "pedalboard-hw.kicad_pcb": "fcb3285400c9f2d4ac10772b60f6a40319ee400243fe2cf71e28e2ee5bd4e3c5"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE.txt",
+        "pcb": "pedalboard-hw.kicad_pcb",
+        "revision": "a5da295ab9cdf77b1722d2244231fc5e60a1fc20",
+        "url": "https://github.com/pedalboard/pedalboard-hw"
+      },
+      "r2-dual-sync-buck": {
+        "files": {
+          "LICENSE": "2ef1e3513d6d8ce7ae6c59bb3734adcec145da8a7dde7b9f309ff1537cd244b6",
+          "hardware/BuckConverter.kicad_pcb": "bc4e3b590b66d378a0a8401cecaf7c92dc69351618998e37286f35753ccec8d4"
+        },
+        "license": "MIT",
+        "notice": "LICENSE",
+        "pcb": "hardware/BuckConverter.kicad_pcb",
+        "revision": "b080ee933433a347a70a187185cf5bac6cab7423",
+        "url": "https://github.com/manicpxy/dual-synchronous-buck-converter"
+      },
+      "r2-pollen-poulpe": {
+        "files": {
+          "LICENSE": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+          "elec_Poulpe_2d.kicad_pcb": "4db14cdc270428776e15f199c74e37a1b4ff4c6cd4def84c0a04c95e32a9fbcd"
+        },
+        "license": "Apache-2.0",
+        "notice": "LICENSE",
+        "pcb": "elec_Poulpe_2d.kicad_pcb",
+        "revision": "5e51c0f28ae9aa3106cba077602d2e8df75e9215",
+        "url": "https://github.com/pollen-robotics/elec_Poulpe_2d"
+      },
+      "r2-power-elec-lib": {
+        "files": {
+          "LICENSE": "4bb939cf3eb141ded66cfbac0bf5121f7f3a58e0d83e68f1389fe715ba1cd4f9",
+          "dual-active-bridge/dual-active-bridge.kicad_pcb": "8325c0df62f373ea0ba38a7277792c8074c4720699ef232841087613d7804b36"
+        },
+        "license": "MIT",
+        "notice": "LICENSE",
+        "pcb": "dual-active-bridge/dual-active-bridge.kicad_pcb",
+        "revision": "244045cae8e9f00db82695ba72c1f2bd14855f76",
+        "url": "https://github.com/ajkumar-1907/POWER-ELECTRONICS-LIB"
+      },
+      "r2-pslab-v6": {
+        "files": {
+          "LICENSE": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+          "schematics/PSLab.kicad_pcb": "e80cea8ba899d833bb75c1efa9f81df7552c5c65fd1c82508afefe22fd010389"
+        },
+        "license": "Apache-2.0",
+        "notice": "LICENSE",
+        "pcb": "schematics/PSLab.kicad_pcb",
+        "revision": "c9d668747cf6cb6dd6fb204b8ea2e61044dfdfcc",
+        "url": "https://github.com/fossasia/pslab-hardware"
+      },
+      "r2-thunderscope": {
+        "files": {
+          "Hardware/Thunderscope_Rev5.3/Thunderscope_Rev5.3.kicad_pcb": "85ee185d501c8cdf259ec8ca1a66cff1890dc803cb620bf9625499a1fea27b16",
+          "LICENSE": "c4fe5dba78e0f458c6bc695637c9d19f4520b405286ce1c4362c42d7fd076f5c"
+        },
+        "license": "MIT",
+        "notice": "LICENSE",
+        "pcb": "Hardware/Thunderscope_Rev5.3/Thunderscope_Rev5.3.kicad_pcb",
+        "revision": "cbcece0018b1c86109eba6a193d4ebe7c6f52e0a",
+        "url": "https://github.com/EEVengers/ThunderScope"
+      },
+      "r2-vmum-v6x": {
+        "files": {
+          "LICENSE": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+          "hardware/vmum-v6x.kicad_pcb": "e5321dfd8af363bf55ad82b554116679594688022138db0f34e6aff339a1d546"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "hardware/vmum-v6x.kicad_pcb",
+        "revision": "c994f27b51086e5d0f1101507162d55bdb2cc00b",
+        "url": "https://github.com/sukrucankilic/vmum-v6x"
+      },
+      "s1-ecg": {
+        "files": {
+          "LICENSE.md": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f",
+          "kicad-proj/s1-ecg-demo.kicad_pcb": "87d54433fe2d012723c43cb241d59028899c0dbba75388bb789294e13abd057c"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE.md",
+        "pcb": "kicad-proj/s1-ecg-demo.kicad_pcb",
+        "revision": "f85b773d3926a88981b9f5d7f4774da87205f4d1",
+        "url": "https://github.com/siliconwitchery/s1-ecg-demo"
+      },
+      "sigmadsp": {
+        "files": {
+          "Hardware/LICENSE": "01f8d458d093c384fd30fcb5cf295e845286a0887c262fe459d7d16243bdaee4",
+          "Hardware/dspmodule.kicad_pcb": "e2779ef01bac7562d4022b8b7c11d9703fa21b174d21a5497966d1cd46df3c17"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "Hardware/LICENSE",
+        "pcb": "Hardware/dspmodule.kicad_pcb",
+        "revision": "b05cf09906c4bbb11d92d8b18b25df11f1327d8f",
+        "url": "https://github.com/Kononenko-K/ADAU1701_module"
+      },
+      "sonatino": {
+        "files": {
+          "LICENSE.txt": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+          "kicad_project/Sonatino.kicad_pcb": "3e34da1ef104ec983eb854d539d6c8cb39cd2613099febff1de18b0b5042b6d2"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE.txt",
+        "pcb": "kicad_project/Sonatino.kicad_pcb",
+        "revision": "3dd28dbe4b71d82ec803c49cec8aa8b425756f4b",
+        "url": "https://github.com/luminationlabs/Sonatino"
+      },
+      "twin-buck": {
+        "files": {
+          "Hardware/KiCad_Files/Dual-Channel_Embedded_Power_Control.kicad_pcb": "c1bd385cb882fb6726bd139e12a88190c28a6834d352493ca84194a11714be39",
+          "LICENSE": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f"
+        },
+        "license": "CERN-OHL-P-2.0",
+        "notice": "LICENSE",
+        "pcb": "Hardware/KiCad_Files/Dual-Channel_Embedded_Power_Control.kicad_pcb",
+        "revision": "28c0d373279e8f39a8755ebc16b77757f787f8c9",
+        "url": "https://github.com/devjamescollier/Dual-Channel_Embedded_Power_Supply_Board"
+      }
+    },
+    "splits": {
+      "sealed": {
+        "boards": [
+          "s1-ecg",
+          "cap-sense",
+          "sonatino",
+          "ak4619",
+          "eth-pmod",
+          "canbardo"
+        ],
+        "count": 168,
+        "sha256": "c048286fbc2716eff7608d475bf1e5f4b676bf8f4dff69a4eacc3ca25207d025",
+        "synthetic": 0
+      },
+      "train": {
+        "boards": [
+          "cell-monitor",
+          "benchrf",
+          "motorboard",
+          "r2-dual-sync-buck",
+          "r2-power-elec-lib",
+          "twin-buck",
+          "r2-thunderscope",
+          "ov9281",
+          "geomcu",
+          "can485",
+          "chargebridge",
+          "pedalboard",
+          "pan-tilt",
+          "r2-pollen-poulpe",
+          "r2-pslab-v6",
+          "r2-vmum-v6x"
+        ],
+        "count": 460,
+        "sha256": "3b0c9bb8ddbc13cddd021418da36d79ea346b9fea5cf7ffcb66aa5089ac9d602",
+        "synthetic": 57
+      },
+      "validation": {
+        "boards": [
+          "canbob",
+          "sigmadsp",
+          "g2",
+          "bipolar"
+        ],
+        "count": 100,
+        "sha256": "2748fda231f7a599304d59a82e7d7cd0dd14b55ce894da5a8b31764255d10f4d",
+        "synthetic": 0
+      }
+    },
+    "training_approved": true
+  },
+  "frozen": {
+    "arms": [
+      "base15",
+      "lora15",
+      "base4",
+      "lora4"
+    ],
+    "data": "3bc75c66b306617e1bb3b4dc67dbff31f79606a81b3083cf1b7330046fcb1fdf",
+    "limits": {
+      "max_bytes": 536870912,
+      "max_cases": 512,
+      "max_steps": 500000000,
+      "min_families": 5,
+      "sign_test_denominator": 20
+    },
+    "metric": "correct verified answers",
+    "primary": 1,
+    "retrieval": "e9eab87b28521d7f58054715411d242704595df5d00c561be6852f9695cff854",
+    "verifier": "43bbdc9261953393702d1ad89f3c4e66983d61e6a7b5ae3a266c502724aead13",
+    "winners": [
+      {
+        "adapter": {
+          "adapter_config.json": "eaacfa5d361d8c439fa3064141798f3ee2eed978e9446c3a29355636a9c3e7c9",
+          "adapters.safetensors": "eae2d08cbcb3cea777784ed5be721dac0b73e1aa0edec28c25d12b99334b64b1"
+        },
+        "epoch": 1,
+        "name": "Qwen2.5-1.5B-Instruct",
+        "priority": [
+          1,
+          -49,
+          -19,
+          0.6366780579090119
+        ],
+        "tag": "small4",
+        "valid": 0.6366780579090119
+      },
+      {
+        "adapter": {
+          "adapter_config.json": "eaacfa5d361d8c439fa3064141798f3ee2eed978e9446c3a29355636a9c3e7c9",
+          "adapters.safetensors": "c3f2c6ec1155d29d750fe627dbbd5479a021f2048de974e16232acc59e2379c9"
+        },
+        "epoch": 2,
+        "name": "Qwen3-4B",
+        "priority": [
+          0,
+          -51,
+          -21,
+          0.48098845541477203
+        ],
+        "tag": "large4",
+        "valid": 0.48098845541477203
+      }
+    ]
+  },
+  "gate": {
+    "action": "rejected",
+    "generation": 1,
+    "reason": "Regression in correct"
+  },
+  "gate_plan": {
+    "base": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+    "candidate": "c3f2c6ec1155d29d750fe627dbbd5479a021f2048de974e16232acc59e2379c9",
+    "cases": "b3a8358c0f297d57512cd3a00c531e8cea2f9f16764a34bc985aa61ad62dcecc",
+    "code": "59d341f14d1a8f51e06dd86082147de466613d781d6885d5b79c8c6bad122a76",
+    "controls": [
+      "base",
+      "retrieval",
+      "current"
+    ],
+    "current": {
+      "generation": null,
+      "sha256": null
+    },
+    "limits": {
+      "max_bytes": 536870912,
+      "max_cases": 512,
+      "max_steps": 500000000,
+      "min_families": 5,
+      "sign_test_denominator": 20
+    },
+    "markers": "62c1d63d68e4d1d397a4c5d0988925ce0933a7c76aa455d8e97aafc98bd55265",
+    "metric": "correct",
+    "retrieval": "e9eab87b28521d7f58054715411d242704595df5d00c561be6852f9695cff854",
+    "route": false
+  },
+  "id": "hyperroute-circuit-advisor-mlx-v3",
+  "pins": {
+    "audits": {
+      "codex": "bba622607c975fdfc9d43417aeee773b005a2f0a",
+      "neon": "32d9be5a5bd5311b76ee71b4ee26a79076cd3fb4"
+    },
+    "source": "9f5214c32466672582064fc78fe53c24151950f3"
+  },
+  "release_approved": false,
+  "runtime": {
+    "build": "26C62",
+    "macos": "27.3",
+    "metal": {
+      "architecture": "applegpu_g17s",
+      "device_name": "Apple M5 Max",
+      "max_buffer_length": 86586540032,
+      "max_recommended_working_set_size": 115448725504,
+      "memory_size": 137438953472,
+      "resource_limit": 499000
+    },
+    "packages": {
+      "huggingface_hub": "2.8.0",
+      "mlx": "0.33.0",
+      "mlx-lm": "0.32.2",
+      "mlx-metal": "0.33.0",
+      "numpy": "2.4.6",
+      "safetensors": "0.8.0",
+      "transformers": "5.27.1"
+    },
+    "python": "3.11.18"
+  },
+  "scores": {
+    "base15": {
+      "offline": true,
+      "output_sha256": "e73b09868effd288fdf3cfc6e8982bc35a2280cf0c1e1cc6ecfd7640bf66932d",
+      "peak_bytes": 4124695744,
+      "sealed": {
+        "families": {
+          "ak4619": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 6,
+            "raw_exact": 20,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "canbardo": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 5,
+            "questions": 28,
+            "raw_abstained": 6,
+            "raw_exact": 18,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 10
+          },
+          "cap-sense": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 4,
+            "questions": 28,
+            "raw_abstained": 6,
+            "raw_exact": 18,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 10
+          },
+          "eth-pmod": {
+            "citation_ok": 15,
+            "correct": 15,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 22,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 6
+          },
+          "s1-ecg": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 5,
+            "raw_exact": 19,
+            "raw_unknown_ok": 5,
+            "unsupported": 0,
+            "withheld": 9
+          },
+          "sonatino": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 4,
+            "raw_exact": 20,
+            "raw_unknown_ok": 4,
+            "unsupported": 0,
+            "withheld": 8
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 7,
+            "correct": 7,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 7,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 7,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 17
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 10,
+            "raw_exact": 10,
+            "raw_unknown_ok": 10,
+            "unsupported": 0,
+            "withheld": 14
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 24,
+            "raw_exact": 24,
+            "raw_unknown_ok": 24,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_net": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_number": {
+            "citation_ok": 21,
+            "correct": 21,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 21,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 3
+          },
+          "power": {
+            "citation_ok": 7,
+            "correct": 7,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 7,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 7,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 17
+          },
+          "resistance": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 24,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          }
+        },
+        "total": {
+          "citation_ok": 83,
+          "correct": 83,
+          "final_unknown_ok": 48,
+          "known": 120,
+          "missing": 48,
+          "numeric": 72,
+          "numeric_ok": 38,
+          "questions": 168,
+          "raw_abstained": 34,
+          "raw_exact": 117,
+          "raw_unknown_ok": 34,
+          "unsupported": 0,
+          "withheld": 51
+        }
+      },
+      "valid": 0.8241308921575546,
+      "validation": {
+        "families": {
+          "bipolar": {
+            "citation_ok": 15,
+            "correct": 15,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 22,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 6
+          },
+          "canbob": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 5,
+            "raw_exact": 19,
+            "raw_unknown_ok": 5,
+            "unsupported": 0,
+            "withheld": 9
+          },
+          "g2": {
+            "citation_ok": 6,
+            "correct": 6,
+            "final_unknown_ok": 8,
+            "known": 8,
+            "missing": 8,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 6,
+            "raw_exact": 12,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 4
+          },
+          "sigmadsp": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 21,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 7
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 4,
+            "correct": 4,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 4,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 4,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 9,
+            "raw_exact": 9,
+            "raw_unknown_ok": 9,
+            "unsupported": 0,
+            "withheld": 7
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 16,
+            "raw_exact": 16,
+            "raw_unknown_ok": 16,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_net": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 16,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_number": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 14,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 2
+          },
+          "power": {
+            "citation_ok": 4,
+            "correct": 4,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 4,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 4,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "resistance": {
+            "citation_ok": 11,
+            "correct": 11,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 11,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 11,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 1
+          }
+        },
+        "total": {
+          "citation_ok": 49,
+          "correct": 49,
+          "final_unknown_ok": 32,
+          "known": 68,
+          "missing": 32,
+          "numeric": 36,
+          "numeric_ok": 19,
+          "questions": 100,
+          "raw_abstained": 25,
+          "raw_exact": 74,
+          "raw_unknown_ok": 25,
+          "unsupported": 0,
+          "withheld": 26
+        }
+      }
+    },
+    "base4": {
+      "offline": true,
+      "output_sha256": "acce503acadf38f8989af97db53c4f48acb6ea2a8fa6ecd27badd5f2d368ebc2",
+      "peak_bytes": 8970567696,
+      "sealed": {
+        "families": {
+          "ak4619": {
+            "citation_ok": 17,
+            "correct": 17,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 9,
+            "questions": 28,
+            "raw_abstained": 4,
+            "raw_exact": 21,
+            "raw_unknown_ok": 4,
+            "unsupported": 0,
+            "withheld": 7
+          },
+          "canbardo": {
+            "citation_ok": 13,
+            "correct": 13,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 5,
+            "questions": 28,
+            "raw_abstained": 4,
+            "raw_exact": 17,
+            "raw_unknown_ok": 4,
+            "unsupported": 0,
+            "withheld": 11
+          },
+          "cap-sense": {
+            "citation_ok": 19,
+            "correct": 19,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 11,
+            "questions": 28,
+            "raw_abstained": 3,
+            "raw_exact": 22,
+            "raw_unknown_ok": 3,
+            "unsupported": 0,
+            "withheld": 6
+          },
+          "eth-pmod": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 4,
+            "raw_exact": 20,
+            "raw_unknown_ok": 4,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "s1-ecg": {
+            "citation_ok": 15,
+            "correct": 15,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 4,
+            "raw_exact": 19,
+            "raw_unknown_ok": 4,
+            "unsupported": 0,
+            "withheld": 9
+          },
+          "sonatino": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 4,
+            "raw_exact": 20,
+            "raw_unknown_ok": 4,
+            "unsupported": 0,
+            "withheld": 8
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 12,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 12,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 12
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 0,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 24
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 23,
+            "raw_exact": 23,
+            "raw_unknown_ok": 23,
+            "unsupported": 0,
+            "withheld": 1
+          },
+          "pad_net": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_number": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "power": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 12,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 12,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 12
+          },
+          "resistance": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 24,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          }
+        },
+        "total": {
+          "citation_ok": 96,
+          "correct": 96,
+          "final_unknown_ok": 48,
+          "known": 120,
+          "missing": 48,
+          "numeric": 72,
+          "numeric_ok": 48,
+          "questions": 168,
+          "raw_abstained": 23,
+          "raw_exact": 119,
+          "raw_unknown_ok": 23,
+          "unsupported": 0,
+          "withheld": 49
+        }
+      },
+      "valid": 3.180208263397217,
+      "validation": {
+        "families": {
+          "bipolar": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 4,
+            "raw_exact": 18,
+            "raw_unknown_ok": 4,
+            "unsupported": 0,
+            "withheld": 10
+          },
+          "canbob": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 3,
+            "raw_exact": 17,
+            "raw_unknown_ok": 3,
+            "unsupported": 0,
+            "withheld": 11
+          },
+          "g2": {
+            "citation_ok": 8,
+            "correct": 8,
+            "final_unknown_ok": 8,
+            "known": 8,
+            "missing": 8,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 3,
+            "raw_exact": 11,
+            "raw_unknown_ok": 3,
+            "unsupported": 0,
+            "withheld": 5
+          },
+          "sigmadsp": {
+            "citation_ok": 15,
+            "correct": 15,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 3,
+            "raw_exact": 18,
+            "raw_unknown_ok": 3,
+            "unsupported": 0,
+            "withheld": 10
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 4,
+            "correct": 4,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 4,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 4,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 0,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 16
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 13,
+            "raw_exact": 13,
+            "raw_unknown_ok": 13,
+            "unsupported": 0,
+            "withheld": 3
+          },
+          "pad_net": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 14,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 2
+          },
+          "pad_number": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 16,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "power": {
+            "citation_ok": 5,
+            "correct": 5,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 5,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 5,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 7
+          },
+          "resistance": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 12,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 12,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          }
+        },
+        "total": {
+          "citation_ok": 51,
+          "correct": 51,
+          "final_unknown_ok": 32,
+          "known": 68,
+          "missing": 32,
+          "numeric": 36,
+          "numeric_ok": 21,
+          "questions": 100,
+          "raw_abstained": 13,
+          "raw_exact": 64,
+          "raw_unknown_ok": 13,
+          "unsupported": 0,
+          "withheld": 36
+        }
+      }
+    },
+    "lora15": {
+      "offline": true,
+      "output_sha256": "be5605e162009d42306d899959b80462d23c3b83a70f64dbba7e792ef2baef7b",
+      "peak_bytes": 4232503808,
+      "sealed": {
+        "families": {
+          "ak4619": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 21,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 7
+          },
+          "canbardo": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 5,
+            "questions": 28,
+            "raw_abstained": 6,
+            "raw_exact": 18,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 10
+          },
+          "cap-sense": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 4,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 19,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 9
+          },
+          "eth-pmod": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 23,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 5
+          },
+          "s1-ecg": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 5,
+            "raw_exact": 19,
+            "raw_unknown_ok": 5,
+            "unsupported": 0,
+            "withheld": 9
+          },
+          "sonatino": {
+            "citation_ok": 17,
+            "correct": 17,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 9,
+            "questions": 28,
+            "raw_abstained": 6,
+            "raw_exact": 23,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 5
+          }
+        },
+        "paired": {
+          "ak4619": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "canbardo": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "cap-sense": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "eth-pmod": {
+            "losses": 0,
+            "ties": 27,
+            "wins": 1
+          },
+          "s1-ecg": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "sonatino": {
+            "losses": 0,
+            "ties": 27,
+            "wins": 1
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 7,
+            "correct": 7,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 7,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 7,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 17
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 14,
+            "raw_exact": 14,
+            "raw_unknown_ok": 14,
+            "unsupported": 0,
+            "withheld": 10
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 24,
+            "raw_exact": 24,
+            "raw_unknown_ok": 24,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_net": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_number": {
+            "citation_ok": 22,
+            "correct": 22,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 22,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 2
+          },
+          "power": {
+            "citation_ok": 8,
+            "correct": 8,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 8,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 8,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 16
+          },
+          "resistance": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 24,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          }
+        },
+        "total": {
+          "citation_ok": 85,
+          "correct": 85,
+          "final_unknown_ok": 48,
+          "known": 120,
+          "missing": 48,
+          "numeric": 72,
+          "numeric_ok": 39,
+          "questions": 168,
+          "raw_abstained": 38,
+          "raw_exact": 123,
+          "raw_unknown_ok": 38,
+          "unsupported": 0,
+          "withheld": 45
+        }
+      },
+      "valid": 0.6366780579090119,
+      "validation": {
+        "families": {
+          "bipolar": {
+            "citation_ok": 15,
+            "correct": 15,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 22,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 6
+          },
+          "canbob": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 6,
+            "raw_exact": 20,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "g2": {
+            "citation_ok": 6,
+            "correct": 6,
+            "final_unknown_ok": 8,
+            "known": 8,
+            "missing": 8,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 8,
+            "raw_exact": 14,
+            "raw_unknown_ok": 8,
+            "unsupported": 0,
+            "withheld": 2
+          },
+          "sigmadsp": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 21,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 7
+          }
+        },
+        "paired": {
+          "bipolar": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "canbob": {
+            "losses": 1,
+            "ties": 26,
+            "wins": 1
+          },
+          "g2": {
+            "losses": 0,
+            "ties": 16,
+            "wins": 0
+          },
+          "sigmadsp": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 3,
+            "correct": 3,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 3,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 3,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 9
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 12,
+            "raw_exact": 12,
+            "raw_unknown_ok": 12,
+            "unsupported": 0,
+            "withheld": 4
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 16,
+            "raw_exact": 16,
+            "raw_unknown_ok": 16,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_net": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 16,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_number": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 14,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 2
+          },
+          "power": {
+            "citation_ok": 5,
+            "correct": 5,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 5,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 5,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 7
+          },
+          "resistance": {
+            "citation_ok": 11,
+            "correct": 11,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 11,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 11,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 1
+          }
+        },
+        "total": {
+          "citation_ok": 49,
+          "correct": 49,
+          "final_unknown_ok": 32,
+          "known": 68,
+          "missing": 32,
+          "numeric": 36,
+          "numeric_ok": 19,
+          "questions": 100,
+          "raw_abstained": 28,
+          "raw_exact": 77,
+          "raw_unknown_ok": 28,
+          "unsupported": 0,
+          "withheld": 23
+        }
+      }
+    },
+    "lora4": {
+      "offline": true,
+      "output_sha256": "769e78165ff3e2c2c53e5de9f6d7be41589fae578ac7513f738ffa66a25d1fbc",
+      "peak_bytes": 9169035872,
+      "sealed": {
+        "families": {
+          "ak4619": {
+            "citation_ok": 17,
+            "correct": 17,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 9,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 24,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 4
+          },
+          "canbardo": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 4,
+            "questions": 28,
+            "raw_abstained": 9,
+            "raw_exact": 20,
+            "raw_unknown_ok": 8,
+            "unsupported": 0,
+            "withheld": 7
+          },
+          "cap-sense": {
+            "citation_ok": 20,
+            "correct": 20,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 12,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 27,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 1
+          },
+          "eth-pmod": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 8,
+            "raw_exact": 24,
+            "raw_unknown_ok": 8,
+            "unsupported": 0,
+            "withheld": 4
+          },
+          "s1-ecg": {
+            "citation_ok": 15,
+            "correct": 15,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 8,
+            "raw_exact": 23,
+            "raw_unknown_ok": 8,
+            "unsupported": 0,
+            "withheld": 5
+          },
+          "sonatino": {
+            "citation_ok": 13,
+            "correct": 13,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 5,
+            "questions": 28,
+            "raw_abstained": 10,
+            "raw_exact": 21,
+            "raw_unknown_ok": 8,
+            "unsupported": 0,
+            "withheld": 5
+          }
+        },
+        "paired": {
+          "ak4619": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "canbardo": {
+            "losses": 1,
+            "ties": 27,
+            "wins": 0
+          },
+          "cap-sense": {
+            "losses": 0,
+            "ties": 27,
+            "wins": 1
+          },
+          "eth-pmod": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "s1-ecg": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "sonatino": {
+            "losses": 3,
+            "ties": 25,
+            "wins": 0
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 13,
+            "correct": 13,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 13,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 13,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 11
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 22,
+            "raw_exact": 22,
+            "raw_unknown_ok": 22,
+            "unsupported": 0,
+            "withheld": 2
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 24,
+            "known": 0,
+            "missing": 24,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 24,
+            "raw_exact": 24,
+            "raw_unknown_ok": 24,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_net": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_number": {
+            "citation_ok": 24,
+            "correct": 24,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 24,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "power": {
+            "citation_ok": 11,
+            "correct": 11,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 11,
+            "questions": 24,
+            "raw_abstained": 0,
+            "raw_exact": 11,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 13
+          },
+          "resistance": {
+            "citation_ok": 21,
+            "correct": 21,
+            "final_unknown_ok": 0,
+            "known": 24,
+            "missing": 0,
+            "numeric": 24,
+            "numeric_ok": 21,
+            "questions": 24,
+            "raw_abstained": 3,
+            "raw_exact": 21,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          }
+        },
+        "total": {
+          "citation_ok": 93,
+          "correct": 93,
+          "final_unknown_ok": 48,
+          "known": 120,
+          "missing": 48,
+          "numeric": 72,
+          "numeric_ok": 45,
+          "questions": 168,
+          "raw_abstained": 49,
+          "raw_exact": 139,
+          "raw_unknown_ok": 46,
+          "unsupported": 0,
+          "withheld": 26
+        }
+      },
+      "valid": 0.48098845541477203,
+      "validation": {
+        "families": {
+          "bipolar": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 8,
+            "questions": 28,
+            "raw_abstained": 8,
+            "raw_exact": 22,
+            "raw_unknown_ok": 8,
+            "unsupported": 0,
+            "withheld": 6
+          },
+          "canbob": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 6,
+            "questions": 28,
+            "raw_abstained": 6,
+            "raw_exact": 20,
+            "raw_unknown_ok": 6,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "g2": {
+            "citation_ok": 8,
+            "correct": 8,
+            "final_unknown_ok": 8,
+            "known": 8,
+            "missing": 8,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 8,
+            "raw_exact": 16,
+            "raw_unknown_ok": 8,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "sigmadsp": {
+            "citation_ok": 15,
+            "correct": 15,
+            "final_unknown_ok": 8,
+            "known": 20,
+            "missing": 8,
+            "numeric": 12,
+            "numeric_ok": 7,
+            "questions": 28,
+            "raw_abstained": 7,
+            "raw_exact": 22,
+            "raw_unknown_ok": 7,
+            "unsupported": 0,
+            "withheld": 6
+          }
+        },
+        "paired": {
+          "bipolar": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "canbob": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          },
+          "g2": {
+            "losses": 0,
+            "ties": 16,
+            "wins": 0
+          },
+          "sigmadsp": {
+            "losses": 0,
+            "ties": 28,
+            "wins": 0
+          }
+        },
+        "tasks": {
+          "drop": {
+            "citation_ok": 4,
+            "correct": 4,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 4,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 4,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 8
+          },
+          "missing": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 13,
+            "raw_exact": 13,
+            "raw_unknown_ok": 13,
+            "unsupported": 0,
+            "withheld": 3
+          },
+          "missing_value": {
+            "citation_ok": 0,
+            "correct": 0,
+            "final_unknown_ok": 16,
+            "known": 0,
+            "missing": 16,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 16,
+            "raw_exact": 16,
+            "raw_unknown_ok": 16,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "pad_net": {
+            "citation_ok": 14,
+            "correct": 14,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 14,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 2
+          },
+          "pad_number": {
+            "citation_ok": 16,
+            "correct": 16,
+            "final_unknown_ok": 0,
+            "known": 16,
+            "missing": 0,
+            "numeric": 0,
+            "numeric_ok": 0,
+            "questions": 16,
+            "raw_abstained": 0,
+            "raw_exact": 16,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          },
+          "power": {
+            "citation_ok": 5,
+            "correct": 5,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 5,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 5,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 7
+          },
+          "resistance": {
+            "citation_ok": 12,
+            "correct": 12,
+            "final_unknown_ok": 0,
+            "known": 12,
+            "missing": 0,
+            "numeric": 12,
+            "numeric_ok": 12,
+            "questions": 12,
+            "raw_abstained": 0,
+            "raw_exact": 12,
+            "raw_unknown_ok": 0,
+            "unsupported": 0,
+            "withheld": 0
+          }
+        },
+        "total": {
+          "citation_ok": 51,
+          "correct": 51,
+          "final_unknown_ok": 32,
+          "known": 68,
+          "missing": 32,
+          "numeric": 36,
+          "numeric_ok": 21,
+          "questions": 100,
+          "raw_abstained": 29,
+          "raw_exact": 80,
+          "raw_unknown_ok": 29,
+          "unsupported": 0,
+          "withheld": 20
+        }
+      }
+    }
+  },
+  "screening": {
+    "ak4619": {
+      "boards": [
+        {
+          "eligible": 18,
+          "exact": false,
+          "geometry": "145fef253a2239d73de55924c12084d56b5a74e4d7f890e8d1dca5354f026542",
+          "pads": 166,
+          "path": "AK4619_Module/AK4619_Module.kicad_pcb",
+          "sha256": "c58edfe0147e9cae954e9aec526428d719cc3b36a72ea1799e44b4781e32cc0d"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "516a69de74d0e167ecbf3c3fb6360e562255ea64",
+      "url": "https://github.com/YamamotoWorksDev/AK4619_Module"
+    },
+    "benchrf": {
+      "boards": [
+        {
+          "eligible": 149,
+          "exact": false,
+          "geometry": "34cc4a0ae35d9ec5704eced1ae2dd44fc049767ef0ee4ed0a0b4127523a7c47b",
+          "pads": 2587,
+          "path": "hardware/BenchRF.kicad_pcb",
+          "sha256": "8d4dd1b82e0a931c58eda9a1a51fe816f7854e3bc8cdc7a5565945e3a5030667"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0 AND MIT",
+      "notice": "LICENSE-HARDWARE.txt",
+      "notice_sha256": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+      "revision": "16c3e2fb4a028b9525484d5ff66e5f32a3fec9ad",
+      "url": "https://github.com/gallicchio/BenchRF"
+    },
+    "bipolar": {
+      "boards": [
+        {
+          "eligible": 6,
+          "exact": false,
+          "geometry": "cc0daa8ffab1ac00a1a0874a1368edba90bfff99223762d8ab23c0f4d6c749ef",
+          "pads": 75,
+          "path": "Bipolar power supply.kicad_pcb",
+          "sha256": "09304caa120a681e38fb71b4ef037b406eb675e3345a28d3bf5ba4c20bcb3128"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "dbc2c6033f98b8297a6a8a4374471db937e0404e",
+      "url": "https://github.com/jvedder/Biploar-power-supply-KiCAD"
+    },
+    "can485": {
+      "boards": [
+        {
+          "eligible": 13,
+          "exact": false,
+          "geometry": "67e0467e1f6230f164aa67b33cb579bef3ff97bca485e3771047699ef63bb98f",
+          "pads": 260,
+          "path": "hardware/rev-a/CAN485-dongle.kicad_pcb",
+          "sha256": "70f6ac361e35e8070054ecf8c8baa4d6edfae3b264b27f22ac141359cc75e381"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "18fc8509f1d39d90e03c8ba5171ad3fe2d79c279",
+      "url": "https://github.com/Mehdi-Ldj/usb-can-rs485-dongle"
+    },
+    "canbardo": {
+      "boards": [
+        {
+          "eligible": 17,
+          "exact": false,
+          "geometry": "b9318d4e14e88f303872e24e0de89ed5b38e71f5865106c43de935910726159f",
+          "pads": 373,
+          "path": "Kicad_8_files/CANbardo.kicad_pcb",
+          "sha256": "62a06100e5e85a9410e8eb7095a9864b5dcbf976538a210202a4b63b788cb8fc"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "998bbda42e05647f92645d2cb0f230e74a857251d45a00b872ba46c273236a7e",
+      "revision": "f8039cdb47e5a8b519c09cd2419a08294491fed3",
+      "url": "https://github.com/CANbardo/canbardo"
+    },
+    "canbob": {
+      "boards": [
+        {
+          "eligible": 12,
+          "exact": false,
+          "geometry": "261ce07b7c3712aadd632ce02924180702d44121c9b8fda23905fbcc1b16b1fe",
+          "pads": 320,
+          "path": "hardware/PCB/CANBOB (MAGE-CANBOB-003).kicad_pcb",
+          "sha256": "0b4204dd718a9e0abf21e7c1d6a8e91e01526a82a7b77fc76dfa48261d5a5756"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE-CERN-OHL-P",
+      "notice_sha256": "7519475f9fa2a54246281e451545bee2da5d1d603495825514416376e5b7de40",
+      "revision": "62c61373314aa8868e0dece16168d2609cbe5602",
+      "url": "https://github.com/Mage-Control-Systems-Ltd/CANBOB"
+    },
+    "cap-sense": {
+      "boards": [
+        {
+          "eligible": 5,
+          "exact": false,
+          "geometry": "3b5e80134bd8fda2d421372662eb30d640ddce302e00f64fcc4d9e49f2a2d9c9",
+          "pads": 108,
+          "path": "hardware/brk_fdc2214_v2.kicad_pcb",
+          "sha256": "7cbe2ddbc2264291a62ac3a1027db57916ad3f01c1c1e72fb2c489d841d8f23a"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "fa7d920b12e2d583bde3b135f1471377d15f1b4b",
+      "url": "https://github.com/Protocentral/protocentral_fdc2214_hardware"
+    },
+    "cell-monitor": {
+      "boards": [
+        {
+          "eligible": 81,
+          "exact": false,
+          "geometry": "8df8cb90d949bac7bb8c939531dcfd611df70dd9c062fff9b5c99e686f47a6c2",
+          "pads": 544,
+          "path": "design/battery_management_system_cell_monitoring_unit.kicad_pcb",
+          "sha256": "b92cd2ed8caa1a8fcfab974ca8d72a39a4d9751de31d644ae3a684754b466cdc"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "9aa976c289820253000bae025cf8e88dceaa9ef1",
+      "url": "https://github.com/gerhardmalberg/bms-cmu-bq79616-hardware"
+    },
+    "chargebridge": {
+      "boards": [
+        {
+          "eligible": 92,
+          "exact": false,
+          "geometry": "9e1336608dc5f852484d3889baa973f6174b0a66a67a45eccb33872593eb3193",
+          "pads": 925,
+          "path": "cb-eval-board/cb-eval-board.kicad_pcb",
+          "sha256": "a5c283c81b311a5c83f77cbc8dabe1d78b4c37f9de27ec5daf19b2c1389e0e2d"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "4b71526c811eeb8301a01fa5e46e48c1943d0da9",
+      "url": "https://github.com/PionixPublic/cb-eval-board"
+    },
+    "eth-pmod": {
+      "boards": [
+        {
+          "eligible": 12,
+          "exact": false,
+          "geometry": "d75ab46ec40f99e626334c29a0e0e017b6dbf416cd744d83f39a70a4a33ca7fd",
+          "pads": 108,
+          "path": "kicad/ethernet-pmod.kicad_pcb",
+          "sha256": "efc90b979e0c5572d768cc4f1f3b4960b98970a15965cded8890d556a35b596e"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE.txt",
+      "notice_sha256": "1c0148a880b898e7d6897dbb9ac903285f8d7e3f1c999c18b11be270964c48df",
+      "revision": "a9add2332c45e6b08aac4c5f9187f12ab66ab294",
+      "url": "https://github.com/swetland/ethernet-pmod"
+    },
+    "g2": {
+      "boards": [
+        {
+          "eligible": 30,
+          "exact": false,
+          "geometry": "82c6ab49f945f49968ae90972a66bca8ce717f69b16fc462afb526e91707441a",
+          "pads": 853,
+          "path": "kicad/DEV-G2-NANO.kicad_pcb",
+          "sha256": "d2d04c64318a69d323f52ae65ca2b190b632b316db39978cf16ad665c84c7101"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE.txt",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "aaea83479fd6d5a84c3b7ba7949092fed5298f8d",
+      "url": "https://github.com/theta-machines/DEV-G2-NANO"
+    },
+    "geomcu": {
+      "boards": [
+        {
+          "eligible": 6,
+          "exact": false,
+          "geometry": "45d6f8dfdfdd03a6190e0e6f68c876bbcd846dd29eca3d13cc3ca37bc8339814",
+          "pads": 193,
+          "path": "GeoMCU.kicad_pcb",
+          "sha256": "5d4fc62d186ea6e6dad846d8b3af8e5c29941159a5fd8f60a1abbaf5429d3968"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "fb6f89dc168761988e760ff747835060ed9c4fc7",
+      "url": "https://github.com/NohPei/GeoMCU"
+    },
+    "motorboard": {
+      "boards": [
+        {
+          "eligible": 97,
+          "exact": false,
+          "geometry": "a5dc0b425d30f99e6f11a4bae1cd970c80aad3501fae460d9aaef192c974c880",
+          "pads": 1161,
+          "path": "boards/rev-2026/motorboard-v1.0/motorboard-v1.0.kicad_pcb",
+          "sha256": "0753ad4c9d3323570c05b7fcdf433f30aeb43baee46fb9d345e75740b69a3b5d"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "ea481735e947cf38e551a65a5b01b04793270c6b5da6c924378344e20ecec031",
+      "revision": "dfdf81a12ed3a483fe5ddf723f1c6dfbae9436b3",
+      "url": "https://github.com/RoboJackets/robocup-pcb"
+    },
+    "ov9281": {
+      "boards": [
+        {
+          "eligible": 18,
+          "exact": false,
+          "geometry": "5f992c503610d9ff958ad95b202e0d0e1329803242368e8c03dbf7c4c5aa4cf1",
+          "pads": 365,
+          "path": "ov9281-dual-camera-board.kicad_pcb",
+          "sha256": "9a73c217474afa28fb8cb29f26af0eab4f69481db1f7559e9a1aa26540d7f382"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "143d552f75f2f7534e00f0662f1c60ea9429d5aa3739f0937c5ce700159494b3",
+      "revision": "ea69666fa06f66a0691e50eebff9356cc2a08e32",
+      "url": "https://github.com/antmicro/ov9281-camera-board"
+    },
+    "pan-tilt": {
+      "boards": [
+        {
+          "eligible": 19,
+          "exact": false,
+          "geometry": "76c57dfb40d76753626f5499a57da7361a9b32d922f094bc43fc65684283a6da",
+          "pads": 397,
+          "path": "generic-pan-tilt-pcb/generic-pan-tilt-pcb.kicad_pcb",
+          "sha256": "054e580fbb4904d1c3ee6477a24fbfb99c90ccf18ddebda4daca6409e32b78b2"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "9a0c21770e967b68a4ab5e6a5ae65d44953b1125",
+      "url": "https://github.com/mitmedialab/generic-pan-tilt-pcb"
+    },
+    "pedalboard": {
+      "boards": [
+        {
+          "eligible": 23,
+          "exact": false,
+          "geometry": "5f7c1ab04f9da17d185d3f0c3a3e2aa6265e982af061e6a17950fa6550bec59b",
+          "pads": 800,
+          "path": "pedalboard-hw.kicad_pcb",
+          "sha256": "fcb3285400c9f2d4ac10772b60f6a40319ee400243fe2cf71e28e2ee5bd4e3c5"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE.txt",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "a5da295ab9cdf77b1722d2244231fc5e60a1fc20",
+      "url": "https://github.com/pedalboard/pedalboard-hw"
+    },
+    "polarfire": {
+      "boards": [
+        {
+          "drop": "large PolarFire",
+          "exact": true,
+          "geometry": "5238d8a64de586e78a1bdced8bfd15b5f464b18fc0d32460118bf6336472da08",
+          "pads": 2468,
+          "path": "polarfire-som.kicad_pcb",
+          "sha256": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "revision": "1c787f6b8bb91cfc65c87a11866b2d13cb3f11a0",
+      "url": "https://github.com/antmicro/polarfire-som"
+    },
+    "r2-dual-sync-buck": {
+      "boards": [
+        {
+          "eligible": 27,
+          "exact": false,
+          "geometry": "042d0c2e71912c5a3bca1af0cf47f9c8819ddf2fd7c8961f8729c180227d1249",
+          "pads": 244,
+          "path": "hardware/BuckConverter.kicad_pcb",
+          "sha256": "bc4e3b590b66d378a0a8401cecaf7c92dc69351618998e37286f35753ccec8d4"
+        }
+      ],
+      "license": "MIT",
+      "notice": "LICENSE",
+      "notice_sha256": "2ef1e3513d6d8ce7ae6c59bb3734adcec145da8a7dde7b9f309ff1537cd244b6",
+      "revision": "b080ee933433a347a70a187185cf5bac6cab7423",
+      "url": "https://github.com/manicpxy/dual-synchronous-buck-converter"
+    },
+    "r2-haasoscope-pro": {
+      "boards": [
+        {
+          "drop": "complex ADC + KRT",
+          "exact": true,
+          "geometry": "c877e01610343bbe6ba01f53d047bdcb65f35746de429e46aa2a1e26156f3fa0",
+          "pads": 2519,
+          "path": "adc board/Kicad/haasoscope_pro_adc_fpga_board.kicad_pcb",
+          "sha256": "4c39148f3f3ec17b596ac9f31921ca384a54cf521185a8a84739c198dfb386f2"
+        }
+      ],
+      "license": "MIT",
+      "notice": "LICENSE",
+      "notice_sha256": "9827e31cfee10e27365605e0cd6fd7d0720f1191618700ecff7dcdffbe479b4e",
+      "revision": "7932cb1acdad7f706d55f05e5d71010db31d6646",
+      "url": "https://github.com/drandyhaas/HaasoscopePro"
+    },
+    "r2-moteus": {
+      "boards": [
+        {
+          "drop": "power C1 and X1",
+          "exact": true,
+          "geometry": "9f74df8763a58f7fbaea6e116405a25538ea2abca59d63de3e976f5299b1465c",
+          "pads": 482,
+          "path": "hw/c1/moteus_c1.kicad_pcb",
+          "sha256": "55009c8c05b55c7ac7426857832b37bf56279c9bd3b4f886e3262a0a83804c27"
+        },
+        {
+          "drop": "power C1 and X1",
+          "exact": false,
+          "geometry": "df43c3dcc4208ac54b6c16a97109c38f22a155f5fa59ced85adbe7352bb7742d",
+          "pads": 503,
+          "path": "hw/c1/r1.0/moteus_c1.kicad_pcb",
+          "sha256": "8e0381eaeda41c0ab5265d0d2fa083e10fef3e98c7686a743db6e8562c414797"
+        },
+        {
+          "drop": "power C1 and X1",
+          "exact": false,
+          "geometry": "baf8af7481fc2e04e498ab5e8c98b7df5be21ab4dde96d216413564413b4f681",
+          "pads": 482,
+          "path": "hw/c1/r1.1/moteus_c1.kicad_pcb",
+          "sha256": "c5e8f08c9629398a59ccf998bb0cc6365127ab1620aa7e49fe8b11346e2e8268"
+        },
+        {
+          "drop": "power C1 and X1",
+          "exact": true,
+          "geometry": "9f74df8763a58f7fbaea6e116405a25538ea2abca59d63de3e976f5299b1465c",
+          "pads": 482,
+          "path": "hw/c1/r1.2/moteus_c1.kicad_pcb",
+          "sha256": "55009c8c05b55c7ac7426857832b37bf56279c9bd3b4f886e3262a0a83804c27"
+        },
+        {
+          "drop": "power C1 and X1",
+          "exact": true,
+          "geometry": "e74f02ed5d417cb781717641c1ecfa35a45e7c439e8eb430c8bdbf2548b213f1",
+          "pads": 707,
+          "path": "hw/x1/moteus_x1.kicad_pcb",
+          "sha256": "a8057496b5cce8b57f831cf9bfbefd62e4eaf840334eb2237f5800a77dfe6242"
+        },
+        {
+          "drop": "power C1 and X1",
+          "exact": true,
+          "geometry": "e74f02ed5d417cb781717641c1ecfa35a45e7c439e8eb430c8bdbf2548b213f1",
+          "pads": 707,
+          "path": "hw/x1/r1/moteus_x1.kicad_pcb",
+          "sha256": "a8057496b5cce8b57f831cf9bfbefd62e4eaf840334eb2237f5800a77dfe6242"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "revision": "5d9c6693123a68a71894b2b1acdaa12868313307",
+      "url": "https://github.com/mjbots/moteus"
+    },
+    "r2-pollen-poulpe": {
+      "boards": [
+        {
+          "eligible": 25,
+          "exact": false,
+          "geometry": "ca13e49e048a967933da06eb49af2e7dcdb650a45e9ad6b335e4c023fee52e77",
+          "pads": 941,
+          "path": "elec_Poulpe_2d.kicad_pcb",
+          "sha256": "4db14cdc270428776e15f199c74e37a1b4ff4c6cd4def84c0a04c95e32a9fbcd"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "c71d239df91726fc519c6eb72d318ec65820627232b2f796219e87dcf35d0ab4",
+      "revision": "5e51c0f28ae9aa3106cba077602d2e8df75e9215",
+      "url": "https://github.com/pollen-robotics/elec_Poulpe_2d"
+    },
+    "r2-power-elec-lib": {
+      "boards": [
+        {
+          "eligible": 1,
+          "exact": false,
+          "geometry": "93b6bf2f9a7e6b92f0d2e38e0521c90cecf457318efbefa047337900e38fd0ca",
+          "pads": 27,
+          "path": "boost-converter/boost-converter.kicad_pcb",
+          "sha256": "7ec9c7699dab8361990c65deb1dd52f32b882a9fdf035f8ccf625b457344d42f"
+        },
+        {
+          "drop": "no eligible resistor with named pad",
+          "eligible": 0,
+          "exact": false,
+          "geometry": "a26134c4b4ec78c96e8b466b653e3ba7d640d50738086afafb0b5c1ce99c8f5c",
+          "pads": 54,
+          "path": "buck-converter/buck-converter.kicad_pcb",
+          "sha256": "41725ddd87dce6de93b96ac7d488216b5e02b205343da938730b95eefbebe472"
+        },
+        {
+          "drop": "no eligible resistor with named pad",
+          "eligible": 0,
+          "exact": false,
+          "geometry": "81aeaf438b09abe7e56e4cd7e2f8221fe018afaef54ccbb8f35df1488abdba6a",
+          "pads": 42,
+          "path": "dc-motor-speed-controller/dc-motor-speed-controller.kicad_pcb",
+          "sha256": "77770a7f9542e7d9084000f5fcf2e82d732b9696be69b95c8821ee99dd050f5c"
+        },
+        {
+          "eligible": 47,
+          "exact": false,
+          "geometry": "c257bc2e2333b5a4d68bf88b5a98638fc76cdc96d19ef2804073c1a34561b844",
+          "pads": 485,
+          "path": "dual-active-bridge/dual-active-bridge.kicad_pcb",
+          "sha256": "8325c0df62f373ea0ba38a7277792c8074c4720699ef232841087613d7804b36"
+        }
+      ],
+      "license": "MIT",
+      "notice": "LICENSE",
+      "notice_sha256": "4bb939cf3eb141ded66cfbac0bf5121f7f3a58e0d83e68f1389fe715ba1cd4f9",
+      "revision": "244045cae8e9f00db82695ba72c1f2bd14855f76",
+      "url": "https://github.com/ajkumar-1907/POWER-ELECTRONICS-LIB"
+    },
+    "r2-pslab-v6": {
+      "boards": [
+        {
+          "eligible": 66,
+          "exact": false,
+          "geometry": "ad2d2b15cfccca5cf877d8bb6db11e1eafb22319ed19059b6ed9ac948ca96c1d",
+          "pads": 660,
+          "path": "schematics/PSLab.kicad_pcb",
+          "sha256": "e80cea8ba899d833bb75c1efa9f81df7552c5c65fd1c82508afefe22fd010389"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "b40930bbcf80744c86c46a12bc9da056641d722716c378f5659b9e555ef833e1",
+      "revision": "c9d668747cf6cb6dd6fb204b8ea2e61044dfdfcc",
+      "url": "https://github.com/fossasia/pslab-hardware"
+    },
+    "r2-thunderscope": {
+      "boards": [
+        {
+          "drop": "no eligible resistor with named pad",
+          "eligible": 0,
+          "exact": false,
+          "geometry": "190875a3bcd2b107b2932cfec34821b5d35b6ce7d4aa514de3f50a8c6c9bce9e",
+          "pads": 170,
+          "path": "Hardware/Interposer_Board_IOCrest/Interposer_Board_IOCrest.kicad_pcb",
+          "sha256": "e7a6d080c62c31ccece716abfd55c76cdd7b6b501cf93e35d33ca8a8306a4d6f"
+        },
+        {
+          "drop": "no eligible resistor with named pad",
+          "eligible": 0,
+          "exact": false,
+          "geometry": "459e6b49b966330cb68403e3f9fdf1701d93c60b4a9829080fe73b00a5596cc2",
+          "pads": 170,
+          "path": "Hardware/Interposer_Board_JoneyTech/Interposer_Board_JoneyTech.kicad_pcb",
+          "sha256": "90680a0579b4da34526bca733543a58da10f7f2fceae4439c51a8d683abee8e8"
+        },
+        {
+          "drop": "no eligible resistor with named pad",
+          "eligible": 0,
+          "exact": false,
+          "geometry": "d771c2241a7a985bd6ca1d7285c0ed14dfbb601cd966121d20a070d45e3714a7",
+          "pads": 9,
+          "path": "Hardware/TS_Back_Endcap/TS_Back_Endcap.kicad_pcb",
+          "sha256": "7834bb29de56b60f4f86a9fa498de5865be39d9edbe2a2ff9fab93eda93a8f21"
+        },
+        {
+          "drop": "no eligible resistor with named pad",
+          "eligible": 0,
+          "exact": false,
+          "geometry": "e2110b3c41ecfc3a8526abd7c293fd76a4a9af2139bee483842ed50a991a21d8",
+          "pads": 10,
+          "path": "Hardware/TS_Front_Endcap/TS_Front_Endcap.kicad_pcb",
+          "sha256": "a3944d08931931a539ae133d43ece218e1521ebd01b838aa6f9405516b80f68d"
+        },
+        {
+          "eligible": 111,
+          "exact": false,
+          "geometry": "a1a08537b1c402789987f6186fb2a88aad965e3e5d07afda045b8b56556b4d61",
+          "pads": 2877,
+          "path": "Hardware/Thunderscope_Rev5.3/Thunderscope_Rev5.3.kicad_pcb",
+          "sha256": "85ee185d501c8cdf259ec8ca1a66cff1890dc803cb620bf9625499a1fea27b16"
+        }
+      ],
+      "license": "MIT",
+      "notice": "LICENSE",
+      "notice_sha256": "c4fe5dba78e0f458c6bc695637c9d19f4520b405286ce1c4362c42d7fd076f5c",
+      "revision": "cbcece0018b1c86109eba6a193d4ebe7c6f52e0a",
+      "url": "https://github.com/EEVengers/ThunderScope"
+    },
+    "r2-vmum-v6x": {
+      "boards": [
+        {
+          "eligible": 32,
+          "exact": false,
+          "geometry": "20872d6600d0dcd9b8fdf09c1bf9b7c5ebfeb950cf6e15cb904c1d787f0c8161",
+          "pads": 742,
+          "path": "hardware/vmum-v6x.kicad_pcb",
+          "sha256": "e5321dfd8af363bf55ad82b554116679594688022138db0f34e6aff339a1d546"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "eeecc593866fa1c3b80189c7e3dc0ceb77740557fa92f81771f891cc54c579cb",
+      "revision": "c994f27b51086e5d0f1101507162d55bdb2cc00b",
+      "url": "https://github.com/sukrucankilic/vmum-v6x"
+    },
+    "s1-ecg": {
+      "boards": [
+        {
+          "eligible": 13,
+          "exact": false,
+          "geometry": "3417fbb960387c6d99261d084b580b0d7cf690f75069c211523fc008ed782de9",
+          "pads": 154,
+          "path": "kicad-proj/s1-ecg-demo.kicad_pcb",
+          "sha256": "87d54433fe2d012723c43cb241d59028899c0dbba75388bb789294e13abd057c"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE.md",
+      "notice_sha256": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f",
+      "revision": "f85b773d3926a88981b9f5d7f4774da87205f4d1",
+      "url": "https://github.com/siliconwitchery/s1-ecg-demo"
+    },
+    "sdi-csi": {
+      "boards": [
+        {
+          "drop": "complex SDI",
+          "exact": true,
+          "geometry": "65cdf1e50416f02c8ce23f5b6bda5fdc2e895fdcab1da160395ce4c076e0b866",
+          "pads": 1484,
+          "path": "sdi-mipi-video-converter.kicad_pcb",
+          "sha256": "cd01fdc9ecd4e91e3519e5053be797c5cb0d1485a55ecff66248cf3c94cadf8e"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "a811694afc28d400996148898d4f17099d2a21bc902c522f210df5ed6a0e335c",
+      "revision": "5e181748d4a3a20ef88889025bc3085ef7652e36",
+      "url": "https://github.com/antmicro/sdi-mipi-video-converter-hw"
+    },
+    "si-coupon": {
+      "boards": [
+        {
+          "eligible": 3,
+          "exact": false,
+          "geometry": "0b7f0336a7c5554e72e5cfd729e2b445011d67e0a5e552c370abcadf0c585c55",
+          "pads": 120,
+          "path": "si-simulation-test-board.kicad_pcb",
+          "sha256": "ad22910fb65d87b9506a860a2fc9a6ad8ddb0af7743be3a9df40e4edd2c2a318"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "c95bae1d1ce0235ecccd3560b772ec1efb97f348a79f0fbe0a634f0c2ccefe2c",
+      "revision": "de0b5922c372481bb146cbd1d0a9f3b7e97c124a",
+      "url": "https://github.com/antmicro/signal-integrity-test-board"
+    },
+    "sigmadsp": {
+      "boards": [
+        {
+          "eligible": 19,
+          "exact": false,
+          "geometry": "9ffc303c40cd97286bc6392b3383d4cb97f0898fec193074f0fe652a5460535b",
+          "pads": 378,
+          "path": "Hardware/dspmodule.kicad_pcb",
+          "sha256": "e2779ef01bac7562d4022b8b7c11d9703fa21b174d21a5497966d1cd46df3c17"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "Hardware/LICENSE",
+      "notice_sha256": "01f8d458d093c384fd30fcb5cf295e845286a0887c262fe459d7d16243bdaee4",
+      "revision": "b05cf09906c4bbb11d92d8b18b25df11f1327d8f",
+      "url": "https://github.com/Kononenko-K/ADAU1701_module"
+    },
+    "sonatino": {
+      "boards": [
+        {
+          "eligible": 28,
+          "exact": false,
+          "geometry": "8125bb2766077d0ada4b3b50044945c1c5b183da593ebb86ea2e4649b3afd137",
+          "pads": 492,
+          "path": "kicad_project/Sonatino.kicad_pcb",
+          "sha256": "3e34da1ef104ec983eb854d539d6c8cb39cd2613099febff1de18b0b5042b6d2"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE.txt",
+      "notice_sha256": "6e471d647db50527d0c75ee5f1a55a74012ab177c73282bef0bdc7f6562b7ded",
+      "revision": "3dd28dbe4b71d82ec803c49cec8aa8b425756f4b",
+      "url": "https://github.com/luminationlabs/Sonatino"
+    },
+    "ten-gbe": {
+      "boards": [
+        {
+          "drop": "complex OCuLink",
+          "exact": true,
+          "geometry": "82954fccf184403a32b6e4ec74df26432d204d2af6418b5fc4aeea737bb0d5b7",
+          "pads": 1734,
+          "path": "oculink-to-10gbe-adapter.kicad_pcb",
+          "sha256": "cb9b97d82e9e0762310ea7e739c54e7359f34361ea94f5a6713e537366e6ca0a"
+        }
+      ],
+      "license": "Apache-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "1df9731a1ae6a1cdbbb7c412772abf2c97ae9cef6917d4bc34547d6f0fb1547c",
+      "revision": "abfbcdadc1af2e11104028f391b94d634748a3f2",
+      "url": "https://github.com/antmicro/oculink-10gbe-adapter"
+    },
+    "twin-buck": {
+      "boards": [
+        {
+          "eligible": 18,
+          "exact": false,
+          "geometry": "cb543deb97adaff7c53d746730cd18800c73475a61cbfbe7b376ccadcba24ba4",
+          "pads": 148,
+          "path": "Hardware/KiCad_Files/Dual-Channel_Embedded_Power_Control.kicad_pcb",
+          "sha256": "c1bd385cb882fb6726bd139e12a88190c28a6834d352493ca84194a11714be39"
+        }
+      ],
+      "license": "CERN-OHL-P-2.0",
+      "notice": "LICENSE",
+      "notice_sha256": "5c82236273f7fa5d569c152951904c711f549cb786e829bc489486c41838255f",
+      "revision": "28c0d373279e8f39a8755ebc16b77757f787f8c9",
+      "url": "https://github.com/devjamescollier/Dual-Channel_Embedded_Power_Supply_Board"
+    }
+  },
+  "training": {
+    "large4": {
+      "base": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+      "base_after": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+      "config": {
+        "fine_tune_type": "lora",
+        "lora_parameters": {
+          "dropout": 0.05,
+          "keys": [
+            "self_attn.q_proj",
+            "self_attn.v_proj"
+          ],
+          "rank": 4,
+          "scale": 8.0
+        },
+        "num_layers": 8
+      },
+      "epochs": [
+        {
+          "adapter": {
+            "adapter_config.json": "eaacfa5d361d8c439fa3064141798f3ee2eed978e9446c3a29355636a9c3e7c9",
+            "adapters.safetensors": "64d340043ab64052129665ec7880146b95b738b786bec1067fca536800e26bc6"
+          },
+          "epoch": 1,
+          "known": 51,
+          "lost": 0,
+          "numeric": 21,
+          "train": 0.7470107312435689,
+          "valid": 0.6852269196510314
+        },
+        {
+          "adapter": {
+            "adapter_config.json": "eaacfa5d361d8c439fa3064141798f3ee2eed978e9446c3a29355636a9c3e7c9",
+            "adapters.safetensors": "c3f2c6ec1155d29d750fe627dbbd5479a021f2048de974e16232acc59e2379c9"
+          },
+          "epoch": 2,
+          "known": 51,
+          "lost": 0,
+          "numeric": 21,
+          "train": 0.5357770509693933,
+          "valid": 0.48098845541477203
+        }
+      ],
+      "initial_train": 2.8505550002270668,
+      "initial_valid": 3.180208263397217,
+      "log_sha256": "71886f522c79f9516ad9653cf6f33db9d0e0592f74b2743516eec469f4156c1b",
+      "lr": 2e-05,
+      "model": "Qwen3-4B",
+      "peak_bytes": 11546303204,
+      "seed": 20261229,
+      "tag": "large4",
+      "updates": 116
+    },
+    "large8": {
+      "base": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+      "base_after": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+      "config": {
+        "fine_tune_type": "lora",
+        "lora_parameters": {
+          "dropout": 0.12,
+          "keys": [
+            "self_attn.q_proj",
+            "self_attn.v_proj"
+          ],
+          "rank": 8,
+          "scale": 8.0
+        },
+        "num_layers": 8
+      },
+      "epochs": [
+        {
+          "adapter": {
+            "adapter_config.json": "fa22d7dc1458bc10dd0af9e9a4e5e0bffbcdacd6c650ce72fe371d840b7ce97a",
+            "adapters.safetensors": "170b406b6cae8e8f99fef5ce516b75034228292599e52c24ba3a52a11a43c8ab"
+          },
+          "epoch": 1,
+          "known": 51,
+          "lost": 0,
+          "numeric": 21,
+          "train": 1.1644504797948605,
+          "valid": 1.223237192630768
+        },
+        {
+          "adapter": {
+            "adapter_config.json": "fa22d7dc1458bc10dd0af9e9a4e5e0bffbcdacd6c650ce72fe371d840b7ce97a",
+            "adapters.safetensors": "c19e6b5cf17e051d5d97877aeabaad344536aca0fd0848fa2e3fff655db272c5"
+          },
+          "epoch": 2,
+          "known": 51,
+          "lost": 0,
+          "numeric": 21,
+          "train": 0.6268756769273592,
+          "valid": 0.5766902577877044
+        }
+      ],
+      "initial_train": 2.8505550002270668,
+      "initial_valid": 3.180208263397217,
+      "log_sha256": "ecf548c5abb81fef0ed1d1886ef36c562da787559c981015e4d5713a19f24660",
+      "lr": 1e-05,
+      "model": "Qwen3-4B",
+      "peak_bytes": 11551576740,
+      "seed": 20261229,
+      "tag": "large8",
+      "updates": 116
+    },
+    "small4": {
+      "base": "545b8d3f2ddffc124153bcad5d69c3743e23b92fdaac76dd8ba46f2f1e7398b4",
+      "base_after": "545b8d3f2ddffc124153bcad5d69c3743e23b92fdaac76dd8ba46f2f1e7398b4",
+      "config": {
+        "fine_tune_type": "lora",
+        "lora_parameters": {
+          "dropout": 0.05,
+          "keys": [
+            "self_attn.q_proj",
+            "self_attn.v_proj"
+          ],
+          "rank": 4,
+          "scale": 8.0
+        },
+        "num_layers": 8
+      },
+      "epochs": [
+        {
+          "adapter": {
+            "adapter_config.json": "eaacfa5d361d8c439fa3064141798f3ee2eed978e9446c3a29355636a9c3e7c9",
+            "adapters.safetensors": "eae2d08cbcb3cea777784ed5be721dac0b73e1aa0edec28c25d12b99334b64b1"
+          },
+          "epoch": 1,
+          "known": 49,
+          "lost": 1,
+          "numeric": 19,
+          "train": 0.7075511092725008,
+          "valid": 0.6366780579090119
+        },
+        {
+          "adapter": {
+            "adapter_config.json": "eaacfa5d361d8c439fa3064141798f3ee2eed978e9446c3a29355636a9c3e7c9",
+            "adapters.safetensors": "79dcefa8114e6a5eebbf634bfbd7f2fed07af1eabd4d5c50fc404c4c2eb930ab"
+          },
+          "epoch": 2,
+          "known": 51,
+          "lost": 2,
+          "numeric": 20,
+          "train": 0.5729814355788023,
+          "valid": 0.5075028330087662
+        }
+      ],
+      "initial_train": 0.9566318364247032,
+      "initial_valid": 0.8241308921575546,
+      "log_sha256": "80ba9dcdfc028eac8ea4d7bdb53f30c89dcfc0dd235a8510b4fde9bff3fef745",
+      "lr": 2e-05,
+      "model": "Qwen2.5-1.5B-Instruct",
+      "peak_bytes": 5789482340,
+      "seed": 20261229,
+      "tag": "small4",
+      "updates": 116
+    },
+    "small8": {
+      "base": "545b8d3f2ddffc124153bcad5d69c3743e23b92fdaac76dd8ba46f2f1e7398b4",
+      "base_after": "545b8d3f2ddffc124153bcad5d69c3743e23b92fdaac76dd8ba46f2f1e7398b4",
+      "config": {
+        "fine_tune_type": "lora",
+        "lora_parameters": {
+          "dropout": 0.12,
+          "keys": [
+            "self_attn.q_proj",
+            "self_attn.v_proj"
+          ],
+          "rank": 8,
+          "scale": 8.0
+        },
+        "num_layers": 8
+      },
+      "epochs": [
+        {
+          "adapter": {
+            "adapter_config.json": "fa22d7dc1458bc10dd0af9e9a4e5e0bffbcdacd6c650ce72fe371d840b7ce97a",
+            "adapters.safetensors": "a6c8b9746ac63f0700d0ec43b960584d0330c4f9ab5afcb2da9918c827c64ec3"
+          },
+          "epoch": 1,
+          "known": 49,
+          "lost": 1,
+          "numeric": 19,
+          "train": 0.7681324064731598,
+          "valid": 0.6894294410943985
+        },
+        {
+          "adapter": {
+            "adapter_config.json": "fa22d7dc1458bc10dd0af9e9a4e5e0bffbcdacd6c650ce72fe371d840b7ce97a",
+            "adapters.safetensors": "fdf2fbfa2078682875bf743dc528d124604cd6b1745f8b140e1ba2616081fb62"
+          },
+          "epoch": 2,
+          "known": 50,
+          "lost": 2,
+          "numeric": 19,
+          "train": 0.6147681920424751,
+          "valid": 0.5554457315802575
+        }
+      ],
+      "initial_train": 0.9566318364247032,
+      "initial_valid": 0.8241308921575546,
+      "log_sha256": "128d40ce019bcdd490d27f745a7ba41a521ea81c56c5cc74b2339534d82a15a7",
+      "lr": 1e-05,
+      "model": "Qwen2.5-1.5B-Instruct",
+      "peak_bytes": 5791989092,
+      "seed": 20261229,
+      "tag": "small8",
+      "updates": 116
+    }
+  },
+  "verification": {
+    "active": false,
+    "offline_vectors": 8,
+    "rejected": [
+      "LICENSE.txt",
+      "NOTICE.txt",
+      "adapter_config.json",
+      "adapter_model.safetensors",
+      "archive",
+      "parent",
+      "wrong replay"
+    ],
+    "release_approved": false,
+    "rolled_back_to_base": true,
+    "sha256": {
+      "archive": "7ef7b2717a9463c655021032251ac8d68399e81dd09e4ee1670ced87503d787f",
+      "base": "0e7510656c2b148a034a9c5bb51469260a5481e795e629fb0c98147c52d21203",
+      "manifest": "2fed86b2d3bcba8d36efb1662490abb4e7dd91a358e1b9fdb2adea6edb23687c"
+    },
+    "temporary_activation": true
+  }
+}

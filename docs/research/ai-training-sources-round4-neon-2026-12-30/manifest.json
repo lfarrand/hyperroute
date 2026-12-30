@@ -1,0 +1,1609 @@
+{
+  "schema_version": "1.0",
+  "round": "round4-neon",
+  "date": "2026-12-30",
+  "base_commit": "c48ec6193a9cc2c116dc74c0a6e6481444ce88c7",
+  "item_625_gate_status": "all_entries_training_approved_false_pending_owner_review",
+  "deduplicated_against": [
+    "docs/research/ai-training-circuits-2026-12-29/",
+    "docs/research/ai-training-sources-round2-codex-2026-12-29/",
+    "docs/research/ai-training-sources-round2-neon-2026-12-29/",
+    "docs/research/ai-training-sources-round3-codex-2026-12-29/",
+    "docs/research/ai-training-sources-round3-neon-2026-12-29/",
+    "docs/research/ai-pcb-layout-boards-2026-12-20/",
+    "docs/research/ai-pcb-layout-boards-2026-12-22/",
+    "bench/corpus/"
+  ],
+  "counts": {
+    "total": 86,
+    "candidate_permissive": 58,
+    "hold_copyleft_or_unclear": 18,
+    "exclude": 10
+  },
+  "entries": [
+    {
+      "id": "r4-sci-osrf-ovc",
+      "title": "Open Robotics Open Vision Computer (OVC1-OVC5)",
+      "owner": "osrf",
+      "url": "https://github.com/osrf/ovc/tree/88c1077f226477ac807aa9ecdf3ab58a07da1fb8",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0 / Apache-2.0 / CC0-1.0",
+      "license_evidence_url": "https://github.com/osrf/ovc/blob/88c1077f226477ac807aa9ecdf3ab58a07da1fb8/LICENSE_HARDWARE",
+      "conflict_check": "PASS (hardware CERN-OHL-P-2.0 via LICENSE_HARDWARE, software Apache-2.0 via LICENSE, docs CC0-1.0 via docs/LICENSE; strictly exclude ovc5/firmware/petalinux/.../udmabuf/orig/ GPL-2.0 Linux kernel driver subtree)",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN",
+        "Tier 3 Circuit/SI/Red-Team LLM"
+      ],
+      "estimated_artifacts": "18 KiCad .kicad_pcb boards, 150 schematics, 2 SPICE decks, 34 board images across 5 multi-generation stereo-vision + FPGA/SoM hardware revisions",
+      "why_unconventional_and_high_value": "Multi-generation robotics vision compute boards from Open Robotics (Zynq/FPGA/MIPI CSI-2/GigE/high-speed camera synchronization) spanning 5 full hardware evolutions under clean CERN-OHL-P-2.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-nrel-opet",
+      "title": "NREL Open-Source Photovoltaic Electrical Tool (OPET)",
+      "owner": "NatLabRockies",
+      "url": "https://github.com/NREL/opet-hardware/tree/7523b2b96a57109c2c694d3a35bebe4ede9908fb",
+      "forge_or_archive": "GitHub (US National Lab)",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0",
+      "license_evidence_url": "https://github.com/NREL/opet-hardware/blob/7523b2b96a57109c2c694d3a35bebe4ede9908fb/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified CERN-OHL-P-2.0; zero copyleft/NC/SnapEDA notices)",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN",
+        "Tier 3 Power/Measurement LLM"
+      ],
+      "estimated_artifacts": "75 files: 7 schematics, 13 Gerber layers, BOMs, low-current and high-current solar I-V curve tracer / active-load hardware",
+      "why_unconventional_and_high_value": "US National Renewable Energy Laboratory (NREL) instrumentation hardware documenting IPC-2221 high-altitude creepage/clearance (3,000 m), RS-485 bus biasing, and electronic load protection.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-zenodo-openmct",
+      "title": "OpenMCT: HardwareX DC Motor Control Educational Instrument",
+      "owner": "OpenMCT Authors (HardwareX / Zenodo)",
+      "url": "https://zenodo.org/records/19986592",
+      "forge_or_archive": "Zenodo / HardwareX",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0",
+      "license_evidence_url": "https://zenodo.org/api/records/19986592",
+      "conflict_check": "PASS (Zenodo API Rights verified cern-ohl-p-2.0 matching HardwareX PMC13224385 design-file table; software separately MIT)",
+      "target_ai_tiers": [
+        "Tier 3 Circuit/Control LLM",
+        "Prompt-to-PCB"
+      ],
+      "estimated_artifacts": "8 Zenodo files (2.77 MB): Schematic_DC_Motor.json, PCB_DC_Motor.json, Gerber_DC_Motor.zip, STEP/STL mechanical enclosures, Code.zip, peer-reviewed HardwareX paper",
+      "why_unconventional_and_high_value": "Peer-reviewed HardwareX open-hardware publication where BOTH the paper (CC-BY-4.0) and the Zenodo PCB archive (CERN-OHL-P-2.0) are verified permissive, pairing design narrative with EasyEDA JSON + Gerbers.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-embl-microfpga",
+      "title": "EMBL MicroFPGA Microscope Control Electronics (HardwareX)",
+      "owner": "mufpga",
+      "url": "https://github.com/mufpga/MicroFPGA-electronics/tree/7f3e23543c9948c55b7f8a445d99c93e96935c93",
+      "forge_or_archive": "GitHub / Zenodo / HardwareX",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/mufpga/MicroFPGA-electronics/blob/7f3e23543c9948c55b7f8a445d99c93e96935c93/LICENSE.txt",
+      "conflict_check": "PASS (LICENSE.txt verified MIT License Copyright 2020 EMBL; backed by HardwareX S2468-0672(23)00014-7 CC-BY-4.0 and Zenodo 7133439)",
+      "target_ai_tiers": [
+        "Tier 3 Circuit/Instrumentation LLM",
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "262 files (40.84 MB Zenodo v3.1.1 archive): Eagle schematics/PCBs, Gerbers, BOMs, timing/DAQ interface boards for fluorescence microscopy",
+      "why_unconventional_and_high_value": "European Molecular Biology Laboratory (EMBL) peer-reviewed optical microscopy FPGA control electronics bridging real-time trigger electronics with published experimental validation.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-uci-nanostat",
+      "title": "NanoStat ESP32 Electrochemical Potentiostat",
+      "owner": "PeterJBurke",
+      "url": "https://github.com/PeterJBurke/Nanostat/tree/da3e52d8c82da95579ceaed8b8f02be1973c5ff5",
+      "forge_or_archive": "GitHub (Academic Bio-Instrumentation)",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/PeterJBurke/Nanostat/blob/da3e52d8c82da95579ceaed8b8f02be1973c5ff5/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 3 Analog/Bio-Instrumentation LLM"
+      ],
+      "estimated_artifacts": "90 files: EasyEDA JSON schematics/layout, 49 Gerber/fabrication files, BOM, pick-and-place CSVs, ESP32 Rev 3.5 potentiostat firmware",
+      "why_unconventional_and_high_value": "Low-noise electrochemical analog front-end (transimpedance/potentiostat) from UC Irvine academic lab under clean MIT license.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-calgary-ctssat1-solar",
+      "title": "CalgaryToSpace CTS-SAT-1 CubeSat Solar Panel PCBs",
+      "owner": "CalgaryToSpace",
+      "url": "https://github.com/CalgaryToSpace/CTS-SAT-1-Solar-Panels/tree/beb7a34a72c0a9a1e80eac5806993103b3a8e42f",
+      "forge_or_archive": "GitHub (Aerospace / CubeSat)",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0",
+      "license_evidence_url": "https://github.com/CalgaryToSpace/CTS-SAT-1-Solar-Panels/blob/beb7a34a72c0a9a1e80eac5806993103b3a8e42f/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified CERN-OHL-P-2.0; zero copyleft/NC/SnapEDA notices)",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN",
+        "Tier 3 Aerospace/Power LLM"
+      ],
+      "estimated_artifacts": "2 KiCad .kicad_pcb boards, 2 .kicad_sch schematics, 4 footprints (1.0U and 1.25U flown Rev 3 CubeSat solar panels)",
+      "why_unconventional_and_high_value": "Real spaceflight-flown university CubeSat solar-array PCB designs with bypass diodes, sun-sensor/thermistor integration, and magnetorquer considerations.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-pc104-cubesat-kicad",
+      "title": "CubeSat PC/104 Standard KiCad Templates & Bus Breakout",
+      "owner": "CameronBrooks11",
+      "url": "https://github.com/CameronBrooks11/PC104-Standard-KiCad/tree/e074bc1ffe8a2ad9ba9a24092696fd371730b380",
+      "forge_or_archive": "GitHub (Aerospace / CubeSat)",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0",
+      "license_evidence_url": "https://github.com/CameronBrooks11/PC104-Standard-KiCad/blob/e074bc1ffe8a2ad9ba9a24092696fd371730b380/LICENSE",
+      "conflict_check": "PASS AT PINNED HEAD (root LICENSE verified CERN-OHL-P-2.0; README explicitly notes pre-relicensing historical commits remain GPL-3.0, so ingest pinned commit e074bc1ffe only)",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN",
+        "Tier 3 Aerospace Mechanical/Pinout LLM"
+      ],
+      "estimated_artifacts": "3 KiCad .kicad_pcb boards, 3 .kicad_sch schematics, 2x26 stack header footprints, CHANGELOG.md",
+      "why_unconventional_and_high_value": "Standardized PC/104 CubeSat backplane stack geometry, keepouts, and board-to-board connector routing templates pinned cleanly post-relicensing.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-kubisat",
+      "title": "KubiSat Modular CubeSat Model Hardware",
+      "owner": "gredzikk",
+      "url": "https://github.com/gredzikk/kubisat/tree/2ebe92349db16ce17456633a3f89055a221368d3",
+      "forge_or_archive": "GitHub (Aerospace Thesis)",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/gredzikk/kubisat/blob/2ebe92349db16ce17456633a3f89055a221368d3/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; hardware scope clean; firmware vendor subdirs BSD-3-Clause, exclude ff15 third-party firmware vendor dir)",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN",
+        "Tier 3 Embedded/Power LLM"
+      ],
+      "estimated_artifacts": "4 KiCad .kicad_pcb boards, 11 .kicad_sch schematics (OBC, EPS power, sensor stack), 36 images",
+      "why_unconventional_and_high_value": "Complete multi-board satellite stack (mainboard, EPS, sensor payload) enabling cross-board harness and power-tree consistency learning.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-sci-openvent-bristol",
+      "title": "OpenVent-Bristol Medical Ventilator KiCad Hardware",
+      "owner": "Open-Vent-Bristol",
+      "url": "https://github.com/Open-Vent-Bristol/OpenVent-Bristol_KiCad/tree/58e4e2b82c1182110302c8bd8613aae13a4d9b00",
+      "forge_or_archive": "GitHub (Academic Medical Hardware)",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/Open-Vent-Bristol/OpenVent-Bristol_KiCad/blob/58e4e2b82c1182110302c8bd8613aae13a4d9b00/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero copyleft/NC/SnapEDA hits; mark as research/non-certified medical reference only)",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN",
+        "Tier 3 Safety-Critical Red-Team LLM"
+      ],
+      "estimated_artifacts": "3 KiCad .kicad_pcb boards, 19 schematics, 10 Gerbers, 46 footprints (V3.0 controller, sensor interface, power/alarm)",
+      "why_unconventional_and_high_value": "Safety-critical medical actuation and watchdog/alarm electronics designed by University of Bristol engineers under MIT license.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-nasa-hdbk-4001",
+      "title": "NASA-HDBK-4001: Electrical Grounding Architecture for Unmanned Spacecraft (NTRS 19980218875)",
+      "owner": "NASA Technical Reports Server (US Government)",
+      "url": "https://ntrs.nasa.gov/citations/19980218875",
+      "forge_or_archive": "NASA NTRS",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "US-Gov-17-USC-105",
+      "license_evidence_url": "https://ntrs.nasa.gov/api/citations/19980218875",
+      "conflict_check": "PASS (NTRS API verified distribution=PUBLIC, determinationType=GOV_PUBLIC_USE_PERMITTED, containsThirdPartyMaterial=false, belongsToContractor=false)",
+      "target_ai_tiers": [
+        "Tier 3 EMC/Grounding/Red-Team LLM"
+      ],
+      "estimated_artifacts": "Full NASA technical handbook PDF covering single-point vs multi-point grounding, return-current isolation, shield terminations, and EMI/EMC grounding trade-offs",
+      "why_unconventional_and_high_value": "Authoritative NASA federal grounding architecture handbook verified clean of contractor/third-party copyright via NTRS API flags.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-nasa-pcb-inspection-2018",
+      "title": "NASA Printed Circuit Board Inspection and Quality Control – PCB Failure Analysis (NTRS 20180005658)",
+      "owner": "NASA Goddard Space Flight Center (US Government)",
+      "url": "https://ntrs.nasa.gov/citations/20180005658",
+      "forge_or_archive": "NASA NTRS",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "US-Gov-17-USC-105",
+      "license_evidence_url": "https://ntrs.nasa.gov/api/citations/20180005658",
+      "conflict_check": "PASS (NTRS API verified distribution=PUBLIC, determinationType=GOV_PUBLIC_USE_PERMITTED, containsThirdPartyMaterial=false, belongsToContractor=false)",
+      "target_ai_tiers": [
+        "Tier 3 Red-Team/DFM/Reliability LLM",
+        "VLM Visual PCB Defect Critique"
+      ],
+      "estimated_artifacts": "Full NASA GSFC PCB failure-analysis and inspection deck PDF covering microsectioning, delamination, barrel cracking, CAF, solderability, and workmanship defects",
+      "why_unconventional_and_high_value": "Real aerospace PCB failure-mode taxonomy and root-cause inspection guide verified via NTRS API as pure federal work (no third-party or contractor copyright).",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-nist-tn1013-tem-cell",
+      "title": "NBS TN 1013: Using a TEM Cell for EMC Measurements of Electronic Equipment",
+      "owner": "National Institute of Standards and Technology (US Government)",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1013.pdf",
+      "forge_or_archive": "NIST Technical Series",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "US-Gov-17-USC-105",
+      "license_evidence_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "conflict_check": "PASS (NIST employee author M. L. Crawford, DOI 10.6028/NBS.TN.1013; covered by NIST Technical Series public-domain policy; verify individual figures before image extraction)",
+      "target_ai_tiers": [
+        "Tier 3 RF/EMC/Metrology LLM"
+      ],
+      "estimated_artifacts": "Full NIST/NBS Technical Note PDF with radiated emission/susceptibility test procedures, field equations, and error bounds",
+      "why_unconventional_and_high_value": "First-principles electromagnetic compatibility metrology handbook grounding EMC pre-compliance critiques in physical measurement equations.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-nist-tn1099-emc-metrology",
+      "title": "NBS TN 1099: Electromagnetic Compatibility and Interference Metrology",
+      "owner": "National Institute of Standards and Technology (US Government)",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1099.pdf",
+      "forge_or_archive": "NIST Technical Series",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "US-Gov-17-USC-105",
+      "license_evidence_url": "https://www.nist.gov/open/copyright-fair-use-and-licensing-statements-srd-data-software-and-technical-series-publications",
+      "conflict_check": "PASS (NIST Electromagnetic Fields Division authors M. T. Ma & M. Kanda; NIST employee work under Technical Series policy; screen third-party figures if extracting graphics)",
+      "target_ai_tiers": [
+        "Tier 3 RF/EMC/SI LLM"
+      ],
+      "estimated_artifacts": "Comprehensive NIST EMC/EMI short-course reference PDF covering radiated/conducted emissions, shielding effectiveness, antenna factors, and GTEM/OATS chambers",
+      "why_unconventional_and_high_value": "Dense, rigorous federal EMC engineering textbook unavailable in ordinary ML text mixes, directly boosting EMC Red-Team reasoning.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-nist-tn1507-oats-antenna",
+      "title": "NIST TN 1507: Uncertainty Assessment for Standard Antenna Measurements on OATS",
+      "owner": "National Institute of Standards and Technology (US Government)",
+      "url": "https://nvlpubs.nist.gov/nistpubs/Legacy/TN/nbstechnicalnote1507.pdf",
+      "forge_or_archive": "NIST Technical Series",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "US-Gov-17-USC-105",
+      "license_evidence_url": "https://www.nist.gov/publications/uncertainty-assessment-standard-antenna-measurements-open-area-test-site",
+      "conflict_check": "PASS (NIST employee author Dennis G. Camell, NIST TN 1507; federal employee work under NIST Technical Series policy)",
+      "target_ai_tiers": [
+        "Tier 3 RF/EMC/Antenna LLM"
+      ],
+      "estimated_artifacts": "Full NIST Technical Note PDF quantifying open-area test-site EMC antenna calibration uncertainty budgets (0.4 dB worked example)",
+      "why_unconventional_and_high_value": "Worked RF/EMC measurement uncertainty derivations that train models to distinguish real design margins from test-fixture error.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-nist-tn1885-wireless-coex",
+      "title": "NIST TN 1885: Interference and Coexistence of Wireless Systems in Critical Infrastructure",
+      "owner": "National Institute of Standards and Technology (US Government)",
+      "url": "https://nvlpubs.nist.gov/nistpubs/TechnicalNotes/NIST.TN.1885.pdf",
+      "forge_or_archive": "NIST Technical Series",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "US-Gov-17-USC-105",
+      "license_evidence_url": "https://www.nist.gov/publications/interference-and-coexistence-wireless-systems-critical-infrastructure",
+      "conflict_check": "PASS (NIST RF Technology Division employee authors Koepke, Young, Ladbury, Coder; DOI 10.6028/NIST.TN.1885)",
+      "target_ai_tiers": [
+        "Tier 3 RF/EMC/Coexistence LLM"
+      ],
+      "estimated_artifacts": "Full NIST Technical Note PDF detailing RF coexistence testing, spectral emissions, and chamber interference case studies",
+      "why_unconventional_and_high_value": "Empirical multi-radio RF interference and coexistence methodology directly relevant to mixed-signal IoT/wireless PCB design review.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-bmurmann-mos-book",
+      "title": "Analysis and Design of Elementary MOS Amplifier Stages (Open Textbook + SPICE)",
+      "owner": "bmurmann",
+      "url": "https://github.com/bmurmann/Book-on-MOS-stages/tree/de27e862689ba41fb4957aa94366026d02d5724a",
+      "forge_or_archive": "GitHub (Open University Textbook)",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0 / BSD-3-Clause",
+      "license_evidence_url": "https://github.com/bmurmann/Book-on-MOS-stages/blob/de27e862689ba41fb4957aa94366026d02d5724a/book/LICENSE",
+      "conflict_check": "PASS (book/LICENSE verified CC-BY-4.0; root code LICENSE verified BSD-3-Clause; zero NC/SA restrictions)",
+      "target_ai_tiers": [
+        "Tier 3 Analog/SPICE Reasoning LLM"
+      ],
+      "estimated_artifacts": "Complete analog IC textbook PDF (CC-BY-4.0), Python/Jupyter design notebooks (BSD-3-Clause), 4 SPICE decks, errata/README.md",
+      "why_unconventional_and_high_value": "Renowned Prof. Boris Murmann gm/ID analog amplifier design textbook with executable numerical notebooks and SPICE decks under pure CC-BY-4.0 / BSD-3-Clause.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-bmurmann-ee628",
+      "title": "UH Manoa EE 628: Analysis and Design of Integrated Circuits (Course + 105 SPICE Decks)",
+      "owner": "bmurmann",
+      "url": "https://github.com/bmurmann/EE628/tree/584e8c54505435cd715e9d2c3c268aa132de0af5",
+      "forge_or_archive": "GitHub (University Courseware)",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/bmurmann/EE628/blob/584e8c54505435cd715e9d2c3c268aa132de0af5/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices across 1,034 files)",
+      "target_ai_tiers": [
+        "Tier 3 Analog/SPICE Tool-Calling LLM"
+      ],
+      "estimated_artifacts": "1,034 files: 161 xschem/circuit schematics, 105 SPICE netlists/testbenches, 1 KiCad PCB, lecture/lab notebooks, open-PDK simulation examples",
+      "why_unconventional_and_high_value": "Graduate-level analog circuit course pairing analytical derivations, 161 schematics, and 105 runnable SPICE decks under MIT.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-std-kicad-pcb-workshop",
+      "title": "KiCad PCB Design Workshop (MIT Hardware + CC-BY-4.0 Docs)",
+      "owner": "hegheyuxel",
+      "url": "https://github.com/hegheyuxel/KiCad-PCB-Design-Workshop/tree/074167e7d1b14099f8214529c0b1b4d2fe2869c5",
+      "forge_or_archive": "GitHub (Educational Workshop)",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT / CC-BY-4.0",
+      "license_evidence_url": "https://github.com/hegheyuxel/KiCad-PCB-Design-Workshop/blob/074167e7d1b14099f8214529c0b1b4d2fe2869c5/LICENSE-DOCS.md",
+      "conflict_check": "PASS (root LICENSE verified MIT; LICENSE-DOCS.md verified CC-BY-4.0; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 3 Guided PCB Workflow LLM",
+        "Prompt-to-PCB"
+      ],
+      "estimated_artifacts": "3 KiCad .kicad_pcb boards, 3 .kicad_sch schematics, step-by-step KiCad layout instructional docs",
+      "why_unconventional_and_high_value": "Cleanly dual-licensed workshop linking natural-language design instructions directly to staged KiCad schematics and routed boards.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-spice-zams",
+      "title": "ZAMS Open-Source Analog & Mixed-Signal Simulator Test Suite (454 SPICE Decks)",
+      "owner": "ds54e",
+      "url": "https://github.com/ds54e/zams/tree/feb8d0c8ffe3297e6f5acea08b16f6d426b6611d",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "spice_analog_pdk_measurement",
+      "classification": "candidate_permissive",
+      "license_spdx": "Apache-2.0",
+      "license_evidence_url": "https://github.com/ds54e/zams/blob/feb8d0c8ffe3297e6f5acea08b16f6d426b6611d/LICENSE",
+      "conflict_check": "PASS (root LICENSE and crates/zams-detmath/LICENSE-libm.txt verified Apache-2.0; zero copyleft/NC/proprietary hits)",
+      "target_ai_tiers": [
+        "Tier 3 SPICE/Measurement Tool-Calling LLM",
+        "Tier 3 Power/PMIC LLM"
+      ],
+      "estimated_artifacts": "454 SPICE netlists/testbenches across real_circuits, PMIC switching stability, loop-gain/AC analysis, CMOS cell characterization, and co-simulation checks",
+      "why_unconventional_and_high_value": "Massive 454-deck Apache-2.0 SPICE benchmark suite with explicit measurement targets (loop gain, PMIC limits, AC/transient checks) directly addressing v6's SPICE terminal & measurement-field lookup gap.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-spice-transient-solver",
+      "title": "SPICE Transient Solver Verification Suite (42 ngspice-Oracle Benchmarks)",
+      "owner": "ik-786",
+      "url": "https://github.com/ik-786/spice-transient-solver/tree/fea74f99f4bf6aa1fb77853d983813c936209643",
+      "forge_or_archive": "GitHub (Terminal-Bench / Harbor)",
+      "source_archetype": "spice_analog_pdk_measurement",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/ik-786/spice-transient-solver/blob/fea74f99f4bf6aa1fb77853d983813c936209643/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 3 SPICE/Convergence/Measurement LLM"
+      ],
+      "estimated_artifacts": "42 curated SPICE netlists (PULSE defaults, stacked diode clamps, nonlinear operating-point convergence traps) with ngspice waveform oracle verification scripts",
+      "why_unconventional_and_high_value": "Specifically engineered to expose SPICE syntax edge cases, DC operating-point convergence traps, and exact numerical waveform assertions against ngspice.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-spice-diamond-sg13g2",
+      "title": "Open Analog DIAMOND Testbench (IHP SG13G2 SCH+PEX ngspice + CSV Metrics)",
+      "owner": "edneymatheus",
+      "url": "https://github.com/edneymatheus/open-analog-diamond-testbench/tree/c7a2bc04cf8c13c3924125d0290a5e2ba627e6cb",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "spice_analog_pdk_measurement",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/edneymatheus/open-analog-diamond-testbench/blob/c7a2bc04cf8c13c3924125d0290a5e2ba627e6cb/LICENSE.txt",
+      "conflict_check": "PASS (LICENSE.txt verified MIT; external IHP SG13G2 PDK models referenced separately under Apache-2.0)",
+      "target_ai_tiers": [
+        "Tier 3 SPICE/Measurement Tool-Calling LLM"
+      ],
+      "estimated_artifacts": "7 SPICE testbench decks (schematic + PEX), 3 schematics, ngspice .control measurement extraction scripts producing structured DC/TRAN/AC PVT CSV summaries",
+      "why_unconventional_and_high_value": "Clean end-to-end ngspice measurement template pairing netlist terminals, .control/.meas extraction, and tabular CSV pass/fail verification.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-spice-analogcoder",
+      "title": "AnalogCoder: AAAI 2025 Analog Circuit Python/PySpice Benchmark",
+      "owner": "laiyao1",
+      "url": "https://github.com/laiyao1/AnalogCoder/tree/591a865427bc1e271c8b1f3c88d8be13c350df4f",
+      "forge_or_archive": "GitHub (AAAI 2025 Oral)",
+      "source_archetype": "spice_analog_pdk_measurement",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/laiyao1/AnalogCoder/blob/591a865427bc1e271c8b1f3c88d8be13c350df4f/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 3 Analog/SPICE Code-Gen LLM",
+        "Prompt-to-PCB"
+      ],
+      "estimated_artifacts": "64 Python/PySpice circuit generation and testbench evaluation scripts + prompt/specification TSVs",
+      "why_unconventional_and_high_value": "Natural-language analog specification to runnable PySpice netlist & automated simulation-testbench evaluation loop.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-eco-kv260-ias2rf",
+      "title": "KV260-IAS2RF Multiband SDR & X-Band FMCW Radar Carrier (Rev01-Rev08 Audits)",
+      "owner": "PabloSoage",
+      "url": "https://github.com/PabloSoage/kv260-ias2rf/tree/0e27c533d2b63d76af30d1d19b6837c0e3c862dd",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "hardware_rev_diff_errata",
+      "classification": "candidate_permissive",
+      "license_spdx": "Apache-2.0",
+      "license_evidence_url": "https://github.com/PabloSoage/kv260-ias2rf/blob/0e27c533d2b63d76af30d1d19b6837c0e3c862dd/LICENSE",
+      "conflict_check": "PASS (root LICENSE Apache-2.0; site vendor libs MIT/Apache-2.0; zero copyleft/NC/SnapEDA notices)",
+      "target_ai_tiers": [
+        "Tier 3 Red-Team/Auto-Fix/Diff-DPO LLM",
+        "Tier 2 RF/High-Speed Routing GNN"
+      ],
+      "estimated_artifacts": "2 KiCad .kicad_pcb boards, 14 .kicad_sch schematics, docs/SIGNAL_INTEGRITY.md, docs/history/AUDIT_Rev01.md through docs/AUDIT_Rev08.md, 301 board/audit images",
+      "why_unconventional_and_high_value": "Extraordinary RF/FPGA carrier board (AMD Kria KV260 + Artix-7 + AD9767/AD9253 + 30 MHz 7th-order elliptic filter + FAKRA Mini quads) with 8 documented revision audit reports.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-eco-beech215-prop",
+      "title": "Beech215PropController Aviation Governor (Rev 3.2 -> 3.3 -> 3.4 Multi-Rev Diffs)",
+      "owner": "billmallard",
+      "url": "https://github.com/billmallard/Beech215PropController/tree/da1868521a347c24ed71f7208771d44dca63ab07",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "hardware_rev_diff_errata",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/billmallard/Beech215PropController/blob/da1868521a347c24ed71f7208771d44dca63ab07/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 3 Auto-Fix/Diff-DPO LLM",
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "6 KiCad .kicad_pcb boards, 6 .kicad_sch schematics, 44 Gerber files, REV3_2_CHANGES.md, REV3_3_CHANGES.md, REV3_4_CHANGES.md",
+      "why_unconventional_and_high_value": "Three consecutive KiCad hardware revisions side-by-side in the same tree paired with structured per-revision engineering change logs.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-eco-shieldsigner",
+      "title": "ShieldSigner Luckfox Carrier (Multi-Board + Bring-Up & Order-Readiness Audits)",
+      "owner": "lightningspore",
+      "url": "https://github.com/lightningspore/shieldsigner-dev/tree/3bd391b68bab758e4f2062e35e94d9070c0b62a2",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "hardware_rev_diff_errata",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/lightningspore/shieldsigner-dev/blob/3bd391b68bab758e4f2062e35e94d9070c0b62a2/LICENSE",
+      "conflict_check": "PASS (root LICENSE MIT; all 7 bundled baremetal licenses verified MIT or BSD-2-Clause; provenance tracked in reference/provenance.json)",
+      "target_ai_tiers": [
+        "Tier 3 Red-Team/Bring-Up/DFM LLM",
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "7 KiCad .kicad_pcb boards, 30 .kicad_sch schematics, docs/BRINGUP-RESULTS.md, docs/PCB-ORDER-READINESS.md, 7 phase bring-up logs, 40 images",
+      "why_unconventional_and_high_value": "Rare transparent hardware readiness & phased bring-up documentation explicitly separating verified ERC/DRC/parity from unverified thermal/DFM bring-up.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-eco-muffinbyte-esp32s3",
+      "title": "ESP32-S3 4-Layer Plant Monitor (Fabricated Rev A Bring-Up & Review Corpus)",
+      "owner": "MuffinByteLabs",
+      "url": "https://github.com/MuffinByteLabs/esp32s3-plant-monitor/tree/04b98e40dccaddb10dd7cda698122e4241da181c",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "hardware_rev_diff_errata",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0",
+      "license_evidence_url": "https://github.com/MuffinByteLabs/esp32s3-plant-monitor/blob/04b98e40dccaddb10dd7cda698122e4241da181c/LICENSE",
+      "conflict_check": "PASS (root LICENSE CERN-OHL-P-2.0; strictly exclude references/datasheets/ manufacturer PDFs as noted in README)",
+      "target_ai_tiers": [
+        "Tier 3 Bring-Up/Red-Team LLM",
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "1 four-layer KiCad 10 .kicad_pcb, 8 .kicad_sch schematics, docs/BringUp_Guide.md, docs/BringUp_Progress_RevA_Board1.md, 16 board photos",
+      "why_unconventional_and_high_value": "Fabricated JLCPCB 4-layer KiCad 10 board with full Rev A bring-up progression log documenting power-rail/Wi-Fi brownout behavior.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-eco-snap-power-mppt",
+      "title": "SNAP Power Controller KiCad 10 Solar MPPT Charger (v1.1 Design Tradeoffs + Changelog)",
+      "owner": "jaisor",
+      "url": "https://github.com/jaisor/SNAP_Power_Controller/tree/271456a8f8d27bff45cd065966ec7699299ea9f1",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "hardware_rev_diff_errata",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0 / MIT",
+      "license_evidence_url": "https://github.com/jaisor/SNAP_Power_Controller/blob/271456a8f8d27bff45cd065966ec7699299ea9f1/LICENSE",
+      "conflict_check": "PASS (root LICENSE CERN-OHL-P-2.0, tools/LICENSE MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 3 Power/Red-Team/Tradeoff LLM",
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "1 KiCad 10 .kicad_pcb, 1 .kicad_sch, CHANGELOG.md, 18 built v1.1 photos, quantitative dark-leakage / headroom tradeoff table",
+      "why_unconventional_and_high_value": "Documents explicit quantitative circuit-design tradeoffs (omitting blocking diode D1 for 0.4 V headroom vs 30 uA reverse leakage via Q1 body diode) on a real built KiCad 10 MPPT board.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-eugenio-atostat",
+      "title": "Atostat: Modular Multichannel Potentiostat in atopile",
+      "owner": "eugenio",
+      "url": "https://github.com/eugenio/atostat/tree/530939c99a598bb59c4f1d747423fca5da183fba",
+      "forge_or_archive": "GitHub (Declarative atopile)",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/eugenio/atostat/blob/530939c99a598bb59c4f1d747423fca5da183fba/LICENSE.txt",
+      "conflict_check": "PASS (LICENSE.txt verified MIT; zero conflicting notices; note RP2040 controller block is design-stage placeholder)",
+      "target_ai_tiers": [
+        "Prompt-to-PCB GBNF",
+        "Tier 3 Analog/Declarative Circuit LLM"
+      ],
+      "estimated_artifacts": "73 atopile .ato / ato.yaml source files + 1 generated .kicad_pcb (10 nA to 1 A multichannel potentiostat/bipotentiostat)",
+      "why_unconventional_and_high_value": "Deep real-world analog instrumentation hierarchy written in declarative atopile code, pairing parametric constraints (voltage compliance, current ranges) with KiCad layout.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-eigenlucy-esphome",
+      "title": "ESPHome-Panel Multi-Module atopile Hardware Project",
+      "owner": "eigenlucy",
+      "url": "https://github.com/eigenlucy/ESPHome-Panel/tree/36110ab82dfbeae9b19ae47f81f40bfd8cf12f07",
+      "forge_or_archive": "GitHub (Declarative atopile)",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/eigenlucy/ESPHome-Panel/blob/36110ab82dfbeae9b19ae47f81f40bfd8cf12f07/LICENSE",
+      "conflict_check": "PASS (root LICENSE and all 7+ elec/src submodule LICENSE files verified MIT)",
+      "target_ai_tiers": [
+        "Prompt-to-PCB GBNF",
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "87 .ato / ato.yaml declarative files paired with 30 .kicad_pcb and 18 .kicad_sch module/board files (ESP32-S3, TPS63020 buck-boost, BQ24045 charger)",
+      "why_unconventional_and_high_value": "Large modular atopile-to-KiCad corpus linking reusable declarative power/MCU blocks directly to 30 KiCad PCB artifacts.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-eigenlucy-uvlamp",
+      "title": "UV-Lamp Power-Prioritizer atopile PCB Project",
+      "owner": "eigenlucy",
+      "url": "https://github.com/eigenlucy/uv-lamp/tree/8f4f363c6e634d33eb33e0825d4c9dcb646a6e62",
+      "forge_or_archive": "GitHub (Declarative atopile)",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/eigenlucy/uv-lamp/blob/8f4f363c6e634d33eb33e0825d4c9dcb646a6e62/LICENSE",
+      "conflict_check": "PASS (root LICENSE and all elec/src submodule LICENSE files verified MIT)",
+      "target_ai_tiers": [
+        "Prompt-to-PCB GBNF",
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "54 .ato / ato.yaml files paired with 15 .kicad_pcb and 8 .kicad_sch files (power prioritizer, LMV321 op-amp, Li-ion charger)",
+      "why_unconventional_and_high_value": "Clean declarative analog/power-path design pairing .ato constraint equations with KiCad schematics and layouts.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-wled-atopile",
+      "title": "WLED Board atopile Workshop (Altium-to-Code Hardware Case Study)",
+      "owner": "jaikr-dev",
+      "url": "https://github.com/jaikr-dev/wled-board-atopile-workshop/tree/9c50df5b772f381a3ed31814969f3dd8548ab597",
+      "forge_or_archive": "GitHub (Declarative atopile)",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "Apache-2.0",
+      "license_evidence_url": "https://github.com/jaikr-dev/wled-board-atopile-workshop/blob/9c50df5b772f381a3ed31814969f3dd8548ab597/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified Apache-2.0; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Prompt-to-PCB GBNF",
+        "Tier 3 Code-to-PCB LLM"
+      ],
+      "estimated_artifacts": "12 .ato / ato.yaml files + 4 .kicad_pcb layouts + migration workshop writeup",
+      "why_unconventional_and_high_value": "Explains human engineering rationale translating requirements into declarative atopile code and compiled KiCad layouts.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-circuit-weaver",
+      "title": "Circuit-Weaver: Spec-to-KiCad Synthesis & Thermal-Aware Placement Benchmark",
+      "owner": "mattpainter701",
+      "url": "https://github.com/mattpainter701/circuit-weaver/tree/6ae2043fff109959cd4aa591ae2b30bc550e4fd3",
+      "forge_or_archive": "GitHub (Declarative Spec-to-PCB)",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/mattpainter701/circuit-weaver/blob/6ae2043fff109959cd4aa591ae2b30bc550e4fd3/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices; flag synthetic/generated boards separate from human holdouts)",
+      "target_ai_tiers": [
+        "Prompt-to-PCB GBNF",
+        "Tier 3 Tool-Calling/Verification LLM"
+      ],
+      "estimated_artifacts": "981 files: 16 .kicad_pcb boards, 14 .kicad_sch schematics, 7 Gerber sets, SPICE benchmark scripts, BOM/placement audit specs",
+      "why_unconventional_and_high_value": "Directly models declarative spec -> schematic -> thermal-aware placement -> verification evidence pipelines in MIT Python.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-kicad-yaml",
+      "title": "kicad-yaml: Declarative YAML-to-KiCad Schematic & PCB Compiler",
+      "owner": "edcs",
+      "url": "https://github.com/edcs/kicad-yaml/tree/bcc7bd4abc45bff8af70e5bfc41b7016f2ad484c",
+      "forge_or_archive": "GitHub (Declarative YAML-to-PCB)",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/edcs/kicad-yaml/blob/bcc7bd4abc45bff8af70e5bfc41b7016f2ad484c/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Prompt-to-PCB GBNF"
+      ],
+      "estimated_artifacts": "YAML hardware schema + compiler + reference .kicad_pcb generation tests",
+      "why_unconventional_and_high_value": "Minimal structured YAML-to-KiCad grammar directly relevant to constrained GBNF Prompt-to-PCB generation.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-schgen",
+      "title": "SchGen: YAML-to-KiCad 10 Schematic & Initial PCB Generator",
+      "owner": "kidmosey",
+      "url": "https://github.com/kidmosey/SchGen/tree/6a4c0e1e5d0a5ad3811beec3b8c1dd4ddfea281b",
+      "forge_or_archive": "GitHub (Declarative YAML-to-KiCad 10)",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "Apache-2.0",
+      "license_evidence_url": "https://github.com/kidmosey/SchGen/blob/6a4c0e1e5d0a5ad3811beec3b8c1dd4ddfea281b/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified Apache-2.0; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Prompt-to-PCB GBNF"
+      ],
+      "estimated_artifacts": "KiCad 10 YAML-to-schematic/initial-PCB generator source, schema definitions, and example board specs",
+      "why_unconventional_and_high_value": "Targets KiCad 10 S-expression format natively from declarative YAML specifications under Apache-2.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-decl-kikit",
+      "title": "KiKit: KiCad Declarative Panelization & Fabrication Automation Corpus",
+      "owner": "yaqwsx",
+      "url": "https://github.com/yaqwsx/KiKit/tree/0039e886bedd4538de840c219bd4df40b88257c1",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "declarative_code_to_pcb",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/yaqwsx/KiKit/blob/0039e886bedd4538de840c219bd4df40b88257c1/LICENCE",
+      "conflict_check": "PASS (root LICENCE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 3 DFM/Panelization Tool-Calling LLM",
+        "Prompt-to-PCB"
+      ],
+      "estimated_artifacts": "10 .kicad_pcb test boards, 6 .kicad_sch schematics, panelization JSON/CLI recipes, V-cut/mousebite DFM geometry rules",
+      "why_unconventional_and_high_value": "Canonical open-source KiCad panelization & manufacturing-prep rule corpus with real fixture boards.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-codeberg-bbcmicro",
+      "title": "BBC Micro Issue 3 Full Reimplementation in KiCad (Codeberg)",
+      "owner": "turmoni",
+      "url": "https://codeberg.org/turmoni/bbc_micro_kicad",
+      "forge_or_archive": "Codeberg (Non-GitHub Forge)",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://codeberg.org/turmoni/bbc_micro_kicad/src/branch/main/LICENSE",
+      "conflict_check": "PASS (Codeberg LICENSE verified MIT; zero conflicting notices across 34 files)",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN",
+        "Tier 3 Mixed-Signal/Legacy Bus LLM"
+      ],
+      "estimated_artifacts": "1 dense full-computer .kicad_pcb + 24 hierarchical .kicad_sch sheets (16 MHz clock, ADC, video, cassette, 6502 bus)",
+      "why_unconventional_and_high_value": "Non-GitHub Codeberg repository with 24 hierarchical KiCad schematic sheets and dense parallel-bus through-hole/mixed-signal routing under MIT.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-openshortwave",
+      "title": "OpenShortWave: KiCad 10 Polar SSB Transceiver (5 W & 25 W GaN PA, Self-Calibrating)",
+      "owner": "TechnikWeber",
+      "url": "https://github.com/TechnikWeber/OpenShortWave/tree/b8713b7c6a0c21665cddbf0c121356e4bd4cc527",
+      "forge_or_archive": "GitHub (Germany / EU Open RF)",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0 / MIT / CC-BY-4.0",
+      "license_evidence_url": "https://github.com/TechnikWeber/OpenShortWave/blob/b8713b7c6a0c21665cddbf0c121356e4bd4cc527/hardware/LICENSE",
+      "conflict_check": "PASS (hardware/LICENSE verified CERN-OHL-P-2.0, root LICENSE MIT, docs/LICENSE CC-BY-4.0; CC-BY-ND text in README only explains why prior art (tr)uSDX was NOT copied; exclude hardware/datasheets/ vendor PDFs)",
+      "target_ai_tiers": [
+        "Tier 2 RF Routing/Placement GNN",
+        "Tier 3 RF/PA/EMI LLM"
+      ],
+      "estimated_artifacts": "2 KiCad 10 .kicad_pcb boards (5 W main transceiver + 25 W GaN PA), 26 .kicad_sch sheets, WINDING.md toroid guide, 144 images",
+      "why_unconventional_and_high_value": "Exceptional European discrete-RF design (Class-E/GaN PA, Si5351 phase modulation, synchronous buck envelope modulator, relay-switched 80/40/20/10 m harmonic filters, self-calibrating TX/RX loopback).",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-pciedma",
+      "title": "PCIeDMA: Open-Source High-Speed PCIe DMA Capture Card",
+      "owner": "eggsampler",
+      "url": "https://github.com/eggsampler/PCIeDMA/tree/e48e8e557230709d0d120aae06cf619023b7b8a5",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/eggsampler/PCIeDMA/blob/e48e8e557230709d0d120aae06cf619023b7b8a5/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 High-Speed Routing/Placement GNN",
+        "Tier 3 SI/PCIe LLM"
+      ],
+      "estimated_artifacts": "1 high-speed .kicad_pcb, 20 .kicad_sch schematics, 14 Gerbers, 7 STEP models (PCIe edge-finger high-speed differential pairs + FPGA)",
+      "why_unconventional_and_high_value": "True PCIe edge-connector high-speed differential-pair routing, AC-coupling capacitor placement, and multi-rail FPGA power sequencing under MIT.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-scope-backend",
+      "title": "100 MS/s Dual-Channel 16-Bit Digital Oscilloscope Hardware",
+      "owner": "hackwinkel",
+      "url": "https://github.com/hackwinkel/scope_backend-hardware/tree/f68321e5a4c6132724b7fdd1a81bfee6f45684f4",
+      "forge_or_archive": "GitHub (EU Open Test Instrument)",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/hackwinkel/scope_backend-hardware/blob/f68321e5a4c6132724b7fdd1a81bfee6f45684f4/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 Mixed-Signal Routing GNN",
+        "Tier 3 Analog Front-End/SI LLM"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb, 6 schematics, 1 SPICE file, 11 Gerbers (100 MS/s 16-bit ADC backend + precision AFE)",
+      "why_unconventional_and_high_value": "High-speed precision instrumentation combining 100 MS/s 16-bit ADC digital capture with low-noise analog conditioning and SPICE simulation.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-szg-c2c-txr4",
+      "title": "SYZYGY TXR4 High-Speed Transceiver Carrier-to-Carrier Adapter",
+      "owner": "mxsparks",
+      "url": "https://github.com/mxsparks/szg-c2c-txr4/tree/1d3b5b19609f2e173c973ca5006fa8d11918cb2a",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0",
+      "license_evidence_url": "https://github.com/mxsparks/szg-c2c-txr4/blob/1d3b5b19609f2e173c973ca5006fa8d11918cb2a/LICENSE.txt",
+      "conflict_check": "PASS (LICENSE.txt verified CERN-OHL-P-2.0; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 Differential-Pair Routing GNN",
+        "Tier 3 SI LLM"
+      ],
+      "estimated_artifacts": "1 high-speed .kicad_pcb, 1 .kicad_sch, 13 Gerbers, drill/BOM files (multi-gigabit SYZYGY TXR4 differential lanes)",
+      "why_unconventional_and_high_value": "Focused high-speed multi-gigabit transceiver lane-matching and connector-launch reference board under CERN-OHL-P-2.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-funcgen-1mhz",
+      "title": "Open-Source 1 MHz Bench Function Generator (KiCad + Build Guide)",
+      "owner": "nfs25",
+      "url": "https://github.com/nfs25/open-source-function-generator/tree/d9a300581165cb9e1976b4debfc77ff5ae685cfa",
+      "forge_or_archive": "GitHub (Open Test Instrument)",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0 / MIT",
+      "license_evidence_url": "https://github.com/nfs25/open-source-function-generator/blob/d9a300581165cb9e1976b4debfc77ff5ae685cfa/LICENSE-HARDWARE",
+      "conflict_check": "PASS WITH EXCLUSION (LICENSE-HARDWARE verified CERN-OHL-P-2.0, LICENSE MIT; README explicitly discloses and excludes 1 SnapEDA USB-C footprint from license grant — exclude that footprint asset)",
+      "target_ai_tiers": [
+        "Tier 2 Mixed-Signal Routing GNN",
+        "Tier 3 Instrumentation/Bring-Up LLM"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb, 6 .kicad_sch schematics, BOM, bring-up guide (DDS + analog output stage + ±12 V rails + ESP32 UI)",
+      "why_unconventional_and_high_value": "Complete bench test instrument with explicit split-rail bring-up sequence and clean license boundary disclosure.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-usb-c-eload",
+      "title": "USB-C PD Electronic Load (0-1 A, 10-20 W, KiCad 10)",
+      "owner": "petarivanov-msft",
+      "url": "https://github.com/petarivanov-msft/usb-c-eload/tree/489b2018697f9be77e4ee69f3eb4880cf728313b",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "CERN-OHL-P-2.0 / MIT",
+      "license_evidence_url": "https://github.com/petarivanov-msft/usb-c-eload/blob/489b2018697f9be77e4ee69f3eb4880cf728313b/LICENSE-HARDWARE.txt",
+      "conflict_check": "PASS (LICENSE-HARDWARE.txt verified CERN-OHL-P-2.0, firmware/LICENSE verified MIT; zero conflicting notices; note design-stage unbuilt status)",
+      "target_ai_tiers": [
+        "Tier 3 Thermal/SOA/Power LLM",
+        "Tier 2 Power Routing GNN"
+      ],
+      "estimated_artifacts": "1 KiCad 10 .kicad_pcb, 1 .kicad_sch, 14 Gerbers, STM32G030 firmware, MOSFET SOA/thermal-derating notes",
+      "why_unconventional_and_high_value": "Explicitly documents linear-mode MOSFET Safe Operating Area (SOA) limits and passive (10 W) vs fan-cooled (20 W) thermal derating on a KiCad 10 board.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-mp2-esc",
+      "title": "MP2-ESC Modular High-Power BLDC/FOC Electronic Speed Controller",
+      "owner": "badgineer",
+      "url": "https://github.com/badgineer/MP2-ESC/tree/b35a76b2e42295465f11120ea94c14c4919edb2c",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "BSD-3-Clause",
+      "license_evidence_url": "https://github.com/badgineer/MP2-ESC/blob/b35a76b2e42295465f11120ea94c14c4919edb2c/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified BSD-3-Clause; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 High-Current Power Routing GNN",
+        "Tier 3 Motor/FOC Power LLM"
+      ],
+      "estimated_artifacts": "1 high-current .kicad_pcb, 1 .kicad_sch (3-phase MOSFET power stage, gate drivers, current sensing)",
+      "why_unconventional_and_high_value": "High-current 3-phase inverter PCB demonstrating heavy-copper power polygons, gate-drive loop minimization, and Kelvin shunt routing under BSD-3-Clause.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-simplebldc",
+      "title": "SimpleBLDC 650 W FOC Motor Controller PCB",
+      "owner": "techn0man1ac",
+      "url": "https://github.com/techn0man1ac/SimpleBLDC/tree/1574b3d65bac637b89d35b9f9cabd75677cfa6cc",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/techn0man1ac/SimpleBLDC/blob/1574b3d65bac637b89d35b9f9cabd75677cfa6cc/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 Power Routing GNN",
+        "Tier 3 FOC/Power LLM"
+      ],
+      "estimated_artifacts": "1 650 W .kicad_pcb + 1 .kicad_sch + FOC firmware",
+      "why_unconventional_and_high_value": "High-power 650 W 3-phase FOC motor drive layout under clean MIT license.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-teensy-eurorack",
+      "title": "Teensy 4.1 14-I/O Precision Eurorack Audio Hardware",
+      "owner": "newdigate",
+      "url": "https://github.com/newdigate/teensy-eurorack/tree/237c0e698e3afaa43a0606a6f96fa6ea0d4e08a0",
+      "forge_or_archive": "GitHub (Audio / Eurorack)",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/newdigate/teensy-eurorack/blob/237c0e698e3afaa43a0606a6f96fa6ea0d4e08a0/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 Mixed-Signal Audio Routing GNN",
+        "Tier 3 Analog Audio LLM"
+      ],
+      "estimated_artifacts": "3 .kicad_pcb boards, 5 .kicad_sch schematics, 16 STEP files, 40 markdown design docs (14-channel CV/audio I/O, bipolar +/-12 V rails)",
+      "why_unconventional_and_high_value": "Dense Eurorack bipolar-rail analog + high-speed MCU mixed-signal layout with 40 documentation files under MIT.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-rp2040-logic-analyzer",
+      "title": "RP2040 High-Speed Multi-Channel Logic Analyzer PCB",
+      "owner": "BlackPancakes",
+      "url": "https://github.com/BlackPancakes/RP2040-Logic-Analyzer/tree/accc79bc4b65e3bc13614aeb92768f05ff2d4bd1",
+      "forge_or_archive": "GitHub (Open Test Instrument)",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/BlackPancakes/RP2040-Logic-Analyzer/blob/accc79bc4b65e3bc13614aeb92768f05ff2d4bd1/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 High-Speed Digital Routing GNN"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb + 1 .kicad_sch (level-shifted multi-channel high-speed probe array + ESD protection)",
+      "why_unconventional_and_high_value": "Parallel high-speed digital bus length/impedance layout with input protection for an open bench logic analyzer.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-osh-stm32-adc-dac",
+      "title": "STM32 Mixed-Signal External ADC/DAC Reference Hardware",
+      "owner": "republicofmakers",
+      "url": "https://github.com/republicofmakers/HW-KICAD-MCU-STM32-External-ADC-DAC/tree/ba8eaf21e43be88a12ed6ec01f71e368222f080c",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/republicofmakers/HW-KICAD-MCU-STM32-External-ADC-DAC/blob/ba8eaf21e43be88a12ed6ec01f71e368222f080c/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "Tier 2 Mixed-Signal Partitioning GNN",
+        "Tier 3 Analog/SPICE LLM"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb, 5 .kicad_sch schematics, 1 SPICE simulation file (analog/digital ground partitioning + precision VREF)",
+      "why_unconventional_and_high_value": "Clean mixed-signal STM32 + external precision ADC/DAC reference board with paired SPICE deck.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-pcbct-seg",
+      "title": "PCB-CTSeg: Multilayer PCB X-Ray Computed Tomography Segmentation Dataset",
+      "owner": "hjl6868",
+      "url": "https://github.com/hjl6868/PCBCT-seg/tree/2786b057682235de0f10876443f9491edd3151fe",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://github.com/hjl6868/PCBCT-seg/blob/2786b057682235de0f10876443f9491edd3151fe/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified full CC-BY-4.0 text; README matches CC-BY-4.0; zero NC/SA restrictions)",
+      "target_ai_tiers": [
+        "VLM Visual/X-Ray PCB Critique (mmproj)",
+        "Tier 2 Internal-Layer Geometry GNN"
+      ],
+      "estimated_artifacts": "48,436 image/mask files: X-ray CT scans of 14 real manufactured multilayer PCBs, 3,554 paired 512x512 wire/pad/via segmentation patches + full-board registered data",
+      "why_unconventional_and_high_value": "Rare open X-ray CT internal-layer copper/via/pad ground-truth dataset pairing physical multilayer PCB tomography with design-derived masks under CC-BY-4.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-zenodo-pcbvision",
+      "title": "PCB-Vision: Multiscene RGB-Hyperspectral Benchmark Dataset of PCBs",
+      "owner": "Elias Arbash et al. (Helmholtz-Zentrum Dresden-Rossendorf / Zenodo)",
+      "url": "https://zenodo.org/records/10617721",
+      "forge_or_archive": "Zenodo",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://zenodo.org/api/records/10617721",
+      "conflict_check": "PASS (Zenodo API Rights verified cc-by-4.0; 10.86 GB open-access archive; note hyperspectral 400-1000 nm != LWIR thermal)",
+      "target_ai_tiers": [
+        "VLM Visual/Component/Material Critique (mmproj)"
+      ],
+      "estimated_artifacts": "10.86 GB archive covering 53 real assembled PCBs with RGB + 224-band hyperspectral cubes and pixel-level masks for ICs, capacitors, connectors, and board substrates",
+      "why_unconventional_and_high_value": "High-resolution RGB + multispectral component/substrate segmentation masks across 53 real boards for VLM component-localization pretraining.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-zenodo-mpipcb",
+      "title": "MPI-PCB: Assembled Board Modification & Visual Inspection Dataset",
+      "owner": "Max Planck Institute / Zenodo Authors",
+      "url": "https://zenodo.org/records/8213098",
+      "forge_or_archive": "Zenodo",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://zenodo.org/api/records/8213098",
+      "conflict_check": "PASS (Zenodo API Rights verified cc-by-4.0; 16.06 GB open-access archive)",
+      "target_ai_tiers": [
+        "VLM Visual PCB Diff & Rework Inspection (mmproj)"
+      ],
+      "estimated_artifacts": "16.06 GB (4 files): 1,742 unmodified assembled-PCB images + 55 manually modified board images with registered before/after masks and tiled crops",
+      "why_unconventional_and_high_value": "Directly teaches VLMs to spot subtle physical board modifications, missing/swapped components, and rework anomalies between registered PCB images.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-zenodo-pcbspdefect",
+      "title": "PCBSPDefect: DIP & FFC Solder-Joint Defect Inspection Dataset",
+      "owner": "PCBSPDefect Authors (Zenodo)",
+      "url": "https://zenodo.org/records/23307359",
+      "forge_or_archive": "Zenodo",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://zenodo.org/api/records/23307359",
+      "conflict_check": "PASS (Zenodo API Rights verified cc-by-4.0; 88.94 MB open-access archive)",
+      "target_ai_tiers": [
+        "VLM Solder-Joint & Assembly Critique (mmproj)"
+      ],
+      "estimated_artifacts": "88.94 MB PCBSPDefect.zip with labeled train/val/test solder-joint defect images across DIP pins and FFC connectors",
+      "why_unconventional_and_high_value": "Targets real assembly/solder-joint defects (bridging, insufficient solder, cold joints) rather than synthetic bare-copper cutouts.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-github-deeppcb",
+      "title": "DeepPCB: Registered Template-vs-Test Bare PCB Defect Dataset",
+      "owner": "PhoenixTreeember",
+      "url": "https://github.com/PhoenixTreeember/DeepPCB/tree/08e98c4db5922613fb97176eb3d6497d48260cb1",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "MIT",
+      "license_evidence_url": "https://github.com/PhoenixTreeember/DeepPCB/blob/08e98c4db5922613fb97176eb3d6497d48260cb1/LICENSE",
+      "conflict_check": "PASS (root LICENSE verified MIT; zero conflicting notices)",
+      "target_ai_tiers": [
+        "VLM Visual Copper-Defect & Gerber Critique (mmproj)"
+      ],
+      "estimated_artifacts": "3,021 images (1,500 paired defect-free template + tested PCB pairs) with bounding-box annotations across 6 copper defect classes (open, short, mousebite, spur, pinhole, spurious copper)",
+      "why_unconventional_and_high_value": "Paired golden-template vs defective-copper image pairs ideal for training visual Gerber/copper diff critique under MIT.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-figshare-dspcbsd",
+      "title": "DsPCBSD+: Industrial PCB Surface Defect Detection Dataset",
+      "owner": "DsPCBSD+ Authors (Figshare)",
+      "url": "https://figshare.com/articles/dataset/DsPCBSD_/24970329",
+      "forge_or_archive": "Figshare",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://figshare.com/articles/dataset/DsPCBSD_/24970329",
+      "conflict_check": "PASS (primary Figshare dataset page verified CC BY 4.0 via Parallel CLI extract; 122.59 MB DsPCBSD+.zip)",
+      "target_ai_tiers": [
+        "VLM AOI Surface Defect Critique (mmproj)"
+      ],
+      "estimated_artifacts": "122.59 MB industrial PCB surface-defect AOI imagery and bounding-box labels",
+      "why_unconventional_and_high_value": "Real industrial AOI board-surface defect benchmark verified CC-BY-4.0 on Figshare.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-figshare-ecf",
+      "title": "ECF-Dataset: Electronic Component Surface Defect Dataset (3.26 GB)",
+      "owner": "ECF-Dataset Authors (Figshare)",
+      "url": "https://figshare.com/articles/dataset/Electronic_component_surface_defect_dataset/30998035",
+      "forge_or_archive": "Figshare",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://figshare.com/articles/dataset/Electronic_component_surface_defect_dataset/30998035",
+      "conflict_check": "PASS (primary Figshare dataset page verified CC BY 4.0 via Parallel CLI extract; 3,259.26 MB ECF-Dataset.zip)",
+      "target_ai_tiers": [
+        "VLM Component-Package & Assembly Critique (mmproj)"
+      ],
+      "estimated_artifacts": "3.26 GB high-resolution electronic component surface defect imagery (published Jan 2026)",
+      "why_unconventional_and_high_value": "Large 2026 component-level visual defect archive covering physical package cracks, lead damage, and marking/surface faults under CC-BY-4.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-mendeley-pcbdefect",
+      "title": "PCB-Defect v2: Chemically Manufactured Single-Layer PCB Defect Dataset",
+      "owner": "Mendeley Data Authors (10.17632/vdj74sngvn.2)",
+      "url": "https://data.mendeley.com/datasets/vdj74sngvn/2",
+      "forge_or_archive": "Mendeley Data",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://data.mendeley.com/datasets/vdj74sngvn/2",
+      "conflict_check": "PASS (Mendeley Data page verified CC BY 4.0, DOI 10.17632/vdj74sngvn.2, Oct 2026 v2)",
+      "target_ai_tiers": [
+        "VLM Bare-Board Etch & Copper Critique (mmproj)"
+      ],
+      "estimated_artifacts": "230 high-resolution images of uniquely fabricated single-layer PCBs with authentic chemically etched defects + oriented & COCO JSON labels",
+      "why_unconventional_and_high_value": "Authentic physical etching defects with oriented bounding boxes rather than synthetic Photoshop overlays.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-mendeley-defectdet",
+      "title": "DefectDet: Double-Layer Manufactured PCB Surface Defect Dataset",
+      "owner": "Mendeley Data Authors (10.17632/t9d9zs3bmb.1)",
+      "url": "https://data.mendeley.com/datasets/t9d9zs3bmb/1",
+      "forge_or_archive": "Mendeley Data",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://data.mendeley.com/datasets/t9d9zs3bmb/1",
+      "conflict_check": "PASS (Mendeley Data page verified CC BY 4.0, DOI 10.17632/t9d9zs3bmb.1, Feb 2026 v1)",
+      "target_ai_tiers": [
+        "VLM Bare-Board & Soldermask Critique (mmproj)"
+      ],
+      "estimated_artifacts": "268 annotated high-resolution images of manufactured double-layer PCBs",
+      "why_unconventional_and_high_value": "Complements single-layer Defect sets with manufactured 2-layer copper/via/soldermask defect photography under CC-BY-4.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-mendeley-mixedpcb",
+      "title": "Mixed PCB Defect Dataset v4 (Multi-Defect Co-Occurrence Benchmark)",
+      "owner": "V. Kumar Ancha et al. (Mendeley Data 10.17632/fj4krvmrr5.4)",
+      "url": "https://data.mendeley.com/datasets/fj4krvmrr5/4",
+      "forge_or_archive": "Mendeley Data",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC-BY-4.0",
+      "license_evidence_url": "https://data.mendeley.com/datasets/fj4krvmrr5/4",
+      "conflict_check": "PASS (Mendeley Data page verified CC BY 4.0, DOI 10.17632/fj4krvmrr5.4, Feb 2026 v4)",
+      "target_ai_tiers": [
+        "VLM Multi-Fault PCB Inspection (mmproj)"
+      ],
+      "estimated_artifacts": "Multi-defect PCB image corpus with standardized labels targeting simultaneous overlapping defect types",
+      "why_unconventional_and_high_value": "Addresses multi-defect co-occurrence on the same board patch, reducing VLM single-class bias.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-vis-dataverse-ee-3d",
+      "title": "Harvard Dataverse Electrical & Electronic Components 3D Mesh Dataset (CC0)",
+      "owner": "Benedikt Scheffler & Patrick Brundl (Harvard Dataverse)",
+      "url": "https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/D3ODGT",
+      "forge_or_archive": "Harvard Dataverse",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "candidate_permissive",
+      "license_spdx": "CC0-1.0",
+      "license_evidence_url": "https://dataverse.harvard.edu/dataset.xhtml?persistentId=doi:10.7910/DVN/D3ODGT",
+      "conflict_check": "PASS (Harvard Dataverse Data Use Agreement verified CC0 1.0 Public Domain Dedication; 1.1 GB, 1,011 files)",
+      "target_ai_tiers": [
+        "VLM 3D Component/Assembly Visual Critique (mmproj)",
+        "Tier 2 3D Package/Keepout"
+      ],
+      "estimated_artifacts": "1.1 GB, 1,011 multi-rater semantically segmented 3D electronic component meshes (STL, OFF, OBJ)",
+      "why_unconventional_and_high_value": "Pure CC0 public-domain 3D electronic component geometry dataset from Harvard Dataverse enabling synthetic multi-angle PCB 3D-viewer rendering and package recognition.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-nasa-ntrs-20220012625",
+      "title": "NASA Workshop H: Building Reliable Circuit Board Assemblies – Lessons Learned",
+      "owner": "NASA Goddard (Bhanu Sood)",
+      "url": "https://ntrs.nasa.gov/citations/20220012625",
+      "forge_or_archive": "NASA NTRS",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "UNCLEAR-3P-MATERIAL",
+      "license_evidence_url": "https://ntrs.nasa.gov/api/citations/20220012625",
+      "conflict_check": "HOLD: NTRS API returned determinationType=MAY_INCLUDE_COPYRIGHT_MATERIAL and containsThirdPartyMaterial=true; requires page-by-page screening before any use",
+      "target_ai_tiers": [
+        "Tier 3 Reliability/Red-Team LLM"
+      ],
+      "estimated_artifacts": "NASA workshop PDF on real flight PCB assembly lessons learned",
+      "why_unconventional_and_high_value": "High-value aerospace PCB lessons-learned deck, held strictly due to NTRS API third-party copyright flag.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-nasa-ntrs-20220012424",
+      "title": "NASA Workshop G: Printed Circuit Board Inspection and Quality Control (2022)",
+      "owner": "NASA Goddard (Bhanu Sood)",
+      "url": "https://ntrs.nasa.gov/citations/20220012424",
+      "forge_or_archive": "NASA NTRS",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "UNCLEAR-3P-MATERIAL",
+      "license_evidence_url": "https://ntrs.nasa.gov/api/citations/20220012424",
+      "conflict_check": "HOLD: NTRS API returned determinationType=MAY_INCLUDE_COPYRIGHT_MATERIAL and containsThirdPartyMaterial=true (contrast with clean 2018 edition NTRS 20180005658)",
+      "target_ai_tiers": [
+        "Tier 3 DFM/Inspection LLM"
+      ],
+      "estimated_artifacts": "Updated 2022 NASA PCB inspection workshop PDF",
+      "why_unconventional_and_high_value": "Demonstrates why every NTRS citation requires individual API copyright verification rather than assuming all NASA PDFs are public domain.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-nasa-llis",
+      "title": "NASA Lessons Learned Information System (LLIS Hardware/PCB Failure Cases: 429, 561, 577, 768, 1398, 33502)",
+      "owner": "NASA Engineering Network / JPL",
+      "url": "https://llis.nasa.gov/lesson/561",
+      "forge_or_archive": "NASA LLIS",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "UNCLEAR-CONTRACTOR-JPL",
+      "license_evidence_url": "https://sti.nasa.gov/disclaimers",
+      "conflict_check": "HOLD: Multiple PCB/solder/harness lessons (Voyager PTH cracks #561, Cassini CAD/CAM net merge #577, SWIFT 28V reversal #1398) involve Caltech/JPL contractor authorship; requires per-record 17 U.S.C. 105 clearance",
+      "target_ai_tiers": [
+        "Tier 3 Red-Team/Failure-Analysis LLM"
+      ],
+      "estimated_artifacts": "Curated flight hardware failure-mode records (PTH barrel cracks, ENIG phosphorus embrittlement, CAD/CAM net-merge bugs, thermal/heatsink mechanical crush)",
+      "why_unconventional_and_high_value": "Extraordinary real spacecraft hardware failure postmortems held strictly pending per-record federal-authorship verification.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-siegen-pe-course",
+      "title": "University of Siegen Fundamentals of Power Electronics Course",
+      "owner": "IAS-Uni-Siegen",
+      "url": "https://github.com/IAS-Uni-Siegen/PE_course/tree/734bd22c8c07ef716b4774d4e9444a4ba388c9f8",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CONFLICT-CC-BY-4.0-VS-SA",
+      "license_evidence_url": "https://github.com/IAS-Uni-Siegen/PE_course/blob/734bd22c8c07ef716b4774d4e9444a4ba388c9f8/LICENSE.text",
+      "conflict_check": "HOLD: LICENSE.text is CC-BY-4.0, but README text explicitly asserts Attribution-ShareAlike (CC-BY-SA); contradiction must be resolved by authors",
+      "target_ai_tiers": [
+        "Tier 3 Power Electronics LLM"
+      ],
+      "estimated_artifacts": "Power electronics lecture materials, 3 circuit schematics, simulation notebooks",
+      "why_unconventional_and_high_value": "Classic badge-vs-prose license contradiction caught during primary-source verification.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-puca-dsp",
+      "title": "PUCA DSP ESP32 Audio Development Board",
+      "owner": "ohmic-net",
+      "url": "https://github.com/ohmic-net/puca_dsp/tree/871565b0fc85bb76af6fac5202b11f4c6efb8272",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CERN-OHL-1.2 (hw) / MIT (sw)",
+      "license_evidence_url": "https://github.com/ohmic-net/puca_dsp/blob/871565b0fc85bb76af6fac5202b11f4c6efb8272/README.md",
+      "conflict_check": "HOLD: Root LICENSE file is MIT, but README explicitly licenses hardware files under reciprocal CERN-OHL v1.2",
+      "target_ai_tiers": [
+        "Tier 3 Audio/DSP LLM"
+      ],
+      "estimated_artifacts": "ESP32 audio DSP hardware design + MIT software examples",
+      "why_unconventional_and_high_value": "Important dual-license trap: GitHub SPDX API reported MIT while actual hardware grant in README is CERN-OHL-1.2.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-inatel-tet",
+      "title": "Inatel CubeSat TET-Module (1U TT&C Subsystem)",
+      "owner": "ICDT-Inatel-Cubesat-Design-Team",
+      "url": "https://github.com/ICDT-Inatel-Cubesat-Design-Team/TET-Module/tree/5a711660edc70b7e662793fa9d0400bb3b8ae185",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CERN-OHL-W-2.0",
+      "license_evidence_url": "https://github.com/ICDT-Inatel-Cubesat-Design-Team/TET-Module/blob/5a711660edc70b7e662793fa9d0400bb3b8ae185/LICENSE",
+      "conflict_check": "HOLD: LICENSE is CERN-OHL-W-2.0 (weakly reciprocal) even though README mentions permissive",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "1 KiCad .kicad_pcb + 3 .kicad_sch (1U CubeSat STM32L4 + LoRa + CAN + TMR Flash)",
+      "why_unconventional_and_high_value": "Demonstrates CERN-OHL-W mislabeling catch.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-codeberg-bac",
+      "title": "Build-a-CubeSat Hardware (Codeberg)",
+      "owner": "buildacubesat-project",
+      "url": "https://codeberg.org/buildacubesat-project/bac-hardware",
+      "forge_or_archive": "Codeberg",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CERN-OHL-S-2.0",
+      "license_evidence_url": "https://codeberg.org/buildacubesat-project/bac-hardware/src/branch/main/LICENSE",
+      "conflict_check": "HOLD: Strongly reciprocal CERN-OHL-S-2.0 + CC-BY-SA notices",
+      "target_ai_tiers": [
+        "Tier 2 Routing/Placement GNN"
+      ],
+      "estimated_artifacts": "CubeSat KiCad hardware design files on Codeberg",
+      "why_unconventional_and_high_value": "Verified non-GitHub aerospace lead quarantined due to CERN-OHL-S-2.0 copyleft.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-gitlab-powerpc-mobo",
+      "title": "Power Progress Community Open Hardware PowerPC Laptop Motherboard",
+      "owner": "power-progress-community",
+      "url": "https://gitlab.com/power-progress-community/oshw-powerpc-notebook/powerpc-laptop-mobo",
+      "forge_or_archive": "GitLab",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CERN-OHL-1.2",
+      "license_evidence_url": "https://gitlab.com/power-progress-community/oshw-powerpc-notebook/powerpc-laptop-mobo/-/blob/master/LICENSE",
+      "conflict_check": "HOLD: Root LICENSE verified CERN-OHL-1.2 (reciprocal)",
+      "target_ai_tiers": [
+        "Tier 2 High-Speed Multilayer Routing GNN"
+      ],
+      "estimated_artifacts": "Complex multilayer PowerPC laptop motherboard on GitLab",
+      "why_unconventional_and_high_value": "High-complexity non-GitHub motherboard held strictly for reciprocal CERN-OHL-1.2 terms.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-plfm-radar",
+      "title": "10.5 GHz PLFM Phased Array RADAR Hardware",
+      "owner": "NawfalMotii79",
+      "url": "https://github.com/NawfalMotii79/PLFM_RADAR/tree/58fb4d5d6c4247c0a41ebe2b40e347c798af519e",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CERN-OHL-W-2.0",
+      "license_evidence_url": "https://github.com/NawfalMotii79/PLFM_RADAR/blob/58fb4d5d6c4247c0a41ebe2b40e347c798af519e/Licence",
+      "conflict_check": "HOLD: Licence file verified CERN-OHL-W-2.0 (weakly reciprocal)",
+      "target_ai_tiers": [
+        "Tier 2 RF/Microwave Routing GNN"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb + 15 .kicad_sch + 2 SPICE decks (10.5 GHz phased array radar)",
+      "why_unconventional_and_high_value": "High-frequency phased-array RF board held strictly due to CERN-OHL-W-2.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-bitforge-sdr",
+      "title": "BitForge-SDR 16-Bit Direct-Sampling HF Transceiver",
+      "owner": "HarrySkySon",
+      "url": "https://github.com/HarrySkySon/BitForge-SDR/tree/ebd8e1bbfb2f8b61d3888556453680b232a937ac",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CERN-OHL-S-2.0",
+      "license_evidence_url": "https://github.com/HarrySkySon/BitForge-SDR/blob/ebd8e1bbfb2f8b61d3888556453680b232a937ac/LICENSE",
+      "conflict_check": "HOLD: Root LICENSE verified CERN-OHL-S-2.0 (strongly reciprocal)",
+      "target_ai_tiers": [
+        "Tier 2 RF Routing GNN"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb + 1 .kicad_sch (16-bit HF direct-sampling SDR)",
+      "why_unconventional_and_high_value": "Quarantined for CERN-OHL-S-2.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-betterspice",
+      "title": "BetterSPICE Rust Simulator & Circuit Verification Fixtures",
+      "owner": "arwidcool",
+      "url": "https://github.com/arwidcool/BetterSPICE/tree/484838e763e3d5432b6125e7eea60af41f07e1ea",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "spice_analog_pdk_measurement",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "AGPL-3.0",
+      "license_evidence_url": "https://github.com/arwidcool/BetterSPICE/blob/484838e763e3d5432b6125e7eea60af41f07e1ea/LICENSE",
+      "conflict_check": "HOLD: Root LICENSE verified AGPL-3.0 (strong copyleft)",
+      "target_ai_tiers": [
+        "Tier 3 SPICE/Measurement LLM"
+      ],
+      "estimated_artifacts": "81 SPICE decks + 27 schematics + verification harness",
+      "why_unconventional_and_high_value": "Substantial SPICE verification corpus quarantined strictly due to AGPL-3.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-tu-darmstadt-pfd",
+      "title": "TU Darmstadt APQ HMC439 Phase-Frequency Detector PCB",
+      "owner": "TU-Darmstadt-APQ",
+      "url": "https://github.com/TU-Darmstadt-APQ/phase-frequency_detector/tree/fd8afcc8b8bc14706f512e9d799a977e2e821935",
+      "forge_or_archive": "GitHub (Academic Physics Lab)",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CERN-OHL-1.2",
+      "license_evidence_url": "https://github.com/TU-Darmstadt-APQ/phase-frequency_detector/blob/fd8afcc8b8bc14706f512e9d799a977e2e821935/LICENSE",
+      "conflict_check": "HOLD: Root LICENSE verified CERN-OHL-1.2 (reciprocal)",
+      "target_ai_tiers": [
+        "Tier 2 RF/PLL Routing GNN"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb + 2 schematics + 4 SPICE files (optical/quantum physics PLL board)",
+      "why_unconventional_and_high_value": "German physics-lab RF PLL board quarantined due to CERN-OHL-1.2.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-passstat-zenodo",
+      "title": "PassStat Open-Source Potentiostat (HardwareX / Zenodo 5719382)",
+      "owner": "PassStat Authors (HardwareX / Zenodo)",
+      "url": "https://zenodo.org/records/5719382",
+      "forge_or_archive": "Zenodo / HardwareX",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CONFLICT-CC-BY-4.0-VS-CERN-OHL-S",
+      "license_evidence_url": "https://www.hardware-x.com/article/S2468-0672(22)00035-9/fulltext",
+      "conflict_check": "HOLD: Zenodo metadata lists cc-by-4.0, but the HardwareX Specifications Table assigns CERN-OHL-S-2.0 to hardware and GPL-3.0 to software",
+      "target_ai_tiers": [
+        "Tier 3 Analog/Bio-Instrumentation LLM"
+      ],
+      "estimated_artifacts": "27.32 MB archive (KiCAD_files.7z + Teensy firmware)",
+      "why_unconventional_and_high_value": "High-value license-trap catch: Zenodo record metadata (cc-by-4.0) conflicts with the published paper's CERN-OHL-S-2.0 hardware license.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-hf-robustad",
+      "title": "AmazonScience RobustAD Anomaly Detection Dataset (HF Card Only)",
+      "owner": "AmazonScience",
+      "url": "https://huggingface.co/datasets/AmazonScience/RobustAD",
+      "forge_or_archive": "Hugging Face",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "CC-BY-4.0-NO-STANDALONE-FILE",
+      "license_evidence_url": "https://huggingface.co/api/datasets/AmazonScience/RobustAD",
+      "conflict_check": "HOLD: HF dataset card tags license:cc-by-4.0, but repository lacks a standalone LICENSE file (matching Round 2/3 standalone-license discipline on Hugging Face)",
+      "target_ai_tiers": [
+        "VLM Industrial Visual Defect Critique (mmproj)"
+      ],
+      "estimated_artifacts": "Industrial visual anomaly-detection benchmark (includes PCB subset)",
+      "why_unconventional_and_high_value": "Held consistently under HyperRoute's HF standalone-LICENSE policy until upstream adds an explicit LICENSE file.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-hf-pcbaoi",
+      "title": "kshitij1507/PCB-AOI & P-E-R-O/unified-pcb-defects-16c (HF Cards Without LICENSE File)",
+      "owner": "kshitij1507",
+      "url": "https://huggingface.co/datasets/kshitij1507/PCB-AOI",
+      "forge_or_archive": "Hugging Face",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "MIT-NO-STANDALONE-FILE",
+      "license_evidence_url": "https://huggingface.co/api/datasets/kshitij1507/PCB-AOI",
+      "conflict_check": "HOLD: HF card declares license:mit (and P-E-R-O declares cc-by-4.0) without standalone LICENSE files or upstream re-aggregated dataset provenance",
+      "target_ai_tiers": [
+        "VLM AOI Critique (mmproj)"
+      ],
+      "estimated_artifacts": "Re-packaged PCB AOI defect image datasets on Hugging Face",
+      "why_unconventional_and_high_value": "Quarantined because third-party HF mirrors often re-bundle mixed-license PCB imagery without upstream license provenance.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-fics-pcb-xray",
+      "title": "FICS PCB X-Ray Inter-Layer Inspection Dataset",
+      "owner": "University of Florida FICS Research",
+      "url": "https://eprint.iacr.org/2022/924",
+      "forge_or_archive": "IACR ePrint / FICS Portal",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "UNCLEAR-DATA-TERMS",
+      "license_evidence_url": "https://eprint.iacr.org/2022/924",
+      "conflict_check": "HOLD: Paper is open access, but actual X-ray dataset download portal does not confirm an open commercial-permissive license",
+      "target_ai_tiers": [
+        "VLM X-Ray PCB Inspection (mmproj)"
+      ],
+      "estimated_artifacts": "Industrial cone-beam X-ray CT scans of multilayer PCBs",
+      "why_unconventional_and_high_value": "Valuable X-ray CT counterpart to PCB-CTSeg, held strictly until explicit dataset license terms are verified.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-qucs-test",
+      "title": "Qucs Project SPICE/RF Simulation Test Suite",
+      "owner": "Qucs",
+      "url": "https://github.com/Qucs/qucs-test/tree/1767a068046b37506123de2e8a72d979284e3a3e",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "spice_analog_pdk_measurement",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "MISSING-LICENSE",
+      "license_evidence_url": "https://github.com/Qucs/qucs-test/tree/1767a068046b37506123de2e8a72d979284e3a3e",
+      "conflict_check": "HOLD: Repository contains 91 schematics and 1 SPICE file but has no root LICENSE file (parent Qucs project is GPL-2.0)",
+      "target_ai_tiers": [
+        "Tier 3 RF/SPICE LLM"
+      ],
+      "estimated_artifacts": "91 Qucs RF/analog simulation test schematics and regression scripts",
+      "why_unconventional_and_high_value": "Quarantined for missing LICENSE file and upstream GPL-2.0 heritage.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-hold-boab235-llc1200w",
+      "title": "1200 W LLC Resonant DC-DC Converter (48 PCBs, 315 SPICE Files — Unlicensed)",
+      "owner": "BOAB235",
+      "url": "https://github.com/BOAB235/Design_of_1200W_LLC_DCDC/tree/ff5d66edc86e136ec9350d7e56e410bd4596558b",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "non_github_global_complex_osh",
+      "classification": "hold_copyleft_or_unclear",
+      "license_spdx": "MISSING-LICENSE",
+      "license_evidence_url": "https://github.com/BOAB235/Design_of_1200W_LLC_DCDC/tree/ff5d66edc86e136ec9350d7e56e410bd4596558b",
+      "conflict_check": "HOLD: No root LICENSE file; only third-party component library license.txt stubs under DRAFT/Libraries/",
+      "target_ai_tiers": [
+        "Tier 3 High-Power LLC/SPICE LLM"
+      ],
+      "estimated_artifacts": "48 .kicad_pcb files, 78 schematics, 315 SPICE simulation files",
+      "why_unconventional_and_high_value": "Massive high-power LLC converter + SPICE archive strictly held because no root copyright license is granted.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-nvidia-cdf-pcb-usd",
+      "title": "NVIDIA CDF PCB USD Dataset (HF Tag vs CC-BY-NC README Conflict)",
+      "owner": "nvidia",
+      "url": "https://huggingface.co/datasets/nvidia/cdf-pcb-usd-dataset",
+      "forge_or_archive": "Hugging Face",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-CONFLICT",
+      "license_evidence_url": "https://huggingface.co/datasets/nvidia/cdf-pcb-usd-dataset/raw/main/README.md",
+      "conflict_check": "EXCLUDE: HF YAML metadata tags license:cc-by-4.0, but README text embeds CC-BY-NC non-commercial restriction and lacks a standalone LICENSE file",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "3D USD PCB assets (excluded)",
+      "why_unconventional_and_high_value": "Critical license-trap catch: automated HF tag scrapers would mistakenly ingest this as CC-BY-4.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-pressbooks-kicad",
+      "title": "OpenWA Pressbooks: Introduction to PCB Design and Layout using Ki-CAD (NC+ND Conflict)",
+      "owner": "Neha Kardam (OpenWA Pressbooks)",
+      "url": "https://openwa.pressbooks.pub/nehakardam18",
+      "forge_or_archive": "Pressbooks",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-ND-CONFLICT",
+      "license_evidence_url": "https://openwa.pressbooks.pub/nehakardam18/front-matter/licenses-and-permissions/",
+      "conflict_check": "EXCLUDE: Homepage badge says CC BY 4.0, but Licenses & Permissions chapter explicitly prohibits Derivatives (ND) and Commercial use (NC)",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "KiCad coursebook (excluded)",
+      "why_unconventional_and_high_value": "Textbook example of why primary license-page extraction is mandatory over homepage CC badges.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-luh-heated-pcb",
+      "title": "LUH Hannover Thermal Expansion Data of Heated PCB Targets for IR Camera Calibration",
+      "owner": "Leibniz University Hannover (DOI 10.25835/0pua6j2o)",
+      "url": "https://data.uni-hannover.de/en/dataset/pcb-calibration-target-expansion-data",
+      "forge_or_archive": "LUH Research Data Repository",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-SA-4.0",
+      "license_evidence_url": "https://data.uni-hannover.de/en/dataset/pcb-calibration-target-expansion-data",
+      "conflict_check": "EXCLUDE: Explicitly licensed CC-BY-NC-SA-4.0 (Non-Commercial + ShareAlike)",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "300.1 MB IR thermal PCB target calibration data + KiCad files (excluded)",
+      "why_unconventional_and_high_value": "High-relevance thermal PCB dataset strictly excluded for CC-BY-NC-SA-4.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-dezoe-multimodal-pcb",
+      "title": "dezoe/pcb-defect-multi-modal-dataset (Bundled CC-BY-NC-SA-4.0)",
+      "owner": "dezoe",
+      "url": "https://huggingface.co/datasets/dezoe/pcb-defect-multi-modal-dataset",
+      "forge_or_archive": "Hugging Face",
+      "source_archetype": "visual_aoi_thermal_xray_datasets",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-SA-4.0",
+      "license_evidence_url": "https://huggingface.co/api/datasets/dezoe/pcb-defect-multi-modal-dataset",
+      "conflict_check": "EXCLUDE: Repository explicitly bundles LICENSES/CC-BY-NC-SA-4.0.txt",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "Multimodal PCB solder archive (excluded)",
+      "why_unconventional_and_high_value": "Explicitly quarantined for bundled CC-BY-NC-SA-4.0.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-york-openkilo",
+      "title": "University of York OpenKilo Kilobot Revision PCB",
+      "owner": "yorkrobotlab",
+      "url": "https://github.com/yorkrobotlab/openkilo/tree/6292ee50bc49d6446dbe64fd71af6b7b9b2c4c8c",
+      "forge_or_archive": "GitHub",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-4.0",
+      "license_evidence_url": "https://github.com/yorkrobotlab/openkilo/blob/6292ee50bc49d6446dbe64fd71af6b7b9b2c4c8c/LICENSE",
+      "conflict_check": "EXCLUDE: Root LICENSE file verified CC-BY-NC-4.0 (Non-Commercial)",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "1 .kicad_pcb + 1 .kicad_sch (excluded)",
+      "why_unconventional_and_high_value": "Excluded due to Non-Commercial restriction.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-hardwarex-bimms",
+      "title": "HardwareX BIMMS Biological Impedance Measurement System",
+      "owner": "HardwareX Authors (S2468-0672(22)00132-8)",
+      "url": "https://www.hardware-x.com/article/S2468-0672(22)00132-8/fulltext",
+      "forge_or_archive": "HardwareX",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-ND-4.0",
+      "license_evidence_url": "https://www.hardware-x.com/article/S2468-0672(22)00132-8/fulltext",
+      "conflict_check": "EXCLUDE: Article User License is CC-BY-NC-ND-4.0 despite open-source hardware table claim",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "Bio-impedance hardware paper (excluded)",
+      "why_unconventional_and_high_value": "Excluded for NC-ND article terms.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-hardwarex-k2-tirf",
+      "title": "HardwareX K2 Simultaneous Triple-Color TIRF Microscope",
+      "owner": "GanzingerLab",
+      "url": "https://www.hardware-x.com/article/S2468-0672(23)00011-1/fulltext",
+      "forge_or_archive": "HardwareX",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-ND-4.0",
+      "license_evidence_url": "https://www.hardware-x.com/article/S2468-0672(23)00011-1/fulltext",
+      "conflict_check": "EXCLUDE: Specifications table explicitly declares CC-BY-NC-ND-4.0",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "Microscope control hardware (excluded)",
+      "why_unconventional_and_high_value": "Excluded for NC-ND terms.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-hardwarex-eit-ncsa",
+      "title": "HardwareX Modular Open-Source Electrical Impedance Tomography Platform",
+      "owner": "HenryHall-ENG",
+      "url": "https://www.hardware-x.com/article/S2468-0672(25)00076-8/fulltext",
+      "forge_or_archive": "HardwareX / Mendeley Data",
+      "source_archetype": "scientific_aerospace_academic_osh",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-SA-4.0",
+      "license_evidence_url": "https://www.hardware-x.com/article/S2468-0672(25)00076-8/fulltext",
+      "conflict_check": "EXCLUDE: Specifications table declares CC-BY-NC-SA-4.0",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "EIT hardware + Mendeley archive whgrxpnzkh (excluded)",
+      "why_unconventional_and_high_value": "Excluded for NC-SA terms.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-navy-neets-mod21-2013",
+      "title": "US Navy NEETS Module 21 (2013 NAVEDTRA 14193A Edition — Copyrighted Material Notice)",
+      "owner": "US Navy NETPDC",
+      "url": "https://archive.org/details/NEETSModule02",
+      "forge_or_archive": "Internet Archive / US Navy",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "exclude",
+      "license_spdx": "CONTAINS-COPYRIGHTED-MATERIAL",
+      "license_evidence_url": "https://archive.org/details/NEETSModule02",
+      "conflict_check": "EXCLUDE: 2013 NEETS Module 21 explicitly warns it incorporates copyrighted material; Internet Archive public-domain catalog tag on older modules cannot clear embedded third-party diagrams without per-module inspection",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "Navy electronics training manuals (excluded from blanket PD ingestion)",
+      "why_unconventional_and_high_value": "Prevents a common false-positive assumption that all US Navy NEETS PDFs on mirror sites are 100% copyright-free.",
+      "training_approved": false
+    },
+    {
+      "id": "r4-excl-ncsu-rf-book",
+      "title": "NC State Fundamentals of Microwave and RF Design (CC-BY-NC-4.0)",
+      "owner": "Michael Steer (NC State University)",
+      "url": "https://repository.lib.ncsu.edu/server/api/core/bitstreams/a20b497c-5449-44ad-a010-80b1becbe5ec/content",
+      "forge_or_archive": "NC State Repository",
+      "source_archetype": "public_domain_standards_and_courseware",
+      "classification": "exclude",
+      "license_spdx": "CC-BY-NC-4.0",
+      "license_evidence_url": "https://repository.lib.ncsu.edu/server/api/core/bitstreams/a20b497c-5449-44ad-a010-80b1becbe5ec/content",
+      "conflict_check": "EXCLUDE: Licensed CC-BY-NC-4.0 (Non-Commercial); cannot be used for commercial/permissive training",
+      "target_ai_tiers": [
+        "Excluded"
+      ],
+      "estimated_artifacts": "RF & microwave design textbook series (excluded)",
+      "why_unconventional_and_high_value": "Frequently recommended open RF textbook explicitly excluded for Non-Commercial terms.",
+      "training_approved": false
+    }
+  ]
+}

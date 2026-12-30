@@ -34,6 +34,7 @@ add_executable(kr_tests
   test_fdtd_multiport_tdr.cpp
   test_fdtd_discontinuity_extract.cpp
   test_kicad_pcb.cpp
+  test_hr_format.cpp
   test_zone_polygon_editor.cpp
   test_kicad_pcb_stream.cpp
   test_zone_refill_preview.cpp
@@ -45,6 +46,7 @@ add_executable(kr_tests
   test_select_similar.cpp
   test_circuit_advisor_bridge.cpp
   test_ai_answer_verifier.cpp
+  test_ai_schematic_copilot.cpp
   test_library_mech_audit.cpp
   test_idx_exchange.cpp
   test_plug_cable_transit.cpp
@@ -336,6 +338,7 @@ add_executable(kr_tests
   test_gui_layer_grid.cpp
   test_gui_model.cpp
   test_gui_schematic.cpp
+  test_gui_schematic_editor.cpp
   test_gui_quick_view.cpp
   test_gui_runner.cpp
   test_scene_worker.cpp
@@ -394,7 +397,9 @@ if(KR_BUILD_GUI)
   endif()
 endif()
 if(MSVC)
-  set_source_files_properties(test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
+  set_property(SOURCE test_gui_schematic_editor.cpp test_gui_workspace.cpp
+    APPEND PROPERTY COMPILE_OPTIONS /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
+  set_source_files_properties(test_hr_format.cpp test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
   target_link_libraries(kr_tests PRIVATE dxgi)
   target_compile_options(kr_tests PRIVATE /bigobj)
   set_property(SOURCE test_rf_copper.cpp APPEND PROPERTY COMPILE_OPTIONS /W4)
@@ -473,6 +478,7 @@ endif()
 
 if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp test_gui_runner.cpp
+    ../src/gui_icon.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp
     ../src/gui_layer_grid_canvas.cpp
@@ -480,7 +486,7 @@ if(KR_BUILD_GUI)
     test_gui_board_search.cpp ../src/gui_board_search.cpp
     ../src/gui_app.cpp ../src/gui_dialogs.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
-  target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS)
+  target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)
   if(WIN32)
     target_link_libraries(kr_gui_tests PRIVATE comdlg32 ole32 shell32)
@@ -504,6 +510,14 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_router_session COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_router_session.py)
   set_tests_properties(python_router_session PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>" TIMEOUT 60)
+  add_test(NAME python_package_ai_runtime COMMAND ${Python3_EXECUTABLE}
+    ${CMAKE_CURRENT_SOURCE_DIR}/python/test_package_ai_runtime.py)
+  set_tests_properties(python_package_ai_runtime PROPERTIES TIMEOUT 180 ENVIRONMENT
+    "KR_NATIVE_WORKER=$<TARGET_FILE:hyperroute-ai-worker>;KR_AI_MANIFEST=${CMAKE_BINARY_DIR}/ai_runtime_manifest.json")
+  if(WIN32)
+    set_property(TEST python_package_ai_runtime APPEND PROPERTY ENVIRONMENT
+      "KR_AI_PROBE=$<TARGET_FILE:kr_ai_package_probe>")
+  endif()
   add_test(NAME python_ai_worker COMMAND ${Python3_EXECUTABLE}
     ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_worker.py)
   set_tests_properties(python_ai_worker PROPERTIES TIMEOUT 90 ENVIRONMENT
@@ -610,6 +624,7 @@ if(Python3_Interpreter_FOUND)
   # messages skip where it is not installed.
   add_test(NAME python_ipc_plugin COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ipc_plugin.py)
   add_test(NAME python_prompt_studio_ui COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_studio_ui.py)
+  add_test(NAME python_prompt_rf_blocks COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_rf_blocks.py)
   add_test(NAME python_ordered_selection COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ordered_selection.py)
   # Plan item 278: draw a User.* guide path in the editor and route along it with corridor preview and departure reporting.
   add_test(NAME python_guide_path COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_guide_path.py)
@@ -709,6 +724,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_gerber_view PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_aperture_check COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_aperture_check.py)
   set_tests_properties(python_aperture_check PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_plugin_ai_copilot COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_ai_copilot.py)
   # Plan item 72 (PR 2): KiCad IPC plugin 8-tab headless state, settings persistence, JSON plan & preview integration.
   add_test(NAME python_plugin_tabs COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_plugin_tabs.py)
   set_tests_properties(python_plugin_tabs PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
@@ -809,6 +825,7 @@ if(Python3_Interpreter_FOUND)
   # Plan item 195: ordered repeated-channel placement macros and routed wirelength comparison.
   add_test(NAME python_channel_arrays COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_channel_arrays.py)
   set_tests_properties(python_channel_arrays PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_ai_e2e_hardware_qa COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_e2e_hardware_qa.py)
   # Plan item 184: external read-only layout benchmark adapter for ai-pcb-layout-boards (offline stubs).
   add_test(NAME python_ai_layout_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_layout_bench.py)
   # Plan item 185: gpuroute integration and external-router backend provenance.
@@ -896,6 +913,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_reproducible_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_reproducible_release.py)
   add_test(NAME python_pcm_release COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_pcm_release.py)
   set_tests_properties(python_reproducible_release PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_brand_assets COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_brand_assets.py)
   # Anti-drift check: 100% of CLI options in src/cli.cpp appear in src/gui_options.cpp.
   add_test(NAME python_gui_options COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_gui_options.py)
   # Plan item 385: live KiCad 10.0.9 checks for connectivity and plane window handling.
@@ -926,16 +944,24 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_prompt_schematic COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_schematic.py)
   add_test(NAME python_ai_dpo_synthetic COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_dpo_synthetic.py)
   set_tests_properties(python_ai_dpo_synthetic PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
+  add_test(NAME python_hrpack_registry COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hrpack_registry.py)
   add_test(NAME python_ai_model_pack COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_model_pack.py)
   # Plan item 408: four-layer named xSignal tuning, audit, and live KiCad 10.0.9 DRC check.
   add_test(NAME python_xsignal_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_xsignal_kicad.py)
   set_tests_properties(python_xsignal_kicad PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_local_circuit_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_llm.py)
   add_test(NAME python_prompt_spec COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_spec.py)
+  add_test(NAME python_prompt_ai_translator COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_prompt_ai_translator.py)
   add_test(NAME python_local_certification COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_certification.py)
   set_tests_properties(python_local_certification PROPERTIES ENVIRONMENT "KR_LOCAL_CHECK=$<TARGET_FILE:kr_local_board_check>")
   add_test(NAME python_local_circuit_eval COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_local_circuit_eval.py)
   set_tests_properties(python_local_circuit_eval PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
+  add_test(NAME python_ai_moe_kv_bench COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_moe_kv_bench.py)
+  add_test(NAME python_ai_release_dossier COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_release_dossier.py)
+  add_test(NAME python_studio_render_hub COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_studio_render_hub.py)
+  add_test(NAME python_hyperroute_mcp_server COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_hyperroute_mcp_server.py)
+  add_test(NAME python_easyeda_to_kicad COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_easyeda_to_kicad.py)
+  set_tests_properties(python_easyeda_to_kicad PROPERTIES ENVIRONMENT "KR_EASYEDA_CONVERTER=$<TARGET_FILE:kr_easyeda_to_kicad>")
   add_test(NAME python_ai_model_qualify COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_model_qualify.py)
   set_tests_properties(python_ai_model_qualify PROPERTIES ENVIRONMENT "KR_TESTS=$<TARGET_FILE:kr_tests>")
   add_test(NAME python_ai_lora_trainer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_ai_lora_trainer.py)

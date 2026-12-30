@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#include "imgui_internal.h"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -19,6 +20,19 @@ std::shared_ptr<const GuiSearchPage> wait_for_page(const GuiBoardSearch& search,
         std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
     throw std::runtime_error("Search did not publish a page");
+}
+
+TEST_CASE("Invalid coordinate filters clear matches and identify the bad term", "[gui_board_search]") {
+    GuiDocument doc;
+    doc.open("native-front.kicad_pcb");
+    GuiBoardSearch search;
+    search.load(doc.snapshot());
+    search.search({"x:abc..def"});
+    auto page = wait_for_page(search, doc.revision());
+    CHECK(page->result.hits.empty());
+    CHECK(page->error.find("x:abc..def") != std::string::npos);
+    search.search({"y:0..20mm"});
+    CHECK(wait_for_page(search, doc.revision())->error.empty());
 }
 
 TEST_CASE("Live search cancels edits and rejects retained pages across reload", "[gui_board_search]") {
@@ -116,24 +130,50 @@ struct SearchWorkspace {
         ImGui::Render();
     }
 
+    ImGuiWindow* find_pane(const char* pane) {
+        for (auto* child : context->Windows)
+            if (child->Active && std::string_view(child->Name).find(pane) != std::string_view::npos)
+                return child;
+        return nullptr;
+    }
+
+    ImRect item(const char* pane, const char* label) {
+        CAPTURE(pane, label);
+        auto* window = find_pane(pane);
+        REQUIRE(window);
+        context->NavWindow = window;
+        context->NavId = window->GetID(label);
+        frame();
+        REQUIRE(context->NavIdIsAlive);
+        return ImGui::WindowRectRelToAbs(window, window->NavRectRel[ImGuiNavLayer_Main]);
+    }
+
+    void tap(const char* pane, const char* label) {
+        const auto pos = item(pane, label).GetCenter();
+        click(pos.x, pos.y);
+    }
+
     void open(const char* file) {
         frame();
-        click(60, 96);   // Local board
-        click(60, 120);  // File name
+        click(60, 110);                         // Local board
+        tap("##SidebarScroll", "##BoardFile");  // File name
         io.AddInputCharactersUTF8(file);
         frame();
-        click(96, 148);  // Open
+        tap("##SidebarScroll", "Open");
         REQUIRE_FALSE(app.pcb().layers().empty());
     }
 
     void select_first(const char* query) {
-        click(340, 75);
+        tap("##Board3D", "##BoardSearch");
         io.AddInputCharactersUTF8(query);
         frame();
         // Allow the worker to publish, without a performance assertion.
         for (int attempt = 0; attempt < 100 && !app.board_hit(); ++attempt) {
             std::this_thread::sleep_for(std::chrono::milliseconds(2));
-            click(340, 101);
+            frame();
+            if (auto* matches = find_pane("##BoardMatches")) {
+                click(matches->WorkRect.Min.x + 24.0f, matches->WorkRect.Min.y + 8.0f);
+            }
         }
         REQUIRE(app.board_hit());
     }
@@ -158,7 +198,7 @@ TEST_CASE_METHOD(SearchWorkspace, "A live result focuses the pad and reload clea
     CHECK(app.board_hit()->target.secondary_index == 0);
     CHECK(app.pcb().camera().center.x == 10500);
     CHECK(app.pcb().camera().center.y == 9000);
-    click(60, 270);  // Reload
+    tap("##SidebarScroll", "Reload");
     CHECK_FALSE(app.board_hit());
 }
 

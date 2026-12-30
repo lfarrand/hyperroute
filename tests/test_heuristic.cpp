@@ -26,8 +26,8 @@ using namespace kr::detail;
 
 namespace {
 
-constexpr int kDx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
-constexpr int kDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
+constexpr int kTestDx[8] = {1, 1, 0, -1, -1, -1, 0, 1};
+constexpr int kTestDy[8] = {0, 1, 1, 1, 0, -1, -1, -1};
 
 // Exact multi-layer fine Dijkstra from `goals` backwards (so dist[u] is the exact minimum fine
 // cost of any path from u to any goal, matching GridRouter's step-entry cost model).
@@ -60,7 +60,7 @@ std::vector<float> exact_fine_backward(int nl, int nx, int ny, int rx0, int ry0,
         if (!(no_track_layers & (1u << l))) {
             const float cv = cell_cost[v];
             for (int d = 0; d < 8; ++d) {
-                const int ux = x + kDx[d], uy = y + kDy[d];
+                const int ux = x + kTestDx[d], uy = y + kTestDy[d];
                 if (ux < rx0 || ux > rx1 || uy < ry0 || uy > ry1) continue;
                 const int u = static_cast<int>((static_cast<std::size_t>(l) * ny + uy) * nx + ux);
                 if (!std::isfinite(cell_cost[u])) continue;
@@ -93,7 +93,7 @@ std::vector<std::array<float, 8>> make_dir_step(int nl, float ldc) {
     for (int l = 0; l < nl; ++l)
         for (int d = 0; d < 8; ++d) {
             const float len = (d & 1) ? kHeurSqrt2F : 1.0f;
-            const bool horiz = (kDy[d] == 0), vert = (kDx[d] == 0);
+            const bool horiz = (kTestDy[d] == 0), vert = (kTestDx[d] == 0);
             const bool against = (l % 2 == 0) ? vert : horiz;
             const float pen = (d & 1) ? ldc * 0.5f : (against ? ldc : 0.0f);
             dstep[l][d] = len + pen;
@@ -132,8 +132,8 @@ TEST_CASE("heuristic: 3D coarse backward A* is strictly admissible on random wal
             for (int step = 0; step < len; ++step)
                 for (int ty = 0; ty < thick; ++ty)
                     for (int tx = 0; tx < thick; ++tx) {
-                        const int x = x0 + step * kDx[d] + tx;
-                        const int y = y0 + step * kDy[d] + ty;
+                        const int x = x0 + step * kTestDx[d] + tx;
+                        const int y = y0 + step * kTestDy[d] + ty;
                         if (x < 0 || x >= nx || y < 0 || y >= ny) continue;
                         if (wl < 0) {
                             for (int l = 0; l < nl; ++l) cell_cost[l * plane + y * nx + x] = wcost;
@@ -287,8 +287,8 @@ TEST_CASE("heuristic: fine backward A* is strictly admissible with early stop an
             for (int step = 0; step < len; ++step)
                 for (int ty = 0; ty < thick; ++ty)
                     for (int tx = 0; tx < thick; ++tx) {
-                        const int x = x0 + step * kDx[d] + tx;
-                        const int y = y0 + step * kDy[d] + ty;
+                        const int x = x0 + step * kTestDx[d] + tx;
+                        const int y = y0 + step * kTestDy[d] + ty;
                         if (x < 0 || x >= nx || y < 0 || y >= ny) continue;
                         if (wl < 0) {
                             for (int l = 0; l < nl; ++l) cell_cost[l * plane + y * nx + x] = wcost;
@@ -465,8 +465,8 @@ TEST_CASE("heuristic: FineBackwardHeuristic::build_parallel matches serial dista
             for (int step = 0; step < len; ++step)
                 for (int ty = 0; ty < thick; ++ty)
                     for (int tx = 0; tx < thick; ++tx) {
-                        const int x = x0 + step * kDx[d] + tx;
-                        const int y = y0 + step * kDy[d] + ty;
+                        const int x = x0 + step * kTestDx[d] + tx;
+                        const int y = y0 + step * kTestDy[d] + ty;
                         if (x < 0 || x >= nx || y < 0 || y >= ny) continue;
                         if (wl < 0) {
                             for (int l = 0; l < nl; ++l) cell_cost[l * plane + y * nx + x] = wcost;

@@ -1,0 +1,208 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+# Copyright (C) 2026 Lee Farrand
+import contextlib
+import io
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+import zipfile
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+import package_ai_runtime as pack
+
+# Weightless ONNX opset 11 Identity, FP32 [1,1] -> [1,1]. No ONNX Python dependency.
+IDENTITY = bytes.fromhex(
+    "08083a420a100a017812017922084964656e74697479120474657374"
+    "5a130a0178120e0a0c080112080a0208010a02080162130a0179120e0a0c080112080a0208010a02080142040a00100b")
+MIT = (Path(__file__).resolve().parents[2]/"third_party/imgui/LICENSE.txt").read_bytes()
+APACHE = b"Apache License\nVersion 2.0, January 2004\nEND OF TERMS AND CONDITIONS"
+
+
+class PackageTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.worker = self.root/pack.WORKER
+        self.worker.write_bytes(b"stand-in")
+        self.runtime = dict(platform="Linux", rpath="$ORIGIN", libraries=["libonnxruntime.so.1"],
+                            llama_cpp=False, mtmd=False, onnxruntime=True)
+        (self.root/"libonnxruntime.so.1").write_bytes(b"runtime")
+        self.model = self.root/"model"
+        self.model.write_bytes(IDENTITY)
+        self.notices = {name: self.root/(name + ".txt") for name in ("model", "onnxruntime")}
+        self.notices["model"].write_bytes(APACHE)
+        self.notices["onnxruntime"].write_bytes(MIT)
+
+    def build(self, **kwargs):
+        with patch.object(pack, "probe") as probe:
+            raw = pack.package(self.worker, self.runtime, self.model, 1, self.notices, **kwargs)
+            probe.assert_called_once()
+            return raw
+
+    def test_canonical_zip_and_hashes(self):
+        raw = self.build()
+        os.utime(self.worker, (100, 100))
+        self.assertEqual(raw, self.build())
+        meta = pack.inspect(raw)
+        self.assertIs(meta["release_approved"], False)
+        self.assertEqual(meta["licenses"], {"model": "Apache-2.0", "onnxruntime": "MIT"})
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            self.assertEqual(z.namelist(), sorted(z.namelist()))
+            for entry in z.infolist():
+                self.assertEqual(entry.date_time, (1980, 1, 1, 0, 0, 0))
+                mode = 0o100755 if entry.filename == pack.WORKER else 0o100644
+                self.assertEqual(entry.external_attr >> 16, mode)
+                if entry.filename != pack.MANIFEST:
+                    self.assertEqual(pack.digest(z.read(entry)), meta["files"][entry.filename])
+        with self.assertRaisesRegex(ValueError, "noncanonical"):
+            pack.inspect(raw + b"extra")
+
+    def test_tamper_never_runs(self):
+        raw = self.build()
+        meta, files = pack.unpack(raw)
+        files[pack.MANIFEST] = pack.encode(meta)
+        with patch.object(pack, "probe") as probe:
+            for name in files:
+                altered = pack.archive({**files, name: files[name] + b" "})
+                with self.subTest(name=name), self.assertRaises(ValueError):
+                    pack.verify(altered, expected_sha256=pack.digest(altered))
+            for changed in (dict(release_approved=True), dict(release_approved=1), dict(schema=2)):
+                invalid = pack.archive({**files, pack.MANIFEST: pack.encode({**meta, **changed})})
+                with self.assertRaises(ValueError):
+                    pack.inspect(invalid)
+            with self.assertRaises(ValueError):
+                pack.verify(raw)
+            with self.assertRaises(ValueError):
+                pack.verify(raw, expected_sha256="0"*64)
+            with self.assertRaises(ValueError):
+                pack.verify(raw, trusted_key=self.model)
+            probe.assert_not_called()
+
+    def test_bad_loader_paths_and_backend_flags(self):
+        for change in (dict(rpath="/tmp"), dict(libraries=["../lib.so"]), dict(mtmd=True),
+                       dict(onnxruntime=False), dict(llama_cpp=1), dict(platform="unknown"),
+                       dict(libraries=["libonnxruntime.dll"]), dict(libraries=["libmtmd.so"]),
+                       dict(libraries=["libonnxruntime.so", "libonnxruntime.so"])):
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                pack.components({**self.runtime, **change})
+        windows = dict(self.runtime, platform="Windows", rpath="", llama_cpp=True, mtmd=True,
+                       libraries=["ggml-vulkan.dll", "llama.dll", "mtmd.dll", "onnxruntime.dll"])
+        self.assertIn("llama_cpp", pack.components(windows))
+        self.assertEqual(pack.worker_name(windows), pack.WORKER + ".exe")
+
+    def test_notices_and_micro_pack_limit(self):
+        with self.assertRaises(ValueError):
+            pack.descriptor(IDENTITY, 0)
+        for data in (b"", b"MIT", b'Permission is hereby granted, free of charge ... Copyright ... AS IS'):
+            self.notices["model"].write_bytes(data)
+            with self.assertRaises(ValueError):
+                self.build()
+        self.notices["model"].write_bytes(APACHE)
+        for size in (pack.MAX_PACK, pack.MAX_PACK + 1):
+            with self.model.open("wb") as out:
+                out.truncate(size)
+            with self.assertRaises(ValueError):
+                self.build()
+        self.notices.pop("model")
+        with self.assertRaisesRegex(ValueError, "license"):
+            self.build()
+
+    def test_explicit_approval(self):
+        with self.assertRaisesRegex(ValueError, "Ed25519"):
+            self.build(approve_release=True)
+        with self.assertRaisesRegex(ValueError, "approve-release"):
+            self.build(signature=bytes(64))
+
+    @unittest.skipUnless(shutil.which("openssl"), "no OpenSSL CLI")
+    def test_real_signature_and_rewritten_manifest(self):
+        private, public = self.root/"test.pem", self.root/"pub.pem"
+        data, sig = self.root/"data", self.root/"sig"
+        version = subprocess.check_output(["openssl", "version"]).decode()
+        if not version.startswith(("OpenSSL 3.", "OpenSSL 4.")):
+            self.skipTest("requires OpenSSL 3 or newer")
+        subprocess.run(["openssl", "genpkey", "-algorithm", "ED25519", "-out", private], check=True)
+        subprocess.run(["openssl", "pkey", "-in", private, "-pubout", "-out", public], check=True)
+        meta = pack.inspect(self.build())
+        data.write_bytes(pack.encode(dict(meta, release_approved=True)))
+        subprocess.run(["openssl", "pkeyutl", "-sign", "-rawin", "-inkey", private,
+                        "-in", data, "-out", sig], check=True)
+        raw = self.build(approve_release=True, trusted_key=public, signature=sig.read_bytes())
+        with patch.object(pack, "probe") as probe:
+            pack.verify(raw, trusted_key=public)
+            probe.assert_called_once()
+        meta, files = pack.unpack(raw, public)
+        self.assertIs(meta["release_approved"], True)
+        files[pack.WORKER] = b"changed"
+        meta["files"][pack.WORKER] = pack.digest(files[pack.WORKER])
+        altered = pack.archive({**files, pack.MANIFEST: pack.encode(meta), pack.SIGNATURE: sig.read_bytes()})
+        with self.assertRaisesRegex(ValueError, "invalid Ed25519"):
+            pack.verify(altered, trusted_key=public)
+        with self.assertRaises(ValueError):
+            pack.inspect(raw)
+
+    def test_cli(self):
+        path = self.root/"bundle.zip"
+        manifest = self.root/"build.json"
+        payload = self.root/"payload"
+        manifest.write_bytes(pack.encode(self.runtime))
+        args = ["package", str(path), "--worker", str(self.worker), "--manifest", str(manifest),
+                "--model", str(self.model), "--feature-count", "1"]
+        for name, notice in self.notices.items():
+            args.extend(["--notice", f"{name}={notice}"])
+        with contextlib.redirect_stdout(io.StringIO()), patch.object(pack, "probe", return_value={}):
+            pack.main(args)
+            pack.main(["inspect", str(path), "--signing-payload", str(payload)])
+            self.assertIs(json.loads(payload.read_bytes())["release_approved"], True)
+            pack.main(["verify", str(path), "--expected-sha256", pack.digest(path.read_bytes())])
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                pack.main(args + ["--approve-release"])
+
+    @patch.object(pack.subprocess, "run")
+    def test_worker_protocol(self, run):
+        common = dict(protocol_version=1, sandbox_enforced=True, fixture=False, locality="100% LOCAL · ZERO NETWORK")
+        replies = [dict(common, event="capabilities", id="probe_capabilities", llamacpp=False,
+                        mtmd=False, onnxruntime=True, devices=["cpu"]),
+                   dict(common, event="self_test", id="self_test", runtime_ok=True, grounded_json=True,
+                        missing_input_refused=True),
+                   dict(protocol_version=1, event="score", id="onnx_score", score=0.0)]
+        if os.name != "nt":
+            replies.append(dict(protocol_version=1, event="shutdown", id="shutdown"))
+
+        def check():
+            run.return_value.stdout = b"\n".join(pack.encode(r) for r in replies)
+            return pack.probe(self.worker, self.runtime, json.loads(pack.descriptor(IDENTITY, 1)), self.worker)
+
+        self.assertEqual(check()["devices"], ["cpu"])
+        for index, change in [(0, dict(sandbox_enforced=False)), (0, dict(fixture=True)),
+                              (0, dict(locality="remote")), (0, dict(mtmd=True)), (0, dict(devices=[])),
+                              (1, dict(grounded_json=False)), (1, dict(id="other")), (2, dict(score=False))]:
+            with patch.dict(replies[index], change), self.assertRaises(ValueError):
+                check()
+
+    @unittest.skipUnless(os.getenv("KR_NATIVE_WORKER"), "CTest supplies the compiled worker")
+    def test_live_worker(self):
+        worker = Path(os.environ["KR_NATIVE_WORKER"])
+        runtime = json.loads(Path(os.environ["KR_AI_MANIFEST"]).read_bytes())
+        launcher = os.getenv("KR_AI_PROBE")
+        if runtime["onnxruntime"]:
+            notices = {c: self.notices["onnxruntime"] for c in pack.components(runtime)}
+            raw = pack.package(worker, runtime, self.model, 1, notices, launcher=launcher)
+            again = pack.package(worker, runtime, self.model, 1, notices, launcher=launcher)
+            self.assertTrue(raw == again, "repeated live packaging changed ZIP bytes")
+            caps = pack.verify(raw, expected_sha256=pack.digest(raw), launcher=launcher)
+        else:
+            files = {name: (worker.parent/name).read_bytes() for name in [worker.name, *runtime["libraries"]]}
+            caps = pack.staged_probe(files, runtime, launcher)
+        self.assertTrue(caps["sandbox_enforced"])
+        self.assertIs(caps["mtmd"], runtime["mtmd"])
+
+
+if __name__ == "__main__":
+    unittest.main()

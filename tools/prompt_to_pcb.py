@@ -251,6 +251,11 @@ def _build(text, folder, previous, in_place, router, cli, run_drc, run_spice, pr
         return row
 
     warnings = report["warnings"]
+    if ((os.getenv("KR_ROUTER") or Path(router).parent != Path("."))
+            and not Path(router).is_file() and not shutil.which(str(router))):
+        stage("setup", 0, "Check router")["status"] = "incomplete"
+        warnings.append(f"Router executable not found: {router}. Set KR_ROUTER to the HyperRoute executable.")
+        return
     history = stage("history", 0, "Prepare revision")
     prior = None
     if previous:
@@ -283,11 +288,41 @@ def _build(text, folder, previous, in_place, router, cli, run_drc, run_spice, pr
         s, re.I)), None)
     unsupported = any(b["kind"] == "mcu_breakout" and b["params"].get("family", "STM32") != "STM32"
                       for b in spec.get("blocks", []))
+    # Do not certify a supported subset of a mixed request. The catalog
+    # currently implements single and dual indicators with a shared supply.
+    for request in requests:
+        clause = re.search(r"<\s*[/!]?[a-z][^>]*>|\b(?:rf(?: transceiver)?|radio|wireless|antennas?|"
+                           r"wi[ -]?fi|bluetooth|transceivers?|transmitters?)\b", request, re.I)
+        if clause:
+            unknown = clause[0]
+            break
+        quantity = re.search(
+            r"\b(\d+|single|one|dual|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+            r"thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|hundred)"
+            r"[ -]+(?:(?:red|green|blue|status|indicator|white)[ -]+)*leds?\b", request, re.I)
+        count = sum(b["kind"] == "led_indicator" for b in spec["blocks"])
+        if quantity:
+            word = quantity[1].lower()
+            if not ((word in ("two", "dual", "2") and count == 2)
+                    or (word in ("one", "single", "1") and count == 1)):
+                unknown = quantity[0]
+                break
+        elif count < 2 and re.search(r"\bleds\b", request, re.I):
+            unknown = "multiple LEDs"
+            break
+        if re.search(r"\beach\b.*\b(?:screw )?terminals?\b", request, re.I):
+            unknown = "a separate terminal per indicator"
+            break
     if compiler and (unknown or unsupported or not spec.get("blocks")):
         row["status"] = report["status"] = "incomplete"
         report["unverified_placeholder"] = dict(description=unknown or text, verified=False)
-        warnings.append("Unverified part or block. Supply a verified catalog entry before synthesis.")
+        family = next((b["params"]["family"] for b in spec["blocks"] if b["kind"] == "mcu_breakout"
+                       and b["params"].get("family", "STM32") != "STM32"), None)
+        warnings.append(f"Unverified part or block: {unknown or family or text}. "
+                        "Remove the unsupported requirement or choose a supported starter.")
         return
+    if previous and any(q.startswith("No change detected") for q in report["clarifying_questions"]):
+        raise ValueError("No change detected. Specify a new dimension, layer count or block position.")
     review = safety["status"] != "ok"
     if review:
         row["status"] = "needs_review"
@@ -451,10 +486,13 @@ def main(argv=None):
                                    router_bin=args.router, run_drc=not args.no_drc)
     except (OSError, ValueError) as exc:
         report = {"status": "incomplete", "warnings": [str(exc)]}
-    if args.json or report["status"] == "refused":
+    if args.json:
         print(json.dumps(report, indent=2))
     else:
-        print(report["status"], args.out_dir)
+        if report["status"] == "refused":
+            print("Design refused for safety. No board was generated.")
+        else:
+            print(report["status"], args.out_dir)
         for warning in report["warnings"]:
             print(warning)
     return {"refused": 2, "incomplete": 1}.get(report["status"], 0)

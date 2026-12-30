@@ -294,6 +294,7 @@ TEST_CASE("cli: the suggestion catalog matches every parsed option", "[cli][name
 
 TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion", "[cli]") {
     for (const auto& [option, hint] : std::vector<std::pair<std::string, std::string>>{
+             {"--audit", " Did you mean '--audit-board'?"},
              {"--prefligth", " Did you mean '--preflight'?"},
              {"--dc-caess", " Did you mean '--dc-cases'?"},
              {"--threds", " Did you mean '--threads'?"},
@@ -310,11 +311,28 @@ TEST_CASE("cli: unknown options give one line and only an unambiguous suggestion
         CHECK(r.err == "error: unknown option '" + option + "'." + hint + " See --help.\n");
     }
     CHECK(cli({"--bad\nname"}).err == "error: unknown option '--bad\\nname'. See --help.\n");
-    CHECK(cli({}).err == "error: --input and --output are required. See --help.\n");
+    CHECK_THAT(cli({}).err, ContainsSubstring("Try hyperroute --input"));
     CHECK(cli({"--inspect-diff-pair", "USB"}).err ==
           "error: --inspect-diff-pair requires --input <board.kicad_pcb>. See --help.\n");
     CHECK(cli({"-h"}).out == cli({"--help"}).out);
     CHECK(cli({"--help"}).err.empty());
+}
+
+TEST_CASE("cli: missing values name the offending option", "[cli]") {
+    CHECK_THAT(cli({"--pcb-in"}).err, ContainsSubstring(".kicad_pcb or .hr"));
+    for (const std::string flag : {"--input", "--output", "--report"}) {
+        const auto result = cli({flag, "--output", "board.ses"});
+        CHECK(result.code == kExitUsage);
+        CHECK(result.err == "error: " + flag + " needs a path\n");
+    }
+    for (const std::string flag : {"--pcb-in", "--pcb-out", "--report-html", "--audit-json"}) {
+        const auto result = cli({flag, "--verbose"});
+        CHECK(result.code == kExitUsage);
+        CHECK_THAT(result.err, ContainsSubstring(flag + " needs"));
+    }
+    for (const auto text : {"", "   "})
+        CHECK_THAT(cli({"--prompt", text, "--prompt-out", "dir"}).err, ContainsSubstring("non-empty"));
+    CHECK_THAT(cli({"--help"}).out, ContainsSubstring("prompt refused for safety"));
 }
 
 TEST_CASE("cli: preflight cannot supply a missing path", "[cli][name_hint]") {

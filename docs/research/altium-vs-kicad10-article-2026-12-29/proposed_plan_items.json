@@ -1,0 +1,232 @@
+[
+  {
+    "proposed_number": 739,
+    "slug": "net-chain-exchange",
+    "title": "Exchange native net chains with named signal paths",
+    "priority": "P1",
+    "why_it_matters": "Two tuned nets can survive interchange while the definition of the end-to-end signal disappears.",
+    "scope": "Use a version-gated adapter and independently saved version 11 fixtures to locate the authoritative chain records in the project, schematic or board. Map ordered endpoints, passive pins, nets, names and representable group and polarity metadata to existing named paths. Preserve unsupported constraints separately with explicit losses on export or downgrade. Keep decision 42 and the production reader gate unchanged.",
+    "lane_files": [
+      "src/kicad_pcb.cpp",
+      "src/xsignal.cpp",
+      "src/native_plan.cpp",
+      "include/kr/xsignal.hpp"
+    ],
+    "tests": "Round-trip a capacitor pair, a series termination and two hops through the reference editor on copies. Compare pin order, connectivity and measured delay. Exercise reversed polarity, a branch, missing references, duplicate IDs and downgrade.",
+    "done_when": "Independent reload recovers every representable chain and reports every unsupported field. A second export is stable and the reference version still rejects unsupported input.",
+    "kill_criterion": "Stop if the adapter guesses an ambiguous path, silently loses a constraint, or requires relaxing the production version check.",
+    "depends_on": [
+      65,
+      136,
+      311,
+      408
+    ]
+  },
+  {
+    "proposed_number": 740,
+    "slug": "package-aware-retuning",
+    "title": "Keep package and series delay budgets through interactive retuning",
+    "priority": "P1",
+    "why_it_matters": "A pattern can still meet its stored length after a package change has broken the timing margin.",
+    "scope": "Resolve explicit endpoint overrides, per-pad time, length with a documented conversion and unknown values once. Preserve zero and distinguish estimated from declared time. Count each declared passive delay once. Bind editable patterns and pair previews to their path and timing target, remeasure the full path on edit and reopen, and require declared values where a protocol demands them. Show the contribution and source at each endpoint.",
+    "lane_files": [
+      "src/length_match.cpp",
+      "src/xsignal.cpp",
+      "src/diff_channel_audit.cpp",
+      "src/protocol_compliance.cpp",
+      "src/pair_part_drag.cpp"
+    ],
+    "tests": "Compare a length-only pad, time-only pad, both fields, explicit zero, conflicting overrides, missing passive data and unequal pairs across measurement, preview, edit, undo and reload. Change only the package data on a saved path.",
+    "done_when": "The same path and policy yield the same delay breakdown and pass status everywhere. A changed endpoint invalidates the preview and incomplete evidence never qualifies a protocol.",
+    "kill_criterion": "Stop if estimated time becomes a declared value, a contribution is counted twice, or a length-only check can clear a failed time target.",
+    "depends_on": [
+      69,
+      189,
+      408,
+      474,
+      600,
+      652
+    ]
+  },
+  {
+    "proposed_number": 741,
+    "slug": "route-profile-binding",
+    "title": "Apply one stackup profile to routed width, pair gap and delay",
+    "priority": "P1",
+    "why_it_matters": "The designer can solve a cross-section and still route with a different gap or tune against an unrelated velocity.",
+    "scope": "Bind a versioned profile to a class and layer with stack, reference, frequency, geometry, target and process grid. Invoke the existing solver with an explicit fixed dimension or deterministic permitted search. Re-evaluate rounded width and gap, resolve rule floors, preview affected nets and pass the accepted geometry and ps/mm to routing and tuning. Show optional weave bounds separately from nominal delay. Invalidate on material, rule or layer edits.",
+    "lane_files": [
+      "src/stackup_dispersion.cpp",
+      "src/constraint_workbook.cpp",
+      "src/kicad_pcb.cpp",
+      "src/diff_pair_router.cpp",
+      "src/length_match.cpp"
+    ],
+    "tests": "Route outer and inner single traces and pairs. Compare the effective rules, emitted geometry and time against independent recomputation after rounding, override, stack edit, reload and undo. Include an impossible target and a missing reference.",
+    "done_when": "One profile selection drives all three quantities on reloaded copper within declared tolerances. Conflicts are visible before commit and unprofiled routes remain identical.",
+    "kill_criterion": "Stop if an override silently loosens a floor, stale delay survives a geometry change, or an infeasible target appears satisfied.",
+    "depends_on": [
+      69,
+      71,
+      475,
+      650,
+      654,
+      660
+    ]
+  },
+  {
+    "proposed_number": 742,
+    "slug": "two-face-via-model",
+    "title": "Preserve both backdrill cuts on one via through editing and verification",
+    "priority": "P1",
+    "why_it_matters": "Two drill files can be correct while the saved via describes only one end of the barrel.",
+    "scope": "Represent independent face, stop, tool and tolerance for each end. Establish the native encoding from reference saves, including any secondary operation. Preserve or explicitly refuse unrepresentable cases. Derive a single surviving span for connectivity, clearance, stub bounds, manufacturing readback and transition analysis. Retain the existing rejection of unsupported field geometry until the cut is modelled.",
+    "lane_files": [
+      "include/kr/kicad_pcb.hpp",
+      "src/kicad_pcb.cpp",
+      "src/kicad_pcb_stream.cpp",
+      "src/via_spans.cpp",
+      "src/via_stubs.cpp",
+      "src/backdrill.cpp"
+    ],
+    "tests": "Read, edit, write and independently reload uncut, top, bottom and asymmetric two-face vias. Check both drill files, stub lengths, residual resonance and contact layers against a hand-computed stack. Reject overlapping cuts, unsafe tolerances and severed plane contacts.",
+    "done_when": "Both cuts survive a native round trip on supported files. The verified span, both residual bounds and actual drill hits agree with the same geometry.",
+    "kill_criterion": "Stop if a face is lost or reversed, a cut crosses protected copper, or a simulation of an intact barrel is credited to a drilled one.",
+    "depends_on": [
+      66,
+      340,
+      574,
+      609,
+      658,
+      661
+    ]
+  },
+  {
+    "proposed_number": 743,
+    "slug": "si-in-design-rules",
+    "title": "Run routed signal integrity screens in live and batch design checks",
+    "priority": "P1",
+    "why_it_matters": "A clearance-clean trace can still contain a severe impedance step or couple into a nearby receiver.",
+    "scope": "Register impedance, reflection and aggressor coupling screens in the normal board check for constrained paths. Keep exact geometry checks independent. Use declared references, terminations and edge rates, show the impedance step and reflection coefficient or qualified network evidence, and label coupling bounds. Invalidate old and new neighbours, return paths and changed stack references. Publish revision-bound markers and explicit unassessed reasons. Keep expensive field solves outside the pointer loop.",
+    "lane_files": [
+      "src/board_audit.cpp",
+      "src/parallel_runs.cpp",
+      "src/verify.cpp",
+      "src/local_clearance.cpp",
+      "src/live_process_rules.cpp",
+      "src/dual_limit_drc.cpp"
+    ],
+    "tests": "Seed a neck-down, mismatched termination and parallel aggressor separately on clearance-clean boards. Compare each live result with a complete batch check after move, delete, undo, layer change and refill. Check signs against a known impedance step and compare a coupled coupon with network data.",
+    "done_when": "Ordinary checks expose all three risks with matching stable IDs, locations, limits and evidence on draft and saved copper. Missing data cannot yield a clean electrical verdict.",
+    "kill_criterion": "Stop if electrical screening changes geometric legality, skips an affected victim, accepts stale results or presents an estimate as sign-off.",
+    "depends_on": [
+      71,
+      338,
+      408,
+      542,
+      597,
+      655,
+      703
+    ]
+  },
+  {
+    "proposed_number": 744,
+    "slug": "regional-stack-routing",
+    "title": "Enforce regional layer stacks while routing across rigid and flex boundaries",
+    "priority": "P1",
+    "why_it_matters": "A legal layer name can refer to copper that ends at the rigid island. A continuous foil can change impedance on the flex tail.",
+    "scope": "Bind each spatial zone to an existing material stack by stable ID. Resolve shared foil continuity, legal via spans and references. Restrict path search and edits to available layers and legal transition sites. Split crossing tracks and arcs for local impedance and flight time, then independently check the final copper. Keep an explicit sidecar and loss report where native regions cannot be represented.",
+    "lane_files": [
+      "src/rigid_flex_audit.cpp",
+      "src/stackup_dispersion.cpp",
+      "src/router_grid.cpp",
+      "src/router_search.cpp",
+      "src/rigid_flex_fold.cpp"
+    ],
+    "tests": "Use two four-layer islands joined by a two-layer flex tail. Cross a boundary on a shared foil, attempt a disappearing layer and a straddling via, vary dielectric only, then test a boundary tangent, overlap, missing zone, undo and reload.",
+    "done_when": "Search avoids absent copper. The independent check catches injected violations and reports piecewise impedance and delay matching separate cross-section calculations. Uniform boards retain their sessions.",
+    "kill_criterion": "Stop if a missing foil conducts, ambiguous ownership defaults to the rigid stack, or export silently flattens a region.",
+    "depends_on": [
+      514,
+      612,
+      650,
+      673
+    ]
+  },
+  {
+    "proposed_number": 745,
+    "slug": "dense-editor-replay",
+    "title": "Measure and gate shove and live rule latency on a dense ten-layer board",
+    "priority": "P1",
+    "why_it_matters": "Individual engine tests do not establish how long a designer waits for the correct marker or frame.",
+    "scope": "Use a redistributable routed ten-layer board with at least 1,125 placed components and contested escape channels. Record deterministic pointer events through the editor, shove, local copper and process checks and presentation. Measure input-to-frame and input-to-current-markers separately, including queueing, stale frames, work counts and complete-check fallbacks. Establish a repeatable reference and gate regressions. Optimize the measured bottleneck only after collecting the baseline.",
+    "lane_files": [
+      "src/pns_shove.cpp",
+      "src/interactive_gloss.cpp",
+      "src/live_process_rules.cpp",
+      "src/local_clearance.cpp",
+      "src/gui_app.cpp",
+      "tools/ab_bench.py"
+    ],
+    "tests": "Replay single and paired shove, a via cascade, a blocked drag, retrace, cancel and undo. Compare every settled revision with full checks and byte-identical replay. Use the exclusive PC protocol, warm-up, at least three interleaved rounds, raw samples, p50/p95/p99 and maximum plus required spread and ranges. Keep CI functional. Run the full board suites for any router speed claim.",
+    "done_when": "Publish the fixture and event hashes, build and environment, distributions and a repeatability-derived regression threshold fixed before evaluating a change. Demonstrate detection of a seeded slowdown and zero marker differences.",
+    "kill_criterion": "Discard timing from a shared machine or overlapping comparisons as evidence of improvement. Stop if a timer changes a routing decision or a skipped check improves the reported latency.",
+    "depends_on": [
+      132,
+      597,
+      648,
+      655,
+      656
+    ]
+  },
+  {
+    "proposed_number": 746,
+    "slug": "dense-ai-physics-qualification",
+    "title": "Qualify assisted copper edits against real high-speed checks before approval",
+    "priority": "P1",
+    "why_it_matters": "An optional verifier callback or a passing clearance report alone cannot prove that a proposed edit preserves high-speed margins.",
+    "scope": "Exercise the production proposal-to-approval path on a routed ten-layer board with at least 1,125 parts. Derive required checks from trusted project constraints and affected paths, including coupled neighbours. Require fresh before/after clearance, connectivity, impedance, reflection, coupling and skew evidence tied to exact board, rules and model inputs. Permit review of incomplete proposals while blocking acceptance. Reuse existing approval, rollback and evidence records.",
+    "lane_files": [
+      "src/ai_copilot_controller.cpp",
+      "src/ai_remediation_loop.cpp",
+      "src/ai_autofix_studio_bridge.cpp",
+      "src/verification_scorecard.cpp",
+      "src/ai_provenance_ledger.cpp"
+    ],
+    "tests": "Use actual board checks on a harmless edit and independent clearance-clean faults for a discontinuity, aggressor move and package-adjusted skew. Add a short, disconnected path, stale digest, missing SI callback, omitted discipline and a change after approval. Reopen accepted copper and replay the evidence offline.",
+    "done_when": "All seeded defects and incomplete checks block application before mutation. The legal edit needs explicit approval, passes independent readback and restores byte-for-byte on undo. Publish the evidence per path and revision.",
+    "kill_criterion": "Stop if a model can narrow the required checks, a callback stub supplies the acceptance evidence, or an unverified revision is applied.",
+    "depends_on": [
+      408,
+      542,
+      652,
+      699,
+      724,
+      734,
+      736,
+      738
+    ]
+  },
+  {
+    "proposed_number": 747,
+    "slug": "routed-si-exchange",
+    "title": "Export a checked routed-board .hyp file for independent signal analysis",
+    "priority": "P2",
+    "why_it_matters": "An external analyst may need the routed board and stack in a specific exchange format to reproduce a suspect result.",
+    "scope": "Document a clean-room, versioned subset from public format evidence. Export units, outline, ordered materials and copper, components, pads, nets, traces, arcs, planes and via spans. Report every approximation or omission with object IDs. Refuse an electrically ambiguous export. Reuse native geometry and the existing exchange checks.",
+    "lane_files": [
+      "src/board_input.cpp",
+      "src/cross_format.cpp",
+      "src/pex_extract.cpp",
+      "src/cli.cpp"
+    ],
+    "tests": "Independently parse a known coupon and a multilayer board with non-ASCII names, voids, partial vias and series parts. Compare stack order, connectivity, lengths and dimensions. Corrupt units, a plane cutout and a via stop. Exercise unsupported machining.",
+    "done_when": "A separate reader recovers the declared subset within stated quantization and exactly preserves connectivity. The export is deterministic and every unsupported feature has a reviewable disposition.",
+    "kill_criterion": "Stop if there is no independently testable public subset, a proprietary dependency is required, or an electrical loss goes unreported.",
+    "depends_on": [
+      65,
+      403,
+      558
+    ]
+  }
+]

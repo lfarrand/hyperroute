@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_radiation.hpp"
+#include "kr/fdtd_checkpoint.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <complex>
+#include <filesystem>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -62,20 +66,9 @@ Complex dipole(double x, double y, double z, int component, bool wire) {
     return hphi * ((component == 3 ? -y : x) / rho);
 }
 
-FdtdHuygens illuminate(bool wire, std::size_t radius, double h_scale = 1) {
-    const auto mid = radius + 3;
-    auto mesh = cube(static_cast<int>(mid));
-    // Grade the normal spacing at both x faces.
-    mesh.x[3] += 8000;
-    mesh.x[mid + radius] += 8000;
-    const auto hi = mid + radius;
-    const FdtdBox box{{3, 3, 3}, {hi, hi, hi}};
-    FdtdHuygens surface(mesh, pulse(), box, wire ? "Half-wave wire" : "Current element", {hz});
+std::vector<std::array<Complex, 6>> dipole_fields(const FieldMesh& mesh, std::size_t hi, bool wire) {
     const auto n = mesh.x.size();
-    FdtdResult frame;
-    frame.fields.resize(n * n * n);
-    frame.dt = 1 / (8 * hz);
-    std::vector<std::array<Complex, 6>> phasors(frame.fields.size());
+    std::vector<std::array<Complex, 6>> phasors(n * n * n);
     const std::array axes{&mesh.x, &mesh.y, &mesh.z};
     for (std::size_t z = 2; z <= hi; ++z)
         for (std::size_t y = 2; y <= hi; ++y)
@@ -93,6 +86,23 @@ FdtdHuygens illuminate(bool wire, std::size_t radius, double h_scale = 1) {
                     phasors[x + n * (y + n * z)][d] = dipole(q[0], q[1], q[2], d, wire);
                 }
             }
+    return phasors;
+}
+
+FdtdHuygens illuminate(bool wire, std::size_t radius, double h_scale = 1) {
+    const auto mid = radius + 3;
+    auto mesh = cube(static_cast<int>(mid));
+    // Grade the normal spacing at both x faces.
+    mesh.x[3] += 8000;
+    mesh.x[mid + radius] += 8000;
+    const auto hi = mid + radius;
+    const FdtdBox box{{3, 3, 3}, {hi, hi, hi}};
+    FdtdHuygens surface(mesh, pulse(), box, wire ? "Half-wave wire" : "Current element", {hz});
+    const auto n = mesh.x.size();
+    FdtdResult frame;
+    frame.fields.resize(n * n * n);
+    frame.dt = 1 / (8 * hz);
+    const auto phasors = dipole_fields(mesh, hi, wire);
     for (frame.steps = 1; frame.steps <= 8; ++frame.steps) {
         const auto e = std::polar(1.0, 2 * pi * frame.steps / 8);
         const auto h = std::polar(h_scale, 2 * pi * (frame.steps - 0.5) / 8);
@@ -200,7 +210,7 @@ TEST_CASE("Every Huygens face and its Yee stencil must be in air", "[fdtd_radiat
     CHECK_THROWS_AS(surface.pattern(1, {}), std::invalid_argument);
 }
 
-TEST_CASE("A shielded gap has no exterior power and a weak port cannot report gain", "[fdtd_radiation]") {
+FieldMesh shield() {
     auto m = cube(5, 10000);
     m.conductors = {"signal", "return", "shield"};
     for (std::size_t x = 3; x <= 6; ++x)
@@ -212,6 +222,11 @@ TEST_CASE("A shielded gap has no exterior power and a weak port cannot report ga
         }
     m.copper.push_back({4, 4, 4, 0, false});
     m.copper.push_back({4, 4, 5, 1, false});
+    return m;
+}
+
+TEST_CASE("A shielded gap has no exterior power and a weak port cannot report gain", "[fdtd_radiation]") {
+    const auto m = shield();
     FdtdPort port{{0, 4}, {1, 5}, FdtdDirection::positive_x, 5, {5}, 50, {0},
                   {1e9, 3e9, FdtdLoss::conductivity}, {1e9, 2e9, 3e9}};
     FdtdRadiationRequest r{{{2, 2, 2}, {8, 8, 8}}, "Shielded gap", {0, 0, 0}, 1e-12};
@@ -223,6 +238,7 @@ TEST_CASE("A shielded gap has no exterior power and a weak port cannot report ga
     CHECK(steps == 2);
     REQUIRE(replay.size() == 1);
     CHECK(replay.front().gain == FdtdGain::unresolved);
+    CHECK_FALSE(replay.front().power_drift);
     CHECK_FALSE(replay.front().pattern.front().realised_gain);
     r.resonance = false;
     port.load.ohms = 50;
@@ -239,12 +255,246 @@ TEST_CASE("A shielded gap has no exterior power and a weak port cannot report ga
     REQUIRE(truncated.size() == 1);
     CHECK(truncated.front().hz == 2e9);
     CHECK(truncated.front().gain == FdtdGain::invalid_port);
+    CHECK_FALSE(truncated.front().power_drift);
     r.resonance = true;
     CHECK_THROWS_AS(solve_fdtd_radiation(m, settings, port, r), std::invalid_argument);
     r.channel.reset();
     CHECK_THROWS_AS(solve_fdtd_radiation(m, settings, port, r), std::invalid_argument);
     port.plane = 2;
     CHECK_THROWS_AS(solve_fdtd_radiation(m, settings, port, r), std::invalid_argument);
+}
+
+TEST_CASE("Balanced radiation can still shift into loss late in the record", "[fdtd_radiation]") {
+    const FdtdPowerSnapshot early{100, 85, 15}, late{100, 80, 20};
+    const auto drift = fdtd_power_drift(early, late, 0);
+    REQUIRE(drift);
+    CHECK(drift->delta_accepted == 0);
+    CHECK(drift->delta_flux == -0.05);
+    CHECK(drift->delta_loss == 0.05);
+    CHECK(drift->max_power_drift == 0.05);
+    CHECK(drift->provisional);
+    CHECK_FALSE(fdtd_power_drift(early, late, 0, 0.05)->provisional);
+    CHECK_FALSE(fdtd_power_drift(early, {100, 83, 17}, 0)->provisional);
+    const auto settled = fdtd_power_drift(late, late, 0);
+    REQUIRE(settled);
+    CHECK(settled->max_power_drift == 0);
+    CHECK_FALSE(settled->provisional);
+    CHECK_FALSE(fdtd_power_drift(early, late, 100));
+    CHECK_FALSE(fdtd_power_drift(early, {0, 0, 0}, 0));
+    CHECK_FALSE(fdtd_power_drift({100, 85, {}}, late, 0));
+    CHECK_FALSE(fdtd_power_drift(early, {100, 80, {}}, 0));
+    CHECK_FALSE(fdtd_power_drift(early, {100, std::numeric_limits<double>::infinity(), 20}, 0));
+    CHECK_THROWS_AS(fdtd_power_drift(early, late, 0, -1), std::invalid_argument);
+}
+
+TEST_CASE("Loss integrates the electric phasor over the occupied slab only", "[fdtd_radiation]") {
+    auto m = cube(5);
+    m.layers.push_back({"core", "test", -40000, 0, 4, 0.05});
+    m.outlines = {{{-40000, -40000}, {40000, -40000}, {40000, 40000}, {-40000, 40000}}};
+    // One of four cells is replaced by a lossless body.
+    m.bodies.push_back({"U1", "test", {0, 0, 40000, 40000}, -40000, 0, 2});
+    FdtdPort p{{0, 4}, {1, 5}, FdtdDirection::positive_y, 5, {5}, 50, {},
+               {hz, 3 * hz, FdtdLoss::conductivity}, {hz, 2 * hz}};
+    auto request = pulse();
+    request.steps = 48;
+    for (auto model : {FdtdLoss::conductivity, FdtdLoss::debye}) {
+        p.band.model = model;
+        FdtdHuygens surface(m, request, {{2, 2, 2}, {8, 8, 8}}, "Slab", p.frequencies_hz, &p);
+        FdtdResult frame;
+        frame.dt = 1 / (8 * hz);
+        frame.fields.resize(1331);
+        for (frame.steps = 1; frame.steps <= 48; ++frame.steps) {
+            const double angle = 2 * pi * frame.steps / 8;
+            for (auto& f : frame.fields) f = {3 * std::cos(angle), 4 * std::sin(angle), std::cos(2 * angle)};
+            surface.sample(frame);
+        }
+        for (std::size_t i : {0, 1}) {
+            const auto r = surface.pattern(i, {1, 1, 0, 0}, 2, 4);
+            const auto er = fdtd_permittivity(m.layers.front(), p.band, r.hz);
+            const double sigma = -2 * pi * r.hz * er.imag() / (eta * hz);
+            const double expected = 0.5 * sigma * (i ? 1 : 25) * 3 * 0.04 * 0.04 * 0.04;
+            REQUIRE(r.dielectric_loss_w);
+            CHECK(std::abs(*r.dielectric_loss_w / expected - 1) < 1e-12);
+        }
+    }
+}
+
+TEST_CASE("Dense material cannot silently substitute zero for unavailable loss", "[fdtd_radiation]") {
+    auto m = cube(9);
+    m.layers.push_back({"core", "test", -240000, 240000, 4, 0.05});
+    m.outlines = {{{-240000, -240000}, {240000, -240000}, {240000, 240000}, {-240000, 240000}}};
+    auto q = pulse();
+    q.steps = 3;
+    FdtdPort p{{0, 8}, {1, 9}, FdtdDirection::positive_x, 9, {9}, 50, {},
+               {0.5 * hz, 1.5 * hz, FdtdLoss::conductivity}, {hz}};
+    FdtdHuygens surface(m, q, {{2, 2, 2}, {16, 16, 16}}, "Dense", {hz}, &p);
+    FdtdResult frame;
+    frame.dt = 1 / (8 * hz);
+    frame.fields.resize(19 * 19 * 19);
+    FdtdBin bin{hz, FdtdBinState::valid, {{9, {}, {}, 1}}};
+    bin.incident_w = bin.accepted_w = 1;
+    for (frame.steps = 1; frame.steps <= 3; ++frame.steps) surface.sample(frame);
+    const auto r = surface.port_pattern(0, bin, 0);
+    CHECK_FALSE(r.dielectric_loss_w);
+    CHECK_FALSE(r.power_drift);
+    CHECK_FALSE(r.efficiency);
+    CHECK(r.power.accepted_w == 1);
+    CHECK(r.gain == FdtdGain::unresolved);
+}
+
+// Manufactured radiation record. A matched pulse finishes at sample 32.
+// A ringing mode continues to transfer power from the slab into the dipole
+// with the port silent. The short pulse has the same split after one cycle.
+FdtdRadiation radiation_record(bool ringing, std::size_t steps, double limit = fdtd_power_drift_limit,
+                               double boundary_pulse = 0) {
+    auto m = cube(9);
+    m.layers.push_back({"core", "test", 0, 40000, 4, 0.05});
+    m.outlines = {{{0, 0}, {40000, 0}, {40000, 40000}, {0, 40000}}};
+    auto q = pulse();
+    q.steps = steps;
+    FdtdResult frame;
+    frame.dt = 1 / (8 * hz);
+    FdtdPort p{{0, 8}, {1, 9}, FdtdDirection::positive_x, 9, {9}, 50, {},
+               {0.5 * hz, 1.5 * hz, FdtdLoss::conductivity}, {hz}, 1 / (4 * pi * frame.dt)};
+    const FdtdBox box{{3, 3, 3}, {15, 15, 15}};
+    FdtdHuygens surface(m, q, box, "Pulse", {hz}, &p);
+    const auto phasors = dipole_fields(m, 15, false);
+    frame.fields.resize(phasors.size());
+
+    // The source is even about step 16 and its DFT is real. A single
+    // voltage impulse there gives half the source after midpoint averaging.
+    double drive = 0;
+    for (int i = 0; i < 32; ++i) {
+        const double t = i + 0.5 - 16;
+        drive += std::exp(-t * t / 8) * std::pow(std::cos(pi * t / 4), 2);
+    }
+    const double accepted = std::pow(drive / steps, 2) / (2 * p.z0);
+    const double dipole_w = eta * k * k / (12 * pi);
+    const double slab_w = pi * 0.2 * 0.04 * 0.04 * 0.04 / eta;
+    double moment = 0, field = 0;
+    for (std::size_t cycle = 1; cycle <= steps / 8; ++cycle) {
+        const double split = ringing ? 0.95 * (1 - std::pow(0.8, cycle)) : 0.8;
+        const double next_moment = steps / 8.0 * std::sqrt(accepted * split / dipole_w);
+        const double next_field = steps / 8.0 * std::sqrt(accepted * (1 - split) / slab_w);
+        for (int j = 1; j <= 8; ++j) {
+            ++frame.steps;
+            const auto e = std::polar(1.0, pi * j / 4);
+            const auto h = std::polar(1.0, pi * (j - 0.5) / 4);
+            for (std::size_t i = 0; i < phasors.size(); ++i)
+                for (int d = 0; d < 6; ++d)
+                    frame.fields[i][d] = (next_moment - moment) * std::real(phasors[i][d] * (d < 3 ? e : h));
+            for (int y : {9, 10})
+                for (int z : {9, 10})
+                    frame.fields[9 + 19 * (y + 19 * z)][0] = (next_field - field) * e.real();
+            auto& gap = frame.fields[9 + 19 * (9 + 19 * 8)][2];
+            if (frame.steps == 16) gap = drive / (2 * std::cos(pi / 8) * 0.04);
+            // Equal and opposite impulses a period apart cancel at the end.
+            if (frame.steps == 32) gap = boundary_pulse * drive / 0.04;
+            if (frame.steps == 40) gap = -boundary_pulse * drive / 0.04;
+            surface.sample(frame);
+        }
+        moment = next_moment;
+        field = next_field;
+    }
+    FdtdBin bin{hz, FdtdBinState::valid, {{9, {}, {}, accepted}}};
+    bin.incident_w = bin.accepted_w = accepted;
+    const auto result = surface.port_pattern(0, bin, 0, {}, limit);
+    const auto baseline = surface.pattern(0, result.power);
+    CHECK(baseline.gain == FdtdGain::valid);
+    CHECK(result.efficiency == baseline.efficiency);
+    CHECK(result.pattern.at(72).directivity == baseline.pattern.at(72).directivity);
+    return result;
+}
+
+TEST_CASE("The final third detects ringing despite balance and a quiet gap", "[fdtd_radiation]") {
+    const auto ring = radiation_record(true, 48);
+    REQUIRE(ring.power_drift);
+    REQUIRE(ring.gain == FdtdGain::provisional);
+    const auto& drift = *ring.power_drift;
+    // Four complete cycles in the prefix, six in the final transform.
+    const double change = 0.95 * (std::pow(0.8, 4) - std::pow(0.8, 6));
+    CHECK(std::abs(drift.delta_accepted) < 1e-12);
+    CHECK(std::abs(drift.delta_loss + change) < 1e-12);
+    CHECK(std::abs(drift.delta_flux - change * ring.flux_w / ring.power.accepted_w /
+                   (0.95 * (1 - std::pow(0.8, 6)))) < 1e-12);
+    const auto longer = radiation_record(true, 96);
+    REQUIRE(ring.efficiency);
+    REQUIRE(longer.efficiency);
+    CHECK(*longer.efficiency - *ring.efficiency > 0.05);
+    // Only the first half of the step-32 voltage impulse contributes to
+    // the prefix. Either adjacent cut changes this squared mismatch.
+    const auto shifted = radiation_record(true, 48, 0.2, 0.1);
+    REQUIRE(shifted.power_drift);
+    CHECK(std::abs(shifted.power_drift->delta_accepted - 0.01) < 1e-12);
+    CHECK(shifted.power_drift->delta_flux == drift.delta_flux);
+    CHECK(shifted.power_drift->delta_loss == drift.delta_loss);
+    CHECK(shifted.gain == FdtdGain::valid);
+    const auto pulse_only = radiation_record(false, 48);
+    REQUIRE(pulse_only.power_drift);
+    CHECK(pulse_only.power_drift->max_power_drift < 1e-12);
+    CHECK(pulse_only.gain == FdtdGain::valid);
+    CHECK(pulse_only.efficiency == radiation_record(false, 96).efficiency);
+}
+
+TEST_CASE("A live radiation observer follows a cancelled CPU port through resume", "[fdtd_radiation]") {
+    auto m = shield();
+    m.layers.push_back({"core", "test", -20000, 20000, 4, 0.4});
+    m.outlines = {{{-20000, -20000}, {20000, -20000}, {20000, 20000}, {-20000, 20000}}};
+    FdtdPort p{{0, 4}, {1, 5}, FdtdDirection::positive_x, 5, {5, 6}, 50, {50},
+               {1e9, 3e9, FdtdLoss::conductivity}, {2e9}};
+    auto q = pulse();
+    q.steps = q.step_limit = 1600;
+    const FdtdRadiationRequest r{{{2, 2, 2}, {8, 8, 8}}, "Loaded gap", {}, 0};
+    const auto direct = solve_fdtd_radiation(m, q, p, r).at(0);
+    REQUIRE(direct.dielectric_loss_w);
+    CHECK(*direct.dielectric_loss_w > 0);
+    CHECK(direct.power.loss_w > *direct.dielectric_loss_w);
+    REQUIRE(direct.power_drift);
+    CHECK(direct.power_drift->max_power_drift < 1e-10);
+    CHECK_FALSE(direct.power_drift->provisional);
+    const auto check = [&](const FdtdRadiation& sample) {
+        CHECK(sample.power.accepted_w == direct.power.accepted_w);
+        CHECK(sample.power.loss_w == direct.power.loss_w);
+        CHECK(sample.flux_w == direct.flux_w);
+        CHECK(sample.dielectric_loss_w == direct.dielectric_loss_w);
+        CHECK(sample.power_drift == direct.power_drift);
+        CHECK(sample.gain == direct.gain);
+        CHECK(sample.efficiency == direct.efficiency);
+    };
+    q.workers = 4;
+    check(solve_fdtd_radiation(m, q, p, r).at(0));
+    q.workers = 1;
+    auto narrow = p;
+    narrow.pulse_sigma_hz = 150e6;
+    narrow.frequencies_hz = {1e9, 2e9};
+    const auto sweep = solve_fdtd_radiation(m, q, narrow, r);
+    REQUIRE(sweep.size() == 2);
+    CHECK(sweep[0].gain == FdtdGain::invalid_port);
+    CHECK_FALSE(sweep[0].power_drift);
+    CHECK(sweep[1].power_drift.has_value());
+    const auto baseline = solve_fdtd_port(m, q, p);
+    for (auto cut : {100u, 1100u}) {
+        FdtdHuygens surface(m, q, r.box, r.source, p.frequencies_hz, &p);
+        FdtdExperiment e;
+        e.port = p;
+        e.request = q;
+        e.request.observe = [&](const FdtdResult& frame) { surface.sample(frame); };
+        const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+        FdtdCheckpoint file{std::filesystem::temp_directory_path() /
+                            ("kr-radiation-" + std::to_string(stamp) + ".bin")};
+        file.cancel = [cut](auto step) { return step == cut; };
+        REQUIRE(run_fdtd_local(m, e, file).cancelled);
+        file.action = FdtdAction::resume;
+        const auto resumed = run_fdtd_local(m, e, file);
+        std::filesystem::remove(file.file);
+        REQUIRE(resumed.reflection);
+        CHECK(resumed.reflection->json() == baseline.json());
+        const auto& bin = resumed.reflection->bins.at(0);
+        check(surface.port_pattern(0, bin, 0));
+        const auto supplied = surface.port_pattern(0, bin, 0, 1);
+        CHECK(supplied.gain == FdtdGain::imbalance);
+        CHECK_FALSE(supplied.power_drift);
+    }
 }
 
 }  // namespace
