@@ -1,0 +1,140 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#version 460
+#extension GL_EXT_shader_explicit_arithmetic_types_int64 : require
+#extension GL_KHR_shader_subgroup_basic : require
+#extension GL_KHR_shader_subgroup_ballot : require
+#extension GL_KHR_shader_subgroup_arithmetic : require
+
+// Item 202. Vulkan 1.2 compute with shaderInt64 and subgroup operations.
+// Scalar fields match Shape and Params in gpu_vendor_scoped_kernels.hpp.
+layout(local_size_x = 128) in;
+struct Shape {
+    int64_t ax, ay, bx, by;
+    uint net, layers, radius, clearance, kind, reserved;
+};
+layout(std430, binding = 0) readonly buffer Input { Shape shapes[]; };
+layout(std430, binding = 1) writeonly buffer Output { uint words[]; };
+layout(push_constant, std430) uniform Params {
+    int64_t x, y;
+    uint pitch, width, cells, count, kernel, firstGroup;
+} p;
+
+bool nearAxis(int64_t a, int64_t b, int64_t c, int64_t d, uint64_t limit) {
+    int64_t lo = max(min(a,b),min(c,d)), hi = min(max(a,b),max(c,d));
+    return lo <= hi || uint64_t(lo)-uint64_t(hi) <= limit;
+}
+
+shared uint sizes[128];
+// Invocation indices need not follow subgroup lane order. Construct a dense
+// logical index even for a partially populated subgroup, then reuse the
+// same ordering to compact the hits into their canonical record.
+uint rankInGroup(bool hit, out uint total) {
+    uint n = subgroupBallotBitCount(subgroupBallot(hit));
+    uint rank = subgroupExclusiveAdd(hit ? 1u : 0u);
+    if (subgroupElect()) sizes[gl_SubgroupID] = n;
+    barrier();
+    total = 0;
+    for (uint i = 0; i < gl_NumSubgroups; ++i) {
+        if (i < gl_SubgroupID) rank += sizes[i];
+        total += sizes[i];
+    }
+    barrier();
+    return rank;
+}
+
+void compact(uint group) {
+    uint total;
+    uint lane = rankInGroup(true,total);
+    uint columns = (p.count+127)/128, u = group/columns, v = group%columns*128+lane;
+    bool hit = false;
+    if (u < v && v < p.count) {
+        Shape a = shapes[u], b = shapes[v];
+        // Class A uses the larger clearance. Class B can overestimate.
+        uint64_t gap = uint64_t(a.radius)+b.radius;
+        gap += p.kernel == 0 ? uint64_t(max(a.clearance,b.clearance)) : uint64_t(a.clearance)+b.clearance;
+        hit = a.net != b.net && (a.layers & b.layers) != 0 &&
+              nearAxis(a.ax,a.bx,b.ax,b.bx,gap) && nearAxis(a.ay,a.by,b.ay,b.by,gap);
+    }
+    uint rank = rankInGroup(hit,total);
+    uint base = gl_WorkGroupID.x*129;
+    if (lane == 0) words[base] = total;
+    if (hit) words[base+1+rank] = v;
+}
+
+// Unsigned 64 x 64 -> high,low. Each middle term fits in 64 bits.
+u64vec2 product(uint64_t a, uint64_t b) {
+    uint64_t x = uint(a), y = a >> 32, u = uint(b), v = b >> 32;
+    uint64_t mid = y*u + ((x*u) >> 32);
+    uint64_t hi = y*v + (mid >> 32) + ((x*v + uint(mid)) >> 32);
+    return u64vec2(hi,a*b);
+}
+
+// The host restricts all local coordinate differences to INT32_MAX.
+bool covers(Shape s, int64_t x, int64_t y) {
+    int64_t dx = s.bx-s.ax, dy = s.by-s.ay, u = x-s.ax, v = y-s.ay;
+    uint64_t rr = uint64_t(s.radius)*s.radius;
+    if (s.kind == 1) {
+        u -= clamp(u,min(0L,dx),max(0L,dx));
+        v -= clamp(v,min(0L,dy),max(0L,dy));
+    } else {
+        int64_t proj = dx*u+dy*v, len = dx*dx+dy*dy;
+        if (proj > 0 && proj < len) {
+            uint64_t c = uint64_t(abs(dx*v-dy*u));
+            u64vec2 lhs = product(c,c), rhs = product(rr,uint64_t(len));
+            return lhs.x == rhs.x ? lhs.y <= rhs.y : lhs.x < rhs.x;
+        }
+        if (proj > 0) { u -= dx; v -= dy; }
+    }
+    return uint64_t(u*u+v*v) <= rr;
+}
+
+shared uint tile[32], indices[128], occupied;
+int64_t cellX(uint i) { return p.x+int64_t(i%p.width)*p.pitch; }
+int64_t cellY(uint i) { return p.y+int64_t(i/p.width)*p.pitch; }
+
+// Class A. Cull a chunk against the entire tile, compact its surviving
+// shape indices in shared memory and reuse them across all 32 cells.
+void raster(uint group) {
+    uint tid = gl_LocalInvocationIndex, lane = tid%32;
+    uint first = group*32, last = min(first+31,p.cells-1), cell = first+lane;
+    bool wraps = first/p.width != last/p.width;
+    int64_t low = wraps ? p.x : cellX(first);
+    int64_t high = wraps ? cellX(p.width-1) : cellX(last);
+    if (tid < 32) tile[tid] = 0;
+    uint layers = 0;
+    for (uint base = 0; base < p.count;) {
+        if (tid == 0) occupied = 0;
+        barrier();
+        bool hit = tid < p.count-base;
+        if (hit) {
+            Shape s = shapes[base+tid];
+            hit = nearAxis(s.ax,s.bx,low,high,s.radius) &&
+                  nearAxis(s.ay,s.by,cellY(first),cellY(last),s.radius);
+        }
+        uint n = subgroupBallotBitCount(subgroupBallot(hit));
+        uint rank = subgroupExclusiveAdd(hit ? 1u : 0u);
+        uint start = 0;
+        if (subgroupElect()) start = atomicAdd(occupied,n);
+        start = subgroupBroadcastFirst(start);
+        if (hit) indices[start+rank] = base+tid;
+        barrier();
+        if (cell < p.cells) {
+            for (uint j = tid/32; j < occupied; j += 4) {
+                Shape s = shapes[indices[j]];
+                if (covers(s,cellX(cell),cellY(cell))) layers |= s.layers;
+            }
+        }
+        barrier();
+        base += min(128u,p.count-base);
+    }
+    atomicOr(tile[lane],layers);
+    barrier();
+    if (tid < 32 && cell < p.cells) words[gl_WorkGroupID.x*32+lane] = tile[lane];
+}
+
+void main() {
+    uint group = p.firstGroup+gl_WorkGroupID.x;
+    if (p.kernel == 1) raster(group);
+    else compact(group);
+}
