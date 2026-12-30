@@ -1144,7 +1144,7 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--repair-bar-locked` | off | In repair, the copper of the nets already moved, and of the net that started the repair, is barred to the search of the next net moved: it goes round them instead of crossing them and being undone. |
 | `--query-point NET@X,Y,LAYER` | | Check a track of the net width at X,Y. List each obstacle, its clearance and the shortfall in µm. |
 | `--query-via-sites NET@X,Y,R` | | List legal through-via sites in a disk of radius R. The grid starts at X,Y. The pitch is `--grid-um` (100 µm if zero or omitted). Use a pitch of at least 0.001 µm and a radius up to 500 steps. |
-| `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never adds the draft to the session or board. |
+| `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never writes `--output` `.ses` or `--pcb-out` files, even when every net routes legally. |
 | `--ai-guide` | | Opt in to deterministic first-pass net ordering. Blend shortest-first rank with local demand (extra pads beyond two), using no model or network. The route report includes `ai_guidance` with the blend, fallback flag, changed positions and proposed net IDs. Clearance checks are unchanged. |
 | `--studio-render` | FILE | Render a .kicad_pcb board to `--output FILE.png` with GPU acceleration where available and CPU fallback. |
 | `--camera` | NAME | Studio (default), Iso, Top or Bottom. |

@@ -9604,7 +9604,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         return kExitUsage;
     }
     const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
-    if (!native_pcb_only && (input.empty() || (!estimate_only && output.empty()))) {
+    if (!native_pcb_only && (input.empty() || (!estimate_only && preview_net.empty() && output.empty()))) {
         err << "error: --input and --output are required. See --help.\nTry hyperroute --input board.dsn --output board.ses or hyperroute --doctor.\n";
         return kExitUsage;
     }
@@ -10720,7 +10720,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     const bool durable_sync = opt.checkpoint || stop_requested();
     std::string write_err;
     bool target_replaced = false;
-    if (!output.empty()) {
+    if (!output.empty() && preview_net.empty()) {
         if (require_complete) {
             route_files.front().candidate = &text;
         } else if (!write_file_atomic(out_path, text, &write_err, &target_replaced, durable_sync)) {
@@ -10992,7 +10992,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return fail("operation.failed", pcb_in, e.what());
             }
         }
-        if (!pcb_out.empty()) {
+        if (!pcb_out.empty() && preview_net.empty()) {
             const bool auto_verify_input = (use_plan_runner || require_complete) && !no_verify_against_input;
             if (!verify_against_input.empty() || auto_verify_input) {
                 const std::string& ref_path = !verify_against_input.empty() ? verify_against_input : pcb_in;
@@ -11496,7 +11496,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (!write_atomic_bytes(report, r.str(), route_protected_inputs, "report", err)) return kExitError;
         if (job) job->artifacts["report"] = report;
     }
-    if (complete && complete_code == kExitOk && (record_wave_file.empty() || wave_capture.recorded)) {
+    if (preview_net.empty() && complete && complete_code == kExitOk && (record_wave_file.empty() || wave_capture.recorded)) {
         try {
             detail::publish_files(route_files, opt.cancel);
             if (job) {
