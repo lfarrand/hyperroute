@@ -101,6 +101,7 @@ GuiApp::GuiApp() {
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
     tokens_ = gui_theme_tokens(active_theme_id_);
+    onboarding_wizard_.skip();
 }
 
 void GuiApp::initialize(const GuiFonts& fonts,
@@ -680,6 +681,7 @@ void GuiApp::render_frame() {
     }
     render_order_check_window();
     render_systems_window();
+    render_onboarding_wizard();
 
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
@@ -1300,6 +1302,9 @@ void GuiApp::render_sidebar(float width, float height) {
     }
     if (ImGui::Button("Multi-Board Systems...", ImVec2(inner_w, btn_h))) {
         open_systems_page();
+    }
+    if (ImGui::Button("Setup Wizard...", ImVec2(inner_w, btn_h))) {
+        open_setup_wizard();
     }
 
     // Theme mode segmented switch: Dark | Light | Auto
@@ -2672,6 +2677,32 @@ void GuiApp::render_systems_window() {
         }
     }
     ImGui::End();
+}
+
+void GuiApp::render_onboarding_wizard() {
+    if (!onboarding_wizard_.visible()) return;
+    GuiOnboardingWizard::Host host;
+    host.recent_projects = prefs_.recent_inputs;
+    host.installed_pack = [this]() -> std::string {
+        return local_ai_.verified() ? "Verified local worker" : "";
+    };
+    host.self_test = [this]() { return local_ai_.self_test(); };
+    host.choose_project = [this](GuiOnboardingWizard::Entry entry, std::string_view recent)
+        -> std::optional<std::string> {
+        if (entry == GuiOnboardingWizard::Entry::Recent && !recent.empty()) {
+            std::string path(recent);
+            if (open_quick_board(path)) return path;
+            return std::nullopt;
+        }
+        std::string picked;
+        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Select KiCad project or board",
+                                 "Board (*.kicad_pcb;*.hr;*.dsn)", "", picked) &&
+            !picked.empty() && open_quick_board(picked)) {
+            return picked;
+        }
+        return std::nullopt;
+    };
+    draw_onboarding_wizard(onboarding_wizard_, host, tokens_, fonts_.title, fonts_.bold);
 }
 
 }  // namespace kr

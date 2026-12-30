@@ -15,6 +15,7 @@
 #include "kr/gui_pcb.hpp"
 #include "kr/gui_local_ai_panel.hpp"
 #include "kr/gui_multiboard_systems_page.hpp"
+#include "kr/gui_onboarding_wizard.hpp"
 #include "kr/gui_order_check_panel.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
@@ -92,6 +93,8 @@ public:
     bool order_check_open() const { return show_order_check_; }
     void open_systems_page(const std::filesystem::path& folder = {});
     bool systems_page_open() const { return show_systems_page_; }
+    void open_setup_wizard() { onboarding_wizard_.reopen_from_help(); }
+    bool setup_wizard_open() const { return onboarding_wizard_.visible(); }
 
     // Render full window frame; fills the entire main viewport.
     void render_frame();
@@ -123,6 +126,7 @@ private:
     void render_import_cli_modal();
     void render_order_check_window();
     void render_systems_window();
+    void render_onboarding_wizard();
     void draw_brand_icon(ImDrawList* dl, ImVec2 pos, float size) const;
     void draw_category_icon(ImDrawList* dl, GuiCategory cat, ImVec2 center, float radius, ImU32 color) const;
     bool draw_toggle_switch(const char* id, bool* value) const;
@@ -140,6 +144,7 @@ private:
     GuiMultiboardSystemsPage systems_page_;
     bool show_systems_page_ = false;
     std::string systems_page_error_;
+    GuiOnboardingWizard onboarding_wizard_;
     GuiBoardSearch board_search_;
     std::string board_query_;
     std::uint64_t board_results_generation_ = 0;
