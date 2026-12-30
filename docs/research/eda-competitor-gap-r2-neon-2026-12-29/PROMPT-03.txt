@@ -1,0 +1,44 @@
+Deep technical research on manufacturing (Valor NPI-grade DFM/DFA/DFT), assembly, compliance/supply-chain intelligence, mechanical/structural co-simulation, concurrent multi-user collaboration, formal engineering governance, and AI-assisted PCB design workflows across six major EDA platforms through December 2026:
+1. Altium Designer / Altium 365 (ActiveBOM, CoDesign, Requirements, OutJobs, AI)
+2. KiCad (KiCad 9, 10.0.9 stable, and 10.99 / v11 roadmap)
+3. EasyEDA (Standard and Pro — DFM, LCSC/JLCPCB assembly, AI)
+4. LibrePCB (1.x and 2.x)
+5. Cadence (OrCAD X / Allegro X / Allegro Symphony Team Design / DesignTrue DFM / CIS / Pulse / Allegro X AI / Celsius)
+6. Siemens EDA (Xpedition Enterprise / XtremePCB / PADS Professional / Valor NPI / TestWay / EDM / Supplyframe / Simcenter / Xpedition AI)
+
+IMPORTANT BASELINE — Do NOT waste space recommending features already present in our local-first, deterministic, offline PCB EDA tool. Our baseline ALREADY includes:
+- Declarative offline release jobsets, IPC-2581 Revision C export/verify & ODB++ package audit, associative fabrication/assembly drawings (drill/stackup/impedance tables), Gerber RS-274X/X2/X3 + Excellon reader & exact integer-nm Gerber-to-schematic netlist isomorphism certification, drill plating/span certification.
+- Fabrication capability profiles (copper weight/mask/margin), mask registration & web collapse, per-aperture stencil area/aspect ratio, passive thermal asymmetry (tombstoning risk), wave-solder shadow check, plated slot width/length ratio, drill aspect ratio, inside-corner radius, ceramic cap board-break/screw crack check, copper density/symmetry report, heterogeneous rotated production panels, CPL zero-orientation transforms & supplier placement comparison, pick-and-place nozzle pickup check.
+- Combined IEEE 1149.1 BSDL boundary-scan, ICT, flying-probe & assembly fault test coverage with 3D conical probe clearance, test-point insertion.
+- ProSTEP iViP IDX incremental mechanical proposals, board-to-board multi-board assemblies & mating connectors, 3D folded rigid-flex clearance, wire harness cut lists & cable bend/plug transit inside STEP enclosures.
+- Variant BOMs, finite stock allocation across orders, dated supplier quantity price breaks, local spatial leases with per-actor undo, semantic review anchors, Git history diff/3-way merge.
+- Local offline AI worker (ONNX/CoreML/NPU discovery), verified RAG circuit memory, neural congestion/placement/net-order/repair guidance, local LoRA self-learning, and Natural-Language Prompt-to-PCB Studio (prompt -> typed BoardSpec -> verified KiCad 10 schematic/SPICE/ERC/PCB layout).
+
+RESEARCH FOCUS — Identify genuine, high-impact production, compliance, reliability, collaboration, and AI gaps that STILL separate these 6 platforms from our baseline:
+1. Valor NPI-Grade DFM / DFA / Specialty Fabrication Rules STILL Missing:
+   - Acute-angle copper acid traps (trace-to-trace, trace-to-pad, pour acute vertices) and fabrication slivers (copper slivers, solder-mask slivers, silkscreen slivers, floating unreferenced copper islands).
+   - Selective-wave soldering nozzle keepout rules (annular clearance around THT pins vs nearby SMD height/bodies), Pin-in-Paste (PiP) intrusive-reflow paste volume / overprint calculation, and press-fit compliant-pin mechanical keepouts.
+   - Conformal coating, potting, and underfill keepout / dam / bleed-margin verification (distinct from insulation credit refusal: verifying coating exclusion zones around connectors, switches, test pads, optical sensors, RF antennas).
+   - Specialty fab features: gold-finger bevel/chamfer & plating-bar clearance, peelable solder mask, carbon ink pads, edge plating / castellated half-holes, deterministic user-parameterized copper thieving/balancing patterns with RF/impedance keepouts.
+   - Advanced depanelization mechanical stress zones: V-score blade bevel angle encroachment on tall components & inner copper planes, tab-routing milling-bit cutter clearance & strain zones around BGA/QFN/crystal/connector packages (beyond basic MLCC distance).
+2. Native IPC-D-356A Netlist Export & Golden-Board CAM Verification:
+   - Clean-room IPC-D-356A netlist export (not only consuming external IPC-D-356 files) carrying SMD/THT/via midpoint records, blind/buried layer spans, test-point accessibility flags, solder-mask access, and tooling records, plus panel-level CAM step-and-repeat / polarity / golden-board optical-vs-design comparison.
+3. Offline Compliance, Environmental, Lifecycle & Reflow-Process BOM Intelligence:
+   - IPC-1752A / IPC-1754 material declarations (RoHS 3, REACH SVHC, Conflict Minerals 3TG, Halogen-Free / Low-Halogen) audited from dated local snapshots.
+   - Lifecycle & obsolescence risk scoring (Active / NRND / EOL / LTB / Single-Source / Lead-Time risk) and automated parametric cross-reference alternate equivalence checking (package + pinout + electrical/thermal/ESR/voltage/tolerance bounds).
+   - MSL (IPC/JEDEC J-STD-020 / J-STD-033 Moisture Sensitivity Level) & Mixed Reflow Thermal Profile Compatibility audit (detecting parts whose max peak reflow temp is below the board's solder alloy reflow profile, or top/bottom second-reflow mass-to-pad retention limits for heavy bottom-side parts).
+4. Electro-Thermo-Mechanical & Structural Reliability Co-Simulation:
+   - PCB warpage / bow-and-twist / CTE mismatch screening (IPC-TM-650 / Classical Laminate Theory from layer stackup & copper balance, or open-source FEM handoff such as CalculiX / Elmer).
+   - Modal vibration, harmonic/random vibration PSD, Steinberg PCB deflection limits, drop-shock screening, and solder-joint thermal-cycling fatigue life (IPC-9701 / Engelmaier / Coffin-Manson screening for BGA/QFN/leadless packages).
+   - Enclosure CFD / conjugate heat transfer co-simulation handoff (standard neutral thermal exchange such as ECXML / FloTHERM / OpenFOAM boundary coupling beyond 1D forced-air advection).
+5. True Concurrent Multi-User Layout Editing, Formal ECO Governance & Requirements Traceability:
+   - Real-time multi-user concurrent PCB editing (Siemens Xpedition XtremePCB/Team PCB, Cadence Allegro Symphony Team Design, Altium CoDesign): LAN/peer-to-peer spatial/layer/net-group partition locking, live cursor/object presence, conflict-free delta replication, deterministic merge.
+   - Formal Engineering Change Order (ECO) & Design Review Approval Workflow: cryptographically signed revision gates, role-based signoff checklists, redline-to-ECO closure tracking, and Requirements-to-Verification Traceability Matrix (RTM / OMG ReqIF linking hardware requirements -> schematic blocks -> rules -> simulations -> audit evidence).
+6. AI Copilot, Auto-Placement & Auto-Routing Across All 6 Competitors:
+   - Compare Cadence Allegro X AI / OrCAD X AI, Siemens Xpedition AI / Valor AI, Altium AI workflows, KiCad AI/MCP ecosystem, EasyEDA Pro AI, and LibrePCB community automation against our baseline (Phase BX local AI + Phase BZ prompt-to-PCB).
+   - Identify concrete, offline-verifiable AI workflow gaps: PDF datasheet-to-verified-symbol/footprint/pinout/rule extraction with citation proofs, AI constraint & stackup synthesis from schematic net topology, AI DFM/SI auto-remediation patch proposals verified by exact CPU checkers, and multi-board / high-speed iterative critique-and-repair loops.
+
+OUTPUT REQUIREMENTS:
+- Compare all 6 platforms systematically per topic, distinguishing verified official docs/standards (Valor NPI, IPC-D-356A, IPC-1752A, J-STD-020, IPC-9701, ReqIF, ECXML) from vendor claims and cloud-only features.
+- For every genuine gap, describe exact offline data contracts, verification checks, failure modes, and clean-room implementation boundaries without cloud lock-in or vendor IP.
+- Cite direct public URLs and standard/manual sections. Use clean LF markdown with zero local file paths.

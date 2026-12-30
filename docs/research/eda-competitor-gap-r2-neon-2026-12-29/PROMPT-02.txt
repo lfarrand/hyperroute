@@ -1,0 +1,37 @@
+Deep technical research on high-speed PCB design, HDI, advanced packaging/substrates, and Signal Integrity / Power Integrity / EMC (SI/PI/EMC) capabilities across six major EDA platforms through December 2026:
+1. Altium Designer (High-Speed, SI/PI, Rigid-Flex, HDI, Cavities/Embedded)
+2. KiCad (KiCad 9, 10.0.9 stable, and 10.99 / v11 roadmap — distinguish shipped vs roadmap)
+3. EasyEDA (Standard and Pro)
+4. LibrePCB (1.x and 2.x)
+5. Cadence (OrCAD X / Allegro X / Sigrity / Clarity / Celsius / Allegro X Package Designer / Integrity 3D-IC)
+6. Siemens EDA (Xpedition Enterprise / PADS Professional / HyperLynx SI/PI/DRC/SerDes/DDRx / Xpedition Substrate Integrator)
+
+IMPORTANT BASELINE — Do NOT waste space recommending features already present in our local-first, deterministic, offline PCB EDA tool. Our baseline ALREADY includes:
+- Coupled differential-pair routing (concentric bends, trunk/breakout rules, total uncoupled length), single-ended & strobe-offset delay matching, editable tuning patterns, pin-package delay (die_length) & Z-axis via delay, named xSignals through series passives, fly-by/T/star topology constraints.
+- Blind/buried/microvia spans, non-functional inner-layer pad (NFP) suppression, per-face controlled-depth backdrill schedules with depth-tolerance intervals, IPC-4761 via protection, parametric via-stitching grids, track-following RF via fences, 8 planar RF primitives, reference-plane pad cutouts, copper-void audits.
+- 2D quasi-TEM PEX with TICER RC reduction, native SPICE (DC/AC/transient/noise + basic IBIS I/V V/T buffer models + Xyce external engine), DC IR drop + via barrel current + V_min signoff, AC PDN plane-cavity resonance & MLCC charge/impedance/ripple-loss models, EMC pre-compliance risk audit (FCC/CISPR), 3D EM cutout adapters (AWS Palace FEM, openEMS FDTD, PyPEEC quasi-static) + portable CPU/GPU FDTD discontinuity S-parameter extractor + passive SPICE macromodel synthesis, rigid-flex 2D zones & 3D ordered fold collision verification.
+
+RESEARCH FOCUS — Identify deep, genuine high-speed, HDI, advanced packaging, and SI/PI/EMC capabilities that STILL separate enterprise and mainstream EDA platforms from our baseline:
+1. Fiber-Weave Effect (FWE) Skew Analysis & Routing Mitigation:
+   - Modeling glass-weave styles (106, 1080, 2116, 3313, 7628), yarn pitch, resin-vs-glass Dk contrast, worst-case intra-pair skew across trace angle and trace pitch.
+   - Automatic weave-mitigating routing: zig-zag routing patterns, 10-degree rotated trace routing, and rotated-panel / board-angle offset checks (Altium, Allegro X, Xpedition / HyperLynx).
+2. IBIS-AMI SerDes Channel Simulation, Eye Diagrams, Equalization & Compliance Metrics:
+   - Algorithmic Modeling Interface (IBIS-AMI, IBIS 7.x) statistical and bit-by-bit channel simulation beyond basic SPICE IBIS I/V tables.
+   - Eye-diagram height/width/mask margins, jitter decomposition (RJ/DJ/ISI/DCD), BER bathtub curves, TX FFE / RX CTLE / DFE equalization modeling, and IEEE 802.3 Channel Operating Margin (COM), Insertion Loss Deviation (ILD), and Insertion-Loss-to-Crosstalk Ratio (ICR).
+3. Protocol-Specific High-Speed Compliance & Wizard Kits (DDR4/DDR5/LPDDR5, PCIe Gen4/5/6, USB4/DP, Ethernet, MIPI, HBM):
+   - How HyperLynx DDRx Wizard, Cadence Sigrity DDR5/PCIe Compliance, and Altium DDRx workflows combine topology rules, timing-budget spreadsheets (setup/hold margin, slew-rate derating, write-leveling, CA fly-by vs DQ byte-lane skew, ODT/Vref sweep, SSN/crosstalk), and channel loss/return-loss masks into deterministic signoff reports.
+4. High-Speed Via-Transition Structure Synthesis, Backdrill Resonance & Return-Path Automation:
+   - Reusable high-speed via structures / differential via transitions (paired signal vias + auto-sized antipads + surrounding ground return-via arrays + launch stubs tuned to 85/90/100 Ohm differential impedance across layer transitions — Allegro Via Structures, Xpedition High-Speed Via Structures, Altium Via Structures).
+   - Resonant stub frequency analysis for backdrilled and un-backdrilled vias (quarter-wave stub resonance vs signal Nyquist/harmonics), automated return-via insertion during differential and single-ended layer transitions, and differential mode-conversion (SCD21) screening.
+5. Advanced HDI Reliability, Sequential Lamination, Embedded Passives, Cavities & Specialty Substrates:
+   - IPC-2226 / IPC-6012E HDI microvia reliability rules: laser microvia aspect ratio (depth/diameter), max stacked microvia count (2-high vs 3-high), staggered microvia offset minimums, wrap-copper/cap-plating checks, sequential lamination build-up cycles (1+N+1, 2+N+2, any-layer HDI) and stackup symmetry balance.
+   - Board Cavities (milled/laser recessed pockets for bare die/RF/optical modules) and Embedded Components (buried thin-film resistors, buried capacitive laminates, embedded active dies) in Altium, Allegro X, and Xpedition.
+   - Cross-hatched copper pours for flex/RF impedance control (exact hatched-reference impedance modeling, hatch angle/pitch/line-width DRC) and heavy-copper / metal-core / IMS / copper-coin thermal inlays.
+6. IC Package, Interposer, SiP & Chiplet Co-Design (Die-to-PCB):
+   - Wire-bond die-pad rings & bond-wire profile clearances, flip-chip C4 bump arrays, RDL (redistribution layer) routing, substrate-to-PCB pin/netlist co-optimization, and concatenated die-package-PCB channel S-parameter / PDN analysis (Allegro X Package Designer / Integrity 3D-IC, Xpedition Substrate Integrator).
+
+OUTPUT REQUIREMENTS:
+- Compare all 6 platforms systematically per topic, noting clearly which platforms support each feature and which do not (e.g., KiCad, EasyEDA, LibrePCB gaps vs Cadence/Siemens/Altium).
+- Distinguish verified official manuals, standards (IPC-2226, IPC-6012E, IBIS 7.2, IEEE 802.3 COM, JEDEC JESD79-5 DDR5, PCIe CEM), and vendor claims.
+- For each genuine gap, explain the exact physics/data model, acceptance criteria, and how a deterministic, offline, local-first tool can implement it cleanly without proprietary vendor libraries or cloud services.
+- Cite direct public URLs and standard/manual sections. Use clean LF markdown with zero local file paths.

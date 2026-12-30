@@ -6,6 +6,7 @@
 #include "kr/native_board_model.hpp"
 #include "kr/worker_protocol.hpp"
 #include "kr/ai_route_trace.hpp"
+#include "kr/conflict_path_preview.hpp"
 #include "kr/conflict_replay.hpp"
 #include "kr/approved_floorplan.hpp"
 
@@ -86,6 +87,7 @@
 #include "kr/router.hpp"
 #include "kr/router_session_daemon.hpp"
 #include "router_surface.hpp"
+#include "kr/portfolio_pareto.hpp"
 #include "kr/variant_portfolio.hpp"
 #include "kr/routing_plan.hpp"
 #include "kr/ses_reader.hpp"
@@ -104,6 +106,7 @@
 #include "doctor.hpp"
 #include "existing.hpp"
 #include "file_set.hpp"
+#include "gui_runner.hpp"
 #include "name_hint.hpp"
 #include "native_checkpoint.hpp"
 #include "native_plan.hpp"
@@ -139,6 +142,7 @@ const char* kUsage = "hyperroute " KR_VERSION R"( - HyperRoute: hyper-accelerate
 
 Usage:
   hyperroute session [idle_timeout_ms]
+  hyperroute --prompt TEXT [--prompt-out DIR] [--prompt-edit DIR]
   hyperroute --doctor[=json]
   hyperroute --sim-triage BOARD.kicad_pcb [text|json|html] < request.json
   hyperroute --pcb-in BOARD.kicad_pcb --sim-triage REQUEST.json [text|json|html]
@@ -385,6 +389,8 @@ Options:
   --max-drill-aspect N   maximum drill depth divided by diameter (assumed 8)
   --min-inside-radius-mm N  minimum inside radius in mm (assumed 0.25)
   --max-drill-mm N       maximum allowed drill diameter in mm for fab-drill audit (default 6.3)
+  --fab-recommended      route with the preferred via ring and outer component hole clearance.
+                         Retry only open connections at the minimum (direct route with --pcb-in).
   --copper-weight OZ     board audit only: read foil and mask from the stackup (auto), or give
                          positive ounces for missing foil. Unknown rows make the audit incomplete.
   --fab-price-class NAME with --pcb-in alone, list published class limits and crossings as JSON
@@ -481,6 +487,9 @@ Options:
                          cores (attempt 0 is always the unmodified baseline) and keep the single
                          best legal result (fewest verifier violations, most routed, fewest vias,
                          shortest track, lowest attempt index); identical for any --threads
+  --portfolio-pareto     include verified sessions in --report for review before Apply, ordered
+                         by open connections, vias and length in nm (requires --portfolio 2..16).
+                         The automatic winner still goes to --output.
   --variant-portfolio    run the normal route first, then compare five variants (off by default).
                          Keep only verified routes that preserve the original pad connections.
                          All attempts share one time limit. Only the first writes checkpoints.
@@ -532,6 +541,8 @@ Options:
   --gnd-conegotiate      move bottom-layer GND copper to connect open pads (default off)
   --core-grow            double the window of each bounded UNSAT core until a verified route exists,
                          the window limit is reached, or the bare board has no path (default off)
+  --preview-conflicts NET  show one open connection and its conflicts in --report FILE.json
+                         (display only, never added to the session or board)
   --explain-unrouted     for each pad left unrouted, report blockers, congestion, the bounded
                          window minimal UNSAT core or stated reason, and the stage that lost it
                          (stderr and --report; changes no routes)
@@ -773,6 +784,9 @@ Options:
 )" R"(  --spice FILE           Run one .op, .dc, .ac, .tran or .noise analysis. Write JSON to --report or stdout.
   --spice-max-points N   Retain waveform extrema in at most N rows (default 200000).
   --spice-tune SPEC      Search ref,series,min,max,metric,node,target with E12, E24 or E96.
+  --prompt TEXT          Generate, place, route and check a KiCad 10 project from a description.
+  --prompt-out DIR       Write the project here (default prompt-project, or the edit directory).
+  --prompt-edit DIR      Refine a previous project, saving the previous revision under history.
   --sim-triage FILE      Select a simulation method and estimate serial sweep costs. With --pcb-in,
                          FILE is the JSON request. Otherwise FILE is the board and stdin supplies JSON.
   --lint-spice-model FILE Check a local model and record its source in FILE.source.json.
@@ -1267,6 +1281,79 @@ std::string json_str(const std::string& s) {
     }
     o << '"';
     return o.str();
+}
+
+// Build the overlay only while formatting the report, after the copper writers.
+// A diagnostic failure must neither replace the legal result nor publish an unchecked path.
+std::string conflict_preview_json(const Board& board, const RouteResult& result, const RouterOptions& opt,
+                                  const std::string& name) {
+    std::ostringstream json;
+    json.imbue(std::locale::classic());
+    json << std::setprecision(17) << "{\"apply_allowed\":false,\"net\":" << json_str(name);
+    auto unavailable = [&](const std::string& reason) {
+        return json.str() + ",\"reason\":" + json_str(reason) + "}";
+    };
+    const int net = board.net_index(name);
+    if (net < 0) return unavailable("Unknown net");
+    if (result.nets.at(net).complete()) return unavailable("No open connection");
+
+    const auto groups = detail::joined_pad_groups(board, result);
+    ConflictPathGrid grid{-1, -1, {}, {}};
+    for (int pad : board.nets[net].pads) {
+        if (groups.at(pad) < 0) continue;
+        if (grid.source_pad < 0) grid.source_pad = pad;
+        else if (groups[pad] != groups[grid.source_pad]) {
+            grid.target_pad = pad;
+            break;
+        }
+    }
+    if (grid.target_pad < 0) return unavailable("No disconnected pad groups");
+    const auto& from = board.pads[grid.source_pad];
+    const auto& to = board.pads[grid.target_pad];
+    // Bound the full-run search independently of board size. The engine adds
+    // both terminals to the axes and sorts and deduplicates the coordinates.
+    auto axis = [&](double a, double b) {
+        std::vector<double> points{(a + b) / 2};
+        for (double centre : {a, b})
+            for (int offset : {-16, -4, -1, 1, 4, 16})
+                points.push_back(centre + offset * result.grid_um);
+        return points;
+    };
+    grid.x_um = axis(from.pos.x, to.pos.x);
+    grid.y_um = axis(from.pos.y, to.pos.y);
+    ConflictPathPreview draft;
+    try {
+        draft = preview_conflict_path(board, result, grid, opt);
+    } catch (const std::logic_error& e) {
+        return unavailable(e.what());
+    }
+    if (draft.path.empty()) return unavailable("No path on the preview grid");
+
+    auto location = [&](Vec2 point, int layer) {
+        json << "\"x_um\":" << point.x << ",\"y_um\":" << point.y
+             << ",\"layer\":" << json_str(board.layers.at(layer).name);
+    };
+    json << ",\"source\":" << json_str(from.ref + "-" + from.pin)
+         << ",\"target\":" << json_str(to.ref + "-" + to.pin) << ",\"path\":[";
+    const char* sep = "";
+    for (const auto& v : draft.path) {
+        json << sep << "{";
+        location(v.position, v.layer);
+        json << "}";
+        sep = ",";
+    }
+    json << "],\"conflict_count\":" << draft.markers.size() << ",\"markers\":[";
+    constexpr const char* kinds[] = {"clearance", "short", "keepout", "hole", "edge"};
+    sep = "";
+    for (const auto& m : draft.markers) {
+        json << sep << "{";
+        location(m.position, m.layer);
+        json << ",\"kind\":" << json_str(kinds[static_cast<int>(m.kind)])
+             << ",\"object\":" << json_str(m.object) << ",\"id\":" << json_str(m.id)
+             << ",\"net\":" << (m.net < 0 ? "null" : json_str(board.nets.at(m.net).name)) << "}";
+        sep = ",";
+    }
+    return json.str() + "]}";
 }
 
 int check_heights(const KiCadPcb& pcb, const HeightPlan& plan, std::ostream& out) {
@@ -3717,9 +3804,61 @@ KiCadEditSet build_non_native_pcb_edits(const KiCadPcb& pcb_doc,
 
 }  // namespace
 
+static int run_prompt(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    std::map<std::string, std::string> values;
+    for (std::size_t i = 0; i < args.size(); i += 2) {
+        const auto& a = args[i];
+        if (!(a == "--prompt" || a == "--prompt-out" || a == "--prompt-edit") ||
+            i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with("--") ||
+            !values.emplace(a, args[i + 1]).second) {
+            err << "error: use --prompt TEXT [--prompt-out DIR] [--prompt-edit DIR] alone\n";
+            return kExitUsage;
+        }
+    }
+    if (!values.contains("--prompt")) {
+        err << "error: --prompt is required\n";
+        return kExitUsage;
+    }
+    const auto router = gui_find_hyperroute_binary();
+    const auto relative = fs::path("tools") / "prompt_to_pcb.py";
+    auto script = gui_path(router).parent_path() / relative;
+    std::error_code ec;
+    if (!script.is_absolute() || !fs::is_regular_file(script, ec))
+        script = fs::path(__FILE__).parent_path().parent_path() / relative;
+    if (!script.is_absolute() || !fs::is_regular_file(script, ec)) {
+        err << "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute\n";
+        return kExitError;
+    }
+    const auto& edit = values["--prompt-edit"];
+    const auto& dest = values["--prompt-out"];
+    std::vector<std::string> command{"-I", gui_path_text(script), "--prompt=" + values.at("--prompt"),
+                                     "--router=" + router, "--out-dir=" +
+                                     (dest.empty() ? (edit.empty() ? "prompt-project" : edit) : dest)};
+    if (!edit.empty()) command.push_back("--edit-from=" + edit);
+    GuiProcessRunner child;
+#ifdef _WIN32
+    const char* preferred = "python";
+    const char* alternate = "python3";
+#else
+    const char* preferred = "python3";
+    const char* alternate = "python";
+#endif
+    if (!child.start(preferred, command) && !child.start(alternate, command)) {
+        err << "error: --prompt needs Python 3. " << child.snapshot().status_detail << '\n';
+        return kExitError;
+    }
+    while (child.is_running()) std::this_thread::sleep_for(std::chrono::milliseconds(10));
+    const auto result = child.snapshot();
+    for (const auto& line : result.lines) out << line << '\n';
+    return result.exit_code;
+}
+
 static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
                         JobResult* job) {
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
+    if (!args.empty() && (args.front() == "--prompt" || args.front() == "--prompt-out" ||
+                          args.front() == "--prompt-edit"))
+        return run_prompt(args, out, err);
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
@@ -3870,6 +4009,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<ReuseVariant> reuse_variant;
     std::string preroute_file, box_spec;
     std::string record_wave_file, replay_wave_file;
+    std::string preview_net;
     std::string conflict_replay_file;
     std::optional<grid_router::AiRouteTrace> route_trace;
     WaveCapture wave_capture;
@@ -3902,6 +4042,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool autoroute = false;
     bool require_complete = false;
     bool estimate_only = false;
+    bool portfolio_pareto = false;
     bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
     bool time_matching = false;
@@ -3915,6 +4056,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<FabCapabilityProfile> fab_profile;  // empty: the layer count of the board selects it
     bool fab_profile_set = false;
     std::optional<FabWeightMaskOptions> fab_weight_mask;
+    bool fab_recommended = false;
     std::string fab_limits_file;
     std::optional<double> transition_limit_um;
     std::optional<double> return_cap_frequency_hz;
@@ -5070,6 +5212,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             max_drill_mm = v;
             continue;
         }
+        if (a == "--fab-recommended") {
+            fab_recommended = true;
+            continue;
+        }
         if (a == "--copper-weight") {
             double oz = 0;
             if (fab_weight_mask || i + 1 >= args.size() ||
@@ -5286,6 +5432,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         if (a == "--core-grow") {
             opt.core_grow = true;
+            continue;
+        }
+        if (a == "--preview-conflicts") {
+            if (!preview_net.empty() || i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: --preview-conflicts needs one net name\n";
+                return kExitUsage;
+            }
+            preview_net = args[++i];
             continue;
         }
         if (a == "--explain-unrouted") {
@@ -5772,6 +5926,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             opt.speculate = static_cast<int>(v);
             continue;
         }
+        if (a == "--portfolio-pareto") {
+            portfolio_pareto = true;
+            continue;
+        }
         if (a == "--variant-portfolio") {
             variant_portfolio = true;
             continue;
@@ -6229,6 +6387,20 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         place_rounds = 1;
     }
+    if (portfolio_pareto) {
+        if (opt.portfolio < 2 || input.empty() || output.empty() || report.empty()) {
+            err << "error: --portfolio-pareto requires --portfolio 2..16, --input, --output and --report\n";
+            return kExitUsage;
+        }
+        // A plan or retry can run multiple portfolios, and a checkpoint can replace the winner.
+        if (autoroute || !plan_file.empty() || !save_plan_file.empty() || !resume_file.empty() ||
+            !replay_wave_file.empty() || estimate_only || opt.checkpoint || opt.power_width_fallback ||
+            require_complete || !swap_was_is_file.empty() || place_mode != PlacementMode::Off) {
+            err << "error: --portfolio-pareto needs a direct session route without a plan, placement, "
+                   "estimate, replay, checkpoint, power width fallback, --require-complete or --swap-was-is\n";
+            return kExitUsage;
+        }
+    }
     // The observer belongs to one GridRouter. The outer driver can run several,
     // or publish a final live snapshot after it selects the winning route.
     if (!conflict_replay_file.empty() &&
@@ -6282,6 +6454,18 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return kExitError;
             }
         }
+    }
+    if (fab_recommended && (pcb_in.empty() || (pcb_out.empty() && output.empty()) || autoroute ||
+        !plan_file.empty() || !save_plan_file.empty() || !fab_limits_file.empty() || fab_tier_set ||
+        !conflict_replay_file.empty() || !replay_wave_file.empty() || !record_wave_file.empty() ||
+        opt.live || opt.stage_hashes || add_teardrops || repair_hygiene ||
+        opt.allow_partial_vias || opt.arc_fillets || opt.tangent_paths || opt.checkpoint || opt.auto_planes ||
+        !opt.plane_specs.empty() || opt.power_width_fallback || variant_portfolio || place_set || estimate_only ||
+        !opt.widen_kept.empty() || route_surface ||
+        (input.empty() && (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty())))) {
+        err << "error: --fab-recommended needs a direct --pcb-in route with a built-in profile, "
+               "through vias and straight tracks. Use it without plans, other retries or checkpoints.\n";
+        return kExitUsage;
     }
     if (fab_weight_mask && (pcb_in.empty() || !pcb_out.empty() || !input.empty() || !output.empty() || !fab_limits_file.empty() ||
                             !inspect_gerber_path.empty() || autoroute || place_set || add_teardrops || repair_hygiene)) {
@@ -9214,6 +9398,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         return kExitUsage;
     }
 
+    if (!preview_net.empty() && (estimate_only || to_lower_ascii(fs::path(report).extension().string()) != ".json")) {
+        err << "error: --preview-conflicts requires routing with --report FILE.json\n";
+        return kExitUsage;
+    }
     const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
     if (!native_pcb_only && (input.empty() || (!estimate_only && output.empty()))) {
         err << "error: --input and --output are required. See --help.\n";
@@ -9902,6 +10090,27 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     std::unique_ptr<CheckpointWriter> ckpt;
     RouterOptions route_opt = opt;
+    std::vector<std::string> pareto_rows;
+    if (portfolio_pareto) {
+        route_opt.on_portfolio_choice = [&](const PortfolioChoice& choice, const RouteResult& result) {
+            std::ostringstream ses;
+            write_ses(ses, board, result, out_path.filename().string(), in_path.filename().string());
+            const std::string bytes = ses.str();
+            std::ostringstream row;
+            row.imbue(std::locale::classic());
+            row << R"({"attempt_index":)" << choice.attempt_index
+                << R"(,"open_connections":)" << choice.open_connections
+                << R"(,"via_count":)" << choice.via_count
+                << R"(,"total_length_nm":)" << choice.wirelength_nm
+                << R"(,"is_default_selection":)" << std::boolalpha << choice.is_default_selection
+                << R"(,"connections":)" << result.connections
+                << R"(,"nets_complete":)" << result.nets_complete
+                << R"(,"nets_to_route":)" << result.nets_to_route
+                << R"(,"ses_sha256":)" << json_str(input_sha256(bytes))
+                << R"(,"ses":)" << json_str(bytes) << '}';
+            pareto_rows.push_back(row.str());
+        };
+    }
     route_opt.initial_session.clear();
     route_opt.protected_areas.clear();
     detail::configure_live_clock(route_opt);
@@ -10156,6 +10365,9 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 return fail("output.write", conflict_replay_file, "Cannot write the conflict record.");
             if (!report.empty()) status.completed.push_back(conflict_replay_file);
             err << "conflict replay storage: " << replay.storage_bytes() << " bytes\n";
+        } else if (fab_recommended) {
+            const auto profile = fab_profile.value_or(default_fab_capability_profile(static_cast<int>(board.layers.size())));
+            res = route_with_fab_margins(board, *pcb_in_doc, route_opt, profile);
         } else {
             res = route_board(board, route_opt);
         }
@@ -10754,6 +10966,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (pour_layer_cost) r << ",\n  \"pour_layer_cost\": " << pour_json;
         if (res.portfolio.size > 0)
             r << ",\n  \"portfolio\": " << portfolio_json(res.portfolio);
+        if (portfolio_pareto) {
+            r << ",\n  \"portfolio_pareto\": {\"pareto_size\":" << pareto_rows.size() << ",\"frontier\":[";
+            for (std::size_t i = 0; i < pareto_rows.size(); ++i) r << (i ? "," : "") << pareto_rows[i];
+            r << "]}";
+        }
         if (complete) r << ",\n  \"complete_route_verified\": " << (complete_code == kExitOk ? "true" : "false");
         if (variant_portfolio_report)
             r << ",\n  \"variant_portfolio\": " << variant_portfolio_report_json(*variant_portfolio_report);
@@ -10920,6 +11137,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
             r << (cg.entries.empty() ? "" : "\n  ") << "]}";
         }
+        if (!preview_net.empty())
+            r << ",\n  \"conflict_preview\": " << conflict_preview_json(board, res, opt, preview_net);
         r << ",\n  \"top_searches\": " << searches_json(res) << ",\n  \"unrouted_nets\": [";
         bool first = true;
         for (std::size_t i = 0; i < board.nets.size(); ++i)

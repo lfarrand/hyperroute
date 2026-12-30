@@ -607,15 +607,6 @@ void local_times(std::ostream& out, const CircuitTrial& t, bool reference) {
     const double numeric = reference ? p.numeric_seconds : s.numeric_seconds;
     const double solve = reference ? p.solve_seconds : s.solve_seconds;
     const double verify = reference ? p.verify_seconds : s.verify_seconds;
-#ifndef KR_SPICE_ACCELERATE
-    // Normal portable builds compile out LU phase clocks.
-    if (reference) {
-        out << "{\"input_parse\":" << t.parse_seconds << ",\"setup\":" << t.setup_seconds
-            << ",\"sample_loop\":" << t.seconds << ",\"output\":" << t.output_seconds
-            << ",\"dominant\":null,\"total\":" << t.total_seconds << '}';
-        return;
-    }
-#endif
     const auto lu = symbolic + numeric + solve + s.probe_seconds;
     const auto assembly = std::max(0., t.seconds - lu - verify);
     const auto peak = std::max({t.parse_seconds, t.setup_seconds, assembly, lu, verify, t.output_seconds});

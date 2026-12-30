@@ -1932,6 +1932,102 @@ TEST_CASE("cli: pads off the board are not counted, and the summary and the repo
     CHECK_THAT(cli({"--help"}).out, ContainsSubstring("not wholly inside the board outline is off the board"));
 }
 
+TEST_CASE("cli: a marked draft appears only in its JSON preview", "[cli][conflict_preview]") {
+    TempDir d;
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "A1", 2000, 3000}, {"TP1", "A2", 18000, 3000}};
+    spec.nets = {{"A", {"A1-1", "A2-1"}}};
+    spec.extra_structure = "(keepout stop (circle F.Cu 2400 18000 3000))\n"
+                           "(keepout stop (circle B.Cu 2400 18000 3000))\n";
+    const auto dsn = d.file("test.dsn", krtest::make_dsn(spec));
+    const auto board = d.file("test.kicad_pcb", R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+      (gr_rect (start 0 -10) (end 20 0) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+      (footprint "T:TP" (layer "F.Cu") (at 2 -3) (property "Reference" "A1" (at 0 0) (layer "F.SilkS"))
+        (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net "A")))
+      (footprint "T:TP" (layer "F.Cu") (at 18 -3) (property "Reference" "A2" (at 0 0) (layer "F.SilkS"))
+        (pad "1" thru_hole circle (at 0 0) (size 1.6 1.6) (drill 0.8) (layers "*.Cu") (net "A")))))pcb");
+    const auto original = read_file(board);
+    const auto ses = d.at("out.ses"), pcb = d.at("out.kicad_pcb"), report = d.at("out.json");
+    std::vector<std::string> args{"--input", dsn, "--output", ses, "--pcb-in", board, "--pcb-out", pcb,
+                                  "--report", report, "--threads", "1"};
+    REQUIRE(cli(args).code == kExitPartial);
+    const auto session = read_file(ses), native = read_file(pcb);
+    const auto saved_session = read_ses(session);
+    const auto saved_board = read_kicad_pcb(native);
+    CHECK(saved_session.wires.empty());
+    CHECK(saved_session.vias.empty());
+    CHECK(saved_board.segments.empty());
+    CHECK(saved_board.vias.empty());
+    CHECK(read_file(report).find("conflict_preview") == std::string::npos);
+    args.insert(args.end(), {"--preview-conflicts", "A"});
+    std::string expected;
+    for (const auto* threads : {"1", "4", "8", "1"}) {
+        args[11] = threads;
+        const auto run = cli(args);
+        INFO(run.err);
+        REQUIRE(run.code == kExitPartial);
+        CHECK(read_file(board) == original);
+        CHECK(read_file(ses) == session);
+        CHECK(read_file(pcb) == native);
+        const auto text = read_file(report);
+        detail::JsonValue doc;
+        std::string error;
+        REQUIRE(detail::StrictJsonParser(text).parse(doc, error));
+        const auto& draft = doc.obj_val.at("conflict_preview").obj_val;
+        REQUIRE(draft.at("apply_allowed").kind == detail::JsonValue::Kind::Bool);
+        CHECK_FALSE(draft.at("apply_allowed").bool_val);
+        CHECK(draft.at("source").str_val == "A1-1");
+        CHECK(draft.at("target").str_val == "A2-1");
+        REQUIRE(draft.at("path").arr_val.size() == 2);
+        CHECK(draft.at("path").arr_val.front().obj_val.at("x_um").num_val == 2000);
+        CHECK(draft.at("path").arr_val.back().obj_val.at("x_um").num_val == 18000);
+        CHECK(draft.at("conflict_count").int_val == 1);
+        // Run the exact checker on the serialized coordinates, independently of the search.
+        const auto model = read_dsn(read_file(dsn));
+        RouteResult trial;
+        trial.nets.resize(model.nets.size());
+        RoutedWire wire{0, spec.width, {}};
+        for (const auto& vertex : draft.at("path").arr_val) {
+            REQUIRE(vertex.obj_val.at("layer").str_val == "F.Cu");
+            wire.pts.push_back({vertex.obj_val.at("x_um").num_val, vertex.obj_val.at("y_um").num_val});
+        }
+        trial.nets.at(model.net_index("A")).wires.push_back(wire);
+        const auto findings = verify_routes(model, trial, {});
+        CHECK(findings.size() == draft.at("markers").arr_val.size());
+        REQUIRE(draft.at("markers").arr_val.size() == 1);
+        const auto& mark = draft.at("markers").arr_val.front().obj_val;
+        CHECK(mark.at("kind").str_val == "keepout");
+        CHECK(mark.at("object").str_val == "stop");
+        CHECK(mark.at("id").str_val == "keepout/0");
+        CHECK(mark.at("x_um").num_val == 18000);
+        CHECK(mark.at("y_um").num_val == 3000);
+        CHECK(mark.at("layer").str_val == "F.Cu");
+        const auto pos = text.find("\"conflict_preview\"");
+        const auto payload = text.substr(pos, text.find('\n', pos) - pos);
+        if (expected.empty()) expected = payload;
+        CHECK(payload == expected);
+    }
+    args.back() = "unknown";
+    REQUIRE(cli(args).code == kExitPartial);
+    CHECK_THAT(read_file(report), ContainsSubstring("Unknown net"));
+    args.back() = "A";
+    spec.extra_structure += "(keepout \"kr_graphic|mask|board|F.Cu|claim\" (circle F.Cu 300 6000 8000))\n";
+    d.file("test.dsn", krtest::make_dsn(spec));
+    REQUIRE(cli({"--input", dsn, "--output", ses, "--report", report, "--preview-conflicts", "A"}).code == kExitPartial);
+    CHECK_THAT(read_file(report), ContainsSubstring("Conflict preview requires independent"));
+    d.file("test.dsn", good_dsn());
+    REQUIRE(cli({"--input", dsn, "--output", ses, "--report", report, "--preview-conflicts", "A"}).code == kExitOk);
+    CHECK_THAT(read_file(report), ContainsSubstring("No open connection"));
+    for (const auto* name : {"oops.ses", "oops.kicad_pcb", "oops.SES"}) {
+        args[9] = d.file(name, "untouched");
+        CHECK(cli(args).code == kExitUsage);
+        CHECK(read_file(args[9]) == "untouched");
+    }
+    CHECK(cli({"--preview-conflicts"}).code == kExitUsage);
+    CHECK(cli({"--input", dsn, "--output", ses, "--preview-conflicts", "A"}).code == kExitUsage);
+}
+
 TEST_CASE("cli: partial results exit with code 2 and list unrouted nets", "[cli]") {
     TempDir d;
     krtest::BoardSpec s;

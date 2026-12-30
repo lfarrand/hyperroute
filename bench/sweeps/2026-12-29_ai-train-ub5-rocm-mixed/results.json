@@ -1,0 +1,597 @@
+{
+  "circuits": {
+    "sealed": {
+      "families": {
+        "nxp-esc": 24
+      },
+      "n": 24,
+      "sha256": "5ace6bf0c60f60409a30b87f06aabcd2d1866f7790cd08fd658a0ea9ee0a6a4f",
+      "synthetic": 0,
+      "unknown": 2
+    },
+    "train": {
+      "families": {
+        "feast": 21,
+        "glasgow": 104,
+        "ng-rc": 3,
+        "rc_band": 8,
+        "rc_high": 8,
+        "rc_low": 8,
+        "rlc_low": 8
+      },
+      "n": 160,
+      "sha256": "5f8fe255684b9e793bd12fc1d41369faea44a01ea1f774ac6d8c0bdca6890734",
+      "synthetic": 32,
+      "unknown": 9
+    },
+    "valid": {
+      "families": {
+        "usb-pd": 24
+      },
+      "n": 24,
+      "sha256": "cef6b4029717f7abaa546713e567d5071c42ae58bc6fc8ce3c3b8e8018163b02",
+      "synthetic": 0,
+      "unknown": 2
+    }
+  },
+  "device": {
+    "arch": "gfx1100",
+    "bytes": 25753026560,
+    "free_before": 11614027776,
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "hip": "7.1.52802",
+    "hip_name": "AMD Radeon Graphics",
+    "kernel": "7.0.0-56-generic",
+    "pci_bus": 6,
+    "rocminfo": "7.1.1-0ubuntu1",
+    "seed": 1229626,
+    "torch": "2.12.1+rocm7.1",
+    "torch.bfloat16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9375,
+      "loss": 511.8696594238281
+    },
+    "torch.float16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9609375,
+      "loss": 511.9073486328125
+    },
+    "uuid": "GPU-e1669a0b308181e6"
+  },
+  "item625": true,
+  "packs": {
+    "hyperroute-circuit-advisor-qwen3-4b-rocm-mixed-v1": {
+      "archive_sha256": "3e0bd1ae72c1d971c2a9933eaf45a692f5f5cc590c892af827d0e54aaa6a7b70",
+      "bit_flips_rejected": 8,
+      "bytes": 10922323,
+      "manifest_sha256": "deaf7b5344147c243c4e18ff44fdb4f2330303575892e10f99b2fe44be8c9d33"
+    },
+    "hyperroute-tier2-guidance-onnx-mixed-v1": {
+      "archive_sha256": "f9472354bb68ce56ebb2f10bf9727dc941cd58e01bc9ef6cfa7c7dd2455ff4d0",
+      "bit_flips_rejected": 7,
+      "bytes": 50781,
+      "manifest_sha256": "a29a46acd75698971a7787ded59f63840360b6582930d4d9237f626fafd1578c"
+    }
+  },
+  "release_approved": false,
+  "review_sha256": "9909b0a7f758c4e3efae0f91061dd8d39f769c27649b7c3af1132927dc4ca2c0",
+  "runtime": {
+    "numpy": "2.6.0",
+    "onnx": "1.24.0",
+    "onnxruntime": "1.32.0",
+    "peft": "0.18.1",
+    "torch": "2.12.1+rocm7.1",
+    "transformers": "4.57.6"
+  },
+  "source_files": 29,
+  "tier2": {
+    "all": {
+      "fixed": {
+        "complete": {
+          "auc": 0.885647909137842,
+          "brier": 0.1225732011438812,
+          "n": 383,
+          "positives": 234
+        },
+        "congestion": {
+          "auc": 0.8933149378104543,
+          "brier": 0.19279332474770922,
+          "n": 3475,
+          "positives": 2898
+        },
+        "rankable": 351,
+        "top3_hit": 0.5327635327635327,
+        "top3_overlap": 0.46153846153846156
+      },
+      "model": {
+        "complete": {
+          "auc": 0.969956404520163,
+          "brier": 0.07935788097639468,
+          "n": 383,
+          "positives": 234
+        },
+        "congestion": {
+          "auc": 0.9713302546547969,
+          "brier": 0.05193207162640448,
+          "n": 3475,
+          "positives": 2898
+        },
+        "rankable": 351,
+        "top3_hit": 0.5213675213675214,
+        "top3_overlap": 0.459639126305793
+      }
+    },
+    "data_sha256": [
+      "f601ff20f9be9b055cbad78e35328417d17f575b6f778991f9637420acecc868",
+      "85f387fea7939edb69bdf3ddd3f28c9ac1c411eb01fbf72738d6f67136342326"
+    ],
+    "epoch": 58,
+    "generated": {
+      "fixed": {
+        "complete": {
+          "auc": 0.9650281425891182,
+          "brier": 0.08341951056151195,
+          "n": 335,
+          "positives": 205
+        },
+        "congestion": {
+          "auc": 0.9673024705573616,
+          "brier": 0.19319470446570935,
+          "n": 3027,
+          "positives": 2756
+        },
+        "rankable": 317,
+        "top3_hit": 0.555205047318612,
+        "top3_overlap": 0.47108307045215564
+      },
+      "model": {
+        "complete": {
+          "auc": 0.986266416510319,
+          "brier": 0.04413463657329752,
+          "n": 335,
+          "positives": 205
+        },
+        "congestion": {
+          "auc": 0.9966085401057203,
+          "brier": 0.012965880391395474,
+          "n": 3027,
+          "positives": 2756
+        },
+        "rankable": 317,
+        "top3_hit": 0.5236593059936908,
+        "top3_overlap": 0.4584647739221872
+      }
+    },
+    "layouts": [
+      716,
+      270,
+      383
+    ],
+    "max_abs": 0.0,
+    "nxp": {
+      "fixed": {
+        "complete": {
+          "auc": 0.5,
+          "brier": 0.3958333333333333,
+          "n": 48,
+          "positives": 29
+        },
+        "congestion": {
+          "auc": 0.7214167357083678,
+          "brier": 0.19008132384059673,
+          "n": 448,
+          "positives": 142
+        },
+        "rankable": 34,
+        "top3_hit": 0.3235294117647059,
+        "top3_overlap": 0.37254901960784315
+      },
+      "model": {
+        "complete": {
+          "auc": 0.6206896551724138,
+          "brier": 0.3251867742063436,
+          "n": 48,
+          "positives": 29
+        },
+        "congestion": {
+          "auc": 0.8044739022369511,
+          "brier": 0.3152147967790211,
+          "n": 448,
+          "positives": 142
+        },
+        "rankable": 34,
+        "top3_hit": 0.5,
+        "top3_overlap": 0.47058823529411764
+      }
+    },
+    "peak_bytes": 133933568,
+    "rank_agreement": 1.0,
+    "sha256": "5b3cb2eaa1732c029dab403dfbd0f0e985d11962af6f1482b714e9fdf437feab",
+    "source_split": {
+      "glasgow": "train",
+      "nxp-esc": "test",
+      "usb-pd": "valid"
+    },
+    "target": "at least one first-pass conflict incidence",
+    "valid_brier": 0.01791173219680786
+  },
+  "tier3": {
+    "Qwen2.5-1.5B-Instruct": {
+      "base": "6c474c755b781996db78485af9e785ec9a4cacc87e84ea2c0c1d308efa34db69",
+      "batch": 5,
+      "beta": 0.1,
+      "dpo": {
+        "first4": 0.6863707482814789,
+        "last4": 0.6530365705490113,
+        "max_grad_norm": 4.050018310546875,
+        "mean_loss": 0.6716137297451497,
+        "peak_bytes": 3576412672,
+        "sha256": "06065b10aa183c726ede4ca12062b84715148f53ba2be25ee41486f23559c54b",
+        "steps": 32
+      },
+      "human": {
+        "first4": 1.989932619035244,
+        "last4": 0.21210527356015518,
+        "max_grad_norm": 12.037915229797363,
+        "mean_loss": 0.807124867082166,
+        "peak_bytes": 3536104960,
+        "sha256": "9f15a5b1b9ca78cc4022913ae6a89890633d781444f9618f71b1a3a385635ccc",
+        "steps": 32
+      },
+      "item634": {
+        "action": "rejected",
+        "generation": 1,
+        "reason": "Unsupported claim"
+      },
+      "rates": {
+        "dpo": 8e-06,
+        "sft": 0.00012
+      },
+      "replay": {
+        "base": {
+          "max_abs_logp": 0.4881782531738281,
+          "mean_abs_logp": 0.20562108357747397,
+          "n": 6,
+          "rank_agreement": 6
+        },
+        "dpo": {
+          "max_abs_logp": 0.49187278747558594,
+          "mean_abs_logp": 0.21878538529078165,
+          "n": 6,
+          "rank_agreement": 6
+        },
+        "human": {
+          "max_abs_logp": 0.6587352752685547,
+          "mean_abs_logp": 0.2376310502489408,
+          "n": 6,
+          "rank_agreement": 6
+        },
+        "sft": {
+          "max_abs_logp": 0.6433825492858887,
+          "mean_abs_logp": 0.20088232308626175,
+          "n": 6,
+          "rank_agreement": 6
+        }
+      },
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "sealed": {
+        "base": {
+          "abstain": 10,
+          "answerable": 22,
+          "citation": 0,
+          "correct_refusal": 2,
+          "electrical": 3,
+          "exact": 2,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 22,
+          "unknown": 2,
+          "value": 1
+        },
+        "dpo": {
+          "abstain": 4,
+          "answerable": 22,
+          "citation": 20,
+          "correct_refusal": 2,
+          "electrical": 18,
+          "exact": 17,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 15
+        },
+        "human": {
+          "abstain": 4,
+          "answerable": 22,
+          "citation": 17,
+          "correct_refusal": 2,
+          "electrical": 19,
+          "exact": 16,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 23,
+          "unknown": 2,
+          "value": 17
+        },
+        "sft": {
+          "abstain": 4,
+          "answerable": 22,
+          "citation": 17,
+          "correct_refusal": 2,
+          "electrical": 18,
+          "exact": 15,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 15
+        }
+      },
+      "seed": 1229626,
+      "selection": "dpo",
+      "sft": {
+        "first4": 2.0292573049664497,
+        "last4": 0.39717515343800186,
+        "max_grad_norm": 10.052276611328125,
+        "mean_loss": 0.9792917181854136,
+        "peak_bytes": 3576412672,
+        "sha256": "18ba27340e2549592f3cc7a09be0d7fb68e88b087cd0984e439c45a889b33c8c",
+        "steps": 32
+      },
+      "tokens": "137040b427d9b98f6984a80b4955e77e131f34cc98fb97fd312deedc389c4543",
+      "trainable": 1089536,
+      "valid": {
+        "base": {
+          "abstain": 4,
+          "answerable": 22,
+          "citation": 0,
+          "correct_refusal": 2,
+          "electrical": 0,
+          "exact": 2,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 19,
+          "unknown": 2,
+          "value": 0
+        },
+        "dpo": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 20,
+          "correct_refusal": 2,
+          "electrical": 9,
+          "exact": 11,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 9
+        },
+        "human": {
+          "abstain": 4,
+          "answerable": 22,
+          "citation": 19,
+          "correct_refusal": 2,
+          "electrical": 8,
+          "exact": 10,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 8
+        },
+        "sft": {
+          "abstain": 4,
+          "answerable": 22,
+          "citation": 19,
+          "correct_refusal": 2,
+          "electrical": 8,
+          "exact": 10,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 8
+        }
+      }
+    },
+    "Qwen3-4B-Instruct-2507": {
+      "base": "525f0a83b18433d64249cd9bcc91fa73501b78667c6740074a9b59be110822c0",
+      "batch": 5,
+      "beta": 0.1,
+      "dpo": {
+        "first4": 0.6773587733507156,
+        "last4": 0.4950351566076279,
+        "max_grad_norm": 4.506304740905762,
+        "mean_loss": 0.5748333852738142,
+        "peak_bytes": 8897512960,
+        "sha256": "d74216cc87fed18891fe935d1a50aa5b39973b51625e23b29a036acd04bf7348",
+        "steps": 32
+      },
+      "human": {
+        "first4": 1.8165844215836842,
+        "last4": 0.15512186469823064,
+        "max_grad_norm": 16.698633193969727,
+        "mean_loss": 0.5951395336072691,
+        "peak_bytes": 8829156352,
+        "sha256": "4eaf1e53bb70db586dfa368c567fb01e19d6040f1f82b22caec6dbcfe02d6cf1",
+        "steps": 32
+      },
+      "item634": {
+        "action": "rejected",
+        "generation": 1,
+        "reason": "Unsupported claim"
+      },
+      "rates": {
+        "dpo": 8e-06,
+        "sft": 0.00012
+      },
+      "replay": {
+        "base": {
+          "max_abs_logp": 0.9101791381835938,
+          "mean_abs_logp": 0.32382736555670516,
+          "n": 6,
+          "rank_agreement": 6
+        },
+        "dpo": {
+          "max_abs_logp": 1.1261730194091797,
+          "mean_abs_logp": 0.2930612404209872,
+          "n": 6,
+          "rank_agreement": 6
+        },
+        "human": {
+          "max_abs_logp": 1.0019264221191406,
+          "mean_abs_logp": 0.24009919244175157,
+          "n": 6,
+          "rank_agreement": 6
+        },
+        "sft": {
+          "max_abs_logp": 1.115976333618164,
+          "mean_abs_logp": 0.20213976921513677,
+          "n": 6,
+          "rank_agreement": 6
+        }
+      },
+      "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "sealed": {
+        "base": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 19,
+          "correct_refusal": 2,
+          "electrical": 11,
+          "exact": 5,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 4
+        },
+        "dpo": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 22,
+          "correct_refusal": 2,
+          "electrical": 21,
+          "exact": 23,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 21
+        },
+        "human": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 22,
+          "correct_refusal": 2,
+          "electrical": 22,
+          "exact": 24,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 22
+        },
+        "sft": {
+          "abstain": 1,
+          "answerable": 22,
+          "citation": 22,
+          "correct_refusal": 1,
+          "electrical": 21,
+          "exact": 22,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 21
+        }
+      },
+      "seed": 1229626,
+      "selection": "dpo",
+      "sft": {
+        "first4": 2.248086766262713,
+        "last4": 0.28389997732156186,
+        "max_grad_norm": 12.768377304077148,
+        "mean_loss": 0.9021249907902017,
+        "peak_bytes": 8897512960,
+        "sha256": "00668c509b7edc2832d1442bf2f681eb0db8a29f71cf06645b134af3408d039e",
+        "steps": 32
+      },
+      "tokens": "92f824e36870340788d369c36a93ae3c714bb1b35f26a321116964cdd96ab5e1",
+      "trainable": 2949120,
+      "valid": {
+        "base": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 22,
+          "correct_refusal": 2,
+          "electrical": 12,
+          "exact": 3,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 0,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 1
+        },
+        "dpo": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 22,
+          "correct_refusal": 2,
+          "electrical": 19,
+          "exact": 21,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 1,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 19
+        },
+        "human": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 22,
+          "correct_refusal": 2,
+          "electrical": 19,
+          "exact": 20,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 1,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 18
+        },
+        "sft": {
+          "abstain": 2,
+          "answerable": 22,
+          "citation": 22,
+          "correct_refusal": 2,
+          "electrical": 18,
+          "exact": 19,
+          "lost_citations_vs_base": 0,
+          "lost_values_vs_base": 1,
+          "n": 24,
+          "preference": 24,
+          "unknown": 2,
+          "value": 17
+        }
+      }
+    }
+  },
+  "training_approved": true
+}

@@ -3,6 +3,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <filesystem>
@@ -94,6 +95,18 @@ TEST_CASE("GUI option catalog covers 100% of CLI options with zero drift", "[gui
         CHECK(std::string(kr::gui_category_short_label(c)).size() > 0);
         CHECK(std::string(kr::gui_category_description(c)).size() > 0);
     }
+}
+
+TEST_CASE("GUI conflict preview requires a separate JSON report", "[gui_model][conflict_preview]") {
+    kr::GuiOptionState state;
+    state.set_string("input", "test.dsn");
+    state.set_string("output", "test.ses");
+    state.set_string("preview_conflicts", "A");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("report", "test.kicad_pcb");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("report", "test.json");
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
 
 TEST_CASE("Local blocker repair keeps the order of the pad requests", "[gui_model][item236]") {
@@ -211,6 +224,21 @@ TEST_CASE("The Gerber overlay needs a plot and a local page", "[gui_model][gerbe
     st.set_string("inspect_gerber", "fab.zip");
     CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
     st.set_string("report", "out.json");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+}
+
+TEST_CASE("Portfolio sessions need a direct route and a report", "[gui_model][item280]") {
+    kr::GuiOptionState st;
+    st.set_string("input", "board.dsn");
+    st.set_string("output", "board.ses");
+    st.set_bool("portfolio_pareto", true);
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+    st.set_int("portfolio", 4);
+    st.set_string("report", "board.json");
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
+    const auto args = kr::gui_build_cli_args(st);
+    CHECK(std::count(args.begin(), args.end(), "--portfolio-pareto") == 1);
+    st.set_bool("checkpoint", true);
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(st)));
 }
 

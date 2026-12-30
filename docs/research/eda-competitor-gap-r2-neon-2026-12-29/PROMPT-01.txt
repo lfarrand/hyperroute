@@ -1,0 +1,38 @@
+Deep technical research on end-to-end PCB authoring UX, interactive layout and schematic ergonomics, stackup/padstack editors, library workflows, and cross-EDA interoperability across six major EDA platforms through December 2026:
+1. Altium Designer / Altium 365 (offline-implementable capabilities)
+2. KiCad (KiCad 9, 10.0.9 stable, and 10.99 / v11 roadmap — distinguish shipped vs roadmap)
+3. EasyEDA (Standard and Pro — offline-implementable workflows and file formats)
+4. LibrePCB (1.x and 2.x releases)
+5. Cadence (OrCAD X / Allegro / Allegro X Design Platform)
+6. Siemens EDA (Xpedition Enterprise / PADS Professional)
+
+IMPORTANT BASELINE — Do NOT waste space recommending features already present in our local-first, deterministic, offline PCB EDA tool. Our baseline ALREADY includes:
+- Deterministic autorouter, differential pairs, bus corridors, user-drawn guide polylines, length/delay matching with editable tuning patterns after reload, pin-package & Z-axis via delay, named xSignals, blind/buried/microvia spans, teardrops, BGA/QFN escape lanes, tangent+arc smoothing.
+- Basic desktop 2D/3D workspace, basic trace drawing, bounded obstacle drag, via insertion, group routing gesture, pair/part drag with connected traces, topology-locked track drag, live clearance overlay, schematic viewer/editor, forward/backward KiCad schematic-PCB sync, cross-probing, select-similar, multi-layout project per root sheet.
+- Constraint precedence explanation, unit-checked formula constraints, change-sensitive rule waivers, five-layer library identity model (Symbol/Component/Package/Device/Part) with project snapshots and CSV pin tables, linked schematic+layout Design Blocks across repeated channels, offline resource transfer check.
+- Clean-room board readers for KiCad 10, Altium .PcbDoc, Allegro .brd, EAGLE XML .brd, EasyEDA Standard, EasyEDA Pro (.epro/.epro2/.eprj2/.eprj3), and Gerber/Excellon.
+- Natural-language prompt-to-PCB generation for KiCad 10 schematics/layouts with a verified component catalog.
+
+RESEARCH FOCUS — Identify concrete, deep, day-to-day authoring UX and engineering capability gaps that STILL separate these 6 EDA suites from our baseline:
+1. Interactive Push-and-Shove, Hug-and-Push, Gloss, Retrace & Multi-Trace / Differential-Pair Interactive Routing:
+   - Compare KiCad PNS (walkaround, shove tracks/vias, hug-and-push, drag-with-shove, differential-pair shove, posture flip, inline tuning), Altium Interactive Router (Push/Hug-and-Push/Ignore, Gloss/Retrace selected traces to updated rules, Follow-Me, Multi-Route, ActiveRoute nuances), Cadence Allegro X (Slide, Hug, Shove, Dynamic Gloss, Auto-Interactive Delay Tune / AiDT, Auto-Interactive Phase Tune / AiPT, Contour/Bus routing), and Siemens Xpedition (Dynamic Interactive Routing, Hug/Push/Shove, Sketch Router unpack/fanout/tune, Gloss).
+   - Pinpoint exact interactive editing algorithms, live HUD/feedback behaviors, and post-route Gloss/Retrace operations that engineers rely on daily.
+2. Deep Schematic Capture, Hierarchy & Annotation Ergonomics:
+   - Multi-unit heterogeneous symbols (e.g., multi-bank FPGAs/SoCs, multi-gate op-amps) with unit-level pin/gate swapping across sheets.
+   - Schematic Signal Harnesses, Bus Aliases, Interface Ports, and typed multi-signal bundles (Altium Signal Harness, KiCad Bus Definitions/Aliases, OrCAD/Allegro Interface Ports, Xpedition Bus/Composite Nets).
+   - Geographical PCB-to-schematic RefDes re-annotation (back-annotating designators by board X/Y scan order with forward/backward ECO safety).
+   - Schematic-level Assembly Variant visual rendering (DNP crosses, alternate parameter values, fitted/not-fitted sheet views), live online ERC during wiring, net-tie / star-ground schematic primitives, schematic-embedded rule/impedance/diff-pair directives, and hierarchical sheet parameter inheritance.
+3. Physical Layer Stackup & Material Library Editor:
+   - Compare Altium Layer Stack Manager, Allegro Cross-Section Editor, Xpedition Stackup Editor, KiCad Board Setup Stackup, EasyEDA Pro Stackup, and LibrePCB stackup models.
+   - Core vs prepreg construction, glass-weave styles (106, 1080, 2116, 3313, 7628), resin content, causal frequency-dependent Dk/Df dispersion models (Djordjevic-Sarkar), copper foil roughness (Hammerstad-Bekkadal, Huray), solder-mask over microstrip Dk/thickness, multi-zone rigid-flex sub-stackups, and coupled impedance-profile synthesis (single-ended, differential, coplanar waveguide, broadside-coupled).
+4. Padstack, Custom Pad, Mechanical Drill & Special Feature Authoring:
+   - Compare Cadence Padstack Editor, Altium Padstack, KiCad 10/11 Custom Padstacks, Xpedition Padstack Editor, and LibrePCB Package Editor.
+   - Per-layer custom pad/antipad/thermal-spoke shapes & spoke angles, countersink/counterbore/backspotface mechanical drills, press-fit compliant-pin hole tolerances, castellated edge half-holes & edge-plating, custom solder-mask/paste window sculpting (homeplate/windowpane thermal pads).
+5. Library Authoring UX & Cross-EDA Schematic/Library Interchange Gaps:
+   - Datasheet-driven parametric symbol/footprint/3D wizards (IPC-7351B/C density tiers, BGA/QFN/DFN/LCC/connector wizards), EasyEDA Pro / Altium / Cadence CIS / Siemens EDM / LibrePCB parametric library query & lifecycle UX.
+   - Cross-EDA schematic and library formats NOT yet imported: Altium .SchDoc/.SchLib/.PcbLib, OrCAD Capture .DSN/.OLB, LibrePCB .lp projects/libraries, EAGLE .sch, EDIF 2.0.0 schematic/netlist interchange.
+
+OUTPUT REQUIREMENTS:
+- Compare all 6 platforms systematically per topic, distinguishing verified official manuals/release notes from vendor claims or prerelease/roadmap details.
+- For each genuine engineering gap, describe the exact data model, user workflow, failure modes caught, and how a deterministic, offline, local-first EDA tool can implement it cleanly without cloud lock-in or vendor IP.
+- Cite direct public URLs and specification/manual section names. Use clean LF markdown with zero local file paths.

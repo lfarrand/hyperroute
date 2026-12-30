@@ -252,6 +252,14 @@ such as `--time-limit-s 600` (plugin default 300 seconds). If no window appears,
 check `hyperroute-ipc.log` in the temporary directory. Without a graphical UI,
 routing normally applies directly. See the [plugin setup guide](docs/USER_GUIDE.md#route-from-inside-kicad-plugins).
 
+To compare verified sessions in the IPC preview, set
+`HYPERROUTE_ARGS="--portfolio 4 --portfolio-pareto --time-limit-s 0"`.
+Use a direct DSN route with preview enabled and no native board output. Choose a
+candidate in **Compare Candidates** before **Apply**. Each session gets its own
+copper comparison and KiCad DRC check. The automatic winner starts selected if it
+is on the frontier. Otherwise the first verified row starts selected. An empty set
+leaves the board alone.
+
 **The older action plugin** (`kicad_plugin/hyperroute`) uses KiCad's SWIG bindings, which KiCad
 plans to remove in version 11. It routes the whole board in one click and stays until KiCad 10
 support ends.
@@ -395,6 +403,16 @@ hyperroute --input board.dsn --initial-session best.ses --output resumed.ses --r
 3. Resume from a checkpoint made for the same design. The session **replaces**
    the DSN's net-owned wiring. Copper absent from a partial session can disappear.
    Keep a copy of the original.
+
+To see a possible path for an open connection on `DATA`, add
+`--preview-conflicts DATA --report route.json` to a routing command. The
+`conflict_preview` object gives the two pins, path vertices, conflict count and
+markers in board micrometres (Y up). Each marker names the object, ID, layer,
+net and rule. If no draft is available, the object gives the reason.
+The draft always has `apply_allowed: false`, even with zero conflicts.
+The KiCad IPC plugin shows the path and a numbered list of conflicts when
+you set `HYPERROUTE_ARGS="--preview-conflicts DATA"`. Close the preview
+and clear the option to resume normal routing.
 
 For incremental edits, select nets with `--only-nets DPA_P,DPA_N` or components
 with `--only-parts J1 --drop-dangling`. Use `--reroute-nets DPA_P` to rip up that
@@ -862,10 +880,66 @@ For the base assembly, replace `--assembly-variant A` with `--assembly-list`.
 Open `assembly.html` offline and select the board copy.
 Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.md.
 
+## Choosing a portfolio session
+
+```sh
+hyperroute --input board.dsn --output board.ses --portfolio 4 --portfolio-pareto --report routes.json
+```
+
+The usual winner stays in `board.ses`. In `routes.json`, `portfolio_pareto` contains
+`pareto_size` and `frontier`. Each row gives `attempt_index`, `open_connections`,
+`via_count` and `total_length_nm`. A row survives if no other verified attempt is
+at least as good on all three measures and better on one. Rows sort by opens,
+then vias, then length. Equal triples keep the lowest attempt index. The automatic
+ranking rounds length to micrometres, so the winner can fall outside this set.
+
+Each listed attempt finished, passed the clearance verifier, and passed a copper
+connectivity check on completed pad-to-pad nets. A partial route can still have
+opens. To select a row without rerouting, write its `ses` string as UTF-8 bytes
+without adding a newline. Check its `ses_sha256` before import. Use a different
+output file to keep both sessions. The report contains board data and can be large.
+
+## Generate a board from a description
+
+Use a build from this checkout with Python 3 and KiCad 10's `kicad-cli` on
+`PATH`. If you move the executable away from the checkout, copy the `tools`
+directory beside it. Start with an empty output directory.
+
+```sh
+hyperroute --prompt "40x30 mm board with a 5 V status LED" --prompt-out indicator
+hyperroute --prompt "make board 5 mm narrower" --prompt-edit indicator
+```
+
+Open the generated `.kicad_pro` in KiCad. The directory also contains the
+schematic, routed board, `preview.svg`, `bom.json`, `netlist.json` and
+`pipeline_report.json`. The report lists assumptions, part checks, routing
+counts, KiCad DRC findings and SHA-256 hashes. Check the assumptions and part
+ratings before ordering a board. A verified result covers the recorded checks
+and does not certify the electrical design.
+
+The prompt compiler, schematic catalog and board builder extend the available
+designs. With those modules absent the standalone example supports one red
+LED, a series resistor and a two-pin 5 V input on a rectangular two-layer
+board. It checks the current analytically. The standalone editor changes
+the board width. Unsupported requests stop with a diagnostic.
+
+An edit saves the previous files under `history/rev-001`, then `rev-002`
+and so on. To undo, copy the chosen revision to a fresh directory and open
+its project. Supply both directory options to keep the original in place and
+write the edit elsewhere. A failed in-place edit records `last_attempt.json`
+and leaves the previous design intact.
+
+The Python entry point accepts `python3 tools/prompt_to_pcb.py --prompt "5 V LED" --out-dir indicator --router build/hyperroute --json`.
+Use `--edit-from DIR` to refine a project. Skipping KiCad with `--no-drc`
+also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
+`verified` or `needs_review`, 1 for `incomplete` and 2 for a safety refusal.
 ## Command-line reference
 
 | Option | Default | Meaning |
 |---|---|---|
+| `--prompt TEXT` | | Generate, place, route and verify a KiCad 10 project from a description. Use only with the two prompt directory options. |
+| `--prompt-out DIR` | `prompt-project` or the edit directory | Write project files and verification evidence here. |
+| `--prompt-edit DIR` | | Apply the description to a previous project and keep its prior files under `history/`. |
 | `--input FILE` | | The Specctra DSN to route, or a native board for pair inspection, tuning, pin swaps, current estimates or part lookup. |
 | `--output FILE` | | For DSN routing, the required `.ses` output. For tuning, pin swaps or length matching, an optional new `.kicad_pcb` file. |
 | `--grid-um N` | auto | Routing grid pitch. Auto picks about a quarter of track+clearance, aligned to inch/mm placement grids. |
@@ -963,6 +1037,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--max-drill-mm N` | 6.3 | Maximum allowed drill diameter in millimetres for the `fab-rules.max-drill` audit (must be finite and `> 0`). |
 | `--fab-price-class NAME` | off | Use with `--pcb-in FILE` alone. Write JSON to stdout for `precision_standard` or `eurocircuits_pool`. Each crossed limit lists the features and how many must change. No prices. |
 | `--fab-profile NAME` | from the copper layer count | Select a dated fabrication capability profile (`2026-standard-multilayer`, `2026-standard-2layer`) or layer-matched fabrication profile (`jlcpcb_2l_standard`, `jlcpcb_2l_2oz`, `jlcpcb_4l_standard`, `jlcpcb_6l_standard`, `jlcpcb_8l_hdi`, `oshpark_2l`, `oshpark_4l`) for hole-class clearances (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), process surcharges (`small_via_surcharge`, `filled_capped_via_required`), via protection types (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), width-eroded Gerber connectivity, track width, copper spacing, via ring and copper-to-edge distance of a board file (`below_min_track_width`, `copper_spacing_violation`, `below_min_via_annular_ring`, `copper_to_board_edge`), copper layer-count checks, critical vs advisory DRC splits, and report provenance. A routing run puts no new via in a pad unless the profile offers filled and capped vias and the board gives new vias that type. Without the option, a board audit uses the `jlcpcb_*` profile for 2, 4 or 6 copper layers (a board with 1 layer or no layer list counts as 2 layers) and `2026-standard-multilayer` for other counts. Select `jlcpcb_2l_2oz` or `jlcpcb_8l_hdi` by name. Reports include the profile version and explicit `unchecked_limits`. The board audit skips limits that disagree with the specified copper thickness and lists them with their source and conditions. With an explicit profile this gives `incomplete` (exit 2) unless another check fails. With `--audit-board`, an applicable unconfirmed HDI width or spacing check also gives `incomplete`. The same applies to via clearance to foreign inner copper on `oshpark_4l`. The report gives `fab_unverified_limit=NAME`. A confirmed failure still takes priority. A Gerber check defaults to the `2026-standard-multilayer` reference. An explicit profile must match the Gerber copper layer count. The report names the profile that the audit used, and it lists each limit that the audit did not check. If you give this option, a finding for track width, copper spacing, via ring or edge distance gives the verdict `drc-failed`. Reference profile only, not a live vendor price quote. Conflicts with `--fab-limits-file`. |
+| `--fab-recommended` | off | On a direct route with `--pcb-in`, try the profile's preferred outer component hole clearance and via ring first. For the standard process these are 0.35 mm and 0.075 mm. Keep the copper from this pass. Retry only open connections at 0.28 mm and 0.05 mm. Stricter board rules still apply. The router can omit an assigned via. It does not change pad sizes. Use through vias and straight tracks without a plan, a checkpoint or another retry mode. |
 | `--copper-weight OZ` | off | Run a read-only `--pcb-in` audit with a built-in profile. Use `auto` to read the copper and mask color from the stackup. A positive number in ounces supplies only missing foil thicknesses. The audit uses exact supplier rows for width, spacing, component rings and mask strips between openings on different nets. An unknown weight or a missing applicable mask row gives `incomplete` unless a hard limit fails. The JSON field `fab_weight_mask` lists the layer limits in µm and the warnings for recommended margins. Warnings do not change the verdict. |
 | `--fab-limits-file FILE` | off | Load user-supplied fabrication limits from a strict JSON file with explicit units (`"mm"` or `"um"`) and a `limits` object. Rejects unknown keys, duplicate keys, missing units, and non-finite or non-positive values. Labels reports with `source: "user-supplied"` and lists every omitted or unconfirmed standard limit in `unchecked_limits`. Audits both `.kicad_pcb` and Gerber packages deterministically. Conflicts with `--fab-profile`. |
 | `--layer-cost SPEC` | | Per-layer routing cost multiplier `LAYER:MULT` (repeatable, finite `> 0`, e.g. `In1.Cu:4.0`). Scales planar routing cost on matching copper layers while keeping the A* heuristic admissible. |
@@ -1000,6 +1075,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--large-pages` | off | Ask the system for large pages for the grid's large arrays (the search's node records and the per-cell maps). Windows: `VirtualAlloc` with `MEM_LARGE_PAGES`, which needs the "Lock pages in memory" right on the account. Linux: transparent huge pages by `madvise`, which is advice only. An array the system refuses is allocated as without the option; the routes are the same either way. The report's `large_pages` and a note on standard error say how much was obtained, per array. |
 | `--speculate N` | 1 (off) | Opt-in. Second chance and repair: while the routing thread runs one attempt (a pass of a net's second chance, a net's repair), the N-1 attempts that would follow it are tried ahead on copies of the router, and what they found is kept if nothing changed meanwhile. The routes, the expansions counted and the work budget are the same for any N. 1 = off, the default; 0 = the thread count, at most 8. Each copy is a whole router and takes about as much memory as a run with one thread (on Lee's PC at 8 threads video took 6.5 GB against 2.7 GB and coldfire 6.9 GB against 1.8 GB, for a few per cent of the run); with 0 no more copies are made than fit in 8 GB (by an estimate of 128 bytes a grid node), and none until those phases have cost 2 million expansions. The report's `speculation` object (per phase) says what was tried and what was used. |
 | `--portfolio N` | 1 (off) | Opt-in deterministic parallel portfolio (plan item 78, `1..16`). Runs `N` independent deterministic routing configurations concurrently across available CPU cores (attempt 0 is always the unmodified baseline, so quality never regresses below a single run) and picks the single best legal solution by a strict total order: fewest verifier violations (`0` beats `>0`), most connections routed, fewest vias, shortest total track length, then lowest attempt index. Output is byte-identical for any `--threads` count. Per-attempt telemetry appears under `portfolio` in `--report`. |
+| `--portfolio-pareto` | off | With `--portfolio 2` through `16`, `--input`, `--output` and `--report`, include the verified alternatives in `portfolio_pareto.frontier`. The automatic session still goes to `--output`. Use a direct route without plans, placement, estimates, replay, checkpoints, power width fallback, `--require-complete` or `--swap-was-is`. |
 | `--variant-portfolio` | off | Compare the normal route with five variants that must pass verification and keep the original pad connections. All attempts share one time limit. Only the first writes session checkpoints. In `--report`, `variant_portfolio` shows each rejection, the selected route and the gap to the best clean attempt. Do not combine this option with `--portfolio` above 1, `--pass-rollback`, `--no-pass-rollback`, `--prune-unroutable`, `--parallel-astar`, `--global-route` or `--bus-lane-orders`. Do not use it with `--plan`, `--autoroute`, `--save-plan`, `--resume` or `--replay-wave`. |
 | `--layer-direction-cost N` | 0 | Extra cost, as a multiple of a step, for moving against a layer's preferred direction (even layers horizontal, odd layers vertical; diagonals pay half). |
 | `--pres-growth N` | 1.7 | Tuning flag: how fast the cost of sharing a cell grows with each negotiation pass. The tuning sweep found no setting better than the default on the demos. |
@@ -1028,6 +1104,7 @@ Use **Save JSON** for a local backup. See "Manual assembly" in docs/USER_GUIDE.m
 | `--repair-bar-locked` | off | In repair, the copper of the nets already moved, and of the net that started the repair, is barred to the search of the next net moved: it goes round them instead of crossing them and being undone. |
 | `--query-point NET@X,Y,LAYER` | | Check a track of the net width at X,Y. List each obstacle, its clearance and the shortfall in µm. |
 | `--query-via-sites NET@X,Y,R` | | List legal through-via sites in a disk of radius R. The grid starts at X,Y. The pitch is `--grid-um` (100 µm if zero or omitted). Use a pitch of at least 0.001 µm and a radius up to 500 steps. |
+| `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never adds the draft to the session or board. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there, the bounded window minimal UNSAT core or stated reason (`scoped_core`), and the stage that lost it, on stderr and in the `--report` JSON without changing any route. Bounded window cores state `no solution among K candidates in this window`; `no path` appears only after an obstacle-only bare-board proof. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`). |
 | `--gpu-escape-macros` | off | Give the first search pass BGA escape paths and preferred signal layers. Keep the escape planner on. Build with `-DKR_GPU_ESCAPE_MACROS=ON` for HIP on a discrete `gfx1201` GPU. The CPU checks each score and selects each path. Without HIP or a compatible GPU, the CPU calculates all scores. The JSON report gives the device, fallback reason and batch counts. |
 | `--escape-planner`, `--no-escape-planner` | on | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. Default on (Step C9, plan item 15); `--no-escape-planner` turns it off. |

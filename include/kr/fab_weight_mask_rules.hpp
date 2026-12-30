@@ -16,7 +16,16 @@ struct FabThreshold {
     std::optional<double> minimum_um;
     std::optional<double> recommended_um;
     FabMargin evaluate(double measured_um) const;
+    // Only a confirmed minimum can have a preferred value.
+    double preferred_um() const;
 };
+
+// Board-wide hole limits do not depend on the foil or mask.
+struct FabHoleMargins {
+    FabThreshold pth_outer, via_ring;
+};
+
+FabHoleMargins fab_hole_margins(const FabCapabilityProfile& profile);
 
 // An absent threshold has no published row for this combination.
 struct FabLayerRules {
@@ -34,8 +43,9 @@ FabLayerRules fab_layer_rules(std::string_view profile, std::string_view layer,
 
 struct FabWeightMaskAudit {
     std::vector<FabLayerRules> layers;
+    FabHoleMargins holes;
     std::vector<FabLimitFinding> warnings;
-    std::vector<FabLimitFinding> mask_failures;
+    std::vector<FabLimitFinding> mask_findings;
     FabLayerRules* find(std::string_view layer);
 };
 
@@ -47,5 +57,13 @@ FabProfileAuditReport audit_weighted_fab_profile(const KiCadPcb& pcb, FabCapabil
                                                  FabWeightMaskAudit& audit);
 std::string format_fab_weight_mask_json(const FabWeightMaskAudit& audit,
                                        std::string (*quote)(std::string_view));
+
+struct Board;
+struct RouterOptions;
+struct RouteResult;
+
+// Keep the first pass as fixed copper when the minimum permits a retry.
+RouteResult route_with_fab_margins(const Board& board, const KiCadPcb& pcb, const RouterOptions& options,
+                                   const FabCapabilityProfile& profile);
 
 }  // namespace kr

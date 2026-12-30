@@ -1,0 +1,161 @@
+{
+  "date_utc": "2026-12-29",
+  "host": "ub-5",
+  "base": "9f5214c32466672582064fc78fe53c24151950f3",
+  "status": "blocked",
+  "reason": "Ryzen AI 1.9.0 Linux consumer support begins with Strix Point. This is Phoenix. VitisAIExecutionProvider is absent.",
+  "initial_audit": {
+    "uname": "Linux ub-5 7.0.0-56-generic #56-Ubuntu SMP PREEMPT_DYNAMIC Mon Dec  7 15:38:14 UTC 2026 x86_64 GNU/Linux",
+    "os_release": [
+      "PRETTY_NAME=\"Ubuntu 26.04.1 LTS\"",
+      "NAME=\"Ubuntu\"",
+      "VERSION_ID=\"26.04\"",
+      "VERSION=\"26.04.1 LTS (Resolute Raccoon)\"",
+      "VERSION_CODENAME=resolute",
+      "ID=ubuntu",
+      "ID_LIKE=debian",
+      "HOME_URL=\"https://www.ubuntu.com/\"",
+      "SUPPORT_URL=\"https://help.ubuntu.com/\"",
+      "BUG_REPORT_URL=\"https://bugs.launchpad.net/ubuntu/\"",
+      "PRIVACY_POLICY_URL=\"https://www.ubuntu.com/legal/terms-and-policies/privacy-policy\"",
+      "UBUNTU_CODENAME=resolute",
+      "LOGO=ubuntu-logo"
+    ],
+    "lsmod": [
+      "amdxdna               184320  2",
+      "amd_pmf               131072  1 amdxdna",
+      "gpu_sched              69632  2 amdxdna,amdgpu"
+    ],
+    "nodes": [
+      "crw-rw----+ 1 root render 261, 0 Dec 28 19:53 /dev/accel/accel0",
+      "lrwxrwxrwx  1 root root        0 Dec 29 14:32 /sys/class/accel/accel0 -> ../../devices/pci0000:00/0000:00:08.2/0000:c8:00.1/accel/accel0"
+    ],
+    "system_python": "3.14.4",
+    "python_onnxruntime": null,
+    "packages": {
+      "libonnxruntime-providers": "1.23.2+dfsg-6ubuntu1",
+      "libonnxruntime1.23": "1.23.2+dfsg-6ubuntu1"
+    },
+    "xrt": null,
+    "memlock_bytes": 8388608
+  },
+  "diagnostic_memlock_bytes": 268435456,
+  "ubuntu_xrt": {
+    "package_version": "1:2.21.75+dfsg-4",
+    "examine": [
+      "System Configuration",
+      "  OS Name              : Linux",
+      "  Release              : 7.0.0-56-generic",
+      "  Machine              : x86_64",
+      "  CPU Cores            : 16",
+      "  Memory               : 27334 MB",
+      "  Distribution         : Ubuntu 26.04.1 LTS",
+      "  GLIBC                : 2.43",
+      "  Model                : Venus series",
+      "  BIOS Vendor          : American Megatrends International, LLC.",
+      "  BIOS Version         : 1.09",
+      "  Processor            : AMD Ryzen 9 7940HS w/ Radeon 780M Graphics",
+      "",
+      "XRT",
+      "  Version              : 2.21.75",
+      "  virtio-pci Version   : 7.0.0-56-generic",
+      "  amdxdna Version      : 7.0.0-56-generic",
+      "  NPU Firmware Version : 1.5.5.391",
+      "",
+      "Device(s) Present",
+      "|BDF             |Name          |",
+      "|----------------|--------------|",
+      "|[0000:c8:00.1]  |RyzenAI-npu1  |"
+    ],
+    "validation": [
+      "Validate Device           : [0000:c8:00.1]",
+      "    Platform              : RyzenAI-npu1",
+      "    Power Mode            : Default",
+      "Test 1 [0000:c8:00.1]     : latency",
+      "    Test Status           : [PASSED]",
+      "Test 2 [0000:c8:00.1]     : throughput",
+      "    Test Status           : [PASSED]",
+      "Validation completed. Please run the command '--verbose' option for more details",
+      "rc=0"
+    ]
+  },
+  "amd_xrt_plugin": "2.26.260102.59.release",
+  "hyperroute_sha256": "0bc873a78113267f9d61b502a4877d4eadcc589c0f6db3da22af51626c3ee60d",
+  "observation": {
+    "kernel": "7.0.0-56-generic",
+    "distribution": "Ubuntu 26.04.1 LTS",
+    "processor": "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics",
+    "pci_id": "1022:1502",
+    "revision": "0x00",
+    "driver": "amdxdna",
+    "srcversion": "164AA59DE545F6F8216470A",
+    "firmware": "1.5.5.391",
+    "xrt": {
+      "version": "2.26.89",
+      "hash": "e9db9ab15f10173f8d2fc93ff92ab4c7eb09d2e6",
+      "device": {
+        "bdf": "0000:c8:00.1",
+        "device_class": "Ryzen",
+        "name": "RyzenAI-npu1",
+        "id": "0000c800-0000-0100-0000-000000000000",
+        "firmware_version": "1.5.5.391",
+        "cert_firmware_version": "N/A",
+        "aie_topology": "6x5",
+        "aie_architecture_version": "aie2",
+        "instance": "user(inst=0)",
+        "is_ready": "true"
+      },
+      "validated_bdf": "0000:c8:00.1",
+      "tests": {
+        "latency": "PASSED",
+        "throughput": "PASSED"
+      }
+    },
+    "hyperroute": {
+      "schema_version": 1,
+      "npus": [
+        {
+          "kind": "npu",
+          "vendor": "amd_xdna",
+          "hardware_id": "0000:c8:00.1",
+          "pci_id": "1022:1502",
+          "node": "accel/accel0",
+          "accessible": true,
+          "architecture": "xdna1",
+          "driver": "amdxdna",
+          "driver_version": "164AA59DE545F6F8216470A",
+          "firmware_version": "1.5.5.391",
+          "driver_status": "ready",
+          "provider": "none",
+          "provider_version": "",
+          "status": "runtime_unavailable",
+          "qualified": false,
+          "fallback_reason": "runtime_unavailable",
+          "workload_class": "generic",
+          "eligible": {
+            "embedding": false,
+            "routability": false,
+            "placement": false,
+            "repair": false,
+            "portfolio": false,
+            "local_llm": false
+          }
+        }
+      ]
+    },
+    "python": "3.12.14",
+    "onnxruntime": "1.32.0",
+    "available_providers": [
+      "AzureExecutionProvider",
+      "CPUExecutionProvider"
+    ]
+  },
+  "tier2": {
+    "sessions": 0,
+    "batches": 0,
+    "ep_version": null,
+    "zero_cpu_fallback_proven": false,
+    "parity": null,
+    "determinism": null
+  }
+}

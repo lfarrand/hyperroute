@@ -21,6 +21,7 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.normpath(os.path.join(HERE, "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "tools"))
 
+import build_pcm_package as pcm  # noqa: E402
 import check_release_zip as cz  # noqa: E402
 import check_reproducible as cr  # noqa: E402
 import check_version as cv  # noqa: E402
@@ -523,6 +524,7 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
             "src_dir: src-a",
             "src_dir: src-b/nested",
             "-DKR_REPRODUCIBLE_BUILD=ON",
+            "-DKR_WERROR=\"${{ runner.os == 'macOS' }}\"",
             "ZERO_AR_DATE:",
             "tools/package_release.py",
             "tools/check_reproducible.py dist-a dist-b",
@@ -539,19 +541,25 @@ class ReproducibleReleaseContractTests(unittest.TestCase):
         version = cv.cmake_version(Path(ROOT, "CMakeLists.txt").read_text(encoding="utf-8"))
         tag = f"v{version}"
         platform = "windows-x86_64" if os.name == "nt" else ("macos-arm64" if sys.platform == "darwin" else "linux-x86_64")
+        epoch = 1700000000
         with tempfile.TemporaryDirectory() as d:
-            out_a, out_b = Path(d) / "dist-a", Path(d) / "dist-b"
+            out_a, out_b = Path(d) / "dist-a", Path(d) / "nested" / "dist-b"
             for out in (out_a, out_b):
                 code, msg = _run_main(pr, [
                     "--binary", router, "--tag", tag, "--platform", platform,
-                    "--out-dir", str(out), "--source-date-epoch", "1700000000", "--root", ROOT,
+                    "--out-dir", str(out), "--source-date-epoch", str(epoch), "--root", ROOT,
                 ])
                 self.assertEqual(code, 0, msg)
+                zips = sorted(str(path) for path in out.glob("*.zip"))
+                chk_code, chk_out = _run_main(cz, ["--run", *zips])
+                self.assertEqual(chk_code, 0, chk_out)
+                # The PCM builder validates both the ZIP and its separate download metadata.
+                package = pcm.build(out, platform, Path(router), epoch)
+                with zipfile.ZipFile(package) as archive:
+                    self.assertEqual(archive.read("plugins/bin/" + cz.exe_name(platform)), Path(router).read_bytes())
+                    self.assertEqual({info.date_time for info in archive.infolist()}, {pr.zip_date_time(epoch)})
             cmp_code, cmp_out = _run_main(cr, [str(out_a), str(out_b)])
             self.assertEqual(cmp_code, 0, cmp_out)
-            zips = sorted(str(out_a / n) for n in os.listdir(out_a))
-            chk_code, chk_out = _run_main(cz, ["--run", *zips])
-            self.assertEqual(chk_code, 0, chk_out)
 
 
 if __name__ == "__main__":

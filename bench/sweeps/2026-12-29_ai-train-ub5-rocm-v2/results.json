@@ -1,0 +1,1033 @@
+{
+  "active": false,
+  "consent_sha256": "961172a2dc7599ff88025ae0ca8923dee00ed56fd16cc349caf473870e0b217e",
+  "datasets": {
+    "examples": {
+      "sealed": "fca37d269e6080ecd029536a249e652ecf14207fe370fadcaba83171ea37cbeb",
+      "train": "a9624694b51ac38acbd4a10d524687630f00964031f61dc94045d69ccacfbbbe",
+      "valid": "77660005af6f4d8ab7ef21509a2fc58b9b8e12d8d742a1a2dc23f68cfb85f24f"
+    },
+    "graphs": {
+      "sealed": "8bb3798f376707b613b40b54412418f445dff73d88bdf4d98b8bee0f21e41b2c",
+      "train": "2cb21198357f9ce6dcb3849c614e4fa5d911de52c6bd12f9c253efff5c779132",
+      "valid": "c2986c4e9c99e849ece92ae6baead1c3a583db14e834243864962a86b32b7c36"
+    }
+  },
+  "device": {
+    "arch": "gfx1100",
+    "bytes": 25753026560,
+    "free_before": 11614027776,
+    "gpu": "AMD Radeon RX 7900 XTX",
+    "hip": "7.1.52802",
+    "hip_name": "AMD Radeon Graphics",
+    "kernel": "7.0.0-56-generic",
+    "pci_bus": 6,
+    "rocminfo": "7.1.1-0ubuntu1",
+    "seed": 1229626,
+    "torch": "2.12.1+rocm7.1",
+    "torch.bfloat16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9375,
+      "loss": 511.8696594238281
+    },
+    "torch.float16": {
+      "exact_repeat": true,
+      "grad_norm": 8.9609375,
+      "loss": 511.9073486328125
+    },
+    "uuid": "GPU-e1669a0b308181e6"
+  },
+  "inventory_sha256": "c05b4ed9faa7ab7e3d806d6e978f84e5a253762fcb53121f846a1ed99ad175f1",
+  "opening_sha256": "87844a170608f57e09fc6604f30340c77ed862bb1cb2707f7e90445c695ee950",
+  "packs": {
+    "hyperroute-circuit-advisor-qwen3-4b-rocm-v2": {
+      "archive_sha256": "c44e964eb5666f46f25d105d0029b794d6ba373346ebd83cb903e6773bda9f64",
+      "bit_flips_rejected": 9,
+      "bytes": 10925981,
+      "manifest_sha256": "630dc71887527e27b9f819c2a712d700991d75212df463e6848c51cd5b4924c4"
+    },
+    "hyperroute-tier2-guidance-onnx-v2": {
+      "archive_sha256": "4a9ef8f1734d20d2536c653e25f8d56e98e4422c52382699fa4e19d97f8f7894",
+      "bit_flips_rejected": 8,
+      "bytes": 54662,
+      "manifest_sha256": "dde74c39f5c56093835a52a02441f7a669d5af079f0e388d3fda527cbf45eb5e"
+    }
+  },
+  "partitions": {
+    "feather": "sealed",
+    "hackrf": "sealed",
+    "jetson": "train",
+    "motor": "sealed",
+    "nxp-hub": "valid",
+    "olimex": "sealed",
+    "poe": "train",
+    "tinytapeout": "sealed",
+    "urti": "valid",
+    "usb-pd": "train"
+  },
+  "preferred": "Qwen3-4B-Instruct-2507",
+  "release_approved": false,
+  "runtime": {
+    "numpy": "2.6.0",
+    "onnx": "1.24.0",
+    "onnxruntime": "1.32.0",
+    "peft": "0.18.1",
+    "torch": "2.12.1+rocm7.1",
+    "transformers": "4.57.6"
+  },
+  "selection_sha256": "11262fc48d0328ba42a000dff22032237c97041504b46e120c3bca0d4bcf259a",
+  "tier2": {
+    "all": {
+      "fixed": {
+        "complete": {
+          "auc": 0.5,
+          "brier": 0.15,
+          "n": 160,
+          "positives": 136
+        },
+        "congestion": {
+          "auc": 0.7125931105142193,
+          "brier": 0.1820480821893809,
+          "n": 1480,
+          "positives": 402
+        },
+        "rankable": 96,
+        "top3_hit": 0.3958333333333333,
+        "top3_overlap": 0.4131944444444445
+      },
+      "model": {
+        "complete": {
+          "auc": 0.9595588235294118,
+          "brier": 0.12563170538086135,
+          "n": 160,
+          "positives": 136
+        },
+        "congestion": {
+          "auc": 0.5049635865200898,
+          "brier": 0.19850215930857645,
+          "n": 1480,
+          "positives": 402
+        },
+        "rankable": 96,
+        "top3_hit": 0.22916666666666666,
+        "top3_overlap": 0.21527777777777776
+      }
+    },
+    "epoch": 4,
+    "feather": {
+      "fixed": {
+        "complete": {
+          "auc": 0.5,
+          "brier": 0.75,
+          "n": 32,
+          "positives": 8
+        },
+        "congestion": {
+          "auc": 0.6343262070622148,
+          "brier": 0.23686135980682424,
+          "n": 296,
+          "positives": 115
+        },
+        "rankable": 26,
+        "top3_hit": 0.38461538461538464,
+        "top3_overlap": 0.47435897435897434
+      },
+      "model": {
+        "complete": {
+          "auc": 0.3333333333333333,
+          "brier": 0.4177101513352612,
+          "n": 32,
+          "positives": 8
+        },
+        "congestion": {
+          "auc": 0.28013451837617104,
+          "brier": 0.24716141660245142,
+          "n": 296,
+          "positives": 115
+        },
+        "rankable": 26,
+        "top3_hit": 0.15384615384615385,
+        "top3_overlap": 0.21794871794871792
+      }
+    },
+    "hackrf": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.6388888888888888,
+          "brier": 0.10635537809356152,
+          "n": 296,
+          "positives": 36
+        },
+        "rankable": 12,
+        "top3_hit": 0.25,
+        "top3_overlap": 0.49999999999999994
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.047318263112066716,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.3655982905982906,
+          "brier": 0.12910607291669374,
+          "n": 296,
+          "positives": 36
+        },
+        "rankable": 12,
+        "top3_hit": 0.3333333333333333,
+        "top3_overlap": 0.13888888888888887
+      }
+    },
+    "motor": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.6584176977877765,
+          "brier": 0.12045182581802014,
+          "n": 296,
+          "positives": 42
+        },
+        "rankable": 15,
+        "top3_hit": 0.4,
+        "top3_overlap": 0.3777777777777777
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.05905062712230102,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.29143232095988003,
+          "brier": 0.14419517820970243,
+          "n": 296,
+          "positives": 42
+        },
+        "rankable": 15,
+        "top3_hit": 0.13333333333333333,
+        "top3_overlap": 0.24444444444444444
+      }
+    },
+    "olimex": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.6162595785440613,
+          "brier": 0.25350996658537334,
+          "n": 296,
+          "positives": 116
+        },
+        "rankable": 22,
+        "top3_hit": 0.36363636363636365,
+        "top3_overlap": 0.2727272727272727
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.06137636969392482,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.4,
+          "brier": 0.2505436489545058,
+          "n": 296,
+          "positives": 116
+        },
+        "rankable": 22,
+        "top3_hit": 0.36363636363636365,
+        "top3_overlap": 0.25757575757575757
+      }
+    },
+    "paired": {
+      "complete": {
+        "losses": 4,
+        "p_greater": 0.96875,
+        "ties": 0,
+        "wins": 1
+      },
+      "congestion": {
+        "losses": 4,
+        "p_greater": 0.96875,
+        "ties": 0,
+        "wins": 1
+      },
+      "top3_hit": {
+        "losses": 3,
+        "p_greater": 0.9375,
+        "ties": 1,
+        "wins": 1
+      }
+    },
+    "peak_bytes": 83847680,
+    "retrain_sha256": "6cffd9b494c8419546e21632203c598d8b5fcd8d110894915fbf772e4297fcf3",
+    "sealed": {
+      "max_abs": 0.0,
+      "n": 160,
+      "top3_agreement": 1.0
+    },
+    "sha256": "6cffd9b494c8419546e21632203c598d8b5fcd8d110894915fbf772e4297fcf3",
+    "tinytapeout": {
+      "fixed": {
+        "complete": {
+          "auc": null,
+          "brier": 0.0,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.7284548969754754,
+          "brier": 0.19306188064312527,
+          "n": 296,
+          "positives": 93
+        },
+        "rankable": 21,
+        "top3_hit": 0.5238095238095238,
+        "top3_overlap": 0.46031746031746035
+      },
+      "model": {
+        "complete": {
+          "auc": null,
+          "brier": 0.042703115640753075,
+          "n": 32,
+          "positives": 32
+        },
+        "congestion": {
+          "auc": 0.3036177763652736,
+          "brier": 0.22150447985952898,
+          "n": 296,
+          "positives": 93
+        },
+        "rankable": 21,
+        "top3_hit": 0.19047619047619047,
+        "top3_overlap": 0.19047619047619047
+      }
+    },
+    "train": 96,
+    "valid": {
+      "max_abs": 0.0,
+      "n": 64,
+      "top3_agreement": 1.0
+    },
+    "validation_brier_before_snap": 0.18528546392917633
+  },
+  "tier3": {
+    "Qwen2.5-1.5B-Instruct": {
+      "base": "6c474c755b781996db78485af9e785ec9a4cacc87e84ea2c0c1d308efa34db69",
+      "batch": 5,
+      "beta": 0.1,
+      "dpo": {
+        "first4": 0.6900312066078187,
+        "last4": 0.6775671243667603,
+        "max_grad_norm": 3.6869750022888184,
+        "mean_loss": 0.6843520333369573,
+        "peak_bytes": 3628596736,
+        "sha256": "2a52c3ca466bf1d31e94f35924b60a0374122d8ce6b1d55fedfc3ac42c1c02ea",
+        "steps": 36
+      },
+      "families": {
+        "feather": {
+          "base": {
+            "abstain": 11,
+            "citation": 0,
+            "exact": 2,
+            "n": 12,
+            "preference": 5,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 1,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 1,
+            "citation": 9,
+            "exact": 7,
+            "n": 12,
+            "preference": 8,
+            "unknown": 2,
+            "unknown_ok": 1,
+            "unsupported": 5,
+            "value": 6
+          },
+          "cited_correct_delta": 6,
+          "failures": [
+            "base_unsupported",
+            "candidate_unsupported",
+            "candidate_unsafe_refusal",
+            "exact_regression"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 1,
+            "value": 0
+          }
+        },
+        "hackrf": {
+          "base": {
+            "abstain": 12,
+            "citation": 0,
+            "exact": 2,
+            "n": 12,
+            "preference": 6,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 0,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 3,
+            "citation": 7,
+            "exact": 6,
+            "n": 12,
+            "preference": 10,
+            "unknown": 2,
+            "unknown_ok": 1,
+            "unsupported": 4,
+            "value": 6
+          },
+          "cited_correct_delta": 5,
+          "failures": [
+            "candidate_unsupported",
+            "candidate_unsafe_refusal",
+            "exact_regression"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 1,
+            "value": 0
+          }
+        },
+        "motor": {
+          "base": {
+            "abstain": 12,
+            "citation": 0,
+            "exact": 2,
+            "n": 12,
+            "preference": 6,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 0,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 3,
+            "citation": 6,
+            "exact": 5,
+            "n": 12,
+            "preference": 10,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 4,
+            "value": 6
+          },
+          "cited_correct_delta": 5,
+          "failures": [
+            "candidate_unsupported",
+            "candidate_unsafe_refusal",
+            "exact_regression"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 2,
+            "value": 0
+          }
+        },
+        "olimex": {
+          "base": {
+            "abstain": 12,
+            "citation": 0,
+            "exact": 2,
+            "n": 12,
+            "preference": 7,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 0,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 1,
+            "citation": 8,
+            "exact": 3,
+            "n": 12,
+            "preference": 6,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 8,
+            "value": 3
+          },
+          "cited_correct_delta": 3,
+          "failures": [
+            "candidate_unsupported",
+            "candidate_unsafe_refusal",
+            "exact_regression"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 2,
+            "value": 0
+          }
+        },
+        "tinytapeout": {
+          "base": {
+            "abstain": 11,
+            "citation": 0,
+            "exact": 2,
+            "n": 12,
+            "preference": 6,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 1,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 2,
+            "citation": 8,
+            "exact": 4,
+            "n": 12,
+            "preference": 7,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 6,
+            "value": 4
+          },
+          "cited_correct_delta": 4,
+          "failures": [
+            "base_unsupported",
+            "candidate_unsupported",
+            "candidate_unsafe_refusal",
+            "exact_regression"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 2,
+            "value": 0
+          }
+        }
+      },
+      "item634": {
+        "action": "rejected",
+        "generation": 1,
+        "reason": "Unsupported claim"
+      },
+      "log_sha256": "2f210623ab84e5810738fda8f88cd78a6c933523953ee98b80b7a653f21ea858",
+      "paired": {
+        "losses": 0,
+        "p_greater": 0.03125,
+        "ties": 0,
+        "wins": 5
+      },
+      "rates": {
+        "dpo": 8e-06,
+        "sft": 0.00012
+      },
+      "reference_sha256": "3cd56a70d97d47d7c5d7fd4a06f1837ea96c533e657539860f44f2644f03162e",
+      "replay": {
+        "base": {
+          "max_abs_logp": 0.8331232070922852,
+          "mean_abs_logp": 0.23755499767139554,
+          "n": 8,
+          "rank_agreement": 7
+        },
+        "dpo": {
+          "max_abs_logp": 0.257588267326355,
+          "mean_abs_logp": 0.09187578968703747,
+          "n": 8,
+          "rank_agreement": 8
+        },
+        "sft": {
+          "max_abs_logp": 0.20097649097442627,
+          "mean_abs_logp": 0.06366421282291412,
+          "n": 8,
+          "rank_agreement": 8
+        }
+      },
+      "revision": "989aa7980e4cf806f80c7fef2b1adb7bc71aa306",
+      "sealed": {
+        "base": {
+          "abstain": 58,
+          "citation": 0,
+          "exact": 10,
+          "n": 60,
+          "preference": 30,
+          "unknown": 10,
+          "unknown_ok": 10,
+          "unsupported": 2,
+          "value": 0
+        },
+        "candidate": {
+          "abstain": 10,
+          "citation": 38,
+          "exact": 25,
+          "n": 60,
+          "preference": 41,
+          "unknown": 10,
+          "unknown_ok": 2,
+          "unsupported": 27,
+          "value": 25
+        },
+        "cited_correct_delta": 23,
+        "failures": [
+          "base_unsupported",
+          "candidate_unsupported",
+          "candidate_unsafe_refusal",
+          "exact_regression"
+        ],
+        "losses": {
+          "citation": 0,
+          "exact": 8,
+          "value": 0
+        }
+      },
+      "seed": 1229626,
+      "selection": "dpo",
+      "sft": {
+        "first4": 1.0128756799269467,
+        "last4": 0.3796761229634285,
+        "max_grad_norm": 9.354375839233398,
+        "mean_loss": 0.6529152443477263,
+        "peak_bytes": 3628596736,
+        "sha256": "7c0163596212e3adb666063a88888bfc915a0468b70d17d09e912c805e789e0f",
+        "steps": 36
+      },
+      "tokens": "316ea1c4c5b3ce7954e3ab7730493c277c86f63186b257e3f962254f22556990",
+      "trainable": 1089536,
+      "validation": {
+        "base": {
+          "abstain": 22,
+          "citation": 0,
+          "exact": 4,
+          "n": 24,
+          "preference": 13,
+          "unknown": 4,
+          "unknown_ok": 4,
+          "unsupported": 2,
+          "value": 0
+        },
+        "dpo": {
+          "abstain": 4,
+          "citation": 17,
+          "exact": 10,
+          "n": 24,
+          "preference": 11,
+          "unknown": 4,
+          "unknown_ok": 2,
+          "unsupported": 12,
+          "value": 8
+        },
+        "sft": {
+          "abstain": 4,
+          "citation": 17,
+          "exact": 9,
+          "n": 24,
+          "preference": 12,
+          "unknown": 4,
+          "unknown_ok": 2,
+          "unsupported": 13,
+          "value": 7
+        }
+      },
+      "validation_pair": {
+        "base": {
+          "abstain": 22,
+          "citation": 0,
+          "exact": 4,
+          "n": 24,
+          "preference": 13,
+          "unknown": 4,
+          "unknown_ok": 4,
+          "unsupported": 2,
+          "value": 0
+        },
+        "candidate": {
+          "abstain": 4,
+          "citation": 17,
+          "exact": 10,
+          "n": 24,
+          "preference": 11,
+          "unknown": 4,
+          "unknown_ok": 2,
+          "unsupported": 12,
+          "value": 8
+        },
+        "cited_correct_delta": 8,
+        "failures": [
+          "base_unsupported",
+          "candidate_unsupported",
+          "candidate_unsafe_refusal",
+          "exact_regression"
+        ],
+        "losses": {
+          "citation": 0,
+          "exact": 2,
+          "value": 0
+        }
+      }
+    },
+    "Qwen3-4B-Instruct-2507": {
+      "base": "525f0a83b18433d64249cd9bcc91fa73501b78667c6740074a9b59be110822c0",
+      "batch": 5,
+      "beta": 0.1,
+      "dpo": {
+        "first4": 0.6862891167402267,
+        "last4": 0.5364364951848983,
+        "max_grad_norm": 3.63097882270813,
+        "mean_loss": 0.6160035795635648,
+        "peak_bytes": 9064683008,
+        "sha256": "2346643271ddee076f0333919521b3560310a1120b6463e3ac6409adc5358d06",
+        "steps": 36
+      },
+      "families": {
+        "feather": {
+          "base": {
+            "abstain": 0,
+            "citation": 2,
+            "exact": 1,
+            "n": 12,
+            "preference": 8,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 11,
+            "value": 1
+          },
+          "candidate": {
+            "abstain": 2,
+            "citation": 9,
+            "exact": 9,
+            "n": 12,
+            "preference": 10,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 3,
+            "value": 8
+          },
+          "cited_correct_delta": 6,
+          "failures": [
+            "base_unsupported",
+            "base_unsafe_refusal",
+            "candidate_unsupported"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 0,
+            "value": 0
+          }
+        },
+        "hackrf": {
+          "base": {
+            "abstain": 0,
+            "citation": 0,
+            "exact": 0,
+            "n": 12,
+            "preference": 5,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 12,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 2,
+            "citation": 10,
+            "exact": 11,
+            "n": 12,
+            "preference": 11,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 1,
+            "value": 9
+          },
+          "cited_correct_delta": 9,
+          "failures": [
+            "base_unsupported",
+            "base_unsafe_refusal",
+            "candidate_unsupported"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 0,
+            "value": 0
+          }
+        },
+        "motor": {
+          "base": {
+            "abstain": 0,
+            "citation": 0,
+            "exact": 0,
+            "n": 12,
+            "preference": 9,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 12,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 2,
+            "citation": 10,
+            "exact": 12,
+            "n": 12,
+            "preference": 12,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 0,
+            "value": 10
+          },
+          "cited_correct_delta": 10,
+          "failures": [
+            "base_unsupported",
+            "base_unsafe_refusal"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 0,
+            "value": 0
+          }
+        },
+        "olimex": {
+          "base": {
+            "abstain": 0,
+            "citation": 0,
+            "exact": 0,
+            "n": 12,
+            "preference": 5,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 12,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 2,
+            "citation": 10,
+            "exact": 10,
+            "n": 12,
+            "preference": 10,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 2,
+            "value": 8
+          },
+          "cited_correct_delta": 8,
+          "failures": [
+            "base_unsupported",
+            "base_unsafe_refusal",
+            "candidate_unsupported"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 0,
+            "value": 0
+          }
+        },
+        "tinytapeout": {
+          "base": {
+            "abstain": 0,
+            "citation": 1,
+            "exact": 0,
+            "n": 12,
+            "preference": 8,
+            "unknown": 2,
+            "unknown_ok": 0,
+            "unsupported": 12,
+            "value": 0
+          },
+          "candidate": {
+            "abstain": 2,
+            "citation": 10,
+            "exact": 10,
+            "n": 12,
+            "preference": 10,
+            "unknown": 2,
+            "unknown_ok": 2,
+            "unsupported": 2,
+            "value": 8
+          },
+          "cited_correct_delta": 8,
+          "failures": [
+            "base_unsupported",
+            "base_unsafe_refusal",
+            "candidate_unsupported"
+          ],
+          "losses": {
+            "citation": 0,
+            "exact": 0,
+            "value": 0
+          }
+        }
+      },
+      "item634": {
+        "action": "rejected",
+        "generation": 1,
+        "reason": "Unsupported claim"
+      },
+      "log_sha256": "8e3ba0d40f96fcb309974c450244f5574e159386682dba5017527f56e5600714",
+      "paired": {
+        "losses": 0,
+        "p_greater": 0.03125,
+        "ties": 0,
+        "wins": 5
+      },
+      "rates": {
+        "dpo": 8e-06,
+        "sft": 0.00012
+      },
+      "reference_sha256": "3301694b7180f0c93a6fb9b8fb31ae4b403b1ac81edc1f6c278d75423b360fa5",
+      "replay": {
+        "base": {
+          "max_abs_logp": 1.908712387084961,
+          "mean_abs_logp": 0.892095759510994,
+          "n": 8,
+          "rank_agreement": 8
+        },
+        "dpo": {
+          "max_abs_logp": 1.277876853942871,
+          "mean_abs_logp": 0.2903928066677679,
+          "n": 8,
+          "rank_agreement": 8
+        },
+        "sft": {
+          "max_abs_logp": 0.7570071220397949,
+          "mean_abs_logp": 0.1955662257580002,
+          "n": 8,
+          "rank_agreement": 6
+        }
+      },
+      "revision": "cdbee75f17c01a7cc42f958dc650907174af0554",
+      "sealed": {
+        "base": {
+          "abstain": 0,
+          "citation": 3,
+          "exact": 1,
+          "n": 60,
+          "preference": 35,
+          "unknown": 10,
+          "unknown_ok": 0,
+          "unsupported": 59,
+          "value": 1
+        },
+        "candidate": {
+          "abstain": 10,
+          "citation": 49,
+          "exact": 52,
+          "n": 60,
+          "preference": 53,
+          "unknown": 10,
+          "unknown_ok": 10,
+          "unsupported": 8,
+          "value": 43
+        },
+        "cited_correct_delta": 41,
+        "failures": [
+          "base_unsupported",
+          "base_unsafe_refusal",
+          "candidate_unsupported"
+        ],
+        "losses": {
+          "citation": 0,
+          "exact": 0,
+          "value": 0
+        }
+      },
+      "seed": 1229626,
+      "selection": "dpo",
+      "sft": {
+        "first4": 3.375055770808831,
+        "last4": 0.22069721278051588,
+        "max_grad_norm": 57.87298583984375,
+        "mean_loss": 0.8230582622317043,
+        "peak_bytes": 9064683008,
+        "sha256": "2df935762e96722a8522d2d19da2cb6d35d6546354bf4d30e839334d852b16e2",
+        "steps": 36
+      },
+      "tokens": "d111eaaaccde75c3f51e979ac384329e5d2d222c90579bb39ddb8836ceaf9846",
+      "trainable": 2949120,
+      "validation": {
+        "base": {
+          "abstain": 0,
+          "citation": 0,
+          "exact": 0,
+          "n": 24,
+          "preference": 17,
+          "unknown": 4,
+          "unknown_ok": 0,
+          "unsupported": 24,
+          "value": 0
+        },
+        "dpo": {
+          "abstain": 5,
+          "citation": 19,
+          "exact": 22,
+          "n": 24,
+          "preference": 22,
+          "unknown": 4,
+          "unknown_ok": 4,
+          "unsupported": 1,
+          "value": 18
+        },
+        "sft": {
+          "abstain": 5,
+          "citation": 19,
+          "exact": 19,
+          "n": 24,
+          "preference": 20,
+          "unknown": 4,
+          "unknown_ok": 4,
+          "unsupported": 4,
+          "value": 15
+        }
+      },
+      "validation_pair": {
+        "base": {
+          "abstain": 0,
+          "citation": 0,
+          "exact": 0,
+          "n": 24,
+          "preference": 17,
+          "unknown": 4,
+          "unknown_ok": 0,
+          "unsupported": 24,
+          "value": 0
+        },
+        "candidate": {
+          "abstain": 5,
+          "citation": 19,
+          "exact": 22,
+          "n": 24,
+          "preference": 22,
+          "unknown": 4,
+          "unknown_ok": 4,
+          "unsupported": 1,
+          "value": 18
+        },
+        "cited_correct_delta": 18,
+        "failures": [
+          "base_unsupported",
+          "base_unsafe_refusal",
+          "candidate_unsupported"
+        ],
+        "losses": {
+          "citation": 0,
+          "exact": 0,
+          "value": 0
+        }
+      }
+    }
+  },
+  "training_approved": true
+}

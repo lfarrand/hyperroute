@@ -449,7 +449,7 @@ jobs:
           KR_REQUIRE_LIVE: "1"
         # Every command runs even after one fails, so the coverage figure is always reported.
         run: |
-          sudo apt-get install -y xvfb
+          sudo apt-get install -y xvfb ngspice
           python3 -m pip install --break-system-packages coverage kicad-python 'pypdf>=5'
           rm -f .coverage .coverage.*
           mkdir -p py-logs
@@ -481,6 +481,7 @@ jobs:
           run_bg test_route_identity 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_identity.py || rc=1'
           run_bg test_tools 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tools.py || rc=1'
           run_bg test_fit_estimate 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fit_estimate.py || rc=1'
+          run_bg test_prompt_board_build 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_board_build.py || rc=1'
           run_bg test_complex_dru_dsn 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_complex_dru_dsn.py || rc=1'
           run_bg test_kicad11_differences 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kicad11_differences.py || rc=1'
           run_bg test_fab_rules 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_fab_rules.py || rc=1'
@@ -501,6 +502,7 @@ jobs:
           run_bg test_pick_and_place 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pick_and_place.py || rc=1'
           run_bg test_zone_cutouts 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_zone_cutouts.py || rc=1'
           run_bg test_route_preview 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_route_preview.py || rc=1'
+          run_bg test_prompt_studio_ui 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_studio_ui.py || rc=1'
           run_bg test_reload_provenance 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reload_provenance.py || rc=1'
           run_bg test_pad_explain 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_pad_explain.py || rc=1'
           run_bg test_npth_slot_edge_clearance 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_npth_slot_edge_clearance.py || rc=1'
@@ -600,6 +602,8 @@ jobs:
           run_bg test_gerber_view 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gerber_view.py || rc=1'
           run_bg test_aperture_check 'python3 tests/python/test_aperture_check.py || rc=1'
           run_bg test_tutorial 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_tutorial.py || rc=1'
+          run_bg test_prompt_to_pcb 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_to_pcb.py || rc=1'
+          run_bg test_prompt_end_to_end 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_end_to_end.py || rc=1'
           run_bg test_bench_repeat 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_bench_repeat.py || rc=1'
           run_bg test_golden_aarch64 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_golden_aarch64.py || rc=1'
           run_bg test_auto_part_move 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_auto_part_move.py || rc=1'
@@ -626,9 +630,11 @@ jobs:
           run_bg test_ai_worker 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_worker.py || rc=1'
           run_bg test_ai_answer_evidence 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_answer_evidence.py || rc=1'
           run_bg test_ai_hybrid_retrieval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_hybrid_retrieval.py || rc=1'
+          run_bg test_prompt_schematic 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_schematic.py || rc=1'
           run_bg test_ai_dpo_synthetic 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_dpo_synthetic.py || rc=1'
           run_bg test_ai_model_pack 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_pack.py || rc=1'
           run_bg test_local_circuit_llm 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_llm.py || rc=1'
+          run_bg test_prompt_spec 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_prompt_spec.py || rc=1'
           run_bg test_local_certification 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_certification.py || rc=1'
           run_bg test_local_circuit_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_eval.py || rc=1'
           run_bg test_ai_model_qualify 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_qualify.py || rc=1'

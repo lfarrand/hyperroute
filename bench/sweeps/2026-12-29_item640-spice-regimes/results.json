@@ -1,0 +1,2799 @@
+{
+  "schema": 1,
+  "base": "07ac0950814d678d1838daf7c821bf8e847f5160",
+  "platform": "Linux x86_64, non-exclusive diagnostics only",
+  "native_report_sha256": {
+    "identical_threads": [
+      1,
+      4,
+      8
+    ],
+    "sizes": {
+      "ci": "5468aaed42453858946dc5cb1e2f89d05b88cfc945c28f68178b28e966a660a9",
+      "10000": "01e15300b55bd2aed1ad8856524bcf880077be1a282dc7604907922fe46f532c",
+      "250000": "8db905ca3bb11ae39bfc81a5577d11b4c48251ad30786f5d116e1f4e2f8882fb"
+    }
+  },
+  "full_live": {
+    "verification": {
+      "schema": 1,
+      "cases": [
+        {
+          "case": "tiny_tran",
+          "deck_sha256": "6203d1238f66606dcd0f68ac42079e7c1b9d89a1dc939b2e784db4aa4d6ddfe9",
+          "max_scaled_residual": 8.275819687831387e-11,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 4,
+            "nnz": 9,
+            "planned_reuse": 31,
+            "gate": "below_min_n",
+            "fallback": "below_min_n",
+            "estimated_factor_elements": null,
+            "estimated_factor_bytes": null,
+            "estimate_nnz": 8,
+            "fill_est": null,
+            "reference": {
+              "input_parse_bytes": 34,
+              "setup_parts": 3,
+              "stamp_assembly": 2,
+              "rhs": 33,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 2,
+              "numeric": 2,
+              "solve": 33,
+              "verify": 33,
+              "output_samples": 66,
+              "actual_fill": 0
+            },
+            "attempt": {
+              "input_parse_bytes": 34,
+              "setup_parts": 3,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 0,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "4dc7078a8280e0dac9d0bdef34472e174545107fcdacd3698a686ba3167ac659",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "in",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "out",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "out",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "ngspice": {
+            "version": "ngspice-45.2",
+            "points": 1444,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "in",
+                  "rms_v": 6.206143927772552e-18,
+                  "peak_v": 3.122502256758253e-17,
+                  "peak_time_s": 1.050397926124962e-08
+                },
+                {
+                  "node": "out",
+                  "rms_v": 0.0003305348847551388,
+                  "peak_v": 0.0005808671644902362,
+                  "peak_time_s": 1.174437540934395e-08
+                }
+              ],
+              "windows": [
+                {
+                  "node": "out",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.01,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  },
+                  "candidate": {
+                    "gap_s": 5.000000000000001e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          },
+          "xyce": {
+            "version": "XyceNF Release 7.10.0",
+            "points": 5823,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "in",
+                  "rms_v": 1.0329169263154276e-18,
+                  "peak_v": 6.938893903907228e-18,
+                  "peak_time_s": 5.384060184475543e-09
+                },
+                {
+                  "node": "out",
+                  "rms_v": 0.0003358179155614265,
+                  "peak_v": 0.0005914211272695959,
+                  "peak_time_s": 1.1745842069962571e-08
+                }
+              ],
+              "windows": [
+                {
+                  "node": "out",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.01,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  },
+                  "candidate": {
+                    "gap_s": 2.0000000000000014e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          }
+        },
+        {
+          "case": "pex_tran",
+          "deck_sha256": "9f252607e0e6a7a9f480379550073a41ef4621302b3c95bb097e2c7a483ac5b7",
+          "max_scaled_residual": 9.856199232955184e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 2006,
+            "nnz": 15019,
+            "planned_reuse": 31,
+            "gate": "none",
+            "fallback": "unavailable",
+            "estimated_factor_elements": 387844,
+            "estimated_factor_bytes": 3102752,
+            "estimate_nnz": 13017,
+            "fill_est": 29.795190904202197,
+            "reference": {
+              "input_parse_bytes": 286239,
+              "setup_parts": 13009,
+              "stamp_assembly": 2,
+              "rhs": 33,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 2,
+              "numeric": 2,
+              "solve": 33,
+              "verify": 33,
+              "output_samples": 66,
+              "actual_fill": 310590
+            },
+            "attempt": {
+              "input_parse_bytes": 286239,
+              "setup_parts": 13009,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "ticer": {
+            "eliminated": 1,
+            "peak_v": 2.2253379694525677e-13,
+            "limit_v": 1e-05
+          },
+          "native_sha256": "6b94553ec8926f09ab2cb6b78f035313824f5cc6517307ee4d84e5f4fa69baa3",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n1999",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "ngspice": {
+            "version": "ngspice-45.2",
+            "points": 168,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "n0",
+                  "rms_v": 9.03012498597752e-05,
+                  "peak_v": 0.00017375986458840163,
+                  "peak_time_s": 1.067936494488077e-08
+                },
+                {
+                  "node": "n1999",
+                  "rms_v": 0.0001291899060643559,
+                  "peak_v": 0.0002490554579008177,
+                  "peak_time_s": 1.067936494488077e-08
+                }
+              ],
+              "windows": [
+                {
+                  "node": "n0",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.01,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  },
+                  "candidate": {
+                    "gap_s": 5.000000000000001e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          },
+          "xyce": {
+            "version": "XyceNF Release 7.10.0",
+            "points": 12733,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "n0",
+                  "rms_v": 9.911112185820149e-05,
+                  "peak_v": 0.00018910445924433597,
+                  "peak_time_s": 1.070318872437097e-08
+                },
+                {
+                  "node": "n1999",
+                  "rms_v": 0.0001418262352095564,
+                  "peak_v": 0.0002710523910133683,
+                  "peak_time_s": 1.070318872437097e-08
+                }
+              ],
+              "windows": [
+                {
+                  "node": "n0",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.01,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  },
+                  "candidate": {
+                    "gap_s": 2.0000000000000014e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          }
+        },
+        {
+          "case": "pex_ac",
+          "deck_sha256": "d9d93099b235555c69958280b40cc2952619182acbfe62de30dc7b949d2449d7",
+          "max_scaled_residual": 1.166787800939061e-09,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 0,
+            "max_bytes": 268435456,
+            "n": 2006,
+            "nnz": 15019,
+            "planned_reuse": 0,
+            "gate": "none",
+            "fallback": "unavailable",
+            "estimated_factor_elements": 387852,
+            "estimated_factor_bytes": 6205632,
+            "estimate_nnz": 15019,
+            "fill_est": 25.824089486650244,
+            "reference": {
+              "input_parse_bytes": 286237,
+              "setup_parts": 13009,
+              "stamp_assembly": 3,
+              "rhs": 3,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 1,
+              "numeric": 3,
+              "solve": 3,
+              "verify": 3,
+              "output_samples": 6,
+              "actual_fill": 301422
+            },
+            "attempt": {
+              "input_parse_bytes": 286237,
+              "setup_parts": 13009,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "4ccef8dc3d428e1bd6b2e83e25a726f179fb65953a3f3e87b9a8875630c737cf",
+          "native_peak_v": 0,
+          "ngspice": {
+            "version": "ngspice-45.2",
+            "points": 3,
+            "peak_v": 4.2444623848463556e-13,
+            "verdict": "pass"
+          },
+          "xyce": {
+            "version": "XyceNF Release 7.10.0",
+            "points": 3,
+            "peak_v": 1.7838091546184181e-12,
+            "verdict": "pass"
+          }
+        },
+        {
+          "case": "pdn_op",
+          "deck_sha256": "8e03a2cc31ad5570adf9badfca2d6b69b0566b9557f1f11da5615064469b73a9",
+          "max_scaled_residual": 2.448297372016437e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 10000,
+            "nnz": 44025,
+            "planned_reuse": 0,
+            "gate": "below_min_reuse",
+            "fallback": "below_min_reuse",
+            "estimated_factor_elements": null,
+            "estimated_factor_bytes": null,
+            "estimate_nnz": 44025,
+            "fill_est": null,
+            "reference": {
+              "input_parse_bytes": 420081,
+              "setup_parts": 19178,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 1,
+              "numeric": 1,
+              "solve": 1,
+              "verify": 1,
+              "output_samples": 3,
+              "actual_fill": 75908
+            },
+            "attempt": {
+              "input_parse_bytes": 420081,
+              "setup_parts": 19178,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 0,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "b4e485d83caf6c1cd3a3981ddff09f8c9f2010934ba39d56b9889e2a01ba324d",
+          "native_peak_v": 0,
+          "load_sweep": {
+            "reports": [
+              "41f2f3babc0c34aa8f663bb7fcf5954670e9eca342fc6e63ec6130c361bd1852",
+              "bf3a0b80e1f0303a587105276d1c5643b9eada27c5de85b3a66b52cf8d7a95d0",
+              "b4e485d83caf6c1cd3a3981ddff09f8c9f2010934ba39d56b9889e2a01ba324d"
+            ],
+            "preparations": 1,
+            "solves": 4
+          },
+          "ngspice": {
+            "version": "ngspice-45.2",
+            "points": 1,
+            "peak_v": 3.552713678800501e-15,
+            "verdict": "pass"
+          },
+          "xyce": {
+            "version": "XyceNF Release 7.10.0",
+            "points": 1,
+            "peak_v": 9.103828801926284e-15,
+            "verdict": "pass"
+          }
+        },
+        {
+          "case": "pdn_tran",
+          "deck_sha256": "eacb02e00b7a32bea1659113bf4142c0c04b0b37f4920f81aa6907fb69446c4b",
+          "max_scaled_residual": 2.448297372016437e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 10000,
+            "nnz": 44770,
+            "planned_reuse": 31,
+            "gate": "below_min_fill",
+            "fallback": "below_min_fill",
+            "estimated_factor_elements": 129918,
+            "estimated_factor_bytes": 1039344,
+            "estimate_nnz": 44025,
+            "fill_est": 2.951005110732538,
+            "reference": {
+              "input_parse_bytes": 420097,
+              "setup_parts": 19178,
+              "stamp_assembly": 2,
+              "rhs": 33,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 2,
+              "numeric": 2,
+              "solve": 33,
+              "verify": 33,
+              "output_samples": 99,
+              "actual_fill": 75908
+            },
+            "attempt": {
+              "input_parse_bytes": 420097,
+              "setup_parts": 19178,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "5d875f3530f305f54fdf2bcecde63a4fa65240c76fc0b5607869d9304d1de0cf",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n1",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n9998",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.993,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                }
+              }
+            ]
+          },
+          "ngspice": {
+            "version": "ngspice-45.2",
+            "points": 54,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "n0",
+                  "rms_v": 3.61834221110555e-06,
+                  "peak_v": 1.3806670642324548e-05,
+                  "peak_time_s": 1.015e-08
+                },
+                {
+                  "node": "n1",
+                  "rms_v": 3.724113620236468e-06,
+                  "peak_v": 1.41110148079715e-05,
+                  "peak_time_s": 1.015e-08
+                },
+                {
+                  "node": "n9998",
+                  "rms_v": 3.0910470943246764e-15,
+                  "peak_v": 6.5503158452884236e-15,
+                  "peak_time_s": 6.000000000000001e-09
+                }
+              ],
+              "windows": [
+                {
+                  "node": "n0",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.993,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": true,
+                    "final_high": true
+                  },
+                  "candidate": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": true,
+                    "final_high": true
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          },
+          "xyce": {
+            "version": "XyceNF Release 7.10.0",
+            "points": 62,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "n0",
+                  "rms_v": 3.986073618567573e-06,
+                  "peak_v": 1.4876739815039564e-05,
+                  "peak_time_s": 1.0150000000000002e-08
+                },
+                {
+                  "node": "n1",
+                  "rms_v": 4.118185803023549e-06,
+                  "peak_v": 1.5243581777069082e-05,
+                  "peak_time_s": 1.0150000000000002e-08
+                },
+                {
+                  "node": "n9998",
+                  "rms_v": 5.0109943171570445e-15,
+                  "peak_v": 9.2148511043888e-15,
+                  "peak_time_s": 3e-11
+                }
+              ],
+              "windows": [
+                {
+                  "node": "n0",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.993,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": true,
+                    "final_high": true
+                  },
+                  "candidate": {
+                    "gap_s": 5.000000000000012e-10,
+                    "events": 2,
+                    "initial_high": true,
+                    "final_high": true
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          }
+        },
+        {
+          "case": "active_tran",
+          "deck_sha256": "a7a90b9212c208fa80b09b37349366d369d2176630a1d06abbe1e22e0fe98fe7",
+          "max_scaled_residual": 1.6948575739451762e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 10001,
+            "nnz": 39999,
+            "planned_reuse": 127,
+            "gate": "below_min_fill",
+            "fallback": "below_min_fill",
+            "estimated_factor_elements": 49999,
+            "estimated_factor_bytes": 399992,
+            "estimate_nnz": 39999,
+            "fill_est": 1.2500062501562539,
+            "reference": {
+              "input_parse_bytes": 818938,
+              "setup_parts": 39999,
+              "stamp_assembly": 2,
+              "rhs": 129,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 1,
+              "numeric": 2,
+              "solve": 129,
+              "verify": 129,
+              "output_samples": 258,
+              "actual_fill": 0
+            },
+            "attempt": {
+              "input_parse_bytes": 818938,
+              "setup_parts": 39999,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "non_ground_btf_blocks": 1,
+          "native_sha256": "f9a7b01ebd3b87fbdb8bc36d5e23ea30ae4401e46e169cfd8d2cb21ae6c6578a",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n3",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.025,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 1.2500000000000277e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 1.2500000000000277e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "ngspice": {
+            "version": "ngspice-45.2",
+            "points": 1641,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "n0",
+                  "rms_v": 0.0001253469703817956,
+                  "peak_v": 0.00023298825003609247,
+                  "peak_time_s": 1.04433070775401e-08
+                },
+                {
+                  "node": "n3",
+                  "rms_v": 8.247576106909366e-05,
+                  "peak_v": 0.00014650029788499178,
+                  "peak_time_s": 1.081658737019749e-08
+                }
+              ],
+              "windows": [
+                {
+                  "node": "n0",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.025,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 1.2500000000000277e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  },
+                  "candidate": {
+                    "gap_s": 1.250000000000009e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          },
+          "xyce": {
+            "version": "XyceNF Release 7.10.0",
+            "points": 2128,
+            "comparison": {
+              "verdict": "pass",
+              "first_mismatch": "",
+              "probes": [
+                {
+                  "node": "n0",
+                  "rms_v": 0.00012169158068779478,
+                  "peak_v": 0.00022937911874632922,
+                  "peak_time_s": 2.4432394467345264e-09
+                },
+                {
+                  "node": "n3",
+                  "rms_v": 7.957475927217802e-05,
+                  "peak_v": 0.00014308156212084313,
+                  "peak_time_s": 2.816100629772626e-09
+                }
+              ],
+              "windows": [
+                {
+                  "node": "n0",
+                  "begin_s": 0,
+                  "end_s": 1.6e-08,
+                  "threshold_v": 0.025,
+                  "dwell_s": 2.5e-10,
+                  "time_tolerance_s": 5e-10,
+                  "max_gap_s": 5.1e-10,
+                  "reference": {
+                    "gap_s": 1.2500000000000277e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  },
+                  "candidate": {
+                    "gap_s": 1.2500000000000009e-10,
+                    "events": 2,
+                    "initial_high": false,
+                    "final_high": false
+                  }
+                }
+              ]
+            },
+            "verdict": "pass"
+          }
+        }
+      ]
+    },
+    "diagnostics": {
+      "scope": "non-exclusive local diagnostics",
+      "cases": [
+        {
+          "case": "tiny_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 1.8251e-05,
+                "setup": 1.674e-06,
+                "stamp_assembly": 2.7708000000000006e-05,
+                "probe": 0,
+                "symbolic": 2.335e-06,
+                "numeric": 1.1531e-05,
+                "solve": 5.12e-06,
+                "verify": 6.955999999999999e-06,
+                "output": 0.000421578,
+                "dominant": "output",
+                "total": 0.000496494
+              },
+              "attempt": {
+                "input_parse": 0.000152433,
+                "setup": 3.67e-06,
+                "stamp_assembly": 9.818100000000001e-05,
+                "probe": 1.92e-07,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.000254476
+              },
+              "comparison": 0,
+              "checked_total": 0.000756002
+            }
+          },
+          "process_peak_rss_bytes": 6545408
+        },
+        {
+          "case": "pex_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.019374745,
+                "setup": 6.604e-06,
+                "stamp_assembly": 0.023557073999999997,
+                "probe": 0,
+                "symbolic": 0.000216762,
+                "numeric": 0.189250555,
+                "solve": 0.063884839,
+                "verify": 0.0029495669999999997,
+                "output": 0.013684449,
+                "dominant": "lu",
+                "total": 0.313710514
+              },
+              "attempt": {
+                "input_parse": 0.019604268,
+                "setup": 3.707e-06,
+                "stamp_assembly": 0.004787966999999998,
+                "probe": 0.001502838,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.02589878
+              },
+              "comparison": 0,
+              "checked_total": 0.339611994
+            }
+          },
+          "process_peak_rss_bytes": 24051712
+        },
+        {
+          "case": "pex_ac",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.019487849,
+                "setup": 2.734e-06,
+                "stamp_assembly": 0.01823286700000002,
+                "probe": 0,
+                "symbolic": 0.000108171,
+                "numeric": 0.441658087,
+                "solve": 0.009352019999999999,
+                "verify": 0.001597965,
+                "output": 0.003656686,
+                "dominant": "lu",
+                "total": 0.494853647
+              },
+              "attempt": {
+                "input_parse": 0.021651734,
+                "setup": 3.053e-06,
+                "stamp_assembly": 0.005827988000000001,
+                "probe": 0.001597293,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.029080068
+              },
+              "comparison": 0,
+              "checked_total": 0.523936909
+            }
+          },
+          "process_peak_rss_bytes": 27832320
+        },
+        {
+          "case": "pdn_op",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.09032194,
+                "setup": 3.06e-06,
+                "stamp_assembly": 0.068761242,
+                "probe": 0,
+                "symbolic": 0.000456168,
+                "numeric": 0.04834069,
+                "solve": 0.001192161,
+                "verify": 0.000372444,
+                "output": 0.024011794,
+                "dominant": "parse",
+                "total": 0.239229807
+              },
+              "attempt": {
+                "input_parse": 0.059722684,
+                "setup": 3.841e-06,
+                "stamp_assembly": 0.028190627000000003,
+                "probe": 2.0509e-05,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.087937661
+              },
+              "comparison": 0,
+              "checked_total": 0.327172006
+            }
+          },
+          "process_peak_rss_bytes": 46219264
+        },
+        {
+          "case": "pdn_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.117170013,
+                "setup": 4.296e-06,
+                "stamp_assembly": 0.11564605899999997,
+                "probe": 0,
+                "symbolic": 0.009786833,
+                "numeric": 0.057280048,
+                "solve": 0.08530857900000001,
+                "verify": 0.021769839000000006,
+                "output": 0.053696418,
+                "dominant": "lu",
+                "total": 0.475009117
+              },
+              "attempt": {
+                "input_parse": 0.10924323,
+                "setup": 5.503e-06,
+                "stamp_assembly": 0.042259849,
+                "probe": 0.008925368,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.16043395
+              },
+              "comparison": 0,
+              "checked_total": 0.635446152
+            }
+          },
+          "process_peak_rss_bytes": 46219264
+        },
+        {
+          "case": "active_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.096895756,
+                "setup": 9.128e-06,
+                "stamp_assembly": 0.18078793199999998,
+                "probe": 0,
+                "symbolic": 0.000396527,
+                "numeric": 0.013520595,
+                "solve": 0.05114865400000002,
+                "verify": 0.036493217999999994,
+                "output": 0.046665271,
+                "dominant": "stamp",
+                "total": 0.434092063
+              },
+              "attempt": {
+                "input_parse": 0.103794523,
+                "setup": 7.963e-06,
+                "stamp_assembly": 0.04088980199999999,
+                "probe": 0.007048289,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.151740577
+              },
+              "comparison": 0,
+              "checked_total": 0.585838483
+            }
+          },
+          "process_peak_rss_bytes": 54730752
+        }
+      ]
+    }
+  },
+  "native_250000": {
+    "verification": {
+      "schema": 1,
+      "cases": [
+        {
+          "case": "tiny_tran",
+          "deck_sha256": "6203d1238f66606dcd0f68ac42079e7c1b9d89a1dc939b2e784db4aa4d6ddfe9",
+          "max_scaled_residual": 8.275819687831387e-11,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 4,
+            "nnz": 9,
+            "planned_reuse": 31,
+            "gate": "below_min_n",
+            "fallback": "below_min_n",
+            "estimated_factor_elements": null,
+            "estimated_factor_bytes": null,
+            "estimate_nnz": 8,
+            "fill_est": null,
+            "reference": {
+              "input_parse_bytes": 34,
+              "setup_parts": 3,
+              "stamp_assembly": 2,
+              "rhs": 33,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 2,
+              "numeric": 2,
+              "solve": 33,
+              "verify": 33,
+              "output_samples": 66,
+              "actual_fill": 0
+            },
+            "attempt": {
+              "input_parse_bytes": 34,
+              "setup_parts": 3,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 0,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "4dc7078a8280e0dac9d0bdef34472e174545107fcdacd3698a686ba3167ac659",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "in",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "out",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "out",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "case": "pex_tran",
+          "deck_sha256": "9f252607e0e6a7a9f480379550073a41ef4621302b3c95bb097e2c7a483ac5b7",
+          "max_scaled_residual": 9.856199232955184e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 2006,
+            "nnz": 15019,
+            "planned_reuse": 31,
+            "gate": "none",
+            "fallback": "unavailable",
+            "estimated_factor_elements": 387844,
+            "estimated_factor_bytes": 3102752,
+            "estimate_nnz": 13017,
+            "fill_est": 29.795190904202197,
+            "reference": {
+              "input_parse_bytes": 286239,
+              "setup_parts": 13009,
+              "stamp_assembly": 2,
+              "rhs": 33,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 2,
+              "numeric": 2,
+              "solve": 33,
+              "verify": 33,
+              "output_samples": 66,
+              "actual_fill": 310590
+            },
+            "attempt": {
+              "input_parse_bytes": 286239,
+              "setup_parts": 13009,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "ticer": {
+            "eliminated": 1,
+            "peak_v": 2.2253379694525677e-13,
+            "limit_v": 1e-05
+          },
+          "native_sha256": "6b94553ec8926f09ab2cb6b78f035313824f5cc6517307ee4d84e5f4fa69baa3",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n1999",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          }
+        },
+        {
+          "case": "pex_ac",
+          "deck_sha256": "d9d93099b235555c69958280b40cc2952619182acbfe62de30dc7b949d2449d7",
+          "max_scaled_residual": 1.166787800939061e-09,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 0,
+            "max_bytes": 268435456,
+            "n": 2006,
+            "nnz": 15019,
+            "planned_reuse": 0,
+            "gate": "none",
+            "fallback": "unavailable",
+            "estimated_factor_elements": 387852,
+            "estimated_factor_bytes": 6205632,
+            "estimate_nnz": 15019,
+            "fill_est": 25.824089486650244,
+            "reference": {
+              "input_parse_bytes": 286237,
+              "setup_parts": 13009,
+              "stamp_assembly": 3,
+              "rhs": 3,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 1,
+              "numeric": 3,
+              "solve": 3,
+              "verify": 3,
+              "output_samples": 6,
+              "actual_fill": 301422
+            },
+            "attempt": {
+              "input_parse_bytes": 286237,
+              "setup_parts": 13009,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "4ccef8dc3d428e1bd6b2e83e25a726f179fb65953a3f3e87b9a8875630c737cf",
+          "native_peak_v": 0
+        },
+        {
+          "case": "pdn_op",
+          "deck_sha256": "447ad87a9437b922e2a152e2cbb5a901128f7584b5766a358872fea8f717fb35",
+          "max_scaled_residual": 2.1348609149274167e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 250000,
+            "nnz": 1100909,
+            "planned_reuse": 0,
+            "gate": "below_min_reuse",
+            "fallback": "below_min_reuse",
+            "estimated_factor_elements": null,
+            "estimated_factor_bytes": null,
+            "estimate_nnz": 1100909,
+            "fill_est": null,
+            "reference": {
+              "input_parse_bytes": 12803178,
+              "setup_parts": 479513,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 1,
+              "numeric": 1,
+              "solve": 1,
+              "verify": 1,
+              "output_samples": 3,
+              "actual_fill": 1899024
+            },
+            "attempt": {
+              "input_parse_bytes": 12803178,
+              "setup_parts": 479513,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 0,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "bc727139a1cf1f885943d9a82df984b3e4f4958045e19ce8a104ec9f744ef694",
+          "native_peak_v": 0,
+          "load_sweep": {
+            "reports": [
+              "0d7c0194d87d2b695e35af242fb3c89780ecf112fe2cf5be7ebb4394c9df62c9",
+              "91319fb9586e882a74cfa0bfdc1d76fd1d6cba8aaf9f32787c99ea4e18086a02",
+              "bc727139a1cf1f885943d9a82df984b3e4f4958045e19ce8a104ec9f744ef694"
+            ],
+            "preparations": 1,
+            "solves": 4
+          }
+        },
+        {
+          "case": "pdn_tran",
+          "deck_sha256": "40ed1699816c63051c12b79070a13693fe8955503f8db34a86845b75b5d7cfc6",
+          "max_scaled_residual": 2.5871425142558963e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 250000,
+            "nnz": 1119519,
+            "planned_reuse": 31,
+            "gate": "below_min_fill",
+            "fallback": "below_min_fill",
+            "estimated_factor_elements": 3249918,
+            "estimated_factor_bytes": 25999344,
+            "estimate_nnz": 1100909,
+            "fill_est": 2.952031457640913,
+            "reference": {
+              "input_parse_bytes": 12803194,
+              "setup_parts": 479513,
+              "stamp_assembly": 2,
+              "rhs": 33,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 2,
+              "numeric": 2,
+              "solve": 33,
+              "verify": 33,
+              "output_samples": 99,
+              "actual_fill": 1899024
+            },
+            "attempt": {
+              "input_parse_bytes": 12803194,
+              "setup_parts": 479513,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "native_sha256": "66fba52596f3ce47044da3dcf6634ba90f6e8682b4b6f43a791e94aa37cc03b2",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n1",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n249998",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.993,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                }
+              }
+            ]
+          }
+        },
+        {
+          "case": "active_tran",
+          "deck_sha256": "a7a90b9212c208fa80b09b37349366d369d2176630a1d06abbe1e22e0fe98fe7",
+          "max_scaled_residual": 1.6948575739451762e-10,
+          "dispatch": {
+            "policy": "structure",
+            "min_n": 128,
+            "min_fill": 3.5,
+            "min_reuse": 1,
+            "max_bytes": 268435456,
+            "n": 10001,
+            "nnz": 39999,
+            "planned_reuse": 127,
+            "gate": "below_min_fill",
+            "fallback": "below_min_fill",
+            "estimated_factor_elements": 49999,
+            "estimated_factor_bytes": 399992,
+            "estimate_nnz": 39999,
+            "fill_est": 1.2500062501562539,
+            "reference": {
+              "input_parse_bytes": 818938,
+              "setup_parts": 39999,
+              "stamp_assembly": 2,
+              "rhs": 129,
+              "probes": 0,
+              "symbolic_estimates": 0,
+              "symbolic": 1,
+              "numeric": 2,
+              "solve": 129,
+              "verify": 129,
+              "output_samples": 258,
+              "actual_fill": 0
+            },
+            "attempt": {
+              "input_parse_bytes": 818938,
+              "setup_parts": 39999,
+              "stamp_assembly": 1,
+              "rhs": 1,
+              "probes": 1,
+              "symbolic_estimates": 1,
+              "symbolic": 0,
+              "numeric": 0,
+              "solve": 0,
+              "verify": 0,
+              "output_samples": 0,
+              "actual_fill": null
+            }
+          },
+          "non_ground_btf_blocks": 1,
+          "native_sha256": "f9a7b01ebd3b87fbdb8bc36d5e23ea30ae4401e46e169cfd8d2cb21ae6c6578a",
+          "transient": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              },
+              {
+                "node": "n3",
+                "rms_v": 0,
+                "peak_v": 0,
+                "peak_time_s": 0
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.025,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 1.2500000000000277e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 1.2500000000000277e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          }
+        }
+      ]
+    },
+    "diagnostics": {
+      "scope": "non-exclusive local diagnostics",
+      "cases": [
+        {
+          "case": "tiny_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 2.0437e-05,
+                "setup": 2.003e-06,
+                "stamp_assembly": 3.2264e-05,
+                "probe": 0,
+                "symbolic": 2.6409999999999998e-06,
+                "numeric": 1.8795e-05,
+                "solve": 5.962999999999998e-06,
+                "verify": 8.387e-06,
+                "output": 0.000541945,
+                "dominant": "output",
+                "total": 0.00063397
+              },
+              "attempt": {
+                "input_parse": 6.6525e-05,
+                "setup": 4.122e-06,
+                "stamp_assembly": 9.985599999999999e-05,
+                "probe": 2.05e-07,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "stamp",
+                "total": 0.000170708
+              },
+              "comparison": 0,
+              "checked_total": 0.000806599
+            }
+          },
+          "process_peak_rss_bytes": 6012928
+        },
+        {
+          "case": "pex_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.021947611,
+                "setup": 3.409e-06,
+                "stamp_assembly": 0.02215041000000003,
+                "probe": 0,
+                "symbolic": 0.000222955,
+                "numeric": 0.195505402,
+                "solve": 0.05691424300000001,
+                "verify": 0.002742318,
+                "output": 0.013260781,
+                "dominant": "lu",
+                "total": 0.313517514
+              },
+              "attempt": {
+                "input_parse": 0.020251968,
+                "setup": 4.158e-06,
+                "stamp_assembly": 0.005364648,
+                "probe": 0.001638892,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.027259666
+              },
+              "comparison": 0,
+              "checked_total": 0.340780198
+            }
+          },
+          "process_peak_rss_bytes": 23703552
+        },
+        {
+          "case": "pex_ac",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.020304481,
+                "setup": 5.002e-06,
+                "stamp_assembly": 0.02831930500000002,
+                "probe": 0,
+                "symbolic": 0.00011688,
+                "numeric": 1.235554324,
+                "solve": 0.015513373,
+                "verify": 0.001793869,
+                "output": 0.00723928,
+                "dominant": "lu",
+                "total": 1.309573413
+              },
+              "attempt": {
+                "input_parse": 0.020597382,
+                "setup": 3.463e-06,
+                "stamp_assembly": 0.006302810999999998,
+                "probe": 0.001675056,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.028578712
+              },
+              "comparison": 0,
+              "checked_total": 1.338155407
+            }
+          },
+          "process_peak_rss_bytes": 27566080
+        },
+        {
+          "case": "pdn_op",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 1.016629971,
+                "setup": 3.231e-06,
+                "stamp_assembly": 0.37239339299999996,
+                "probe": 0,
+                "symbolic": 0.010887513,
+                "numeric": 0.310764014,
+                "solve": 0.028676988,
+                "verify": 0.007802464,
+                "output": 0.156143346,
+                "dominant": "parse",
+                "total": 1.951220728
+              },
+              "attempt": {
+                "input_parse": 2.715747361,
+                "setup": 3.576e-06,
+                "stamp_assembly": 0.4271650569999998,
+                "probe": 0.000408452,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 3.143324446
+              },
+              "comparison": 0,
+              "checked_total": 5.094548378
+            }
+          },
+          "process_peak_rss_bytes": 743247872
+        },
+        {
+          "case": "pdn_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.854349356,
+                "setup": 4.547e-06,
+                "stamp_assembly": 1.3428011839999998,
+                "probe": 0,
+                "symbolic": 0.021688982000000002,
+                "numeric": 0.6486929130000001,
+                "solve": 0.904942861,
+                "verify": 0.292855516,
+                "output": 0.760704751,
+                "dominant": "lu",
+                "total": 4.8645505
+              },
+              "attempt": {
+                "input_parse": 0.9137822,
+                "setup": 4.865e-06,
+                "stamp_assembly": 0.3488890129999999,
+                "probe": 0.076423425,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 1.339099503
+              },
+              "comparison": 0,
+              "checked_total": 6.203653873
+            }
+          },
+          "process_peak_rss_bytes": 743247872
+        },
+        {
+          "case": "active_tran",
+          "phases": {
+            "slot": "in use",
+            "native_factor_bytes": 0,
+            "native_workspace_bytes": 0,
+            "seconds": {
+              "reference": {
+                "input_parse": 0.070267353,
+                "setup": 9.257e-06,
+                "stamp_assembly": 0.17852218499999994,
+                "probe": 0,
+                "symbolic": 0.000366639,
+                "numeric": 0.01305098,
+                "solve": 0.04948604700000002,
+                "verify": 0.03445913300000002,
+                "output": 0.038417228,
+                "dominant": "stamp",
+                "total": 0.387155299
+              },
+              "attempt": {
+                "input_parse": 0.068860929,
+                "setup": 8.258e-06,
+                "stamp_assembly": 0.018910656999999994,
+                "probe": 0.002367017,
+                "symbolic": 0,
+                "numeric": 0,
+                "solve": 0,
+                "verify": 0,
+                "output": 0,
+                "dominant": "parse",
+                "total": 0.090146861
+              },
+              "comparison": 0,
+              "checked_total": 0.47730767
+            }
+          },
+          "process_peak_rss_bytes": 743247872
+        }
+      ]
+    }
+  },
+  "ci_live": {
+    "schema": 1,
+    "cases": [
+      {
+        "case": "tiny_tran",
+        "deck_sha256": "6203d1238f66606dcd0f68ac42079e7c1b9d89a1dc939b2e784db4aa4d6ddfe9",
+        "max_scaled_residual": 8.275819687831387e-11,
+        "dispatch": {
+          "policy": "structure",
+          "min_n": 128,
+          "min_fill": 3.5,
+          "min_reuse": 1,
+          "max_bytes": 268435456,
+          "n": 4,
+          "nnz": 9,
+          "planned_reuse": 31,
+          "gate": "below_min_n",
+          "fallback": "below_min_n",
+          "estimated_factor_elements": null,
+          "estimated_factor_bytes": null,
+          "estimate_nnz": 8,
+          "fill_est": null,
+          "reference": {
+            "input_parse_bytes": 34,
+            "setup_parts": 3,
+            "stamp_assembly": 2,
+            "rhs": 33,
+            "probes": 0,
+            "symbolic_estimates": 0,
+            "symbolic": 2,
+            "numeric": 2,
+            "solve": 33,
+            "verify": 33,
+            "output_samples": 66,
+            "actual_fill": 0
+          },
+          "attempt": {
+            "input_parse_bytes": 34,
+            "setup_parts": 3,
+            "stamp_assembly": 1,
+            "rhs": 1,
+            "probes": 1,
+            "symbolic_estimates": 0,
+            "symbolic": 0,
+            "numeric": 0,
+            "solve": 0,
+            "verify": 0,
+            "output_samples": 0,
+            "actual_fill": null
+          }
+        },
+        "native_sha256": "4dc7078a8280e0dac9d0bdef34472e174545107fcdacd3698a686ba3167ac659",
+        "transient": {
+          "verdict": "pass",
+          "first_mismatch": "",
+          "probes": [
+            {
+              "node": "in",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            },
+            {
+              "node": "out",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            }
+          ],
+          "windows": [
+            {
+              "node": "out",
+              "begin_s": 0,
+              "end_s": 1.6e-08,
+              "threshold_v": 0.01,
+              "dwell_s": 2.5e-10,
+              "time_tolerance_s": 5e-10,
+              "max_gap_s": 5.1e-10,
+              "reference": {
+                "gap_s": 5.000000000000012e-10,
+                "events": 2,
+                "initial_high": false,
+                "final_high": false
+              },
+              "candidate": {
+                "gap_s": 5.000000000000012e-10,
+                "events": 2,
+                "initial_high": false,
+                "final_high": false
+              }
+            }
+          ]
+        },
+        "ngspice": {
+          "version": "ngspice-45.2",
+          "points": 1444,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "in",
+                "rms_v": 6.206143927772552e-18,
+                "peak_v": 3.122502256758253e-17,
+                "peak_time_s": 1.050397926124962e-08
+              },
+              {
+                "node": "out",
+                "rms_v": 0.0003305348847551388,
+                "peak_v": 0.0005808671644902362,
+                "peak_time_s": 1.174437540934395e-08
+              }
+            ],
+            "windows": [
+              {
+                "node": "out",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000001e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        },
+        "xyce": {
+          "version": "XyceNF Release 7.10.0",
+          "points": 5823,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "in",
+                "rms_v": 1.0329169263154276e-18,
+                "peak_v": 6.938893903907228e-18,
+                "peak_time_s": 5.384060184475543e-09
+              },
+              {
+                "node": "out",
+                "rms_v": 0.0003358179155614265,
+                "peak_v": 0.0005914211272695959,
+                "peak_time_s": 1.1745842069962571e-08
+              }
+            ],
+            "windows": [
+              {
+                "node": "out",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 2.0000000000000014e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        }
+      },
+      {
+        "case": "pex_tran",
+        "deck_sha256": "4457bf05b010e92b27225aa7042d21ec2ed2a97b948179b0223240df256dcedf",
+        "max_scaled_residual": 6.977748040322491e-10,
+        "dispatch": {
+          "policy": "structure",
+          "min_n": 128,
+          "min_fill": 3.5,
+          "min_reuse": 1,
+          "max_bytes": 268435456,
+          "n": 1035,
+          "nnz": 7565,
+          "planned_reuse": 31,
+          "gate": "none",
+          "fallback": "unavailable",
+          "estimated_factor_elements": 99753,
+          "estimated_factor_bytes": 798024,
+          "estimate_nnz": 6534,
+          "fill_est": 15.26675849403122,
+          "reference": {
+            "input_parse_bytes": 130197,
+            "setup_parts": 6526,
+            "stamp_assembly": 2,
+            "rhs": 33,
+            "probes": 0,
+            "symbolic_estimates": 0,
+            "symbolic": 2,
+            "numeric": 2,
+            "solve": 33,
+            "verify": 33,
+            "output_samples": 66,
+            "actual_fill": 85302
+          },
+          "attempt": {
+            "input_parse_bytes": 130197,
+            "setup_parts": 6526,
+            "stamp_assembly": 1,
+            "rhs": 1,
+            "probes": 1,
+            "symbolic_estimates": 1,
+            "symbolic": 0,
+            "numeric": 0,
+            "solve": 0,
+            "verify": 0,
+            "output_samples": 0,
+            "actual_fill": null
+          }
+        },
+        "ticer": {
+          "eliminated": 1,
+          "peak_v": 2.0699414404745653e-13,
+          "limit_v": 1e-05
+        },
+        "native_sha256": "82af541ae3718a33c53ed6c80624df4f676980e880da92b5716eea47bb85155d",
+        "transient": {
+          "verdict": "pass",
+          "first_mismatch": "",
+          "probes": [
+            {
+              "node": "n0",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            },
+            {
+              "node": "n1028",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            }
+          ],
+          "windows": [
+            {
+              "node": "n0",
+              "begin_s": 0,
+              "end_s": 1.6e-08,
+              "threshold_v": 0.01,
+              "dwell_s": 2.5e-10,
+              "time_tolerance_s": 5e-10,
+              "max_gap_s": 5.1e-10,
+              "reference": {
+                "gap_s": 5.000000000000012e-10,
+                "events": 2,
+                "initial_high": false,
+                "final_high": false
+              },
+              "candidate": {
+                "gap_s": 5.000000000000012e-10,
+                "events": 2,
+                "initial_high": false,
+                "final_high": false
+              }
+            }
+          ]
+        },
+        "ngspice": {
+          "version": "ngspice-45.2",
+          "points": 138,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 6.274293278639843e-05,
+                "peak_v": 0.0001705624237194163,
+                "peak_time_s": 1.027643262238217e-08
+              },
+              {
+                "node": "n1028",
+                "rms_v": 9.146424889012049e-05,
+                "peak_v": 0.00024794980016963446,
+                "peak_time_s": 1.027643262238217e-08
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        },
+        "xyce": {
+          "version": "XyceNF Release 7.10.0",
+          "points": 13491,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 6.759750839821443e-05,
+                "peak_v": 0.00018086498258963496,
+                "peak_time_s": 2.283249124427472e-09
+              },
+              {
+                "node": "n1028",
+                "rms_v": 9.859806884258686e-05,
+                "peak_v": 0.00026315915174062344,
+                "peak_time_s": 2.285720453852067e-09
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.01,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 3.650325209156753e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        }
+      },
+      {
+        "case": "pex_ac",
+        "deck_sha256": "447e82e67409a126de926f15327c8aab0a129663298186c294e3793e90dbe04c",
+        "max_scaled_residual": 7.186340486549302e-10,
+        "dispatch": {
+          "policy": "structure",
+          "min_n": 128,
+          "min_fill": 3.5,
+          "min_reuse": 0,
+          "max_bytes": 268435456,
+          "n": 1035,
+          "nnz": 7565,
+          "planned_reuse": 0,
+          "gate": "none",
+          "fallback": "unavailable",
+          "estimated_factor_elements": 99761,
+          "estimated_factor_bytes": 1596176,
+          "estimate_nnz": 7565,
+          "fill_est": 13.1871777924653,
+          "reference": {
+            "input_parse_bytes": 130195,
+            "setup_parts": 6526,
+            "stamp_assembly": 3,
+            "rhs": 3,
+            "probes": 0,
+            "symbolic_estimates": 0,
+            "symbolic": 1,
+            "numeric": 3,
+            "solve": 3,
+            "verify": 3,
+            "output_samples": 6,
+            "actual_fill": 81094
+          },
+          "attempt": {
+            "input_parse_bytes": 130195,
+            "setup_parts": 6526,
+            "stamp_assembly": 1,
+            "rhs": 1,
+            "probes": 1,
+            "symbolic_estimates": 1,
+            "symbolic": 0,
+            "numeric": 0,
+            "solve": 0,
+            "verify": 0,
+            "output_samples": 0,
+            "actual_fill": null
+          }
+        },
+        "native_sha256": "ac67b2cae0e01cb76b0e364fddd1005a7fd678e1d8360b9291fec54ef6d5d588",
+        "native_peak_v": 0,
+        "ngspice": {
+          "version": "ngspice-45.2",
+          "points": 3,
+          "peak_v": 3.4195034368009437e-13,
+          "verdict": "pass"
+        },
+        "xyce": {
+          "version": "XyceNF Release 7.10.0",
+          "points": 3,
+          "peak_v": 6.87894186062424e-13,
+          "verdict": "pass"
+        }
+      },
+      {
+        "case": "pdn_op",
+        "deck_sha256": "7b9614f96809924360d1aaaf1ff3b79eef0f8b60993636e5d4538837852af3c9",
+        "max_scaled_residual": 2.2588945583090487e-10,
+        "dispatch": {
+          "policy": "structure",
+          "min_n": 128,
+          "min_fill": 3.5,
+          "min_reuse": 1,
+          "max_bytes": 268435456,
+          "n": 1026,
+          "nnz": 4506,
+          "planned_reuse": 0,
+          "gate": "below_min_reuse",
+          "fallback": "below_min_reuse",
+          "estimated_factor_elements": null,
+          "estimated_factor_bytes": null,
+          "estimate_nnz": 4506,
+          "fill_est": null,
+          "reference": {
+            "input_parse_bytes": 37591,
+            "setup_parts": 1966,
+            "stamp_assembly": 1,
+            "rhs": 1,
+            "probes": 0,
+            "symbolic_estimates": 0,
+            "symbolic": 1,
+            "numeric": 1,
+            "solve": 1,
+            "verify": 1,
+            "output_samples": 3,
+            "actual_fill": 7733
+          },
+          "attempt": {
+            "input_parse_bytes": 37591,
+            "setup_parts": 1966,
+            "stamp_assembly": 1,
+            "rhs": 1,
+            "probes": 1,
+            "symbolic_estimates": 0,
+            "symbolic": 0,
+            "numeric": 0,
+            "solve": 0,
+            "verify": 0,
+            "output_samples": 0,
+            "actual_fill": null
+          }
+        },
+        "native_sha256": "b3e25f9a3a1eae507ba4798a20bf7bc1b38eb541ea8a5e7cb6fd9f35f724940d",
+        "native_peak_v": 0,
+        "load_sweep": {
+          "reports": [
+            "5909bfdcf8ec00f2a02697cf74d29a791dac2005cfc5cf0f865d59361267afcb",
+            "ccfb35d9ef5483c56d7a263cb8dd694906c08376ec612e0485a1b2ff9440c2b5",
+            "b3e25f9a3a1eae507ba4798a20bf7bc1b38eb541ea8a5e7cb6fd9f35f724940d"
+          ],
+          "preparations": 1,
+          "solves": 4
+        },
+        "ngspice": {
+          "version": "ngspice-45.2",
+          "points": 1,
+          "peak_v": 2.55351295663786e-15,
+          "verdict": "pass"
+        },
+        "xyce": {
+          "version": "XyceNF Release 7.10.0",
+          "points": 1,
+          "peak_v": 5.329070518200751e-15,
+          "verdict": "pass"
+        }
+      },
+      {
+        "case": "pdn_tran",
+        "deck_sha256": "c0f345202789353b1a3fde44aa798fd9a8d61bc1cb11ec8219ba3d1053a18221",
+        "max_scaled_residual": 2.2671593295775833e-10,
+        "dispatch": {
+          "policy": "structure",
+          "min_n": 128,
+          "min_fill": 3.5,
+          "min_reuse": 1,
+          "max_bytes": 268435456,
+          "n": 1026,
+          "nnz": 4582,
+          "planned_reuse": 31,
+          "gate": "below_min_fill",
+          "fallback": "below_min_fill",
+          "estimated_factor_elements": 13256,
+          "estimated_factor_bytes": 106048,
+          "estimate_nnz": 4506,
+          "fill_est": 2.941855304039059,
+          "reference": {
+            "input_parse_bytes": 37607,
+            "setup_parts": 1966,
+            "stamp_assembly": 2,
+            "rhs": 33,
+            "probes": 0,
+            "symbolic_estimates": 0,
+            "symbolic": 2,
+            "numeric": 2,
+            "solve": 33,
+            "verify": 33,
+            "output_samples": 99,
+            "actual_fill": 7733
+          },
+          "attempt": {
+            "input_parse_bytes": 37607,
+            "setup_parts": 1966,
+            "stamp_assembly": 1,
+            "rhs": 1,
+            "probes": 1,
+            "symbolic_estimates": 1,
+            "symbolic": 0,
+            "numeric": 0,
+            "solve": 0,
+            "verify": 0,
+            "output_samples": 0,
+            "actual_fill": null
+          }
+        },
+        "native_sha256": "954b6f5de4dc7ed001def1d25283907dcb67e77e9229c1eb1a896e2cda044fa6",
+        "transient": {
+          "verdict": "pass",
+          "first_mismatch": "",
+          "probes": [
+            {
+              "node": "n0",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            },
+            {
+              "node": "n1",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            },
+            {
+              "node": "n1024",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            }
+          ],
+          "windows": [
+            {
+              "node": "n0",
+              "begin_s": 0,
+              "end_s": 1.6e-08,
+              "threshold_v": 0.993,
+              "dwell_s": 2.5e-10,
+              "time_tolerance_s": 5e-10,
+              "max_gap_s": 5.1e-10,
+              "reference": {
+                "gap_s": 5.000000000000012e-10,
+                "events": 2,
+                "initial_high": true,
+                "final_high": true
+              },
+              "candidate": {
+                "gap_s": 5.000000000000012e-10,
+                "events": 2,
+                "initial_high": true,
+                "final_high": true
+              }
+            }
+          ]
+        },
+        "ngspice": {
+          "version": "ngspice-45.2",
+          "points": 54,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 3.6183422114001295e-06,
+                "peak_v": 1.3806670641991481e-05,
+                "peak_time_s": 1.015e-08
+              },
+              {
+                "node": "n1",
+                "rms_v": 3.724113620568228e-06,
+                "peak_v": 1.4111014807749456e-05,
+                "peak_time_s": 1.015e-08
+              },
+              {
+                "node": "n1024",
+                "rms_v": 2.2343429100841952e-12,
+                "peak_v": 4.867883873771461e-12,
+                "peak_time_s": 1.059000149192884e-08
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.993,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        },
+        "xyce": {
+          "version": "XyceNF Release 7.10.0",
+          "points": 80,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 4.214579396992719e-06,
+                "peak_v": 1.5541999580870325e-05,
+                "peak_time_s": 6.1478222474671435e-09
+              },
+              {
+                "node": "n1",
+                "rms_v": 4.361198728888643e-06,
+                "peak_v": 1.594547665706436e-05,
+                "peak_time_s": 6.1478222474671435e-09
+              },
+              {
+                "node": "n1024",
+                "rms_v": 4.570410953449004e-12,
+                "peak_v": 9.699352432335218e-12,
+                "peak_time_s": 6.861531945516725e-09
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.993,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                },
+                "candidate": {
+                  "gap_s": 5.000000000000012e-10,
+                  "events": 2,
+                  "initial_high": true,
+                  "final_high": true
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        }
+      },
+      {
+        "case": "active_tran",
+        "deck_sha256": "7d6ce300668fe12cdeff6c2476dbc06c6d28dc14f2a99e61728cc6ca3695f78c",
+        "max_scaled_residual": 1.6948575739451762e-10,
+        "dispatch": {
+          "policy": "structure",
+          "min_n": 128,
+          "min_fill": 3.5,
+          "min_reuse": 1,
+          "max_bytes": 268435456,
+          "n": 1026,
+          "nnz": 4099,
+          "planned_reuse": 127,
+          "gate": "below_min_fill",
+          "fallback": "below_min_fill",
+          "estimated_factor_elements": 5124,
+          "estimated_factor_bytes": 40992,
+          "estimate_nnz": 4099,
+          "fill_est": 1.2500609904854842,
+          "reference": {
+            "input_parse_bytes": 74013,
+            "setup_parts": 4099,
+            "stamp_assembly": 2,
+            "rhs": 129,
+            "probes": 0,
+            "symbolic_estimates": 0,
+            "symbolic": 1,
+            "numeric": 2,
+            "solve": 129,
+            "verify": 129,
+            "output_samples": 258,
+            "actual_fill": 0
+          },
+          "attempt": {
+            "input_parse_bytes": 74013,
+            "setup_parts": 4099,
+            "stamp_assembly": 1,
+            "rhs": 1,
+            "probes": 1,
+            "symbolic_estimates": 1,
+            "symbolic": 0,
+            "numeric": 0,
+            "solve": 0,
+            "verify": 0,
+            "output_samples": 0,
+            "actual_fill": null
+          }
+        },
+        "non_ground_btf_blocks": 1,
+        "native_sha256": "5fcf25aff9b45a97b1919658ccd7ac27dd253174b3a061a7e6b5acbc483ebac1",
+        "transient": {
+          "verdict": "pass",
+          "first_mismatch": "",
+          "probes": [
+            {
+              "node": "n0",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            },
+            {
+              "node": "n3",
+              "rms_v": 0,
+              "peak_v": 0,
+              "peak_time_s": 0
+            }
+          ],
+          "windows": [
+            {
+              "node": "n0",
+              "begin_s": 0,
+              "end_s": 1.6e-08,
+              "threshold_v": 0.025,
+              "dwell_s": 2.5e-10,
+              "time_tolerance_s": 5e-10,
+              "max_gap_s": 5.1e-10,
+              "reference": {
+                "gap_s": 1.2500000000000277e-10,
+                "events": 2,
+                "initial_high": false,
+                "final_high": false
+              },
+              "candidate": {
+                "gap_s": 1.2500000000000277e-10,
+                "events": 2,
+                "initial_high": false,
+                "final_high": false
+              }
+            }
+          ]
+        },
+        "ngspice": {
+          "version": "ngspice-45.2",
+          "points": 1641,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0.0001253469703817956,
+                "peak_v": 0.00023298825003609247,
+                "peak_time_s": 1.04433070775401e-08
+              },
+              {
+                "node": "n3",
+                "rms_v": 8.247576106909366e-05,
+                "peak_v": 0.00014650029788499178,
+                "peak_time_s": 1.081658737019749e-08
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.025,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 1.2500000000000277e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 1.250000000000009e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        },
+        "xyce": {
+          "version": "XyceNF Release 7.10.0",
+          "points": 3734,
+          "comparison": {
+            "verdict": "pass",
+            "first_mismatch": "",
+            "probes": [
+              {
+                "node": "n0",
+                "rms_v": 0.0001257436045289861,
+                "peak_v": 0.00023300630849307225,
+                "peak_time_s": 1.0445035608437403e-08
+              },
+              {
+                "node": "n3",
+                "rms_v": 8.266391668495776e-05,
+                "peak_v": 0.00014546531508620106,
+                "peak_time_s": 1.0817840158626826e-08
+              }
+            ],
+            "windows": [
+              {
+                "node": "n0",
+                "begin_s": 0,
+                "end_s": 1.6e-08,
+                "threshold_v": 0.025,
+                "dwell_s": 2.5e-10,
+                "time_tolerance_s": 5e-10,
+                "max_gap_s": 5.1e-10,
+                "reference": {
+                  "gap_s": 1.2500000000000277e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                },
+                "candidate": {
+                  "gap_s": 1.2500000000000009e-10,
+                  "events": 2,
+                  "initial_high": false,
+                  "final_high": false
+                }
+              }
+            ]
+          },
+          "verdict": "pass"
+        }
+      }
+    ]
+  },
+  "ci_live_sha256": {
+    "identical_threads": [
+      1,
+      4,
+      8
+    ],
+    "digest": "0445325ab65acb0692fc011551ee26c1bbd6fa8712c42e85d1b4d596a82d7404"
+  },
+  "full_live_sha256": {
+    "identical_threads": [
+      1,
+      4,
+      8
+    ],
+    "digest": "d4e9ff139900f799a323c2636d47db80d0e06546224c1da4f9ccc817991d6ca0"
+  }
+}

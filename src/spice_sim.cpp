@@ -1052,6 +1052,7 @@ template<class T>
 SpiceSparseStats portable_steps(const Circuit& c, SpiceResult& result, detail::CircuitTrial* trial = nullptr,
                                 StampPlan* plan = nullptr) {
     SpiceSparseLU<T> lu;
+    if (trial) lu.enable_phase_timing();
     sparse_steps<T>(c, result, [&](const auto&... args) { return lu.solve(args...); }, trial, plan);
     return lu.stats();
 }
@@ -2104,6 +2105,22 @@ TransientRecord make_record(const Circuit& c, const DeckArena& deck, const Spice
 }
 
 }  // namespace
+
+detail::ExternalReference detail::isolated_reference(std::string_view deck, const SpiceOptions& options) {
+    require(options.engine == "ngspice" || options.engine == "xyce", "Expected an external SPICE engine");
+    check_spice_options(options);
+    if (options.engine == "xyce") check_xyce_syntax(deck);
+    const auto arena = spice_arena_loader(deck);
+    Words header;
+    const auto c = compile(arena, options, &header);
+    require(!c.optional_analysis() && options.tune.empty(), "Expected a fixed reference analysis");
+    Stats stats;
+    ExternalReference result;
+    result.wave = solve_samples(c, options, stats, nullptr, true);
+    result.version = stats.version;
+    if (c.mode == "tran") result.record = make_record(c, arena, options, stats, result.wave, header);
+    return result;
+}
 
 TransientRecord simulate_transient_record(std::string_view deck, const SpiceOptions& options) {
     check_spice_options(options);

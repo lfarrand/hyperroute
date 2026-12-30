@@ -77,15 +77,15 @@ void grid_router::GridRouter::estimate_dimensions(RouteResult& res) {
 
     // Keep the pre-route capacities in a single provisional phase. No cell is visited.
     auto& m = res.phases.emplace_back().memory;
-    // static_cell, edge_slot, count/count_m, stamp_mark, hist, optional class_slot and near_gap.
+    // static_cell, edge_slot, count/count_m, stamp_mark, hist and optional near_gap.
     const auto node = sizeof(uint32_t) + sizeof(int32_t) + 2 * sizeof(uint16_t) + sizeof(uint8_t) +
-                      sizeof(float) + ((track || has_neck) ? sizeof(int32_t) : 0) +
-                      (smallest < largest - 1e-9 ? sizeof(float) : 0);
+                      sizeof(float) + (smallest < largest - 1e-9 ? sizeof(float) : 0);
     // no_via, site_occ, site_m_nz, three block counts and cfree.
     const auto blocks = static_cast<std::size_t>((nx_ + 7) / 8) * ((ny_ + 7) / 8);
     m.grid_bytes = node * cells + (sizeof(uint8_t) + 2 * sizeof(uint16_t)) * sites +
                    (2 * sizeof(uint16_t) + sizeof(uint32_t)) * blocks +
                    sizeof(uint32_t) * nl_ * in.cnx * in.cny;
+    if (track || has_neck) m.grid_bytes += class_words(cells) * sizeof(ClassSlots);
     // allocate_exact_index doubles the block side until at most a million buckets remain.
     int side = 8;
     while (side < 1024 && static_cast<std::size_t>((nx_ + side - 1) / side) * ((ny_ + side - 1) / side) * nl_ > 1000000)

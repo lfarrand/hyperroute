@@ -1182,6 +1182,29 @@ class DrcSeparationAndApplyGateTest(unittest.TestCase):
         self.assertEqual(ctrl.status, "open")
         self.assertEqual(len(rp.drc_table_rows(drc["new"])), 1)
 
+    def test_conflict_payload_rejects_apply_even_with_clean_reviewed_copper(self):
+        for source in ("report", "nested", "preview", "late"):
+            preview, changes = self._build_drc_preview(include_new_drc=False)
+            self.assertTrue(preview["can_apply_static"])
+            live = StatefulMockLive()
+            report = {"conflict_preview": {"apply_allowed": False, "conflict_count": 1}}
+            if source == "nested":
+                preview["route_report"] = report
+            if source == "preview":
+                preview["apply_allowed"] = False
+            ctrl = rp.RoutePreviewController(
+                preview, live=live, action="route_unrouted", initial_state=rp.capture_board_state(live),
+                reviewed_changes=changes, report=report if source == "report" else None,
+            )
+            if source == "late":
+                ctrl.preview["route_report"] = report
+            else:
+                self.assertFalse(ctrl.preview["can_apply_static"])
+            res = ctrl.apply()
+            self.assertFalse(res["applied"])
+            self.assertIn("read-only", res["message"])
+            self.assertEqual(live.commits, [])
+
     def test_existing_drc_alone_allows_apply(self):
         preview, changes = self._build_drc_preview(include_new_drc=False)
         self.assertEqual(preview["drc"]["counts"]["existing"], 2)
@@ -1506,6 +1529,12 @@ class FakeWxPreview:
                 wx.drawn.append(("pen", pen.colour.rgb, pen.width, pen.style))
             def SetBrush(self, brush):
                 wx.drawn.append(("brush", brush))
+            def SetTextForeground(self, colour):
+                wx.drawn.append(("foreground", colour.rgb))
+            def GetTextExtent(self, text):
+                return (len(text) * 7, 12)
+            def DrawText(self, text, x, y):
+                wx.drawn.append(("label", text, x, y))
             def DrawLine(self, x0, y0, x1, y1):
                 wx.drawn.append(("line", x0, y0, x1, y1))
             def DrawCircle(self, x, y, r):
@@ -1531,7 +1560,7 @@ class FakeWxPreview:
         class Panel:
             def __init__(self, parent, size=(800, 260)):
                 self.size, self.paint_handler, self.refreshes = size, None, 0
-                if size == (980, 260):
+                if size in ((980, 260), (800, 320)):
                     wx.widgets["canvas"] = self
             def SetSizer(self, s):
                 pass
@@ -1609,6 +1638,82 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.d = self.tmp.name
+
+    def test_conflict_preview_only_draws_and_never_imports_a_session(self):
+        draft = {
+            "apply_allowed": False, "net": "SIG", "source": "J1-1", "target": "J2-3",
+            "path": [{"layer": "F.Cu", "x_um": 1000, "y_um": -3500},
+                     {"layer": "F.Cu", "x_um": 7000, "y_um": -3500},
+                     {"layer": "B.Cu", "x_um": 7000, "y_um": -3500}],
+            "conflict_count": 1,
+            "markers": [{"layer": "F.Cu", "x_um": 3000, "y_um": -3500,
+                         "kind": "short", "net": "GND", "id": "pad/2", "object": "U1-4"}],
+        }
+        for bad in (dict(draft, apply_allowed=True), dict(draft, conflict_count=2), dict(draft, path=[])):
+            with self.assertRaisesRegex(ValueError, "read-only"):
+                rp.conflict_scene(bad)
+        scene = rp.conflict_scene(draft)
+        self.assertIs(scene["apply_allowed"], False)
+        self.assertNotIn("add", scene)
+        with self.assertRaisesRegex(ValueError, "read-only"):
+            rp.RoutePreviewController(scene, live=StatefulMockLive(), action="route_unrouted",
+                                      initial_state={}, reviewed_changes={})
+        self.assertEqual(scene["conflict_path"][0], {"x_mm": 1, "y_mm": 3.5, "layer": "F.Cu"})
+        self.assertEqual(scene["markers"][0]["x_mm"], 3)
+
+        def inspect(wx):
+            self.assertEqual(set(wx.widgets["buttons"]), {"Close"})
+            self.assertEqual(wx.widgets["lists"][0].rows[0],
+                             ["1", "short", "U1-4", "pad/2", "GND", "F.Cu", "3.000000", "3.500000"])
+            wx.widgets["canvas"].Refresh()
+            self.assertEqual([x[0] for x in wx.drawn if x[0] in ("line", "circle", "label")],
+                             ["line", "circle", "circle", "label"])
+
+        hr_ui.WxUi(FakeWxPreview(inspect)).conflict_preview(scene)
+        # Both faces of the same via can have a finding at the same pixel.
+        marker = dict(draft["markers"][0], x_um=7000)
+        stacked = rp.conflict_scene(dict(draft, conflict_count=2, markers=[marker, dict(marker, layer="B.Cu")]))
+        wx = FakeWxPreview(lambda w: w.widgets["canvas"].Refresh())
+        hr_ui.WxUi(wx).conflict_preview(stacked)
+        self.assertEqual([item[1] for item in wx.drawn if item[0] == "label"], ["1, 2"])
+        self.assertEqual(len(wx.widgets["lists"][0].rows), 2)
+        live = StatefulMockLive()
+        before = live.fingerprint()
+        out = io.StringIO()
+        ui = hr_ui.LogUi(os.path.join(self.d, "log"), out)
+        report = {"conflict_preview": draft}
+
+        def export(board, dsn, *args, **kwargs):
+            Path(dsn).write_text("(pcb test)", encoding="utf-8")
+            return [], sys.executable
+
+        def route(cmd, *args):
+            Path(cmd[cmd.index("--output") + 1]).write_text("(session legal)", encoding="utf-8")
+            Path(cmd[cmd.index("--report") + 1]).write_text(json.dumps(report), encoding="utf-8")
+            return 2, ""
+
+        with mock.patch.object(rt, "find_router", return_value="hyperroute"), \
+                mock.patch.object(hr_core, "export_dsn_async", side_effect=export), \
+                mock.patch.object(hr_core, "_run_with_cancel", side_effect=route), \
+                mock.patch.object(hr_core.session_copper, "changes") as convert:
+            env = {"HYPERROUTE_ARGS": "--preview-conflicts SIG", "HYPERROUTE_PREVIEW": "0"}
+            for setting in ("0", "1"):
+                env["HYPERROUTE_PREVIEW"] = setting
+                self.assertEqual(hr_core.run("route_unrouted", live, ui, env, self.d), 2)
+            self.assertIn("U1-4", out.getvalue())
+            for config in ({}, env):
+                with self.assertRaisesRegex(hr_core.Problem, "read-only"):
+                    hr_core.run_multi_candidate_preview("route_unrouted", live, ui, config, self.d, [{}])
+            report["conflict_preview"] = {"apply_allowed": False, "reason": "No open connection"}
+            hr_core.run("route_unrouted", live, ui, env, self.d)
+            self.assertIn("No open connection", out.getvalue())
+            report.clear()
+            with self.assertRaisesRegex(hr_core.Problem, "no conflict preview"):
+                hr_core.run("route_unrouted", live, ui, env, self.d)
+            convert.assert_not_called()
+        self.assertEqual(live.fingerprint(), before)
+        self.assertEqual(live.commits, [])
+        self.assertEqual(live.saved_disk_writes, 0)
 
     def _make_sample_controller(self, *, with_new_drc=False):
         pads = [
@@ -1702,6 +1807,12 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
         self.assertEqual(hr_ui.WxUi(wx3).preview(ctrl3), "discarded")
         self.assertEqual(live3.commits, [])
 
+    def test_portfolio_refuses_missing_unverified_or_corrupt_sessions(self):
+        for report in ({}, {"ok": False, "portfolio_pareto": {"frontier": [{}]}},
+                       {"portfolio_pareto": {"frontier": [{"ses": "bad", "ses_sha256": "wrong"}]}}):
+            with self.assertRaises(hr_core.Problem):
+                list(hr_core._portfolio_sessions(report))
+
     def test_hr_core_run_wires_preview_for_all_three_routing_actions(self):
         fake_router_py = os.path.join(self.d, "fake_router.py")
         with open(fake_router_py, "w", encoding="utf-8") as f:
@@ -1775,6 +1886,55 @@ class IpcFlowAndUiIntegrationTest(unittest.TestCase):
                 self.assertEqual(ui.seen_actions, [action])
                 self.assertEqual(len(live.commits), 1)
                 self.assertTrue(ui.infos)
+
+            # Distinct portfolio sessions must reach separate DRC previews. Only the
+            # reviewed member may be applied, even when the automatic choice differs.
+            def portfolio(cmd, *args):
+                rows = []
+                for index, width in enumerate((2500, 3000)):
+                    session = ("(session s (routes (resolution um 10) (network_out (net NET_CLOSE "
+                               "(wire (path F.Cu %d 50000 -50000 150000 -50000))))))" % width)
+                    rows.append(dict(attempt_index=index, open_connections=0, via_count=index,
+                                     total_length_nm=10000001 - index, is_default_selection=index == 0,
+                                     connections=1, nets_to_route=1, nets_complete=1, ses=session,
+                                     ses_sha256=hashlib.sha256(session.encode()).hexdigest()))
+                with open(cmd[cmd.index("--report") + 1], "w") as f:
+                    json.dump(dict(seconds=1, portfolio_pareto=dict(frontier=rows)), f)
+                with open(cmd[cmd.index("--output") + 1], "w") as f:
+                    f.write(rows[0]["ses"])
+                return 0, ""
+
+            def choose(controller):
+                self.assertEqual(controller.active_index, 0)
+                self.assertIn("automatic", controller.active_label)
+                self.assertEqual(len(controller.candidates), 2)
+                first = controller.active_controller.reviewed_changes
+                controller.select_candidate(1)
+                self.assertIn("1 vias", controller.active_label)
+                self.assertNotEqual(first, controller.active_controller.reviewed_changes)
+                self.assertTrue(controller.apply()["applied"])
+                self.assertEqual(live.copper, controller.active_controller.reviewed_changes["add"])
+
+            live = StatefulMockLive(os.path.join(self.d, "b.kicad_pcb"))
+            ui = PreviewTestUi("apply")
+            ui.preview = choose
+            env = {"HYPERROUTE_ARGS": "--portfolio 4 --portfolio-pareto"}
+            with mock.patch.object(hr_core, "_run_with_cancel", portfolio):
+                self.assertEqual(hr_core.run("route_unrouted", live, ui, env, work, runner=export_runner,
+                                             preview_builder=fake_artifacts), 0)
+                self.assertEqual(len(live.commits), 1)
+                with self.assertRaisesRegex(hr_core.Problem, "preview enabled"):
+                    hr_core.run("route_unrouted", live, ui, dict(env, HYPERROUTE_PREVIEW="0"), work,
+                                runner=export_runner, preview_builder=fake_artifacts)
+                self.assertEqual(len(live.commits), 1)
+
+                # Cancelling while building a later preview discards the whole set.
+                progress = ui.progress("preview")
+                progress.pump = mock.Mock(side_effect=[True, False])
+                ui.progress = lambda title: progress
+                self.assertEqual(hr_core.run("route_unrouted", live, ui, env, work, runner=export_runner,
+                                             preview_builder=fake_artifacts), 2)
+                self.assertEqual(len(live.commits), 1)
 
             # Discard path commits nothing and returns 2.
             work_d = os.path.join(self.d, "w_discard")

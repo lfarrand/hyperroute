@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/portfolio_pareto.hpp"
+#include "copper_connected.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -36,6 +37,17 @@ void write_choice(std::ostream& out, const PortfolioChoice& choice) {
 
 }  // namespace
 
+bool portfolio_copper_connected(const Board& board, const RouteResult& result) {
+    if (result.nets.size() != board.nets.size()) return false;
+    for (std::size_t i = 0; i < result.nets.size(); ++i) {
+        const auto& net = result.nets[i];
+        // Fanout counts pad-to-plane stubs, not connections between pads.
+        if (net.connections > 0 && net.complete() && !net.fanout &&
+            !detail::copper_connected(board, result, static_cast<int>(i), true, true)) return false;
+    }
+    return true;
+}
+
 PortfolioPareto::PortfolioPareto(const PortfolioReport& report)
     : PortfolioPareto(completed_attempts(report)) {}
 
@@ -59,16 +71,14 @@ PortfolioPareto::PortfolioPareto(std::span<const PortfolioCandidate> candidates)
     reset();
 
     // Every possible dominator sorts before its target. Equal triples keep the
-    // automatic attempt first, then the lowest index. At most 16 attempts.
+    // lowest attempt index, even if the automatic ranking prefers another.
     const auto key = [](const PortfolioChoice& c) {
-        return std::tuple(c.via_count, c.open_connections, c.wirelength_nm,
-                          !c.is_default_selection, c.attempt_index);
+        return std::tuple(c.open_connections, c.via_count, c.wirelength_nm, c.attempt_index);
     };
     std::sort(choices.begin(), choices.end(), [&](const auto& a, const auto& b) { return key(a) < key(b); });
     for (const auto& choice : choices) {
         const auto covers = [&](const PortfolioChoice& prior) {
-            return prior.open_connections <= choice.open_connections &&
-                   prior.wirelength_nm <= choice.wirelength_nm;
+            return prior.via_count <= choice.via_count && prior.wirelength_nm <= choice.wirelength_nm;
         };
         if (std::none_of(frontier_.begin(), frontier_.end(), covers)) frontier_.push_back(choice);
     }

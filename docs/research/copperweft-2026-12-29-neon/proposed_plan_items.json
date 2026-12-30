@@ -1,0 +1,76 @@
+[
+  {
+    "slug": "fdtd-late-power-drift-gate",
+    "title": "Monitor late-window DFT power drift and volumetric dielectric loss in FDTD radiation",
+    "domain": "em-fdtd",
+    "priority": "P1",
+    "copperweft_evidence": "PR #92 at tdaira/copperweft commit b277da9462c5bd59667ff48e1299f17993e86502 (crates/copperweft-app/src/fdtd/solver.rs:255-315, crates/copperweft-app/src/fdtd/solver/radiation.rs:40-97,244-379, crates/copperweft-app/src/fdtd.rs:668-711, docs/ai/antenna.md:64-84): snapshots accumulated accepted, outward-flux, and dielectric-loss DFT powers once at the start of the final 1/3 cosine taper without duplicating 3D field arrays, and flags radiation.provisional when max(|delta_accepted|, |delta_flux|, |delta_loss|) / final_accepted exceeds 2%.",
+    "why_it_matters": "HyperRoute's FDTD port check (item 540, src/fdtd_port.cpp) checks port-voltage decay and global domain residual energy, while FdtdHuygens (item 543, src/fdtd_radiation.cpp) checks end-of-run flux and budget errors using externally supplied losses_w. Neither detects frequency-specific late-window power redistribution inside a resonant cavity or lossy substrate when port voltage looks quiet or a fixed-step run stops early, nor integrates volumetric substrate loss self-consistently in the same Huygens DFT pass.",
+    "scope": "Extend include/kr/fdtd_radiation.hpp, src/fdtd_radiation.cpp, and src/fdtd_port.cpp to: (1) optionally integrate volumetric dielectric-loss power directly across lossy substrate cells in the same frequency-domain DFT pass as the Huygens surface; (2) take a single zero-copy snapshot of accumulated DFT powers (accepted_w, flux_w, loss_w) at the boundary of the final taper/tail window (default final third of steps) synchronized to the exact same step index for port and surface DFTs; (3) compute per-frequency power_drift = max(|delta_accepted|, |delta_flux|, |delta_loss|) / final_accepted_w; and (4) mark the frequency bin provisional (distinct from FdtdGain::valid and FdtdGain::imbalance) when power_drift exceeds a configurable limit (default 0.02), reporting power_drift alongside flux_error and budget_error in JSON and 3D radiation overlays without altering Yee updates or converged efficiency values.",
+    "tests": "Add deterministic unit tests in tests/test_fdtd_radiation.cpp covering: (a) exact sample-boundary synchronization between port and surface DFTs at the tail-window snapshot (detecting an off-by-one step skew); (b) a truncated/ringing resonant box where port voltage appears decayed but late power drift exceeds 2% and forces a provisional verdict; (c) a settled run where power_drift stays below 2% and yields identical S11, directivity, and efficiency to baseline; (d) a synthetic lossy-dielectric slab verifying self-consistent volumetric dielectric loss vs analytical dissipation; and (e) thread-count determinism across 1 and 4 CPU threads.",
+    "done_when": "FdtdRadiation reports self-consistent volumetric dielectric loss and per-frequency power_drift with zero 3D field-array duplication, flags unsettled bins provisional above threshold while preserving exact converged S11/efficiency values, and passes all unit tests and thread-determinism checks.",
+    "kill_criterion": "Stop or revise the metric if synchronized tail-boundary snapshots alter converged S11 or radiation efficiency values, increase peak memory proportionally to 3D grid volume, or fail to flag a seeded late-ringing fixture whose converged radiation efficiency shifts by more than 5% when run duration doubles.",
+    "depends_on": [
+      539,
+      540,
+      543,
+      559
+    ]
+  },
+  {
+    "slug": "dual-limit-drc-thermal-spoke-audit",
+    "title": "Attribute project-vs-fabrication DRC deltas and audit cached-fill thermal spokes",
+    "domain": "drc-fab-audit",
+    "priority": "P1",
+    "copperweft_evidence": "PR #88 at tdaira/copperweft commit a7aa25ec175c9b9303ff28bbae0ecc72fe329d6b (crates/copperweft-app/src/kicad_board/thermal.rs:1-89, crates/copperweft-app/src/kicad_board/preflight.rs:563-677, crates/copperweft-drc/src/lib.rs:191-225,300-331, crates/copperweft-app/src/kicad_board.rs:23-122): separates per-rule project-limit estimates from stricter production fabrication checks with a structured limit_comparison (fabrication_only delta), respects .kicad_pro rule_severities warning/ignore flags and bare-NPTH gaps, and counts thermal spokes on cached zone fills via pad-perimeter crossings plus same-layer track exits.",
+    "why_it_matters": "When auditing a board against a stricter factory or custom limit profile (items 329, 331, 373, 414), engineers cannot immediately see which violations already violate the source project's rules versus which are strictly fabrication-profile tightenings, nor can HyperRoute audit starved thermal reliefs on cached filled zones against min_resolved_spokes without invoking KiCad (src/zone_refill_preview.cpp checks only binary thermal contact, and src/zone_fill_check.cpp checks only stale intrusions).",
+    "scope": "Add a deterministic headless dual-limit attribution and cached-fill thermal-spoke audit module (include/kr/drc_limit_reconcile.hpp, src/drc_limit_reconcile.cpp) wired into --audit-board and --fab-profile JSON/HTML reports: (1) count thermal-relief spokes on cached filled zones by intersecting each thermal-connected pad's outer perimeter with same-net, same-layer zone island outer and hole edges (deduplicating shared vertices and dividing crossing count by 2) plus same-layer same-net tracks with one endpoint inside and one outside the pad, flagging starved_thermal below .kicad_pro min_resolved_spokes while reporting zero-crossing pads (ambiguous between solid connection and unfilled) as unassessed rather than false positives; (2) evaluate supported dimensional and clearance constraints under both source-project minima (respecting .kicad_pro rule_severities warning/ignore filters, separate bare round NPTH clearance, explicit track/via minima, and 0-edge-clearance contact rejection) and production fabrication limits; and (3) emit a per-constraint limit_comparison ledger (project_limit, fabrication_limit, at_project_limit, at_fabrication_limit, fabrication_only) while keeping all production verdicts and export gates strictly governed by the full fabrication profile.",
+    "tests": "Add C++ unit tests (tests/test_drc_limit_reconcile.cpp) and a live KiCad 10.0.9 parity test (tests/python/test_drc_limit_reconcile.py) comparing per-rule counts and coordinates against kicad-cli pcb drc --all-track-errors --format json (with unconnected_items separated), covering: (a) project limit looser than, equal to, and stricter than the fabrication profile; (b) warning/ignore severity filtering that never weakens the production gate; (c) bare round NPTH vs plated pad clearance boundaries; (d) multi-island cached fills with 1 vs 2 thermal spokes and a same-layer track providing a second spoke; and (e) solid and unfilled pads remaining unassessed rather than falsely flagged.",
+    "done_when": "Headless audit reports emit deterministic per-constraint project-vs-fabrication attribution deltas and cached-fill starved_thermal findings, match KiCad 10.0.9 --all-track-errors per-rule counts and coordinates on all supported fixture cases, and never relax any production fabrication verdict.",
+    "kill_criterion": "Stop if any project-rule severity filter or looser source minimum reduces or suppresses a production fabrication failure, or if the cached-fill spoke counter produces false positives on solid-connected pads or multi-layer split zones.",
+    "depends_on": [
+      108,
+      325,
+      329,
+      373,
+      414,
+      598
+    ]
+  },
+  {
+    "slug": "schematic-overview-lod-declutter",
+    "title": "Add scale-adaptive large-schematic overview LOD and priority label decluttering",
+    "domain": "gui-schematic",
+    "priority": "P2",
+    "copperweft_evidence": "PR #87 at tdaira/copperweft commit ae1bf48487bad1b0cfd11bdd932c8ff071a3ecc3 (crates/copperweft-render/src/schematic.rs:172-409, crates/copperweft-app/src/cli.rs:483-500, crates/copperweft-app/src/design.rs:253-310): activates overview LOD below 3.0 px/mm on sheets with >= 40 symbols, suppresses pin/value sub-labels, thins non-highlighted wires to 1.0 px, applies deterministic Priority::{Highlight, Selected, Title, Reference, Net} screen-space AABB collision culling without shifting labels off pins, and keeps PNG captures full-detail by default with --detail overview opt-in.",
+    "why_it_matters": "HyperRoute's native schematic viewer (src/gui_schematic_view.cpp, item 419) renders every wire and text label at every zoom level. On dense schematics zoomed out to sheet overview scale, overlapping pin names, numbers, and component values obscure wire topology and highlighted nets, while keeping static image exports full-detail is essential so plot comparisons (item 454) and automated reviewers never lose annotations.",
+    "scope": "Add deterministic zoom-threshold overview LOD in include/kr/gui_schematic.hpp and src/gui_schematic_view.cpp (activated when interactive zoom falls below a configurable px/mm threshold on dense sheets, default < 3.0 px/mm and >= 40 symbols): (1) suppress pin names/numbers and component values in overview mode while retaining full wire geometry, junctions, unconnected markers, and exact pin/symbol hit-testing; (2) thin non-highlighted wires to 1.0 px while preserving emphasis on highlighted cross-probed nets; (3) run a deterministic screen-space bounding-box occlusion pass ordered by explicit priority (HighlightedNet > SelectedPart > SheetTitle > Reference > NetLabel) that hides colliding lower-priority labels without relocating any label away from its owning object; and (4) keep static schematic PNG/SVG plot exports at full detail by default while offering an opt-in --detail overview capture flag.",
+    "tests": "Add deterministic rendering and hit-testing tests in tests/test_gui_schematic_lod.cpp covering: (a) a dense >= 40-symbol sheet below and above the zoom threshold verifying pin/value suppression, wire thinning, and full restoration on zoom-in; (b) priority ordering ensuring a highlighted net label and selected component reference survive over colliding ordinary net labels regardless of palette or draw order; (c) identical pin/symbol click hit-testing in overview vs full detail; and (d) static export defaulting to full detail with --detail overview matching the interactive overview label set.",
+    "done_when": "Dense schematics declutter deterministically below the overview scale threshold with zero overlapping surviving labels, preserve exact hit-testing and full-detail zoom-in restoration, and keep default static plot/PNG captures byte-identical to full-detail mode.",
+    "kill_criterion": "Stop if overview decluttering moves any label away from its pin/symbol, alters pin/symbol hit-testing targets, drops a highlighted net label in favor of an ordinary net label, or changes default static plot output checked by item 454.",
+    "depends_on": [
+      419,
+      421,
+      450,
+      454
+    ]
+  },
+  {
+    "slug": "manual-first-silkscreen-assembly-reserve",
+    "title": "Reserve manual reference designator overrides first with compact glyph widening and assembly fallback",
+    "domain": "layout-fab-silkscreen",
+    "priority": "P2",
+    "copperweft_evidence": "PR #90 at tdaira/copperweft commit 00213af1ee07aed7ea867af68d44c2a8cb20c456 (crates/copperweft-model/src/silk.rs:133-222, crates/copperweft-fab/src/export.rs:155-295, crates/copperweft-render/src/lib.rs:682-765, crates/copperweft-app/src/inspector.rs:218-295, crates/copperweft-solid/src/board.rs:329-352): adds per-component manual silkscreen offset, 90-degree vertical rotation, compact 0.5 mm lettering with widened glyph advance (11 vs 8 cell units), single-undo drag coalescing, offscreen-owner viewport-culling guard, shared 2D/3D/Gerber stroke polylines, and two-phase assembly-mode export reserving valid manual positions before automatic labels with fallback/omission reporting.",
+    "why_it_matters": "Item 337 (src/designator_placement.cpp) places reference designators automatically for moved parts at fixed board text size and treats locked designators as immovable, without supporting interactive manual overrides that stay geometry-consistent across 2D, 3D, and Gerber export, widened stroke spacing at compact heights so ink does not merge, offscreen-owner viewport visibility, or a two-phase assembly-profile export pass that honors valid manual positions before placing automatic labels while cleanly relocating or logging invalid ones.",
+    "scope": "Extend include/kr/designator_placement.hpp, src/designator_placement.cpp, desktop selection inspector, and legend export to: (1) support optional per-component manual reference pose overrides (board-axis offset, 90-degree rotation, and compact-height mode that widens inter-glyph stroke advance below a configurable height threshold so stroke width does not bridge adjacent characters) with single-undo drag coalescing and shared stroke geometry across 2D layout, 3D preview, and Gerber legend output; (2) bypass component-body viewport culling for components whose manually offset label enters the visible viewport; and (3) add a deterministic two-phase assembly-profile legend reservation pass that first validates and reserves all clearance-legal manual labels against pads, mask openings, drills, and board edges, then places automatic cardinal candidates around reserved manual bounds, and relocates or logs explicit omissions for any manual override that fails the selected assembly profile's minimum height, stroke width, or clearance rules.",
+    "tests": "Add deterministic unit and round-trip tests in tests/test_designator_placement.cpp and GUI interaction tests covering: (a) manual-override priority where a valid manual label on component B reserves space before component A's automatic candidate; (b) an invalid manual label under a strict assembly profile falling back to a legal automatic candidate or emitting a structured omission entry; (c) compact-height stroke generation verifying positive inter-glyph ink gap after stroke inflation; (d) offscreen component whose manual label enters the viewport still rendering in 2D/3D; (e) drag-edit coalescing to exactly one undo step and lossless round-trip persistence.",
+    "done_when": "Manual reference overrides share exact stroke geometry across 2D, 3D, and Gerber legend export, coalesce interactive drags into one undo step, stay visible when the owning part is offscreen, and pass deterministic two-phase manual-first assembly-profile reservation with explicit relocation/omission reporting.",
+    "kill_criterion": "Stop if compact lettering allows adjacent ink strokes to merge after stroke-width expansion, if an invalid manual position bypasses assembly-profile mask/edge clearances, or if untouched boards change existing item 337 default placement outputs.",
+    "depends_on": [
+      197,
+      337,
+      450,
+      655
+    ]
+  }
+]

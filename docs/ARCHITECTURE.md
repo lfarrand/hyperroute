@@ -30,6 +30,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `workbench_palette_drawer.cpp`, `workbench_palette_drawer.hpp` | Item 440. Command search, drawer state, grouped parts, check revisions and reversible KiCad fabrication rule edits. |
 | `fab_profile_audit.cpp`, `fab_profile_audit.hpp` | Items 190, 373, 392, 399, 414. Dated fabrication capability profiles, strict user-supplied fabrication limit files (`--fab-limits-file`, explicit `mm`/`um` units, `source: "user-supplied"`, item 414), explicit sorted `unchecked_limits` reporting across built-in and custom profiles, hole-class clearance rules (`pth_to_copper_outer`, `pth_to_copper_inner`, `npth_to_copper`, `pth_to_hole`, `via_to_via`, `via_to_copper`), straight plated slot width and length-to-width ratio checks in drill files (`below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, item 399), process-option surcharge classification (`small_via_surcharge`, `filled_capped_via_required`), via protection types that a profile offers (`via_protection_not_offered`, `via_protection_not_confirmed`, `via_in_pad_not_permitted`), kept separate from hard capability failures, and width-eroded physical Gerber connectivity with exact continuous erosion, tangent-circle width measurement for islands and bridges, and narrow dead-end branch detection (`fragile_sliver_connection`, `below_min_track_width`, without net-label repair). |
 | `outline_shapes.cpp`, `board_shapes.hpp` | Item 377. The one reader of the `Edge.Cuts` shapes (line, arc, circle, rectangle with radius, polygon with arcs, Bezier curve) for the audits, the placer, the teardrops, the length tuner, the pair tools and the finding locations. `outline_shape()` in `tools/kicad_noswig.py` is the same reader for the Python tools. |
+| `fab_margin_route.cpp` | Item 331. With `--fab-recommended`, the first pass uses the preferred via ring and component hole clearance on the outer layers. The second pass keeps the first copper fixed. It tries only open connections at the minimum and checks the combined route. |
 | `fab_weight_mask_rules.cpp`, `fab_weight_mask_rules.hpp` | Item 331. The optional board audit selects exact supplier limits for copper foil and mask color. It reports recommended margins separately from hard limits. |
 | `fab_profile_conditions.cpp` | Item 263. Attach dated supplier evidence to the limits in `kFabLimits`. Check layer count and nominal copper before measuring the board. A mismatch skips the affected limits and makes a selected check incomplete unless an applicable rule fails. The native copper and hole checks identify applicable unconfirmed HDI limits and the OSH Park via clearance to inner copper before the distance filters. The explicit board audit reports each as `fab_unverified_limit`. |
 | `fab_board_limits.cpp`, `board_shapes.hpp` | Item 329. Track width, copper spacing, via ring and edge distance of a board file against the fabrication profile (`below_min_track_width`, `copper_spacing_violation`, `below_min_via_annular_ring`, `copper_to_board_edge`), with the exact pad shapes of the board verifier and a list of the limits that the audit did not check. |
@@ -47,13 +48,13 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `exact_raster` | Item 212. `src/exact_raster.hpp` and `src/exact_raster.cpp` define the integer stamp, zone mask, four-connected island IDs and squared distance table. With `KR_ENABLE_METAL=ON` on Apple, `experiments/native_gpu/raster_metal.mm` borrows page-aligned tables. Set `RouterOptions::raster_audit` to compare the strict masks in `src/router_grid.cpp` and the zone masks and labels in `src/power_planes.cpp` with the original CPU cells before use. The default is null. Unsupported geometry stays on the CPU. `tests/test_exact_raster.cpp` checks every cell and the routed session. |
 | `drc_refill_repair` | Item 548. The optional tool `tools/drc_refill_repair.py` compares two private boards after a refill. The files `include/kr/drc_refill_repair.hpp` and `src/drc_refill_repair.cpp` select new tracks and vias and try two local windows. The program `src/drc_refill_repair_main.cpp` checks each trial with `verify_routes()`. KiCad must confirm the result before the tool can replace the target. |
 | `free_angle_window` | Item 240 (`include/kr/free_angle_window.hpp`, `src/free_angle_window.cpp`). Read-only bounded-window path search comparing on-grid 45-degree, off-grid 45-degree and free-angle paths against the bare board and against routed copper, with `kr::exact` checks, exact `verify_routes()` certification and counted operations. [Item 319](../bench/sweeps/2026-12-26_item319-grid-shifts/README.md) uses only the grid stage. Each origin has its own terminals, edges and via sites. The router does not use it. |
-| `conflict_path_preview.cpp`, `conflict_path_preview.hpp` | Item 279. A display-only search finds the fewest conflicts on a specified grid. It marks each obstacle and checks the count with `verify_routes()`. |
+| `conflict_path_preview.cpp`, `conflict_path_preview.hpp` | Item 279. A display-only search finds the fewest conflicts on a specified grid. It marks each obstacle and checks the added findings per net pair with `verify_routes()`. Only `--preview-conflicts NET` adds the selected connection to the JSON report. The IPC plugin displays that payload in a separate read-only dialog before session conversion. |
 | `complete_draft_preview.cpp`, `complete_draft_preview.hpp` | Item 502. On request, the preview checks all proposed paths together and shows conflicts and missing paths separately from the legal result. |
 | `FabRuleCheck` | For a tier request, `src/verify.cpp` checks the same copper against the original and selected inputs. The CLI, plan and audit share the result. Only the round trip can supply native evidence. `tools/kicad_roundtrip.py` compares the original rule files and identifies the nets and dimensions for each new KiCad error. |
-| `obstacles` | Static copper and keepouts as `StaticItem`s, plus a CSR-packed bucketed `SpatialIndex` (`cell_off_` / `cell_items_`). Shared by the router and the verifier. `bucket_grid` sizes every bucket table, the pull-tight index's included: buckets double in size until the table has at most 4 million entries, so copper far from the board cannot ask for gigabytes. |
+| `obstacles` | The router and verifier share a `SpatialIndex` of static copper and keepouts. Its offset table has a limit of 16 buckets per item, with a floor of 64 and a ceiling of 4 million. When a larger pitch is necessary, queries return hits in the original bucket order, then in item order. Pull-tight, taut paths and fillets use `DynamicBuckets`. They keep the original pitch and allocate lists in groups of 256 buckets on the first insertion. |
 | `estimate` | Item 123 (`include/kr/estimate.hpp`, `src/estimate.cpp`). Plan nets and calculate grid dimensions without allocating cell arrays. Apply the StudyPC time and working-set fits from `tools/fit_estimate.py` and format text or JSON. |
 | `router` | Grid router: negotiated congestion with A*. One class, `GridRouter`, defined in `src/router_internal.hpp` with its threading rules; its stages are split over `router.cpp` (the run, its phases, export, diagnostics), `router_grid` (grid choice, static stamping, via classes, terminals), `router_search` (A*, corridors, connection routing, with the post-negotiation backward heuristics in `src/heuristic.hpp` and opt-in negotiation corridor-parallelism profiling in `src/corridor_profile.hpp`), `router_negotiate`, `src/router_bounds.cpp` (item 208, opt-in frozen occupancy and static distance tables), `router_endgame` (settling conflicts, second chance), `router_repair` (rip-up repair, witnessed repair, bounded shove, local blocker repair, joint conflict repair, and opt-in `--core-grow` UNSAT-core window doubling, plan item 228), `router_speculate` (units of the second chance and of repair run ahead on replicas, plan item 13), `router_escape`, `router_cleanup`, `router_incremental` (existing copper as part of the tree) and `router_portfolio` (opt-in deterministic multi-strategy parallel portfolio, plan item 78). |
-| `portfolio_pareto` | Item 280 (`include/kr/portfolio_pareto.hpp`, `src/portfolio_pareto.cpp`). The selector lists verified portfolio results by via count, keeps the automatic choice before Apply and exports the Pareto set as JSON. |
+| `portfolio_pareto` | Item 280 (`include/kr/portfolio_pareto.hpp`, `src/portfolio_pareto.cpp`). The router and its tests share the pad connectivity check in `src/copper_connected.hpp`. After the portfolio workers join, the optional `on_portfolio_choice` callback receives verified sessions in order of open connections, via count and length in nanometres. The CLI embeds these sessions in the report for selection in the IPC preview. The automatic ranking stays separate. |
 | `via_price_hull` | Item 498 (`include/kr/via_price_hull.hpp`, `src/via_price_hull.cpp`). The lower convex hull gives exact via price ranges and ties for verified variants with identical pad connectivity. |
 | `variant_portfolio` | Item 135 (`include/kr/variant_portfolio.hpp`, `src/variant_portfolio.cpp`). The CLI runs the normal route first. With `--variant-portfolio`, a fixed table uses the layer count, pad pitch and density to order five variants. The selector checks clearance, pad groups and connection counts before it compares the routes. |
 | `ai_route_trace` | Item 626. `include/kr/ai_route_trace.hpp` and `src/ai_route_trace.cpp` save the negotiation choices for a profiled conflict replay. See "Route decisions". |
@@ -118,6 +119,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `schematic_sweeps` | Schematic probe and parameter sweeps (`include/kr/schematic_sweeps.hpp`, `src/schematic_sweeps.cpp`, item 478). The JSON sidecar stores the tabs, pin or net selectors, cursors and SI trial values. SHA-256 covers the root name, all sheet names and bytes, and the SPICE model bytes. Each trial changes one component in a private copy. The runner measures full samples and uses the SPICE peak filter for the SVG overlay. A failed trial has no traces. If the inputs change, the runner and the exporters reject the old data. |
 | `external_spice_adapter` | Optional serial Xyce reference (item 637, `include/kr/external_spice_adapter.hpp`, `src/external_spice_adapter.cpp`). The compiler shares numeric device cards with the ngspice writer. The adapter adds one analysis and a fixed print list. It runs each external process in a private directory without network access. It checks the table against the requested probes, sweep and solution summary before measurement. The report compares full samples with native and, when available, ngspice. Transients use item 635 before plot reduction. |
 | `spice_sim` | SPICE simulation (`include/kr/spice_sim.hpp`, `src/spice_sim.cpp`, items 404 and 479). The solver joins schematic pins to PEX ports. It uses modified nodal analysis, backward Euler and an adjoint solve for noise. The engines supply linear probe metrics and offline reports. For S parameters, poles and zeros or distortion, the adapter first checks the requested analysis with a separate ngspice deck. It generates node and model names, checks plot names and sample counts, and keeps complex roots and harmonics. |
+| `spice_regime_bench` | [Offline solver verification](#offline-solver-verification) (item 640). The standalone tool in `src/spice_regime_main.cpp` links the `kr_spice_regimes` library (`include/kr/spice_regime_bench.hpp`, `src/spice_regime_bench.cpp`, `src/spice_regime_checks.hpp`). The synthetic circuits live in `tests/spice_regime_fixtures.hpp`. |
 | `sparse_lu` | Portable CPU solver for linear SPICE circuits (item 572, `src/sparse_lu.hpp`, `src/sparse_lu.cpp`). Above 1,024 unknowns, the native solver uses compressed sparse columns and real or complex FP64 factors. Each circuit keeps its column order until the pattern changes and its factors until a coefficient changes. The solver checks each solution against the original equations and uses the ordinary transpose for noise. The limits are 250,000 rows with ground, 4 million distinct stamp positions and 4 million additional factor entries. The reports give peak nonzero and fill counts and totals for analyses, factorizations, solves and retries. |
 | `sparse_sweep_diag` | Offline sparse circuit diagnostics (item 590, `include/kr/sparse_sweep_diag.hpp`, `src/sparse_sweep_diag.cpp`, `tests/test_sparse_sweep_diag.cpp`). See [Sparse circuit sweeps](#sparse-circuit-sweeps). |
 | `sparse_solver_dispatch` | Offline sparse LU selection (item 636, `src/sparse_solver_dispatch.hpp`, `src/sparse_solver_dispatch.cpp`). The [complete job comparison](#sparse-job-comparison) checks the dimension, requested reuse and estimated fill before a trial. |
@@ -248,6 +250,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `gpu_bga_escape` | The CPU generates synthetic carriers, escape candidates (`CERT`) and layer assignments (`GAP-LA`) in `include/kr/gpu_bga_escape.hpp` and `src/gpu_bga_escape.cpp` (item 84). The optional `KR_GPU2_SCREEN` target uses `experiments/gpu_bga/screen.cpp`, `scores.hpp` and `scores.hip` on the RX 9070 XT. The CPU checks each fixed-point score before it applies live costs, resolves ties and checks copper. `connections.hpp` groups the balls by exit side and signal layer on the large synthetic carrier. It connects adjacent arrays and routes the outside tracks. `check.py` checks the paired boards and the connected carrier with KiCad 10.0.9. With `--gpu-escape-macros`, `src/router_escape.cpp` uses the certified exits and assigned layers as preferences for the first search pass. The macros cannot add copper. `include/kr/bga_cost.hpp` supplies saturated integer arithmetic for both processors. `KR_GPU_ESCAPE_MACROS` enables HIP. The router selects a discrete `gfx1201` device by compute units, memory and PCI address. It uses CPU scores if the device or a dispatch fails. Each dispatch has at most 65,536 rows. The host checks the two-second limit after synchronization. |
 | `thermal_placement` | Thermal-aware placement term (`include/kr/thermal_placement.hpp`, `src/thermal_placement.cpp`; plan item 48 / Step T7): unit-heat impulse-response thermal kernel (`ThermalPlacementKernel`) built from `thermal_dc`'s `solve_thermal_steady()` under the ranking-only pessimistic still-air film coefficient (`5.0 W/(m²·K)`) with existing pours or stated per-layer copper fill fractions, deterministic `1t == Nt` 2D superposition (`evaluate_thermal_superposition()`), periodic full-3D solver residual correction (`FullSolveCorrection`), hard-constraint-preserving thermal refinement (`place_board_with_thermals()`) with exact zero-power delegation to `place_board()`, thermal-weight trade-off sweep, and 20-candidate Spearman rank correlation benchmark. With `empirical_green`, the full solver excludes cells outside the outline and in cutouts. The kernel samples one source per occupied tile on each outer layer of a 4 × 4 partition. It interpolates the difference from the free field and adds the zero-load field once. |
 | `place_route_loop` | Closed-loop place-route-solve-verify orchestrator over real routed copper and stackup-weight current sizing (`include/kr/place_route_loop.hpp`, `src/place_route_loop.cpp`; plan item 49, PR 1 of 2; standalone `run_place_only` for `--place-only` in item 178; editable floorplan export `export_floorplan` for `--floorplan-out` in item 347; KiCad placement rule areas as block regions in item 348 via `--rule-areas off|soft|hard` with floorplan priority, polygon/side constraints, duplicate/empty/undersized notes, and `outside_parts` matching KiCad 10 `insideArea`): deterministic KiCad/placement/router/thermal-DC bridge, lossless combined pose and copper `.kicad_pcb` write-back, per-layer copper-weight width sizing and post-route real-copper segment/via/min-cut ampacity and IR-drop verification (`check_routed_copper_currents`), bounded closed loop (`run_place_route_verify_loop`) with surgical widen-and-reroute-first then real-copper-feedback thermal re-placement correction, baseline comparisons (designer and non-thermal placement), and locale-independent JSON reporting with mandatory simulated-temperature disclosure. Item 352 keys part state, thermal maps and write-back moves by footprint UUID or deterministic fallback key, reports fallback keys in `identity_notes`, and ignores ambiguous shared-reference floorplan, heat and current rules with their conflicting UUIDs in `ambiguous_rules`. |
+| Thermal placement checks | Item 179. The ranking sampler in `src/thermal_placement.cpp` restores the last legal pose after each rejected move. The placement loop in `src/place_route_loop.cpp` routes ordinary fully rounded rectangular pads as ovals so a track cannot land in an empty corner. Other routing callers retain the original pad envelopes. Each failed copper check reports its own shortfall in amperes, degrees, millivolts or counts. The [validation study](../bench/sweeps/2026-12-29_item179-thermal-placement/README.md) uses `study.cpp` for both solvers and the loop, then `run.py` for the independent rank calculation, KiCad refill and capacity checks. |
 | `preflight` | `src/preflight.cpp` and `src/preflight.hpp` check a native board, its placement data and companion rules, and detect KiCad editor lock files (`preflight.editor-lock`). Each fault has a stable code and an object. |
 | `field_mesh` | `include/kr/field_mesh.hpp` and `src/field_mesh.cpp` (item 538) check the board contacts and the port terminals before a field calculation. See the field mesh preview below. |
 | `fdtd_checkpoint` | `include/kr/fdtd_checkpoint.hpp` and `src/fdtd_checkpoint.cpp` (item 545) inspect field samples in board coordinates and save and resume local CPU runs. |
@@ -352,6 +355,33 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Describe Your Board (item 646)
+
+Run `python3 tools/prompt_studio_ui.py --browser` or choose **Describe Your Board** in the
+KiCad IPC plugin's Routing Settings dialog. The standalone server listens on `127.0.0.1:8765`.
+The dialog in `kicad_plugin/hyperroute_ipc/hr_ui.py` uses `--port 0` to ask the OS for a free
+loopback port. For a plugin installed outside a checkout, set `HYPERROUTE_SOURCE` to the
+absolute path of a local checkout containing the studio and generator. **Stop studio** ends
+the session and leaves the generated files under `~/HyperRoute/Boards` or the chosen
+`--output` directory.
+
+The page contains its own styles and script. It checks progress by polling a job ID.
+One worker runs generation at a time. A POST requires the session token, an exact Host
+and a matching Origin when present. The preview route accepts only an opaque job ID and
+the literal name `board.svg`. It serves an in-memory rendering of the generated KiCad board
+using `tools/visual_report.py`. The viewer shows all copper layers together with silk drawings
+and text. It never embeds a generator-supplied SVG or accepts a filesystem path from the page.
+
+`PromptStudioController` in `kicad_plugin/hyperroute_ipc/prompt_studio.py` calls
+`tools.prompt_to_pcb.run_prompt_to_pcb` with a fresh output directory, the preceding directory
+as `edit_from` for refinements, and a progress callback. A missing generator produces an
+explicit error. Undo restores the prior report, preview and paths without rerunning the
+pipeline. Only an explicit open action invokes the desktop file association. The controller
+never takes an editor handle. A verified badge requires a verified report, matching evidence,
+verified parts, a passing SPICE result, complete routing, zero DRC violations and zero opens.
+Warnings stay visible. `tests/python/test_prompt_studio_ui.py` exercises the controller and
+HTTP API with a local runner and a stand-in for the desktop opener.
 
 ## Assembly stock
 
@@ -611,6 +641,54 @@ One complex FP64 response per changed row requires 268,632,064 bytes.
 The extracted circuit changed 802 of 1,205 rows on the first step and zero rows on the next 1,999 steps.
 These counts give little reason to try a low-rank update on these two sweeps.
 The row count only bounds the rank. A single resistor change affected two rows in the reference circuit and merits a separate trial.
+
+### Offline solver verification
+
+Build the `spice_regime_bench` target and run it without arguments for six
+analyses of four generated circuits. The library function of the same name
+returns verification JSON and a separate diagnostics string. The CLI writes
+the verification JSON to stdout and exits nonzero on any failed check.
+`--diagnostics` includes both objects. The diagnostics give elapsed seconds
+for parsing, setup, assembly (including RHS and sample collection), symbolic
+analysis, numeric factorization, substitution, verification and reporting.
+Peak working set is cumulative for the harness process, excludes child
+solvers and is null if the OS cannot report it. No clock or memory
+observation enters the functional report or a pass decision.
+
+The portable sparse reference checks the original equations at every solve.
+The structural trial uses 128 rows, 3.5 times fill and one planned reuse.
+Only the AC trial disables the reuse threshold. An eligible trial runs the
+checked Accelerate comparison when built and available. Elsewhere it must
+report `unavailable`. The normal prepared native run has dispatch off.
+`--threads N` controls its stamp workers. The tests compare the complete
+functional output at 1, 4 and 8 workers.
+
+* A schematic RC filter must stop at the dimension gate.
+* A coupled 3D RC mesh must reach at least ten times estimated fill in
+  transient and AC. `--ticer` also reduces the extracted two-section
+  feed and checks the loaded transient at both mesh probes.
+* The irregular supply mesh stops at the reuse gate for one operating
+  point and the fill gate for the load pulse. Three resistance changes
+  reuse one plan and match fresh reports byte for byte.
+* A chain of shunted transconductance stages has both directions of every
+  adjacent link. The exact nonzero count checks that no link vanished.
+  Its non-ground system has one irreducible block and must fail the fill gate.
+
+`--full N` selects the larger fixtures with 10,000 to 250,000 PDN rows,
+including ground. Add `--ngspice` or `--xyce` for installed, isolated
+references. A requested engine must run. Operating points and complex AC
+samples must agree within 1 nV plus one part per million. All transient
+comparisons use complete records, 1 mV RMS and 5 mV peak. Built-in pulses
+also check threshold events, dwell, final level and gaps. See the
+[local run](../bench/sweeps/2026-12-29_item640-spice-regimes/README.md).
+
+`--manifest FILE` adds local linear transient decks. Each line contains
+a license (`BSD-3-Clause` or `Apache-2.0`), lowercase SHA-256 and sibling
+filename separated by whitespace. Use ASCII letters, digits, dot, dash or
+underscore and start with a non-dot character. The loader rejects symlinks,
+paths, malformed lines and mismatched bytes. It reads at most 64 KiB of
+manifest and 32 MiB per deck. The simulator parses the pinned bytes locally
+and regenerates external element cards. No downloads or model imports occur.
 
 ### Sparse job comparison
 
@@ -1831,6 +1909,44 @@ under the object that extends outside the maximum envelope. A shared void is che
 each selected object separately. Do not sum these areas across objects.
 Results use square micrometres rounded to the nearest square nanometre.
 
+## Prompt board placement (item 644)
+
+Run `python3 tools/prompt_board_build.py --spec spec.json --netlist netlist.json --out-dir out`.
+The standard-library builder accepts a `kr_board_spec_v1` and the schematic generator's
+`kr_netlist_v1`. Each net lists its `endpoints` by `ref` and `pin`. A logical pin can
+have several lands, as on a regulator tab or a switch. When the netlist includes
+pad coordinates the builder checks the whole numbered pattern against the catalog
+after aligning the origins. Unsupported packages, conflicting connections and a
+refused specification stop the build before it writes a board.
+
+`place_components` reserves each hole's drill and a square enclosing its keepout.
+It divides each requested edge among the connectors and turns their mating faces
+outwards. A component's `edge_preference` can override its block's edge.
+Power and signal neighbours guide capacitor and resistor placement. The search
+tries the nearest legal position on a grid formed by courtyard sides, the board
+limits and the block anchor, then retries from a corner if the first packing fails.
+The final check measures all courtyard pairs and includes the rounded corners.
+Coordinates are in millimetres from the upper left. KiCad angles are in degrees.
+`PlacementError.details` identifies a fixed-hole conflict or gives tested larger
+dimensions for a failed packing. These are recommendations for this search.
+The search cannot prove that a smaller packing is impossible.
+
+`build_kicad_pcb` writes the project and unrouted board under `project_name`,
+preserving existing schematic settings. It embeds board-local footprints with
+a centred origin, a pin-one marker and a reserved legend. Long values go on
+F.Fab. The original library names remain in `placement_report.json`, with
+bounds, rotations, edge assignments and courtyard utilization. The same geometry
+drives both faces of `preview.svg`. UUIDs derive from the project and object keys.
+A declared GND gets a refillable plane on B.Cu or In1.Cu unless `board.gnd_pour`
+is false. The plane uses thermal relief except for a lone through contact whose
+spokes would end on an isolated island. Check the stackup, mechanical fit and
+electrical ratings against the intended parts before fabrication.
+
+`tests/python/test_prompt_board_build.py` checks the geometry, refusal paths,
+repeatability, full footprint catalog and both layer counts. In the live CI job
+it runs KiCad DRC with refill and routes an indicator board through HyperRoute's
+native board reader, then checks again for violations and opens.
+
 ## Native board readback checks
 
 `fuzz/fuzz_kicad_pcb.cpp` checks native boards in two modes.
@@ -2938,8 +3054,13 @@ The reference route cannot write a session or change the live view.
   until the next stamp. `RouterOptions::self_check` compares every kept answer with the test
   done afresh. The report's `class_edge_misses`, `class_disk_lookups`, `class_disk_misses`,
   `class_occupancy_lookups` and `class_occupancy_misses` count them; the tables are in the
-  report's `large_pages` arrays as `class_slot`, `class_edge`, `class_disk` and `class_occ`,
-  and a board with the default class alone sizes none of them.
+  report's `large_pages` arrays. All widths share `class_slot`. Each group of 32 nodes
+  has a mask of near nodes and the count of near nodes in earlier groups. Add the count
+  of set bits before the node in its group to get its edge slot. The `class_edge` and
+  `class_disk` directories each hold one pointer per 1024 possible answers. A worker
+  allocates a block of `class_edge_values` or `class_disk_values` on first use. Workers
+  share the first block published for that slot. The occupancy table is `class_occ`.
+  A board with only the default class allocates none of these tables.
 - Item 208 adds two optional CPU measurements in `src/router_bounds.cpp`. The routing
   thread builds frozen class tables before dispatch and replaces them after a stamp,
   including before a clipped net retries alone. Workers keep the normal correction for
@@ -4608,6 +4729,30 @@ Three libFuzzer targets in `fuzz/` test the Altium, Allegro and Gerber readers u
 
 `CMakeLists.txt` compiles all three harnesses as GCC object targets so `gcc-werror` checks them at `-O3 -Werror`. The `fuzz` job in `.github/workflows/ci.yml` replays `fuzz/regressions/` and runs fixed-seed mutations on all three corpora.
 
+## Prompt to PCB (item 645)
+
+`src/cli.cpp` runs `tools/prompt_to_pcb.py` through the argument-vector
+launcher in `src/gui_runner.cpp`. Prompt mode accepts only the description and
+two directory options. The normal native routing path stays separate.
+
+`run_prompt_to_pcb` works in a fresh directory beside the destination. It
+snapshots an edit source before applying the prompt to `spec.json`. The
+optional `prompt_spec`, `prompt_schematic` and `prompt_board_build` modules own
+the design, catalog checks and placement. Missing modules allow a small
+standalone 5 V indicator. A broken import or unsupported design stops the
+stage. A safety refusal stops before schematic generation.
+
+The native router writes the copper and the results of `verify_routes` to
+the board and `route.json`. The board reader measures track length and vias.
+KiCad refills and saves zones, checks the board and exports the routed SVG.
+The pipeline supplies missing standard footprint fields with stable UUIDs
+before refill. The report hashes the saved KiCad files. A partial route,
+verifier finding, failed check invocation, DRC violation or open connection
+prevents completion. Missing DRC evidence or an unverified part requires
+review. The progress callback receives the stage name, percentage and message.
+`tests/python/test_prompt_to_pcb.py` checks the stage contracts, exact snapshots,
+refusals and repeated live KiCad runs in CTest and the round-trip job.
+
 ## Local design query CLI (item 409)
 
 `tools/design_query_mcp.py` provides six deterministic, read-only operations (`read_schematic`, `read_pcb`, `query_design`, `get_checks`, `verify_claims`, and `board_summary_md`) through the CLI. It opens no network sockets. It reuses `tools/kicad_noswig.py`, `tools/kicad_roundtrip.py`, and `tools/review_record.py` as read-only dependencies without modifying board or project files. Live schematic netlists run `kicad-cli sch export netlist` against a private temporary copy of the schematic sheets, project file, and local symbol tables so KiCad cannot write `.kicad_prl` or lock files into the user's project folder. Every response echoes exact SHA-256 digests for all active input files, escapes untrusted board text, enforces strict project-folder path boundaries, and marks truncated or unavailable responses explicitly. `tests/python/test_design_query_mcp.py` checks synthetic single-sheet and hierarchical projects, stale zone fill detection, multi-polygon outlines, pagination cursors, zero socket use, and live KiCad 10.0.9 runs on `pic_programmer` and `StickHub`.
@@ -4776,6 +4921,45 @@ the whole answer and gives a reason. Call `reject` to discard it. The editor
 retains all approval controls. No router or service calls this interface by
 default. See `tests/test_ai_answer_verifier.cpp` and
 `tests/python/test_ai_answer_evidence.py`.
+
+## Compile a board brief (item 642)
+
+`tools/prompt_spec.py` turns a short brief into a `kr_board_spec_v1` JSON document.
+It uses the Python standard library offline. It creates no layout, starts no model and
+makes no certification claim.
+
+```sh
+python3 tools/prompt_spec.py --list-templates
+python3 tools/prompt_spec.py --prompt "40x30 mm USB-C on left, 5V to 3.3V 500mA LDO" --edit "add status LED" --edit "change to 4 layers" --out spec.json
+```
+
+Without `--out`, the CLI prints sorted JSON to standard output. Studio can read
+`STARTER_TEMPLATES`, call `compile_prompt_to_spec(prompt)`, then pass the result and
+one instruction at a time to `apply_prompt_edit(spec, edit_prompt)`. Each edit returns a
+new document with the original prompt and ordered `edits_applied`. Invalid dimensions
+or impossible mounting pads raise `ValueError` and leave the input intact.
+
+`BOARD_SPEC_SCHEMA` describes the required fields and the parameters for each block kind.
+`validate_board_spec(spec)` also checks the rounded outline, pad overlap, unique block
+IDs and rail names, the ground reference and the safety assessment. It returns the
+input or raises `ValueError`. The parser recognises one block per kind. It takes the first
+voltage as VIN and subsequent voltages as outputs. A single current applies to the last
+rail. Zero current means the rating is unknown. The `assumptions` list records provisional
+choices, including the full pattern for inferred corner holes. Review these values and
+`clarifying_questions` before using a spec.
+
+The safety check reads the original prompt, all edits and the rail values. A refusal
+keeps only GND and clears all blocks. A review flag requires engineering review.
+The check recognises a bounded vocabulary and cannot establish that a circuit is safe.
+
+An optional host-supplied offline `llm_adapter` can be a callable taking the prompt or an
+object whose `predict` method takes a private copy of the spec. Return a JSON object or
+its JSON text. A proposal can set `project_name`, supply provisional scalar `board`
+fields, or give complete `blocks` entries for existing IDs to suggest missing parameters
+and provisional placements. Explicit choices, rails, hole patterns and safety are
+protected. The compiler validates the entire change before accepting it. A failed or
+invalid reply leaves the deterministic result in place with a warning. A refusal skips
+the adapter. See `tests/python/test_prompt_spec.py`.
 
 ## Offline advice for a circuit selection (item 587)
 
@@ -5398,6 +5582,76 @@ Only a row with status `ran` supplies output. No error starts a second provider.
 The caller must compare the output with the CPU reference before device selection (item 622).
 The [StudyPC checks](../bench/sweeps/2026-12-29_item621-studypc-backends/README.md)
 give the optional packages, trace limits and reproduction steps.
+
+## Synthesize a KiCad schematic from a board spec (item 643)
+
+Run `python3 tools/prompt_schematic.py --spec spec.json --out-dir out` with a dedicated
+output directory. The standard-library API is `synthesize_schematic(spec, out_dir)` followed
+by `verify_schematic(out_dir, run_erc=True, run_spice=True)`. For example, this subset of
+`kr_board_spec_v1` supplies an indicator from a 3.3 V buck converter.
+
+```json
+{
+  "schema_version": "kr_board_spec_v1",
+  "project_name": "indicator",
+  "safety": {"status": "ok"},
+  "rails": [{"name": "GND", "voltage_v": 0}, {"name": "VIN", "voltage_v": 5},
+            {"name": "VOUT", "voltage_v": 3.3}],
+  "blocks": [
+    {"id": "supply", "kind": "usb_c_power", "edge": "left", "params": {}},
+    {"id": "converter", "kind": "buck_regulator", "edge": "interior", "params": {}},
+    {"id": "light", "kind": "led_indicator", "edge": "interior", "params": {"current_ma": 5}}
+  ]
+}
+```
+
+The compiler owns prompt interpretation and safety review. Synthesis rejects a refused board
+before creating files. Unknown blocks, unverified pin overrides, incompatible supplies and
+ambiguous regulator stages fail closed. The power path is USB-C or a centre-positive barrel
+jack, then optional buck and LDO stages. A single voltage immediately before an LDO
+names its output. The compiler records the assumed 5 V input for review. On power boards
+a screw terminal supplies a board without a jack or exposes the final rail with a jack.
+On signal and driver boards it serves the filter, amplifier, motor or relay contacts.
+The RC output feeds the non-inverting amplifier when both blocks are present.
+
+The MCU uses its internal oscillator, SWD on PA13/PA14 and I2C on PB6/PB7. An explicit
+GPIO header replaces the default full breakout. Unused pins are marked no-connect.
+With a reset button and no MCU, the last signal pin exposes reset. Component choices
+still need engineering review.
+
+`VERIFIED_PART_CATALOG` records KiCad 10.0.9 symbol sources and local footprint pad
+centres in mm. Compare pin numbers, types and package drawings to the named library parts
+before updating the catalog digest in `tests/python/test_prompt_schematic.py`. The buck
+divider follows TPS562200 data sheet SLVSCB0E equation 2. E24 rounding applies to filter
+values, gain and LED resistors. A project-local symbol table and library accompany the
+embedded symbols. KiCad uses the standard footprint libraries for footprint lookup.
+
+The function returns the same data it writes to `netlist.json`. Each component has a
+`ref`, `part_id`, `block_id`, `edge_preference`, footprint, logical pins, connections and
+physical pads. Several pads can share a pin number. Nets carry `name`, `class` (Power or
+Signal) and `endpoints` with string `ref` and `pin`. The BOM groups references by part and
+value. UUIDv5 keys use the project and stable object identifiers. Verification rebuilds
+these artifacts from the recorded design inputs and checks every byte before running tools.
+
+`schematic_report.json` records SHA-256 digests, part provenance, ERC findings and ideal
+SPICE pre-checks. KiCad runs in a temporary project copy. Its absence and the `--no-erc`
+and `--no-spice` switches are explicit report states. With ngspice present the tool checks
+RC cutoff from AC magnitude and measures DC gain, fixed-drop LED current, LDO headroom
+and buck feedback voltage. Without ngspice it uses the analytical values. These checks
+omit switching dynamics, tolerances and thermal limits. A pass never grants fabrication
+approval. The live tests compare KiCad's exported pins, classes and footprints to the JSON.
+
+## Live prompt qualification (item 647)
+
+`tests/python/test_prompt_end_to_end.py` checks the compiler, catalog and placement
+together. Set `KR_ROUTER` to the built executable and put KiCad 10 and ngspice on PATH
+for the native CLI, saved copper, revision and Studio HTTP checks. The live CI job
+sets `KR_REQUIRE_LIVE=1` to fail if a tool is missing. Studio uses the schematic
+report's part digests only for the matching netlist. An unsupported MCU family,
+explicitly unknown custom block or empty block list gives an `unverified_placeholder`
+in the pipeline report and stops before synthesis.
+The [ten cases](../bench/sweeps/2026-12-29_item647-prompt-to-pcb-10prompts/README.md)
+include the limits of the electrical checks and the exact repeatability comparison.
 
 ## Release packages (item 137)
 

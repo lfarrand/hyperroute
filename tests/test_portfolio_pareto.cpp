@@ -21,7 +21,7 @@ PortfolioCandidate candidate(int index, int open, int vias, double mm) {
     return {{index, "attempt", 10 - open, 10, 0, vias, mm}, true};
 }
 
-TEST_CASE("Pareto comparison minimizes all three figures and lists by via count", "[portfolio][item280]") {
+TEST_CASE("Pareto comparison minimizes all three figures and orders by opens, vias and length", "[portfolio][item280]") {
     const std::array attempts{
         candidate(0, 0, 5, 5.0), candidate(1, 0, 4, 5.0),    // fewer vias
         candidate(2, 1, 2, 5.0), candidate(3, 2, 2, 5.0),    // fewer open connections
@@ -30,19 +30,19 @@ TEST_CASE("Pareto comparison minimizes all three figures and lists by via count"
         candidate(7, 0, 5, 4.5), candidate(8, 0, 4, 5.0)};   // shorter, then a duplicate
     PortfolioPareto menu(attempts);
     const std::vector<PortfolioChoice> expected{
-        {2, 1, 2, 5'000'000, false}, {5, 2, 2, 4'000'000, false}, {1, 0, 4, 5'000'000, true},
-        {7, 0, 5, 4'500'000, false}, {6, 3, 6, 1'000'000, false}};
+        {1, 0, 4, 5'000'000, true}, {7, 0, 5, 4'500'000, false}, {2, 1, 2, 5'000'000, false},
+        {5, 2, 2, 4'000'000, false}, {6, 3, 6, 1'000'000, false}};
     REQUIRE(menu.frontier() == expected);
-    CHECK(menu.selected() == expected[2]);
-    const auto summary = menu.summary_json();
-    REQUIRE(menu.select(0));
     CHECK(menu.selected() == expected[0]);
+    const auto summary = menu.summary_json();
+    REQUIRE(menu.select(1));
+    CHECK(menu.selected() == expected[1]);
     CHECK_FALSE(menu.select(expected.size()));
     CHECK_FALSE(menu.select(std::numeric_limits<std::size_t>::max()));
-    CHECK(menu.selected() == expected[0]);
+    CHECK(menu.selected() == expected[1]);
     CHECK(menu.summary_json() == summary);
     menu.reset();
-    CHECK(menu.selected() == expected[2]);
+    CHECK(menu.selected() == expected[0]);
     REQUIRE(menu.select(expected.size() - 1));
     CHECK(menu.selected() == expected.back());
 }
@@ -76,7 +76,7 @@ TEST_CASE("The same attempts in any order give the same ties and JSON", "[portfo
                         candidate(3, 2, 1, 1), candidate(4, 0, 5, 1)};
     const PortfolioPareto original(attempts);
     REQUIRE(original.frontier().size() == 3);
-    CHECK(original.frontier()[0].attempt_index == 0);
+    CHECK(original.frontier()[2].attempt_index == 0);
     CHECK(original.automatic() == PortfolioChoice{1, 0, 4, 2'000'000, true});
     const auto by_id = [](const auto& a, const auto& b) { return a.attempt.index < b.attempt.index; };
     do {
@@ -111,6 +111,51 @@ TEST_CASE("The automatic micrometer tie does not enlarge the nanometer frontier"
     CHECK(row.at("via_count").int_val == 3);
     CHECK(row.at("wirelength_nm").int_val == 1'000'001);
     CHECK_FALSE(row.at("is_default_selection").bool_val);
+}
+
+TEST_CASE("Portfolio verification checks copper including arcs and retained wiring", "[portfolio][item280]") {
+    krtest::BoardSpec spec;
+    spec.comps = {{"SMD1", "L", 3000, 5000}, {"SMD1", "R", 17000, 5000}};
+    spec.nets = {{"A", {"L-1", "R-1"}}};
+    auto board = read_dsn(krtest::make_dsn(spec));
+    RouteResult broken;
+    CHECK_FALSE(portfolio_copper_connected(board, broken));
+    broken.nets.resize(board.nets.size());
+    broken.nets[0].connections = 1;
+    CHECK(portfolio_copper_connected(board, broken));  // An honest open connection.
+    broken.nets[0].connections_routed = 1;
+    CHECK(verify_routes(board, broken, {}).empty());
+    CHECK_FALSE(krtest::copper_connected(board, broken, 0));
+    CHECK_FALSE(portfolio_copper_connected(board, broken));
+
+    // A 200 um trace just tangent to the left pad is still open.
+    auto& net = broken.nets[0];
+    net.wires.push_back({0, 200, {{3500, 5000}, {17000, 5000}}});
+    CHECK_FALSE(portfolio_copper_connected(board, broken));
+    net.wires.clear();
+    net.arcs.push_back({0, 200, {3000, 5000}, {6500, 4000}, {10000, 5000}});
+    net.arcs.push_back({0, 200, {10000, 5000}, {13500, 6000}, {17000, 5000}});
+    CHECK(portfolio_copper_connected(board, broken));
+    // Route the second half on the back. The shared endpoint now needs a via.
+    net.arcs.back().layer = 1;
+    net.vias.push_back({0, {17000, 5000}});
+    CHECK_FALSE(portfolio_copper_connected(board, broken));
+    net.vias.push_back({0, {10000, 5000}});
+    CHECK(portfolio_copper_connected(board, broken));
+    net.vias.clear();
+    net.arcs.clear();
+
+    // Both end vias are required to carry the connection through the back layer.
+    board.fixed_vias = {{0, 0, {3000, 5000}}, {0, 0, {17000, 5000}}};
+    board.fixed_wires = {{0, 1, 200, {{3000, 5000}, {17000, 5000}}}};
+    CHECK(portfolio_copper_connected(board, broken));
+    broken.fixed_via_removed = {0, 1};
+    CHECK_FALSE(portfolio_copper_connected(board, broken));
+    broken.fixed_via_removed.clear();
+    broken.fixed_wire_removed = {1};
+    CHECK_FALSE(portfolio_copper_connected(board, broken));
+    broken.fixed_wire_kept_parts.emplace_back(0, board.fixed_wires.front());
+    CHECK(portfolio_copper_connected(board, broken));
 }
 
 TEST_CASE("One and four threads give the same set and automatic session", "[portfolio][item280]") {

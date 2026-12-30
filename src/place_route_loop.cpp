@@ -1520,6 +1520,8 @@ std::vector<PlacementMove> extract_placement_moves(
     return moves;
 }
 
+enum class PadGeometry { Envelope, PlacementLoop, VerifyImport };
+
 static Board build_native_board(
     const KiCadPcb& pcb,
     const PlacementBoard& placement,
@@ -1528,7 +1530,7 @@ static Board build_native_board(
     double default_clearance_um,
     double default_via_diameter_um,
     double default_via_drill_um,
-    bool verify_import, bool layout_clearances = false) {
+    PadGeometry geometry, bool layout_clearances = false) {
     const ResolvedBoardDesignRules br = resolve_board_design_rules(
         rules, default_width_um, default_clearance_um, default_via_diameter_um, default_via_drill_um);
 
@@ -1757,8 +1759,16 @@ static Board build_native_board(
 
             // Pad numbers can repeat; sort by number, position, type and UUID so reader
             // declaration order cannot reach routing decisions.
-            const Shape world_yup = flip_shape_y(verify_import && kpad.pad_shape == "roundrect"
-                ? verifier_pad_shape(kpad, *nodes.at(i)) : kpad.copper_shape_world());
+            // At radius ratio 1/2 the pad is an oval. Landing in a corner of its
+            // bounding box leaves an open after write-back (mixer J5).
+            const auto* node = i < nodes.size() ? nodes[i] : nullptr;
+            const auto* ratio = node && geometry == PadGeometry::PlacementLoop
+                                    ? node->find("roundrect_rratio") : nullptr;
+            const bool oval = ratio && ratio->size() == 2 && ratio->number_at(1) == 0.5 &&
+                              !node->find("chamfer") && !node->find("padstack");
+            const bool rounded = kpad.pad_shape == "roundrect" && (geometry == PadGeometry::VerifyImport || oval);
+            const Shape world_yup = flip_shape_y(rounded ? verifier_pad_shape(kpad, *nodes.at(i))
+                                                        : kpad.copper_shape_world());
             if (ring_all) {
                 for (std::size_t layer = 0; layer < board.layers.size(); ++layer)
                     pad.copper.push_back({static_cast<int>(layer), world_yup});
@@ -1807,14 +1817,14 @@ static Board build_native_board(
 Board build_router_board_from_kicad_pcb(
     const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules,
     double width, double clearance, double diameter, double drill) {
-    return build_native_board(pcb, placement, rules, width, clearance, diameter, drill, false);
+    return build_native_board(pcb, placement, rules, width, clearance, diameter, drill, PadGeometry::Envelope);
 }
 
 Board build_verifier_board_from_kicad_pcb(
     const KiCadPcb& pcb, const PlacementBoard& placement, const KiCadDesignRules* rules) {
     const ResolvedBoardDesignRules defaults;
     return build_native_board(pcb, placement, rules, defaults.default_width_um, defaults.default_clearance_um,
-                              defaults.default_via_dia_um, defaults.default_via_drill_um, true);
+                              defaults.default_via_dia_um, defaults.default_via_drill_um, PadGeometry::VerifyImport);
 }
 
 ThermalDcBoard build_thermal_dc_board_from_routed(
@@ -2541,10 +2551,16 @@ CopperCurrentCheckResult check_routed_copper_currents(
             }
         }
 
+        auto missed = [&](double actual, double limit, const char* unit, const std::string& reason) {
+            if (!entry.failure_reason.empty()) entry.failure_reason += "; ";
+            entry.failure_reason += reason;
+            out.unmet.push_back({unmet_requirement_kind_name(UnmetRequirementKind::CopperCurrent),
+                                 spec.net, reason, actual, limit, std::abs(actual - limit), unit});
+        };
         const int ni = board.net_index(spec.net);
         if (ni < 0 || static_cast<std::size_t>(ni) >= route_result.nets.size()) {
             entry.passed = false;
-            entry.failure_reason = "net '" + spec.net + "' not found on board";
+            missed(0, spec.current_a, "A", "net '" + spec.net + "' not found on board");
             out.entries.push_back(std::move(entry));
             ++out.checked_count;
             ++out.failed_count;
@@ -2682,34 +2698,38 @@ CopperCurrentCheckResult check_routed_copper_currents(
         entry.prefer_plane = ppr.resolved && ppr.prefer_plane;
 
         // 4. Evaluate pass/fail against real copper & compute recommended escalation width.
-        std::vector<std::string> reasons;
         double rec_w = std::max(entry.target_width_um, entry.layer_required_width_um);
 
         if (!entry.routed_complete) {
-            reasons.push_back("net is not completely routed (" +
-                              std::to_string(nr.connections_routed) + "/" +
-                              std::to_string(nr.connections) + ")");
+            missed(nr.connections_routed, nr.connections, "count",
+                   "net is not completely routed (" +
+                   std::to_string(nr.connections_routed) + "/" +
+                   std::to_string(nr.connections) + ")");
         } else if (!entry.solver_connected) {
-            reasons.push_back("real-copper bottleneck analyzer found no connected copper path");
+            missed(0, spec.current_a, "A",
+                   "real-copper bottleneck analyzer found no connected copper path");
         } else {
             if (has_wires && entry.min_segment_ampacity_a + 1e-6 < spec.current_a) {
-                reasons.push_back("segment width " + fmt_num(entry.min_routed_width_um, 1) +
-                                  " um on " + entry.narrowest_layer + " (" +
-                                  fmt_num(entry.narrowest_layer_thickness_um, 1) +
-                                  " um Cu) has ampacity " + fmt_num(entry.min_segment_ampacity_a, 3) +
-                                  " A < design " + fmt_num(spec.current_a, 3) + " A");
+                missed(entry.min_segment_ampacity_a, spec.current_a, "A",
+                       "segment width " + fmt_num(entry.min_routed_width_um, 1) +
+                       " um on " + entry.narrowest_layer + " (" +
+                       fmt_num(entry.narrowest_layer_thickness_um, 1) +
+                       " um Cu) has ampacity " + fmt_num(entry.min_segment_ampacity_a, 3) +
+                       " A < design " + fmt_num(spec.current_a, 3) + " A");
                 rec_w = std::max(rec_w, entry.layer_required_width_um);
             }
             if (entry.bottleneck_ampacity_a > 0.0 && entry.bottleneck_ampacity_a + 1e-6 < spec.current_a) {
-                reasons.push_back("real-copper min-cut bottleneck (" + entry.bottleneck_kind +
-                                  ", eq width " + fmt_num(entry.equivalent_width_um, 1) +
-                                  " um) ampacity " + fmt_num(entry.bottleneck_ampacity_a, 3) +
-                                  " A < design " + fmt_num(spec.current_a, 3) + " A");
+                missed(entry.bottleneck_ampacity_a, spec.current_a, "A",
+                       "real-copper min-cut bottleneck (" + entry.bottleneck_kind +
+                       ", eq width " + fmt_num(entry.equivalent_width_um, 1) +
+                       " um) ampacity " + fmt_num(entry.bottleneck_ampacity_a, 3) +
+                       " A < design " + fmt_num(spec.current_a, 3) + " A");
                 rec_w = std::max(rec_w, entry.bottleneck_required_width_um);
             }
             if (entry.copper_temp_rise_c > entry.allowed_temp_rise_c + 1e-4) {
-                reasons.push_back("real-copper temperature rise " + fmt_num(entry.copper_temp_rise_c, 2) +
-                                  " C exceeds allowed " + fmt_num(entry.allowed_temp_rise_c, 2) + " C");
+                missed(entry.copper_temp_rise_c, entry.allowed_temp_rise_c, "C",
+                       "real-copper temperature rise " + fmt_num(entry.copper_temp_rise_c, 2) +
+                       " C exceeds allowed " + fmt_num(entry.allowed_temp_rise_c, 2) + " C");
                 const double scale =
                     (entry.allowed_temp_rise_c > 0.1)
                         ? (entry.copper_temp_rise_c / entry.allowed_temp_rise_c) * 1.15
@@ -2717,8 +2737,9 @@ CopperCurrentCheckResult check_routed_copper_currents(
                 rec_w = std::max(rec_w, std::max(entry.min_routed_width_um, entry.target_width_um) * scale);
             }
             if (entry.max_ir_drop_v && entry.voltage_drop_v > *entry.max_ir_drop_v + 1e-9) {
-                reasons.push_back("real-copper IR drop " + fmt_num(entry.voltage_drop_v * 1000.0, 2) +
-                                  " mV exceeds limit " + fmt_num(*entry.max_ir_drop_v * 1000.0, 2) + " mV");
+                missed(entry.voltage_drop_v * 1000, *entry.max_ir_drop_v * 1000, "mV",
+                       "real-copper IR drop " + fmt_num(entry.voltage_drop_v * 1000.0, 2) +
+                       " mV exceeds limit " + fmt_num(*entry.max_ir_drop_v * 1000.0, 2) + " mV");
                 const double scale =
                     (*entry.max_ir_drop_v > 1e-6)
                         ? (entry.voltage_drop_v / *entry.max_ir_drop_v) * 1.15
@@ -2726,23 +2747,20 @@ CopperCurrentCheckResult check_routed_copper_currents(
                 rec_w = std::max(rec_w, std::max(entry.min_routed_width_um, entry.target_width_um) * scale);
             }
             if (entry.via_count > 0 && entry.required_via_count > entry.via_count) {
-                reasons.push_back("via barrel count " + std::to_string(entry.via_count) +
-                                  " < required " + std::to_string(entry.required_via_count) +
-                                  " for " + fmt_num(spec.current_a, 3) + " A");
+                missed(entry.via_count, entry.required_via_count, "count",
+                       "via barrel count " + std::to_string(entry.via_count) +
+                       " < required " + std::to_string(entry.required_via_count) +
+                       " for " + fmt_num(spec.current_a, 3) + " A");
             }
         }
 
-        if (reasons.empty()) {
+        if (entry.failure_reason.empty()) {
             entry.passed = true;
             entry.recommended_width_um = entry.target_width_um;
             ++out.passed_count;
         } else {
             entry.passed = false;
             entry.recommended_width_um = rec_w;
-            for (std::size_t ri = 0; ri < reasons.size(); ++ri) {
-                if (ri > 0) entry.failure_reason += "; ";
-                entry.failure_reason += reasons[ri];
-            }
             ++out.failed_count;
             out.all_passed = false;
         }
@@ -4265,7 +4283,7 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
         Board router_board = build_native_board(
             current_pcb, current_placement, rules_ptr,
             options.default_width_um, options.default_clearance_um,
-            options.default_via_diameter_um, options.default_via_drill_um, false, layout_clearances);
+            options.default_via_diameter_um, options.default_via_drill_um, PadGeometry::PlacementLoop, layout_clearances);
 
         for (std::size_t ni = 0; ni < router_board.nets.size(); ++ni) {
             Net& bn = router_board.nets[ni];
@@ -4533,24 +4551,7 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
                 static_cast<double>(open_cnt), 0.0, static_cast<double>(open_cnt), "count",
             });
         }
-        for (const auto& ce : rec.copper_checks.entries) {
-            if (!ce.passed) {
-                const double shortfall =
-                    (ce.min_segment_ampacity_a < ce.design_current_a)
-                        ? (ce.design_current_a - ce.min_segment_ampacity_a)
-                        : std::max(0.0, ce.copper_temp_rise_c - ce.allowed_temp_rise_c);
-                const std::string unit =
-                    (ce.min_segment_ampacity_a < ce.design_current_a) ? "A" : "C";
-                const double actual =
-                    (unit == "A") ? ce.min_segment_ampacity_a : ce.copper_temp_rise_c;
-                const double limit =
-                    (unit == "A") ? ce.design_current_a : ce.allowed_temp_rise_c;
-                rec.unmet.push_back({
-                    unmet_requirement_kind_name(UnmetRequirementKind::CopperCurrent), ce.net,
-                    ce.failure_reason, actual, limit, shortfall, unit,
-                });
-            }
-        }
+        rec.unmet.insert(rec.unmet.end(), rec.copper_checks.unmet.begin(), rec.copper_checks.unmet.end());
         for (const auto& pt : rec.part_thermals) {
             if (!pt.passed && pt.temp_limit_c.has_value()) {
                 const std::string detail =

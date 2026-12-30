@@ -13,6 +13,7 @@
 // completed attempts in canonical index order (0..N-1), the winning RouteResult and emitted .ses
 // are 100% bit-identical across any --threads count or concurrency cap.
 #include "kr/live_view.hpp"
+#include "kr/portfolio_pareto.hpp"
 #include "kr/router.hpp"
 #include "kr/checkpoint.hpp"
 #include "page_alloc.hpp"
@@ -397,6 +398,22 @@ RouteResult detail::route_board_portfolio(const Board& board, const RouterOption
             have_best = true;
         }
         kept_reports.push_back(rep);
+    }
+
+    if (opt.on_portfolio_choice) {
+        // Each completed attempt has already passed through verify_routes above.
+        // Check connectivity before filtering so a broken route cannot dominate a sound one.
+        std::vector<PortfolioCandidate> candidates;
+        for (const auto& rep : kept_reports) {
+            const auto& result = results[static_cast<std::size_t>(rep.index)];
+            candidates.push_back({rep, !rep.stopped_early && rep.violations == 0 &&
+                                       portfolio_copper_connected(board, result)});
+        }
+        const PortfolioPareto menu(candidates);
+        for (auto choice : menu.frontier()) {
+            choice.is_default_selection = choice.attempt_index == best_idx;
+            opt.on_portfolio_choice(choice, results[static_cast<std::size_t>(choice.attempt_index)]);
+        }
     }
 
     RouteResult winner = std::move(results[static_cast<std::size_t>(best_idx)]);

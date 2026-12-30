@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_document.hpp"
 #include "kr/gui_pcb.hpp"
+#include "test_environment.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -31,8 +32,8 @@ void write_bytes(const fs::path& path, const std::string& bytes) {
 }
 
 struct BoardFiles {
-    fs::path directory = fs::temp_directory_path() /
-        ("kr-document-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
+    fs::path directory = krtest::create_test_directory(fs::temp_directory_path() /
+        ("kr-document-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count())));
     fs::path board = directory / "board.kicad_pcb";
     fs::path project = directory / "board.kicad_pro";
     fs::path rules = directory / "board.kicad_dru";
@@ -40,10 +41,7 @@ struct BoardFiles {
     std::string blank = "(kicad_pcb (version 20260206)\r\n\t(generator \"pcbnew\")\r\n)\r\n";
     kr::GuiDocument doc;
 
-    BoardFiles() {
-        REQUIRE(fs::create_directory(directory));
-        write_bytes(board, blank);
-    }
+    BoardFiles() { write_bytes(board, blank); }
 
     ~BoardFiles() {
         std::error_code ec;

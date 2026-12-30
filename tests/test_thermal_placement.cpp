@@ -1188,3 +1188,21 @@ TEST_CASE("A rotated package keeps separate rectangles with the same pin number"
         check_package_grid(board, hot, copper, expected);
     }
 }
+
+TEST_CASE("A rejected last sample leaves the last legal pose intact", "[thermal_placement][item179]") {
+    auto b = make_rect_board("tight", 10, 10);
+    b.parts = {make_part("R1", 5, 5, 4.9, 4.9)};
+    PlacerOptions options;
+    options.placement_grid_um = 1000;
+    ThermalPartSpec source;
+    source.ref = "R1";
+    source.power_w = 0.1;
+    const auto result = evaluate_kernel_ranking_correlation(b, {source}, {}, options, {}, {}, 20, 179);
+    INFO(result.error);
+    REQUIRE(result.ok);
+    REQUIRE(result.candidates.size() == 20);
+    for (const auto& c : result.candidates) {
+        CHECK(c.legal);
+        CHECK(c.full_solver_score_c == result.candidates.front().full_solver_score_c);
+    }
+}

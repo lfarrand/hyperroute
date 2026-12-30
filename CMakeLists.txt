@@ -183,6 +183,7 @@ add_library(kr_core STATIC
   src/workbench_palette_drawer.cpp
   src/fab_profile_audit.cpp
   src/fab_weight_mask_rules.cpp
+  src/fab_margin_route.cpp
   src/fab_profile_conditions.cpp
   src/fab_board_limits.cpp
   src/finding_witness.cpp
@@ -660,7 +661,14 @@ target_link_libraries(hyperroute-ai PRIVATE kr_ai)
 add_library(kr_ai_python MODULE src/ai_worker_python.cpp)
 target_link_libraries(kr_ai_python PRIVATE kr_ai)
 set_target_properties(kr_ai kr_worker_io PROPERTIES POSITION_INDEPENDENT_CODE ON)
-foreach(target kr_worker_io kr_ai hyperroute-ai kr_ai_python)
+# Keep the generated benchmark circuits out of the shipping router.
+add_library(kr_spice_regimes STATIC src/spice_regime_bench.cpp)
+target_include_directories(kr_spice_regimes PRIVATE src tests)
+target_link_libraries(kr_spice_regimes PUBLIC kr_core)
+add_executable(spice_regime_bench src/spice_regime_main.cpp)
+target_link_libraries(spice_regime_bench PRIVATE kr_spice_regimes)
+
+foreach(target kr_worker_io kr_ai hyperroute-ai kr_ai_python kr_spice_regimes spice_regime_bench)
   if(MSVC)
     target_compile_options(${target} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
   else()

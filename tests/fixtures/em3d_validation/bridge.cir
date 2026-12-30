@@ -1,5 +1,5 @@
 * Phase A reconstruction. Assumed model and parasitics. SPDX-License-Identifier: Apache-2.0
-.option reltol=1e-5 method=gear temp=27
+.option reltol=1e-5 abstol=1e-9 method=gear temp=27
 .param damping=@DAMPING@
 .model fet vdmos(vto=3 kp=30 cgs=1n cgdmax=12p cgdmin=12p cjo=5p rd=.01 rs=.002 bv=150 ibv=1m)
 Vbus bus 0 48

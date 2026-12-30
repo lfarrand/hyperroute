@@ -1,0 +1,80 @@
+[
+  {
+    "slug": "non-pad-aperture-verification",
+    "title": "Verify mask and paste artwork drawn independently of pads",
+    "domain": "Fabrication verification",
+    "priority": "P1",
+    "copperweft_evidence": [
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-io-kicad/src/board/graphics.rs#L58-L154",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-model/src/footprint.rs#L68-L85",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-fab/src/export.rs#L479-L491",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-app/src/tests/kicad_import.rs#L1267-L1328"
+    ],
+    "why_it_matters": "One drawn window makes the affected face unknown in the existing pad-based check. A missing opening can then escape comparison even when all pad apertures are correct.",
+    "scope": "Extend the read-only expected opening union to supported footprint-local mask and paste graphics. Keep source identity, face, stroke, fill and transform. Resolve artwork with its own plotting rules, independently of pad margins. Distinguish technical-only pads, copper and unsupported graphics. Name unresolved objects and never count them as matched.",
+    "tests": [
+      "Plot original front and mirrored back fixtures with rotated filled polygons, stroked outlines and a graphic overlapping a pad. Include a technical-only pad and nonzero inherited margins.",
+      "Remove, translate or resize an exposed part of one drawing in the plot. Test two plot precisions, a fully obscured change, unsupported text and an ambiguous transform."
+    ],
+    "done_when": "All supported unchanged layers match the reference plots at both precisions. Each visible injected difference names the right layer and location. Shared areas are counted once. Unsupported input leaves the affected layer unknown and other layers independently graded.",
+    "kill_criterion": "Stop expanding coverage if a visible deletion passes, an ambiguous layer is certified, or artwork changes the electrical model. Retain the unknown result for unresolved geometry.",
+    "depends_on": [
+      371,
+      446,
+      486
+    ]
+  },
+  {
+    "slug": "radiation-power-drift",
+    "title": "Detect late power redistribution in radiation estimates",
+    "domain": "Electromagnetic verification",
+    "priority": "P1",
+    "copperweft_evidence": [
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-app/src/fdtd/solver.rs#L284-L292",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-app/src/fdtd/solver/radiation.rs#L78-L97",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-app/src/fdtd/solver/radiation.rs#L385-L410",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-app/src/fdtd.rs#L668-L711"
+    ],
+    "why_it_matters": "A quiet port and two separately balanced snapshots can coexist with a changing split between radiation and loss. A final residual cannot measure that change.",
+    "scope": "Compare cumulative accepted power, outward flux and supported losses at two fixed sample boundaries in one solve. Use a common transform normalization, matched electric, magnetic and port time references, and a resolved final accepted-power denominator. Report each signed change and the largest absolute relative change per frequency. Require independently available loss data at both cuts or mark the comparison unresolved. Preserve existing decay, balance and mesh gates.",
+    "tests": [
+      "Use balanced snapshots with 100 units accepted and a flux/loss split changing from 85/15 to 80/20. Require 5% drift. Include constant controls, a weak source, missing loss history, a shifted sample boundary and a resumed run.",
+      "Predeclare a screening threshold and compare a short pulse and a slowly decaying resonator with longer runs at fixed mesh and source. Compare against the existing verdict alone."
+    ],
+    "done_when": "The balanced redistribution is flagged, constant controls give zero within the declared tolerance and resumed and continuous runs agree. Promote the warning only if it identifies a duration-sensitive case missed by the existing checks without rejecting the stable controls.",
+    "kill_criterion": "Keep the metric experimental if matched loss or normalization cannot be established or no incremental detection is demonstrated. Never turn a failed or incomplete solve into a pass.",
+    "depends_on": [
+      539,
+      540,
+      543,
+      545,
+      559
+    ]
+  },
+  {
+    "slug": "schematic-overview-labels",
+    "title": "Keep selected nets readable in a dense schematic overview",
+    "domain": "Schematic review",
+    "priority": "P2",
+    "copperweft_evidence": [
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-render/src/schematic.rs#L173-L180",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-render/src/schematic.rs#L340-L385",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-render/src/schematic.rs#L678-L701",
+      "https://github.com/tdaira/copperweft/blob/b277da9462c5bd59667ff48e1299f17993e86502/crates/copperweft-render/src/schematic.rs#L849-L889"
+    ],
+    "why_it_matters": "At fit-to-sheet scale, labels that are clear at print size can overlap at a legible display size. A reviewer can lose the selected connection among unrelated names.",
+    "scope": "Offer a separate, reversible overview mode. Allocate screen space first to the focused net and selected reference. Use measured glyph bounds, stable instance identities and deterministic ties. Suppress conflicting secondary text without moving anchors. Indicate hidden detail, provide full detail on demand and leave wiring, hit tests, editing and plots unchanged.",
+    "tests": [
+      "Fit a dense repeated sheet at two display scales with long names, mirrored units, vertical text, identical references on distinct paths and a highlighted net colliding with an ordinary label.",
+      "Pan, change focus and zoom back in. Compare wire and junction identities, pin picks, full-detail output and plot differences with the normal view. Exercise an impossible pair of focused labels."
+    ],
+    "done_when": "The chosen label remains readable in every feasible collision fixture with no overlap among displayed labels. Unavoidable conflicts are disclosed. Returning to detail restores all original labels and the same selections, geometry and plot results.",
+    "kill_criterion": "Reject the mode if it changes the document, connectivity marks, picking, instance identity or plot comparison, or if focus remains obscured on feasible fixtures.",
+    "depends_on": [
+      419,
+      421,
+      450,
+      454
+    ]
+  }
+]

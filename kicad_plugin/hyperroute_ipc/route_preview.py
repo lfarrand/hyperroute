@@ -727,8 +727,40 @@ def _items_bounds_mm(copper_items, pads, drc_findings):
     }
 
 
+def conflict_scene(draft):
+    """Project a verified display payload into KiCad mm. No changes or editor handles."""
+    if (draft.get("apply_allowed") is not False or not draft.get("path") or
+            not isinstance(draft.get("markers"), list) or draft.get("conflict_count") != len(draft["markers"])):
+        raise ValueError("Invalid read-only conflict preview")
+
+    def point(p):
+        return {"x_mm": _clean_zero(p["x_um"] / 1000), "y_mm": _clean_zero(-p["y_um"] / 1000),
+                "layer": p["layer"]}
+
+    path = [point(p) for p in draft["path"]]
+    markers = [dict(m, **point(m)) for m in draft["markers"]]
+    rows = [(str(i), m["kind"], m["object"], m["id"], m.get("net") or "", m["layer"],
+             "%.6f" % m["x_mm"], "%.6f" % m["y_mm"]) for i, m in enumerate(markers, 1)]
+    return {
+        "apply_allowed": False,
+        "title": "Read-only draft for %s (%s to %s), %d conflict%s" % (
+            draft["net"], draft["source"], draft["target"], len(markers), "" if len(markers) == 1 else "s"),
+        "bounds_mm": _items_bounds_mm([], path + markers, []),
+        "conflict_path": path,
+        "markers": markers,
+        "columns": ("#", "Conflict", "Object", "ID", "Net", "Layer", "X (mm)", "Y (mm)"),
+        "rows": rows,
+    }
+
+
+def is_conflict_preview(report):
+    return isinstance(report, dict) and ("conflict_preview" in report or report.get("apply_allowed") is False)
+
+
 def _route_refusal(report):
     """Only an explicit refusal invalidates saved output. Older reports omit the status."""
+    if is_conflict_preview(report):
+        return "conflict previews are read-only"
     if isinstance(report, dict) and report.get("ok") is False:
         return "route refused (%s, %s)" % (report.get("code") or "unknown error",
                                            report.get("object") or "unknown object")
@@ -1211,9 +1243,11 @@ class RoutePreviewController:
         self.report = report
         # A worker can send its status separately from the comparison copies.
         # Cancel this request before a late result can use its saved copper.
-        refusal = _route_refusal(report) or _route_refusal(preview.get("route_report"))
+        refusal = self._refusal()
         if refusal:
             cancel_preview(live, self.initial_state)
+            if "verification" not in preview:
+                raise ValueError(refusal)
             verification = preview["verification"]
             if refusal not in verification["errors"]:
                 verification = dict(verification, ok=False, errors=[*verification["errors"], refusal])
@@ -1434,6 +1468,10 @@ class RoutePreviewController:
             return False, ["request cancelled or replaced"], None
         return result
 
+    def _refusal(self):
+        return (_route_refusal(self.report) or _route_refusal(self.preview.get("route_report")) or
+                _route_refusal(self.preview))
+
     def check_apply_readiness(self, *, recheck_live=True):
         """Evaluate every precondition for Apply and return explicit blocking reasons."""
         reasons = []
@@ -1445,6 +1483,9 @@ class RoutePreviewController:
 
         ver = self.preview["verification"]
         ver_errors = list(ver["errors"])
+        refusal = self._refusal()
+        if refusal and refusal not in ver_errors:
+            ver_errors.append(refusal)
         if not self.reviewed_changes.get("add") and not self.reviewed_changes.get("remove"):
             ver_errors.append("no copper changes to apply")
         if any(item["kind"] == "zone" for key in ("add", "remove")

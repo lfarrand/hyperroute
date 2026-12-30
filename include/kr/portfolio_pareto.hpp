@@ -13,6 +13,10 @@
 
 namespace kr {
 
+// Check completed pad-to-pad nets independently of the clearance verifier.
+// An open net is allowed and contributes to the first objective.
+bool portfolio_copper_connected(const Board& board, const RouteResult& result);
+
 // For callers that collect attempts before the router builds its final report.
 struct PortfolioCandidate {
     PortfolioAttemptReport attempt;
@@ -29,7 +33,7 @@ struct PortfolioChoice {
 };
 
 // Item 280. One board per selector. The frontier contains one representative per
-// metric triple, in order of via count, open connections, length and attempt index.
+// metric triple, in order of open connections, via count, length and attempt index.
 class PortfolioPareto {
 public:
     explicit PortfolioPareto(std::span<const PortfolioCandidate> candidates);

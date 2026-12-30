@@ -167,6 +167,13 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 1. Quick Start & Inputs
     // -----------------------------------------------------------------------
+    add(SpecBuilder("prompt", "--prompt", "Describe Your Board", C::QuickStart, "Prompt to PCB", T::String)
+            .hint("A 40x30 mm board with a 5 V status LED")
+            .desc("Generate, place, route and check a KiCad 10 project. Use only with the prompt options."));
+    add(SpecBuilder("prompt_out", "--prompt-out", "Project Output", C::QuickStart, "Prompt to PCB", T::DirPath)
+            .out_path().desc("Write the generated project and verification report here."));
+    add(SpecBuilder("prompt_edit", "--prompt-edit", "Previous Project", C::QuickStart, "Prompt to PCB", T::DirPath)
+            .desc("Apply the description as an edit and save a snapshot for undo."));
     add(SpecBuilder("input", "--input", "Primary Board / DSN Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .filter("Specctra DSN (*.dsn);;KiCad PCB (*.kicad_pcb);;Altium/Allegro (*.PcbDoc;*.PrjPcb;*.brd);;Gerber Job (*.gbrjob)")
             .hint("board.dsn or board.kicad_pcb")
@@ -440,6 +447,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("pass_rollback", "--pass-rollback", "Rollback Exploding Passes", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .neg("--no-pass-rollback").def_bool(true).adv()
             .desc("Track the best negotiation pass, roll back exploding passes while keeping history, and settle the best snapshot at endgame (default on)."));
+    add(SpecBuilder("preview_conflicts", "--preview-conflicts", "Preview Conflicts on Net", C::RoutingSearch, "Repair, Recovery & Cleanup", T::String)
+            .adv().hint("NET")
+            .desc("Show a read-only path for one open connection in the JSON report. Never writes the path to copper."));
     add(SpecBuilder("explain_unrouted", "--explain-unrouted", "Explain Unrouted Pads", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .desc("Report blockers, congestion, and minimal UNSAT cores for every pad left unrouted."));
 
@@ -717,6 +727,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 8. Fabrication & Release
     // -----------------------------------------------------------------------
+    add(SpecBuilder("fab_recommended", "--fab-recommended", "Recommended Margins", C::FabAssembly, "Fabrication Limits", T::BoolFlag)
+            .desc("Try preferred hole margins first on a direct board route. Retry only open connections at the minimum."));
     add(SpecBuilder("copper_weight", "--copper-weight", "Copper Weight", C::FabAssembly, "Fabrication Limits", T::String)
             .hint("auto").desc("For a board audit, enter auto for the stackup or ounces for missing copper thickness."));
     add(SpecBuilder("fab_price_class", "--fab-price-class", "Fabrication Price Class", C::FabAssembly, "Fabrication Limits", T::EnumChoice)
@@ -879,6 +891,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("portfolio", "--portfolio", "Deterministic Parallel Portfolio", C::AdvancedPerf, "Parallelism & Memory", T::Int)
             .def_int(1, 1.0, 16.0)
             .desc("Run N independent deterministic routing strategies concurrently and keep the best (1..16)."));
+    add(SpecBuilder("portfolio_pareto", "--portfolio-pareto", "Verified Portfolio Sessions", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Include verified sessions in the JSON report by open connections, vias and length. Keep the automatic output."));
     add(SpecBuilder("variant_portfolio", "--variant-portfolio", "Verified Route Variants", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
             .adv().def_bool(false)
             .desc("Compare five variants with the normal route. Keep its pad connections and reject routes with violations."));
@@ -1707,6 +1722,17 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (!state.value("fab_profile").str_val.empty() && !state.value("fab_limits_file").str_val.empty()) {
         add_err("fab_limits_file", "--fab-limits-file cannot be combined with --fab-profile");
     }
+    if (state.value("portfolio_pareto").bool_val) {
+        if (state.value("portfolio").int_val < 2 || state.value("input").str_val.empty() ||
+            state.value("output").str_val.empty() || state.value("report").str_val.empty())
+            add_err("portfolio_pareto", "--portfolio-pareto requires --portfolio 2..16, --input, --output and --report");
+        for (const char* id : {"autoroute", "plan", "save_plan", "resume", "replay_wave", "estimate", "checkpoint",
+                               "power_width_fallback", "require_complete", "swap_was_is", "place"}) {
+            const auto& value = state.value(id);
+            if (value.bool_val || (!value.str_val.empty() && state.is_modified(id)))
+                add_err("portfolio_pareto", "--portfolio-pareto conflicts with " + gui_find_option(id)->flag);
+        }
+    }
     if (state.value("variant_portfolio").bool_val) {
         if (state.value("portfolio").int_val > 1)
             add_err("variant_portfolio", "Do not combine --variant-portfolio with --portfolio > 1");
@@ -1751,6 +1777,9 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const std::string& pcb_out = state.value("pcb_out").str_val;
     const std::string& report = state.value("report").str_val;
 
+    if (!state.value("preview_conflicts").str_val.empty() &&
+        (state.value("estimate").bool_val || ascii_lower(fs::path(report).extension().string()) != ".json"))
+        add_err("report", "--preview-conflicts requires routing with --report FILE.json");
     if (!pcb_out.empty() && pcb_in.empty()) {
         add_err("pcb_out", "--pcb-out requires --pcb-in");
     }

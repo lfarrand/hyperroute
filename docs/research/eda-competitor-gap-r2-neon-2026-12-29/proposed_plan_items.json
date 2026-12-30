@@ -1,0 +1,556 @@
+[
+  {
+    "slug": "interactive-pns-shove-engine",
+    "title": "Add stateful cascading interactive push-and-shove, hug-and-push, and coupled differential-pair shove routing",
+    "domain": "Interactive Routing & Layout Ergonomics",
+    "competitors_having_it": [
+      "KiCad 9/10 (PNS)",
+      "Altium Designer (Interactive Router)",
+      "Cadence OrCAD X / Allegro X",
+      "Siemens Xpedition / PADS Professional",
+      "EasyEDA Pro"
+    ],
+    "why_gap_matters": "Current interactive editing (TraceDrag item 436: 1 segment, max 4 wires/2000 um; PairPartDrag item 474: middle-third fixed-end shift) cannot perform real-time cascading track-and-via shove, hug-and-push corridor packing, posture flip, or live coupled differential-pair push-and-shove needed in daily PCB layout.",
+    "scope": "Implement a deterministic stateful interactive routing transaction engine (include/kr/interactive_pns.hpp, src/interactive_pns.cpp) over stable track, arc, via, and net IDs supporting walkaround, cascading shove (tracks and vias), hug-and-push, explicit posture flip, and coupled differential-pair shove with live clearance margin and first-blocker diagnostics, deterministic tie-breaking, bounded ripple depth, protected tuning/lock enforcement, and atomic commit/undo replay.",
+    "tests": "Deterministic recorded pointer-gesture replay fixtures covering narrow multi-trace corridors, cascading track+via shove, coupled differential-pair shove with posture flip, locked obstacle refusal, protected tuning preservation, and byte-identical replay across runs with zero new KiCad 10.0.9 DRC violations.",
+    "done_when": "Cascading shove, hug-and-push, posture flip, and coupled differential-pair shove pass all synthetic and live KiCad 10.0.9 DRC/connectivity/undo tests with deterministic replay and zero regressions to batch routing.",
+    "kill_criterion": "Stop if a shove chain oscillates non-deterministically, moves a locked object or protected tuning pattern, breaks differential-pair coupling silently, or introduces a single new KiCad 10.0.9 DRC violation.",
+    "depends_on": [
+      423,
+      436,
+      469,
+      474,
+      500,
+      600
+    ],
+    "priority": "P0"
+  },
+  {
+    "slug": "multi-unit-symbol-geo-reannotation",
+    "title": "Support multi-unit heterogeneous symbols, cross-sheet unit/gate swapping, and atomic geographical PCB-to-schematic RefDes re-annotation",
+    "domain": "Schematic Capture & ECO Ergonomics",
+    "competitors_having_it": [
+      "Altium Designer",
+      "KiCad 9/10",
+      "Cadence OrCAD X / System Capture",
+      "Siemens Xpedition / PADS Professional"
+    ],
+    "why_gap_matters": "Multi-bank FPGAs, SoCs, and multi-gate analog ICs split one physical package across multiple schematic sheets; engineers also require post-placement X/Y geographical Reference Designator re-annotation across schematic, PCB, BOM, and variants without losing durable component identity.",
+    "scope": "Introduce stable physical-component UUIDs distinct from per-unit sheet-instance IDs (include/kr/schematic_units.hpp, src/schematic_units.cpp), validate cross-sheet equivalent unit/gate/bank swaps with full pin-to-pad ECO previews, and add atomic geographical RefDes re-annotation (--reannotate-geo) ordered by configurable X/Y/side scan direction with stable-ID tie-breaking, bijective mapping preview, stale-revision refusal, and synchronized schematic/PCB/BOM/variant updates.",
+    "tests": "Multi-sheet fixture with a 4-unit op-amp, a 4-bank FPGA split across sheets, and two assembly variants: execute cross-sheet gate swap, verify pin/net parity and Undo, run geographical X/Y top-then-bottom re-annotation, verify bijective mapping across schematic/PCB/variants, and inject a stale-file edit and non-equivalent gate swap (both refused).",
+    "done_when": "Multi-unit identity, cross-sheet unit/gate swaps, and atomic geographical re-annotation pass parity, variant-preservation, Undo, and KiCad 10.0.9 ERC/DRC checks with zero silent net or RefDes corruption.",
+    "kill_criterion": "Stop if RefDes renaming breaks variant fittedness, merges or swaps non-equivalent units, leaves schematic and PCB out of sync on partial failure, or uses mutable RefDes text as the durable key.",
+    "depends_on": [
+      198,
+      199,
+      400,
+      422,
+      501,
+      602
+    ],
+    "priority": "P0"
+  },
+  {
+    "slug": "stackup-material-dispersion-editor",
+    "title": "Build physical layer stackup and material library editor with causal dispersion, copper roughness, and multi-geometry impedance profile synthesis",
+    "domain": "Stackup & High-Speed Materials",
+    "competitors_having_it": [
+      "Altium Designer (Layer Stack Manager)",
+      "Cadence OrCAD X / Allegro X (Cross-Section Editor)",
+      "Siemens EDA (Z-planner Enterprise)",
+      "KiCad 11-dev (frequency-dependent dielectric)"
+    ],
+    "why_gap_matters": "Scalar Dk microstrip/stripline estimates break down above 1-5 GHz where prepreg resin content, glass-weave styles, causal Dk/Df frequency dispersion, solder-mask dielectric loading, and copper foil roughness dominate impedance and insertion loss.",
+    "scope": "Define a versioned local stackup and material manifest (kr_stackup.json, include/kr/stackup_materials.hpp, src/stackup_materials.cpp) separating core vs prepreg plies (ply count, glass style IDs 106/1080/2116/3313/7628, resin %, cured thickness tolerances), solder-mask/coverlay plies, causal wideband Debye / Djordjevic-Sarkar dispersion parameters with stated validity ranges, per-side Hammerstad-Bekkadal / Huray conductor roughness models, multi-zone stack regions, and transparent impedance/loss profile synthesis for single-ended/differential microstrip, stripline, coplanar waveguide (CPW/CPWG), and broadside-coupled geometries with tolerance sensitivity bands.",
+    "tests": "Validate stackup conservation, causal dispersion bounds, roughness loss scaling, and impedance synthesis against published analytical/field reference benchmarks (microstrip, stripline, CPWG, broadside); test out-of-range frequency, missing reference plane, and unverified glass-style Dk fallback (must report explicit uncertainty/refusal).",
+    "done_when": "Stackup/material manifests, causal dispersion, roughness attenuation, and multi-geometry impedance profiles match reference benchmarks within stated tolerances, flag unsupported geometries cleanly, and feed PEX/length-matching deterministically.",
+    "kill_criterion": "Stop if glass style alone invents unverified Dk/Df curves, if an out-of-range frequency silently extrapolates without warning, or if nominal estimates are presented as fabricator-certified impedance.",
+    "depends_on": [
+      56,
+      312,
+      403,
+      475,
+      514
+    ],
+    "priority": "P0"
+  },
+  {
+    "slug": "serdes-ibis-ami-com-simulator",
+    "title": "Add offline IBIS-AMI SerDes channel simulator with statistical/bit-by-bit eye diagrams, equalization, jitter decomposition, and IEEE 802.3 COM",
+    "domain": "High-Speed SI & SerDes Channel Analysis",
+    "competitors_having_it": [
+      "Cadence Allegro X / Sigrity SystemSI",
+      "Siemens Xpedition / HyperLynx SerDes",
+      "Altium Designer (partial: Keysight SI beta IL/RL)"
+    ],
+    "why_gap_matters": "Multi-gigabit serial links require algorithmic TX/RX equalization (FFE/CTLE/DFE/CDR), statistical and bit-by-bit eye/bathtub margins, and standardized Channel Operating Margin (COM) beyond static IBIS I/V SPICE transient runs (item 480).",
+    "scope": "Implement a deterministic Touchstone multiport channel validator (port mapping, mixed-mode conversion, DC extrapolation, passivity/causality checks, include/kr/channel_sim.hpp, src/channel_sim.cpp), a statistical pulse-response eye/bathtub engine, a deterministic PRBS bit-by-bit engine with reference FFE, CTLE, DFE, and CDR blocks plus an optional process-isolated local IBIS 7.2 AMI model runner, RJ/DJ/ISI/DCD jitter decomposition, and IEEE 802.3 Annex 93A COM / ILD / ICR computation (--simulate-channel).",
+    "tests": "Validate Touchstone passivity/causality rejection on seeded non-passive data, verify statistical vs bit-by-bit eye height/width agreement on synthetic lossless and lossy channels with CTLE+DFE, verify IEEE 802.3 COM against published open reference channel test vectors, and confirm reference-model vs silicon-model provenance tagging and rare-BER extrapolation disclaimers.",
+    "done_when": "Touchstone validation, statistical/bit-by-bit equalized eye diagrams, jitter decomposition, and IEEE 802.3 COM pass all reference-channel tests offline with bit-identical JSON/SVG reports.",
+    "kill_criterion": "Stop if coupled aggressor ports are silently dropped, if non-passive S-parameters pass silently, if reference-model screening is labeled silicon signoff, or if a short bit-by-bit run claims directly observed 1e-16 BER.",
+    "depends_on": [
+      403,
+      404,
+      480,
+      515,
+      542,
+      563
+    ],
+    "priority": "P0"
+  },
+  {
+    "slug": "high-speed-protocol-compliance-kits",
+    "title": "Add machine-readable high-speed protocol compliance kits for DDR4/DDR5/LPDDR5, PCIe, Ethernet, USB4/DP, and MIPI",
+    "domain": "High-Speed Protocol Signoff",
+    "competitors_having_it": [
+      "Siemens HyperLynx DDRx & SerDes Wizards",
+      "Cadence Sigrity DDR5/LPDDR5 & PCIe Compliance Kits",
+      "Altium Designer (partial: DDR3/4 xSignals routing wizard)"
+    ],
+    "why_gap_matters": "Manual translation of complex JEDEC, PCI-SIG, and IEEE timing, derating, ODT/Vref, write-leveling, and channel-mask specifications into raw length rules causes costly bring-up failures.",
+    "scope": "Create a versioned declarative protocol compliance kit engine (kr_protocol_kit.json, include/kr/protocol_compliance.hpp, src/protocol_compliance.cpp, --check-protocol-kit) binding interface pin/topology graphs, directionality, device timing models, PVT corners, and pass/fail criteria: first-class DDR4/DDR5/LPDDR5 read/write timing budgets (CA fly-by vs DQ/DQS byte-lane skew, slew-rate derating, write-leveling, ODT/Vref sweeps, SSN/PDN coupling) and serial-link PCIe/Ethernet/USB4/MIPI channel loss/return-loss/skew/COM checks with explicit engineering-screen vs lab-certification labeling.",
+    "tests": "Synthetic DDR5 single-rank fly-by + DQ byte-lane fixture with seeded setup/hold violation, slew-rate derating breach, and swapped ODT state; synthetic PCIe/Ethernet differential channel failing return-loss and skew mask; verify missing device timing model reports indeterminate instead of pass.",
+    "done_when": "Declarative DDR4/DDR5/LPDDR5 and serial protocol compliance kits accurately compute receiver setup/hold, derating, and channel mask margins offline with deterministic JSON/HTML signoff reports.",
+    "kill_criterion": "Stop if missing controller/device timing parameters silently default to passing values, if CA and DQ timing domains are conflated, or if simulated compliance is presented as formal lab certification.",
+    "depends_on": [
+      189,
+      407,
+      408,
+      571,
+      599
+    ],
+    "priority": "P0"
+  },
+  {
+    "slug": "datasheet-evidence-part-extractor",
+    "title": "Add citation-bound offline PDF datasheet extraction to verified symbols, footprints, ratings, and layout rules",
+    "domain": "Offline AI Workflows & Library Automation",
+    "competitors_having_it": [
+      "Altium Designer MCP (datasheet symbol extraction)",
+      "Siemens Xpedition (datasheet NLP)",
+      "EasyEDA Pro (AI/CLI agent assist)"
+    ],
+    "why_gap_matters": "Manual transcription of 64-to-400 pin IC datasheets into symbols, footprints, absolute maximum ratings, and layout constraints is slow and error-prone, and currently limits Phase BZ prompt-to-PCB synthesis to a fixed 74-part catalog.",
+    "scope": "Build an offline local extraction pipeline (tools/datasheet_extract.py, include/kr/datasheet_evidence.hpp, src/datasheet_evidence.cpp) that reads local PDF datasheets through the local AI worker (items 620-621) and emits a strict citation-bound evidence envelope (PDF SHA-256, revision, exact page numbers, bounding regions, ordering/package variant disambiguation, extracted pin table, package dimensions, abs-max/thermal ratings, and swap groups), gated by deterministic validators checking pin-count parity, duplicate/missing pins, electrical pin types, units, and footprint pad consistency before staging into item 602's five-layer library or Phase BZ catalog.",
+    "tests": "Test against clean multi-package QFN/BGA PDFs (requiring explicit package selection), seeded conflicting pin tables, OCR-ambiguous rows, missing thermal pad mappings, and embedded prompt-injection text inside a PDF (all flagged for human review, zero silent writes).",
+    "done_when": "Citation-bound local PDF extraction produces verified five-layer symbol/device/package proposals with exact page/region provenance and deterministically rejects every seeded pin, unit, variant, and prompt-injection fault offline.",
+    "kill_criterion": "Stop if an unverified extraction writes directly to project libraries, if package variants merge silently, if a missing/duplicate pin passes validation, or if untrusted PDF text can invoke tools.",
+    "depends_on": [
+      157,
+      401,
+      481,
+      602,
+      620,
+      623,
+      643
+    ],
+    "priority": "P0"
+  },
+  {
+    "slug": "interactive-gloss-and-retrace",
+    "title": "Add transactional selection-scoped interactive Gloss and rule-aware Retrace",
+    "domain": "Interactive Routing & Layout Ergonomics",
+    "competitors_having_it": [
+      "Altium Designer (Gloss & Retrace)",
+      "Cadence OrCAD X / Allegro X (Dynamic Gloss)",
+      "Siemens Xpedition / PADS Professional (Gloss)"
+    ],
+    "why_gap_matters": "After manual edits or rule updates (wider traces, tighter/looser gaps, updated via drills), engineers need one-click selection-scoped cleanup (Gloss) and selective rule re-application (Retrace) without running whole-board rerouting or disturbing tuned sections.",
+    "scope": "Implement selection-scoped Gloss (removing stair-steps, acute corners, redundant vertices, centering tracks inside available clearance corridors, cleaning pad entries) and selection-scoped Retrace (re-applying current width, clearance, diff-pair gap, and via rules to selected tracks/pairs) in include/kr/interactive_gloss.hpp and src/interactive_gloss.cpp with before/after preview, protected tuning/lock guards, explicit reporting of unsupported shapes, and single-step Undo.",
+    "tests": "Fixtures with stair-stepped single-ended tracks, narrow-corridor differential pairs, updated netclass width/gap rules, locked segments, and editable tuning patterns (item 600): verify Gloss cleans geometry, Retrace updates only eligible selected copper, blocked segments report exact blockers, and KiCad 10.0.9 DRC stays at zero new violations.",
+    "done_when": "Selection-scoped Gloss and Retrace pass exact clearance, connectivity, protected-intent preservation, Undo, and KiCad 10.0.9 DRC checks on all fixtures.",
+    "kill_criterion": "Stop if Gloss or Retrace alters locked tracks or protected tuning meanders, silently modifies unsupported arcs, or introduces any clearance or connectivity fault.",
+    "depends_on": [
+      118,
+      139,
+      423,
+      500,
+      600
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "typed-schematic-harnesses-live-erc-variants",
+    "title": "Add typed schematic signal harnesses, hierarchical parameter precedence, rule directives, incremental live ERC, and variant-rendered schematics",
+    "domain": "Schematic Capture & ECO Ergonomics",
+    "competitors_having_it": [
+      "Altium Designer (Signal Harnesses, Directives, Variant Views)",
+      "KiCad 10 (Bus Aliases, Design Variants)",
+      "Cadence System Capture (Interface Ports)",
+      "EasyEDA Pro (Buses/Hierarchy)",
+      "LibrePCB (Live ERC, Assembly Variants)"
+    ],
+    "why_gap_matters": "Untyped bus labels hide mismatched widths, reversed directions, and swapped members across hierarchical sheets; batch-only ERC slows wiring, and schematic plots that omit DNP/alternate variant overlays mislead reviewers and test technicians.",
+    "scope": "Add versioned typed interface bundle schemas (kr_harness.json: member IDs, names, widths, directions, electrical types) with port-to-port hierarchical binding and deterministic flat-net expansion; add hierarchical parameter precedence resolution and schematic-embedded electrical/impedance directives; implement incremental neighborhood live ERC during schematic editing; and render assembly-variant DNP crosses and alternate values directly in schematic SVG/PDF/GUI views from the single variant model (include/kr/schematic_harnesses.hpp, src/schematic_harnesses.cpp).",
+    "tests": "Multi-sheet SPI/I2S/DDR harness fixture with seeded width mismatch, missing member, conflicting hierarchical parameter override, and two assembly variants: verify deterministic expansion, live ERC detection of wiring errors on the edited neighborhood, variant-rendered DNP/value overlays matching BOM outputs, and unchanged base schematic files.",
+    "done_when": "Typed harnesses, hierarchical parameter precedence, schematic directives, incremental live ERC, and variant-rendered schematic outputs pass all deterministic ERC/parity/rendering tests offline.",
+    "kill_criterion": "Stop if a mismatched harness member expands silently, if live ERC disagrees with full ERC before release, or if schematic variant rendering diverges from variant BOM fittedness.",
+    "depends_on": [
+      199,
+      400,
+      419,
+      420,
+      488,
+      512
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "fabrication-padstack-secondary-machining",
+    "title": "Add fabrication-aware padstack authoring with secondary machining, press-fit tolerances, castellations, edge plating, and sculpted paste windows",
+    "domain": "Padstacks & Fabrication Semantics",
+    "competitors_having_it": [
+      "Cadence OrCAD X / Allegro X (Padstack Editor)",
+      "Altium Designer (Custom Padstacks)",
+      "KiCad 10 (Custom Padstacks)",
+      "Siemens Xpedition / PADS Professional (Padstack/Cell Editor)",
+      "EasyEDA Pro"
+    ],
+    "why_gap_matters": "Real mechanical/power/RF footprints require per-layer custom pad/antipad/thermal-spoke angles, countersunk/counterbored mounting holes, press-fit compliant-pin finished-hole tolerances, castellated edge half-holes, edge plating, and windowpane solder-paste sculpting—semantics that plain drill/pad circles lose in CAM export.",
+    "scope": "Implement a reusable fabrication-aware padstack schema and validator (include/kr/fab_padstack.hpp, src/fab_padstack.cpp) supporting per-layer copper/antipad/thermal-spoke shapes and spoke angles, custom segmented mask/paste polygons (windowpane/homeplate), separate finished-hole tolerance and plating records, secondary machining operations (countersink, counterbore, backspotface with face, diameter, angle/depth, tolerance), press-fit tolerance contracts, castellated half-hole board-edge intersection checks, edge-plating continuity checks, explicit secondary-drill schedule export, and CAM format loss reporting.",
+    "tests": "Fixtures with front/back countersink/counterbore drills (plus impossible depth exceeding board thickness), press-fit connector holes, castellated edge module crossing a panel tab, windowpane QFN thermal pad, and mirrored bottom-side placement; verify exact audits, secondary-drill schedule output, and explicit CAM-loss flags.",
+    "done_when": "Fabrication-aware padstacks, secondary machining validation, press-fit/castellation/edge-plating checks, and CAM loss reporting pass all unit and KiCad 10.0.9 checks offline.",
+    "kill_criterion": "Stop if an impossible countersink/counterbore depth passes, if a press-fit finished tolerance is silently replaced by a nominal drill size, or if lost machining semantics pass downstream export without a warning.",
+    "depends_on": [
+      66,
+      401,
+      595,
+      606,
+      607,
+      608,
+      609
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "cross-format-schematic-library-importers",
+    "title": "Add clean-room offline schematic and library importers for external EDA formats with pin-to-net isomorphism and loss reports",
+    "domain": "Cross-EDA Interoperability",
+    "competitors_having_it": [
+      "KiCad 10/11-dev (Altium, EAGLE, OrCAD .DSN/.OLB)",
+      "Altium Designer (Import Wizard)",
+      "EasyEDA Pro (Importers)",
+      "LibrePCB (.lp project/library bundles)"
+    ],
+    "why_gap_matters": "HyperRoute imports external board files (items 165, 166, 492, 493, 618) but cannot migrate existing schematics and component libraries from other EDA ecosystems, blocking teams from adopting HyperRoute on legacy projects.",
+    "scope": "Implement a unified source-preserving schematic and library import pipeline (--import-external-schematic, include/kr/external_schematic_import.hpp, src/external_schematic_import.cpp) targeting five missing formats: structured binary compound schematic/library files (.SchDoc/.SchLib/.PcbLib), schematic database/library files (.DSN/.OLB), structured S-expression bundle projects/libraries (.lp), XML schematic files (.sch), and EDIF 2.0.0 logical/graphical files. Detect format/version from content, preserve source attachments and opaque records, normalize into item 602 identities and KiCad 10 schematics, verify pin-to-net graph isomorphism, and emit a deterministic import loss report.",
+    "tests": "Clean-room synthetic fixtures for all five format families covering multi-unit symbols, hierarchy, buses, rotations, missing libraries, and unsupported directives; verify deterministic canonical output on re-import, pin-to-net graph isomorphism, explicit loss reporting, and zero network access or fuzz crashes.",
+    "done_when": "All five clean-room schematic/library importers pass connectivity isomorphism, opaque-record preservation, loss-report completeness, determinism, and structure-aware fuzz tests offline.",
+    "kill_criterion": "Stop if an importer silently fabricates a pin or footprint, loses multi-gate connectivity without flagging loss, confuses Specctra .dsn with schematic .DSN, or crashes on malformed input.",
+    "depends_on": [
+      164,
+      168,
+      286,
+      400,
+      492,
+      602,
+      618
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "fiber-weave-skew-and-zigzag-mitigation",
+    "title": "Add spatially resolved fiber-weave skew analysis and clearance-verified zig-zag / rotated-route mitigation",
+    "domain": "High-Speed SI & Laminate Physics",
+    "competitors_having_it": [
+      "Cadence Allegro X (Fiber Weave Zig-Zag & DRC)",
+      "Siemens HyperLynx / Z-planner (weave dielectric modeling)",
+      "Altium Designer (weave engineering rules/guidance)"
+    ],
+    "why_gap_matters": "On multi-gigabit differential pairs, glass-yarn versus resin permittivity contrast induces unpredictable intra-pair skew and differential-to-common-mode conversion (SCD21) even when physical trace lengths are matched to the micrometre.",
+    "scope": "Implement a ply-level glass-weave spatial model (include/kr/fiber_weave.hpp, src/fiber_weave.cpp, --audit-fiber-weave) storing explicit warp/weft pitch, yarn width, spread-glass status, glass/resin Dk/Df, ply alignment, and uncertainty (using styles 106/1080/2116/3313/7628 as identifiers, never hard-coded answers). Project routed differential pairs into ply weave coordinates, sweep initial weave phase and panel rotation, integrate local effective permittivity via 2D PEX (with 3D FDTD cross-check on flagged spans), report worst-case/quantile skew and SCD21 with uncertainty, and synthesize clearance/impedance-verified zig-zag segments or rotated-panel offset recommendations.",
+    "tests": "Synthetic 100 mm differential pair over 1080 vs 3313 weave plies: verify phase-sweep worst-case skew matches analytical/2D PEX expectation, confirm 10-degree and zig-zag mitigations reduce worst-case skew while passing exact clearance/impedance/KiCad 10.0.9 DRC, and verify unknown yarn parameters report bounded uncertainty instead of inventing values.",
+    "done_when": "Spatial fiber-weave skew analysis and verified zig-zag/rotation mitigation pass physics, uncertainty-reporting, and KiCad 10.0.9 DRC checks offline.",
+    "kill_criterion": "Stop if a glass-style string alone fabricates unreported yarn dimensions, if zig-zag generation violates clearance or impedance budgets, or if default routing changes.",
+    "depends_on": [
+      57,
+      58,
+      403,
+      515,
+      569
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "high-speed-via-transition-synthesizer",
+    "title": "Synthesize reusable high-speed differential via-transition structures with stub-resonance and tolerance-swept EM optimization",
+    "domain": "High-Speed SI & Via Transitions",
+    "competitors_having_it": [
+      "Cadence Allegro X (Reusable High-Speed Via Structures)",
+      "Siemens HyperLynx 3D Via Optimization (DSE)",
+      "Altium Designer (partial: backdrill & return-path rules)"
+    ],
+    "why_gap_matters": "High-speed layer transitions suffer impedance discontinuities, quarter-wave stub resonances, and differential-to-common-mode conversion (SCD21) unless signal barrels, antipads, return vias, and backdrill tolerances are co-designed and verified as one electrically characterized unit.",
+    "scope": "Define parameterized reusable high-speed via-transition structures (include/kr/via_transition_opt.hpp, src/via_transition_opt.cpp, --optimize-via-transition) combining signal barrels, per-layer pads/antipads, surrounding ground return-via arrays, reference-plane transitions, and backdrill depth tolerances within fabricator rules. Evaluate candidates via item 515/558-561 full-wave extraction across backdrill residual, registration, and dielectric thickness sweeps for SDD21, SDD11, SCD21, TDR impedance, and stub resonance versus signal harmonics, tagging each structure with its valid stackup envelope.",
+    "tests": "Six-layer 100-ohm differential transition fixture: sweep antipad radius and return-via pitch, verify optimized launch improves SDD11/SCD21 across +/-100 um backdrill tolerance, detect quarter-wave stub resonance entering signal bandwidth, refuse reuse on an incompatible stackup, and verify zero KiCad 10.0.9 DRC violations.",
+    "done_when": "Reusable via-transition structures pass full-wave tolerance-sweep characterization, stackup-envelope binding, passivity/causality checks, and KiCad 10.0.9 DRC offline.",
+    "kill_criterion": "Stop if an un-extracted geometry claims impedance compliance, if missing solver/material inputs return pass instead of indeterminate, or if a structure applies to a mismatched stackup without revalidation.",
+    "depends_on": [
+      340,
+      367,
+      515,
+      558,
+      567,
+      609
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "sequential-hdi-reliability-qualification",
+    "title": "Model sequential HDI lamination graphs and IPC-2226A / IPC-6012E/F microvia reliability qualification with coupon evidence",
+    "domain": "Advanced HDI & Microvia Reliability",
+    "competitors_having_it": [
+      "Cadence Allegro X (HDI Design)",
+      "Siemens Xpedition (HDI) & Valor NPI",
+      "Altium Designer (HDI microvias)",
+      "KiCad 11-dev (stacked/staggered presets)"
+    ],
+    "why_gap_matters": "Geometry-only drill-span checks miss latent stacked-microvia interfacial separation risks, sequential lamination asymmetry, laser aspect-ratio violations, and missing coupon/microsection qualification evidence.",
+    "scope": "Implement a sequential lamination build-up graph and HDI qualification auditor (include/kr/hdi_qualification.hpp, src/hdi_qualification.cpp, --audit-hdi) capturing sequential lamination cycles (1+N+1, 2+N+2, any-layer HDI), core/buildup symmetry, laser microvia aspect ratio (drilled vs finished dimension per selected rule), stacked microvia depth limits, staggered center-to-center offsets, wrap-copper/cap-plating requirements, selectable standard revision profiles (IPC-2226A, IPC-6012E, IPC-6012F, Class 2/3), and a qualification ledger binding test coupons, thermal-stress cycles, and microsection evidence.",
+    "tests": "Fixtures covering 2+N+2 staggered vs 3-high stacked microvia arrays, asymmetric lamination build-up, excessive laser aspect ratio, missing wrap-plating specification, and incomplete coupon signoff under IPC-6012E vs IPC-6012F Class 3 profiles.",
+    "done_when": "Sequential HDI lamination graphs, stacked/staggered/aspect-ratio/symmetry rules, and coupon/microsection ledgers pass all deterministic fixtures offline without inventing universal unstated IPC thresholds.",
+    "kill_criterion": "Stop if a geometry pass claims IPC reliability certification without coupon evidence, if 6012E is presented as current without revision selection, or if an asymmetric lamination passes silently.",
+    "depends_on": [
+      66,
+      263,
+      574,
+      609
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "specialist-factory-dfm-and-copper-thieving",
+    "title": "Add specialist factory process audits (selective-wave, pin-in-paste, press-fit, conformal coating, specialty fab, depaneling) and deterministic keepout-aware copper thieving",
+    "domain": "Manufacturing & Assembly DFM/DFA",
+    "competitors_having_it": [
+      "Siemens Valor NPI (2604/2610)",
+      "Cadence OrCAD X / Allegro X (DesignTrue DFM & Thieving)",
+      "EasyEDA Pro / JLCPCB specialty fab guidelines"
+    ],
+    "why_gap_matters": "Production escapes frequently occur in secondary assembly and specialty fab processes—selective-wave nozzle collisions, under-filled pin-in-paste barrels, press-fit support damage, coated connector pins, gold-finger bevel collisions, depaneling BGA strain, and copper plating imbalance.",
+    "scope": "Implement process-profile-driven audits (include/kr/specialist_dfm.hpp, src/specialist_dfm.cpp, --audit-specialist-dfm) for: (1) selective-wave 3D nozzle/jet approach envelopes around THT pins vs adjacent SMD heights, (2) pin-in-paste solder-metal volume (not just paste volume) vs barrel fill target, (3) press-fit connector head and underside board-support tooling keepouts, (4) conformal coating / potting / underfill coat and no-coat zones with shadow/bleed checks, (5) gold-finger bevel/plating-bar, peelable-mask, and carbon-ink layer checks, and (6) V-score bevel and router-tab depaneling strain clearance for BGAs/QFNs/crystals/connectors. Add an explicit user-parameterized copper thieving generator (--add-copper-thieving, non-functional dots/hatch with strict RF/impedance/clearance keepouts and zero uncalibrated auto-warp claims).",
+    "tests": "Seeded fixtures for each process plus missing-equipment-envelope negative controls (must return unknown, never pass), mirrored bottom-side parts, rotated panel instances, and keepout-aware thieving verified against KiCad 10.0.9 DRC and unchanged RF/signal nets.",
+    "done_when": "All six specialist process audits and deterministic keepout-aware copper thieving pass positive, negative, unknown-profile, and KiCad 10.0.9 DRC tests offline.",
+    "kill_criterion": "Stop if a missing factory process profile defaults to pass, if paste volume is conflated with solder-metal volume, if thieving encroaches on an impedance/RF keepout or creates a DRC violation, or if default routing changes.",
+    "depends_on": [
+      268,
+      269,
+      334,
+      443,
+      608,
+      619
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "native-ipc-d-356a-and-panel-cam-verify",
+    "title": "Add native clean-room IPC-D-356A netlist exporter and audited panel-to-golden-board CAM equivalence verification",
+    "domain": "CAM Export & Panel Verification",
+    "competitors_having_it": [
+      "Altium Designer (IPC-D-356A export)",
+      "KiCad 10 (IPC-D-356 export)",
+      "LibrePCB (IPC-D-356A output job)",
+      "Siemens Valor CAM350 (netlist & panel comparison)"
+    ],
+    "why_gap_matters": "HyperRoute currently consumes external KiCad-exported IPC-D-356 files and certifies single boards only; bare-board electrical test houses require native IPC-D-356A output (with blind/buried spans and test access) and fabrication panels require independent verification that rotated/mirrored step-and-repeat instances match the golden board.",
+    "scope": "Implement a clean-room deterministic IPC-D-356A exporter (include/kr/ipc_d356a_writer.hpp, src/ipc_d356a_writer.cpp, --export-ipc-d356a) emitting SMD, THT, via-midpoint, blind/buried layer-span, solder-mask access, testpoint, and tooling records without invoking KiCad (keeping IPC-D-356A distinct from 356B). Add a panel-to-golden-board CAM verifier (include/kr/panel_cam_verify.hpp, src/panel_cam_verify.cpp, --verify-panel-cam) that back-transforms every panel instance (translation/rotation/reflection) from independent Gerber/drill images against a signed-off golden-board manifest, checking exact-nm connectivity, outlines, holes, plating, polarity, coupons, and rails.",
+    "tests": "Export IPC-D-356A on 4-layer blind/buried via boards and cross-check against item 506 exact-nm connectivity and KiCad 10.0.9 D-356 output; test a heterogeneous rotated 2x2 panel with seeded single-instance flipped polarity, shifted drill, deleted pad, and coupon short (every fault localized to exact instance ID).",
+    "done_when": "Native IPC-D-356A export and panel-to-golden-board CAM verification pass cross-checks, fault-injection cases, and jobset integration (item 605) with byte-identical deterministic outputs offline.",
+    "kill_criterion": "Stop if IPC-D-356A silently truncates net names or drops blind/buried spans, if 356B is mislabeled as 356A, or if an unparsed panel feature or single-instance fault passes as matching the golden board.",
+    "depends_on": [
+      147,
+      167,
+      506,
+      595,
+      605,
+      619
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "offline-compliance-lifecycle-alternates",
+    "title": "Add offline environmental compliance (IPC-1752A/1754/1755), lifecycle risk, and multi-parameter alternate equivalence auditing",
+    "domain": "Compliance & Supply-Chain Evidence",
+    "competitors_having_it": [
+      "Altium Designer / 365 (ActiveBOM + SiliconExpert)",
+      "Cadence OrCAD X CIS / Allegro Pulse",
+      "Siemens Xpedition EDM / Supplyframe"
+    ],
+    "why_gap_matters": "Regulated hardware programs fail audits or hit factory line-stops from unverified RoHS exemptions, REACH SVHC disclosures, NRND/EOL single-source parts, and electrically incompatible drop-in alternates.",
+    "scope": "Implement an offline, dated compliance and lifecycle evidence auditor (include/kr/bom_compliance.hpp, src/bom_compliance.cpp, --audit-bom-compliance) parsing local IPC-1752A XML material declarations plus IPC-1754/1755 conflict-mineral and lifecycle snapshots with source provenance, retrieval date, and expiry timestamp. Evaluate homogeneous-material RoHS substance restrictions and active/expired exemptions, REACH SVHC article thresholds, lifecycle status (Active/NRND/EOL/LTB/Single-Source), and multi-parameter alternate equivalence (package, pinout, voltage/current/power/ESR/tolerance/temperature derating) per assembly variant—strictly returning unknown/review on stale or absent declarations.",
+    "tests": "Multi-variant BOM fixture with valid IPC-1752A XML, expired RoHS exemption, stale snapshot past expiry date, NRND single-source MCU, REACH SVHC threshold exceed, and an alternate capacitor with mismatched voltage/ESR rating (all flagged with provenance and exact variant attribution).",
+    "done_when": "Offline IPC-1752A/1754/1755 parsing, expiry enforcement, lifecycle risk scoring, and parametric alternate equivalence checks pass all deterministic positive and negative tests with zero network access.",
+    "kill_criterion": "Stop if a stale or missing declaration evaluates as compliant, if RoHS collapses to an undated boolean ignoring exemptions, or if an electrically underrated alternate is approved.",
+    "depends_on": [
+      199,
+      286,
+      342,
+      432,
+      433,
+      615
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "msl-reflow-profile-and-retention-audit",
+    "title": "Audit MSL (J-STD-020F / J-STD-033D) handling, mixed reflow peak-temperature compatibility, and bottom-side second-reflow retention",
+    "domain": "Assembly Thermal Process & Reliability",
+    "competitors_having_it": [
+      "Siemens Valor NPI (Assembly Process Rules)",
+      "Cadence DesignTrue DFA",
+      "Altium Designer (Assembly/ActiveBOM rules)"
+    ],
+    "why_gap_matters": "Mixing a 260 C lead-free reflow oven profile with a 240 C-rated connector, exceeding component reflow-pass limits, mishandling MSL 3-5A floor life, or placing heavy unglued components on the bottom side during second reflow causes popcorn delamination, melted housings, and dropped parts.",
+    "scope": "Implement an offline assembly thermal-process and MSL auditor (include/kr/reflow_msl_audit.hpp, src/reflow_msl_audit.cpp, --audit-reflow-msl) binding each fitted part's exact ordering code, J-STD-020F moisture sensitivity level, rated peak classification temperature, max reflow passes, lot/bag handling timestamps (J-STD-033D floor life/bake state), and component mass/wettable pad area/perimeter to the board's declared top/bottom reflow oven recipe. Flag peak-temp exceedances, excessive reflow passes, expired floor life, missing ratings (unknown), and borderline bottom-side second-reflow mass-to-pad retention ratios.",
+    "tests": "Double-sided assembly fixture with 260 C SAC305 profile containing a 240 C plastic header, an MSL 4 IC past floor life, a 3-pass rework exceeding a 2-pass limit, a missing temperature rating (unknown), and a heavy bottom-side inductor exceeding weight-to-pad-area/perimeter screening limits.",
+    "done_when": "MSL handling, reflow peak-temperature compatibility, pass-count limits, and second-side retention screening pass all seeded fixtures offline with explicit heuristic disclaimers for retention screening.",
+    "kill_criterion": "Stop if MSL alone is treated as sufficient proof of peak-temperature compatibility, if missing ratings default to pass, or if retention screening is presented as a guaranteed solder-joint hold proof without process validation.",
+    "depends_on": [
+      199,
+      200,
+      432,
+      608
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "signed-eco-governance-and-reqif-rtm",
+    "title": "Add formal cryptographically signed ECO approval governance and OMG ReqIF 1.2 requirements-to-verification traceability",
+    "domain": "Engineering Governance & Traceability",
+    "competitors_having_it": [
+      "Siemens Xpedition EDM & Polarion ReqIF",
+      "Altium 365 / Enterprise Server (Requirements Portal & Releases)",
+      "Cadence Allegro Pulse"
+    ],
+    "why_gap_matters": "Safety-critical, aerospace, medical, and automotive teams need immutable, role-based ECO signoff trails that invalidate automatically upon any substantive edit, plus bidirectional requirements-to-verification traceability linking hardware specs to rules, simulations, and audit results.",
+    "scope": "Implement a portable offline ECO governance ledger (kr_eco.json, include/kr/eco_governance.hpp, src/eco_governance.cpp, --eco-verify) recording before/after design and library digests, semantic changes, affected variants, role-based approval checklists, waivers, and local detached cryptographic signatures (Ed25519) that automatically invalidate if any referenced file digest changes. Add a clean-room OMG ReqIF 1.2 XML importer/exporter and Requirements Traceability Matrix checker (--check-rtm) linking requirement IDs to schematic blocks, .kicad_dru rules, SPICE/EM simulations, and release jobset evidence, flagging orphan requirements, missing targets, and stale evidence.",
+    "tests": "Fixture with signed ECO package + ReqIF 1.2 requirements file linked to voltage/clearance/thermal/EMC checks: verify clean signoff passes, then tamper with 1 byte of the PCB, delete a linked simulation artifact, add an unlinked requirement, and change a requirement text (every fault blocks release and reports exact stale/orphan IDs).",
+    "done_when": "Cryptographically signed ECO governance and OMG ReqIF 1.2 bidirectional traceability pass all verification, tamper-detection, invalidation, and round-trip tests offline.",
+    "kill_criterion": "Stop if an approval survives a substantive design edit, if a ReqIF import claims requirement satisfaction without verified linked evidence, or if signature verification requires an online server.",
+    "depends_on": [
+      277,
+      398,
+      412,
+      566,
+      598,
+      605
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "verifier-gated-multiboard-ai-remediation",
+    "title": "Add deterministic-verifier-gated multi-board AI auto-remediation loop with scoped patches and prompt-injection isolation",
+    "domain": "Offline AI Workflows & Multi-Board Verification",
+    "competitors_having_it": [
+      "Cadence Allegro X AI",
+      "Siemens Xpedition / Valor AI",
+      "EasyEDA Pro (CLI/MCP agent workflow)"
+    ],
+    "why_gap_matters": "Current local AI guidance (Phase BX 620-634) and single-board Prompt-to-PCB (Phase BZ 642-647) do not provide a general closed-loop remediation engine that converts live ERC/DRC/DFM/SI/EMC/multi-board findings into strictly scoped, rollbackable multi-board repair patches verified by deterministic CPU checkers.",
+    "scope": "Implement a typed AI remediation harness (include/kr/ai_remediation.hpp, src/ai_remediation.cpp, --ai-remediate) operating on an immutable pre-state snapshot across one or more linked boards, harnesses, and variants (items 614, 617). Restrict local model outputs to typed atomic patch envelopes within an explicit allow-listed scope, treat all retrieved/project text as untrusted data (prompt-injection sandbox), execute HyperRoute's exact deterministic ERC/DRC/DFM/SI/EMC/multi-board verifiers before/after each iteration within a fixed iteration budget, reject any patch introducing a regression or out-of-scope edit, and require explicit human approval before apply.",
+    "tests": "Two-board mated assembly fixture with seeded connector pin-mismatch, clearance/DFM violation, and return-path gap: verify valid scoped patch fixes target findings with zero regressions across both boards, while seeded out-of-scope patch, regression-inducing patch, unavailable local model, and embedded prompt-injection string are cleanly blocked.",
+    "done_when": "Scoped multi-board AI remediation passes deterministic before/after regression gating, cross-board invariant checks, prompt-injection isolation, and human-approval boundary tests offline.",
+    "kill_criterion": "Stop if an unverified AI patch touches approved design files, if an out-of-scope object changes, if a cross-board/harness invariant breaks, or if untrusted input text alters tool execution.",
+    "depends_on": [
+      597,
+      614,
+      617,
+      620,
+      623,
+      631,
+      642
+    ],
+    "priority": "P1"
+  },
+  {
+    "slug": "cavities-embedded-hatched-thermal-inlays",
+    "title": "Model board cavities, embedded components, hatched-plane unit-cell impedance, and copper-coin / IMS 3D thermal inlays",
+    "domain": "Specialty Substrates & Thermal-RF Physics",
+    "competitors_having_it": [
+      "Altium Designer (Cavities & Embedded Components)",
+      "Cadence Allegro X & Celsius (Cavities/Embedded/Hatched/Thermal)",
+      "Siemens Xpedition (Advanced Manufacturing/Cavities/Embedded)"
+    ],
+    "why_gap_matters": "High-density RF, optical, flex, and power-electronics designs rely on milled cavities, buried thin-film passives/dies, cross-hatched flex reference planes (whose impedance cannot be estimated from bulk copper fill % alone), and localized copper-coin or metal-core thermal inlays.",
+    "scope": "Extend the native board/stackup model (include/kr/specialty_substrates.hpp, src/specialty_substrates.cpp) to represent: (1) milled/laser board cavities (footprint, depth, exposed layer, dielectric remnant, assembly clearance) and embedded components (buried resistors/capacitors/dies with pre- vs post-lamination step checks), (2) cross-hatched flex/RF copper zones with explicit pitch, width, angle, and trace-to-hatch phase exported into repeating 3D unit-cell EM extraction (item 558) for accurate hatched-reference impedance, and (3) localized copper-coin thermal inlays and insulated-metal-substrate (IMS) 3D solids with interface contact resistance coupled into item 45/169 thermal solvers.",
+    "tests": "Fixtures covering a milled RF cavity with seeded wall collision, an embedded inner-layer capacitor checked against lamination step, a flex microstrip over 45-degree hatched ground verified via unit-cell extraction vs solid plane, and a high-power MOSFET over a copper coin showing validated junction-temperature drop under explicit boundary conditions.",
+    "done_when": "Cavities, embedded component lamination checks, hatched-plane unit-cell impedance extraction, and copper-coin/IMS 3D thermal inlay coupling pass all deterministic geometry and physics tests offline.",
+    "kill_criterion": "Stop if hatched-plane impedance is guessed from fill percentage alone, if a thermal inlay reports pass without explicit boundary conditions, or if cavity depth collides silently with inner copper.",
+    "depends_on": [
+      45,
+      169,
+      514,
+      558,
+      612
+    ],
+    "priority": "P2"
+  },
+  {
+    "slug": "package-wirebond-chiplet-codesign",
+    "title": "Add die-to-package-to-PCB co-design hierarchy with 3D wire-bond profiles, flip-chip C4/RDL connectivity, and cascaded channel/PDN analysis",
+    "domain": "IC Packaging, Interposer & Chiplet Co-Design",
+    "competitors_having_it": [
+      "Cadence Allegro X Advanced Package Designer & Integrity 3D-IC",
+      "Siemens Xpedition Package Designer / Innovator3D IC",
+      "Altium Designer (partial: Chip-on-Board Wire Bonding)"
+    ],
+    "why_gap_matters": "Chip-on-board modules, SiPs, and multi-die/chiplet systems break down when die bump maps, 3D wire-bond loops, package RDL, and PCB escape are designed in disconnected silos without boundary netlist equivalence or concatenated electrical channels.",
+    "scope": "Implement an offline hierarchical die-package-board model (include/kr/package_codesign.hpp, src/package_codesign.cpp, --audit-package-codesign) representing die pads/C4 bumps, 3D wire-bond loop profiles (height, loop sweep, wire-to-wire/encapsulant clearance), RDL/interposer/substrate layers, package balls, and PCB pads with stable IDs and explicit reference conductors. Import user-supplied bump/die connectivity tables, verify boundary netlist equivalence (missing/duplicate/shorted nets) and 3D wire-bond collisions, and cascade multiport die-package-PCB S-parameter channels and combined PDN impedances while explicitly reporting missing foundry/OSAT rules as limitations.",
+    "tests": "Chip-on-board wire-bond fixture with seeded crossing 3D bond loops (2D clear, 3D collision) and flip-chip package-to-PCB fixture verifying bump-to-ball-to-pad netlist equivalence, cascaded multiport channel passivity, combined PDN impedance peak shift, and explicit limitation flags when foundry rules are absent.",
+    "done_when": "Die-package-PCB connectivity verification, 3D wire-bond collision checks, and cascaded multiport channel/PDN assembly pass all deterministic fixtures offline.",
+    "kill_criterion": "Stop if 3D wire bonds are checked only in 2D projection, if isolated 2-port cascading drops shared return/aggressor coupling silently, or if planning output claims foundry signoff without qualified foundry rules.",
+    "depends_on": [
+      403,
+      407,
+      443,
+      542,
+      563,
+      614
+    ],
+    "priority": "P2"
+  },
+  {
+    "slug": "electro-thermo-mechanical-reliability-handoff",
+    "title": "Add neutral electro-thermo-mechanical reliability handoff (ECXML/JEP181 CFD, bow/twist screening, modal vibration, and IPC-9701B fatigue)",
+    "domain": "Mechanical & Structural Multiphysics",
+    "competitors_having_it": [
+      "Cadence Celsius Thermal & Thermal-Stress Solver",
+      "Siemens Simcenter Simlab / FloTHERM / ECXML"
+    ],
+    "why_gap_matters": "High-reliability automotive, aerospace, and industrial boards fail from enclosure airflow starvation, reflow/operating warpage, resonant board vibration, and BGA/QFN thermal-cycling solder fatigue—domains beyond 1D PCB conduction/advection.",
+    "scope": "Implement a deterministic neutral electro-thermo-mechanical export and screening framework (include/kr/thermo_mech_handoff.hpp, src/thermo_mech_handoff.cpp, --export-thermo-mech) exporting homogenized orthotropic copper stackup properties, component masses/solder attachments, fasteners/supports, power states, and enclosure geometry into JEDEC JEP181 ECXML and open-source solver sidecars (OpenFOAM conjugate heat transfer, CalculiX structural/modal FEM). Add explicitly scoped analytical screens for bare-board bow/twist (IPC-TM-650 2.4.22C), Steinberg PCB vibration deflection, and IPC-9701B thermal-cycling fatigue risk with unit/heat-conservation checks and strict screening-vs-qualification disclaimers.",
+    "tests": "Verify heat-flux conservation, unit/coordinate transforms, ECXML schema validity, orthotropic copper homogenization symmetry, analytical beam modal-frequency agreement on a rectangular clamped PCB fixture, and explicit refusal/indeterminate verdicts when fastener mounts or material CTEs are missing.",
+    "done_when": "Neutral ECXML/OpenFOAM/CalculiX model exports and scoped bow/twist, modal-vibration, and fatigue screens pass conservation, benchmark-agreement, and missing-input tests offline.",
+    "kill_criterion": "Stop if an unconstrained rigid-body mount passes silently, if bare-board bow/twist is presented as assembled warpage, or if analytical fatigue screening is presented as qualified IPC-9701B test compliance.",
+    "depends_on": [
+      45,
+      154,
+      169,
+      269,
+      443,
+      613
+    ],
+    "priority": "P2"
+  },
+  {
+    "slug": "lan-concurrent-multiuser-layout-collab",
+    "title": "Extend spatial-lease co-editing to a peer-to-peer / LAN concurrent multi-user layout protocol with causal operation log and partition recovery",
+    "domain": "Concurrent Multi-User Collaboration",
+    "competitors_having_it": [
+      "Siemens Xpedition Concurrent Design",
+      "Cadence Allegro Symphony Team Design",
+      "EasyEDA Pro (shared cloud projects)"
+    ],
+    "why_gap_matters": "Large complex boards require multiple engineers to place and route different subsystems simultaneously; HyperRoute's existing CoeditCoordinator (item 516) only coordinates actors inside one local workstation process.",
+    "scope": "Extend item 516's spatial-lease architecture with an opt-in, server-optional LAN/peer-to-peer concurrent editing protocol (include/kr/lan_coedit.hpp, src/lan_coedit.cpp) providing fine-grained spatial/region/net-group/layer ownership leases, causal version vectors, durable append-only operation log, live peer presence/cursor exchange, deterministic tie-breaking, per-actor undo isolation, explicit partition detection, and safe conflict deferral/reconciliation on reconnect—strictly disabled unless explicitly opted in so item 286 offline-by-default guarantees hold.",
+    "tests": "Deterministic simulated multi-peer network harness injecting packet loss, reordered/duplicate ops, network partitions, simultaneous net rename, delete-vs-edit conflicts, undo after remote commit, and reconnection recovery; verify all surviving peers converge to bit-identical board states and zero KiCad 10.0.9 DRC violations.",
+    "done_when": "Simulated multi-peer LAN concurrency passes partition, fault-injection, convergence, per-actor undo, and offline-by-default zero-network tests.",
+    "kill_criterion": "Stop if any network socket opens without explicit user opt-in, if partitioned peers silently corrupt electrical intent on reconnect, or if concurrent edits diverge across peers after reconciliation.",
+    "depends_on": [
+      286,
+      483,
+      516
+    ],
+    "priority": "P2"
+  }
+]

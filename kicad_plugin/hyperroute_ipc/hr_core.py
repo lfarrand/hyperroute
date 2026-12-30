@@ -21,6 +21,7 @@ HYPERROUTE_KICAD_PYTHON (the bridge interpreter), HYPERROUTE_UI=none (no windows
 HYPERROUTE_PREVIEW=1|0 (open route preview before applying; default on for interactive UIs),
 HYPERROUTE_KEEP=1 (keep the working folder), HYPERROUTE_WORKDIR (use this folder and keep it).
 """
+import hashlib
 import json
 import os
 import shutil
@@ -392,6 +393,26 @@ def _run_with_cancel(cmd, progress, cancel_file, poll_s, env, kind):
                          tick=lambda: cancel_unless(progress.pump()), poll_s=poll_s)
 
 
+def _portfolio_sessions(report):
+    """Pair each session with its own figures. Never attribute the winner's diagnostics to a variant."""
+    rows = report.get("portfolio_pareto", {}).get("frontier", [])
+    if not rows or report.get("ok") is False:
+        raise Problem("No verified portfolio sessions are available. The board is unchanged.")
+    for row in rows:
+        text = row["ses"]
+        if hashlib.sha256(text.encode("utf-8")).hexdigest() != row["ses_sha256"]:
+            raise Problem("A portfolio session does not match its digest. The board is unchanged.")
+        label = "#%d%s · %d open · %d vias · %d nm" % (
+            row["attempt_index"], " (automatic)" if row["is_default_selection"] else "",
+            row["open_connections"], row["via_count"], row["total_length_nm"],
+        )
+        summary = {k: report[k] for k in ("seconds", "rule_notes", "off_board_pads",
+                                           "connections_off_board", "pins_not_found") if k in report}
+        summary.update({k: v for k, v in row.items() if k != "ses"})
+        summary["connections_routed"] = row["connections"] - row["open_connections"]
+        yield label, text, summary
+
+
 def run(
     action,
     live,
@@ -525,6 +546,9 @@ def run(
                 plan_report=plan_report,
             )
         rules += [a for net in pour_nets for a in ("--skip-net", net)]
+        pareto = "--portfolio-pareto" in act_args
+        if pareto and (not use_preview or pcb_out):
+            raise Problem("Portfolio sessions need a DSN route with preview enabled and no native board output.")
         kind, cmd = rt.router_command(router, dsn, ses, report_path, rules, act_args + ["--progress"])
         if not progress.update("Routing"):
             open(cancel_file, "w").close()
@@ -534,6 +558,18 @@ def run(
         with open(report_path, encoding="utf-8") as f:
             report = json.load(f)
         report["rule_notes"] = rule_notes
+        # Stop before session conversion, including when ordinary previews are disabled.
+        if "--preview-conflicts" in act_args or route_preview.is_conflict_preview(report):
+            progress.close()
+            progress = None
+            draft = report.get("conflict_preview")
+            if not isinstance(draft, dict):
+                raise Problem("The router returned no conflict preview. The board is unchanged.")
+            if "reason" in draft:
+                ui.info(draft["reason"])
+            else:
+                ui.conflict_preview(route_preview.conflict_scene(draft))
+            return code
         if action == "explain_unrouted":
             progress.close()
             progress = None
@@ -548,18 +584,17 @@ def run(
             dsn_text = f.read()
         with open(ses, encoding="utf-8") as f:
             ses_text = f.read()
-        changes = session_copper.changes(dsn_text, ses_text)
-        if guide is not None:
-            report["guide_departure_report"] = guide_path.extract_guide_departure_report(
-                report, guide, changes=changes
-            )
-        changes = _merge_native_zone_changes(copy, pcb_out, changes)
-        if use_preview:
-            # A stop during routing keeps the partial session for review.
-            stopped = os.path.exists(cancel_file)
-            if not progress.update("Preparing route preview (refilling zones and running DRC)") and not stopped:
-                return 2
-            preview_dir = os.path.join(workdir, "preview")
+
+        def session_changes(ses_text, report):
+            changes = session_copper.changes(dsn_text, ses_text)
+            if guide is not None:
+                report["guide_departure_report"] = guide_path.extract_guide_departure_report(
+                    report, guide, changes=changes
+                )
+            return _merge_native_zone_changes(copy, pcb_out, changes)
+
+        def build_controller(ses_text, report, preview_dir):
+            changes = session_changes(ses_text, report)
             try:
                 if preview_builder is not None:
                     artifacts = preview_builder(copy, changes, preview_dir, kicad_python, kicad_cli)
@@ -571,7 +606,7 @@ def run(
                 raise Problem("Could not prepare route preview; the board is unchanged.\n%s: %s"
                               % (type(e).__name__, e))
             if not stopped and not progress.pump():
-                return 2
+                return None
             preview = route_preview.build_route_preview(
                 name,
                 action,
@@ -592,7 +627,7 @@ def run(
                 before_board_path=artifacts.get("before_board_path"),
                 after_board_path=artifacts.get("after_board_path"),
             )
-            controller = route_preview.RoutePreviewController(
+            return route_preview.RoutePreviewController(
                 preview,
                 live=live,
                 action=action,
@@ -603,14 +638,39 @@ def run(
                 workdir=workdir,
                 report=report,
             )
+
+        if use_preview:
+            stopped = os.path.exists(cancel_file)
+            if not progress.update("Preparing route preview (refilling zones and running DRC)") and not stopped:
+                return 2
+            if pareto:
+                candidates = []
+                default = 0
+                for index, (label, session, summary) in enumerate(_portfolio_sessions(report)):
+                    if summary["is_default_selection"]:
+                        default = index
+                    candidate = build_controller(session, summary, os.path.join(workdir, "preview-%d" % index))
+                    if candidate is None:
+                        return 2
+                    candidates.append({"label": label, "controller": candidate})
+                controller = route_preview.MultiCandidatePreviewController(candidates)
+                controller.select_candidate(default)
+            else:
+                controller = build_controller(ses_text, report, os.path.join(workdir, "preview"))
+                if controller is None:
+                    return 2
             progress.close()
             progress = None
             ui.preview(controller)
             if controller.status == "applied" and controller.apply_result:
+                if pareto:
+                    report = controller.active_controller.report
+                    code = 2 if report["open_connections"] else 0
                 res = controller.apply_result
                 ui.info(result_text(report, res["created"], res["removed"], res["notes"], live.has_pours()))
                 return code
             return 2
+        changes = session_changes(ses_text, report)
         progress.update("Adding the result to the board")
         if live.fingerprint() != before:
             raise Problem("The board was changed in KiCad while HyperRoute was routing, so the result "
@@ -701,6 +761,8 @@ def run_multi_candidate_preview(
 ):
     """Route multiple named candidate configurations on one board copy and compare them side by
     side in a single preview session before applying at most one candidate in one undo step."""
+    if "--preview-conflicts" in rt.split_command(env.get("HYPERROUTE_ARGS", "")):
+        raise Problem("Run the read-only conflict preview separately from candidate comparison.")
     if not candidate_specs:
         raise Problem("At least one routing candidate is required for comparison.")
     router = rt.find_router(HERE, env)
@@ -764,6 +826,8 @@ def run_multi_candidate_preview(
                 raise Problem("Candidate %s failed with code %d.\n\n%s" % (label, code, err[-1000:]))
             with open(report_path, encoding="utf-8") as f:
                 report = json.load(f)
+            if "--preview-conflicts" in act_args or route_preview.is_conflict_preview(report):
+                raise Problem("A read-only conflict preview cannot be a routing candidate.")
             with open(ses, encoding="utf-8") as f:
                 ses_text = f.read()
             changes = session_copper.changes(dsn_text, ses_text)
