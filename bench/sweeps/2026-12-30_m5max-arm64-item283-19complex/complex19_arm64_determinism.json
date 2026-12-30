@@ -1,0 +1,651 @@
+{
+  "record": "bench/history/complex-boards/0001_2026-12-28_item-585-complex-boards_930db4d.json",
+  "commit": "930db4da9ce4a39011fdd5e6e58258bc2a6ccea4",
+  "machine": "StudyPC, AMD Ryzen 9 9950X3D2, 16 cores, 32 threads, Windows 11 Pro, High performance",
+  "settings": "PC in use. Functional counts, DRC and memory only. No speed claims. Ordinary pages, --threads 8 --max-iterations 1 --repair-rounds 0. No time limit. Project rules, stripped pours, no zone refill",
+  "boards": [
+    {
+      "board": "obc-adcs-board",
+      "path": "bench/corpus/complex/acubesat-obc/obc-adcs-board.kicad_pcb",
+      "sha256": "593d7ec7bccf9bd2d7fc80214d274bbb43159c3fcb585399cb9388e6a4e91330",
+      "bytes": 8036313,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "200.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/acubesat-obc/obc-adcs-board.kicad_pcb": "593d7ec7bccf9bd2d7fc80214d274bbb43159c3fcb585399cb9388e6a4e91330",
+        "bench/corpus/complex/acubesat-obc/obc-adcs-board.kicad_pro": "e8b91d7a81721fa2cac76b18f73b2943c50c99061a7e5f35904f96cd4a0ef9b8"
+      },
+      "x86_64": {
+        "session_sha256": "6067d6a1ea20be13ad22138a8adeb04ce51a307e08eed82074946dea20f60a3f",
+        "expansions": 159395494,
+        "routed": 837,
+        "connections": 938,
+        "router_routed": 837,
+        "vias": 325,
+        "nets_sha256": "91fb396bbcc85572767472df196bd3d99bc2a5b3d1936efae9d4650f582fd2a7",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "artix-dc-scm",
+      "path": "bench/corpus/complex/artix-dc-scm/artix-dc-scm.kicad_pcb",
+      "sha256": "dbe43adeead3700b30daf2c8e18cd95e28f00c479ca23ebd884d40bd7f6dfcc6",
+      "bytes": 47891193,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "25.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/artix-dc-scm/artix-dc-scm.kicad_pcb": "dbe43adeead3700b30daf2c8e18cd95e28f00c479ca23ebd884d40bd7f6dfcc6",
+        "bench/corpus/complex/artix-dc-scm/artix-dc-scm.kicad_pro": "236913be18072b83b7b6fcb8dbc2fb7d6e90e9d0d5c419086e0e1b1a2e3f9552"
+      },
+      "x86_64": {
+        "session_sha256": "51cc892b525816f9bc51661b397d63f64ec85b68914f0b2bc4e53e7174ea43b0",
+        "expansions": 424520815,
+        "routed": 1579,
+        "connections": 1710,
+        "router_routed": 1579,
+        "vias": 710,
+        "nets_sha256": "7db0058855e90b6efca3926220996543b7190db86a4a7875c29c0c6fa2a1d91f",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "Marble",
+      "path": "bench/corpus/complex/berkeleylab-marble/Marble.kicad_pcb",
+      "sha256": "966412c0bb27056f672665dcf9b95fb39783ada1c002879ffb8ac552d030b050",
+      "bytes": 51344834,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "99.95",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "200.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/berkeleylab-marble/Marble.kicad_pcb": "966412c0bb27056f672665dcf9b95fb39783ada1c002879ffb8ac552d030b050",
+        "bench/corpus/complex/berkeleylab-marble/Marble.kicad_pro": "7c1ca7630ea45f80520a5b593a1fbde82b4a54e5f52354bbb6c0a0ed96492aa1"
+      },
+      "x86_64": {
+        "session_sha256": "ee214f6ca91324b87d5e34b867ba1031bfcdfa9090dcdf7ff4275a3bd47c1a83",
+        "expansions": 1272885876,
+        "routed": 3577,
+        "connections": 3766,
+        "router_routed": 3591,
+        "vias": 1982,
+        "nets_sha256": "be5e35e1c04b0c4a0a564181adf62aced108c66d5f45d2bafef85fa843f8b2de",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "EDA-03613-V3-1",
+      "path": "bench/corpus/complex/cern-fmc-nanofip/EDA-03613-V3-1.kicad_pcb",
+      "sha256": "62c1fe720a077d5dca4110945fb2621124510255dfb7bb43e8be41dac33787b1",
+      "bytes": 6059605,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/cern-fmc-nanofip/EDA-03613-V3-1.kicad_pcb": "62c1fe720a077d5dca4110945fb2621124510255dfb7bb43e8be41dac33787b1",
+        "bench/corpus/complex/cern-fmc-nanofip/EDA-03613-V3-1.kicad_pro": "16a59fb9a38e2fa5db246cc550ca7c7edea27752bdcc182a01667a23c43e7d82"
+      },
+      "x86_64": {
+        "session_sha256": "755ca9cb3bb99c1082962d3f0148a8b185f45e7ff116ed2e51a78b056337f006",
+        "expansions": 66408914,
+        "routed": 596,
+        "connections": 622,
+        "router_routed": 600,
+        "vias": 308,
+        "nets_sha256": "d6796587bcb7e5e18f5fc4768ef9514f92959bc23af3850b843bacedb0abdc20",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "ddr5-testbed",
+      "path": "bench/corpus/complex/ddr5-testbed/ddr5-testbed.kicad_pcb",
+      "sha256": "cf729318cc6d2b5044b4bacf6d3f253784a5eacc5785925031decd6e8af8ab27",
+      "bytes": 5027191,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "50.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/ddr5-testbed/ddr5-testbed.kicad_pcb": "cf729318cc6d2b5044b4bacf6d3f253784a5eacc5785925031decd6e8af8ab27",
+        "bench/corpus/complex/ddr5-testbed/ddr5-testbed.kicad_pro": "8e0ce5da256fe3d63af2e8a54c2bc5279e7b9f48cb6afd93278d2d312745d005"
+      },
+      "x86_64": {
+        "session_sha256": "11e331f70de460a4c020e123d19a85b23db3fccc1eefa749c1913539346b11fc",
+        "expansions": 83954072,
+        "routed": 228,
+        "connections": 255,
+        "router_routed": 228,
+        "vias": 82,
+        "nets_sha256": "bd5ed000a3792c6b74793fa960ddbb0af13f456cae03f4b397b0cd7359174348",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "ducktop2-center",
+      "path": "bench/corpus/complex/ducktop2-center/ducktop2-center.kicad_pcb",
+      "sha256": "a2bffd1320f74aed584be4667f531f42311e4b59d555f620727bdb26d7757f5a",
+      "bytes": 21580377,
+      "refusal": "Unsupported clearance condition in 'TPS25751 audited intra-footprint clearance', 'Audited intra-footprint power-pad clearance', 'NextPCB PTH component pad to track >= 0.23 mm', 'NextPCB NPTH pad to track >= 0.2 mm', 'NextPCB via to track >= 0.18 mm', 'NextPCB via to via (different nets) >= 0.2 mm', 'NextPCB TH pad to TH pad (different nets) >= 0.4 mm', 'Pack sense shunt pad spacing U11/RS10 (0.47 mm actual >= fab TH min)' and 2 more\nUnsupported hole_clearance condition in 'IM68A130 reference acoustic-port clearance'\nUnsupported track_width maximum in 'center DIFF_85 on outer', 'center DIFF_85 on In2.Cu', 'center DIFF_90 on outer', 'center DIFF_90 on In2.Cu', 'center DIFF_100 on outer', 'center DIFF_100 on In2.Cu'\nUnsupported diff_pair_gap maximum in 'center DIFF_85 on outer', 'center DIFF_85 on In2.Cu', 'center DIFF_90 on outer', 'center DIFF_90 on In2.Cu', 'center DIFF_100 on outer', 'center DIFF_100 on In2.Cu', 'nvme tx3 source paired jog', 'nvme tx2 source paired jog' and 136 more\nUnsupported disallow track in 'center controlled-impedance signal layers', 'center solid ground layers'\nDSN routing refused for ducktop2-center.kicad_dru.",
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/ducktop2-center/ducktop2-center.kicad_dru": "11be0f97a15d0969af52fc1ab3006db20756855d770c470bb5e9407fde94b4ec",
+        "bench/corpus/complex/ducktop2-center/ducktop2-center.kicad_pcb": "a2bffd1320f74aed584be4667f531f42311e4b59d555f620727bdb26d7757f5a",
+        "bench/corpus/complex/ducktop2-center/ducktop2-center.kicad_pro": "487c13cd88c4eb504869d6792b64991314997f175774d6cc6e079cbb56b3dab3"
+      },
+      "x86_64": {
+        "session_sha256": "bd6e4e071e5a30fe838e61df2ab07a73cda1791ced3c0bfc8a5ede3406f3c243",
+        "expansions": 553355004,
+        "routed": 2033,
+        "connections": 2313,
+        "router_routed": 2118,
+        "vias": 1043,
+        "nets_sha256": "e53c6e0bb3e35895e73e837828f6ae4c91d68be3b42849f4f6a8493a6fee8ffc",
+        "new_violations": 555
+      },
+      "rule_status": "refused"
+    },
+    {
+      "board": "haasoscope_pro_adc_fpga_board",
+      "path": "bench/corpus/complex/haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_pcb",
+      "sha256": "57f8cb2a5601dabe4b9654667ec9841637fa0a4e0939be75f6e56b113ecd0829",
+      "bytes": 16367289,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "25.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--class-clearance-um",
+        "critical=150.0",
+        "--class-clearance-um",
+        "loosediffpair=127.0",
+        "--class-clearance-um",
+        "looserdiffpair=304.8"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_dru": "36bca54506f57cda4c49ed6a5d37f13ab93c396ef8cb85288f6f21a45199a5ad",
+        "bench/corpus/complex/haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_pcb": "57f8cb2a5601dabe4b9654667ec9841637fa0a4e0939be75f6e56b113ecd0829",
+        "bench/corpus/complex/haasoscope-pro/haasoscope_pro_adc_fpga_board.kicad_pro": "52c6ada7bb4bbc8cceca035af7d2555e2398ef4e19cbba912e3fce587c431a91"
+      },
+      "x86_64": {
+        "session_sha256": "8e13a948deaf900023bcf9bc10d608b0a13d4e77b27d93ecac892a15100cb024",
+        "expansions": 465073952,
+        "routed": 1709,
+        "connections": 1820,
+        "router_routed": 1709,
+        "vias": 596,
+        "nets_sha256": "0109897538f49c218dc5afdff20027e087ce9a44c1d62b74102806b7fa14cfed",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "linecard",
+      "path": "bench/corpus/complex/latentred-linecard/linecard.kicad_pcb",
+      "sha256": "0a7b8007fa434c699d05c39c0f81dddf91179269a8043b052777d4b9ad44a6c0",
+      "bytes": 11472504,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "75.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "225.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/latentred-linecard/linecard.kicad_pcb": "0a7b8007fa434c699d05c39c0f81dddf91179269a8043b052777d4b9ad44a6c0",
+        "bench/corpus/complex/latentred-linecard/linecard.kicad_pro": "c1c38beb040bcd1d6774b5c687243604fe04edf4428e7ca9ea9014caaf40b608"
+      },
+      "x86_64": {
+        "session_sha256": "bb55aa407a6584f909731adcf3fa13e37553a358bc8fecbda7e22323b90b0abd",
+        "expansions": 451507808,
+        "routed": 2553,
+        "connections": 2643,
+        "router_routed": 2553,
+        "vias": 766,
+        "nets_sha256": "5030054aefd5efa44319dbb77cf3bf1120707134b65fdf1d12852e079aa5100b",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "switch-engine",
+      "path": "bench/corpus/complex/latentred-switch-engine/switch-engine.kicad_pcb",
+      "sha256": "02de935787294c3d9a62393d71cccf68ce941814d9272a016568c9e97cd5d598",
+      "bytes": 12080489,
+      "refusal": "Unsupported hole_clearance with multiple conditions in 'ViaToPlaneClearance'\nDSN routing refused for switch-engine.kicad_dru.",
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/latentred-switch-engine/switch-engine.kicad_dru": "2b8153b2f5ea81f0716228faf8a725869a4bb1c95d5b867f1a50d5f7d7c12083",
+        "bench/corpus/complex/latentred-switch-engine/switch-engine.kicad_pcb": "02de935787294c3d9a62393d71cccf68ce941814d9272a016568c9e97cd5d598",
+        "bench/corpus/complex/latentred-switch-engine/switch-engine.kicad_pro": "6d0dff21b71ed11ab28adde4e04e76f40d63e8d0c22e03d28fdd3160debc0d33"
+      },
+      "x86_64": {
+        "session_sha256": "80bf637c1ffc9487996fe16faa5655b474b032cf5079e9bf5943c23dabcdc7ef",
+        "expansions": 569983305,
+        "routed": 1530,
+        "connections": 1581,
+        "router_routed": 1530,
+        "vias": 574,
+        "nets_sha256": "5d1811aad812989c2f63a03697c46446bf549612e64ded7af14ead037ca45f52",
+        "new_violations": 199
+      },
+      "rule_status": "refused"
+    },
+    {
+      "board": "lpddr5-testbed",
+      "path": "bench/corpus/complex/lpddr5-testbed/lpddr5-testbed.kicad_pcb",
+      "sha256": "f67b519f2fd2752af6fcdb5c09a821ce20d2e712bd50c3b1c4c786495cd01896",
+      "bytes": 11144874,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "90.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/lpddr5-testbed/lpddr5-testbed.kicad_pcb": "f67b519f2fd2752af6fcdb5c09a821ce20d2e712bd50c3b1c4c786495cd01896",
+        "bench/corpus/complex/lpddr5-testbed/lpddr5-testbed.kicad_pro": "bdefedba1898ec0b3002276adf3bb781421efe623d3ffa78676c44d6546d8b44"
+      },
+      "x86_64": {
+        "session_sha256": "ef6fcdd9113469ee5ad2900c5df5e181970da317e5e1556af13820731aa1bfc6",
+        "expansions": 110207539,
+        "routed": 736,
+        "connections": 863,
+        "router_routed": 739,
+        "vias": 219,
+        "nets_sha256": "3a9e0961f9f8ad4024cfb13529b711a6b588c44bf11c176150165aaed507558e",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "oculink-to-10gbe-adapter",
+      "path": "bench/corpus/complex/oculink-10gbe-adapter/oculink-to-10gbe-adapter.kicad_pcb",
+      "sha256": "13253b20bd5b06f45344dfab24a9de56c0b15ba40e23b99492050ba4f3a0580f",
+      "bytes": 39854369,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "400.0",
+        "--min-clearance-um",
+        "125.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/oculink-10gbe-adapter/oculink-to-10gbe-adapter.kicad_pcb": "13253b20bd5b06f45344dfab24a9de56c0b15ba40e23b99492050ba4f3a0580f",
+        "bench/corpus/complex/oculink-10gbe-adapter/oculink-to-10gbe-adapter.kicad_pro": "96412e53fd63e61f942647b7f94ad0569adc3d7e6790a9c5aafcb035840d5095"
+      },
+      "x86_64": {
+        "session_sha256": "5cc75ea3d41e2ca7ef125c9f80f06b6a3895a603efac349f461baae6b67805de",
+        "expansions": 171668976,
+        "routed": 1271,
+        "connections": 1311,
+        "router_routed": 1276,
+        "vias": 356,
+        "nets_sha256": "a9e44c43f7d6064dfdf1c4285c35036040ec69dfc810758338da0e686cef9f9b",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "iMX8MPLUS-SOM-EVB_Rev_B",
+      "path": "bench/corpus/complex/olimex-imx8mp-som-evb/iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb",
+      "sha256": "9607165fbc7abdb3cb566f715ee8c5c1c2af2ac2874213a0a8124a49fa7f6e07",
+      "bytes": 8600381,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/olimex-imx8mp-som-evb/iMX8MPLUS-SOM-EVB_Rev_B.kicad_pcb": "9607165fbc7abdb3cb566f715ee8c5c1c2af2ac2874213a0a8124a49fa7f6e07",
+        "bench/corpus/complex/olimex-imx8mp-som-evb/iMX8MPLUS-SOM-EVB_Rev_B.kicad_pro": "654e0b171f76cd2cace94da22c294f3996d76eade2c6d1fda92aa6bff5654b09"
+      },
+      "x86_64": {
+        "session_sha256": "4db2e5041f4bcfa2362dbf227306cfcf1b1d2e651a47cd561d3ff453f741e173",
+        "expansions": 206700511,
+        "routed": 893,
+        "connections": 997,
+        "router_routed": 909,
+        "vias": 626,
+        "nets_sha256": "92acc105d6f848f360b7b7470e144e4d1054a81eb21a1c17a421d6ebcbe1539a",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "bmc-reference-osm",
+      "path": "bench/corpus/complex/osm-l-bmc-som/bmc-reference-osm.kicad_pcb",
+      "sha256": "6d52c0e8fb263779b17f4ec65e67c13ae70513a984efc1bf672b86fc26eea550",
+      "bytes": 36857693,
+      "refusal": "Unsupported disallow micro_via in 'Restrict micro vias', 'Restrict micro vias', 'Restrict micro vias', 'Restrict micro vias'\nUnsupported disallow buried_via in 'Restrict burried vias', 'Restrict burried vias', 'Restrict burried vias'\nDSN routing refused for bmc-reference-osm.kicad_dru.",
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/osm-l-bmc-som/bmc-reference-osm.kicad_dru": "9363cedc60848010a738efbe20442aafdcf5c046de8d955525ea14df1d3ac1ce",
+        "bench/corpus/complex/osm-l-bmc-som/bmc-reference-osm.kicad_pcb": "6d52c0e8fb263779b17f4ec65e67c13ae70513a984efc1bf672b86fc26eea550",
+        "bench/corpus/complex/osm-l-bmc-som/bmc-reference-osm.kicad_pro": "c1f5a18f2c71e4787e8cdb2d4a5e034c79f2b50b35624770b5b86741eeecb5f9"
+      },
+      "x86_64": {
+        "session_sha256": "a4c252a8b3ae5cb6218fac34a0eeee6a6871ff95ebc9e5ee76e4d778e2cd117b",
+        "expansions": 429546727,
+        "routed": 1506,
+        "connections": 1627,
+        "router_routed": 1508,
+        "vias": 704,
+        "nets_sha256": "a0ef23a45589ba91b6c36d45d5bac1d2df343af3604f9432934deb682ed2c654",
+        "new_violations": 0
+      },
+      "rule_status": "refused"
+    },
+    {
+      "board": "satnogs-comms",
+      "path": "bench/corpus/complex/satnogs-comms/satnogs-comms.kicad_pcb",
+      "sha256": "c2ddc1bcaad64be4fddd57d2fd88508d6d109702744590b77a95baa6d004b0dd",
+      "bytes": 8809974,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "300.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/satnogs-comms/satnogs-comms.kicad_pcb": "c2ddc1bcaad64be4fddd57d2fd88508d6d109702744590b77a95baa6d004b0dd",
+        "bench/corpus/complex/satnogs-comms/satnogs-comms.kicad_pro": "351c62c878ad321fdedb3dd71f15919a03b1c46df6fcc215df393def9f8691ec"
+      },
+      "x86_64": {
+        "session_sha256": "3dcdcb8d3daf811cb7f02a4441e9b947d6de22ff4eb50845eb46b3e027c617de",
+        "expansions": 377218097,
+        "routed": 1106,
+        "connections": 1631,
+        "router_routed": 1293,
+        "vias": 296,
+        "nets_sha256": "e6f0b1b77f7d859eea5ec1f51cb8c1cf5a3e251fb6718a99e8a2380ba964d9ef",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "sdi-mipi-video-converter",
+      "path": "bench/corpus/complex/sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_pcb",
+      "sha256": "1717481e6834e09ae3088eee0aca590894c8f3a3d19cb985ba4158b1393c435b",
+      "bytes": 26191969,
+      "refusal": "Unsupported track_width maximum in 'ddr3_inner', 'ddr3_outer', 'CSI_outer', 'CSI_inner', 'SDI_D_outer', 'SDI_D_inner', 'SDI', 'SDI_diff' and 1 more\nUnsupported diff_pair_gap maximum in 'ddr3_inner', 'CSI_outer', 'CSI_inner', 'SDI_diff', 'SDO'\nDSN routing refused for sdi-mipi-video-converter.kicad_dru.",
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_dru": "606b3b576266d40dc47d2e73b52a8137d49a00f5c5725d37d9c31de3f099e057",
+        "bench/corpus/complex/sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_pcb": "1717481e6834e09ae3088eee0aca590894c8f3a3d19cb985ba4158b1393c435b",
+        "bench/corpus/complex/sdi-mipi-video-converter/sdi-mipi-video-converter.kicad_pro": "c75b546bba6652d1a806fc7037cb9aded9e9b9864291b7bf2c150760720f5550"
+      },
+      "x86_64": {
+        "session_sha256": "7da5865866737dfce6f25e16cbdc234097901cf1ded5d5f7d01713824d80f4b8",
+        "expansions": 375564862,
+        "routed": 964,
+        "connections": 1079,
+        "router_routed": 968,
+        "vias": 476,
+        "nets_sha256": "414ae5203bf7d63dd1d35b20a38c6cbc4805824192eea7e7bce8da5de46f4984",
+        "new_violations": 83
+      },
+      "rule_status": "refused"
+    },
+    {
+      "board": "sodimm-ddr5-tester",
+      "path": "bench/corpus/complex/sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_pcb",
+      "sha256": "408175a040c89ffe6bfe0d1c850a990af3fd85876ddb40eb0c2da6de6c5234f5",
+      "bytes": 65176180,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [
+        "rule '50OHM_SE_outer': track_width has no minimum; not applied",
+        "rule '50OHM_SE_outer': clearance has no minimum; not applied",
+        "rule '50OHM_SE_inner': track_width has no minimum; not applied",
+        "rule '50OHM_SE_inner': clearance has no minimum; not applied",
+        "rule 'PCIe_85Ohm_outer': track_width has no minimum; not applied",
+        "rule 'PCIe_85Ohm_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule 'PCIe_85Ohm_outer': clearance has no minimum; not applied",
+        "rule 'PCIe_85Ohm_outer_FPGA': track_width has no minimum; not applied",
+        "rule 'PCIe_85Ohm_outer_FPGA': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule 'PCIe_85Ohm_outer_FPGA': clearance has no minimum; not applied",
+        "rule 'DDR_80OHM_diff_outer': track_width has no minimum; not applied",
+        "rule 'DDR_80OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule 'DDR_80OHM_diff_outer': clearance has no minimum; not applied",
+        "rule 'DDR_40OHM_SE_outer': track_width has no minimum; not applied",
+        "rule 'DDR_40OHM_SE_outer': clearance has no minimum; not applied",
+        "rule 'DDR_80OHM_diff_inner': track_width has no minimum; not applied",
+        "rule 'DDR_80OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule 'DDR_80OHM_diff_inner': clearance has no minimum; not applied",
+        "rule 'DDR_40OHM_SE_inner': track_width has no minimum; not applied",
+        "rule 'DDR_40OHM_SE_inner': clearance has no minimum; not applied",
+        "rule '100OHM_diff_inner': track_width has no minimum; not applied",
+        "rule '100OHM_diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '100OHM_diff_inner': clearance has no minimum; not applied",
+        "rule '100OHM_diff_outer': track_width has no minimum; not applied",
+        "rule '100OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '100OHM_diff_outer': clearance has no minimum; not applied",
+        "rule '90OHM_diff_outer': track_width has no minimum; not applied",
+        "rule '90OHM_diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '90OHM_diff_outer': clearance has no minimum; not applied"
+      ],
+      "source_sha256": {
+        "bench/corpus/complex/sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_dru": "c552d5fb67e706fb6015f2da7d7fdc2e7a7453747f879d5a5c56a7ff7e512b00",
+        "bench/corpus/complex/sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_pcb": "408175a040c89ffe6bfe0d1c850a990af3fd85876ddb40eb0c2da6de6c5234f5",
+        "bench/corpus/complex/sodimm-ddr5-tester/sodimm-ddr5-tester.kicad_pro": "6e34fce515aab0781701eb93f8c7c99f1ffa5761abf37169185c0f7d73a4f33e"
+      },
+      "x86_64": {
+        "session_sha256": "9cdbdd9c186982f43d6cde3451614e0b87ef50d52b479d9d175f5b7fbd587e4d",
+        "expansions": 717561135,
+        "routed": 1813,
+        "connections": 1915,
+        "router_routed": 1826,
+        "vias": 794,
+        "nets_sha256": "5677822529e143f8d553fda68e224fe71661313d386ab19a6ed7ed54146e655f",
+        "new_violations": 1
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "thunderbolt-to-10gbe-adapter",
+      "path": "bench/corpus/complex/thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_pcb",
+      "sha256": "cfd17acf1dd46f160c1111da9893ea0cd19c16c41645b566fab1b3f703397eb2",
+      "bytes": 54440835,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "400.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "200.0"
+      ],
+      "notes": [
+        "rule '85Ohm-diff_outer': track_width has no minimum; not applied",
+        "rule '85Ohm-diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '85Ohm-diff_inner': track_width has no minimum; not applied",
+        "rule '85Ohm-diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '100Ohm-diff_outer': track_width has no minimum; not applied",
+        "rule '100Ohm-diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '100Ohm-diff_inner': track_width has no minimum; not applied",
+        "rule '100Ohm-diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '90Ohm-diff_outer': track_width has no minimum; not applied",
+        "rule '90Ohm-diff_outer': diff_pair_gap is not applied by the router; KiCad's DRC still checks it",
+        "rule '90Ohm-diff_inner': track_width has no minimum; not applied",
+        "rule '90Ohm-diff_inner': diff_pair_gap is not applied by the router; KiCad's DRC still checks it"
+      ],
+      "source_sha256": {
+        "bench/corpus/complex/thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_dru": "323bd2fbbfb5060c902324ca8425a3c0cc457e03ae3f129674a9b1ddd85a2da1",
+        "bench/corpus/complex/thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_pcb": "cfd17acf1dd46f160c1111da9893ea0cd19c16c41645b566fab1b3f703397eb2",
+        "bench/corpus/complex/thunderbolt-10gbe-adapter/thunderbolt-to-10gbe-adapter.kicad_pro": "6ed05b582d9bb5335b534ea29c182344c56252052ef152588140d9dc429f96ac"
+      },
+      "x86_64": {
+        "session_sha256": "84bc6f0ab23694244d3cc3e05bf69511a6575226dd7e5f934636df2e889c7317",
+        "expansions": 622508256,
+        "routed": 1818,
+        "connections": 1883,
+        "router_routed": 1835,
+        "vias": 526,
+        "nets_sha256": "3de0e1fae7c8f4990f4bbb63da84972ee408818688041e505c56c3a75b6e6611",
+        "new_violations": 1
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "thunderbolt-gpu-adapter",
+      "path": "bench/corpus/complex/thunderbolt-gpu-adapter/thunderbolt-gpu-adapter.kicad_pcb",
+      "sha256": "5fb4cfe994f5d5f944b2dc2a0b6058111c2ed4e4f4424db4303171e1efda79ff",
+      "bytes": 25384349,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/thunderbolt-gpu-adapter/thunderbolt-gpu-adapter.kicad_pcb": "5fb4cfe994f5d5f944b2dc2a0b6058111c2ed4e4f4424db4303171e1efda79ff",
+        "bench/corpus/complex/thunderbolt-gpu-adapter/thunderbolt-gpu-adapter.kicad_pro": "83244dfa668df1b2a6f06d4b73e270c20c79e9093f7ad9cd598ca56321c2f990"
+      },
+      "x86_64": {
+        "session_sha256": "dd0f582460a1ce7ca74bd38bb9bbd142f74996dcb8b2c82e287e3c3016033471",
+        "expansions": 168669256,
+        "routed": 1016,
+        "connections": 1074,
+        "router_routed": 1027,
+        "vias": 307,
+        "nets_sha256": "46a363c5d0fd2a91e587d93a0a16128627489af2876c7065beb1db7dbc5b3a80",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    },
+    {
+      "board": "DFTBoard",
+      "path": "bench/corpus/complex/zynq-dft-board/DFTBoard.kicad_pcb",
+      "sha256": "2a9eedc9b1658e4d5e8a464229c25c1a50c5bd4fb6812bb54cddd14257f32bf0",
+      "bytes": 9015208,
+      "rule_arguments": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "notes": [],
+      "source_sha256": {
+        "bench/corpus/complex/zynq-dft-board/DFTBoard.kicad_pcb": "2a9eedc9b1658e4d5e8a464229c25c1a50c5bd4fb6812bb54cddd14257f32bf0",
+        "bench/corpus/complex/zynq-dft-board/DFTBoard.kicad_pro": "beb384245020fc6d50cb8913c6d3f3f5a54fb8b6106f944ad85bf5b375b50d9c"
+      },
+      "x86_64": {
+        "session_sha256": "6681680cc5aee07c1a29a2658a4f537490512434ffcc6572a02d7aee94acb529",
+        "expansions": 262312548,
+        "routed": 1008,
+        "connections": 1187,
+        "router_routed": 1012,
+        "vias": 397,
+        "nets_sha256": "5f2bbc60f40b2c2bb05e3777d83b2e7fcd6362133e4308b9c4a37f6f39b28a05",
+        "new_violations": 0
+      },
+      "rule_status": "accepted",
+      "runs": {}
+    }
+  ]
+}
