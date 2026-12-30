@@ -682,6 +682,7 @@ void GuiApp::render_frame() {
     render_order_check_window();
     render_systems_window();
     render_onboarding_wizard();
+    render_enclosure_window();
 
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
@@ -1305,6 +1306,9 @@ void GuiApp::render_sidebar(float width, float height) {
     }
     if (ImGui::Button("Setup Wizard...", ImVec2(inner_w, btn_h))) {
         open_setup_wizard();
+    }
+    if (ImGui::Button("Enclosure CAD...", ImVec2(inner_w, btn_h))) {
+        open_enclosure_studio();
     }
 
     // Theme mode segmented switch: Dark | Light | Auto
@@ -2703,6 +2707,36 @@ void GuiApp::render_onboarding_wizard() {
         return std::nullopt;
     };
     draw_onboarding_wizard(onboarding_wizard_, host, tokens_, fonts_.title, fonts_.bold);
+}
+
+void GuiApp::render_enclosure_window() {
+    if (!show_enclosure_studio_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.92f, std::round(1080.0f * s)),
+               std::min(vp->WorkSize.y * 0.88f, std::round(680.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Enclosure CAD Studio", &show_enclosure_studio_, ImGuiWindowFlags_NoCollapse)) {
+        enclosure_studio_.draw(
+            pcb_.board(), tokens_,
+            [this](EnclosureFormat fmt, const std::string& bytes) {
+                const char* filter = fmt == EnclosureFormat::Step ? "STEP (*.step)"
+                                   : fmt == EnclosureFormat::ThreeMF ? "3MF (*.3mf)"
+                                   : fmt == EnclosureFormat::Obj ? "OBJ (*.obj)"
+                                   : "STL (*.stl)";
+                std::string out_path;
+                if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export Enclosure Solid", filter, "", out_path) &&
+                    !out_path.empty()) {
+                    std::ofstream out(gui_path(out_path), std::ios::binary | std::ios::trunc);
+                    out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
+                    if (!out) throw std::runtime_error("Failed to write enclosure file.");
+                }
+            },
+            static_cast<std::size_t>(document_.revision()));
+    }
+    ImGui::End();
 }
 
 }  // namespace kr
