@@ -1,0 +1,1176 @@
+{
+  "arch": "gfx1100",
+  "cases": {
+    "large": {
+      "cells": 1179648,
+      "device_peak_sampled_vram_bytes": 12468785152,
+      "hip_sha256": [
+        "c8b25b07ff282ef3be06eef8f1f652ca7930361a78578cc59c70beabe55467fb",
+        "c8b25b07ff282ef3be06eef8f1f652ca7930361a78578cc59c70beabe55467fb",
+        "c8b25b07ff282ef3be06eef8f1f652ca7930361a78578cc59c70beabe55467fb",
+        "c8b25b07ff282ef3be06eef8f1f652ca7930361a78578cc59c70beabe55467fb",
+        "c8b25b07ff282ef3be06eef8f1f652ca7930361a78578cc59c70beabe55467fb"
+      ],
+      "hip_workspace_bytes": 2457600,
+      "layers": 12,
+      "nx": 384,
+      "ny": 256,
+      "phases": {
+        "flood_fill_zone_raster": {
+          "cpu": {
+            "max": 10.592392,
+            "median": 8.034783,
+            "min": 7.952776,
+            "ms": [
+              7.952776,
+              10.592392,
+              7.965781,
+              10.584508,
+              8.034783
+            ],
+            "range_ms": [
+              7.952776,
+              10.592392
+            ],
+            "spread_ms": 2.639616
+          },
+          "hip": {
+            "max": 12.551766,
+            "median": 12.33481,
+            "min": 12.248545,
+            "ms": [
+              12.248545,
+              12.547138,
+              12.32914,
+              12.33481,
+              12.551766
+            ],
+            "range_ms": [
+              12.248545,
+              12.551766
+            ],
+            "range_verdict": "CPU lower",
+            "spread_ms": 0.30322100000000063
+          },
+          "hip_mismatches": 0
+        },
+        "make_raster_grid": {
+          "cpu": {
+            "max": 92.203264,
+            "median": 91.610116,
+            "min": 90.916498,
+            "ms": [
+              90.916498,
+              92.203264,
+              90.940143,
+              92.112118,
+              91.610116
+            ],
+            "range_ms": [
+              90.916498,
+              92.203264
+            ],
+            "spread_ms": 1.286766
+          },
+          "hip": {
+            "max": 3.126771,
+            "median": 3.036046,
+            "min": 2.972113,
+            "ms": [
+              3.036046,
+              2.972113,
+              3.126771,
+              2.999677,
+              3.05858
+            ],
+            "range_ms": [
+              2.972113,
+              3.126771
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.1546580000000004
+          },
+          "hip_mismatches": 0,
+          "vulkan": {
+            "integer_filter": {
+              "cells": {
+                "agree": 1179648,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 7.957515,
+                "median": 7.920443,
+                "min": 6.849242,
+                "ms": [
+                  7.920443,
+                  6.853571,
+                  7.937807,
+                  6.849242,
+                  7.957515
+                ],
+                "range_ms": [
+                  6.849242,
+                  7.957515
+                ],
+                "spread_ms": 1.1082729999999996
+              }
+            },
+            "quarter_inset": {
+              "cells": {
+                "agree": 1179648,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 7.955963,
+                "median": 7.880197,
+                "min": 6.816419,
+                "ms": [
+                  7.888523,
+                  6.828492,
+                  7.880197,
+                  6.816419,
+                  7.955963
+                ],
+                "range_ms": [
+                  6.816419,
+                  7.955963
+                ],
+                "spread_ms": 1.139544
+              }
+            },
+            "raw": {
+              "cells": {
+                "agree": 1172061,
+                "extra": 7587,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 7.962043,
+                "median": 7.918591,
+                "min": 6.834564,
+                "ms": [
+                  7.918591,
+                  6.834564,
+                  7.962043,
+                  6.846327,
+                  7.926336
+                ],
+                "range_ms": [
+                  6.834564,
+                  7.962043
+                ],
+                "spread_ms": 1.1274790000000001
+              }
+            }
+          }
+        },
+        "squared_edt": {
+          "cpu": {
+            "max": 143.660655,
+            "median": 137.87472,
+            "min": 136.728945,
+            "ms": [
+              137.674508,
+              143.117866,
+              137.87472,
+              143.660655,
+              136.728945
+            ],
+            "range_ms": [
+              136.728945,
+              143.660655
+            ],
+            "spread_ms": 6.931709999999981
+          },
+          "hip": {
+            "max": 24.436105,
+            "median": 23.316991,
+            "min": 18.23781,
+            "ms": [
+              24.436105,
+              18.295199,
+              23.469823,
+              18.23781,
+              23.316991
+            ],
+            "range_ms": [
+              18.23781,
+              24.436105
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 6.198295000000002
+          },
+          "hip_mismatches": 0
+        },
+        "static_build": {
+          "cpu": {
+            "max": 2833.938872,
+            "median": 2830.898688,
+            "min": 2714.171913,
+            "ms": [
+              2714.171913,
+              2833.938872,
+              2833.099144,
+              2830.898688,
+              2830.199609
+            ],
+            "range_ms": [
+              2714.171913,
+              2833.938872
+            ],
+            "spread_ms": 119.76695900000004
+          },
+          "hip": {
+            "max": 4.052493,
+            "median": 3.956299,
+            "min": 3.39281,
+            "ms": [
+              3.989753,
+              3.39281,
+              4.052493,
+              3.398682,
+              3.956299
+            ],
+            "range_ms": [
+              3.39281,
+              4.052493
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.6596830000000002
+          },
+          "hip_mismatches": 0,
+          "vulkan": {
+            "integer_filter": {
+              "cells": {
+                "agree": 1179648,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 7.893533,
+                "median": 7.629386,
+                "min": 6.859602,
+                "ms": [
+                  7.893533,
+                  6.859602,
+                  7.629386,
+                  6.985864,
+                  7.86054
+                ],
+                "range_ms": [
+                  6.859602,
+                  7.893533
+                ],
+                "spread_ms": 1.033931
+              }
+            },
+            "quarter_inset": {
+              "cells": {
+                "agree": 1179648,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 7.92903,
+                "median": 7.830572,
+                "min": 6.853911,
+                "ms": [
+                  7.92903,
+                  6.853911,
+                  7.830572,
+                  6.924786,
+                  7.916286
+                ],
+                "range_ms": [
+                  6.853911,
+                  7.92903
+                ],
+                "spread_ms": 1.075119
+              }
+            },
+            "raw": {
+              "cells": {
+                "agree": 1166781,
+                "extra": 12867,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 7.847103,
+                "median": 7.556597,
+                "min": 7.074374,
+                "ms": [
+                  7.847103,
+                  7.074374,
+                  7.557389,
+                  7.076016,
+                  7.556597
+                ],
+                "range_ms": [
+                  7.074374,
+                  7.847103
+                ],
+                "spread_ms": 0.772729
+              }
+            }
+          }
+        }
+      },
+      "poisoned_sha256": "c8b25b07ff282ef3be06eef8f1f652ca7930361a78578cc59c70beabe55467fb",
+      "process_peak_rss_kib": 318548
+    },
+    "medium": {
+      "cells": 98304,
+      "device_peak_sampled_vram_bytes": 12460396544,
+      "hip_sha256": [
+        "867d6eeb61ac5dd3a0bf93fe9897ebdf0d5e7baa917a616938b3c52572540a26",
+        "867d6eeb61ac5dd3a0bf93fe9897ebdf0d5e7baa917a616938b3c52572540a26",
+        "867d6eeb61ac5dd3a0bf93fe9897ebdf0d5e7baa917a616938b3c52572540a26",
+        "867d6eeb61ac5dd3a0bf93fe9897ebdf0d5e7baa917a616938b3c52572540a26",
+        "867d6eeb61ac5dd3a0bf93fe9897ebdf0d5e7baa917a616938b3c52572540a26"
+      ],
+      "hip_workspace_bytes": 614400,
+      "layers": 4,
+      "nx": 192,
+      "ny": 128,
+      "phases": {
+        "flood_fill_zone_raster": {
+          "cpu": {
+            "max": 0.708988,
+            "median": 0.681796,
+            "min": 0.668892,
+            "ms": [
+              0.681796,
+              0.668892,
+              0.708988,
+              0.675123,
+              0.701334
+            ],
+            "range_ms": [
+              0.668892,
+              0.708988
+            ],
+            "spread_ms": 0.04009599999999991
+          },
+          "hip": {
+            "max": 1.918305,
+            "median": 1.908046,
+            "min": 1.793035,
+            "ms": [
+              1.908046,
+              1.816259,
+              1.916221,
+              1.793035,
+              1.918305
+            ],
+            "range_ms": [
+              1.793035,
+              1.918305
+            ],
+            "range_verdict": "CPU lower",
+            "spread_ms": 0.12527
+          },
+          "hip_mismatches": 0
+        },
+        "make_raster_grid": {
+          "cpu": {
+            "max": 7.981871,
+            "median": 7.963477,
+            "min": 7.924502,
+            "ms": [
+              7.976631,
+              7.934691,
+              7.963477,
+              7.981871,
+              7.924502
+            ],
+            "range_ms": [
+              7.924502,
+              7.981871
+            ],
+            "spread_ms": 0.05736899999999956
+          },
+          "hip": {
+            "max": 0.586814,
+            "median": 0.583227,
+            "min": 0.547719,
+            "ms": [
+              0.58459,
+              0.550074,
+              0.583227,
+              0.547719,
+              0.586814
+            ],
+            "range_ms": [
+              0.547719,
+              0.586814
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.03909499999999999
+          },
+          "hip_mismatches": 0,
+          "vulkan": {
+            "integer_filter": {
+              "cells": {
+                "agree": 98304,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.852123,
+                "median": 0.765266,
+                "min": 0.729438,
+                "ms": [
+                  0.765596,
+                  0.729438,
+                  0.765266,
+                  0.75143,
+                  0.852123
+                ],
+                "range_ms": [
+                  0.729438,
+                  0.852123
+                ],
+                "spread_ms": 0.12268499999999993
+              }
+            },
+            "quarter_inset": {
+              "cells": {
+                "agree": 98304,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.837895,
+                "median": 0.771669,
+                "min": 0.732503,
+                "ms": [
+                  0.779934,
+                  0.732503,
+                  0.771669,
+                  0.837895,
+                  0.767301
+                ],
+                "range_ms": [
+                  0.732503,
+                  0.837895
+                ],
+                "spread_ms": 0.10539199999999993
+              }
+            },
+            "raw": {
+              "cells": {
+                "agree": 97053,
+                "extra": 1251,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.77263,
+                "median": 0.767972,
+                "min": 0.731592,
+                "ms": [
+                  0.77263,
+                  0.731592,
+                  0.767972,
+                  0.749937,
+                  0.770516
+                ],
+                "range_ms": [
+                  0.731592,
+                  0.77263
+                ],
+                "spread_ms": 0.04103800000000002
+              }
+            }
+          }
+        },
+        "squared_edt": {
+          "cpu": {
+            "max": 12.975639,
+            "median": 12.935211,
+            "min": 12.834448,
+            "ms": [
+              12.834448,
+              12.935211,
+              12.975639,
+              12.868113,
+              12.951323
+            ],
+            "range_ms": [
+              12.834448,
+              12.975639
+            ],
+            "spread_ms": 0.14119099999999918
+          },
+          "hip": {
+            "max": 2.802288,
+            "median": 2.787912,
+            "min": 2.419104,
+            "ms": [
+              2.802288,
+              2.445054,
+              2.787912,
+              2.419104,
+              2.802088
+            ],
+            "range_ms": [
+              2.419104,
+              2.802288
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.38318399999999997
+          },
+          "hip_mismatches": 0
+        },
+        "static_build": {
+          "cpu": {
+            "max": 246.901915,
+            "median": 246.037208,
+            "min": 245.864327,
+            "ms": [
+              246.901915,
+              246.037208,
+              245.930304,
+              246.585719,
+              245.864327
+            ],
+            "range_ms": [
+              245.864327,
+              246.901915
+            ],
+            "spread_ms": 1.0375879999999995
+          },
+          "hip": {
+            "max": 1.539459,
+            "median": 1.364053,
+            "min": 0.766428,
+            "ms": [
+              1.369914,
+              0.825332,
+              1.364053,
+              0.766428,
+              1.539459
+            ],
+            "range_ms": [
+              0.766428,
+              1.539459
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.7730309999999999
+          },
+          "hip_mismatches": 0,
+          "vulkan": {
+            "integer_filter": {
+              "cells": {
+                "agree": 98304,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.786607,
+                "median": 0.784593,
+                "min": 0.736712,
+                "ms": [
+                  0.786416,
+                  0.736712,
+                  0.784593,
+                  0.754666,
+                  0.786607
+                ],
+                "range_ms": [
+                  0.736712,
+                  0.786607
+                ],
+                "spread_ms": 0.04989499999999991
+              }
+            },
+            "quarter_inset": {
+              "cells": {
+                "agree": 98304,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.862733,
+                "median": 0.769163,
+                "min": 0.731531,
+                "ms": [
+                  0.862733,
+                  0.731531,
+                  0.769163,
+                  0.756319,
+                  0.780034
+                ],
+                "range_ms": [
+                  0.731531,
+                  0.862733
+                ],
+                "spread_ms": 0.13120199999999993
+              }
+            },
+            "raw": {
+              "cells": {
+                "agree": 96169,
+                "extra": 2135,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.954779,
+                "median": 0.933359,
+                "min": 0.823848,
+                "ms": [
+                  0.945302,
+                  0.823848,
+                  0.933359,
+                  0.838185,
+                  0.954779
+                ],
+                "range_ms": [
+                  0.823848,
+                  0.954779
+                ],
+                "spread_ms": 0.13093100000000002
+              }
+            }
+          }
+        }
+      },
+      "poisoned_sha256": "867d6eeb61ac5dd3a0bf93fe9897ebdf0d5e7baa917a616938b3c52572540a26",
+      "process_peak_rss_kib": 279100
+    },
+    "small": {
+      "cells": 1536,
+      "device_peak_sampled_vram_bytes": 12460396544,
+      "hip_sha256": [
+        "34d93cbf391fa00ded9bf92d30284d5a5d72128fd3b22a0c5a393be786b1d9ab",
+        "34d93cbf391fa00ded9bf92d30284d5a5d72128fd3b22a0c5a393be786b1d9ab",
+        "34d93cbf391fa00ded9bf92d30284d5a5d72128fd3b22a0c5a393be786b1d9ab",
+        "34d93cbf391fa00ded9bf92d30284d5a5d72128fd3b22a0c5a393be786b1d9ab",
+        "34d93cbf391fa00ded9bf92d30284d5a5d72128fd3b22a0c5a393be786b1d9ab"
+      ],
+      "hip_workspace_bytes": 38400,
+      "layers": 1,
+      "nx": 48,
+      "ny": 32,
+      "phases": {
+        "flood_fill_zone_raster": {
+          "cpu": {
+            "max": 0.014548,
+            "median": 0.012995,
+            "min": 0.011753,
+            "ms": [
+              0.012995,
+              0.013796,
+              0.012694,
+              0.014548,
+              0.011753
+            ],
+            "range_ms": [
+              0.011753,
+              0.014548
+            ],
+            "spread_ms": 0.0027950000000000006
+          },
+          "hip": {
+            "max": 0.30261,
+            "median": 0.299664,
+            "min": 0.283453,
+            "ms": [
+              0.299664,
+              0.283453,
+              0.300967,
+              0.29725,
+              0.30261
+            ],
+            "range_ms": [
+              0.283453,
+              0.30261
+            ],
+            "range_verdict": "CPU lower",
+            "spread_ms": 0.01915699999999998
+          },
+          "hip_mismatches": 0
+        },
+        "make_raster_grid": {
+          "cpu": {
+            "max": 0.128797,
+            "median": 0.116594,
+            "min": 0.11485,
+            "ms": [
+              0.11485,
+              0.128797,
+              0.116513,
+              0.126663,
+              0.116594
+            ],
+            "range_ms": [
+              0.11485,
+              0.128797
+            ],
+            "spread_ms": 0.013947000000000001
+          },
+          "hip": {
+            "max": 0.144297,
+            "median": 0.134367,
+            "min": 0.129538,
+            "ms": [
+              0.134367,
+              0.129538,
+              0.138986,
+              0.144297,
+              0.133275
+            ],
+            "range_ms": [
+              0.129538,
+              0.144297
+            ],
+            "range_verdict": "CPU lower",
+            "spread_ms": 0.014759000000000022
+          },
+          "hip_mismatches": 0,
+          "vulkan": {
+            "integer_filter": {
+              "cells": {
+                "agree": 1536,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.091605,
+                "median": 0.082208,
+                "min": 0.07303,
+                "ms": [
+                  0.07303,
+                  0.091605,
+                  0.080585,
+                  0.084431,
+                  0.082208
+                ],
+                "range_ms": [
+                  0.07303,
+                  0.091605
+                ],
+                "spread_ms": 0.018575000000000008
+              }
+            },
+            "quarter_inset": {
+              "cells": {
+                "agree": 1536,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.084462,
+                "median": 0.083179,
+                "min": 0.073711,
+                "ms": [
+                  0.073711,
+                  0.081937,
+                  0.083239,
+                  0.084462,
+                  0.083179
+                ],
+                "range_ms": [
+                  0.073711,
+                  0.084462
+                ],
+                "spread_ms": 0.010750999999999997
+              }
+            },
+            "raw": {
+              "cells": {
+                "agree": 1461,
+                "extra": 75,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.103869,
+                "median": 0.084903,
+                "min": 0.08348,
+                "ms": [
+                  0.084001,
+                  0.087217,
+                  0.08348,
+                  0.084903,
+                  0.103869
+                ],
+                "range_ms": [
+                  0.08348,
+                  0.103869
+                ],
+                "spread_ms": 0.020389000000000004
+              }
+            }
+          }
+        },
+        "squared_edt": {
+          "cpu": {
+            "max": 0.242164,
+            "median": 0.199482,
+            "min": 0.194343,
+            "ms": [
+              0.194343,
+              0.199482,
+              0.199062,
+              0.242164,
+              0.199582
+            ],
+            "range_ms": [
+              0.194343,
+              0.242164
+            ],
+            "spread_ms": 0.047821
+          },
+          "hip": {
+            "max": 0.259337,
+            "median": 0.254969,
+            "min": 0.246062,
+            "ms": [
+              0.259337,
+              0.246062,
+              0.254969,
+              0.257233,
+              0.2506
+            ],
+            "range_ms": [
+              0.246062,
+              0.259337
+            ],
+            "range_verdict": "CPU lower",
+            "spread_ms": 0.013274999999999981
+          },
+          "hip_mismatches": 0
+        },
+        "static_build": {
+          "cpu": {
+            "max": 3.891596,
+            "median": 3.76851,
+            "min": 3.603753,
+            "ms": [
+              3.603753,
+              3.781584,
+              3.76851,
+              3.891596,
+              3.738412
+            ],
+            "range_ms": [
+              3.603753,
+              3.891596
+            ],
+            "spread_ms": 0.2878429999999996
+          },
+          "hip": {
+            "max": 0.317358,
+            "median": 0.312359,
+            "min": 0.175897,
+            "ms": [
+              0.312359,
+              0.175897,
+              0.317358,
+              0.183692,
+              0.31275
+            ],
+            "range_ms": [
+              0.175897,
+              0.317358
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.14146099999999998
+          },
+          "hip_mismatches": 0,
+          "vulkan": {
+            "integer_filter": {
+              "cells": {
+                "agree": 1536,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.105672,
+                "median": 0.091515,
+                "min": 0.081597,
+                "ms": [
+                  0.105672,
+                  0.082728,
+                  0.103468,
+                  0.081597,
+                  0.091515
+                ],
+                "range_ms": [
+                  0.081597,
+                  0.105672
+                ],
+                "spread_ms": 0.024075
+              }
+            },
+            "quarter_inset": {
+              "cells": {
+                "agree": 1536,
+                "extra": 0,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.089341,
+                "median": 0.084392,
+                "min": 0.08381,
+                "ms": [
+                  0.085013,
+                  0.08381,
+                  0.089341,
+                  0.084392,
+                  0.084161
+                ],
+                "range_ms": [
+                  0.08381,
+                  0.089341
+                ],
+                "spread_ms": 0.005531000000000008
+              }
+            },
+            "raw": {
+              "cells": {
+                "agree": 1404,
+                "extra": 132,
+                "missed": 0
+              },
+              "range_verdict": "device lower",
+              "timing": {
+                "max": 0.215763,
+                "median": 0.191817,
+                "min": 0.124599,
+                "ms": [
+                  0.191817,
+                  0.124599,
+                  0.200854,
+                  0.124939,
+                  0.215763
+                ],
+                "range_ms": [
+                  0.124599,
+                  0.215763
+                ],
+                "spread_ms": 0.09116400000000001
+              }
+            }
+          }
+        }
+      },
+      "poisoned_sha256": "34d93cbf391fa00ded9bf92d30284d5a5d72128fd3b22a0c5a393be786b1d9ab",
+      "process_peak_rss_kib": 278972
+    },
+    "usb_c": {
+      "cells": 34578,
+      "device_peak_sampled_vram_bytes": 12468785152,
+      "hip_sha256": [
+        "ed792a8e65dd7a0449b72dd43010608a355ab438334a1bf561f7e5651571afc0",
+        "ed792a8e65dd7a0449b72dd43010608a355ab438334a1bf561f7e5651571afc0",
+        "ed792a8e65dd7a0449b72dd43010608a355ab438334a1bf561f7e5651571afc0",
+        "ed792a8e65dd7a0449b72dd43010608a355ab438334a1bf561f7e5651571afc0",
+        "ed792a8e65dd7a0449b72dd43010608a355ab438334a1bf561f7e5651571afc0"
+      ],
+      "hip_workspace_bytes": 2457600,
+      "layers": 2,
+      "nx": 153,
+      "ny": 113,
+      "phases": {
+        "flood_fill_zone_raster": {
+          "cpu": {
+            "max": 0.491261,
+            "median": 0.455172,
+            "min": 0.450473,
+            "ms": [
+              0.455172,
+              0.457797,
+              0.491261,
+              0.452156,
+              0.450473
+            ],
+            "range_ms": [
+              0.450473,
+              0.491261
+            ],
+            "spread_ms": 0.04078799999999999
+          },
+          "hip": {
+            "max": 0.923148,
+            "median": 0.87691,
+            "min": 0.854297,
+            "ms": [
+              0.880938,
+              0.857162,
+              0.87691,
+              0.854297,
+              0.923148
+            ],
+            "range_ms": [
+              0.854297,
+              0.923148
+            ],
+            "range_verdict": "CPU lower",
+            "spread_ms": 0.068851
+          },
+          "hip_mismatches": 0
+        },
+        "make_raster_grid": {
+          "cpu": {
+            "max": 2.633846,
+            "median": 2.585653,
+            "min": 2.554724,
+            "ms": [
+              2.554724,
+              2.570304,
+              2.592457,
+              2.633846,
+              2.585653
+            ],
+            "range_ms": [
+              2.554724,
+              2.633846
+            ],
+            "spread_ms": 0.07912199999999991
+          },
+          "hip": {
+            "max": 0.472014,
+            "median": 0.330854,
+            "min": 0.261691,
+            "ms": [
+              0.458869,
+              0.261691,
+              0.330854,
+              0.309574,
+              0.472014
+            ],
+            "range_ms": [
+              0.261691,
+              0.472014
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.21032299999999998
+          },
+          "hip_mismatches": 0
+        },
+        "squared_edt": {
+          "cpu": {
+            "max": 6.50892,
+            "median": 6.411714,
+            "min": 6.346068,
+            "ms": [
+              6.346068,
+              6.411714,
+              6.445198,
+              6.38903,
+              6.50892
+            ],
+            "range_ms": [
+              6.346068,
+              6.50892
+            ],
+            "spread_ms": 0.162852
+          },
+          "hip": {
+            "max": 1.163129,
+            "median": 1.088886,
+            "min": 1.06519,
+            "ms": [
+              1.088886,
+              1.083586,
+              1.094327,
+              1.06519,
+              1.163129
+            ],
+            "range_ms": [
+              1.06519,
+              1.163129
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.097939
+          },
+          "hip_mismatches": 0
+        },
+        "static_build": {
+          "cpu": {
+            "max": 421.592878,
+            "median": 419.614488,
+            "min": 418.299168,
+            "ms": [
+              418.534088,
+              418.299168,
+              419.614488,
+              421.286491,
+              421.592878
+            ],
+            "range_ms": [
+              418.299168,
+              421.592878
+            ],
+            "spread_ms": 3.293709999999976
+          },
+          "hip": {
+            "max": 1.37785,
+            "median": 1.302094,
+            "min": 0.656478,
+            "ms": [
+              1.302576,
+              0.656478,
+              1.37785,
+              0.701774,
+              1.302094
+            ],
+            "range_ms": [
+              0.656478,
+              1.37785
+            ],
+            "range_verdict": "device lower",
+            "spread_ms": 0.721372
+          },
+          "hip_mismatches": 0
+        }
+      },
+      "poisoned_sha256": "ed792a8e65dd7a0449b72dd43010608a355ab438334a1bf561f7e5651571afc0",
+      "process_peak_rss_kib": 318548
+    }
+  },
+  "device": "AMD Radeon RX 7900 XTX",
+  "host": "Linux ub-5",
+  "order": [
+    "AB",
+    "BA",
+    "AB",
+    "BA",
+    "AB"
+  ],
+  "scope": "phase wall time including transfers and synchronization, no StudyPC speed claim",
+  "vulkan": {
+    "conservativePointAndLineRasterization": false,
+    "degenerateTrianglesRasterized": true,
+    "device": "AMD Radeon RX 7900 XTX (RADV NAVI31)",
+    "driver": "Mesa 26.2.4-1ubuntu1~26.04.1",
+    "extension": "VK_EXT_conservative_rasterization",
+    "extraPrimitiveOverestimationSize": 0,
+    "maxExtraPrimitiveOverestimationSize": 0.0,
+    "mode": "VK_CONSERVATIVE_RASTERIZATION_MODE_OVERESTIMATE_EXT",
+    "primitiveOverestimationSize": 0.0,
+    "primitiveUnderestimation": true,
+    "ssbo_allocation_bytes": 393216,
+    "staging_bytes": 393216
+  },
+  "warmups": 1
+}
