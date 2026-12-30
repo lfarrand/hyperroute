@@ -238,9 +238,6 @@ TEST_CASE("Optical boxes require local pads, assembly role and distinct adjacent
     CHECK(l.run().findings.empty());
 }
 
-} // namespace
-
-namespace {
 TEST_CASE("Scope interpolates the edge and measures ringing between maxima", "[bench825]") {
     Lab l;
     auto& c = l.photo;
@@ -296,6 +293,7 @@ TEST_CASE("TDR round-trip time and distance follow the same routed bend to a spl
     CHECK(f.z_ohm == 73);
     CHECK(std::abs(*f.distance_mm - 9) < 1e-12);
     CHECK(norm(f.mm - Vec2{8, 10}) < 1e-12);
+    CHECK(r.proposals.front().patch.objects.contains("GND"));
     CHECK(r.proposals.front().patch.operations.find("stitch_return") != std::string::npos);
     c.format = Format::TdrDistance;
     auto samples = parse_csv(c.format, "distance_mm,z_ohm\n0,50\n8,56\n9,73\n10,38\n11,50\n50,99\n");
@@ -420,13 +418,15 @@ TEST_CASE("Sandboxed local worker without loaded vision falls back to measured e
 #endif
     Lab l;
     std::optional<Response> reply;
-    auto diagnosis = l.run([&](const auto&, const auto&, auto) {
+    auto diagnosis = l.run([&](const auto&, const auto&, auto) -> std::optional<std::vector<Claim>> {
         req.op = Operation::load_vision;
         req.mmproj_path = "absent-projector.gguf";
         req.expected_sha256 = std::string(64, '0');
         worker.send(req);
         reply = worker.read(10s);
-        return std::nullopt;
+        if (reply && reply->event == Event::error && reply->error == "vision_unavailable")
+            return std::nullopt;
+        throw std::runtime_error("Unexpected response loading absent weights");
     });
     REQUIRE(reply);
     CHECK(reply->event == Event::error);
@@ -436,9 +436,7 @@ TEST_CASE("Sandboxed local worker without loaded vision falls back to measured e
     REQUIRE(diagnosis.findings.size() == 2);
     CHECK(diagnosis.proposals.at(0).patch.operations == l.run().proposals.at(0).patch.operations);
 }
-} // namespace
 
-namespace {
 TEST_CASE("Rev B descriptors bind exact targets, escape identifiers and repeat byte for byte", "[bench825]") {
     Lab l;
     l.parts[0].sheet = "/A\\B\"C\n";
@@ -549,5 +547,50 @@ TEST_CASE("Private copy must improve the target without any new DRC or ERC and p
         CHECK_FALSE(scratch);
         CHECK(live == base);
     }
+}
+
+TEST_CASE("A box grazing copper is insufficient and an unmapped pad cannot be ignored", "[bench825]") {
+    Lab l;
+    l.photo.format = Format::Optical;
+    const Defect boxes[] = {{Kind::Bridge, {3.9, 3.9, 5.1, 12}},
+                            {Kind::Missing, {8.9, 3.9, 9.1, 14}},
+                            {Kind::Missing, {3.9, 4.9, 4.1, 5.1}},
+                            {Kind::Bridge, {3.9, 3.9, 5.1, 4.1}}};
+    l.photo.defects = boxes;
+    auto result = l.run([](const auto&, const auto&, auto) {
+        return std::vector<Claim>{{Kind::Bridge, {5.5, 5}, "U1", "VCC", 0}};
+    });
+    REQUIRE(result.findings.size() == 2);
+    CHECK(result.findings[0].target.feature == Feature::Package);
+    CHECK(result.findings[1].kind == Kind::Bridge);
+    CHECK(result.findings[1].corroborated);
+    l.board.pads.push_back({"U7", "2", 1, {5500, 5000}, {{0, Shape::circle({5500, 5000}, 50)}}});
+    CHECK(l.run().findings.size() == 1);
+}
+
+TEST_CASE("Even within distance tolerance, vision cannot jump to another pad or board cutout", "[bench825]") {
+    Lab l;
+    l.board.pads[0].copper[0].shape.r = 20;
+    l.board.pads[1].copper[0].shape = Shape::circle({5080, 5000}, 20);
+    l.board.cutouts.push_back(Shape::circle({10050, 5000}, 20));
+    auto result = l.run([](const auto&, const auto&, auto) {
+        return std::vector<Claim>{{Kind::HotLdo, {5.08, 5}, "U1", "VCC", 0},
+                                  {Kind::HotInductor, {10.05, 5}, "L1", "VCC", 0}};
+    });
+    CHECK(result.rejected_ungrounded_vlm_claims == 2);
+    CHECK(result.fallback_mode == FallbackMode::DeterministicGeometryPhysics);
+}
+
+TEST_CASE("A single overshoot does not invent a ringing frequency", "[bench825]") {
+    Lab l;
+    const Sample capture[] = {{0, 0}, {1e-9, 3.3}, {2e-9, 4.0}, {3e-9, 3.3}};
+    l.photo.format = Format::Scope;
+    l.photo.samples = capture;
+    auto result = l.run();
+    REQUIRE(result.findings.size() == 1);
+    CHECK(result.findings[0].kind == Kind::Overshoot);
+    CHECK_FALSE(result.findings[0].frequency_hz);
+    CHECK(*result.findings[0].overshoot_percent > 20);
+    CHECK(result.proposals[0].patch.operations.find("snubber") != std::string::npos);
 }
 } // namespace
