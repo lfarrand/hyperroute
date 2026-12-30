@@ -1,0 +1,472 @@
+{
+  "date": "2026-12-30",
+  "base": "c48ec6193a9cc2c116dc74c0a6e6481444ce88c7",
+  "tool": "Parallel CLI",
+  "search_options": "--mode advanced --max-results 18 --excerpt-max-chars-per-result 1300 --json",
+  "searches": 41,
+  "result_rows": 715,
+  "extract_batches": 6,
+  "extracted_pages": 37,
+  "counts": {
+    "candidate_permissive": 26,
+    "hold_copyleft_or_unclear": 8,
+    "exclude": 6
+  },
+  "prior_index": {
+    "files_by_directory": {
+      "docs/research/ai-training-circuits-2026-12-29": 6,
+      "docs/research/ai-training-sources-round2-codex-2026-12-29": 9,
+      "docs/research/ai-training-sources-round2-neon-2026-12-29": 8,
+      "docs/research/ai-training-sources-round3-codex-2026-12-29": 11,
+      "docs/research/ai-training-sources-round3-neon-2026-12-29": 10,
+      "docs/research/ai-pcb-layout-boards-2026-12-20": 3,
+      "docs/research/ai-pcb-layout-boards-2026-12-22": 3,
+      "bench/corpus": 425
+    },
+    "manifest_rows": 389,
+    "url_tokens": 3158,
+    "owner_keys": 419,
+    "distinct_board_hashes": 139
+  },
+  "verification": [
+    "Rank is one-based in the stored search ID. Result rows include repeated hits, noise and previous owners. Only the distinct, reviewed sources in manifest.json are entries.",
+    "Compared archive licence bytes against pinned raw forge files for all 19 entries with licence files. Matched 19. Two other forge projects have no licence file.",
+    "Verified commit pairs for receiver, MIST and debugger. Historical VCO pair lacks a contemporaneous licence. Compared candidate PCB SHA-256 values with evaluation board bytes.",
+    "Downloaded and inspected record metadata, selected Zenodo files and article XML. Used ZIP directory and selected member CRC checks for large archives. Scope and conflicts are per entry.",
+    "Removed an RF deposit after a coauthor matched earlier material. Public release did not establish federal authorship. Direct access returned 403 for Navy and DoD, timed out for Army and returned 429 for Harvard Dataverse. Three SourceHut master archive URLs returned 404.",
+    "Search and extraction are discovery evidence only. No training, simulator, PCB validation, bulk ingestion or approval."
+  ],
+  "queries": [
+    {
+      "key": "eco",
+      "objective": "site:github.com KiCad hardware \"errata\" \"rev\" \"CERN-OHL-P\" prototype PCB resistor bodge fixes changelog board revision",
+      "search_id": "search_970c5034094a37fe67e3b4bef5ba4c00",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "lab",
+      "objective": "site:github.com \"KiCad\" \"Rev B\" \"MIT license\" board errata prototype PCB fixed switching noise regulator or wrong pinout motor controller",
+      "search_id": "search_535cbfb5b5e48d4b167c6cb9073c7a4b",
+      "hits": 18,
+      "reviewed_entries": [
+        "pendulum-foc"
+      ]
+    },
+    {
+      "key": "net",
+      "objective": "site:github.com \"ngspice\" \".measure\" \"MIT license\" testbench .meas tran examples inverter propagation delay rise fall power",
+      "search_id": "search_609797464a0d9dc45748c44738861cd8",
+      "hits": 18,
+      "reviewed_entries": [
+        "diamond"
+      ]
+    },
+    {
+      "key": "op",
+      "objective": "site:github.com \"ngspice\" \"Apache-2.0\" opamp characterization gain phase margin testbench sky130 LDO simulation .meas",
+      "search_id": "search_1b8a0414e095fafe160fbbe3743e169f",
+      "hits": 18,
+      "reviewed_entries": [
+        "pmic-loops"
+      ]
+    },
+    {
+      "key": "wave",
+      "objective": "site:github.com \"spice\" \"BSD\" Xyce Qucs-S filter PLL crystal oscillator circuit simulations testbenches spice netlists measurements",
+      "search_id": "search_e9e275d16a8dae742c193cbed146bf47",
+      "hits": 18,
+      "reviewed_entries": [
+        "ams-checks"
+      ]
+    },
+    {
+      "key": "zen",
+      "objective": "site:zenodo.org/records printed circuit board conducted emissions shielding PCB near-field scans measured EMI dataset CSV CC BY",
+      "search_id": "search_6dd940b26cfe9701c0b464d61b23b12e",
+      "hits": 18,
+      "reviewed_entries": [
+        "probe-nd"
+      ]
+    },
+    {
+      "key": "jou",
+      "objective": "\"HardwareX\" open hardware electrochemical instrumentation potentiostat KiCad board data \"CC BY\" site:pmc.ncbi.nlm.nih.gov",
+      "search_id": "search_ed87706e12c2d9c6f31bb4b53019d197",
+      "hits": 18,
+      "reviewed_entries": [
+        "openamp-path",
+        "mystat-inspection",
+        "kickstat-bias",
+        "array-shift"
+      ]
+    },
+    {
+      "key": "osf",
+      "objective": "\"Journal of Open Hardware\" PCB KiCad circuit design files instruments site:openhardware.metajnl.com OR site:osf.io OR site:dataverse.harvard.edu",
+      "search_id": "search_04380a8a7d4b9229478353f95f89a277",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "sat",
+      "objective": "site:gitlab.com CubeSat \"CERN-OHL-P\" hardware KiCad space radio SDR PCB OR site:gitlab.cern.ch",
+      "search_id": "search_07f0e99c675d906e800e61c117c9c8ed",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "gov",
+      "objective": "site:nist.gov NIST technical note printed circuit boards electromagnetic compatibility transmission line impedance crosstalk measurement metrology",
+      "search_id": "search_ae08451d624804903cdbd916aef21e1f",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "nasa",
+      "objective": "site:ntrs.nasa.gov workmanship printed wiring board failure lessons learnt thermal solder pad cracks \"US Government\" NASA handbook",
+      "search_id": "search_2d4989dcac2797992c6f485dae0975fa",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "book",
+      "objective": "\"CC BY 4.0\" electronics lab manual analog circuits filters power RF measurements operational amplifiers university open textbook",
+      "search_id": "search_e1050abe44e983821836aa36520ed410",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "code",
+      "objective": "site:github.com \"atopile\" \"MIT license\" .ato \"kicad_pcb\" board hardware power PCB layout design built with atopile",
+      "search_id": "search_da8b76f7acc17f61363d8b9f18da520c",
+      "hits": 18,
+      "reviewed_entries": [
+        "rpdap",
+        "led-columns",
+        "radio-carrier"
+      ]
+    },
+    {
+      "key": "tsc",
+      "objective": "site:github.com \"tscircuit\" \"MIT license\" real board TSX example hardware project circuit-json schematic PCB routing",
+      "search_id": "search_641be6475d867f1e4b4c71f00d3c903d",
+      "hits": 18,
+      "reviewed_entries": [
+        "tsx-stm32"
+      ]
+    },
+    {
+      "key": "ski",
+      "objective": "site:github.com \"skidl\" \"MIT License\" KiCad generated netlist PCB board .py schematics hardware keyboard Eurorack",
+      "search_id": "search_f9cb8b64b38949b9d4449469be86aacb",
+      "hits": 18,
+      "reviewed_entries": [
+        "skimibowi"
+      ]
+    },
+    {
+      "key": "git",
+      "objective": "site:codeberg.org PCB \"CERN-OHL-P\" KiCad synthesizer audio power OR site:git.sr.ht",
+      "search_id": "search_7c50f693f494f83b6d8324e7cd4a03c2",
+      "hits": 18,
+      "reviewed_entries": [
+        "vco-revision"
+      ]
+    },
+    {
+      "key": "osh",
+      "objective": "site:certification.oshwa.org \"CERN-OHL-P\" KiCad motor control instrumentation RF power analog sensor",
+      "search_id": "search_c3642ca2a44a1c132f1b1fef5a9a12a5",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "vlm",
+      "objective": "site:zenodo.org/records printed circuit board thermal infrared thermography fault detection dataset PCBA defect inspection AOI license images",
+      "search_id": "search_be1a3b4161b02fd9cf65a9e8d91f946a",
+      "hits": 18,
+      "reviewed_entries": [
+        "pcb-vision",
+        "mpi-lighting",
+        "strand-inspection",
+        "dslr-restriction"
+      ]
+    },
+    {
+      "key": "rf",
+      "objective": "site:github.com KiCad \"CERN-OHL-P-2.0\" vector network analyzer RF VNA calibration SDR impedance matching board measured S-parameters",
+      "search_id": "search_1c725b06952482ef6fb27ecbf4864508",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "pow",
+      "objective": "site:github.com \"CERN-OHL-P-2.0\" KiCad controller FPGA PCIe DDR ethernet power BMS FOC robotics board schematic layout",
+      "search_id": "search_4fdc08739ca567af6e1aacd7e6199528",
+      "hits": 18,
+      "reviewed_entries": [
+        "ossc-notices"
+      ]
+    },
+    {
+      "key": "vco",
+      "objective": "site:github.com \"Rev\" \"fixed\" \"CERN-OHL-P\" synth PCB Eurorack changelog KiCad audio noise audio board fixes errata",
+      "search_id": "search_510ea0c72b71aa08d46c35aeb2fa37e9",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "hist",
+      "objective": "site:github.com \"Errata\" \"CERN-OHL-P-2.0\" board rev fix \"KiCad\" wrong polarity swapped resistors changelog PCB USB",
+      "search_id": "search_33410b128a555cbfbab783c4f1239804",
+      "hits": 18,
+      "reviewed_entries": [
+        "rcb-reset",
+        "charger-latch"
+      ]
+    },
+    {
+      "key": "fix",
+      "objective": "site:github.com \"Rev A\" \"Rev B\" \"errata\" \"KiCad\" pcb hardware board \"MIT\" fixed pullups swapped pins hardware revision failures",
+      "search_id": "search_ecfdfa4474aadccb3defdb1feea7d6a5",
+      "hits": 18,
+      "reviewed_entries": [
+        "mist-1010",
+        "pico-link"
+      ]
+    },
+    {
+      "key": "gl",
+      "objective": "site:gitlab.com \"CERN-OHL-P-2.0\" \"kicad_pcb\" board electronics instrument hardware",
+      "search_id": "search_021cae2b69ab4425abc9dc7a4b4e4431",
+      "hits": 18,
+      "reviewed_entries": [
+        "emr-tablet"
+      ]
+    },
+    {
+      "key": "cb",
+      "objective": "site:codeberg.org \"CERN-OHL-P-2.0\" \"kicad_pcb\" boards keyboards radio",
+      "search_id": "search_3021f89f1e35c75f948fd30ca0d7091a",
+      "hits": 18,
+      "reviewed_entries": [
+        "cyber-egg",
+        "roadside-poe",
+        "braille-keys",
+        "hf-transformer"
+      ]
+    },
+    {
+      "key": "sh",
+      "objective": "site:git.sr.ht kicad PCB .kicad_pcb \"license\" hardware MIT or CERN",
+      "search_id": "search_0570ec7f2ea48ef7afb5caaa30ba4034",
+      "hits": 9,
+      "reviewed_entries": []
+    },
+    {
+      "key": "data",
+      "objective": "site:zenodo.org/records \"S-parameters\" PCB measured Touchstone .s2p filter planar resonator open data",
+      "search_id": "search_e3cc13001dd0e55027f6a74592cac676",
+      "hits": 18,
+      "reviewed_entries": [
+        "component-nc"
+      ]
+    },
+    {
+      "key": "heat",
+      "objective": "site:zenodo.org/records power electronics PCB temperature measurements thermal images power semiconductor case junction temperatures dataset .csv thermography",
+      "search_id": "search_77d0b8ea6168b7d0e0d9d1b2fbb78e4f",
+      "hits": 18,
+      "reviewed_entries": [
+        "cell-heating",
+        "sun-cycling"
+      ]
+    },
+    {
+      "key": "ee",
+      "objective": "site:zenodo.org/records \"KiCad\" electronics circuit design files sensors amplifiers PCB measurement hardware schematic CC-BY CERN-OHL-P",
+      "search_id": "search_beb2b822f6a8cbbcd12bd749e80810e6",
+      "hits": 18,
+      "reviewed_entries": [
+        "power-sensor",
+        "oasis-iepe",
+        "passstat"
+      ]
+    },
+    {
+      "key": "fig",
+      "objective": "site:figshare.com thermal maps printed circuit board image solder defect dataset original optical images assembled PCB CC BY",
+      "search_id": "search_a714af80585c012556a4355e0992ba04",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "har",
+      "objective": "site:dataverse.harvard.edu printed circuit board electronics dataset schematics S-parameter hardware data PCB",
+      "search_id": "search_57f1280aca4671b833617a338dd0d40e",
+      "hits": 7,
+      "reviewed_entries": []
+    },
+    {
+      "key": "dod",
+      "objective": "MIL-HDBK reliability derating thermal electronic components handbook DoD US government distribution statement A copyright",
+      "search_id": "search_093c1ace7db26ba6d1a02cb6690b595a",
+      "hits": 18,
+      "reviewed_entries": [
+        "equipment-guidance"
+      ]
+    },
+    {
+      "key": "bench",
+      "objective": "site:github.com \"ngspice\" \".meas\" \"MIT\" buck converter switching ripple RC filter transient testbench example .cir netlists",
+      "search_id": "search_c45bc74b96b169e0a5710c8363bbcdcd",
+      "hits": 18,
+      "reviewed_entries": [
+        "transient-examples"
+      ]
+    },
+    {
+      "key": "jos",
+      "objective": "site:joss.theoj.org KiCad PCB schematic open hardware electronic instrumentation board measurement hardware Journal of Open Source Hardware",
+      "search_id": "search_5058bb011b3282efac56af56f00755d0",
+      "hits": 15,
+      "reviewed_entries": []
+    },
+    {
+      "key": "navy",
+      "objective": "site:navy.mil electronics textbook NEETS module test equipment multimeter circuit measurement transistor amplifier troubleshooting printed circuit board public domain",
+      "search_id": "search_91552b3d9b1f9a6366d15556bc6ea1cc",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "army",
+      "objective": "site:army.mil TM electronics test equipment troubleshooting oscilloscopes waveform signal tracing circuits public domain US Army training",
+      "search_id": "search_7455b3189087090a8241bcbb39631cd2",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "open",
+      "objective": "site:pressbooks.pub \"Creative Commons Attribution 4.0\" operational amplifier electronics lab measurements active filter circuit design laboratory",
+      "search_id": "search_f90e301c24cd2893f564f71eb795b4cc",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "oer",
+      "objective": "site:pressbooks.bccampus.ca \"Creative Commons Attribution 4.0\" oscilloscope multimeter troubleshooting electrical circuits transformers measuring voltage current meter",
+      "search_id": "search_a9b8609ee28aa8e2922977506caf625d",
+      "hits": 18,
+      "reviewed_entries": [
+        "meter-pairs"
+      ]
+    },
+    {
+      "key": "emp",
+      "objective": "site:zenodo.org/records \"S-parameter\" \"measurement\" Touchstone measurements antenna s11 s21 dataset csv RF dielectric VNA calibration resonator",
+      "search_id": "search_f3122be56aaccb8db20507bec13a2e40",
+      "hits": 18,
+      "reviewed_entries": [
+        "chamber-lines",
+        "cryo-standards"
+      ]
+    },
+    {
+      "key": "aoi",
+      "objective": "site:zenodo.org/records optical solder joint PCB defect images dataset PCB components classification PCB-AOI assembly real PCBA solder joints",
+      "search_id": "search_72fc79f699c489f5a19da7797212336c",
+      "hits": 18,
+      "reviewed_entries": []
+    },
+    {
+      "key": "ph",
+      "objective": "site:zenodo.org/records \"PCB\" near field PCB thermal mapping infrared emission LED electronics thermal dataset experimental PCB current voltage circuit board images IR measurements",
+      "search_id": "search_0526d262e486fc0368514e1ff65d0977",
+      "hits": 18,
+      "reviewed_entries": []
+    }
+  ],
+  "extracts": [
+    {
+      "extract_id": "extract_a1b530f2c7d24050ff3923eda42225b8",
+      "query_ranks": [
+        "ee#1",
+        "ee#3",
+        "ee#2",
+        "heat#7",
+        "heat#14",
+        "vlm#17"
+      ],
+      "returned": 6,
+      "errors": 0
+    },
+    {
+      "extract_id": "extract_4e0566a47ee291df92a94b32192548e5",
+      "query_ranks": [
+        "hist#6",
+        "fix#15",
+        "git#9",
+        "code#10",
+        "cb#9",
+        "cb#4"
+      ],
+      "returned": 6,
+      "errors": 0
+    },
+    {
+      "extract_id": "extract_0a5a6ea73112287e206262f7cbe53e7e",
+      "query_ranks": [
+        "jou#1",
+        "jou#2",
+        "jou#13",
+        "jou#14",
+        "jou#15",
+        "osf#5"
+      ],
+      "returned": 6,
+      "errors": 0
+    },
+    {
+      "extract_id": "extract_2a362eb98ba24202939bb03349a40d28",
+      "query_ranks": [
+        "navy#1",
+        "army#1",
+        "dod#1",
+        "oer#3",
+        "oer#15",
+        "emp#6",
+        "vlm#2"
+      ],
+      "returned": 7,
+      "errors": 0
+    },
+    {
+      "extract_id": "extract_d280eadd6be23508c151e1713f1973d8",
+      "query_ranks": [
+        "op#4",
+        "net#1",
+        "wave#16",
+        "code#12",
+        "ski#3",
+        "code#8"
+      ],
+      "returned": 6,
+      "errors": 0
+    },
+    {
+      "extract_id": "extract_1abb5bfdb60f2188ac7ae60094967f79",
+      "query_ranks": [
+        "zen#12",
+        "data#7",
+        "ee#17",
+        "ee#4",
+        "cb#5",
+        "gl#9"
+      ],
+      "returned": 6,
+      "errors": 0
+    }
+  ]
+}
