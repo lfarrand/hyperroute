@@ -9,8 +9,21 @@ namespace kr::concurrent {
 using exact::Point;
 using Polygon = std::vector<Point>;
 enum class Kind {
-    Symbol, Move, Value, Pin, Wire, Label, Net, ECSet, PCSet, SCSet,
-    Placement, Track, Arc, Via, Pour
+    Symbol,
+    Move,
+    Value,
+    Pin,
+    Wire,
+    Label,
+    Net,
+    ECSet,
+    PCSet,
+    SCSet,
+    Placement,
+    Track,
+    Arc,
+    Via,
+    Pour
 };
 
 // Stable field IDs are independent of display names. Scope is a sheet, rule
@@ -66,13 +79,14 @@ struct Snapshot {
 // An atomic revision in conflict is held for review. Both original payloads
 // remain in history. Submit the reviewed fields after observing both parents.
 class ProjectReconciler {
-public:
+  public:
     explicit ProjectReconciler(std::string_view genesis = {}, unsigned workers = 1);
     Revision propose(const std::string& peer, std::vector<Edit>) const;
     collab::Receipt receive(const Revision&);
     const Snapshot& snapshot() const { return state_; }
     std::vector<Revision> history() const;
-private:
+
+  private:
     void reconcile();
     CausalOpLog log_;
     std::map<std::string, Revision> revisions_;
