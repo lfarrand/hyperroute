@@ -121,7 +121,9 @@ A Clang virtual filesystem overlay with the above substitutions and a
 deferred CMake source addition to `kr_worker_io` built `hyperroute`,
 `hyperroute-ai`, `hyperroute-ai-worker` and `kr_easyeda_to_kicad` with
 `KR_WERROR=ON`. All four showed `minos 14.0` in `otool -l`, with no
-unresolved floating parser symbol. The overlay and standalone builds were
+unresolved floating parser symbol. The 36 affected C++ translation
+units also passed separate syntax checks with the overlay, deployment
+target 14.0 and warnings as errors. The overlay and standalone builds were
 outside the checkout. Run the integrated suite on an actual macOS 14 host,
 Linux and Windows before shipping.
 
@@ -141,7 +143,12 @@ the report's expansion count. Exit 2 means the router left opens. The
 `workers` field reports the actual pool size, which may be smaller than the
 thread request. No run reported here used a time limit.
 
-At this commit only the two item 208 switches are CLI flags. For items 230
+For the stripped four-thread default, baseline, distance and original
+table-on sessions, `kicad_stripped` records additional KiCad imports and
+error checks without zone refill. The KiCad connection denominator always
+covers the whole board, even for a two-net screen.
+
+Of the four diagnostic switches, only the item 208 pair are CLI flags. For items 230
 and 290 a temporary copy of the CLI translation unit was compiled with
 the Release flags and linked ahead of the unmodified core archive and
 with the stock main object. At the ordinary `route_board(board, route_opt)`
@@ -159,6 +166,76 @@ call in `src/cli.cpp:10514` use these separate configurations.
   options, set `options.dru_engine = &engine` and call `route_board`.
   Read the counters immediately on return. Both arms use the stripped
   DSN geometry and the compiled board rules.
+
+## 206. Public fallback census
+
+The plan names six large boards and four private boards. The private
+inputs were outside this assignment. This is the requested fallback of
+eight demos plus Glasgow and ULX3S, the largest KRT files by byte count.
+It cannot close the ten-board study. The two thread counts agreed on
+all 597 waves, 93,309 negotiation searches and 1,469,325,037 negotiation
+expansions. All ten default sessions had zero new errors after import
+into their stripped boards.
+
+Run at default settings with `--profile-nets --profile-searches 100`
+and `--threads 1` or `--threads 4`. A wave is one dispatch. The JSON
+contains each negotiation pass, every wave's net, search and expansion
+counts, and the ordered slots with columns in `item206_wave_columns`.
+The net value is the board net index. Totals include serial retries.
+The longest fine searches include window sizes. The two census hashes
+are in thread request order and cover the passes and top searches using
+sorted compact JSON with ASCII escapes. Worker timing and task stealing
+are excluded. The last column checks wave slots, top searches, session
+bytes and total expansions together.
+
+| Board | Workers (1, 4) | Waves | Singletons | Negotiation searches | Negotiation expansions | All searches | All expansions | Equal |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| StickHub | 1, 4 | 140 | 120 | 2,878 | 4,314,302 | 3,906 | 8,840,897 | yes |
+| complex_hierarchy | 1, 4 | 25 | 13 | 454 | 821,867 | 551 | 1,029,658 | yes |
+| ecc83-pp | 1, 4 | 7 | 6 | 35 | 51,955 | 35 | 51,955 | yes |
+| interf_u | 1, 4 | 61 | 0 | 3,090 | 17,615,135 | 6,062 | 32,889,047 | yes |
+| coldfire | 1, 4 | 77 | 0 | 12,282 | 158,039,943 | 15,586 | 251,654,514 | yes |
+| multichannel_mixer | 1, 4 | 37 | 24 | 983 | 3,497,767 | 1,202 | 4,342,918 | yes |
+| pic_programmer | 1, 4 | 35 | 26 | 897 | 2,775,958 | 1,047 | 3,247,439 | yes |
+| video | 1, 4 | 77 | 0 | 38,496 | 733,268,361 | 46,694 | 1,003,230,893 | yes |
+| glasgow_revC | 1, 4 | 77 | 0 | 17,573 | 134,955,184 | 33,259 | 233,218,779 | yes |
+| ulx3s | 1, 4 | 61 | 0 | 16,621 | 413,984,565 | 21,824 | 502,891,487 | yes |
+
+## 208. Occupancy and distance bounds
+
+Occupancy reads frozen class tables. It should preserve default sessions.
+Distance changes the heuristic and can change paths. Compare thread
+counts within each arm separately from comparing that arm to its baseline.
+The JSON records all options, expansion counts, layer-cell payloads,
+lookups, own-copper corrections and byte comparisons. Occupancy matched
+the baseline on all four boards. A zero peak means
+there was no padded class to tabulate.
+
+The first comparison uses all nets at default settings. The last column
+compares occupancy against the default session and expansion count.
+
+| Board | Default expansions | Occupancy expansions | Peak bytes | Lookups | 1t = 4t | Default equal |
+|---|---:|---:|---:|---:|---:|---:|
+| coldfire | 251,654,514 | 251,654,514 | 48,564,600 | 61,251,444 | yes | yes |
+| video | 1,003,230,893 | 1,003,230,893 | 97,645,080 | 1,557,828 | yes | yes |
+| glasgow_revC | 233,218,779 | 233,218,779 | 0 | 0 | yes | yes |
+| ulx3s | 502,891,487 | 502,891,487 | 0 | 0 | yes | yes |
+
+Reverse Dijkstra builds a full-grid table before each search. The second
+comparison uses two screens. The native-grid screen selects two named nets
+per board with `--only-nets`. The pending all-net screen uses `--grid-um 800` and
+`--max-iterations 1`. Compare only against a baseline with the same scope.
+Two-net runs used two actual workers when four were requested. Distance
+guidance changed three of those four sessions. The expansion columns
+cover negotiation only. The last column compares
+the distance session to its matched baseline.
+
+| Board | Scope | Baseline | Distance | Tables | Bytes each | 1t = 4t | Same session |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| coldfire | two nets | 76,359 | 10,660 | 3 | 64,752,800 | yes | no |
+| video | two nets | 78,078 | 25,753 | 2 | 112,332,800 | yes | yes |
+| glasgow_revC | two nets | 1,208,323 | 251,801 | 114 | 12,751,200 | yes | no |
+| ulx3s | two nets | 5,748 | 311 | 8 | 14,781,504 | yes | no |
 
 ## 230. BGA reserve with retained pours
 
@@ -219,3 +296,61 @@ matched in routed count, via count and error signatures.
 | tigard | 290/290 | 108 | 16,395,620 | 48 | 48 | 0 | 0 | — |
 | ulx3s | 689/827 | 256 | 502,891,487 | 283 | 283 | 0 | 0 | — |
 | watchy | 178/192 | 73 | 7,190,299 | 219 | 219 | 0 | 0 | — |
+
+## 290. Pair clearance calls (in progress)
+
+None of these inputs has a companion `.kicad_dru` file. The original
+boards test the fallback path. Pair checks precede the net mask. Queries
+reach the resolver. Neither count represents every design rule check.
+Static and dynamic tests count rule matcher calls during routing and
+verification. Precomputation is counted separately.
+
+A second, **synthetic** control in progress adds the single same-class clearance rule
+in `item290_synthetic_rule` to temporary copies. Its results say nothing
+about the benefit on a real custom rule deck. The table is off by default.
+
+### Original boards
+
+28/28 session pairs matched byte for byte and in expansion count. 0 boards made at least one table lookup.
+
+| Board | Settings | Expansions | Pair checks | Queries | Static tests off | Static tests on | Lookups on | Equal |
+|---|---:|---:|---:|---:|---:|---:|---:|---:|
+| StickHub | screen | 181,296 | 32,757,644 | 383,043 | 0 | 0 | 0 | yes |
+| complex_hierarchy | screen | 54,162 | 3,501,657 | 0 | 0 | 0 | 0 | yes |
+| ecc83-pp | default | 51,820 | 888,085 | 0 | 0 | 0 | 0 | yes |
+| interf_u | screen | 3,428,169 | 664,831,617 | 56,222,168 | 0 | 0 | 0 | yes |
+| coldfire | screen | 3,898,013 | 2,267,283,778 | 71,271,341 | 0 | 0 | 0 | yes |
+| multichannel_mixer | screen | 277,158 | 373,818 | 105,291 | 0 | 0 | 0 | yes |
+| pic_programmer | screen | 186,617 | 12,786,206 | 409,902 | 0 | 0 | 0 | yes |
+| cap_chain | default | 3,252 | 390 | 0 | 0 | 0 | 0 | yes |
+| esp_prog | default | 999,956 | 3,037,914 | 203,132 | 0 | 0 | 0 | yes |
+| fb_t2q_fresh | screen | 537,189 | 179,302,562 | 137,018,333 | 0 | 0 | 0 | yes |
+| fb_t2q_human | screen | 628,174 | 209,560,624 | 159,571,783 | 0 | 0 | 0 | yes |
+| fb_t2q_pairs | screen | 537,189 | 179,302,562 | 137,018,333 | 0 | 0 | 0 | yes |
+| fb_t2q_pairs2 | screen | 484,174 | 151,719,614 | 114,915,309 | 0 | 0 | 0 | yes |
+| flat_hierarchy | screen | 181,639 | 15,757,920 | 1,590,025 | 0 | 0 | 0 | yes |
+| glasgow_revC | screen | 5,355,404 | 2,215,943,786 | 72,525,327 | 0 | 0 | 0 | yes |
+| haasoscope_pro_max_test | screen | 4,555,406 | 2,529,973 | 0 | 0 | 0 | 0 | yes |
+| lvds_converter_dualclk | default | 1,724,756 | 1,279,237 | 0 | 0 | 0 | 0 | yes |
+| orangecrab_ext_pll | screen | 2,114,453 | 14,750,211 | 611,969 | 0 | 0 | 0 | yes |
+| qfn_csi_underpad_diff | default | 1,193,100 | 328,589 | 148,961 | 0 | 0 | 0 | yes |
+| qfn_diffpair_escape | default | 4 | 854 | 854 | 0 | 0 | 0 | yes |
+| qfn_interior_pads | default | 38 | 3,867 | 2,770 | 0 | 0 | 0 | yes |
+| qfn_underpad_coupling | default | 0 | 0 | 0 | 0 | 0 | 0 | yes |
+| rp2350_fpga_eensy_prePlane | screen | 531,543 | 4,642,868 | 273,260 | 0 | 0 | 0 | yes |
+| sonde_u | screen | 15,508 | 45,434 | 0 | 0 | 0 | 0 | yes |
+| splitflap_driver | screen | 1,216,518 | 2,678,462 | 100,869 | 0 | 0 | 0 | yes |
+| tigard | screen | 1,480,306 | 5,869,483 | 511,233 | 0 | 0 | 0 | yes |
+| ulx3s | screen | 11,687,101 | 40,862,609 | 717,040 | 0 | 0 | 0 | yes |
+| watchy | screen | 691,246 | 1,484,482 | 268,263 | 0 | 0 | 0 | yes |
+
+Default rows used the automatic grid and normal routing settings.
+Screen rows used `--grid-um 600 --max-iterations 1 --repair-rounds 0 --no-cleanup`.
+The original boards used all nets. The separate synthetic controls on
+screen rows selected the first four two-pin nets in DSN order with
+`--only-nets`. Their exact net names are in the JSON.
+The grid and pass limits bound the work of the exact per-edge checks.
+Both arms used identical settings on each board and requested four threads.
+The JSON gives each arm's session SHA-256 and every measured counter.
+These screens leave default-setting qualification and exclusive StudyPC
+measurements open.
