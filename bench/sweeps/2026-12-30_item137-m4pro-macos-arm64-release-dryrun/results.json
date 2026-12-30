@@ -1,0 +1,429 @@
+{
+  "schema": 1,
+  "items": [
+    137,
+    20
+  ],
+  "date": "2026-12-30",
+  "commit": "ea3fdcd7a5bbe9025348bd0de59318fc67143e77",
+  "platform": "macos-arm64",
+  "release": "0.1.0",
+  "signature": "unsigned",
+  "environment": {
+    "cpu": "Apple M4 Pro",
+    "macos": "27.3.1 (26C91)",
+    "compiler": "Apple clang 21.0.0 (clang-2100.5.3.3)",
+    "cmake": "4.5.2",
+    "ninja": "1.13.2",
+    "catch2": "3.7.1",
+    "python": "3.12.16",
+    "pytest": "9.2.0",
+    "kicad_python": "3.9.13",
+    "pcbnew": "10.0.9",
+    "kicad_cli": "10.0.9"
+  },
+  "build": {
+    "type": "Release",
+    "minos": "27.3",
+    "sdk": "27.3",
+    "flags": [
+      "-O3",
+      "-DNDEBUG",
+      "-arch arm64",
+      "-ffp-contract=off",
+      "-Werror"
+    ],
+    "KR_REPRODUCIBLE_BUILD": true,
+    "KR_BUILD_GUI": false,
+    "ZERO_AR_DATE": 1,
+    "SOURCE_DATE_EPOCH": 1798654482
+  },
+  "baseline": {
+    "file": "bench/history/pc/0038_2026-12-26_item-296-repeatable-pc-results-for-kicad-demos_7684f17.json",
+    "commit": "7684f177a282f2f922fde1975689eb695a9dfd5d"
+  },
+  "threads": 16,
+  "prompt_text": "40x30 mm board with a 5 V status LED",
+  "artifacts": {
+    "hyperroute": {
+      "A": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+      "B": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-macos-arm64.metadata.json": {
+      "A": "bcb213f0fef03ac8f459152935204193906a1b01fa54fe6f82a38cfd08d7e48f",
+      "B": "bcb213f0fef03ac8f459152935204193906a1b01fa54fe6f82a38cfd08d7e48f"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-macos-arm64.provenance.json": {
+      "A": "193a22b66f9b295658691ae53213185509faf8f789e869f1641870be8fec8eeb",
+      "B": "193a22b66f9b295658691ae53213185509faf8f789e869f1641870be8fec8eeb"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-macos-arm64.sbom.json": {
+      "A": "dcef8a27e6ac0b5769b154b39093e7d0ed785dbce4a931934133d7f1e982b084",
+      "B": "dcef8a27e6ac0b5769b154b39093e7d0ed785dbce4a931934133d7f1e982b084"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip": {
+      "A": "51dc1096839236e33d9ab9464166d882152c926a5bdcb1f533713d9ec35f3635",
+      "B": "51dc1096839236e33d9ab9464166d882152c926a5bdcb1f533713d9ec35f3635"
+    },
+    "hyperroute-kicad-plugin-v0.1.0-macos-arm64.provenance.json": {
+      "A": "7e1c07f0870ead823381acdbbdc93dfabbce9a2040b26836f73ef74797983a12",
+      "B": "7e1c07f0870ead823381acdbbdc93dfabbce9a2040b26836f73ef74797983a12"
+    },
+    "hyperroute-kicad-plugin-v0.1.0-macos-arm64.sbom.json": {
+      "A": "8cf566d926aae0f40f3e0b71e37156d530d61815c55d3462691fbc465d99067a",
+      "B": "8cf566d926aae0f40f3e0b71e37156d530d61815c55d3462691fbc465d99067a"
+    },
+    "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip": {
+      "A": "0b0f5d74d96603de2cb4e70fccf9ff450eadaaefc122ec5fbd50cfac19167163",
+      "B": "0b0f5d74d96603de2cb4e70fccf9ff450eadaaefc122ec5fbd50cfac19167163"
+    },
+    "hyperroute-v0.1.0-macos-arm64.provenance.json": {
+      "A": "e6a550a26871f47b0e8f10d5218fa7f961790781de7537d48dff7e6099b0fa1a",
+      "B": "e6a550a26871f47b0e8f10d5218fa7f961790781de7537d48dff7e6099b0fa1a"
+    },
+    "hyperroute-v0.1.0-macos-arm64.sbom.json": {
+      "A": "9e7d5ce0c439cbcb33fdf82cca8ad1706026c5d8c69028670622fceb7c911904",
+      "B": "9e7d5ce0c439cbcb33fdf82cca8ad1706026c5d8c69028670622fceb7c911904"
+    },
+    "hyperroute-v0.1.0-macos-arm64.zip": {
+      "A": "198415fe62d45228fffdaa880633dcbf4458b238967b4009c3cfea746f61ea58",
+      "B": "198415fe62d45228fffdaa880633dcbf4458b238967b4009c3cfea746f61ea58"
+    },
+    "macos-arm64.manifest.json": {
+      "A": "a009a3230443ff09e0f61ee9c58e11a20ea91a87761ffb55e65db518ef9c3d3d",
+      "B": "a009a3230443ff09e0f61ee9c58e11a20ea91a87761ffb55e65db518ef9c3d3d"
+    }
+  },
+  "paths": {
+    "A": {
+      "golden": {
+        "passed": 3,
+        "assertions": 164,
+        "hash_mismatches": 0
+      },
+      "pytest": {
+        "passed": 152,
+        "failed": 0,
+        "skipped": 1,
+        "passed_by_module": {
+          "test_ai_release_dossier": 12,
+          "test_pcm_release": 11,
+          "test_release_jobset": 20,
+          "test_release_manifest": 38,
+          "test_reproducible_release": 15,
+          "test_checks": 46,
+          "test_brand_assets": 5,
+          "test_gui_options": 4,
+          "test_plugin_tabs": 1
+        }
+      },
+      "binaries": {
+        "cli/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        },
+        "pcm/plugins/bin/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        },
+        "plugin/hyperroute/bin/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        },
+        "plugin/hyperroute_ipc/bin/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        }
+      },
+      "prompt": {
+        "cli": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper_present": false
+        },
+        "pcm": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper_present": false
+        }
+      },
+      "live": {
+        "cli": {
+          "ecc83-pp": {
+            "connections": 20,
+            "routed": 20,
+            "router_routed": 20,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "pic_programmer": {
+            "connections": 125,
+            "routed": 125,
+            "router_routed": 125,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "complex_hierarchy": {
+            "connections": 112,
+            "routed": 112,
+            "router_routed": 112,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "opens": 0
+          }
+        },
+        "pcm": {
+          "ecc83-pp": {
+            "connections": 20,
+            "routed": 20,
+            "router_routed": 20,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "pic_programmer": {
+            "connections": 125,
+            "routed": 125,
+            "router_routed": 125,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "complex_hierarchy": {
+            "connections": 112,
+            "routed": 112,
+            "router_routed": 112,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "opens": 0
+          }
+        }
+      }
+    },
+    "B": {
+      "golden": {
+        "passed": 3,
+        "assertions": 164,
+        "hash_mismatches": 0
+      },
+      "pytest": {
+        "passed": 152,
+        "failed": 0,
+        "skipped": 1,
+        "passed_by_module": {
+          "test_ai_release_dossier": 12,
+          "test_pcm_release": 11,
+          "test_release_jobset": 20,
+          "test_release_manifest": 38,
+          "test_reproducible_release": 15,
+          "test_checks": 46,
+          "test_brand_assets": 5,
+          "test_gui_options": 4,
+          "test_plugin_tabs": 1
+        }
+      },
+      "binaries": {
+        "cli/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        },
+        "pcm/plugins/bin/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        },
+        "plugin/hyperroute/bin/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        },
+        "plugin/hyperroute_ipc/bin/hyperroute": {
+          "sha256": "b75adae877b5e4cadeb9091be8d1af91a63eb088804ab985a66249ff5c8132fc",
+          "file": "Mach-O 64-bit executable arm64",
+          "libraries": [
+            "/System/Library/Frameworks/Metal.framework/Versions/A/Metal",
+            "/System/Library/Frameworks/Foundation.framework/Versions/C/Foundation",
+            "/usr/lib/libc++.1.dylib",
+            "/usr/lib/libSystem.B.dylib"
+          ],
+          "rpaths": [],
+          "uuid": "D09C4DBB-1BF5-30B9-9DA1-323E93D5C8F5",
+          "signature": "adhoc",
+          "codesign_verify_exit": 0
+        }
+      },
+      "prompt": {
+        "cli": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper_present": false
+        },
+        "pcm": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper_present": false
+        }
+      },
+      "live": {
+        "cli": {
+          "ecc83-pp": {
+            "connections": 20,
+            "routed": 20,
+            "router_routed": 20,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "pic_programmer": {
+            "connections": 125,
+            "routed": 125,
+            "router_routed": 125,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "complex_hierarchy": {
+            "connections": 112,
+            "routed": 112,
+            "router_routed": 112,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "opens": 0
+          }
+        },
+        "pcm": {
+          "ecc83-pp": {
+            "connections": 20,
+            "routed": 20,
+            "router_routed": 20,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "pic_programmer": {
+            "connections": 125,
+            "routed": 125,
+            "router_routed": 125,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "opens": 0
+          },
+          "complex_hierarchy": {
+            "connections": 112,
+            "routed": 112,
+            "router_routed": 112,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "opens": 0
+          }
+        }
+      }
+    }
+  }
+}
