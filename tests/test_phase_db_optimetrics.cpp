@@ -121,6 +121,10 @@ TEST_CASE("Sobol and Latin normal yield retain tails and replay across worker co
         REQUIRE(std::abs(one.yield()-expected) < (d == Design::sobol ? 0.002 : 0.015));
         REQUIRE(one.yield() < 0.67);
     }
+    s.axes.push_back({"/stackup/0/df", 0, 0.02});
+    auto three = sweep(s, {Design::sobol, 16}, clear, measure);
+    REQUIRE(three.trials.size() == 16);
+    s.axes.pop_back();
     s.axes.erase(s.axes.begin());
     s.axes.front().sigma = 0;
     auto lhs = sweep(s, {Design::latin, 64}, clear, measure);
@@ -155,7 +159,16 @@ TEST_CASE("Reciprocity sensitivities match independent two-port shunt and eigenf
             for (std::size_t j = 0; j < 2; ++j)
                 check(slope.s[i][j], plus.sample.s[i][j], minus.sample.s[i][j]);
     }
-    const VerifiedRadius radius{0.02, 0.002};
+    int replays = 0;
+    auto replay = [&](double er, double loss) {
+        ++replays;
+        auto point = solve(er, loss);
+        return Response{point.sample.s, point.mode_hz};
+    };
+    const auto radius = verify_radius(m, d, {0.02, 0.002}, 1e-5, 1e-4, replay);
+    REQUIRE(replays == 4);
+    REQUIRE_THROWS(verify_radius(m, d, radius, 0, 1e-4, replay));
+    REQUIRE_THROWS(verify_radius(m, d, radius, 1e-5, 0, replay));
     const auto tuned = tune(m, d, radius, 0.001, 0.0001);
     REQUIRE(std::abs(tuned.s[0][0] - solve(4.001, 0.0101).sample.s[0][0]) < 1e-7);
     REQUIRE_THROWS_AS(tune(m, d, radius, 0.02, 0.001), std::out_of_range);

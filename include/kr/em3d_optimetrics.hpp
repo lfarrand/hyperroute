@@ -97,6 +97,12 @@ Derivatives adjoint(const Nominal&);
 struct VerifiedRadius {
     double eps_r, tan_delta;  // Absolute one-axis limits from independent validation.
 };
+// Validate both signs of each proposed radius against separate holdouts.
+// The callback takes absolute (eps_r, tan_delta). Limits apply to every S
+// entry (absolute) and to the complex eigenfrequency (relative).
+using MaterialReplay = std::function<Response(double, double)>;
+VerifiedRadius verify_radius(const Nominal&, const Derivatives&, VerifiedRadius,
+                             double max_s_error, double max_mode_error, const MaterialReplay&);
 // Throws out_of_range outside the verified weighted L1 ball.
 Response tune(const Nominal&, const Derivatives&, VerifiedRadius, double delta_eps, double delta_loss);
 
