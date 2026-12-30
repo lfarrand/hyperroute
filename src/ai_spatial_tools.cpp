@@ -241,6 +241,16 @@ Path leg(const Board& b, int net, const string& from, const string& to) {
 }
 }  // namespace
 
+std::optional<double> routed_pad_length_um(const Board& b, std::size_t from, std::size_t to) {
+    if (from >= b.pads.size() || to >= b.pads.size()) return std::nullopt;
+    const auto& a = b.pads[from];
+    const auto& z = b.pads[to];
+    if (!valid(a.net, b.nets) || a.net != z.net) return std::nullopt;
+    const auto path = Copper(b, a.net).between(a, z);
+    if (path.points.empty()) return std::nullopt;
+    return path.length;
+}
+
 string measure_switching_loop_area(const Snapshot& snapshot, const PowerStage& stage) {
     const Report report{snapshot, "measure_switching_loop_area"};
     const auto& b = snapshot.board;

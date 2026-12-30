@@ -4,7 +4,9 @@
 
 #include "kr/board.hpp"
 
+#include <cstddef>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -18,6 +20,10 @@ struct Snapshot {
     const Board& board;
     std::string board_sha256;
 };
+
+// Shortest planar copper centreline between two board pads on one net.
+// Missing pads, different nets and open circuits have no length.
+std::optional<double> routed_pad_length_um(const Board&, std::size_t from, std::size_t to);
 
 struct PowerStage {
     std::string vin_net, sw_net, gnd_net;
