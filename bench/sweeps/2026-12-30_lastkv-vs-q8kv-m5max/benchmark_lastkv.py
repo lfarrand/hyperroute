@@ -659,7 +659,8 @@ def collect(folder):
         return rows
 
     report = dict(status="in use", speed_claim=False, release_approved=False,
-                  decision="NO-GO", mlx=mx.__version__, source="2829a362f608ff4308aba81e9cd347aa33ee9af8",
+                  mlx=mx.__version__, harness_sha256=sha(Path(__file__)),
+                  source="2829a362f608ff4308aba81e9cd347aa33ee9af8",
                   donor=35, window_sink=ARMS, development={}, summary={}, blocks=[],
                   field_order=["pin", "net", "alt", "supply", "absolute_max", "drc_xy"])
     for model in FILES:
@@ -673,6 +674,16 @@ def collect(folder):
             for ref in ("A", "B"):
                 for row, baseline in zip(rows, table[ref]):
                     row["lost_vs_"+ref] = sum(a and not b for a, b in zip(baseline["exact"], row["exact"]))
+    # No automatic approval. Every candidate must first preserve all exact
+    # records and every development answer that the reference got right.
+    report["failed_candidates"] = [
+        arm for arm in ("C", "small", "large", "fit")
+        if any(sum(sum(r["exact"]) for r in report["summary"][m][arm]) < 12 or
+               report["development"][m]["scores"][arm]["losses"]["A"] or
+               report["development"][m]["scores"][arm]["losses"]["B"]
+               for m in FILES)
+    ]
+    report["decision"] = "NO-GO" if len(report["failed_candidates"]) == 4 else "review needed"
     report["retrieval_r5_q8"] = read("retrieval")
     assert len(report["retrieval_r5_q8"]) == 12
     report["summary"]["slot"] = {}
