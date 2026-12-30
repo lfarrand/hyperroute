@@ -380,6 +380,54 @@ PairPartDrag::PairPartDrag(Board& board, Selection selection, PairPartRules rule
     for (const auto& s : rules_.intent.coupled_pair_segments) rules_.intent.diff_pair_nets.insert(s.net);
 }
 
+namespace {
+
+XSignalAuditReport measure_drag(const Board& board, const DragTiming& binding) {
+    KiCadPcb pcb;
+    pcb.layers = binding.pin_table.layers;
+    pcb.stackup = binding.pin_table.stackup;
+    pcb.properties = binding.pin_table.properties;
+    const auto layers = pcb.copper_layer_names();
+    if (layers.size() != board.layers.size()) return {};
+    for (std::size_t i = 0; i < layers.size(); ++i)
+        if (board.layers[i].name != layers[i]) return {};
+    for (const auto& n : board.nets) pcb.nets.push_back({int(pcb.nets.size()) + 1, n.name});
+    std::map<std::string, std::size_t> parts;
+    for (const auto& pad : board.pads) {
+        if (pad.net < 0) continue;
+        const auto* native = binding.pin_table.find_pad(pad.ref, pad.pin);
+        if (!native || native->net_name != board.nets[pad.net].name) return {};
+        auto [it, fresh] = parts.emplace(pad.ref, pcb.footprints.size());
+        if (fresh) pcb.footprints.emplace_back().reference = pad.ref;
+        auto& out = pcb.footprints[it->second].pads.emplace_back(*native);
+        out.position_um = pad.pos;
+    }
+    for (const auto& w : board.fixed_wires) {
+        for (std::size_t i = 1; i < w.pts.size(); ++i) {
+            auto& s = pcb.segments.emplace_back();
+            s.start_um = w.pts[i - 1];
+            s.end_um = w.pts[i];
+            s.layer = layers[w.layer];
+            s.net_name = board.nets[w.net].name;
+            s.width_um = w.width;
+        }
+    }
+    for (const auto& v : board.fixed_vias) {
+        if (v.net < 0) continue;
+        const auto span = resolve_via_span(board, v);
+        if (!span.valid(int(layers.size()))) return {};
+        auto& via = pcb.vias.emplace_back();
+        via.position_um = v.pos;
+        via.net_name = board.nets[v.net].name;
+        via.span_layers.assign(layers.begin() + span.from, layers.begin() + span.to + 1);
+    }
+    auto options = binding.options;
+    options.discoveries = binding.paths.discoveries;
+    return audit_xsignals(pcb, binding.paths.xsignals, binding.paths.groups, options);
+}
+
+}  // namespace
+
 bool PairPartDrag::preview(Vec2 delta) {
     if (state_ != State::Dragging || !valid(delta) || !unchanged(board_, original_)) return false;
     Board next = board_;
@@ -397,13 +445,28 @@ bool PairPartDrag::preview(Vec2 delta) {
         }
         if (!legal(board_, next, rules_, options_, ref)) return false;
     }
+    if (rules_.timing) {
+        auto measured = measure_drag(next, *rules_.timing);
+        if (measured.status != "pass" || measured.xsignals.empty()) return false;
+        timing_ = std::move(measured);
+    }
     shown_ = std::move(next);
     delta_ = delta;
     return true;
 }
 
 bool PairPartDrag::finish() {
-    if (same(delta_, {}) || !preview(delta_)) return false;
+    if (same(delta_, {})) return false;
+    if (rules_.timing) {
+        const auto current = measure_drag(shown_, *rules_.timing);
+        if (current.status != "pass" || !std::ranges::equal(current.xsignals, timing_.xsignals,
+                [](const auto& a, const auto& b) {
+                    return a.name == b.name && a.start_pin == b.start_pin && a.end_pin == b.end_pin &&
+                           a.start_package == b.start_package && a.end_package == b.end_package &&
+                           a.total_delay_ps == b.total_delay_ps && a.delay_margin_ps == b.delay_margin_ps;
+                })) return false;
+    }
+    if (!preview(delta_)) return false;
     auto pads = shown_.pads;
     auto wires = shown_.fixed_wires;
     board_.pads.swap(pads);
@@ -415,6 +478,7 @@ bool PairPartDrag::finish() {
 void PairPartDrag::cancel() {
     if (state_ != State::Dragging) return;
     shown_ = original_;
+    if (rules_.timing) timing_ = measure_drag(shown_, *rules_.timing);
     delta_ = {};
     state_ = State::Closed;
 }
@@ -422,6 +486,7 @@ void PairPartDrag::cancel() {
 bool PairPartDrag::undo() {
     if (state_ != State::Applied || !unchanged(board_, shown_)) return false;
     shown_ = original_;
+    if (rules_.timing) timing_ = measure_drag(shown_, *rules_.timing);
     board_.pads.swap(original_.pads);
     board_.fixed_wires.swap(original_.fixed_wires);
     delta_ = {};

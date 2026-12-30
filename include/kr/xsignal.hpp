@@ -104,9 +104,17 @@ struct XSignalSpec {
     std::optional<double> start_package_delay_ps;
     std::optional<double> end_package_delay_ps;
     XSignalBudget budget;
+    bool require_declared_delays = false;
+    std::vector<std::string> ordered_nets = {};  // Optional binding, checked again on every audit.
 
     bool operator==(const XSignalSpec&) const = default;
 };
+
+// Resolve a linear member set by walking from the declared source. The
+// order of a native membership list is not the electrical traversal order.
+// Throws std::invalid_argument for a branch, cycle or ambiguous pin.
+XSignalSpec resolve_signal_chain(const KiCadPcb& pcb, XSignalSpec path,
+                                 const std::vector<std::string>& members);
 
 struct XSignalGroupSpec {
     std::string name;
@@ -264,6 +272,18 @@ struct XSignalSeriesBreakdown {
     bool delay_declared = false;
 };
 
+// Package length is independent physical evidence. When it alone is
+// available, estimate flight time with nominal Er=4 (149.896229 um/ps).
+struct EndpointDelay {
+    std::optional<double> ps;
+    std::optional<double> length_um;
+    std::string source = "unknown";
+    bool declared() const { return source == "override" || source == "die_delay"; }
+    bool operator==(const EndpointDelay&) const = default;
+};
+
+EndpointDelay resolve_endpoint_delay(const KiCadPad& pad, std::optional<double> override_ps = {});
+
 struct XSignalMeasurement {
     std::string name;
     std::string class_name;
@@ -288,6 +308,9 @@ struct XSignalMeasurement {
     double via_barrel_length_mm = 0.0;
     double via_barrel_delay_ps = 0.0;
     double series_delay_ps = 0.0;
+    EndpointDelay start_package, end_package;
+    bool delays_declared = false;
+    std::optional<double> delay_margin_ps;  // Smallest signed slack across applicable time limits.
     double start_package_delay_ps = 0.0;
     double end_package_delay_ps = 0.0;
     double die_length_mm = 0.0;
@@ -332,12 +355,22 @@ struct XSignalPairAuditSummary {
     std::string status = "unassessed";
 };
 
+// Net and layer scoped, so applying a pair profile cannot recalibrate
+// unrelated tracks on the same foil.
+struct SignalTraceProfile {
+    double width_um, ps_per_mm, effective_er;
+    std::string mate = {};
+    double gap_um = 0;
+};
+using SignalTraceProfiles = std::map<std::pair<std::string, std::string>, SignalTraceProfile>;
+
 struct XSignalAuditOptions {
     bool include_via_barrel = true;
     bool read_board_properties = true;
     bool flag_missing_component_delays = true;
     std::optional<PairDelayCalibration> calibration;
     std::vector<XSignalDiscoverySpec> discoveries;
+    SignalTraceProfiles profiles = {};
 };
 
 struct XSignalAuditReport {
@@ -406,6 +439,7 @@ struct XSignalTuneOptions {
     double lead_margin_um = 250.0;
     std::optional<PairDelayCalibration> calibration;
     std::vector<Box> extra_keepout_boxes_um;
+    SignalTraceProfiles profiles = {};
 };
 
 struct XSignalTuneResult {

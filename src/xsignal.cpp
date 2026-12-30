@@ -14,6 +14,7 @@
 #include <queue>
 #include <set>
 #include <sstream>
+#include <stdexcept>
 #include <tuple>
 #include <utility>
 
@@ -338,6 +339,8 @@ void parse_xsignal_obj(const XJsonVal& v, const std::string& p, XSignalSpec& out
         if (k == "name") expect_str(fv, fp, out.name, errs);
         else if (k == "class" || k == "class_name") expect_str(fv, fp, out.class_name, errs);
         else if (k == "group" || k == "group_name") expect_str(fv, fp, out.group_name, errs);
+        else if (k == "require_declared_delays") expect_bool(fv, fp, out.require_declared_delays, errs);
+        else if (k == "ordered_nets") expect_str_list(fv, fp, out.ordered_nets, errs);
         else if (k == "start_pin") expect_str(fv, fp, out.start_pin, errs);
         else if (k == "end_pin") expect_str(fv, fp, out.end_pin, errs);
         else if (k == "diff_pair_name") expect_str(fv, fp, out.diff_pair_name, errs);
@@ -526,6 +529,15 @@ std::string serialize_one_xsignal(const XSignalSpec& xs) {
     if (!xs.mate_xsignal.empty()) os << ", \"mate_xsignal\": " << json_escape(xs.mate_xsignal);
     if (xs.start_package_delay_ps) os << ", \"start_package_delay_ps\": " << canonical_number(*xs.start_package_delay_ps);
     if (xs.end_package_delay_ps) os << ", \"end_package_delay_ps\": " << canonical_number(*xs.end_package_delay_ps);
+    if (xs.require_declared_delays) os << ", \"require_declared_delays\": true";
+    if (!xs.ordered_nets.empty()) {
+        os << ", \"ordered_nets\": [";
+        for (std::size_t i = 0; i < xs.ordered_nets.size(); ++i) {
+            if (i) os << ", ";
+            os << json_escape(xs.ordered_nets[i]);
+        }
+        os << "]";
+    }
     if (!xs.series_components.empty()) {
         os << ", \"series_components\": [";
         for (std::size_t i = 0; i < xs.series_components.size(); ++i) {
@@ -1105,8 +1117,21 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
             const std::size_t nb = pt_nodes[layer][ib];
             if (na == nb) continue;
             const double len_um = norm(kept_pts[layer][ib] - kept_pts[layer][ia]) * acc.len_scale;
-            const double er_eff = delay_model.track_effective_er(layer, acc.width_um);
-            const double ps_per_um = delay_model.track_ps_per_um(layer, acc.width_um);
+            double er_eff = delay_model.track_effective_er(layer, acc.width_um);
+            double ps_per_um = delay_model.track_ps_per_um(layer, acc.width_um);
+            const auto profile = options.profiles.find({net_name, delay_model.copper_layers[layer]});
+            if (profile != options.profiles.end()) {
+                const auto& p = profile->second;
+                if (std::abs(p.width_um - acc.width_um) > 1e-6 || !std::isfinite(p.ps_per_mm) ||
+                    !(p.ps_per_mm > 0) || !std::isfinite(p.width_um) || !(p.effective_er >= 1)) {
+                    out_findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", spec.name,
+                                                        "Stale or incomplete trace profile for " + net_name));
+                    return meas;
+                }
+                meas.delay_model = "stackup_profile";
+                ps_per_um = p.ps_per_mm / 1000;
+                er_eff = p.effective_er;
+            }
 
             XGraphEdge ce;
             ce.u = na;
@@ -1323,6 +1348,12 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
     }
     push_unique_str(net_order, end_pad->net_name);
     meas.net_names = std::move(net_order);
+    if (!spec.ordered_nets.empty() && spec.ordered_nets != meas.net_names) {
+        meas.connected = false;
+        out_findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", spec.name,
+                                            "The saved net order no longer matches this path."));
+        return meas;
+    }
 
     for (const auto& [nl, agg] : seg_by_net_layer) {
         XSignalNetSegmentBreakdown nb;
@@ -1336,19 +1367,21 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
         meas.net_segments.push_back(std::move(nb));
     }
 
-    // Endpoint package delays and die lengths.
-    if (spec.start_package_delay_ps) meas.start_package_delay_ps = *spec.start_package_delay_ps;
-    else if (start_pad->package_delay_ps) meas.start_package_delay_ps = *start_pad->package_delay_ps;
-
-    if (spec.end_package_delay_ps) meas.end_package_delay_ps = *spec.end_package_delay_ps;
-    else if (end_pad->package_delay_ps) meas.end_package_delay_ps = *end_pad->package_delay_ps;
-
-    if (start_pad->package_length_um && *start_pad->package_length_um > 0.0) {
-        meas.die_length_mm += (*start_pad->package_length_um) / 1000.0;
-    }
-    if (end_pad->package_length_um && *end_pad->package_length_um > 0.0) {
-        meas.die_length_mm += (*end_pad->package_length_um) / 1000.0;
-    }
+    meas.start_package = resolve_endpoint_delay(*start_pad, spec.start_package_delay_ps);
+    meas.end_package = resolve_endpoint_delay(*end_pad, spec.end_package_delay_ps);
+    meas.start_package_delay_ps = meas.start_package.ps.value_or(0);
+    meas.end_package_delay_ps = meas.end_package.ps.value_or(0);
+    meas.die_length_mm = (meas.start_package.length_um.value_or(0) + meas.end_package.length_um.value_or(0)) / 1000;
+    meas.delays_declared = meas.start_package.declared() && meas.end_package.declared() &&
+        std::ranges::all_of(meas.series_components, &XSignalSeriesBreakdown::delay_declared);
+    const bool missing = (spec.require_declared_delays && !meas.delays_declared) ||
+                         meas.start_package.source == "invalid" || meas.end_package.source == "invalid" ||
+                         std::ranges::any_of(meas.series_components, [](const auto& part) {
+                             return !std::isfinite(part.propagation_delay_ps) || part.propagation_delay_ps < 0;
+                         });
+    if (missing)
+        out_findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", spec.name,
+                                            "Missing or invalid required package or series delay."));
 
     meas.total_length_mm = meas.copper_length_mm +
                            (options.include_via_barrel ? meas.via_barrel_length_mm : 0.0) +
@@ -1419,7 +1452,11 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
         out_findings.push_back(std::move(f));
     }
 
-    meas.status = failed ? "fail" : "pass";
+    if (spec.budget.min_delay_ps) meas.delay_margin_ps = meas.total_delay_ps - *spec.budget.min_delay_ps;
+    if (spec.budget.max_delay_ps)
+        meas.delay_margin_ps = std::min(meas.delay_margin_ps.value_or(std::numeric_limits<double>::infinity()),
+                                        *spec.budget.max_delay_ps - meas.total_delay_ps);
+    meas.status = failed ? "fail" : missing ? "unassessed" : "pass";
     return meas;
 }
 
@@ -1610,6 +1647,75 @@ std::string StackupDelayModel::status_name() const {
 // ---------------------------------------------------------------------------
 // Series passive discovery and automatic xSignal topology discovery
 // ---------------------------------------------------------------------------
+
+EndpointDelay resolve_endpoint_delay(const KiCadPad& pad, std::optional<double> override_ps) {
+    const auto length = pad.package_length_um;
+    const auto time = override_ps ? override_ps : pad.package_delay_ps;
+    auto bad = [](auto v) { return v && (!std::isfinite(*v) || *v < 0); };
+    if (bad(length) || bad(time)) return {{}, {}, "invalid"};
+    if (time) return {time, length, override_ps ? "override" : "die_delay"};
+    if (length) return {*length / 149.896229, length, "estimated_from_die_length"};
+    return {};
+}
+
+XSignalSpec resolve_signal_chain(const KiCadPcb& pcb, XSignalSpec path,
+                                 const std::vector<std::string>& members) {
+    auto reject = [&](const char* reason) { throw std::invalid_argument(path.name + ": " + reason); };
+    const auto* current = find_pad_by_spec(pcb, path.start_pin);
+    const auto* end = find_pad_by_spec(pcb, path.end_pin);
+    if (!current || !end || current == end) reject("missing or ambiguous endpoint");
+    std::set<std::string> remaining(members.begin(), members.end());
+    if (remaining.empty() || remaining.contains("") || remaining.size() != members.size())
+        reject("empty or repeated net");
+    std::map<std::string, std::vector<const KiCadPad*>> pads;
+    std::map<std::string, const KiCadFootprint*> parts;
+    for (const auto& fp : pcb.footprints) {
+        for (const auto& pad : fp.pads) {
+            if (!remaining.contains(pad.net_name)) continue;
+            if (pad.pad_number.empty() || pad.footprint_ref != fp.reference ||
+                parts.try_emplace(fp.reference, &fp).first->second != &fp)
+                reject("ambiguous part or pin");
+            pads[pad.net_name].push_back(&pad);
+        }
+    }
+    std::vector<XSignalSeriesComponentSpec> hops;
+    std::vector<std::string> order;
+    while (true) {
+        const auto& net = current->net_name;
+        if (!remaining.erase(net) || pads[net].size() != 2) reject("branched, missing or cyclic net");
+        order.push_back(net);
+        const auto* input = pads[net].front() == current ? pads[net].back() : pads[net].front();
+        if (input == end) break;
+        const auto& fp = *parts.at(input->footprint_ref);
+        const auto kind = fp.pads.size() == 2 ? classify_two_pin_passive(fp) :
+                          fp.pads.size() == 4 && is_four_pin_cmc_ref(fp) ? "common_mode_choke" : "";
+        if (kind.empty()) reject("unsupported series part");
+        const KiCadPad* output = nullptr;
+        for (const auto& pad : fp.pads) {
+            if (!remaining.contains(pad.net_name)) continue;
+            if (output || pad.pad_number == input->pad_number) reject("ambiguous passive pins");
+            output = &pad;
+        }
+        if (!output) reject("missing passive exit");
+        XSignalSeriesComponentSpec hop{fp.reference, kind, input->pad_number, output->pad_number, {}};
+        if (!path.series_components.empty()) {
+            if (hops.size() >= path.series_components.size()) reject("truncated hop list");
+            const auto& saved = path.series_components[hops.size()];
+            if (saved.ref != hop.ref || (!saved.in_pin.empty() && saved.in_pin != hop.in_pin) ||
+                (!saved.out_pin.empty() && saved.out_pin != hop.out_pin) ||
+                (saved.kind != "series_passive" && saved.kind != kind)) reject("passive mismatch");
+            hop.propagation_delay_ps = saved.propagation_delay_ps;
+        }
+        hops.push_back(std::move(hop));
+        current = output;
+    }
+    if (!remaining.empty() || (!path.ordered_nets.empty() && order != path.ordered_nets) ||
+        (!path.series_components.empty() && path.series_components.size() != hops.size()))
+        reject("inconsistent chain membership");
+    path.series_components = std::move(hops);
+    path.ordered_nets = std::move(order);
+    return path;
+}
 
 std::vector<SeriesPassiveLink> discover_series_passive_links(const KiCadPcb& pcb) {
     std::vector<SeriesPassiveLink> links;
@@ -1864,11 +1970,9 @@ XSignalDiscoveryResult discover_xsignals(const KiCadPcb& pcb, const XSignalDisco
 
             auto pd_start = spec.package_delays_ps.find(xs.start_pin);
             if (pd_start != spec.package_delays_ps.end()) xs.start_package_delay_ps = pd_start->second;
-            else if (chosen.start_pad->package_delay_ps) xs.start_package_delay_ps = chosen.start_pad->package_delay_ps;
 
             auto pd_end = spec.package_delays_ps.find(xs.end_pin);
             if (pd_end != spec.package_delays_ps.end()) xs.end_package_delay_ps = pd_end->second;
-            else if (chosen.end_pad->package_delay_ps) xs.end_package_delay_ps = chosen.end_pad->package_delay_ps;
 
             if (paths.size() > 1) {
                 out.findings.push_back(make_finding(
@@ -2009,6 +2113,20 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
                         "equal layer spacing.");
     }
 
+    for (const auto& [scope, p] : options.profiles) {
+        const auto& [net, layer] = scope;
+        if (p.mate.empty()) continue;
+        double gap = std::numeric_limits<double>::infinity();
+        for (const auto* a : pcb.segments_on_net(net))
+            for (const auto* b : pcb.segments_on_net(p.mate))
+                if (a->layer == layer && b->layer == layer)
+                    gap = std::min(gap, dist_segment_segment(a->start_um, a->end_um, b->start_um, b->end_um) -
+                                        (a->width_um + b->width_um) / 2);
+        if (!std::isfinite(gap) || !(std::abs(gap - p.gap_um) <= 0.002))
+            rep.findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", net,
+                                                "Pair gap does not match profile on " + layer));
+    }
+
     const auto all_series_links = discover_series_passive_links(pcb);
 
     std::map<std::string, std::size_t> xs_index;
@@ -2016,6 +2134,21 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
         xs_index[name] = rep.xsignals.size();
         rep.xsignals.push_back(
             measure_one_xsignal(pcb, spec, delay_model, all_series_links, options, rep.findings));
+    }
+
+    // Explicit declarations for one physical pin must agree across paths.
+    std::map<const KiCadPad*, double> declared;
+    for (const auto& [name, path] : merged_xs) {
+        auto check = [&](const std::string& pin, std::optional<double> ps) {
+            const auto* pad = find_pad_by_spec(pcb, pin);
+            if (pad && ps && declared.emplace(pad, *ps).first->second != *ps) {
+                rep.xsignals[xs_index.at(name)].status = "unassessed";
+                rep.findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", name,
+                                                    "Conflicting package overrides for " + pin));
+            }
+        };
+        check(path.start_pin, path.start_package_delay_ps);
+        check(path.end_pin, path.end_package_delay_ps);
     }
 
     // Evaluate differential pairs.
@@ -2109,7 +2242,12 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
             f.units = "ps";
             rep.findings.push_back(std::move(f));
         }
-        ps.status = pair_fail ? "fail" : "pass";
+        if (ps.skew_limit_ps) {
+            tighten(mp.delay_margin_ps, *ps.skew_limit_ps - ps.abs_delay_skew_ps);
+            tighten(mn.delay_margin_ps, *ps.skew_limit_ps - ps.abs_delay_skew_ps);
+        }
+        const bool incomplete = mp.status == "unassessed" || mn.status == "unassessed";
+        ps.status = pair_fail ? "fail" : incomplete ? "unassessed" : "pass";
         if (pair_fail) {
             mp.status = "fail";
             mn.status = "fail";
@@ -2232,9 +2370,18 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
         for (std::size_t idx : member_indices) {
             rep.xsignals[idx].group_skew_mm = gs.spread_length_mm;
             rep.xsignals[idx].group_skew_ps = gs.spread_delay_ps;
-            if (grp_fail) rep.xsignals[idx].status = "fail";
+            auto& m = rep.xsignals[idx];
+            if (gs.tolerance_ps) {
+                tighten(m.delay_margin_ps, *gs.tolerance_ps - gs.spread_delay_ps);
+                if (grp.target_delay_ps)
+                    tighten(m.delay_margin_ps, *gs.tolerance_ps - std::abs(m.total_delay_ps - *grp.target_delay_ps));
+            }
+            if (grp_fail) m.status = "fail";
         }
-        gs.status = grp_fail ? "fail" : "pass";
+        const bool incomplete = std::ranges::any_of(member_indices, [&](auto idx) {
+            return rep.xsignals[idx].status == "unassessed";
+        });
+        gs.status = grp_fail ? "fail" : incomplete ? "unassessed" : "pass";
         rep.groups.push_back(std::move(gs));
     }
 
@@ -2304,6 +2451,10 @@ std::string format_xsignal_audit_json(const XSignalAuditReport& report) {
         o << "      \"series_delay_ps\": " << fmt_num(m.series_delay_ps, 4) << ",\n";
         o << "      \"start_package_delay_ps\": " << fmt_num(m.start_package_delay_ps, 4) << ",\n";
         o << "      \"end_package_delay_ps\": " << fmt_num(m.end_package_delay_ps, 4) << ",\n";
+        o << "      \"start_package_source\": " << json_escape(m.start_package.source) << ",\n";
+        o << "      \"end_package_source\": " << json_escape(m.end_package.source) << ",\n";
+        o << "      \"delays_declared\": " << (m.delays_declared ? "true" : "false") << ",\n";
+        o << "      \"delay_margin_ps\": " << (m.delay_margin_ps ? fmt_num(*m.delay_margin_ps, 4) : "null") << ",\n";
         o << "      \"die_length_mm\": " << fmt_num(m.die_length_mm, 4) << ",\n";
         o << "      \"total_length_mm\": " << fmt_num(m.total_length_mm, 4) << ",\n";
         o << "      \"total_delay_ps\": " << fmt_num(m.total_delay_ps, 4) << ",\n";

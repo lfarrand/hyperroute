@@ -128,6 +128,8 @@ struct LengthMatchOptions {
 
     // Optional named xSignal definitions, groups, and discovery specs (plan item 408).
     std::optional<XSignalConfig> xsignal_config;
+    bool persist_xsignal_properties = false;
+    SignalTraceProfiles xsignal_profiles = {};
 };
 
 // Quasi-static delay for a homogeneous dielectric and finite-thickness microstrip.
@@ -162,6 +164,9 @@ struct SeriesChainBreakdown {
     double via_barrel_length_um = 0.0;
     double via_barrel_delay_ps = 0.0;
     double die_length_um = 0.0;
+    EndpointDelay start_package, end_package;
+    double series_delay_ps = 0;
+    std::optional<double> delay_margin_ps;
     double die_delay_ps = 0.0;
     std::string die_delay_source = "none";  // "die_delay", "estimated_from_die_length", "mixed", "none"
     double copper_delay_ps = 0.0;
@@ -196,6 +201,8 @@ struct LengthPattern {
     double begin_um = 0, end_um = 0;
     double amplitude_um = 0, min_amplitude_um = 0, max_amplitude_um = 0;
     int bumps = 0;
+    std::string xsignal_name = {};
+    std::optional<XSignalMeasurement> measured_path = {};  // Refreshed on reopen, never serialized.
 };
 
 struct LengthPatternEdit {
@@ -204,9 +211,9 @@ struct LengthPatternEdit {
 
 // Reject damaged records, changed members and duplicate ownership. Stage
 // the returned command on the source document to preview it before Accept.
-std::vector<LengthPattern> read_length_patterns(const KiCadPcb& pcb);
+std::vector<LengthPattern> read_length_patterns(const KiCadPcb& pcb, const XSignalAuditOptions& timing = {});
 GuiCommand preview_length_pattern(const GuiSnapshot& source, std::string_view id,
-                                  const LengthPatternEdit& edit);
+                                  const LengthPatternEdit& edit, const XSignalAuditOptions& timing = {});
 
 struct LengthMatchMemberReport {
     std::string name;

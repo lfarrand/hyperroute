@@ -2,7 +2,9 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <memory>
 #include <set>
+#include "kr/xsignal.hpp"
 #include <string>
 #include <variant>
 #include <vector>
@@ -22,12 +24,21 @@ struct DragPair {
     double fixed_p_ps = 0, fixed_n_ps = 0;
 };
 
+// The caller owns a live pin table and path definitions. Copper always
+// comes from the candidate Board in board coordinates, never a saved preview.
+struct DragTiming {
+    KiCadPcb pin_table;
+    XSignalConfig paths;
+    XSignalAuditOptions options;
+};
+
 // Supply locks absent from the DSN board, and limits for each affected pair.
 struct PairPartRules {
     std::set<std::string> locked_parts;
     std::set<std::size_t> locked_pads;
     std::vector<DragPair> pairs;
     ProtectedIntent intent;
+    std::shared_ptr<const DragTiming> timing = {};
 };
 
 class PairPartDrag {
@@ -42,6 +53,7 @@ public:
     // middle third of each selected span. Both ends remain fixed.
     bool preview(Vec2 delta);
     const Board& shown() const { return shown_; }
+    const XSignalAuditReport& timing() const { return timing_; }
     Vec2 last_legal() const { return delta_; }
     // Accept the displayed position, even after a blocked cursor sample.
     bool finish();
@@ -55,6 +67,7 @@ private:
     PairPartRules rules_;
     RouterOptions options_;
     Board original_, shown_;
+    XSignalAuditReport timing_;
     Vec2 delta_{};
     State state_ = State::Dragging;
 };

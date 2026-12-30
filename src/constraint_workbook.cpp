@@ -191,6 +191,19 @@ void check_scopes(const DruRuleEngine& e, const Values& values) {
     }
 }
 
+// Both the transaction preview and the final routed intent must respect
+// the native rules, including pair-only floors and ceilings.
+void apply_pair_profile(const KiCadPcb& board, const KiCadDesignRules& rules, DiffPairIntent& intent,
+                        const std::string& layer, const ProfileGeometry& g) {
+    intent.preferred_width_um = g.width_um;
+    intent.preferred_gap_um = g.gap_um;
+    intent.strict_preference = true;
+    intent.allowed_layers = {layer};
+    const auto resolved = resolve_diff_pair_rules(board, intent, rules, layer);
+    if (!resolved.ok || resolved.effective_width_um != g.width_um || resolved.effective_gap_um != g.gap_um)
+        throw std::invalid_argument("pair rule conflict for " + intent.name);
+}
+
 void check_bounds(const WorkbookLimit& low, const WorkbookLimit& high) {
     if (low.value && high.value && *low.value > *high.value)
         throw std::invalid_argument(low.winner + " exceeds " + high.winner);
@@ -200,6 +213,9 @@ void check_bounds(const WorkbookLimit& low, const WorkbookLimit& high) {
 
 struct ConstraintWorkbook::State {
     Sheet sheet;
+    Profiles profiles;
+    std::map<std::pair<std::string, std::string>, ProfileGeometry> geometry;
+    KiCadDesignRules rules;
     Values values;
     DruRuleEngine engine;
 };
@@ -247,9 +263,10 @@ ConstraintWorkbook::ConstraintWorkbook(KiCadPcb board, KiCadDesignRules rules, D
     live_ = compile({});
 }
 
-ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet) const {
+ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, const Profiles& profiles) const {
     auto state = std::make_shared<State>();
     state->sheet = sheet;
+    state->profiles = profiles;
     auto rules = rules_;
     auto config = config_;
     auto inputs = sheet;
@@ -325,6 +342,57 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet) con
             check_bounds(get("min"), get("max"));
         }
     }
+    for (const auto& [scope, profile] : profiles) {
+        const auto& [row, layer] = scope;
+        const auto stack = profile.stack.sample_stackup(board_, profile.region, profile.frequency_hz);
+        if (board_.stackup.has_stackup) {
+            const auto& native = board_.stackup;
+            auto foil = [](const auto& a, const auto& b) {
+                return a.canonical_name == b.canonical_name && a.thickness_um == b.thickness_um;
+            };
+            auto ply = [](const auto& a, const auto& b) {
+                return a.material == b.material && a.thickness_um == b.thickness_um &&
+                       a.epsilon_r == b.epsilon_r && a.loss_tangent == b.loss_tangent;
+            };
+            if (!std::ranges::equal(stack.copper_layers, native.copper_layers, foil) ||
+                !std::ranges::equal(stack.dielectrics, native.dielectrics, ply) ||
+                !std::ranges::equal(stack.solder_masks, native.solder_masks, ply))
+                throw std::invalid_argument("profile and board stack differ");
+        }
+        const auto solved = solve_routing_profile(profile);
+        if (!sheet.contains({row, "width", {}, layer}) || !sheet.contains({row, "diff_pair_gap", {}, layer}))
+            throw std::invalid_argument("incomplete profile geometry");
+        const int index = e.layer_index(layer);
+        bool matched = false;
+        for (const auto& net : board_.nets) {
+            const int id = e.net_index(net.name);
+            if (id < 0) continue;
+            const auto& classes = e.net_classes_for(id);
+            if (std::find(classes.begin(), classes.end(), row) == classes.end()) continue;
+            matched = true;
+            const auto width = e.query_track_width({id, index, DruItemType::Track, {}, {}});
+            const auto gap = effective(e, state->values, rules_, id, index, "diff_pair_gap");
+            const auto clearance = effective(e, state->values, rules_, id, index, "clearance");
+            if (width.conflict || width.effective_um != solved.width_um || gap.value != solved.gap_um ||
+                clearance.value.value_or(0) > solved.gap_um)
+                throw std::invalid_argument("profile conflicts with effective rules for " + net.name);
+            if (!state->geometry.emplace(std::make_pair(net.name, layer), solved).second)
+                throw std::invalid_argument("ambiguous profile for " + net.name);
+        }
+        if (!matched) throw std::invalid_argument("profile class has no board nets");
+    }
+    if (!profiles.empty()) {
+        for (const auto& pair : discover_diff_pairs_by_name(board_)) {
+            for (const auto& layer : board_.copper_layer_names()) {
+                const auto p = state->geometry.find({pair.net_p, layer});
+                const auto n = state->geometry.find({pair.net_n, layer});
+                if (p == state->geometry.end() || n == state->geometry.end()) continue;
+                auto intent = pair;
+                apply_pair_profile(board_, rules, intent, layer, p->second);
+            }
+        }
+        state->rules = std::move(rules);
+    }
     return state;
 }
 
@@ -380,7 +448,7 @@ std::string quoted_field(const std::string& input, char delimiter) {
 
 }  // namespace
 
-ConstraintWorkbook::Preview ConstraintWorkbook::stage(const std::vector<WorkbookEdit>& edits, bool replace) const {
+ConstraintWorkbook::Preview ConstraintWorkbook::stage(const std::vector<WorkbookEdit>& edits, bool replace, const Profiles* profiles) const {
     try {
         Sheet patch;
         for (const auto& edit : edits) {
@@ -401,7 +469,12 @@ ConstraintWorkbook::Preview ConstraintWorkbook::stage(const std::vector<Workbook
         }
         Preview p;
         p.base_ = live_;
-        p.next_ = sheet == live_->sheet ? live_ : compile(sheet);
+        const Profiles empty;
+        const auto& bindings = profiles ? *profiles : replace ? empty : live_->profiles;
+        p.next_ = !profiles && sheet == live_->sheet && (!replace || live_->profiles.empty()) ?
+                      live_ : compile(sheet, bindings);
+        if (profiles)
+            for (const auto& [key, geometry] : p.next_->geometry) p.affected_nets.insert(key.first);
         if (p.next_ != live_) compare(p);
         return p;
     } catch (const std::invalid_argument& e) {
@@ -411,6 +484,59 @@ ConstraintWorkbook::Preview ConstraintWorkbook::stage(const std::vector<Workbook
 
 ConstraintWorkbook::Preview ConstraintWorkbook::preview(const std::vector<WorkbookEdit>& edits) const {
     return stage(edits, false);
+}
+
+ConstraintWorkbook::Preview ConstraintWorkbook::preview_profile(const RoutingProfile& profile) const {
+    try {
+        const auto solved = solve_routing_profile(profile);
+        const Cell width{profile.net_class, "width", {}, profile.layer};
+        const Cell gap{profile.net_class, "diff_pair_gap", {}, profile.layer};
+        auto bindings = live_->profiles;
+        bindings[{profile.net_class, profile.layer}] = profile;
+        return stage({{width, literal(solved.width_um, width)}, {gap, literal(solved.gap_um, gap)}},
+                     false, &bindings);
+    } catch (const std::invalid_argument& e) {
+        return rejected(e.what());
+    }
+}
+
+ProfileGeometry ConstraintWorkbook::profile(std::string_view net, std::string_view layer,
+                                             const StackupModel& current) const {
+    const auto it = live_->geometry.find({std::string(net), std::string(layer)});
+    if (it == live_->geometry.end()) throw std::invalid_argument("unassessed net or layer");
+    for (const auto& cls : engine().net_classes_for(engine().net_index(net))) {
+        auto binding = live_->profiles.find({cls, std::string(layer)});
+        if (binding != live_->profiles.end() && binding->second.stack.to_json() == current.to_json())
+            return it->second;
+    }
+    throw std::invalid_argument("stale profile material or layer");
+}
+
+SignalTraceProfiles ConstraintWorkbook::bind_profile(std::string_view net, std::string_view layer,
+                                                     const StackupModel& current, DiffPairIntent* pair) const {
+    const auto g = profile(net, layer, current);
+    const auto& d = pair ? g.pair.delay : g.single.delay;
+    SignalTraceProfile rate{g.width_um, d.ps_per_mm, d.effective_er};
+    SignalTraceProfiles rates;
+    if (!pair) {
+        rates[{std::string(net), std::string(layer)}] = rate;
+        return rates;
+    }
+    auto intent = *pair;
+    const auto other = profile(intent.net_n, layer, current);
+    if (intent.net_p != net || intent.net_p == intent.net_n || other.width_um != g.width_um ||
+        other.gap_um != g.gap_um || other.pair.delay.ps_per_mm != d.ps_per_mm ||
+        (!intent.allowed_layers.empty() &&
+         std::find(intent.allowed_layers.begin(), intent.allowed_layers.end(), layer) == intent.allowed_layers.end()))
+        throw std::invalid_argument("pair profile mismatch");
+    apply_pair_profile(board_, live_->rules, intent, std::string(layer), g);
+    rate.gap_um = g.gap_um;
+    rate.mate = intent.net_n;
+    rates[{intent.net_p, std::string(layer)}] = rate;
+    rate.mate = intent.net_p;
+    rates[{intent.net_n, std::string(layer)}] = rate;
+    *pair = std::move(intent);
+    return rates;
 }
 
 ConstraintWorkbook::Preview ConstraintWorkbook::paste(std::string_view table, char delimiter, std::string layer,
@@ -473,12 +599,19 @@ std::string ConstraintWorkbook::to_json() const {
                "," + quote_kicad_string(c.layer) + "," + quote_kicad_string(c.region) + "," + quote_kicad_string(expr) +
                "]";
     }
+    if (!live_->profiles.empty()) {
+        out += R"(],"profiles":[)";
+        for (const auto& [scope, profile] : live_->profiles) {
+            if (out.back() != '[') out += ',';
+            out += quote_kicad_string(profile.to_json());
+        }
+    }
     return out + "]}";
 }
 
 ConstraintWorkbook::Preview ConstraintWorkbook::preview_json(std::string_view json) const {
     try {
-        const auto root = rule_json::parse(json, {"schema_version", "cells"});
+        const auto root = rule_json::parse(json, {"schema_version", "cells", "profiles"});
         std::vector<WorkbookEdit> edits;
         for (const auto& item : rule_json::get(root, "cells", rule_json::Kind::Array).arr_val) {
             const auto& v = item.arr_val;
@@ -488,7 +621,14 @@ ConstraintWorkbook::Preview ConstraintWorkbook::preview_json(std::string_view js
             edits.push_back(
                 {{v[0].str_val, v[1].str_val, v[2].str_val, v[3].str_val, v[4].str_val}, rule_json::text(v[5])});
         }
-        return stage(edits, true);
+        if (!root.obj_val.contains("profiles")) return stage(edits, true);
+        Profiles profiles;
+        for (const auto& item : rule_json::get(root, "profiles", rule_json::Kind::Array).arr_val) {
+            const auto p = RoutingProfile::from_json(rule_json::text(item));
+            if (!profiles.emplace(std::make_pair(p.net_class, p.layer), p).second)
+                return rejected("duplicate profile scope");
+        }
+        return stage(edits, true, &profiles);
     } catch (const std::invalid_argument& e) {
         return rejected(e.what());
     }

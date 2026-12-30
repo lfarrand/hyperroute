@@ -23,6 +23,7 @@
 #include "kr/zone_fill_check.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/xsignal.hpp"
 
 namespace kr {
 
@@ -271,6 +272,9 @@ struct ChannelStateAuditReport {
     bool delay_available = false;
     std::string delay_unavailable_reason;
     std::string delay_scope = "unavailable";
+    EndpointDelay source_p, source_n, load_p, load_n;
+    std::optional<double> skew_margin_ps;
+    bool declared_delays() const;
     std::string package_delay_status = "unmodeled_package_delay";
     bool has_unmodeled_package_delay = false;
     std::optional<double> total_delay_p_ps;

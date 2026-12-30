@@ -809,3 +809,60 @@ StackupModel StackupModel::from_kicad_pcb(std::string_view input) {
 }
 
 }  // namespace kr
+
+namespace kr {
+
+ProfileGeometry solve_routing_profile(const RoutingProfile& p) {
+    check_name(p.name);
+    check_name(p.net_class);
+    require(p.geometry == LineGeometry::Microstrip || p.geometry == LineGeometry::Stripline ||
+            p.geometry == LineGeometry::AsymmetricStripline, "unsupported routed cross section");
+    require(positive(p.grid_um) && nonnegative(p.tolerance_ohm) && nonnegative(p.weave_bound_ps_per_mm) &&
+            positive(p.z0_ohm) && positive(p.zdiff_ohm), "incomplete routing profile");
+    const ImpedanceSynthesizer solver(p.stack);
+    StackupTrace trace{p.region, p.layer, p.geometry, p.frequency_hz, 0, p.etch_um};
+    auto round_grid = [&](double x, double lo, double hi) {
+        const double value = std::round(x / p.grid_um) * p.grid_um;
+        require(positive(value) && value >= lo && value <= hi && valid_length_um(value) &&
+                std::abs(value * 1000 - std::round(value * 1000)) < 1e-6, "off process or board grid");
+        return std::round(value * 1000) / 1000;
+    };
+    if (p.min_width_um == p.max_width_um) trace.width_um = p.min_width_um;
+    else trace = solver.synthesize(trace, SynthesisAxis::Width, p.z0_ohm, p.min_width_um, p.max_width_um);
+    trace.width_um = round_grid(trace.width_um, p.min_width_um, p.max_width_um);
+    const auto single = solver.solve(trace);
+    require(std::abs(single.impedance_ohm - p.z0_ohm) <= p.tolerance_ohm, "rounded width misses Z0");
+    trace.differential = true;
+    if (p.min_gap_um == p.max_gap_um) trace.spacing_um = p.min_gap_um;
+    else trace = solver.synthesize(trace, SynthesisAxis::Spacing, p.zdiff_ohm, p.min_gap_um, p.max_gap_um);
+    trace.spacing_um = round_grid(trace.spacing_um, p.min_gap_um, p.max_gap_um);
+    const auto pair = solver.solve(trace);
+    require(std::abs(pair.impedance_ohm - p.zdiff_ohm) <= p.tolerance_ohm, "rounded gap misses Zdiff");
+    return {trace.width_um, trace.spacing_um, single, pair, p.weave_bound_ps_per_mm};
+}
+
+std::string RoutingProfile::to_json() const {
+    auto o = output_stream();
+    o << R"({"schema_version":1,"name":)" << std::quoted(name) << R"(,"class":)" << std::quoted(net_class)
+      << R"(,"region":)" << std::quoted(region) << R"(,"layer":)" << std::quoted(layer)
+      << R"(,"geometry":)" << static_cast<int>(geometry) << R"(,"frequency_hz":)" << frequency_hz
+      << R"(,"etch_um":)" << etch_um << R"(,"z0_ohm":)" << z0_ohm << R"(,"zdiff_ohm":)" << zdiff_ohm
+      << R"(,"tolerance_ohm":)" << tolerance_ohm << R"(,"grid_um":)" << grid_um
+      << R"(,"min_width_um":)" << min_width_um << R"(,"max_width_um":)" << max_width_um
+      << R"(,"min_gap_um":)" << min_gap_um << R"(,"max_gap_um":)" << max_gap_um
+      << R"(,"weave_bound_ps_per_mm":)" << weave_bound_ps_per_mm << R"(,"stack":)" << std::quoted(stack.to_json()) << '}';
+    return o.str();
+}
+
+RoutingProfile RoutingProfile::from_json(std::string_view json) {
+    const auto root = rule_json::parse(json, {"schema_version", "name", "class", "region", "layer", "geometry",
+        "frequency_hz", "etch_um", "z0_ohm", "zdiff_ohm", "tolerance_ohm", "grid_um", "min_width_um",
+        "max_width_um", "min_gap_um", "max_gap_um", "weave_bound_ps_per_mm", "stack"});
+    return {text(root, "name"), text(root, "class"), text(root, "region"), text(root, "layer"),
+            static_cast<LineGeometry>(integer(root, "geometry")), number(root, "frequency_hz"), number(root, "etch_um"),
+            number(root, "z0_ohm"), number(root, "zdiff_ohm"), number(root, "tolerance_ohm"), number(root, "grid_um"),
+            number(root, "min_width_um"), number(root, "max_width_um"), number(root, "min_gap_um"),
+            number(root, "max_gap_um"), number(root, "weave_bound_ps_per_mm"), StackupModel::from_json(text(root, "stack"))};
+}
+
+}  // namespace kr

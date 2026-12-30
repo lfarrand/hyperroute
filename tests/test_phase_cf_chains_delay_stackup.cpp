@@ -1,0 +1,549 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include "kr/constraint_workbook.hpp"
+#include "kr/diff_channel_audit.hpp"
+#include "kr/diff_pair_router.hpp"
+#include "kr/native_plan.hpp"
+#include "kr/gui_document.hpp"
+#include "kr/pair_part_drag.hpp"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <stdexcept>
+
+namespace {
+using namespace kr;
+using Catch::Approx;
+
+NativeChainFiles two_hops() {
+    return {R"((kicad_sch (version 20260722) (net_chain "path"
+        (from "U1" "1") (to "U2" "1") (net_class "Bus") (nets "C" "A" "B"))))",
+        R"((kicad_pcb (version 20260624)
+        (footprint "IC" (property "Reference" "U1") (pad "1" (net "A")))
+        (footprint "IC" (property "Reference" "U2") (pad "1" (net "C")))
+        (footprint "R" (property "Reference" "R1") (pad "1" (net "B")) (pad "2" (net "A")))
+        (footprint "C" (property "Reference" "C1") (pad "1" (net "B")) (pad "2" (net "C")))
+        (net_chains (net_chain (name "path") (members (net "B") (net "A") (net "C"))))))",
+        {}, R"({"net_settings":{"net_chain_netclasses":{"path":"Bus"},"net_chain_classes":{"path":{}}},
+                "tuning_profiles":{}})"};
+}
+
+void change(std::string& s, std::string_view old, std::string_view replacement) {
+    auto pos = s.find(old);
+    REQUIRE(pos != s.npos);
+    s.replace(pos, old.size(), replacement);
+}
+
+TEST_CASE("CF named chains traverse unordered native members and preserve explicit evidence", "[phase_cf]") {
+    const auto files = two_hops();
+    CHECK_THROWS_AS(read_kicad_pcb(files.board), ParseError);
+    auto in = read_native_chains(files);
+    INFO(in.error);
+    REQUIRE(in.ok());
+    REQUIRE(in.paths.xsignals.size() == 1);
+    auto& x = in.paths.xsignals.front();
+    CHECK(x.ordered_nets == std::vector<std::string>{"A", "B", "C"});
+    REQUIRE(x.series_components.size() == 2);
+    CHECK(x.series_components[0].in_pin == "2");
+    CHECK(x.series_components[1].kind == "capacitor");
+    x.start_package_delay_ps = 0;
+    x.end_package_delay_ps = 2;
+    x.require_declared_delays = true;
+    x.series_components[0].propagation_delay_ps = 1.123456789123;
+    x.series_components[1].propagation_delay_ps = 0;
+    x.budget.max_delay_ps = 150;
+    x.group_name = "lanes";
+    x.diff_pair_name = "bus";
+    x.polarity = XSignalPolarity::Negative;
+    x.mate_xsignal = "mate";
+    auto& group = in.paths.groups.emplace_back();
+    group.name = x.group_name;
+    group.xsignal_names = {x.name};
+    group.target_delay_ps = 145;
+    group.tolerance_ps = 5;
+    auto written = write_native_chains(files, in.paths);
+    INFO(written.error);
+    REQUIRE(written.ok());
+    CHECK(written.losses.size() >= 11);
+    auto reload = read_native_chains(written.files);
+    REQUIRE(reload.paths == in.paths);
+    auto twice = write_native_chains(reload.files, reload.paths);
+    REQUIRE(twice.ok());
+    CHECK(twice.files.board == written.files.board);
+    CHECK(twice.files.schematic == written.files.schematic);
+    CHECK(twice.files.sidecar == written.files.sidecar);
+    auto down = write_native_chains(written.files, in.paths, 10);
+    CHECK_FALSE(down.ok());
+    CHECK(down.files.sidecar == written.files.sidecar);
+    CHECK(down.files.board == written.files.board);
+    CHECK_FALSE(down.losses.empty());
+    auto stale = written.files;
+    change(stale.sidecar, "U1-1", "U1-2");
+    CHECK_FALSE(read_native_chains(stale).ok());
+    stale.sidecar = "{";
+    CHECK_FALSE(read_native_chains(stale).ok());
+    x.ordered_nets.clear();
+    CHECK(write_native_chains(files, in.paths).paths == reload.paths);
+    x.series_components.pop_back();
+    CHECK_FALSE(write_native_chains(files, in.paths).ok());
+}
+
+TEST_CASE("CF rejects ambiguous connectivity and preserves unsupported records", "[phase_cf]") {
+    auto f = two_hops();
+    SECTION("unsupported field") {
+        change(f.schematic, "(nets", "(constraint 7) (nets");
+        const auto in = read_native_chains(f);
+        REQUIRE(in.ok());
+        CHECK(in.losses.back().find("(constraint 7)") != std::string::npos);
+        auto out = write_native_chains(f, in.paths);
+        CHECK_FALSE(out.ok());
+        CHECK(out.files.schematic == f.schematic);
+        return;
+    }
+    SECTION("branch") { change(f.board, "(net_chains", R"((footprint "X" (property "Reference" "J1")
+        (pad "3" (net "B"))) (net_chains)"); }
+    SECTION("duplicate") { change(f.board, "(net_chains", R"((net_chains (net_chain (name "path") (members)))"); }
+    SECTION("wrong version") { change(f.board, "20260624", "20260206"); }
+    SECTION("endpoint") { change(f.schematic, "U2", "MISSING"); }
+    SECTION("board disagrees") { change(f.schematic, R"("C")", R"("D")"); }
+    SECTION("class disagrees") { change(f.project, "Bus", "Other"); }
+    SECTION("unknown passive") { change(f.board, "R1", "U3"); }
+    SECTION("duplicate reference") { change(f.board, "C1", "R1"); }
+    SECTION("duplicate pin") { change(f.board, R"("2" (net "A"))", R"("1" (net "A"))"); }
+    SECTION("wrong exit") { change(f.board, R"("1" (net "B"))", R"("1" (net "D"))"); }
+    const auto failed = read_native_chains(f);
+    CHECK_FALSE(failed.ok());
+    CHECK(failed.paths.empty());
+    CHECK_FALSE(failed.losses.empty());
+}
+
+TEST_CASE("CF a choke exit follows the member nets and never a guessed winding", "[phase_cf]") {
+    auto f = two_hops();
+    f.project.clear();
+    change(f.board, "R1", "FB1");
+    change(f.board, "C1", "CMC2");
+    change(f.board, R"("CMC2"))", R"("CMC2") (pad "3" (net "D")) (pad "4" (net "E")))");
+    auto in = read_native_chains(f);
+    INFO(in.error);
+    REQUIRE(in.ok());
+    auto& x = in.paths.xsignals.front();
+    CHECK(x.series_components[0].kind == "ferrite_bead");
+    CHECK(x.series_components[1].kind == "common_mode_choke");
+    CHECK(x.series_components[1].out_pin == "2");
+    std::swap(x.series_components[1].in_pin, x.series_components[1].out_pin);
+    CHECK_FALSE(write_native_chains(f, in.paths).ok());
+}
+
+std::string board_text() {
+    return R"((kicad_pcb (version 20260206) (generator "test")
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (44 "Edge.Cuts" user))
+        (net 1 "DATA_P") (net 2 "DATA_N")
+        (footprint "T:IC" (layer "F.Cu") (at 3 4) (property "Reference" "J1")
+          (pad "1" smd rect (at 0 0) (size 0.2 0.2) (layers "F.Cu") (net 1 "DATA_P") (die_length 1))
+          (pad "2" smd rect (at 0 0.5) (size 0.2 0.2) (layers "F.Cu") (net 2 "DATA_N") (die_delay 2)))
+        (footprint "T:IC" (layer "F.Cu") (at 18 4) (property "Reference" "U1")
+          (pad "1" smd rect (at 0 0) (size 0.2 0.2) (layers "F.Cu") (net 1 "DATA_P") (die_delay 3))
+          (pad "2" smd rect (at 0 0.5) (size 0.2 0.2) (layers "F.Cu") (net 2 "DATA_N") (die_delay 3)))
+        (gr_rect (start 0 0) (end 22 15) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+        (segment (start 3 4) (end 18 4) (width 0.2) (layer "F.Cu") (net 1))
+        (segment (start 3 4.5) (end 18 4.5) (width 0.2) (layer "F.Cu") (net 2))))";
+}
+
+XSignalConfig signals() {
+    XSignalConfig cfg;
+    for (bool pos : {true, false}) {
+        auto& x = cfg.xsignals.emplace_back();
+        x.name = pos ? "P" : "N";
+        x.start_pin = pos ? "J1-1" : "J1-2";
+        x.end_pin = pos ? "U1-1" : "U1-2";
+        x.polarity = pos ? XSignalPolarity::Positive : XSignalPolarity::Negative;
+        x.diff_pair_name = "DATA";
+        x.budget.intra_pair_skew_ps = 8;
+        x.budget.min_delay_ps = 10;
+        x.budget.max_delay_ps = 150;
+        x.budget.max_length_mm = 25;
+    }
+    return cfg;
+}
+
+TEST_CASE("CF endpoints preserve zero and report signed slack across a package-only edit", "[phase_cf]") {
+    auto pcb = read_kicad_pcb(board_text());
+    auto cfg = signals();
+    auto& pos = cfg.xsignals.front();
+    const auto audit = [&] { return audit_xsignals(pcb, cfg.xsignals); };
+    auto initial = audit();
+    REQUIRE(initial.status == "pass");
+    const auto& p = initial.xsignals.back();
+    CHECK_FALSE(p.delays_declared);
+    CHECK(p.start_package.source == "estimated_from_die_length");
+    CHECK(p.start_package_delay_ps == Approx(1000 / 149.896229));
+    CHECK(*p.delay_margin_ps == Approx(8 - std::abs(p.start_package_delay_ps - 2)));
+    pos.require_declared_delays = true;
+    CHECK(audit().status == "unassessed");
+    CHECK_FALSE(tune_xsignals(pcb, cfg).ok);
+    auto& pad = pcb.footprints[0].pads[0];
+    pad.package_delay_ps = 0;
+    CHECK(audit().xsignals.back().delays_declared);
+    CHECK(audit().xsignals.back().start_package_delay_ps == 0);
+    pad.package_delay_ps = 25;
+    CHECK(audit().status == "fail");
+    CHECK(*audit().xsignals.back().delay_margin_ps == Approx(-15));
+    pos.start_package_delay_ps = 0;
+    CHECK(audit().status == "pass");
+    CHECK(audit().xsignals.back().start_package.source == "override");
+    auto duplicate = pos;
+    duplicate.name = "branch";
+    duplicate.polarity = XSignalPolarity::SingleEnded;
+    duplicate.start_package_delay_ps = 7;
+    cfg.xsignals.push_back(duplicate);
+    CHECK(audit().status == "unassessed");
+    CHECK(resolve_endpoint_delay(pad, -1).source == "invalid");
+    CHECK_FALSE(resolve_endpoint_delay(KiCadPad{}).ps);
+}
+
+TEST_CASE("CF one-sided channel overrides retain the other leg's evidence", "[phase_cf]") {
+    auto pcb = read_kicad_pcb(board_text());
+    DiffChannelSpec spec;
+    spec.name = "DATA";
+    spec.skew_budget_ps = 4;
+    spec.legs.push_back({"leg", "DATA_P", "DATA_N", "J1-1", "U1-1", "J1-2", "U1-2", {}, {}});
+    spec.mux_states.push_back({"default", {"leg"}, {}});
+    auto report = inspect_diff_channel(pcb, spec);
+    REQUIRE(report.states.size() == 1);
+    CHECK_FALSE(report.states[0].declared_delays());
+    CHECK(report.states[0].source_p.source == "estimated_from_die_length");
+    spec.source_package_delay_p_ps = 0;
+    report = inspect_diff_channel(pcb, spec);
+    const auto& state = report.states.front();
+    CHECK(state.declared_delays());
+    CHECK(state.source_p.ps == 0);
+    CHECK(state.source_n.ps == 2);
+    CHECK(state.source_p.source == "override");
+}
+
+TEST_CASE("CF series delays and live pad values survive tune, reload and a later pin-table edit", "[phase_cf]") {
+    auto text = board_text();
+    change(text, "(net 1 \"DATA_P\")", "(net 3 \"TAIL_P\") (net 1 \"DATA_P\")");
+    change(text, "(net 1 \"DATA_P\") (die_delay 3)", "(net 3 \"TAIL_P\") (die_delay 3)");
+    change(text, "(segment (start 3 4) (end 18 4)", R"(
+      (footprint "T:R" (layer "F.Cu") (at 10 4) (property "Reference" "R1")
+       (pad "1" smd rect (at -1 0) (size 0.25 0.25) (layers "F.Cu") (net 1 "DATA_P"))
+       (pad "2" smd rect (at 1 0) (size 0.25 0.25) (layers "F.Cu") (net 3 "TAIL_P")))
+      (segment (start 11 4) (end 18 4) (width 0.2) (layer "F.Cu") (net 3))
+      (segment (start 3 4) (end 9 4))");
+    auto board = read_kicad_pcb(text);
+    auto cfg = signals();
+    cfg.xsignals.resize(1);
+    auto& x = cfg.xsignals.front();
+    x.polarity = XSignalPolarity::SingleEnded;
+    x.diff_pair_name.clear();
+    x.ordered_nets = {"DATA_P", "TAIL_P"};
+    x.require_declared_delays = true;
+    x.start_package_delay_ps = 0;
+    x.series_components.push_back({"R1", "resistor", "1", "2", {}});
+    CHECK(audit_xsignals(board, cfg.xsignals).status == "unassessed");
+    x.series_components[0].propagation_delay_ps = 8;
+    const auto m = audit_xsignals(board, cfg.xsignals).xsignals.front();
+    CHECK(m.total_delay_ps == Approx(m.copper_delay_ps + 11));
+    LengthMatchOptions opts;
+    opts.xsignal_config = cfg;
+    opts.persist_xsignal_properties = true;
+    auto result = match_board_lengths(board, nullptr, opts);
+    REQUIRE(result.ok);
+    REQUIRE_FALSE(result.groups.empty());
+    CHECK(result.groups[0].members[0].chain.series_delay_ps == 8);
+    auto saved = result.tuned_pcb_text;
+    auto reopened = read_kicad_pcb(saved);
+    CHECK(read_xsignals_from_pcb(reopened) == cfg.xsignals);
+    CHECK(audit_xsignals(reopened, {}).xsignals[0].total_delay_ps == Approx(m.total_delay_ps));
+    change(saved, "(die_delay 3)", "(die_delay 170)");
+    CHECK(audit_xsignals(read_kicad_pcb(saved), {}).status == "fail");
+    x.ordered_nets = {"TAIL_P", "DATA_P"};
+    CHECK(audit_xsignals(board, cfg.xsignals).status == "unassessed");
+}
+
+TEST_CASE("CF RC1 schematic resave keeps board membership and direction in the property", "[phase_cf]") {
+    auto files = two_hops();
+    auto in = read_native_chains(files);
+    auto out = write_native_chains(files, in.paths);
+    REQUIRE(out.ok());
+    out.files.sidecar.clear();
+    out.files.schematic = "(kicad_sch (version 20261130))";
+    change(out.files.board, "20260624", "20261031");
+    auto recovered = read_native_chains(out.files);
+    INFO(recovered.error);
+    REQUIRE(recovered.ok());
+    CHECK(recovered.paths == in.paths);
+    CHECK_FALSE(recovered.losses.empty());
+    auto again = write_native_chains(out.files, recovered.paths);
+    REQUIRE(again.ok());
+    CHECK(again.files.schematic == out.files.schematic);
+    CHECK(again.files.board == out.files.board);
+    change(out.files.board, "hyperroute.xsignal_config", "removed");
+    CHECK_FALSE(read_native_chains(out.files).ok());
+}
+
+Board drag_board() {
+    Board b;
+    b.layers = {{"F.Cu"}, {"B.Cu"}};
+    b.boundaries = {{{0, 0}, {22000, 0}, {22000, 15000}, {0, 15000}}};
+    b.vias.push_back({"Through", 600, 300, 0, 1});
+    for (int i = 0; i < 2; ++i) {
+        auto& n = b.nets.emplace_back();
+        n.name = i ? "DATA_N" : "DATA_P";
+        n.width = 200;
+        n.clearance = 100;
+        n.pads = {i * 2, i * 2 + 1};
+        Vec2 a{3000, 4000.0 + 500 * i}, z{18000, a.y};
+        b.pads.push_back({"J1", std::to_string(i + 1), i, a, {{0, Shape::circle(a, 100)}}});
+        b.pads.push_back({"U1", std::to_string(i + 1), i, z, {{0, Shape::circle(z, 100)}}});
+        b.fixed_wires.push_back({i, 0, 200, {a, z}});
+    }
+    return b;
+}
+
+TEST_CASE("CF drag rechecks live pins on finish and recomputes skew on undo", "[phase_cf]") {
+    auto b = drag_board();
+    auto timing = std::make_shared<DragTiming>();
+    timing->pin_table = read_kicad_pcb(board_text());
+    timing->paths = signals();
+    PairPartRules rules;
+    rules.pairs.push_back({{0, 0}, {1, 0}, 150, 10, 180, {6, 8}});
+    rules.timing = timing;
+    PairPartDrag drag(b, "J1", rules);
+    REQUIRE(drag.preview({500, 0}));
+    auto original_time = drag.timing().xsignals.back().total_delay_ps;
+    timing->pin_table.footprints[0].pads[0].package_delay_ps = 0;
+    CHECK_FALSE(drag.finish());
+    REQUIRE(drag.preview({500, 0}));
+    CHECK(drag.timing().xsignals.back().total_delay_ps < original_time);
+    REQUIRE(drag.finish());
+    auto moved = drag.timing().xsignals.back().total_delay_ps;
+    REQUIRE(drag.undo());
+    CHECK(drag.timing().xsignals.back().total_delay_ps > moved);
+    CHECK(b.pads[0].pos.x == 3000);
+    PairPartDrag pair(b, DragSegment{0, 0}, rules);
+    REQUIRE(pair.preview({0, 250}));
+    timing->pin_table.footprints[0].pads[0].package_delay_ps = 80;
+    CHECK_FALSE(pair.preview({0, 300}));
+    CHECK_FALSE(pair.finish());
+    pair.cancel();
+    CHECK(pair.timing().status == "fail");
+    timing->pin_table.footprints[0].pads[0].package_delay_ps = 0;
+    b.fixed_vias.push_back({0, 0, {8000, 4000}});
+    b.fixed_vias.push_back({0, 0, {13000, 4000}});
+    b.fixed_wires[0].pts.back().x = 8000;
+    b.fixed_wires.push_back({0, 1, 200, {{8000, 4000}, {13000, 4000}}});
+    b.fixed_wires.push_back({0, 0, 200, {{13000, 4000}, {18000, 4000}}});
+    timing->paths.xsignals[0].budget.intra_pair_skew_ps = 50;
+    timing->paths.xsignals[1].budget.intra_pair_skew_ps = 50;
+    PairPartDrag vias(b, "J1", rules);
+    REQUIRE(vias.preview({}));
+    CHECK(vias.timing().xsignals.back().vias.size() == 2);
+    CHECK(vias.timing().xsignals.back().via_barrel_delay_ps > 0);
+    timing->pin_table.footprints.clear();
+    CHECK_FALSE(vias.preview({}));
+}
+
+RoutingProfile profile_for(bool inner) {
+    RoutingProfile p;
+    p.name = "bus";
+    p.net_class = "Bus";
+    p.region = "main";
+    p.layer = inner ? "In1.Cu" : "F.Cu";
+    p.geometry = inner ? LineGeometry::Stripline : LineGeometry::Microstrip;
+    p.frequency_hz = 2e9;
+    p.stack.library.materials["core"] = {2116, 55, 4.05, 0.016, 1e9};
+    auto& region = p.stack.regions["main"];
+    const int count = inner ? 4 : 2;
+    for (int i = 0; i < count; ++i) {
+        auto& f = region.foils.emplace_back();
+        f.layer = i == 0 ? "F.Cu" : i + 1 == count ? "B.Cu" : "In" + std::to_string(i) + ".Cu";
+        f.reference_plane = f.layer != p.layer;
+        f.thickness_um = 18;
+        f.weight_oz_ft2 = 0.5;
+        f.top = FoilRoughness::cannonball(0.2);
+        if (i + 1 < count) f.below.push_back({"core", PlyKind::Core, 200});
+    }
+    p.grid_um = 10;
+    p.min_width_um = p.min_gap_um = 100;
+    p.max_width_um = p.max_gap_um = 400;
+    p.weave_bound_ps_per_mm = 0.02;
+    p.tolerance_ohm = 1;
+    ImpedanceSynthesizer solver(p.stack);
+    StackupTrace q{p.region, p.layer, p.geometry, p.frequency_hz, 202};
+    p.z0_ohm = solver.solve(q).impedance_ohm;
+    q.width_um = 200;
+    q.differential = true;
+    q.spacing_um = 301;
+    p.zdiff_ohm = solver.solve(q).impedance_ohm;
+    return p;
+}
+
+KiCadDesignRules bus_rules() {
+    KiCadDesignRules r;
+    r.board_rules.min_clearance_um = 80;
+    r.board_rules.min_track_width_um = 80;
+    auto& nc = r.net_classes.emplace_back();
+    nc.name = "Bus";
+    nc.track_width_um = 150;
+    nc.clearance_um = 100;
+    nc.diff_pair_gap_um = 150;
+    r.netclass_assignments = {{"DATA_P", {"Bus"}}, {"DATA_N", {"Bus"}}};
+    return r;
+}
+
+TEST_CASE("CF layer profile supplies the rounded pair, single trace and nominal time", "[phase_cf][stackup]") {
+    for (bool inner : {false, true}) {
+        CAPTURE(inner);
+        const auto p = profile_for(inner);
+        auto text = board_text();
+        if (inner) {
+            change(text, "(2 \"B.Cu\" signal)", "(4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) (2 \"B.Cu\" signal)");
+            for (auto token : {"(layers \"F.Cu\")", "(layer \"F.Cu\") (net"}) {
+                while (text.find(token) != text.npos)
+                    change(text, token, token[6] == 's' ? "(layers \"In1.Cu\")" : "(layer \"In1.Cu\") (net");
+            }
+        }
+        auto pcb = read_kicad_pcb(text);
+        pcb.stackup = p.stack.sample_stackup(pcb, p.region, p.frequency_hz);
+        auto rules = bus_rules();
+        ConstraintWorkbook book(pcb, rules);
+        auto staged = book.preview_profile(p);
+        INFO(staged.error);
+        REQUIRE(staged.ok());
+        CHECK(staged.affected_nets.size() == 2);
+        REQUIRE(book.commit(staged));
+        const auto json = book.to_json();
+        auto g = book.profile("DATA_P", p.layer, p.stack);
+        CHECK(g.width_um == 200);
+        CHECK(g.gap_um == 300);
+        CHECK(g.weave_bound_ps_per_mm == 0.02);
+        CHECK(book.limit("DATA_N", p.layer, "width").value == g.width_um);
+        CHECK(book.limit("DATA_P", p.layer, "diff_pair_gap").value == g.gap_um);
+        StackupTrace q{p.region, p.layer, p.geometry, p.frequency_hz, 200};
+        ImpedanceSynthesizer solver(p.stack);
+        CHECK(g.single.impedance_ohm == solver.solve(q).impedance_ohm);
+        auto single = book.bind_profile("DATA_P", p.layer, p.stack);
+        CHECK(single.begin()->second.ps_per_mm == solver.solve(q).delay.ps_per_mm);
+        q.differential = true;
+        q.spacing_um = 300;
+        CHECK(g.pair.impedance_ohm == solver.solve(q).impedance_ohm);
+        DiffPairIntent intent;
+        intent.name = "DATA";
+        intent.net_p = "DATA_P";
+        intent.net_n = "DATA_N";
+        XSignalAuditOptions opt;
+        opt.profiles = book.bind_profile("DATA_P", p.layer, p.stack, &intent);
+        CHECK(intent.preferred_gap_um == 300);
+        CHECK(intent.preferred_width_um == 200);
+        CHECK(intent.allowed_layers == std::vector<std::string>{p.layer});
+        auto cfg = signals();
+        const auto report = audit_xsignals(pcb, cfg.xsignals, {}, opt);
+        REQUIRE(report.status == "pass");
+        CHECK(report.xsignals[0].copper_delay_ps == Approx(15 * solver.solve(q).delay.ps_per_mm));
+        CHECK(report.xsignals[0].delay_model == "stackup_profile");
+        pcb.segments[1].width_um = 180;
+        CHECK(audit_xsignals(pcb, cfg.xsignals, {}, opt).status == "unassessed");
+        auto altered = p.stack;
+        altered.library.materials.at("core").df = 0.02;
+        CHECK_THROWS_AS(book.profile("DATA_P", p.layer, altered), std::invalid_argument);
+        CHECK_FALSE(book.preview({{{"Bus", "width", {}, p.layer}, "170 um"}}).ok());
+        CHECK_FALSE(book.preview({{{"Bus", "diff_pair_gap", {}, p.layer}, ""}}).ok());
+        REQUIRE(book.undo());
+        CHECK_THROWS_AS(book.profile("DATA_P", p.layer, p.stack), std::invalid_argument);
+        auto restored = book.preview_json(json);
+        INFO(restored.error);
+        REQUIRE(book.commit(restored));
+        CHECK(book.to_json() == json);
+        CHECK(book.profile("DATA_N", p.layer, p.stack).pair.delay.ps_per_mm == g.pair.delay.ps_per_mm);
+        auto conflicted = intent;
+        conflicted.max_gap_um = 250;
+        CHECK_THROWS_AS(book.bind_profile("DATA_P", p.layer, p.stack, &conflicted), std::invalid_argument);
+        pcb.stackup.dielectrics[0].epsilon_r = 9;
+        CHECK_FALSE(ConstraintWorkbook(pcb, rules).preview_json(json).ok());
+
+        auto blank = read_kicad_pcb(text.substr(0, text.find("(segment")) + ")");
+        std::string routed;
+        const auto pair = route_diff_pair(blank, intent, rules, {}, &routed);
+        for (const auto& reason : pair.refusal_reasons) WARN(reason);
+        REQUIRE(pair.routed);
+        REQUIRE_FALSE(pair.segments_p.empty());
+        CHECK(pair.segments_p.front().width_um == g.width_um);
+        CHECK(pair.segments_p.front().layer == p.layer);
+        CHECK(pair.metrics.target_gap_um == g.gap_um);
+        const auto checked = audit_xsignals(read_kicad_pcb(routed), cfg.xsignals, {}, opt);
+        CHECK(checked.status == "pass");
+    }
+}
+
+TEST_CASE("CF infeasible or incomplete profiles never replace the live rules", "[phase_cf][stackup]") {
+    auto p = profile_for(false);
+    auto board = read_kicad_pcb(board_text());
+    ConstraintWorkbook book(board, bus_rules(), {}, {{{"Bus", "width"}, 220}});
+    auto before = book.to_json();
+    CHECK_FALSE(book.preview_profile(p).ok());
+    auto restricted = bus_rules();
+    auto& floor = restricted.layer_constraints.emplace_back();
+    floor.layer_pattern = "F.Cu";
+    floor.min_gap_um = 320;
+    CHECK_FALSE(ConstraintWorkbook(board, restricted).preview_profile(p).ok());
+    SECTION("missing reference") { p.stack.regions.at("main").foils.back().reference_plane = false; }
+    SECTION("impossible") { p.z0_ohm = 999; }
+    SECTION("zero frequency") { p.frequency_hz = 0; }
+    SECTION("rounding") { p.tolerance_ohm = 0; }
+    SECTION("fixed gap") { p.min_gap_um = p.max_gap_um = 100; p.tolerance_ohm = 1; }
+    SECTION("incomplete") { p.grid_um = 0; }
+    SECTION("unsupported") { p.geometry = LineGeometry::Broadside; }
+    SECTION("fixed width") { p.min_width_um = p.max_width_um = 200; p.zdiff_ohm = 2000; }
+    CHECK_THROWS_AS(solve_routing_profile(p), std::invalid_argument);
+    CHECK(book.to_json() == before);
+}
+
+TEST_CASE("CF editable meanders remeasure the bound path and reject stale timing", "[phase_cf]") {
+    auto board = board_text();
+    change(board, "(die_length 1)", "(die_delay 1)");
+    auto pcb = read_kicad_pcb(board);
+    auto cfg = signals();
+    cfg.xsignals.resize(1);
+    auto& x = cfg.xsignals[0];
+    x.polarity = XSignalPolarity::SingleEnded;
+    x.diff_pair_name.clear();
+    x.require_declared_delays = true;
+    x.budget.min_delay_ps = 107;
+    x.budget.max_delay_ps = 112;
+    XSignalTuneOptions options;
+    options.profiles[{"DATA_P", "F.Cu"}] = {200, 6, 3.25};
+    auto tuned = tune_xsignals(pcb, cfg, nullptr, options);
+    INFO(format_xsignal_audit_json(tuned.after_audit));
+    REQUIRE(tuned.ok);
+    REQUIRE(tuned.total_meanders > 0);
+    auto saved = read_kicad_pcb(tuned.tuned_pcb_text);
+    CHECK_THROWS_AS(read_length_patterns(saved), std::invalid_argument);
+    XSignalAuditOptions timing;
+    timing.profiles = options.profiles;
+    auto patterns = read_length_patterns(saved, timing);
+    REQUIRE_FALSE(patterns.empty());
+    auto pattern = patterns.front();
+    CHECK(pattern.xsignal_name == x.name);
+    REQUIRE(pattern.measured_path);
+    CHECK(pattern.measured_path->status == "pass");
+    CHECK(pattern.measured_path->total_delay_ps == Approx(107).margin(0.1));
+    auto design = std::make_shared<GuiDesign>();
+    design->board = tuned.tuned_pcb_text;
+    LengthPatternEdit edit;
+    edit.end_um = pattern.end_um - 50;
+    const auto command = preview_length_pattern({1, design}, pattern.id, edit, timing);
+    auto after = read_kicad_pcb(saved.write_with_edits(command.edits));
+    CHECK(read_length_patterns(after, timing)[0].measured_path->status == "pass");
+    change(design->board, "(die_delay 1)", "(die_delay 20)");
+    auto changed = read_length_patterns(read_kicad_pcb(design->board), timing);
+    REQUIRE(changed[0].measured_path);
+    CHECK(changed[0].measured_path->status == "fail");
+    CHECK_THROWS_AS(preview_length_pattern({2, design}, pattern.id, edit, timing), std::invalid_argument);
+    CHECK(read_length_patterns(saved, timing)[0].measured_path->status == "pass");
+}
+}  // namespace

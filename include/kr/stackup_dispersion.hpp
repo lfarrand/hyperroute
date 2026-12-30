@@ -118,6 +118,30 @@ struct StackupBand {
     double min_db_per_m = 0, max_db_per_m = 0;
 };
 
+// One class on one physical layer. The single-ended target fixes width,
+// then spacing is solved at that rounded width. Dimensions are in um.
+struct RoutingProfile {
+    std::string name, net_class, region, layer;
+    LineGeometry geometry = LineGeometry::Microstrip;
+    double frequency_hz = 0, etch_um = 0;
+    double z0_ohm = 0, zdiff_ohm = 0, tolerance_ohm = 0;
+    double grid_um = 0, min_width_um = 0, max_width_um = 0, min_gap_um = 0, max_gap_um = 0;
+    double weave_bound_ps_per_mm = 0;  // Optional +/- bound, never added to nominal.
+    StackupModel stack;
+
+    std::string to_json() const;
+    static RoutingProfile from_json(std::string_view json);
+};
+
+struct ProfileGeometry {
+    double width_um, gap_um;
+    StackupEstimate single, pair;
+    double weave_bound_ps_per_mm;
+};
+
+// Throws on infeasible rounded targets or a missing reference.
+ProfileGeometry solve_routing_profile(const RoutingProfile& profile);
+
 enum class SynthesisAxis { Width, Spacing, GroundGap };
 
 class ImpedanceSynthesizer {
