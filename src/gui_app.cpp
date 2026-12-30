@@ -678,6 +678,7 @@ void GuiApp::render_frame() {
         app_mode_ = GuiAppMode::AllOptions;
         board_view_ = true;
     }
+    render_order_check_window();
 
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
@@ -1291,8 +1292,11 @@ void GuiApp::render_sidebar(float width, float height) {
     ImGui::EndChild();
     ImGui::PopStyleColor();
 
-    // Footer: Theme Switcher + UI Zoom + Router Binary
+    // Footer: Order Check + Theme Switcher + UI Zoom + Router Binary
     ImGui::Separator();
+    if (ImGui::Button("Order File Check...", ImVec2(inner_w, btn_h))) {
+        open_order_check();
+    }
 
     // Theme mode segmented switch: Dark | Light | Auto
     {
@@ -2552,6 +2556,62 @@ void GuiApp::render_import_cli_modal() {
         ImGui::EndPopup();
     }
     ImGui::PopStyleVar();
+}
+
+void GuiApp::open_order_check(const std::filesystem::path& folder) {
+    order_check_error_.clear();
+    std::filesystem::path target = folder;
+    if (target.empty()) {
+        std::string initial;
+        if (!document_.path().empty()) initial = gui_path_text(document_.path().parent_path());
+        else if (!quick_view_.scene.file_path.empty())
+            initial = gui_path_text(gui_path(quick_view_.scene.file_path).parent_path());
+        std::string picked;
+        if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select fabrication output folder", "", initial, picked) &&
+            !picked.empty()) {
+            target = gui_path(picked);
+        } else if (!initial.empty()) {
+            target = gui_path(initial);
+        }
+    }
+    if (!target.empty()) {
+        try {
+            order_check_ = std::make_unique<GuiOrderCheckPanel>(target);
+        } catch (const std::exception& e) {
+            order_check_.reset();
+            order_check_error_ = e.what();
+        }
+    }
+    show_order_check_ = true;
+}
+
+void GuiApp::render_order_check_window() {
+    if (!show_order_check_) return;
+    const float s = ui_scale();
+    const ImGuiViewport* vp = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos(vp->GetCenter(), ImGuiCond_Appearing, ImVec2(0.5f, 0.5f));
+    ImGui::SetNextWindowSize(
+        ImVec2(std::min(vp->WorkSize.x * 0.90f, std::round(980.0f * s)),
+               std::min(vp->WorkSize.y * 0.86f, std::round(640.0f * s))),
+        ImGuiCond_Appearing);
+    if (ImGui::Begin("Order File Check & Approval Gate", &show_order_check_, ImGuiWindowFlags_NoCollapse)) {
+        if (ImGui::Button("Choose Output Folder...")) {
+            std::string initial = order_check_ ? gui_path_text(order_check_->gate.root()) : "";
+            std::string picked;
+            if (gui_pick_path_dialog(GuiDialogMode::PickFolder, "Select fabrication output folder", "", initial, picked) &&
+                !picked.empty()) {
+                open_order_check(gui_path(picked));
+            }
+        }
+        if (!order_check_error_.empty()) {
+            ImGui::TextColored(to_imvec4(tokens_.status_error_fg), "%s", order_check_error_.c_str());
+        } else if (order_check_) {
+            draw_order_check_panel(*order_check_, tokens_);
+        } else {
+            ImGui::TextWrapped("Select a fabrication output folder to review file hashes, diffs, and per-file approvals.");
+        }
+    }
+    ImGui::End();
 }
 
 }  // namespace kr

@@ -62,6 +62,8 @@ void safe_name(const std::string& path) {
 fs::path local_path(const fs::path& path) {
     require(!path.empty() && path.native().find(fs::path::value_type{}) == path.native().npos,
             "Invalid path");
+    // Windows std::filesystem::absolute() calls GetFullPathNameW, which collapses "..".
+    for (const auto& part : path) require(part != "..", "Parent traversal");
     fs::path current;
     for (const auto& part : fs::absolute(path)) {
         require(part != "..", "Parent traversal");
