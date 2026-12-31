@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/dru_rules.hpp"
+#include "kr/multichannel_rooms.hpp"
 #include "dru_condition.hpp"
 
 #include <algorithm>
@@ -678,6 +679,7 @@ std::vector<DruToken> tokenize_condition(std::string_view cond) {
 namespace {
 
 struct CompiledRuleArea {
+    bool room = false;
     int id = -1;
     std::string name;
     std::string uuid;
@@ -1795,7 +1797,8 @@ struct DruRuleEngine::Impl {
             return node;
         }
 
-        std::unique_ptr<CompiledExpr> build_area_match(int side, bool is_intersects, const std::string& area_pat) {
+        std::unique_ptr<CompiledExpr> build_area_match(int side, bool is_intersects, const std::string& area_pat,
+                                                       bool room = false) {
             uses_area_ = true;
             if (side >= 1) uses_b_ = true;
             auto node = make_node(is_intersects ? CompiledExpr::Op::AreaIntersects
@@ -1803,7 +1806,8 @@ struct DruRuleEngine::Impl {
             node->side = side;
             node->pattern = area_pat;
             for (const auto& area : impl_.areas) {
-                if (!area.name.empty() && glob_match(area_pat, area.name)) {
+                if (!area.name.empty() && (room ? area.room && area.name == area_pat
+                                               : glob_match(area_pat, area.name))) {
                     node->area_ids.push_back(area.id);
                 }
             }
@@ -1878,6 +1882,7 @@ struct DruRuleEngine::Impl {
 
             if (lhs.kind == DruToken::Kind::Ident && peek().kind == DruToken::Kind::LParen) {
                 take();  // '('
+                const auto first_arg = idx_;
                 std::vector<std::string> args;
                 while (peek().kind != DruToken::Kind::RParen && peek().kind != DruToken::Kind::End) {
                     if (peek().kind == DruToken::Kind::String || peek().kind == DruToken::Kind::Ident) {
@@ -1910,6 +1915,16 @@ struct DruRuleEngine::Impl {
                 }
 
                 const std::string arg0 = args.empty() ? std::string("*") : args[0];
+                if (method == "inroom") {
+                    if (idx_ != first_arg + 2 || toks_[first_arg].kind != DruToken::Kind::String ||
+                        toks_[first_arg + 1].kind != DruToken::Kind::RParen) {
+                        report_error("InRoom requires one quoted name");
+                        return make_node(CompiledExpr::Op::ConstUnknown);
+                    }
+                    auto node = build_area_match(side, false, arg0, true);
+                    if (node->area_ids.empty()) report_error("unknown room " + arg0);
+                    return node;
+                }
                 if (method == "insidearea" || method == "withinarea") {
                     return build_area_match(side, false, arg0);
                 }
@@ -4234,8 +4249,21 @@ DruRuleEngine DruRuleEngine::compile(const KiCadPcb& pcb, const KiCadDesignRules
 
     // Merge explicit extra rule areas, protected areas, pad overrides, and mask openings from config.
     for (const auto& ra : config.extra_rule_areas) {
+        if (ra.is_room) {
+            try {
+                BoardRoom{ra.name, ra.name, ra.outline_um}.scope();
+            } catch (const std::invalid_argument& error) {
+                d.errors.push_back(error.what());
+                continue;
+            }
+            if (std::any_of(d.areas.begin(), d.areas.end(), [&](const auto& a) { return a.room && a.name == ra.name; })) {
+                d.errors.push_back("duplicate room " + ra.name);
+                continue;
+            }
+        }
         add_rule_area(ra.name, ra.uuid, ra.layers, {ra.outline_um, {}}, ra.is_keepout, ra.keepout, ra.net_filter,
                       ra.allowed_net);
+        if (ra.is_room) d.areas.back().room = true;
     }
     if (!config.protected_areas.empty()) {
         std::map<std::string, int> protected_map;
@@ -5389,7 +5417,9 @@ bool DruRuleEngine::has_rule_area(const std::string& pattern, int layer_idx) con
     for (const auto& area : impl_->areas) {
         if (layer_idx >= 0 && !area.all_layers &&
             (layer_idx >= 64 || !(area.layer_mask & (std::uint64_t{1} << layer_idx)))) continue;
-        if (!area.name.empty() && glob_match(pattern, area.name)) return true;
+        if (pattern.starts_with("InRoom(")) {
+            if (area.room && pattern == "InRoom('" + area.name + "')") return true;
+        } else if (!area.name.empty() && glob_match(pattern, area.name)) return true;
     }
     return false;
 }
@@ -5398,7 +5428,7 @@ bool DruRuleEngine::rule_areas_overlap(const std::string& first, const std::stri
     auto matches = [layer_idx](const CompiledRuleArea& area, const std::string& pattern) {
         return (area.all_layers || (layer_idx >= 0 && layer_idx < 64 &&
                 (area.layer_mask & (std::uint64_t{1} << layer_idx)))) &&
-               !area.name.empty() && glob_match(pattern, area.name);
+               !area.name.empty() && (pattern.starts_with("InRoom(") ? area.room && pattern == "InRoom('" + area.name + "')" : glob_match(pattern, area.name));
     };
     for (const auto& a : impl_->areas) {
         if (!matches(a, first)) continue;

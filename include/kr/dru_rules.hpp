@@ -162,6 +162,7 @@ struct RuleAreaSpec {
     KeepoutFlags keepout;
     std::string net_filter;   // optional: empty means applies to all nets
     std::string allowed_net;  // optional: sole net exempted from keepout (item 359)
+    bool is_room = false;
 };
 
 struct PadOverrideSpec {
