@@ -246,6 +246,15 @@ TEST_CASE_METHOD(Files, "HR desktop save, reload, edit and conflict detection", 
     CHECK(gui_validate_state(aging_state).empty());
     CHECK(gui_build_cli_args(aging_state) ==
           std::vector<std::string>{"--pcb-in", board.string(), "--aging-years", "10"});
+    GuiOptionState spoke_state;
+    spoke_state.set_bool("protect_thermal_spokes", true);
+    CHECK(gui_has_validation_errors(gui_validate_state(spoke_state)));
+    spoke_state.set_string("pcb_in", board.string());
+    spoke_state.set_string("pcb_out", (dir / "spokes.kicad_pcb").string());
+    CHECK(gui_validate_state(spoke_state).empty());
+    CHECK(gui_build_cli_args(spoke_state) ==
+          std::vector<std::string>{"--pcb-in", board.string(), "--pcb-out", (dir / "spokes.kicad_pcb").string(),
+                                   "--protect-thermal-spokes"});
     GuiDocument doc;
     doc.open(board);
     doc.save_as(binary);

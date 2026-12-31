@@ -556,7 +556,7 @@ The target check accepts `altium` or `allegro`. It checks the session against do
 
 - Supported Altium Designer and Cadence Allegro boards can supply routing data. A supplement can provide missing design information.
 - EAGLE XML and EasyEDA Standard PCB JSON require sufficient rules and geometry. Raw Gerber data is for inspection. Routing from plots requires a declared design supplement.
-- For native storage, use `--pcb-in board.kicad_pcb --save-hr board.hr`. Inspect with `hyperroute --inspect-hr board.hr`. Convert back with `--pcb-in board.hr --export-kicad copy.kicad_pcb`. Export a checked HyperLynx board for signal analysis with `--pcb-in board.kicad_pcb --export-hyp board.hyp`. Run a read-only planar cut-capacity check with `--pcb-in board.kicad_pcb --audit-cuts` (adjust the gap limit with `--cut-max-gap-mm`). Check Day-1 and Year-N capacitor aging on rails with `--pcb-in board.kicad_pcb --pdn-target NET=V:R:I --aging-years N`.
+- For native storage, use `--pcb-in board.kicad_pcb --save-hr board.hr`. Inspect with `hyperroute --inspect-hr board.hr`. Convert back with `--pcb-in board.hr --export-kicad copy.kicad_pcb`. Export a checked HyperLynx board for signal analysis with `--pcb-in board.kicad_pcb --export-hyp board.hyp`. Run a read-only planar cut-capacity check with `--pcb-in board.kicad_pcb --audit-cuts` (adjust the gap limit with `--cut-max-gap-mm`). Check Day-1 and Year-N capacitor aging on rails with `--pcb-in board.kicad_pcb --pdn-target NET=V:R:I --aging-years N`. Reserve clear thermal spokes before routing with `--pcb-in board.kicad_pcb --protect-thermal-spokes`.
 
 ### Use the Python tools from a checkout
 
@@ -604,7 +604,7 @@ See [No route](troubleshooting/no-route.md), [Open connection](troubleshooting/o
 
 `--variant-portfolio` runs the normal route and compares five variants. Inspect `variant_portfolio` in the report. All attempts share any time limit. Use a direct route. Do not combine it with a multi-run `--portfolio`, either pass rollback switch, pruning, parallel A*, global routing, bus lane ordering, plan execution, saving a plan, resume or wave replay.
 
-The parser and help for this edition list **346 option names** (344 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
+The parser and help for this edition list **347 option names** (345 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
 
 ### How images work on GitHub
 

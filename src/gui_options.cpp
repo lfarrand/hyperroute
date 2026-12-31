@@ -1204,6 +1204,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("relax_thermal_gap", "--relax-thermal-gap", "Relax Starved Thermal Gap", C::PowerPlanes, "Thermal Reliefs", T::BoolFlag)
             .adv()
             .desc("Try 80% and 65% thermal gap at full spoke width on starved outer pads while preserving clearances."));
+    add(SpecBuilder("protect_thermal_spokes", "--protect-thermal-spokes", "Protect Thermal Spokes", C::PowerPlanes, "Thermal Reliefs", T::BoolFlag)
+            .adv()
+            .desc("Use --pcb-in to reserve clear thermal spokes before routing. Other nets must avoid these lanes. Check the final fill with KiCad DRC."));
     add(SpecBuilder("lint_schematic", "--lint-schematic", "Lint Schematic", C::AuditsSignoff, "Schematic Checks", T::FilePath)
             .filter("KiCad Schematic (*.kicad_sch)")
             .desc("Check schematic geometry and connectivity errors on one standalone sheet."));
@@ -1978,6 +1981,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
 
     if (state.is_modified("aging_years") && state.value("aging_years").int_val <= 0)
         add_err("aging_years", "--aging-years requires a positive integer");
+    if (state.value("protect_thermal_spokes").bool_val && pcb_in.empty())
+        add_err("protect_thermal_spokes", "--protect-thermal-spokes requires --pcb-in.");
     const bool estimate_mode = state.value("estimate").bool_val;
     const bool audit_cuts_mode = state.value("audit_cuts").bool_val;
     const bool cuts_only = audit_cuts_mode && output.empty() && pcb_out.empty();
