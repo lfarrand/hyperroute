@@ -683,6 +683,25 @@ TEST_CASE("Cylindrical fold sweep finds an obstruction between two clear poses",
     CHECK(live.query().contacts.empty());
     live.scrub(0);
     CHECK(live.pose("region-2").origin.z == Approx(0).margin(1e-9));
+    post.assembled.origin = {-5, .5, -.1};
+    LivePcbCanvas fixed({post});
+    fixed.folds(text, .2);
+    for (double fraction : {0., .5, 1.}) {
+        fixed.scrub(fraction);
+        REQUIRE(fixed.query().closest);
+        CHECK(fixed.query().closest->first == "post");
+        CHECK(fixed.query().closest->second == "region-0");
+        CHECK(fixed.query().closest->gap_mm < 0);
+    }
+    // A thicker leaf collides with the root at 180 degrees.
+    post.assembled.origin = {20, 0, 0};
+    LivePcbCanvas thick({post});
+    thick.folds(text, 1.2);
+    CHECK(thick.query().contacts.empty());
+    thick.scrub(1);
+    REQUIRE(thick.query().closest);
+    CHECK(thick.query().closest->second == "region-0");
+    CHECK(thick.query().closest->gap_mm < 0);
     INFO(audit.unknown);
     REQUIRE(audit.status == FoldStatus::Fail);
     REQUIRE(audit.first);

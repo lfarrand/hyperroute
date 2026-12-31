@@ -30,9 +30,11 @@ struct LiveCanvasDock {
     std::unique_ptr<McadReviewPanel> panel;
     std::string file, instance, document, target, counter, error;
     int kind = 0;
+    bool dragging = false;
     std::array<int, 4> edit{};
     void draw();
     void draw_review();
+    void publish(bool rollback);
 };
 
 class GuiEnclosureStudio {
@@ -59,16 +61,16 @@ class GuiEnclosureStudio {
     void draw(const KiCadPcb&, const GuiThemeTokens&, const ExportHook&, size_t revision = 0);
 
   private:
-      std::unique_ptr<LiveCanvasDock> live_;
-      EnclosureCodeOptions options_;
-      std::array<char, 65537> buffer_{};
-      std::optional<EnclosureSolid> solid_;
-      std::vector<unsigned> edges_;
-      std::string diagnostic_, export_error_;
-      size_t error_line_ = 0;
-      std::optional<size_t> revision_;
-      EnclosurePreset preset_ = EnclosurePreset::Custom;
-      double yaw_ = -.6, pitch_ = .65, zoom_ = 1;
+    std::unique_ptr<LiveCanvasDock> live_;
+    EnclosureCodeOptions options_;
+    std::array<char, 65537> buffer_{};
+    std::optional<EnclosureSolid> solid_;
+    std::vector<unsigned> edges_;
+    std::string diagnostic_, export_error_;
+    size_t error_line_ = 0;
+    std::optional<size_t> revision_;
+    EnclosurePreset preset_ = EnclosurePreset::Custom;
+    double yaw_ = -.6, pitch_ = .65, zoom_ = 1;
 };
 
 } // namespace kr
