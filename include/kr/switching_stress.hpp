@@ -2,11 +2,32 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/bootstrap_zvs_audit.hpp"
 #include "kr/em3d_macromodel.hpp"
 
 #include <span>
 
 namespace kr {
+
+struct SwitchingBoundary {
+    gate_drive::ZvsResult zvs;
+    // The larger limit controls the minimum current. The time margin
+    // covers charge transfer only. A reverse current has no finite time limit.
+    std::optional<double> minimum_a, current_margin_a, dead_time_margin_s;
+    bool operator==(const SwitchingBoundary&) const = default;
+};
+
+struct SwitchingBoundaryReport {
+    std::string verdict = "unresolved";
+    std::vector<SwitchingBoundary> corners;
+    bool operator==(const SwitchingBoundaryReport&) const = default;
+};
+
+// Use the worst bootstrap cycle and one signed current per operating point.
+// Keep the input order. Missing data at any point prevent a pass.
+// The extra linear RC branch of the SPICE sweep cannot supply Coss(V).
+SwitchingBoundaryReport audit_switching_boundaries(const gate_drive::BootstrapResult& balance,
+    std::span<const gate_drive::Commutation> points);
 
 struct GateSetting {
     double rg_on_ohm, rg_off_ohm;

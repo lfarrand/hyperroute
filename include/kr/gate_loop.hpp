@@ -16,11 +16,13 @@
 //    area in mm^2 and distances in mm with deterministic ordering.
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/bootstrap_zvs_audit.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/diff_pair_inspector.hpp"
 #include "kr/geometry.hpp"
@@ -29,6 +31,7 @@
 namespace kr {
 
 struct InferBoard;
+struct BootstrapRelation;
 
 // Reference to one component pad in a gate-drive loop.
 struct GateLoopPinRef {
@@ -131,6 +134,18 @@ struct GateLoopHazard {
     std::string reason;
     std::vector<std::string> reasons;
 };
+
+struct BootstrapGateAudit {
+    gate_drive::BootstrapResult balance;
+    std::optional<GateLoopHazard> hazard;
+};
+
+// Select one fitted capacitor from RegionInferReport::bootstrap.
+// Supply its qualified curve and the total resistance of the refill path.
+// A shared supply needs a separate model for the combined gate load.
+BootstrapGateAudit audit_bootstrap_gate_loop(const GateLoopSpec& loop,
+    std::span<const BootstrapRelation> links, std::string_view cap_ref,
+    const gate_drive::Bootstrap& drive, const MlccCharge* capacitor);
 
 struct GateLoopAuditResult {
     CheckStatus status = CheckStatus::Unavailable;

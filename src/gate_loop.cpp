@@ -1211,6 +1211,39 @@ std::vector<GateLoopSpec> infer_gate_loops(const KiCadPcb& pcb, const KiCadDesig
 // 2. Geometric Gate-Loop Audit (GateLoopHazard)
 // ---------------------------------------------------------------------------
 
+BootstrapGateAudit audit_bootstrap_gate_loop(const GateLoopSpec& loop,
+    std::span<const BootstrapRelation> links, std::string_view cap_ref,
+    const gate_drive::Bootstrap& drive, const MlccCharge* capacitor) {
+    // Do not assign the full charge of a shared capacitor to each driver.
+    const BootstrapRelation* selected = nullptr;
+    for (const auto& link : links) {
+        if (link.cap_ref != cap_ref) continue;
+        if (selected) {
+            selected = nullptr;
+            break;
+        }
+        selected = &link;
+    }
+    const bool matched = selected && !cap_ref.empty() && !selected->driver_ref.empty() &&
+        selected->driver_ref == loop.driver_pad.ref && selected->driver_ref == loop.driver_return_pad.ref &&
+        !selected->supply_net.empty() && selected->supply_net != selected->switch_net &&
+        !loop.return_net.empty() && !is_ground_net_name(loop.return_net) && selected->switch_net == loop.return_net;
+
+    BootstrapGateAudit out;
+    out.balance = gate_drive::bootstrap(drive, matched ? capacitor : nullptr);
+    if (!out.balance.findings.empty()) {
+        auto& hazard = out.hazard.emplace();
+        hazard.loop_name = loop.name.empty() ? loop.drive_net + "->" + loop.return_net : loop.name;
+        hazard.drive_net = loop.drive_net;
+        hazard.gate_net = loop.gate_net;
+        hazard.series_resistor_ref = loop.series_resistor_ref;
+        hazard.return_net = loop.return_net;
+        hazard.reasons = out.balance.findings;
+        hazard.reason = join_reasons(hazard.reasons);
+    }
+    return out;
+}
+
 GateLoopAuditResult audit_gate_loops(const KiCadPcb& pcb,
                                      const std::vector<GateLoopSpec>& specs) {
     GateLoopAuditResult out;

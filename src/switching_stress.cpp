@@ -35,6 +35,28 @@ extern char** environ;
 
 namespace kr {
 
+SwitchingBoundaryReport audit_switching_boundaries(const gate_drive::BootstrapResult& balance,
+    std::span<const gate_drive::Commutation> points) {
+    SwitchingBoundaryReport report;
+    bool complete = balance.assessed && !points.empty();
+    bool pass = !balance.uvlo && !balance.starvation;
+    for (const auto& point : points) {
+        auto& corner = report.corners.emplace_back();
+        corner.zvs = gate_drive::zvs(point);
+        const auto& z = corner.zvs;
+        if (!z.assessed) {
+            complete = false;
+            continue;
+        }
+        corner.minimum_a = std::max(z.minimum_a, z.energy_minimum_a.value_or(0));
+        corner.current_margin_a = *point.current_a - *corner.minimum_a;
+        if (z.minimum_dead_s) corner.dead_time_margin_s = point.dead_s - *z.minimum_dead_s;
+        pass = pass && z.zero_voltage;
+    }
+    if (complete) report.verdict = pass ? "pass" : "fail";
+    return report;
+}
+
 std::string switching_stress_verdict(std::span<const StressCorner> corners) {
     bool inside = !corners.empty(), over = !corners.empty();
     for (const auto& c : corners) {
