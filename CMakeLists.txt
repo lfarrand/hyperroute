@@ -594,6 +594,7 @@ add_library(kr_core STATIC
   src/hs_channel_reach_cphy.cpp
   src/hw_auto_calibrator.cpp
   src/hyp_export.cpp
+  src/inductor_stray_field_audit.cpp
   src/inductor_stray_nearfield.cpp
   src/interactive_loop_router.cpp
   src/item300_stickhub_placer_fix.cpp
@@ -1655,6 +1656,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_gui_hud_presets.cpp)
   target_sources(kr_tests PRIVATE tests/test_command_predictor.cpp)
   target_sources(kr_tests PRIVATE tests/test_em3d_field_slices.cpp)
+  target_sources(kr_tests PRIVATE tests/test_inductor_stray_field_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_cable_shield_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_collab_oplog.cpp)
   target_sources(kr_tests PRIVATE tests/test_verification_scorecard.cpp)

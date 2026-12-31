@@ -137,6 +137,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"series_track_neck", G::Unreliable, "more-drc-errors"},
     {"split_pour_bridge", G::Unreliable, "zone-conflict"},
     {"pour_constriction", G::Unreliable, "zone-conflict"},
+    {"rf_power.spiral_plane_inductance_collapse", G::Unreliable, "zone-conflict"},
     {"power_stage.neck_too_narrow", G::Unreliable, "zone-conflict"},
     {"power_stage.transfer_via_shortfall", G::Unreliable, "more-drc-errors"},
     {"power_stage.load_via_exceeded", G::Unreliable, "more-drc-errors"},

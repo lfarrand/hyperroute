@@ -6003,6 +6003,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `capacitor-stress` | Bending at a break line, a screw hole or a connector can crack a ceramic capacitor. This is a stress risk, not a failure rate. |
 | `courtyard_overlap`, `referee.courtyard_overlap`, `cutout_collision`, `cutout_overlap`, `keepout_collision`, `keepout_overlap`, `footprint_keepout_collision`, `outside_board_outline`, `out_of_bounds`, `locked_part_moved`, `referee.locked_part_moved`, `placement_legality`, `missing_copper`, `connector.mating_face_blocked`, `referee.assembly_side_violation` | The part or block possibly does not fit on the board or in its product. |
 | `via_diameter_too_small`, `via_drill_too_small`, `forbidden_drill_pair`, `forbidden_layer_jump`, `microvia_stack_depth`, `microvia_stack_forbidden`, `microvia_stagger`, `backdrill_forbidden`, `invalid_backdrill`, `invalid_span`, `invalid_rule`, `invalid_padstack` | The via does not obey the rules of the stackup, so its connection can be bad. |
+| `rf_power.spiral_plane_inductance_collapse` | A solid plane under a spiral can decrease its inductance. |
 | `power_stage.priority_order`, `zone_extra`, `layers_dropped`, `layers_changed`, `outline_changed`, `filled_area_drift`, `pad_contact_drift`, `connect_pads_changed`, `priority_changed`, `settings_changed`, `referee.zone_semantic_drift` | A copper area is not the area of the reference. A pin can have less copper than the design needs. |
 | `referee.component_extra`, `referee.duplicate_reference`, `referee.pad_extra`, `referee.pad_layers`, `referee.pad_drill`, `referee.pad_plating`, `referee.pad_shape`, `referee.pad_size`, `referee.pad_corner_radius`, `referee.copper_layer_count`, `referee.outline_changed`, `referee.cutout_changed`, `referee.eco_invalid` | The board is different from its reference board, and the effect is not known. |
 | `pin_voltage.drive_path_incomplete`, `pin_voltage.drive_state_unknown`, `pin_voltage.input_bounds_missing`, `pin_voltage.limit_missing`, `pin_voltage.limit_source_missing`, `pin_voltage.part_not_fitted`, `pin_voltage.pull_up_load_unknown`, `pin_voltage.reference_missing`, `pin_voltage.supply_bounds_missing`, `pin_voltage.supply_pin_missing`, `pin_voltage.unassessed`, `passive_rating.unknown`, `insulation.input-missing`, `insulation.not-measured`, `insulation.record-conflict`, `insulation.unqualified-coating`, `copper-overlap.stackup-missing`, `copper-overlap.not-measured`, `protection_unassessed`, `ground_join.unassessed` | The check has no result, so a voltage, protection or ground-join fault can stay on the board. |
@@ -6385,6 +6386,7 @@ or `status` field is an explanation and has no row.
 | [`power_stage.unfilled_zone`](troubleshooting/zone-conflict.md) | A power-stage zone has no saved copper fill on a required layer. | Saved non-island filled polygons for each required layer of the zone. | Refill zones in KiCad and save the board before running the audit. |
 | [`power_stage.terminal_unconnected`](troubleshooting/open-connection.md) | A required terminal pad does not touch the refilled copper polygon. | Overlap between the pad copper shape and the refilled zone polygon on allowed layers. | Expand the zone outline or clear nearby obstacles so copper reaches the pad. |
 | [`power_stage.terminal_disconnected`](troubleshooting/open-connection.md) | Required terminal pads sit in separate copper islands. | Single-component connectivity between all required pads in the refilled polygon. | Widen the bridge corridor or move obstacles that split the pour. |
+| [`rf_power.spiral_plane_inductance_collapse`](troubleshooting/zone-conflict.md) | A ground or supply plane covers the spiral. | The plane covers the full footprint. The reference spiral lost about 93% of its inductance. | Check the plane opening and the return paths. Verify the installed inductance. |
 | [`power_stage.neck_too_narrow`](troubleshooting/zone-conflict.md) | The surviving copper neck between required terminals is narrower than `min_neck_um`. | Exact widest-path inscribed copper width between each terminal pair after refill. | Move obstacles or increase clearance margin so the neck meets `min_neck_um`. |
 | [`power_stage.priority_order`](troubleshooting/zone-conflict.md) | Zone priorities violate the declared nesting order (`SW > VIN/VOUT > GND`). | Zone priority values across members that share a copper layer. | Set higher priority on `SW`, intermediate priority on `VIN` and `VOUT`, and lower priority on `GND`. |
 | [`power_stage.load_via_exceeded`](troubleshooting/more-drc-errors.md) | A power-stage net uses more load-current vias than `max_load_vias` permits. | Total via count on the net against `max_load_vias`. | Keep the bridge on one layer so the net stays within `max_load_vias`. |
@@ -7940,6 +7942,44 @@ hyperroute --sch-in root.kicad_sch --pcb-in board.kicad_pcb \
 ```
 
 Both sync directions write a `schema_version = 1` JSON report listing `added_nets`, `removed_nets`, `renamed_nets`, `modified_nets`, `added_footprints`, `removed_footprints`, `modified_footprints`, `preserved_footprints`, `preserved_copper_items`, and `copper_nets_updated`.
+
+## Inductor and probe checks
+
+Use the offline C++ functions in `kr/inductor_stray_field_audit.hpp`.
+
+- `screen_inductor_pickup` calculates `V = -M dI/dt`. Supply the slope in A/s.
+  Use the signed `L_H[victim][source]` in henries from a PyPEEC cutout if available.
+  Otherwise the check uses the 1 mm loop from [Near Field Notes 36](https://nearfieldnotes.com/notes/inductor-types-2/).
+  The ten reference builds apply only to that test.
+- `audit_spiral_plane` checks the spiral footprint in micrometres against one ground or supply plane below it.
+  Check each plane separately. A partial overlap gives no estimate.
+  Use `audit_spiral` with measured inductances for the actual loss.
+- `audit_bead` needs qualified complex impedances at zero bias and at the applied DC current.
+  Use the same frequencies for both sets. Above 20% of the thermal rating, missing data cause a warning.
+  The thermal rating gives no saturation limit. The check reports the largest impedance loss and the
+  peak gain across the downstream capacitor and its series resistance. Gain above 3 dB sets the peak warning.
+
+### Import a probe scan
+
+Pass the local text to `import_nearfield_scan` with the field bundle, plane ID and grid key.
+Put the JSON record on one line. Follow it with the CSV header and samples.
+Replace the example revision with the board SHA-256 from the field bundle.
+
+```text
+{"revision":"example","axis":"Z","height_mm":2,"aperture_mm":2,"rbw_hz":9000,"frequency_hz":1000000,"floor":0.1,"x_mm":0,"y_mm":-2,"angle_deg":90,"calibrated":true}
+x_mm,y_mm,i,q
+0,0,0,0.1
+2,0,-3,4
+```
+
+The reader rotates each point counterclockwise. It then adds the JSON offsets in slice coordinates.
+Use the stationary Bz plane at the same height and frequency. The aperture is the probe diameter.
+The reader averages cell magnitudes inside the aperture on the grid.
+Use microteslas for calibrated I/Q samples and the noise floor. For raw samples, use the same units
+for the floor and samples. Set `calibrated` to `false` for raw samples.
+Use `x_mm,y_mm,magnitude` for magnitude data. Raw or magnitude data give **relative localization only**.
+Only calibrated I/Q data above the floor give a residual. It is the measured magnitude minus the
+simulated magnitude. The comparison gives no phase error.
 
 ## SPICE simulation
 
