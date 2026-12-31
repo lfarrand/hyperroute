@@ -606,6 +606,7 @@ add_library(kr_core STATIC
   src/session_replay_gpu_backoff.cpp
   src/shared_return_pdn_pcie7.cpp
   src/shunt_spreading_sense.cpp
+  src/shunt_spreading_audit.cpp
   src/si_canvas_heatmaps.cpp
   src/ssc_cdr_replay.cpp
   src/studio_pcb_surface_baker.cpp
