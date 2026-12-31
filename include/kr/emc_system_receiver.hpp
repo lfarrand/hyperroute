@@ -129,8 +129,39 @@ struct EmcReceiverResult {
     std::optional<EmcReceiverReading> reading;
 };
 
+// Item 807. Supply the signed area of each short pulse at the receiver port.
+// For a sampled voltage, use the sample voltage times the sample interval.
+// Sample above the Nyquist rate of the input. Put each sample at its midpoint.
+struct EmcPulse {
+    double time_s;
+    double area_vs;
+};
+
+struct EmcReplaySettings {
+    double tuned_hz;
+    double dwell_s;  // The record starts at zero. Include all quiet time.
+    EmcCalibration detector;
+    EmcRbw rbw = EmcRbw::Automatic;
+    // Set this limit only for one pulse per switching cycle. A longer gap
+    // indicates a possible PWM dropout. The gap alone cannot identify the cause.
+    double max_pwm_period_s = 0;
+};
+
+struct EmcReplayResult {
+    static constexpr auto evidence = EmcEvidence::FiniteRecord;
+    static constexpr bool prescreen_model_only = true;
+    double tuned_hz, dwell_s, rbw_hz;
+    double peak_v{}, average_v{}, quasi_peak_v{};  // RMS voltage of an equivalent tone
+    double longest_gap_s{};
+    bool pwm_dropout{};
+};
+
 class EmcSystemReceiverModel {
 public:
+    // Start with zero filter and detector state. Use at most 100 million
+    // detector steps. Supply pulses in time order within the dwell.
+    static std::optional<EmcReplayResult> replay(const EmcReplaySettings&,
+                                                  std::span<const EmcPulse> pulses);
     // Per conductor, ideal RF ground on supply side. Empty outside the network band.
     static std::optional<std::complex<double>> lisn_impedance(EmcReceiverProfile profile, double hz);
     // Dimensionless detector response, also usable for Band A below the LISN range.
