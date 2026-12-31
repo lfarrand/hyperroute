@@ -528,8 +528,9 @@ def by_board(rows):
 
 
 def capped(r):
-    """True if the run's violation count may be a floor: the routed board's DRC list hit
-    kicad-cli's limit for some type (older records: judged from the new-violation counts)."""
+    """Use the limits from both reports. Keep the old estimate for archived records."""
+    if "drc_comparison" in r:
+        return bool(r["drc_comparison"]["capped_types"])
     if "drc_truncated" in r:
         return bool(r["drc_truncated"])
     return any(n >= DRC_TYPE_CAP for n in (r.get("violation_types") or {}).values())

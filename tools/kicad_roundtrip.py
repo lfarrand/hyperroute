@@ -1883,7 +1883,8 @@ def _findings(summary, side, reasons, caps, previous, observed):
                     or any(source.get(k) for k in ("truncated", "drc_truncated", "incomplete", "malformed",
                                                    "missing", "timed_out", "error", "saturated", "refusal_code",
                                                    "unconnected_truncated"))):
-                reasons.append(f"{side} report is incomplete")
+                detail = f" ({source['error']})" if source.get("error") else ""
+                reasons.append(f"{side} report is incomplete{detail}")
         if not isinstance(raw["included_severities"], list) or set(raw["included_severities"]) != {"error", "warning"}:
             reasons.append(f"{side} report does not cover errors and warnings")
         scale = physical._SCALE[raw["coordinate_units"]]
@@ -2164,8 +2165,12 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
     # nonzero exit or a missing report is a real failure.
     if proc.returncode != 0 or not os.path.exists(report):
         raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
-    with open(report, encoding="utf-8") as f:
-        data = json.load(f)
+    try:
+        with open(report, encoding="utf-8") as f:
+            data = json.load(f)
+    except (json.JSONDecodeError, UnicodeDecodeError) as exc:
+        # Keep the damaged file for inspection. Score connectivity separately.
+        return drc_summary({"error": str(exc)}, report)
     out = drc_summary(data, report)
     if not isinstance(data, dict):
         return out
@@ -3248,7 +3253,7 @@ def evaluate_fab_rules(row, tier, rules_match):
         return result
     for key in ("drc", "unrouted_baseline"):
         path = row[key].get("report")
-        if not path or not Path(path).is_file():
+        if row[key].get("incomplete") or not path or not Path(path).is_file():
             return result
         with open(path, encoding="utf-8") as f:
             raw = json.load(f)
