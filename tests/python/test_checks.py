@@ -389,6 +389,11 @@ class FindingCodes(unittest.TestCase):
         self.assertEqual(cf.source_codes(self.source),
                          {"fab-rules.max-drill-aspect", "fab-rules.min-inside-radius"})
 
+    def test_thermal_export_file_is_not_a_finding(self):
+        self.source.write_text('f.code = "thermal.limit"; files["thermal.ecxml"] = data; '
+                               'log("thermal.hidden");', encoding="utf-8")
+        self.assertEqual(set(cf.tree_codes(self.root)), {"thermal.limit", "thermal.hidden"})
+
     def test_direct_codes(self):
         for name, text, expected in [
             ("via_spans.cpp", 'code = "bad_span"; issues.push_back({"bad_pair", msg});', {"bad_span", "bad_pair"}),

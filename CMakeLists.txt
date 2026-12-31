@@ -173,6 +173,7 @@ add_library(kr_core STATIC
   src/thermal_airflow.cpp
   src/ecxml_thermal_cfd.cpp
   src/thermal_contacts.cpp
+  src/solder_thermal_jumper_audit.cpp
   src/interval_verify.cpp
   src/thermal_dc.cpp
   src/physics_revision_diff.cpp
@@ -1512,6 +1513,7 @@ if(KR_BUILD_TESTS)
   endif()
   add_subdirectory(tests)
   target_sources(kr_tests PRIVATE tests/test_cut_capacity.cpp)
+  target_sources(kr_tests PRIVATE tests/test_solder_thermal_jumper_audit.cpp)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
       src/gui_local_ai_panel.cpp
