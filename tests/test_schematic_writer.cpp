@@ -1011,6 +1011,12 @@ TEST_CASE("A library conflict leaves the project intact", "[schematic_writer][it
         CHECK_FALSE(fs::exists(library));
         CHECK_FALSE(fs::exists(tmp.dir / "test.kicad_pro"));
     }
+    const std::string entry = R"((lib (name "HyperRoute") (type "KiCad") (uri "${KIPRJMOD}/HyperRoute.kicad_sym")))";
+    const auto duplicate = "(sym_lib_table " + entry + entry + ")";
+    write_all_text(table, duplicate);
+    CHECK_THROWS(save());
+    CHECK(read_all_text(table) == duplicate);
+    CHECK_FALSE(fs::exists(library));
     write_all_text(table, "(sym_lib_table)");
     write_all_text(library, "user file");
     CHECK_THROWS(save());

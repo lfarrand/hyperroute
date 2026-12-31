@@ -465,9 +465,13 @@ class SchematicWriterLiveTests(unittest.TestCase):
                 return [v for sheet in data["sheets"] for v in sheet["violations"]]
 
             self.assertEqual(check(), [])
-            # Check that ERC detects a missing library on this host.
-            os.rename(os.path.join(directory, "HyperRoute.kicad_sym"),
-                      os.path.join(directory, "hidden.kicad_sym"))
+            # Prove that both library checks can fail.
+            library = os.path.join(directory, "HyperRoute.kicad_sym")
+            changed = _read_text(library).replace('(number "1"', '(number "99"')
+            with open(library, "w", encoding="utf-8", newline="\n") as stream:
+                stream.write(changed)
+            self.assertIn("lib_symbol_mismatch", {v["type"] for v in check()})
+            os.rename(library, os.path.join(directory, "hidden.kicad_sym"))
             self.assertIn("lib_symbol_issues", {v["type"] for v in check()})
 
     def test_deterministic_two_sheet_create_edit_sync_and_live_kicad_gates(self):
