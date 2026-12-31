@@ -42,6 +42,15 @@ def viol(vtype, *uuids):
     return {"type": vtype, "items": [{"uuid": u, "description": "x"} for u in uuids]}
 
 
+def drc_pair(new=()):
+    def raw(signatures):
+        return {"coordinate_units": "mm", "included_severities": ["error", "warning"], "unconnected_items": [],
+                "violations": [{"type": s.split("|")[0], "severity": "error",
+                                "items": [{"description": "Pad 1", "uuid": s, "pos": {"x": i, "y": 2}}]}
+                               for i, s in enumerate(signatures)]}
+    return {"unrouted_baseline": raw([]), "drc": raw(new)}
+
+
 class EndgameOverlap(unittest.TestCase):
     @staticmethod
     def report():
@@ -409,7 +418,7 @@ class CheckerComparison(unittest.TestCase):
             self.assertEqual(event["reason"], "kicad_only")
             self.assertIsNone(event["verifier_um"])
             self.assertEqual(event["kicad_um"], 150.0)
-            self.assertIn("38620d67-90e4-44d6-9cde-3bf218663852", kr.violation_signature(event["kicad"]))
+            self.assertIn("38620d67-90e4-44d6-9cde-3bf218663852", [item["uuid"] for item in event["kicad"]["items"]])
         else:
             # The SWIG-free exporter samples the arc into chords whose starts differ from KiCad's arc centre.
             self.assertTrue(c["disagreements"])
@@ -421,7 +430,7 @@ class CheckerComparison(unittest.TestCase):
         self.assertEqual(len(c["disagreements"]), 1)
         event = c["disagreements"][0]
         self.assertEqual((event["verifier_um"], event["kicad_um"], event["delta_um"]), (155, 150, 5))
-        self.assertIn("38620d67-90e4-44d6-9cde-3bf218663852", kr.violation_signature(event["kicad"]))
+        self.assertIn("38620d67-90e4-44d6-9cde-3bf218663852", [item["uuid"] for item in event["kicad"]["items"]])
 
     def test_one_arc_difference_survives_history(self):
         c = self.compare([self.finding], [self.error])
@@ -520,7 +529,7 @@ class CheckerComparison(unittest.TestCase):
     def test_uncertain_evidence_is_not_a_measurement(self):
         self.assertIsNone(kr.compare_clearances({"existing_violations": []}, {"clearances": []}, {}))
         self.assertIsNone(kr.compare_clearances({"verifier_violations": []}, {}, {}))
-        cases = [(self.compare([self.finding], [], counts={"clearance": 199}), "truncated"),
+        cases = [(self.compare([self.finding], [], counts={"clearance": 499}), "truncated"),
                  (self.compare([self.finding], [self.error, self.error]), "ambiguous_items"),
                  (self.compare([], [dict(self.error, items=[])]), "unknown_items"),
                  (self.compare([self.finding], [dict(self.error, description="No gap")]), "missing_distance")]
@@ -779,6 +788,7 @@ class RunPipeline(unittest.TestCase):
             routed = path.endswith(".routed.kicad_pcb")
             sigs = ["clearance|u1|u2"] if routed else []
             return {"unconnected": 3 if routed else 10, "signatures": sigs, "violations": len(sigs),
+                    "physical_report": drc_pair(sigs)["drc"],
                     "report": path[:-len(".kicad_pcb")] + (".drc.json" if routed else ".unrouted.drc.json")}
 
         def unconnected_count(path, refill=False, reader=None):
@@ -870,7 +880,7 @@ class RunPipeline(unittest.TestCase):
         self.assertEqual(r["router_kind"], "template")
         self.assertEqual(r["score"]["routed"], 7)
         self.assertEqual(r["score"]["count_method"], {"connections": "geometry", "unconnected": "kicad-cli"})
-        self.assertEqual(r["new_violations"], ["clearance|u1|u2"])
+        self.assertEqual(r["new_violations"], [kr.violation_signature(r["drc"]["physical_report"]["violations"][0])])
         self.assertEqual(r["copper"]["vias"], 3)
         self.assertEqual(r["pour_nets"], ["GND"])
         self.assertFalse(r["timed_out"])
@@ -1071,7 +1081,7 @@ class BenchmarkGraph(unittest.TestCase):
 
 class Table(unittest.TestCase):
     def row(self, label, board, routed, conns, secs, new=(), timed_out=False):
-        return {"board": board, "label": label, "route_seconds": secs, "timed_out": timed_out,
+        return {**drc_pair(new), "board": board, "label": label, "route_seconds": secs, "timed_out": timed_out,
                 "score": kr.score(conns, conns - routed), "copper": {"vias": 4, "track_mm": 12.5},
                 "new_violations": list(new)}
 
@@ -1367,7 +1377,7 @@ class Table(unittest.TestCase):
 
     def test_merge_joins_sharded_router_runs_into_one_column(self):
         def row(board, label, routed, conns, sec=1.0, **extra):
-            return dict({"board": board, "label": label, "route_seconds": sec,
+            return dict({**drc_pair(), "board": board, "label": label, "route_seconds": sec,
                          "score": {"routed": routed, "connections": conns, "percent": round(100.0 * routed / conns, 1)},
                          "new_violations": []}, **extra)
 
@@ -3070,7 +3080,7 @@ class Regression(unittest.TestCase):
             "gone": {"routed": 1, "kicad": 1, "expansions": 1, "seconds": 1.0}}
 
     def ok(self, board, routed, expansions=1000, seconds=10.0, stopped=False, kicad=None):
-        return {"board": board, "new_violations": [], "route_seconds": seconds,
+        return {**drc_pair(), "board": board, "new_violations": [], "route_seconds": seconds,
                 "score": {"routed": routed - 1 if kicad is None else kicad},
                 "router": {"connections_routed": routed, "expansions": expansions, "seconds": seconds - 1,
                            "stopped_early": stopped}}
@@ -3091,10 +3101,10 @@ class Regression(unittest.TestCase):
             "timed out": (dict(self.ok("a", 10), timed_out=True), "a: the router hit the harness's time cap"),
             "KiCad count": (self.ok("a", 10, kicad=8), "a: KiCad counts 8 routed, floor is 9"),
             "KiCad score missing": ({k: v for k, v in self.ok("a", 10).items() if k != "score"}, "a: KiCad counts None"),
-            "new DRC": (dict(self.ok("a", 10), new_violations=["x"]), "a: 1 new DRC violations"),
+            "new DRC": (dict(self.ok("a", 10), **drc_pair(["x"])), "a: 1 new DRC violations"),
             "class width": (dict(self.ok("a", 10), class_width_issues=["P: widest 0.2"]), "a: net class widths ignored"),
             "error": ({"board": "a", "error": "router exited with 1"}, "a: router exited with 1"),
-            "no expansions": ({"board": "a", "new_violations": [], "score": {"routed": 9},
+            "no expansions": ({**drc_pair(), "board": "a", "new_violations": [], "score": {"routed": 9},
                                "router": {"connections_routed": 10}},
                               "a: the router reported no expansions"),
         }
@@ -3112,7 +3122,7 @@ class Regression(unittest.TestCase):
 
     def test_wall_time_is_the_whole_process(self):
         # The process took 30 s though routing itself reports 1 s: parsing or writing slowed.
-        row = {"board": "a", "new_violations": [], "route_seconds": 30.0, "score": {"routed": 9},
+        row = {**drc_pair(), "board": "a", "new_violations": [], "route_seconds": 30.0, "score": {"routed": 9},
                "router": {"connections_routed": 10, "expansions": 1000, "seconds": 1.0}}
         msgs = ci_regression.check([row], {"a": self.BASE["a"]})
         self.assertEqual(msgs, ["a: 30.0 s, over the wall-time guard of 20.0 s (baseline 10.0 s)"])
@@ -3188,7 +3198,7 @@ class Regression(unittest.TestCase):
               "routers": {"hyperroute": [
                   {"board": "a", "routed": 9, "measure": "kicad", "expansions": 1000, "new_violations": 0},
                   {"board": "gone", "routed": 1, "measure": "kicad", "expansions": 1, "new_violations": 0}],
-                  "other": [{"board": "a", "routed": 3, "measure": "kicad"}]}}
+                  "other": [{"board": "a", "routed": 3, "measure": "kicad", "new_violations": 0}]}}
 
     def test_record_problems(self):
         base = {k: self.BASE[k] for k in ("a", "gone")}
@@ -3857,7 +3867,7 @@ class OtherRouters(unittest.TestCase):
 
 
 def bench_row(board, routed, conns, secs, label=None, new=(), **extra):
-    row = {"board": board, "route_seconds": secs, "score": {"routed": routed, "connections": conns},
+    row = {**drc_pair(new), "board": board, "route_seconds": secs, "score": {"routed": routed, "connections": conns},
            "new_violations": list(new), "copper": {"vias": 2, "tracks": 9, "track_mm": 10.0}}
     if label:
         row["label"] = label
@@ -4014,20 +4024,21 @@ class DesignerParity(unittest.TestCase):
 class History(unittest.TestCase):
     def test_condense_kicad_score(self):
         c = bh.condense(bench_row("video", 5, 9, 12.345, new=["clearance|a|b", "clearance|c|d"], timed_out=True))
+        self.assertEqual(c.pop("drc_comparison")["new_physical_verdict"], "new")
         self.assertEqual(c, {"board": "video", "routed": 5, "connections": 9, "measure": "kicad", "seconds": 12.35,
                              "timed_out": True, "new_violations": 2, "violation_types": {"clearance": 2},
                              "vias": 2, "tracks": 9, "track_mm": 10.0})
 
     def test_truncation_comes_from_the_raw_drc_report(self):
-        # 199 listed (the cap) but 100 of them were already on the unrouted board: 99 new
-        row = bench_row("b", 5, 5, 1.0, new=["clearance|%d" % i for i in range(99)],
-                        drc={"violation_types": {"clearance": 199, "track_width": 3}})
+        # KiCad lists 499 clearance errors. The input has 400 of them.
+        row = bench_row("b", 5, 5, 1.0, new=["clearance"] * 499,
+                        unrouted_baseline=drc_pair(["clearance"] * 400)["drc"])
         c = bh.condense(row)
         self.assertEqual(c["drc_truncated"], ["clearance"])
         self.assertTrue(bh.capped(c))
-        self.assertEqual(bh.cell(c), "5/5 ⚠99+")
+        self.assertEqual(bh.cell(c), "5/5 ⚠unknown")
         # a full DRC report that stayed under the cap is exact, whatever the new count
-        c = bh.condense(bench_row("b", 5, 5, 1.0, new=["x|%d" % i for i in range(5)], drc={"violation_types": {"x": 5}}))
+        c = bh.condense(bench_row("b", 5, 5, 1.0, new=["x|%d" % i for i in range(5)]))
         self.assertNotIn("drc_truncated", c)
         self.assertFalse(bh.capped(dict(c, drc_truncated=[], violation_types={"x": 300})))
 
@@ -4377,10 +4388,9 @@ class History(unittest.TestCase):
             # the overview counts our failed board too, against the connections freerouting saw
             self.assertIn("| PR #4 | 2026-11-17 | abcdef1 | 20/20 | – | error |", text)
             self.assertIn("| 1320/1603 | 900.0 |", text)
-            # kicad-cli lists at most 199 violations of a type: such counts are floors
-            self.assertIn("1458/1458 ⚠199+", text)
-            self.assertIn("| 950.0 | 199+ |", text)
-            self.assertIn("199+ (track_width 199)", text)
+            self.assertIn("1458/1458 ⚠unknown", text)
+            self.assertIn("| 950.0 | unknown |", text)
+            self.assertIn("| 950.0 |  | 2 | 10.0 | unknown |", text)
             self.assertIn("| **total** | **420/1478** | 28.4 | | 600.1 | | | | 0 |", text)
             self.assertLess(text.index("**hyperroute** (change"), text.index("**freerouting**"))
             with self.assertRaises(SystemExit):

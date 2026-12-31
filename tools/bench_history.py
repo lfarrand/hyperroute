@@ -53,7 +53,7 @@ import bench_repeat  # noqa: E402
 import corpus  # noqa: E402
 import route_quality  # noqa: E402
 from gap_report import GROUP_ORDER, counts_text  # noqa: E402
-from kicad_roundtrip import DRC_TYPE_CAP, run_hidden  # noqa: E402
+from kicad_roundtrip import DRC_TYPE_CAP, drc_comparison, run_hidden  # noqa: E402
 
 ROOT = os.path.dirname(HERE)
 HISTORY = os.path.join(ROOT, "bench", "history")
@@ -142,17 +142,15 @@ def condense(row):
         out["stopped_early"] = True
     if rep.get("time_limit_phase"):
         out["time_limit_phase"] = rep["time_limit_phase"]
-    new = row.get("new_violations", [])
-    out["new_violations"] = len(new)
+    new, audit = drc_comparison(row)
+    out["drc_comparison"] = audit
+    out["new_violations"] = None if new is None else len(new)
     if row.get("checker_comparison") is not None:
         out["checker_comparison"] = row["checker_comparison"]
-    # kicad-cli lists at most DRC_TYPE_CAP violations of a type. Whether the routed board's list
-    # hit that limit has to come from the raw report: new violations exclude baseline matches.
-    truncated = sorted(t for t, n in (row.get("drc", {}).get("violation_types") or {}).items() if n >= DRC_TYPE_CAP)
-    if truncated:
-        out["drc_truncated"] = truncated
+    if audit["capped_types"]:
+        out["drc_truncated"] = audit["capped_types"]
     types = {}
-    for sig in new:
+    for sig in new or ():
         t = sig.split("|", 1)[0]
         types[t] = types.get(t, 0) + 1
     if types:
@@ -538,6 +536,8 @@ def capped(r):
 
 
 def violations_text(n, is_capped):
+    if n is None:
+        return "unknown"
     return f"{n}+" if is_capped else f"{n}"
 
 
@@ -621,7 +621,8 @@ def totals(rows, boards):
             routed += r["routed"] or 0
             conns += r["connections"] or 0
             secs += r.get("seconds", 0.0)
-            viol += r.get("new_violations", 0)
+            count = r.get("new_violations", 0)
+            viol = None if count is None or viol is None else viol + count
     return routed, conns, secs, viol
 
 
@@ -762,7 +763,7 @@ def series_section(name, runs):
                 routed, _, secs, viol = totals(rows, boards)
                 conns = sum(entry_board_conns(e).get(b, 0) for b in boards if b in rows)
                 off = sum(entry_board_off(e).get(b, 0) for b in boards if b in rows)
-                tot = f"{routed}/{conns}{off_text(off)}" + (f" ⚠{viol}" if viol else "")
+                tot = f"{routed}/{conns}{off_text(off)}" + (f" ⚠{violations_text(viol, False)}" if viol != 0 else "")
                 lines.append(f"| {e['label']} | {e['date']} | {e['commit'][:7]} | " +
                              " | ".join(cell(rows.get(b)) for b in boards) + f" | {tot} | {secs:.1f} |")
             lines += ["", "### Router time per board (s) (pc)", ""]
@@ -823,7 +824,7 @@ def render(entries, series=None):
             routed, _, secs, viol = totals(rows, boards)
             conns = sum(entry_board_conns(e).get(b, 0) for b in boards if b in rows)  # a failed board routed nothing
             off = sum(entry_board_off(e).get(b, 0) for b in boards if b in rows)
-            tot = f"{routed}/{conns}{off_text(off)}" + (f" ⚠{viol}" if viol else "")
+            tot = f"{routed}/{conns}{off_text(off)}" + (f" ⚠{violations_text(viol, False)}" if viol != 0 else "")
             lines.append(f"| {e['label']} | {e['date']} | {e['commit'][:7]} | " +
                          " | ".join(cell(rows.get(b)) for b in boards) + f" | {tot} | {secs:.1f} |")
         lines += ["", "### Router time per board (s)", ""]
