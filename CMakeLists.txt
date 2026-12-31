@@ -247,6 +247,7 @@ add_library(kr_core STATIC
   src/tooling_fixture_replay.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
+  src/axi_xray_dose_audit.cpp
   src/msl_reflow_audit.cpp
   src/smt_feeder_planner.cpp
   src/part_heights.cpp
