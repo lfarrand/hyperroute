@@ -127,6 +127,33 @@ TEST_CASE("Studio keeps incomplete copper proposals available for review", "[ai_
     SECTION("All discipline callbacks report success without measurements") {
         h.callbacks.copper_inputs = {};
     }
+    SECTION("The host supplies copper inputs but omits a required check") {
+        h.request.target.discipline = Discipline::DFM;
+        h.before = {h.request.target};
+        SECTION("No DRC") { h.request.active.erase(Discipline::DRC); }
+        SECTION("No ERC") { h.request.active.erase(Discipline::ERC); }
+        SECTION("No SI") { h.request.active.erase(Discipline::SI); }
+    }
+    AutoFix fix(h.request, h.callbacks);
+    REQUIRE(fix.audit().status == Status::ReadyForHumanApproval);
+    const auto& attempt = fix.audit().attempts.at(0);
+    CHECK_FALSE(attempt.verified);
+    CHECK_FALSE(attempt.copper);
+    CHECK(attempt.patch.operations == "move R2");
+    CHECK(diff_summary(fix.audit()).find("review only") != std::string::npos);
+    CHECK(h.scratch == candidate);
+    CHECK(h.rollbacks == 0);
+    CHECK_FALSE(fix.approve_and_commit(base));
+    CHECK(fix.audit().status == Status::VerificationFailed);
+    CHECK(h.exchanges == 0);
+    CHECK(h.rollbacks == 1);
+    CHECK(attempt.rollback_sha256 == base);
+    CHECK(h.scratch == base);
+    CHECK(h.live == base);
+}
+
+TEST_CASE("Studio rejects invalid copper evidence before approval", "[ai_autofix_studio_bridge]") {
+    Host h;
     SECTION("The host has no private revision") {
         h.callbacks.copper_inputs = [] { return std::nullopt; };
     }
@@ -159,7 +186,7 @@ TEST_CASE("Studio keeps incomplete copper proposals available for review", "[ai_
     const auto& attempt = fix.audit().attempts.at(0);
     CHECK_FALSE(attempt.verified);
     CHECK(attempt.patch.operations == "move R2");
-    if (!h.callbacks.copper_inputs) CHECK(diff_summary(fix.audit()).find("review only") != std::string::npos);
+    CHECK(fix.audit().status == Status::VerificationFailed);
     CHECK_FALSE(fix.approve_and_commit(base));
     CHECK(fix.audit().status == Status::VerificationFailed);
     CHECK(h.exchanges == 0);
