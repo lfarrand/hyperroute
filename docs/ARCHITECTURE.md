@@ -358,6 +358,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `fdtd_radiation` | `include/kr/fdtd_radiation.hpp` and `src/fdtd_radiation.cpp` (item 543) compare the far field with the power through a closed surface in air. |
 | `mimo_coexistence` | Item 718. `include/kr/mimo_coexistence.hpp` and `src/mimo_coexistence.cpp` analyse two to four ports in one solved hardware state per frequency. `MimoAnalyzer` uses the multiport S matrix for directional isolation and sampled TARC. ECC and MEG require coherent embedded complex fields on a common spherical grid and an explicit angular and polarisation model. Scalar intensity alone leaves them unresolved. Spacing, polarisation axes, keepouts and return paths are layout screens. `CoexistenceAuditor` checks simultaneous carriers, wideband noise, harmonics and two-tone IM3 at the receiver input. Both write JSON and offline HTML. The budgets need separate receiver tests to confirm desensitisation. See `tests/test_mimo_coexistence.cpp`. |
 | `fdtd_matching` | `include/kr/fdtd_matching.hpp` and `src/fdtd_matching.cpp` (item 544) rank matching parts with paired solves and check the parallel RC reflection bound. |
+| `specialty_power_rf` | Item 809. `include/kr/specialty_power_rf.hpp` and `src/specialty_power_rf.cpp` calculate cell limits, SIMO rail droop, thermoelectric heat flow and UHF RFID range. See [specialty inputs](#specialty-inputs). |
 | `rf_matching_synth` | `include/kr/rf_matching_synth.hpp` and `src/rf_matching_synth.cpp` transfer VNA measurements to the antenna plane and select a lumped network (item 712). `tests/test_rf_matching_synth.cpp` checks the recovered loads, power balance, stocked parts, tolerances and patch. |
 | `antenna_coopt` | `include/kr/antenna_coopt.hpp` and `src/antenna_coopt.cpp` search radiator dimensions and matching populations on one fixed host. See [multi-band and pulse screening](#multi-band-and-pulse-screening-item-715) and `tests/test_antenna_coopt.cpp`. |
 | `fdtd_cpu` | `include/kr/fdtd_cpu.hpp` and `src/fdtd_cpu.cpp` (item 539) advance the electric and magnetic fields on the CPU. |
@@ -463,6 +464,35 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+## Specialty inputs
+
+Use `parse_specialty` to read one JSON object.
+Use `specialty_json` to write the same input.
+Both functions return an empty optional for missing or invalid fields.
+The calculators report `unassessed` if they cannot use the data.
+The header gives the field names and units.
+The `kind` field selects the calculation.
+
+- `battery` uses one OCV curve and one set of charge and voltage limits per cell.
+  Give each OCV point as `[soc, volts]`. Start at zero SOC. End at full SOC.
+  The first event starts with relaxed cells. Positive current discharges the pack.
+  Each event adds one balance current per cell. Use positive values for a bleed or a donor.
+  Use negative values for a receiver. The first cell limit stops the pack.
+- `simo` repeats the packets in `cycle` in the given order. Rail numbers start at zero.
+  Each packet supplies charge at a constant rate until the rail recovers.
+  A rail can fail its droop limit even when total utilization is below one.
+- `tec` uses the mean current for heat transfer and the RMS current for resistive heat.
+  Adjacent stages share a temperature and a heat flow. The model assumes ideal thermal contact.
+  `matched_teg` connects one generator to a load equal to its internal resistance.
+  Negative electrical input gives the power that goes to the load.
+- `rfid` uses the two complex reflection coefficients at the specified frequency.
+  Give each coefficient as `[real, imaginary]`. Supply both states for each frequency.
+  The free-space model applies polarization and installed detuning losses on each path.
+  The smaller of the wake range and the echo range gives the read range.
+
+Run `ngspice -n -b tests/fixtures/specialty_power_rf.cir` to check the circuit references
+in `tests/test_specialty_power_rf.cpp`.
 
 ## Installed antennas
 

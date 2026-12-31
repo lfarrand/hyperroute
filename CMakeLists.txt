@@ -625,6 +625,7 @@ add_library(kr_core STATIC
   src/surface_flux_leakage_2d.cpp
   src/thermal_bci_rom_fmu_idf.cpp
   src/thermal_solder_specialty.cpp
+  src/specialty_power_rf.cpp
   src/topological_sketch_router.cpp
   src/trace_style_neck_report.cpp
   src/unrouted_explain_gpu.cpp

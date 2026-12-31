@@ -402,6 +402,7 @@ add_executable(kr_tests
   test_phase_cf_si_screens_regional_stacks.cpp
   test_phase_cn_emc_pdn_magnetics.cpp
   test_phase_cn_hs_rf_thermal.cpp
+  test_specialty_power_rf.cpp
   test_phase_cn_power_protection.cpp
   test_phase_cn_sensing_leakage.cpp
   test_phase_cp_dru_author.cpp
