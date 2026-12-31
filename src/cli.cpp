@@ -2829,6 +2829,11 @@ std::string phases_json(const Board& board, const RouteResult& res) {
             o << "]";
         }
         if (p.relax_rescue) o << ", \"relax_rescue\": " << p.relax_rescue->json();
+        const auto& e = p.search_efficiency;
+        o << ", \"crowded_source_reversals\": " << e.crowded_source_reversals;
+        o << ", \"reachability_checks\": " << e.reachability_checks;
+        o << ", \"reachability_aborts\": " << e.reachability_aborts;
+        o << ", \"failed_strict_expansions\": " << e.failed_strict_expansions;
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
