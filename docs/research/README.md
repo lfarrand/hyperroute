@@ -7,6 +7,7 @@ It is reference material only — nothing here is built or shipped.
 
 | Folder | Contents |
 |--------|----------|
+| `pr-followup-audit-2026-12-31/` | [Pull request follow-up audit](pr-followup-audit-2026-12-31/NOTES.md). Audits PRs `#400` to `#496` against `2e1df13e7` and items `1` to `1042`, adding Phase DU (items `1043` to `1046`). |
 | `hyperroute-parallel-cli-blindspots-2026-12-31/` | [Parallel CLI blind spots](hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md). Four research runs, 14 open items in Phase DT (1029–1042) and 24 refinements to existing tests. |
 | `hyperroute-local-ai-ux-audit-2026-12-31/` | [Local AI in the installed product](hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md). Source census, five trust defects, Round 5 scores and the 15 actions mapped to Phase DS (1021–1028) and items 813 and 968. |
 | `hyperroute-vision-2026-12-31/` | [Three planning horizons](hyperroute-vision-2026-12-31/NOTES.md). Eight reviews, 107 proposals and their mapping to 40 open items in Phases DJ–DR (981–1020), with source checks and limits. |

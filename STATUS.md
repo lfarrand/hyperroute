@@ -1,9 +1,18 @@
 # HyperRoute: status
 
+**31 December 2026 · Phase DU, pull request follow-up audit.** The
+[PR follow-up audit](docs/research/pr-followup-audit-2026-12-31/NOTES.md)
+checked PRs `#400` to `#496` against `2e1df13e7` and items `1` to `1042`.
+It adds four verified open items in Wave 72 (`1043` to `1046`), bringing
+the plan to **1,046 items across Phases A–DU** with 738 done. Wave 72 covers
+cross-platform file publication and path hardening, a companion schematic
+symbol library, Fast Placement mid-solve cancellation and DSN polygon pads,
+and Windows portability for `src/amd_bvh_hip.hip`. No routing defaults or
+release gates changed.
+
 **31 December 2026 · Phase DT, Parallel CLI research.** The
 [two research sweeps](docs/research/hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md)
-add 14 open items and suggest 24 refinements to existing tests. The plan
-now has **1,042 items across Phases A–DT** with 738 done. Wave 69 (1029–1033)
+add 14 open items and suggest 24 refinements to existing tests. Wave 69 (1029–1033)
 covers assembly, standby and rule checks. Wave 70 (1034–1038) covers
 package, isolation and channel design. Wave 71 (1039–1042) covers buried
 interfaces, cold optics, dense field solves and through-wall ultrasonic links.
@@ -44,15 +53,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1042.
+- Items in the plan: 1046.
 
 - Done: 738.
 
-- Not done: 304.
+- Not done: 308.
 
 - In progress: 46.
 
-- Open: 257.
+- Open: 261.
 
 - Blocked: 1.
 
@@ -3168,6 +3177,16 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1041** Audit Ozaki Scheme II INT8 modular CRT for dense RWG-MoM and BEM on FP64-limited GPUs (follows 202, 832, 834, 835, 930, 941).
     <!-- 1042 -->
     - **1042** Co-design a hermetic ultrasonic power and data link through an unperforated metal wall (follows 614, 784, 940, 941, 942, 946, 980).
+
+72. **Wave 72.** PR follow-up audit hardening and portability.
+    <!-- 1043 -->
+    - **1043** Harden cross-platform file publication, macOS symlink checks, and env fallbacks in GUI, Prompt Studio, and design-block tools (follows 604, 646).
+    <!-- 1044 -->
+    - **1044** Ship and register a companion HyperRoute KiCad symbol library for built-in schematic symbols (follows 419, 787).
+    <!-- 1045 -->
+    - **1045** Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview (follows 786).
+    <!-- 1046 -->
+    - **1046** Replace Linux-only `<dlfcn.h>` in `src/amd_bvh_hip.hip` and wire opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` builds (follows 83, 84, 212, 213).
 
 <!-- plan_graph: end order -->
 

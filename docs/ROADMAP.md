@@ -34,7 +34,7 @@ confirmation inside the licensed destination editors.
 
 ## Work ahead
 
-The [plan](PLAN.md#4-the-items) covers **1,042 items across Phases A–DT**, with 738 done.
+The [plan](PLAN.md#4-the-items) covers **1,046 items across Phases A–DU**, with 738 done.
 
 First correct the drill minimum and repeat the failing round trip. Investigate
 corridor profiling overhead, clean-up growth and the cost of the last open
@@ -49,6 +49,7 @@ integration. See the [architecture notes](ARCHITECTURE.md#integration-at-merge-t
 | DD | 951–958 | Bring spatial questions, fast local queries, progressive checks, review, citations and session recovery into the editor. |
 | DS | 1021–1028 | Verify Local AI in the installed GUI and KiCad 10 plugin, then add offline evidence replay and privacy controls. |
 | DT | 1029–1042 | Test the [Parallel CLI proposals](research/hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md) in three waves. See the [planning horizons](#three-planning-horizons). |
+| DU | 1043–1046 | Fix verified cross-platform file, symbol library, placement preview, and HIP portability follow-ups from the [2026-12-31 PR audit](research/pr-followup-audit-2026-12-31/NOTES.md). |
 
 ### Local AI from Round 5 to Round 6
 

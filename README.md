@@ -64,7 +64,7 @@ charts](#benchmarks) for the tested grids and the Linux memory study.
 
 ## Planned work
 
-The plan has **1,042 items across Phases A–DT**, with 738 done as of
+The plan has **1,046 items across Phases A–DU**, with 738 done as of
 31 December 2026. The time ranges below are planning horizons.
 
 - **Routing and checks.** Address the via drill floor on `polarfire-som`.

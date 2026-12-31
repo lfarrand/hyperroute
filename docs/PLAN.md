@@ -2883,6 +2883,10 @@ item's work can be done on a cloud machine.
 | 1040 | Audit line-of-sight molecular outgassing onto cold and cryogenic optics | CI, PC | materials, vacuum transport, optical transmission | 614, 728, 940, 941, 944 | open |
 | 1041 | Audit Ozaki Scheme II INT8 modular CRT for dense RWG-MoM and BEM on FP64-limited GPUs | CI, PC, Mac | dense EM blocks, GPU products, CPU residuals | 202, 832, 834, 835, 930, 941 | open |
 | 1042 | Co-design a hermetic ultrasonic power and data link through an unperforated metal wall | CI, PC | piezoelectric links, bonds, enclosure, power and telemetry | 614, 784, 940, 941, 942, 946, 980 | open |
+| 1043 | Harden cross-platform file publication, macOS symlink checks, and env fallbacks in GUI, Prompt Studio, and design-block tools | CI, PC, Mac | gui_runner, prompt_studio, design_block, tests | 604, 646 | open |
+| 1044 | Ship and register a companion HyperRoute KiCad symbol library for built-in schematic symbols | CI, PC, Mac | gui_schematic_editor, schematic_writer, packaging, tests | 419, 787 | open |
+| 1045 | Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview | CI, PC, Mac | gui_fast_placement_panel, gui_quick_view, gui_quick_canvas, tests | 786 | open |
+| 1046 | Replace Linux-only `<dlfcn.h>` in `src/amd_bvh_hip.hip` and wire opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` builds | CI, PC | amd_bvh_hip, CMakeLists, tests | 83, 84, 212, 213 | open |
 
 ### Order of work
 
@@ -2975,6 +2979,7 @@ stays in the item table.
 | 69 | Short term · Assembly, standby and rule checks | 1029, 1030, 1031, 1032, 1033 | Phase DT (items 1029 to 1033, 2 weeks to 3 months, [Parallel CLI research](research/hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md)). Check sensor handling, X-ray dose and sleep current. Constrain Local AI output and test compiled rule predicates. |
 | 70 | Medium term · Package, isolation and channel design | 1034, 1035, 1036, 1037, 1038 | Phase DT (items 1034 to 1038, 3 to 18 months). Trace light paths, compensate die shift, check isolation and guard rings, and confirm the intent of a repeated layout. |
 | 71 | Longer term · Buried interfaces, cold optics and field solvers | 1039, 1040, 1041, 1042 | Phase DT (items 1039 to 1042, 18 months to 5+ years). Find the last valid inspection, bound molecular films, qualify dense GPU products and test through-wall ultrasonic links. |
+| 72 | PR follow-up audit hardening and portability | 1043, 1044, 1045, 1046 | Phase DU (items 1043 to 1046, [PR audit](research/pr-followup-audit-2026-12-31/NOTES.md)). Fix verified cross-platform file, symbol library, placement preview, and HIP build follow-ups from PRs `#484` to `#490`. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4145,6 +4150,16 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1041** Audit Ozaki Scheme II INT8 modular CRT for dense RWG-MoM and BEM on FP64-limited GPUs (follows 202, 832, 834, 835, 930, 941).
     <!-- 1042 -->
     - **1042** Co-design a hermetic ultrasonic power and data link through an unperforated metal wall (follows 614, 784, 940, 941, 942, 946, 980).
+
+72. **Wave 72.** PR follow-up audit hardening and portability.
+    <!-- 1043 -->
+    - **1043** Harden cross-platform file publication, macOS symlink checks, and env fallbacks in GUI, Prompt Studio, and design-block tools (follows 604, 646).
+    <!-- 1044 -->
+    - **1044** Ship and register a companion HyperRoute KiCad symbol library for built-in schematic symbols (follows 419, 787).
+    <!-- 1045 -->
+    - **1045** Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview (follows 786).
+    <!-- 1046 -->
+    - **1046** Replace Linux-only `<dlfcn.h>` in `src/amd_bvh_hip.hip` and wire opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` builds (follows 83, 84, 212, 213).
 
 <!-- plan_graph: end order -->
 
@@ -5526,6 +5541,26 @@ flowchart LR
   subgraph solid_wall_ultrasonic_links ["Lane: Solid-wall ultrasonic links"]
     %% 1042
     i1042["1042 Co-design a hermetic ultrasonic power and data link through an unperforated metal wall"]
+  end
+  %% Lane: Cross-platform file publication and path hardening
+  subgraph cross_platform_file_publication_and_path_hardening ["Lane: Cross-platform file publication and path hardening"]
+    %% 1043
+    i1043["1043 Harden cross-platform file publication, macOS symlink checks, and env fallbacks in GUI, Prompt Studio, and design-block tools"]
+  end
+  %% Lane: Companion schematic symbol library
+  subgraph companion_schematic_symbol_library ["Lane: Companion schematic symbol library"]
+    %% 1044
+    i1044["1044 Ship and register a companion HyperRoute KiCad symbol library for built-in schematic symbols"]
+  end
+  %% Lane: Fast Placement cancel and DSN polygon preview
+  subgraph fast_placement_cancel_and_dsn_polygon_preview ["Lane: Fast Placement cancel and DSN polygon preview"]
+    %% 1045
+    i1045["1045 Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview"]
+  end
+  %% Lane: AMD HIP Windows portability and opt-in build wiring
+  subgraph amd_hip_windows_portability_and_opt_in_build_wiring ["Lane: AMD HIP Windows portability and opt-in build wiring"]
+    %% 1046
+    i1046["1046 Replace Linux-only #lt;dlfcn.h#gt; in src/amd_bvh_hip.hip and wire opt-in KR_ENABLE_GPU_MIS_HIP and KR_GPU_ESCAPE_MACROS builds"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -8545,6 +8580,15 @@ flowchart LR
   i946 --> i1042
   %% 1042 follows 980
   i980 --> i1042
+  %% 1043 follows 604
+  %% 1043 follows 646
+  %% 1044 follows 419
+  %% 1044 follows 787
+  %% 1045 follows 786
+  %% 1046 follows 83
+  %% 1046 follows 84
+  %% 1046 follows 212
+  %% 1046 follows 213
 ```
 
 <!-- plan_graph: end graph -->
@@ -9039,6 +9083,10 @@ file before the next writer starts. File order does not add a technical prerequi
 | Cold optics contamination | `include/kr/multiphysics_materials.hpp`, `include/kr/thermal_transient_nl.hpp` | **1040** | Bound deposited film and optical loss at each cold receiver. |
 | Dense electromagnetic products | `include/kr/em3d_cma.hpp`, `include/kr/em3d_verify.hpp` | **1041** | Keep a dense GPU product only if CPU binary64 checks and end-to-end timing justify it. |
 | Solid-wall ultrasonic links | `include/kr/vibro_acoustic_piezo.hpp`, `include/kr/gui_enclosure_studio.hpp`, `include/kr/package_micromech_fem.hpp` | **1042** | Meet load power and data limits without penetrating the enclosure. |
+| Cross-platform file publication and path hardening | `src/gui_runner.cpp`, `kicad_plugin/hyperroute_ipc/prompt_studio.py`, `tools/design_block.py` | **1043** | Keep atomic publication, symlink checks, and env fallbacks reliable across Windows, macOS, and POSIX volumes. |
+| Companion schematic symbol library | `src/gui_schematic_editor.cpp`, `src/schematic_writer.cpp` | **1044** | Register the built-in HyperRoute symbol library so stock KiCad 10 ERC reports zero library warnings. |
+| Fast Placement cancel and DSN polygon preview | `src/gui_fast_placement_panel.cpp`, `src/gui_quick_view.cpp`, `src/gui_quick_canvas.cpp` | **1045** | Cancel Fast Placement mid-solve, protect tracked boards on move, and draw exact polygon pads in DSN preview. |
+| AMD HIP Windows portability and opt-in build wiring | `src/amd_bvh_hip.hip`, `CMakeLists.txt` | **1046** | Remove Linux-only `<dlfcn.h>` from `src/amd_bvh_hip.hip` and wire cross-platform opt-in HIP flags. |
 
 ### Scope and dependency record
 
@@ -36992,6 +37040,64 @@ Keep board data local. Use the existing CPU checks for every proposed edit and r
 **Done when.** At every declared corner the coupon meets rectified load power and bit error rate targets with qualified bond stress. Verify matching features on both boards, passivity, energy balance and zero wall perforations.
 
 **Kill criterion.** Stop if unaccounted energy exceeds 1%, cycling exceeds adhesive limits or the solver substitutes air-cavity modes for elastic waves in metal.
+
+### Wave 72. PR follow-up audit hardening and portability (Phase DU, items 1043 to 1046)
+
+### 1043. Harden cross-platform file publication, macOS symlink checks, and env fallbacks in GUI, Prompt Studio, and design-block tools
+
+**Status:** open
+
+**Source.** Pull request follow-up audit (2026-12-31, PRs `#484`, `#486`, `#487`; [notes](research/pr-followup-audit-2026-12-31/NOTES.md)).
+
+**Depends on.** 604, 646.
+
+**Scope.** Fix four verified cross-platform file and path edge cases: (1) add a non-clobbering fallback in `src/gui_runner.cpp` (`JobFiles::publish`) when `fs::create_hard_link` fails on POSIX volumes without hard links such as FAT32 or exFAT; (2) fall back to the bundled binary in `kicad_plugin/hyperroute_ipc/prompt_studio.py` (`launch_studio`) when `HYPERROUTE` is set to an empty string; (3) validate `source` relative to `self.root.resolve()` in `prompt_studio.py` so macOS symlinked temp paths under `/var` -> `/private/var` pass; and (4) add bounded Windows `WinError 5` backoff around `os.rename(stage, output)` in `tools/design_block.py`.
+
+**Tests.** Add C++ and Python unit tests covering hardlink failure fallback without overwriting existing files, empty `HYPERROUTE=""`, symlinked temporary root containment, and transient Windows rename denial recovery.
+
+**Done when.** All four edge cases pass unit tests on Windows, Linux, and macOS with zero regressions to existing Quick Start, Prompt Studio, and design-block checks.
+
+### 1044. Ship and register a companion HyperRoute KiCad symbol library for built-in schematic symbols
+
+**Status:** open
+
+**Source.** Pull request follow-up audit (2026-12-31, PR `#487`; [notes](research/pr-followup-audit-2026-12-31/NOTES.md)).
+
+**Depends on.** 419, 787.
+
+**Scope.** Provide a companion HyperRoute `.kicad_sym` library file for built-in Schematic Editor symbols and offer an opt-in project `sym-lib-table` entry on save so exported schematics pass stock KiCad 10 ERC without a library-registration warning.
+
+**Tests.** Export a schematic containing built-in symbols, register the project `sym-lib-table` in a temporary directory, and run live KiCad `10.0.9` ERC verifying zero `lib_symbol_mismatch` and zero missing-library warnings.
+
+**Done when.** Exported built-in schematics pass stock KiCad `10.0.9` ERC with zero library warnings and existing schematic editor tests stay green.
+
+### 1045. Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview
+
+**Status:** open
+
+**Source.** Pull request follow-up audit (2026-12-31, PRs `#486`, `#489`; [notes](research/pr-followup-audit-2026-12-31/NOTES.md)).
+
+**Depends on.** 786.
+
+**Scope.** Wire a cooperative cancellation flag into the Fast Placement solver loop so Preview Cancel stops work mid-solve instead of waiting for completion; offer an explicit reroute or rip-up-affected-nets action when Fast Placement moves parts on a board with existing tracks; and render exact polygon pad outlines instead of bounding boxes in the desktop DSN preview.
+
+**Tests.** Add Catch2 and GUI tests verifying early solver exit on cancel, zero stale-track DRC violations after tracked-board move-and-reroute, and exact polygon pad hit-testing and rendering on DSN fixtures.
+
+**Done when.** Mid-solve cancel exits promptly without changing the open document, tracked-board Fast Placement produces a clean KiCad 10.0.9 DRC route, and DSN preview renders exact polygon pads.
+
+### 1046. Replace Linux-only `<dlfcn.h>` in `src/amd_bvh_hip.hip` and wire opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` builds
+
+**Status:** open
+
+**Source.** Pull request follow-up audit (2026-12-31, PR `#490`; [notes](research/pr-followup-audit-2026-12-31/NOTES.md)).
+
+**Depends on.** 83, 84, 212, 213.
+
+**Scope.** Guard or replace POSIX `<dlfcn.h>` dynamic loading in `src/amd_bvh_hip.hip` with Windows `LoadLibraryW`/`GetProcAddress` support, and wire clean cross-platform CMake configure checks for the opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` flags without altering default CPU builds.
+
+**Tests.** Verify clean Windows and Linux configuration with default flags off and opt-in HIP/escape flags enabled on available ROCm/HIP hosts, with zero change to CPU golden hashes.
+
+**Done when.** `src/amd_bvh_hip.hip` compiles without POSIX-only headers on Windows and Linux and opt-in CMake flags configure cleanly with zero warnings.
 
 ## 5. Findings for later stages, and left out on purpose
 
