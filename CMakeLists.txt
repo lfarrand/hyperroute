@@ -1483,6 +1483,7 @@ if(KR_BUILD_TESTS)
       add_test(NAME configure_${hip_option}_${mode} COMMAND "${CMAKE_COMMAND}"
         "-Dsource=${PROJECT_SOURCE_DIR}" "-Dbinary=${CMAKE_CURRENT_BINARY_DIR}/${hip_option}-${mode}"
         "-Dgenerator=${CMAKE_GENERATOR}" "-Dplatform=${CMAKE_GENERATOR_PLATFORM}" "-Dtoolset=${CMAKE_GENERATOR_TOOLSET}"
+        "-Dcxx_compiler=${CMAKE_CXX_COMPILER}"
         "-Doption=${hip_option}" "-Dsdk=${sdk}" "-Dmissing=$<STREQUAL:${mode},missing>"
         -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/hip_configure.cmake")
     endforeach()
