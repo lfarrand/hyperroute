@@ -1,0 +1,209 @@
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#include <catch2/catch_test_macros.hpp>
+
+#include "fixtures.hpp"
+#include "kr/cli.hpp"
+#include "kr/copper_legalize.hpp"
+#include "kr/dsn_reader.hpp"
+#include "kr/ses_writer.hpp"
+#include "route_checks.hpp"
+
+#include <filesystem>
+#include <fstream>
+#include <random>
+#include <sstream>
+
+namespace {
+using namespace kr;
+
+Board blank(int count) {
+    Board b;
+    b.layers = {{"F.Cu"}, {"B.Cu"}};
+    b.boundaries = {{{0, 0}, {6000, 0}, {6000, 6000}, {0, 6000}}};
+    b.default_width = 100;
+    b.default_clearance = 100;
+    b.vias.push_back({"V", 300, 120});
+    for (int i = 0; i < count; ++i) {
+        Net n;
+        n.name = "N" + std::to_string(i);
+        n.width = n.clearance = 100;
+        n.via = 0;
+        b.nets.push_back(n);
+    }
+    return b;
+}
+
+void pad(Board& b, int net, Vec2 p, double radius = 90) {
+    int id = static_cast<int>(b.pads.size());
+    if (net >= 0) b.nets[net].pads.push_back(id);
+    b.pads.push_back({"U1", std::to_string(id), net, p, {{0, Shape::circle(p, radius)}}});
+}
+
+std::string session(const Board& b, const RouteResult& r) {
+    std::ostringstream os;
+    write_ses(os, b, r, "test", "test.dsn");
+    return os.str();
+}
+
+TEST_CASE("SQP moves all twelve tracks inside the original trust box", "[copper_legalize]") {
+    Board b = blank(12);
+    RouteResult r;
+    r.nets.resize(12);
+    for (int i = 0; i < 12; ++i) {
+        const double x = 1800 + 190 * i;
+        const double end = x + (i - 5.5) * 30;
+        pad(b, i, {end, 1000}, 30);
+        pad(b, i, {end, 5000}, 30);
+        auto& n = r.nets[i];
+        n.connections = n.connections_routed = 1;
+        n.wires.push_back({0, 100, {{end, 1000}, {x, 2000}, {x, 4000}, {end, 5000}}});
+    }
+    RouterOptions opt;
+    const auto original = session(b, r);
+    auto shove = r;
+    for (auto& p : shove.nets[5].wires[0].pts) p.x += 12;
+    REQUIRE_FALSE(verify_routes(b, shove, opt).empty());
+    RelaxRescueOptions solve;
+    solve.sqp_steps = 0;
+    RelaxRescueTelemetry stats;
+    CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+    CHECK(stats.pbd_residual_pairs > 0);
+    CHECK(session(b, r) == original);
+    solve.sqp_steps = 12;
+    solve.trust_radius_nm = 90000;
+    stats = {};
+    REQUIRE(legalize_copper(b, r, opt, stats, solve));
+    CHECK(stats.pbd_residual_pairs > 0);
+    CHECK(stats.sqp_residual_pairs == 0);
+    CHECK(verify_routes(b, r, opt).empty());
+    for (int i = 0; i < 12; ++i) CHECK(krtest::copper_connected(b, r, i));
+}
+
+TEST_CASE("A BGA escape bends between fixed pads and a drill", "[copper_legalize]") {
+    auto b = blank(1);
+    pad(b, 0, {1200, 3000});
+    pad(b, 0, {4800, 3000});
+    pad(b, -1, {3000, 3230}, 100);
+    PadClearance hole;
+    hole.holes.push_back(Shape::circle({3000, 2500}, 80));
+    b.pad_clearances.push_back(hole);
+    b.fixed_wires.push_back({-1, 0, 100, {{1400, 3600}, {4500, 3600}}, true});
+    RouteResult r;
+    r.nets.resize(1);
+    r.connections = r.nets[0].connections = 1;
+    RouterOptions opt;
+    RelaxRescueOptions solve;
+    solve.subdivide_um = 300;
+    SECTION("The two fixed endpoints need an interior point") {
+        r.nets[0].wires.push_back({0, 100, {{1200, 3000}, {4800, 3000}}});
+        r.connections_routed = r.nets[0].connections_routed = 1;
+        RelaxRescueTelemetry stats;
+        REQUIRE_FALSE(verify_routes(b, r, opt).empty());
+        CHECK_FALSE(legalize_copper(b, r, opt, stats));
+        REQUIRE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(r.nets[0].wires[0].pts.size() == 13);
+        CHECK(r.nets[0].wires[0].pts[6].y < 3000);
+        CHECK(b.pad_clearances[0].holes[0].a.y == 2500);
+        CHECK(b.pads[2].pos.y == 3230);
+        CHECK(b.boundaries[0][0].y == 0);
+        CHECK(b.fixed_wires[0].pts[0].y == 3600);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+    SECTION("Use the same rescue at one and four threads") {
+        std::string text, report;
+        for (int threads : {1, 4}) {
+            auto trial = r;
+            opt.threads = threads;
+            relax_rescue(b, trial, opt, solve);
+            REQUIRE(trial.connections_routed == 1);
+            CHECK(verify_routes(b, trial, opt).empty());
+            CHECK(krtest::copper_connected(b, trial, 0));
+            auto& stats = trial.phases.back().relax_rescue.value();
+            CHECK(stats.relaxed_routed == 1);
+            CHECK(stats.legal_kept == 1);
+            CHECK(stats.final_routed == 1);
+            if (threads == 1) {
+                text = session(b, trial);
+                report = stats.json();
+            } else {
+                CHECK(session(b, trial) == text);
+                CHECK(stats.json() == report);
+            }
+        }
+    }
+    SECTION("A strict retry keeps the original trees") {
+        for (int y : {2770, 3230}) {
+            Keepout wall;
+            wall.shape = Shape::rect(2850, y < 3000 ? 0 : 3130, 3150, y < 3000 ? 2870 : 6000);
+            b.keepouts.push_back(wall);
+        }
+        b.layers.resize(1);
+        b.nets[0].via = -1;
+        const auto original = session(b, r);
+        relax_rescue(b, r, opt, solve);
+        auto& stats = r.phases.back().relax_rescue.value();
+        CHECK(stats.relaxed_routed > 0);
+        CHECK(stats.final_routed == 0);
+        CHECK(session(b, r) == original);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK_FALSE(krtest::copper_connected(b, r, 0));
+    }
+}
+
+TEST_CASE("A via cannot leave its trust box to resolve a drill conflict", "[copper_legalize]") {
+    auto b = blank(2);
+    RouteResult r;
+    r.nets.resize(2);
+    r.nets[0].vias.push_back({0, {3000, 3000}});
+    r.nets[1].vias.push_back({0, {3210, 3000}});
+    r.nets[0].wires.push_back({1, 100, {{3000, 3000}, {2000, 3000}}});
+    b.fixed_vias.push_back({0, 0, {2250, 3000}});
+    const auto original = session(b, r);
+    RelaxRescueTelemetry stats;
+    RelaxRescueOptions solve;
+    solve.trust_radius_nm = 50000;
+    RouterOptions opt;
+    REQUIRE_FALSE(verify_routes(b, r, opt).empty());
+    CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+    CHECK(stats.sqp_residual_pairs > 0);
+    CHECK(session(b, r) == original);
+    solve.trust_radius_nm = 150000;
+    REQUIRE(legalize_copper(b, r, opt, stats, solve));
+    CHECK(r.nets[0].vias[0].pos.x == r.nets[0].wires[0].pts[0].x);
+    CHECK(verify_routes(b, r, opt).empty());
+    CHECK(krtest::copper_connected(b, r, 0, true));
+    CHECK(krtest::copper_connected(b, r, 1, true));
+    solve.trust_radius_nm = 0;
+    CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+    r.nets[0].vias[0].padstack = -1;
+    CHECK_FALSE(legalize_copper(b, r, opt, stats));
+}
+
+TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("kr-rescue-" + std::to_string(std::random_device{}()));
+    REQUIRE(fs::create_directory(dir));
+    krtest::BoardSpec spec;
+    spec.comps = {{"TP1", "P1", 3000, 4000}, {"TP1", "P2", 16000, 4000}};
+    spec.nets = {{"N", {"P1-1", "P2-1"}}};
+    std::ofstream(dir / "test.dsn") << krtest::make_dsn(spec);
+    std::ostringstream out, err;
+    std::vector<std::string> args{"--input", (dir / "test.dsn").string(), "--output", (dir / "test.ses").string(),
+                                  "--report", (dir / "report.json").string()};
+    for (int i = 0; i < 2; ++i) {
+        REQUIRE(run_cli(args, out, err) == kExitOk);
+        std::ifstream report(dir / "report.json");
+        std::ostringstream text;
+        text << report.rdbuf();
+        CHECK((text.str().find("\"relax_rescue\"") != std::string::npos) == (i == 1));
+        if (!i) args.insert(args.end(), {"--relax-rescue", "--legalize-subdivide-um", "200"});
+    }
+    args.back() = "0.5";
+    CHECK(run_cli(args, out, err) == kExitUsage);
+    args.pop_back();
+    CHECK(run_cli(args, out, err) == kExitUsage);
+    fs::remove_all(dir);
+}
+} // namespace
