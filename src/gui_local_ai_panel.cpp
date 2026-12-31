@@ -585,8 +585,10 @@ void GuiLocalAiPanel::State::select(const GuiPcb& view, const std::optional<Boar
     if (part) source_point = pad ? pad->position_um : part->position_um;
     else if (!obj && hit && !net.empty() && hit->target.has_position) source_point = hit->target.position_um;
     else if (obj && obj->kind == GuiPcbKind::Via) source_point = b.vias.at(obj->index).position_um;
-    else if (obj && obj->kind == GuiPcbKind::Zone) source_point = b.zones.at(obj->index).outline_um.front();
-    else if (obj && (obj->kind == GuiPcbKind::Segment || obj->kind == GuiPcbKind::Arc)) {
+    else if (obj && obj->kind == GuiPcbKind::Zone) {
+        const auto& outline = b.zones.at(obj->index).outline_um;
+        if (!outline.empty()) source_point = outline.front();
+    } else if (obj && (obj->kind == GuiPcbKind::Segment || obj->kind == GuiPcbKind::Arc)) {
         const KiCadSegment& segment = obj->kind == GuiPcbKind::Arc ? b.arcs.at(obj->index) : b.segments.at(obj->index);
         source_point = segment.start_um;
         if (!net.empty()) trace = {segment.layer, segment.width_um};
@@ -594,7 +596,8 @@ void GuiLocalAiPanel::State::select(const GuiPcb& view, const std::optional<Boar
     int layer = -1;
     for (const auto& l : b.layers)
         if (l.is_copper && l.canonical_name == selected.layer) layer = l.copper_order;
-    const bool ambiguous = !ref.empty() && ref_count.at(ref) != 1;
+    const auto count = ref_count.find(ref);
+    const bool ambiguous = !ref.empty() && (count == ref_count.end() || count->second != 1);
     engineering.select(ambiguous ? "" : ref, net, layer, pad ? source_point : std::nullopt);
     if (!part && !obj && net.empty()) {
         facts = "Select a pad, part or net for board facts.";
@@ -605,6 +608,7 @@ void GuiLocalAiPanel::State::select(const GuiPcb& view, const std::optional<Boar
             " · Pin " + (pin.empty() ? "not selected" : pin) +
             " · Net " + (net.empty() ? (pad ? "unconnected" : "not selected") : net) +
             " · Layer " + (selected.layer.empty() ? "unspecified" : selected.layer);
+    if (obj && obj->kind == GuiPcbKind::Zone && !source_point) facts += " · Location unavailable";
     string nearby;
     if (auto it = peers.find(net); it != peers.end()) {
         unsigned displayed = 0;

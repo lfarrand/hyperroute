@@ -182,6 +182,55 @@ struct Frame {
     }
 };
 
+TEST_CASE_METHOD(Workspace, "Copilot selection handles a missing zone outline or unindexed reference",
+                 "[gui_local_ai_panel]") {
+    auto board = power_board;
+    board.insert(board.find("(gr_rect"), R"(
+ (zone (net "GND") (layer "F.Cu") (name "Return")
+   (connect_pads (clearance 0.3)) (min_thickness 0.2)
+   (polygon (pts (xy 6 18) (xy 10 18) (xy 10 24) (xy 6 24))))
+ )");
+    std::ofstream(path, std::ios::binary) << board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    view.resize({800, 600});
+    view.fit();
+    GuiLocalAiPanel panel;
+    panel.sync(doc, view);
+
+    // Simulate incomplete canvas data after indexing. The normal loader skips
+    // empty polygons. Only this test owns and modifies the non-const view.
+    auto& canvas = const_cast<KiCadPcb&>(view.board());
+    SECTION("A selected zone without an outline has no jump target") {
+        view.pick(view.camera().screen({8000, 21000}));
+        REQUIRE(view.selected());
+        REQUIRE(view.selected()->kind == GuiPcbKind::Zone);
+        auto& outline = canvas.zones.at(view.selected()->index).outline_um;
+        REQUIRE_FALSE(outline.empty());
+        outline.clear();
+        REQUIRE_NOTHROW(panel.sync(doc, view));
+        CHECK(panel.selection_facts().find("Net GND · Layer F.Cu") != std::string::npos);
+        CHECK(panel.selection_facts().find("Location unavailable") != std::string::npos);
+    }
+    SECTION("An unindexed reference cannot supply a measurement scope") {
+        view.pick(view.camera().screen(canvas.footprints.at(1).pads.at(1).position_um));
+        REQUIRE(view.selected());
+        REQUIRE(view.selected()->kind == GuiPcbKind::Pad);
+        canvas.footprints.at(view.selected()->index).reference = "C404";
+        REQUIRE_NOTHROW(panel.sync(doc, view));
+        CHECK(panel.selection_facts().find("C404 (ambiguous)") != std::string::npos);
+        panel.ask("inspect_pad_fanout");
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        while (panel.transcript()->state() == ai_copilot::TurnState::Streaming && std::chrono::steady_clock::now() < end) {
+            panel.poll();
+            std::this_thread::yield();
+        }
+        CHECK(panel.status().find("Select one component") != std::string::npos);
+    }
+}
+
 TEST_CASE_METHOD(Workspace, "Instant facts follow the physical pad and expire before retry or close", "[gui_local_ai_panel]") {
     std::ofstream(path, std::ios::binary) << power_board;
     GuiDocument doc;
