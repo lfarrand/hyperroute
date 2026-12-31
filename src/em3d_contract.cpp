@@ -2,12 +2,15 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/em3d_contract.hpp"
 #include "board_shapes.hpp"
+#include "strict_json.hpp"
 
 #include <algorithm>
 #include <charconv>
 #include <cmath>
+#include <map>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 
 #include "kr/board_input.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -40,11 +43,15 @@ std::string number(double value) {
     return {buf, result.ptr};
 }
 
-std::string nm(double um) {
+std::int64_t nm_value(double um) {
     const double value = um * 1000;
     if (!std::isfinite(value) || std::abs(value) > 9007199254740991.0)
         throw std::invalid_argument("em.dimension_invalid");
-    return std::to_string(std::llround(value));
+    return std::llround(value);
+}
+
+std::string nm(double um) {
+    return std::to_string(nm_value(um));
 }
 
 std::string point(Vec2 p) {
@@ -413,6 +420,236 @@ void zones(Manifest& out, const KiCadPcb& board, Box box, const Shape& clip) {
     }
 }
 
+// Use the integer records from the v1 exporter. Do not convert board coordinates a second time.
+using namespace layered;
+using Record = detail::JsonValue;
+Record decode(const std::string& bytes) {
+    Record value;
+    std::string error;
+    if (!detail::StrictJsonParser(bytes).parse(value, error)) throw std::invalid_argument("em.mesh_record");
+    return value;
+}
+
+XY pair_nm(const Record& value) {
+    const auto& a = value.arr_val;
+    if (a.size() != 2 || !a[0].is_int || !a[1].is_int) throw std::invalid_argument("em.mesh_polygon");
+    return {a[0].int_val, a[1].int_val};
+}
+
+Nm half(Nm width) {
+    if (width % 2) throw std::invalid_argument("em.mesh_off_grid");
+    return width / 2;
+}
+
+Polygon pad_polygon(XY c, XY size, Nm r) {
+    auto x = half(size[0]), y = half(size[1]);
+    if (!r) return rectangle(c[0] - x, c[1] - y, c[0] + x, c[1] + y);
+    if (r < 0 || r > std::min(x, y)) throw std::invalid_argument("em.mesh_radius");
+    auto poly = octagon(c, r);
+    for (auto& p : poly) {
+        p[0] += (p[0] < c[0] ? -1 : 1) * (x - r);
+        p[1] += (p[1] < c[1] ? -1 : 1) * (y - r);
+    }
+    return poly;
+}
+
+// KiCad joins the outer ring to each hole with a doubled bridge.
+std::vector<Polygon> fill_rings(const Record& points) {
+    std::vector<Polygon> rings;
+    Polygon path, loop;
+    for (const auto& point : points.arr_val) loop.push_back(pair_nm(point));
+    if (loop.size() < 3) throw std::invalid_argument("em.mesh_polygon");
+    loop.push_back(loop.front());
+    for (auto q : loop) {
+        auto it = std::find(path.begin(), path.end(), q);
+        if (it == path.end()) {
+            path.push_back(q);
+        } else {
+            if (path.end() - it >= 3) rings.emplace_back(it, path.end());
+            path.erase(it + 1, path.end());
+        }
+    }
+    if (path.size() != 1 || rings.empty()) throw std::invalid_argument("em.mesh_polygon");
+    // The bridge can start on either ring. Only the outer ring contains the leftmost vertex.
+    auto leftmost = [](const Polygon& p) { return *std::min_element(p.begin(), p.end()); };
+    auto outer = std::min_element(rings.begin(), rings.end(), [&](const Polygon& a, const Polygon& b) {
+        return leftmost(a) < leftmost(b);
+    });
+    std::iter_swap(outer, rings.end() - 1);
+    return rings;
+}
+
+struct BoardMesh {
+    XY low, high;
+    Nm depth = 0;
+    int metal = 2;
+    std::map<std::string, std::pair<Nm, Nm>> layers;
+    Assembly domain;
+    std::vector<std::string> names;
+    using Terminal = std::tuple<std::string, std::string, std::string, std::string>;
+    std::map<Terminal, Box3> pads;
+
+    BoardMesh(Box box, const Em3dCutout& request, const std::string& stackup, const Manifest& records)
+        : low{nm_value(box.x0), nm_value(box.y0)},
+          high{nm_value(box.x1), nm_value(box.y1)}, names(request.layered_mesh->names) {
+        if (std::set<std::string>(names.begin(), names.end()).size() != names.size() ||
+            std::any_of(names.begin(), names.end(), blank))
+            throw std::invalid_argument("em.mesh_net");
+        for (const auto& ply : decode(stackup).arr_val) {
+            const auto& p = ply.obj_val;
+            Nm top = depth;
+            auto height = p.at(p.contains("copper") ? "thickness_nm" : "height_nm").int_val;
+            if (height > 100000000000LL - depth) throw std::invalid_argument("em.mesh_depth");
+            depth += height;
+            if (p.contains("copper")) {
+                layers.emplace(p.at("copper").str_val, std::pair{top, depth});
+            } else {
+                domain.solids.push_back(
+                    {rectangle(low[0], low[1], high[0], high[1]), top, depth, metal++, 0, 0});
+            }
+        }
+        Nm d = nm_value(request.boundary_padding_um);
+        if (d <= 0) throw std::invalid_argument("em.mesh_padding");
+        metal += int(request.layered_mesh->materials.size());
+        domain.bounds = {{low[0] - d, low[1] - d, -d}, {high[0] + d, high[1] + d, depth + d}};
+        domain.background = 1;
+        domain.instances = request.layered_mesh->components;
+        Nm wall = nm_value(request.plating_um.value_or(0));
+        for (auto idx : records.included) add(decode(records.geometry[idx]), wall);
+        for (const auto& port : request.ports) sheet(port);
+    }
+
+    void append(Solid s) {
+        s.outline = clip(std::move(s.outline), low, high);
+        if (!s.outline.empty()) domain.solids.push_back(std::move(s));
+    }
+
+    void add(const Record& record, Nm wall) {
+        const auto& g = record.obj_val;
+        const auto& kind = g.at("kind").str_val;
+        const auto& name = g.at("net").str_val;
+        bool via = kind == "via";
+        bool hole = kind == "pad" && g.at("type").str_val == "np_thru_hole";
+        if (!hole && blank(name)) throw std::invalid_argument("em.mesh_net");
+        if (!hole && std::find(names.begin(), names.end(), name) == names.end()) names.push_back(name);
+        int net = int(std::find(names.begin(), names.end(), name) - names.begin()) + 1;
+        if (kind == "segment") {
+            auto [a, b] = layers.at(g.at("layer").str_val);
+            append({track(pair_nm(g.at("start")), pair_nm(g.at("end")), half(g.at("width_nm").int_val)), a, b,
+                    metal, net, 1});
+            return;
+        }
+        if (kind == "zone") {
+            for (const auto& fill : g.at("fills").arr_val) {
+                auto [a, b] = layers.at(fill.obj_val.at("layer").str_val);
+                auto rings = fill_rings(fill.obj_val.at("points"));
+                Solid zone{rings.back(), a, b, metal, net, 1};
+                rings.pop_back();
+                for (const auto& ring : g.at("cutouts").arr_val) {
+                    Polygon poly;
+                    for (const auto& q : ring.arr_val) poly.push_back(pair_nm(q));
+                    if (poly.size() < 3) throw std::invalid_argument("em.mesh_polygon");
+                    rings.push_back(std::move(poly));
+                }
+                for (auto& ring : rings) {
+                    auto poly = clip(std::move(ring), low, high);
+                    if (!poly.empty()) zone.cutouts.push_back(std::move(poly));
+                }
+                append(std::move(zone));
+            }
+            return;
+        }
+        if (!via && kind != "pad") throw std::invalid_argument("em.mesh_shape");
+        auto at = pair_nm(g.at("at"));
+        Nm diameter = via ? g.at("diameter_nm").int_val : 0;
+        Nm bore = via ? g.at("drill_nm").int_val : 0;
+        XY size = via ? XY{diameter, diameter} : pair_nm(g.at("size"));
+        XY drill = via ? XY{bore, bore} : pair_nm(g.at("drill"));
+        XY center = at;
+        if (!via) {
+            auto angle = std::fmod(g.at("rotation_deg").num_val, 360.);
+            if (std::fmod(angle, 90.) != 0) throw std::invalid_argument("em.mesh_rotation");
+            auto offset = pair_nm(g.at("offset"));
+            for (int turns = (int(angle / 90) + 4) % 4; turns > 0; --turns) {
+                std::swap(size[0], size[1]);
+                std::swap(drill[0], drill[1]);
+                offset = {offset[1], -offset[0]};
+            }
+            center = {at[0] + offset[0], at[1] + offset[1]};
+        }
+        Nm first = depth, last = 0;
+        if (!hole) {
+            auto shape = via ? "circle" : g.at("shape").str_val;
+            Nm width = std::min(size[0], size[1]);
+            Nm r = shape == "rect" ? 0 : half(width);
+            if (shape == "roundrect") r = std::llround(width * g.at("corner_ratio").num_val);
+            if (shape == "custom") throw std::invalid_argument("em.mesh_shape");
+            for (const auto& layer : g.at("layers").arr_val) {
+                auto [a, b] = layers.at(layer.str_val);
+                first = std::min(first, a);
+                last = std::max(last, b);
+                append({pad_polygon(center, size, r), a, b, metal, net, 1});
+                if (!via && !drill[0]) {
+                    const auto& pad = g.at("pad").obj_val;
+                    auto [x, y] = center;
+                    auto u = half(size[0]), v = half(size[1]);
+                    pads[{pad.at("ref").str_val, pad.at("number").str_val, layer.str_val, name}] = {
+                        {x - u, y - v, a}, {x + u, y + v, b}};
+                }
+            }
+        }
+        if (drill[0] || drill[1]) {
+            Nm a = via ? first : 0, b = via ? last : depth;
+            Nm r = half(std::min(drill[0], drill[1]));
+            if (!hole) {
+                XY outer{drill[0] + 2 * wall, drill[1] + 2 * wall};
+                append({pad_polygon(at, outer, r + wall), a, b, metal, net, 1, false, true});
+            }
+            append({pad_polygon(at, drill, r), a, b, 1, 0, 2, false, true});
+        }
+    }
+
+    void sheet(const Em3dPort& port) {
+        auto pad = [&](const Em3dTerminal& t) {
+            auto it = pads.find({t.pad.reference, t.pad.number, t.layer, t.net});
+            if (it == pads.end() || t.position_um) throw std::invalid_argument("em.mesh_port");
+            return it->second;
+        };
+        auto a = pad(port.signal), b = pad(port.return_conductor);
+        Box3 plane{};
+        int axis = -1;
+        for (int k = 0; k < 3; ++k) {
+            Nm x = a.low[k] + a.high[k], y = b.low[k] + b.high[k];
+            if (x != y) {
+                if (axis != -1) throw std::invalid_argument("em.mesh_port");
+                axis = k;
+                plane.low[k] = std::min(a.high[k], b.high[k]);
+                plane.high[k] = std::max(a.low[k], b.low[k]);
+                if (plane.low[k] >= plane.high[k]) throw std::invalid_argument("em.mesh_port");
+            } else {
+                plane.low[k] = std::max(a.low[k], b.low[k]);
+                plane.high[k] = std::min(a.high[k], b.high[k]);
+            }
+        }
+        if (axis < 0) throw std::invalid_argument("em.mesh_port");
+        int flat = axis == 0 ? 1 : 0;
+        plane.high[flat] = plane.low[flat] = half(plane.low[flat] + plane.high[flat]);
+        domain.sheets.push_back(plane);
+    }
+};
+
+std::string components_json(const std::vector<Instance>& instances, const Mesh& mesh, std::size_t& index) {
+    auto xyz = [](XYZ q) { return array(q, [](Nm v) { return std::to_string(v); }); };
+    return array(instances, [&](const Instance& i) {
+        auto key = mesh.instance_keys.at(index++);
+        auto children = components_json(i.children, mesh, index);
+        return "{\"key_sha256\":" + quote(key) + ",\"envelope_nm\":[" + xyz(i.envelope.low) + "," +
+               xyz(i.envelope.high) + "],\"translation_nm\":" + xyz(i.translation) +
+               ",\"quarter_turns\":" + std::to_string(i.quarter_turns) +
+               ",\"net_offset\":" + std::to_string(i.net_offset) + ",\"children\":" + children + "}";
+    });
+}
+
 }  // namespace
 
 std::string export_em3d_cutout(std::string_view kicad_pcb, const Em3dCutout& request) {
@@ -421,17 +658,41 @@ std::string export_em3d_cutout(std::string_view kicad_pcb, const Em3dCutout& req
     const auto box = region(board, request);
     const auto ports = ports_json(board, request, box);
     if (request.plating_um && !(*request.plating_um >= 0.001)) throw std::invalid_argument("em.plating_missing");
-    const auto options = "{\"box_nm\":" + (request.box_um ? box_json(*request.box_um) : std::string("null")) +
-                         ",\"pads\":" + array(request.pads, pad_ref) + ",\"margin_nm\":" + nm(request.margin_um) +
-                         ",\"boundary_padding_nm\":" + nm(request.boundary_padding_um) +
-                         ",\"plating_nm\":" + (request.plating_um ? nm(*request.plating_um) : "null") +
-                         ",\"ports\":" + ports + "}";
+    auto options = "{\"box_nm\":" + (request.box_um ? box_json(*request.box_um) : std::string("null")) +
+                   ",\"pads\":" + array(request.pads, pad_ref) + ",\"margin_nm\":" + nm(request.margin_um) +
+                   ",\"boundary_padding_nm\":" + nm(request.boundary_padding_um) +
+                   ",\"plating_nm\":" + (request.plating_um ? nm(*request.plating_um) : "null") +
+                   ",\"ports\":" + ports + "}";
     const auto clip = Shape::rect(box.x0, box.y0, box.x1, box.y1);
     Manifest out;
     check_graphics(board.root, "gr_");
     tracks(out, board, box, clip);
     holes_and_pads(out, board, box, clip, request.plating_um);
     zones(out, board, box, clip);
+    std::string extra;
+    if (request.layered_mesh) {
+        BoardMesh board_mesh(box, request, stackup, out);
+        const auto materials = array(request.layered_mesh->materials, [](Em3dDielectric d) {
+            if (!(d.dk >= 1 && d.df >= 0)) throw std::invalid_argument("em.mesh_material");
+            return "{\"dk\":" + number(d.dk) + ",\"df\":" + number(d.df) + "}";
+        });
+        auto mesh = layered::assemble(board_mesh.domain);
+        std::set<int> used;
+        for (const auto& tet : mesh.elements) {
+            if (tet.net > int(board_mesh.names.size()) || (!tet.net && tet.material >= board_mesh.metal))
+                throw std::invalid_argument("em.mesh_binding");
+            if (tet.net) used.insert(tet.net);
+        }
+        if (used.size() != board_mesh.names.size()) throw std::invalid_argument("em.mesh_binding");
+        auto bytes = mesh.json();
+        std::size_t next = 0;
+        options.pop_back();
+        options +=
+            ",\"layered\":{\"components\":" + components_json(board_mesh.domain.instances, mesh, next) +
+            ",\"materials\":" + materials + ",\"nets\":" + array(board_mesh.names, quote) +
+            ",\"mesh_sha256\":" + quote(input_sha256(bytes)) + "}}";
+        extra = ",\"cache_hits\":" + std::to_string(mesh.hits) + ",\"mesh\":" + bytes;
+    }
     auto index = [](std::size_t i) { return std::to_string(i); };
     return "{\"schema\":\"kr.em3d.cutout\",\"schema_version\":1,\"units\":\"nm\",\"y_axis\":\"down\","
            "\"board_sha256\":" + quote(input_sha256(kicad_pcb)) +
@@ -439,7 +700,7 @@ std::string export_em3d_cutout(std::string_view kicad_pcb, const Em3dCutout& req
            ",\"clip_nm\":" + box_json(box) + ",\"stackup\":" + stackup +
            ",\"geometry\":" + array(out.geometry, [](const auto& item) -> const auto& { return item; }) +
            ",\"included\":" + array(out.included, index) + ",\"excluded\":" + array(out.excluded, index) +
-           ",\"excluded_nets\":" + array(out.excluded_nets, quote) + "}\n";
+           ",\"excluded_nets\":" + array(out.excluded_nets, quote) + extra + "}\n";
 }
 
 }  // namespace kr

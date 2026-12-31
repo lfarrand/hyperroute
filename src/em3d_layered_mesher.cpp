@@ -4,6 +4,7 @@
 #include <intrin.h>
 #endif
 #include "kr/input_sha256.hpp"
+#include "kr/package_codesign.hpp"
 #include <algorithm>
 #include <cmath>
 #include <future>
@@ -111,6 +112,7 @@ void bounds(Box3 b) {
 Wide cross(XY a, XY b, XY p) { return Wide(b[0] - a[0]) * (p[1] - a[1]) - Wide(b[1] - a[1]) * (p[0] - a[0]); }
 struct Edge {
     XY a, b;
+    auto operator<=>(const Edge &) const = default;
 };
 bool opposite(Wide x, Wide y) { return (x < 0 && y > 0) || (x > 0 && y < 0); }
 Nm exact(Wide n, Wide d) {
@@ -124,9 +126,9 @@ struct Slice {
 };
 struct Label {
     int material = 0, net = 0, priority = 0;
-    bool antipad = false;
+    bool antipad = false, drill = false;
 };
-void add_outline(std::vector<Edge> &edges, const Polygon &p, XY d = {}) {
+void add_outline(std::vector<Edge> &edges, const Polygon &p) {
     check(p.size() >= 3, "missing outline");
     Wide area = 0;
     for (std::size_t i = 0; i < p.size(); ++i) {
@@ -140,10 +142,6 @@ void add_outline(std::vector<Edge> &edges, const Polygon &p, XY d = {}) {
             if (j != i && j != (i + 1) % p.size())
                 check(cross(a, b, u) != 0 || u < std::min(a, b) || u > std::max(a, b),
                       "self touching polygon");
-        }
-        for (int k = 0; k < 2; ++k) {
-            a[k] += d[k];
-            b[k] += d[k];
         }
         edges.push_back({std::min(a, b), std::max(a, b)});
     }
@@ -217,24 +215,56 @@ void overlay(Layers &layers, Label src) {
         check(it->material == src.material && it->net == src.net,
               "conflicting same-priority overlapping materials or nets");
         it->antipad |= src.antipad;
+        it->drill |= src.drill;
     } else
         layers.insert(it, src);
 }
 Layers resolve(const std::vector<Solid> &solids, const Slice &cell) {
     Layers result;
     for (const auto &s : solids)
-        if (s.bottom <= cell.lo && cell.hi <= s.top && inside(s.outline, cell.t))
-            overlay(result, {s.material, s.net, s.priority, s.antipad});
+        if (s.bottom <= cell.lo && cell.hi <= s.top && inside(s.outline, cell.t) &&
+            std::none_of(s.cutouts.begin(), s.cutouts.end(), [&](const Polygon &p) { return inside(p, cell.t); }))
+            overlay(result, {s.material, s.net, s.priority, s.antipad, s.drill});
     return result;
 }
-Slice local(Slice s, XYZ d) {
-    for (auto &p : s.t)
-        for (int k = 0; k < 2; ++k)
-            p[k] -= d[k];
-    s.lo -= d[2];
-    s.hi -= d[2];
-    return s;
+XY rotate(XY p, int turns) {
+    for (int k = 0; k < turns; ++k)
+        p = {-p[1], p[0]};
+    return p;
 }
+
+struct Placement {
+    XYZ shift{};
+    int turns = 0, offset = 0;
+    XY world(XY p) const {
+        auto [x, y] = rotate(p, turns);
+        return {x + shift[0], y + shift[1]};
+    }
+    Slice local(Slice s) const {
+        for (auto &p : s.t)
+            p = rotate({p[0] - shift[0], p[1] - shift[1]}, 4 - turns);
+        s.lo -= shift[2];
+        s.hi -= shift[2];
+        return s;
+    }
+    Placement child(const Instance &i, Box3 parent) const {
+        bounds(i.envelope);
+        for (auto v : i.translation)
+            coordinate(v);
+        check(i.quarter_turns >= 0 && i.quarter_turns < 4 && i.net_offset >= 0 &&
+                  i.net_offset <= std::numeric_limits<int>::max() - offset, "invalid instance transform");
+        for (auto p : {i.envelope.low, i.envelope.high}) {
+            auto [x, y] = rotate({p[0], p[1]}, i.quarter_turns);
+            XYZ q{x, y, p[2]};
+            for (int k = 0; k < 3; ++k) {
+                q[k] += i.translation[k];
+                check(parent.low[k] <= q[k] && q[k] <= parent.high[k], "instance outside domain");
+            }
+        }
+        auto [x, y] = world({i.translation[0], i.translation[1]});
+        return {{x, y, shift[2] + i.translation[2]}, (turns + i.quarter_turns) % 4, offset + i.net_offset};
+    }
+};
 bool contains(Box3 b, const Slice &s) {
     if (s.lo < b.low[2] || s.hi > b.high[2])
         return false;
@@ -244,6 +274,40 @@ bool contains(Box3 b, const Slice &s) {
                 return false;
     return true;
 }
+// Cache the labelled local prisms before the board adds interface cuts.
+// Each world triangle lies in one material region. Its centroid can lie
+// on an auxiliary diagonal. The two prisms then have the same labels.
+struct Submesh {
+    std::map<Nm, std::map<Nm, std::vector<std::pair<Tri, Layers>>>> slabs;
+
+    Submesh(const std::vector<Edge> &edges, const std::set<Nm> &z, const std::vector<Solid> &parts) {
+        auto triangles = planar(edges);
+        check(triangles.size() <= 2000000 / (z.size() - 1), "mesh budget exceeded");
+        for (auto it = z.begin(); std::next(it) != z.end(); ++it)
+            for (auto t : triangles)
+                slabs[*it][t[0][0]].emplace_back(t, resolve(parts, {t, *it, *std::next(it)}));
+    }
+
+    const Layers &lookup(const Slice &s) const {
+        XY sum{};
+        for (auto p : s.t)
+            for (int k = 0; k < 2; ++k)
+                sum[k] += p[k];
+        const auto &strips = std::prev(slabs.upper_bound(s.lo))->second;
+        const Nm x = sum[0] / 3 - (sum[0] % 3 < 0);
+        for (const auto &[t, labels] : std::prev(strips.upper_bound(x))->second) {
+            bool in = true;
+            for (int i = 0; i < 3; ++i) {
+                auto a = t[i], b = t[(i + 1) % 3];
+                in &= cross({3 * a[0], 3 * a[1]}, {3 * b[0], 3 * b[1]}, sum) >= 0;
+            }
+            if (in)
+                return labels;
+        }
+        throw std::invalid_argument("unmatched instance interface");
+    }
+};
+
 struct Dsu {
     std::vector<int> p;
     explicit Dsu(int n) : p(n) { std::iota(p.begin(), p.end(), 0); }
@@ -261,6 +325,7 @@ void audit(Mesh &m, Box3 box, const std::set<int> &nets) {
     std::set<std::pair<int, int>> edges;
     std::vector<int> contact(m.nodes.size());
     Dsu sets(int(m.elements.size()));
+    Wide volume6 = 0;
     for (int i = 0; i < int(m.elements.size()); ++i) {
         auto &e = m.elements[i];
         auto n = e.nodes;
@@ -277,6 +342,7 @@ void audit(Mesh &m, Box3 box, const std::set<int> &nets) {
             det += a[k] * (Wide(b[u]) * c[v] - Wide(b[v]) * c[u]);
         }
         check(det > 0, "non-positive tetrahedral Jacobian");
+        volume6 += det;
         for (int k = 0; k < 4; ++k) {
             if (e.net) {
                 int &other = contact[n[k]];
@@ -294,6 +360,10 @@ void audit(Mesh &m, Box3 box, const std::set<int> &nets) {
             if (!added) {
                 auto &j = it->second.first;
                 check(j >= 0, "non-manifold face");
+                auto winding = [](Face f) {
+                    return (f[0] < f[1]) ^ (f[1] < f[2]) ^ (f[2] < f[0]);
+                };
+                check(winding(oriented) != winding(it->second.second), "folded interface");
                 if (m.elements[j].material != e.material)
                     ++m.interfaces;
                 if (e.net && e.net == m.elements[j].net)
@@ -302,6 +372,8 @@ void audit(Mesh &m, Box3 box, const std::set<int> &nets) {
             }
         }
     }
+    check(volume6 == Wide(6) * (box.high[0] - box.low[0]) * (box.high[1] - box.low[1]) *
+                         (box.high[2] - box.low[2]), "incomplete mesh volume");
     for (auto &[f, owner] : faces)
         if (owner.first >= 0) {
             bool outside = false;
@@ -324,20 +396,90 @@ Polygon rectangle(Nm x, Nm y, Nm u, Nm v) {
     check(x < u && y < v, "empty rectangle");
     return {{x, y}, {u, y}, {u, v}, {x, v}};
 }
+// Round sqrt(four_square) / 2 to the nearest nm. Round a tie up.
+static Nm rounded_root(Wide four_square, Nm high) {
+    Nm low = 0;
+    while (low < high) {
+        Nm mid = (low + high) / 2;
+        if (Wide(2 * mid + 1) * (2 * mid + 1) <= four_square)
+            low = mid + 1;
+        else
+            high = mid;
+    }
+    return low;
+}
 Polygon octagon(XY c, Nm r) {
     coordinate(c[0]);
     coordinate(c[1]);
     coordinate(r);
     check(r >= 2, "undersized radius");
-    Nm h = std::llround(r * (std::sqrt(2.) - 1));
+    Nm h = rounded_root(Wide(8) * r * r, 2 * r) - r;
     return {{c[0] - r, c[1] - h}, {c[0] - h, c[1] - r}, {c[0] + h, c[1] - r}, {c[0] + r, c[1] - h},
             {c[0] + r, c[1] + h}, {c[0] + h, c[1] + r}, {c[0] - h, c[1] + r}, {c[0] - r, c[1] + h}};
 }
+Polygon track(XY start, XY end, Nm r) {
+    auto points = octagon(start, r);
+    for (auto p : octagon(end, r))
+        points.push_back(p);
+    std::sort(points.begin(), points.end());
+    points.erase(std::unique(points.begin(), points.end()), points.end());
+    Polygon hull;
+    for (int side = 0; side < 2; ++side) {
+        auto base = hull.size();
+        for (auto p : points) {
+            while (hull.size() >= base + 2 && cross(hull[hull.size() - 2], hull.back(), p) <= 0)
+                hull.pop_back();
+            hull.push_back(p);
+        }
+        hull.pop_back();
+        std::reverse(points.begin(), points.end());
+    }
+    return hull;
+}
+
+// Clip each edge on the integer grid. Reject a fractional intersection.
+Polygon clip(Polygon poly, XY low, XY high) {
+    for (auto q : poly)
+        for (auto v : q)
+            coordinate(v);
+    for (int k = 0; k < 2; ++k)
+        for (auto bound : {low[k], high[k]}) {
+            if (poly.empty())
+                return {};
+            coordinate(bound);
+            Polygon out;
+            auto append = [&](XY q) {
+                if (out.empty() || out.back() != q)
+                    out.push_back(q);
+            };
+            auto in = [&](XY q) { return bound == low[k] ? q[k] >= bound : q[k] <= bound; };
+            auto a = poly.back();
+            for (auto b : poly) {
+                if (in(a) != in(b)) {
+                    auto q = a;
+                    q[k] = bound;
+                    q[1-k] += exact(Wide(bound - a[k]) * (b[1-k] - a[1-k]), b[k] - a[k]);
+                    append(q);
+                }
+                if (in(b))
+                    append(b);
+                a = b;
+            }
+            if (!out.empty() && out.front() == out.back())
+                out.pop_back();
+            poly = std::move(out);
+        }
+    if (poly.size() < 3)
+        return {};
+    return poly;
+}
+
 std::vector<Solid> barrel(XY c, Nm r, Nm t, Nm lo, Nm hi, int metal, int air, int net, int p) {
     coordinate(t);
     coordinate(r);
     check(t > 0 && net > 0 && p < std::numeric_limits<int>::max(), "invalid plating");
-    return {{octagon(c, r + t), lo, hi, metal, net, p}, {octagon(c, r), lo, hi, air, 0, p + 1}};
+    return {{octagon(c, r + t), lo, hi, metal, net, p, false, true},
+            {octagon(c, r), lo, hi, air, 0, p + 1, false, true}};
 }
 std::vector<Solid> ball(XYZ c, Nm r, int count, int metal, int net, int p) {
     coordinate(r);
@@ -346,13 +488,14 @@ std::vector<Solid> ball(XYZ c, Nm r, int count, int metal, int net, int p) {
     std::vector<Solid> parts;
     auto z = [&](int i) { return Nm(Wide(2 * r) * i / count) - r; };
     for (int i = 0; i < count; ++i) {
-        double dz = (z(i) + z(i + 1)) * 0.5;
-        parts.push_back({octagon({c[0], c[1]}, std::llround(std::sqrt(double(r) * r - dz * dz))), c[2] + z(i),
+        Nm dz = z(i) + z(i + 1);
+        parts.push_back({octagon({c[0], c[1]}, rounded_root(Wide(4) * r * r - Wide(dz) * dz, r)), c[2] + z(i),
                          c[2] + z(i + 1), metal, net, p});
     }
     return parts;
 }
-std::vector<Solid> bondwire(const std::vector<XYZ> &loop, Nm r, int metal, int net, int p) {
+static std::vector<Solid> sample_wire(const std::vector<XYZ> &loop, Nm r, int metal, int net, int p,
+                                      bool swept) {
     coordinate(r);
     check(loop.size() >= 2 && r > 0 && net > 0, "invalid wire");
     std::vector<Solid> parts;
@@ -361,8 +504,12 @@ std::vector<Solid> bondwire(const std::vector<XYZ> &loop, Nm r, int metal, int n
             coordinate(v);
     for (std::size_t i = 1; i < loop.size(); ++i) {
         auto a = loop[i - 1], b = loop[i];
-        check(a != b && (a[0] == b[0] || a[1] == b[1]), "invalid loop segment");
-        Nm n = 1 + std::abs(b[2] - a[2]) / r;
+        bool diagonal = a[0] != b[0] && a[1] != b[1];
+        check(a != b && (swept || !diagonal), "invalid loop segment");
+        Nm span = std::abs(b[2] - a[2]);
+        if (diagonal)
+            span = std::max({span, std::abs(b[0] - a[0]), std::abs(b[1] - a[1])});
+        Nm n = 1 + span / r;
         check(n <= 10000, "wire sampling limit");
         auto at = [&](int k, Nm j) { return a[k] + Nm(Wide(b[k] - a[k]) * j / n); };
         for (Nm j = 0; j < n; ++j) {
@@ -379,6 +526,23 @@ std::vector<Solid> bondwire(const std::vector<XYZ> &loop, Nm r, int metal, int n
     return parts;
 }
 
+std::vector<Solid> bondwire(const std::vector<XYZ> &loop, Nm r, int metal, int net, int p) {
+    return sample_wire(loop, r, metal, net, p, false);
+}
+std::vector<Solid> package_wire(const package::Wire &wire, XYZ origin, Nm r, int metal, int net, int p) {
+    std::vector<XYZ> loop;
+    for (auto v : origin)
+        coordinate(v);
+    for (auto pt : wire.profile) {
+        auto nm = [](double mm) {
+            check(std::abs(mm) <= limit / 1e6, "invalid wire coordinate");
+            return std::llround(mm * 1e6);
+        };
+        loop.push_back({origin[0] + nm(pt.x), origin[1] + nm(pt.y), origin[2] - nm(pt.z)});
+    }
+    return sample_wire(loop, r, metal, net, p, true);
+}
+
 Mesh assemble(const Assembly &a, unsigned workers) {
     check(a.background > 0 && workers > 0 && workers <= 64, "invalid assembly options");
     bounds(a.bounds);
@@ -386,38 +550,85 @@ Mesh assemble(const Assembly &a, unsigned workers) {
     std::vector<Edge> edges;
     std::set<Nm> z;
     std::set<int> nets;
-    std::vector<std::pair<Solid, XYZ>> holes;
-    auto prepare = [&](Box3 b, XYZ d, const std::vector<Solid> &parts, int offset) {
-        bounds(b);
-        for (int k = 0; k < 3; ++k) {
-            coordinate(d[k]);
-            check(b.low[k] + d[k] >= a.bounds.low[k] && b.high[k] + d[k] <= a.bounds.high[k],
-                  "instance outside domain");
-        }
-        auto add = [&](const Polygon &q, Nm lo, Nm hi) {
-            z.insert(lo + d[2]);
-            z.insert(hi + d[2]);
-            add_outline(edges, q, {d[0], d[1]});
-        };
-        add(rectangle(b.low[0], b.low[1], b.high[0], b.high[1]), b.low[2], b.high[2]);
-        for (auto &s : parts) {
-            check(s.material > 0 && s.net >= 0 && offset >= 0 &&
-                      s.net <= std::numeric_limits<int>::max() - offset && (!s.antipad || !s.net) &&
-                      s.bottom >= b.low[2] && s.bottom < s.top && s.top <= b.high[2],
-                  "invalid solid");
-            for (auto q : s.outline)
+    std::map<std::string, Submesh> cache;
+    struct Binding {
+        Box3 box;
+        Placement placement;
+        const Submesh &mesh;
+    };
+    std::vector<Binding> bindings;
+    std::vector<std::pair<const Solid *, Placement>> holes;
+    auto prepare = [&](Box3 box, Placement place, const std::vector<Solid> &parts, bool component) {
+        std::set<Nm> cuts{box.low[2], box.high[2]};
+        std::vector<Edge> local;
+        add_outline(local, rectangle(box.low[0], box.low[1], box.high[0], box.high[1]));
+        std::ostringstream key;
+        key.imbue(std::locale::classic());
+        for (auto corner : {box.low, box.high})
+            for (auto v : corner)
+                key << v << ' ';
+        auto polygon = [&](const Polygon &poly) {
+            key << 'P';
+            for (auto q : poly) {
                 for (int k = 0; k < 2; ++k)
-                    check(q[k] >= b.low[k] && q[k] <= b.high[k], "solid outside envelope");
-            add(s.outline, s.bottom, s.top);
+                    check(q[k] >= box.low[k] && q[k] <= box.high[k], "solid outside envelope");
+                key << ',' << q[0] << ' ' << q[1];
+            }
+            add_outline(local, poly);
+        };
+        for (const auto &s : parts) {
+            check(s.material > 0 && s.net >= 0 && s.net <= std::numeric_limits<int>::max() - place.offset &&
+                      (!s.antipad || (!s.net && !s.drill && s.cutouts.empty())) &&
+                      s.bottom >= box.low[2] && s.bottom < s.top && s.top <= box.high[2], "invalid solid");
+            key << 'S' << s.bottom << ' ' << s.top << ' ' << s.material << ' ' << s.net << ' ' << s.priority
+                << ' ' << s.antipad << ' ' << s.drill;
+            polygon(s.outline);
+            for (const auto &hole : s.cutouts)
+                polygon(hole);
+            cuts.insert(s.bottom);
+            cuts.insert(s.top);
             if (s.net)
-                nets.insert(s.net + offset);
+                nets.insert(s.net + place.offset);
             if (s.antipad)
-                holes.emplace_back(s, d);
+                holes.emplace_back(&s, place);
+        }
+        for (auto h : cuts)
+            z.insert(h + place.shift[2]);
+        for (auto e : local) {
+            auto u = place.world(e.a), v = place.world(e.b);
+            edges.push_back({std::min(u, v), std::max(u, v)});
+        }
+        if (component) {
+            m.instance_keys.push_back(input_sha256(key.str()));
+            auto [it, miss] = cache.try_emplace(m.instance_keys.back(), local, cuts, parts);
+            m.hits += !miss;
+            bindings.push_back({box, place, it->second});
         }
     };
-    prepare(a.bounds, {}, a.solids, 0);
-    for (auto &i : a.instances)
-        prepare(i.envelope, i.translation, i.solids, i.net_offset);
+    prepare(a.bounds, {}, a.solids, false);
+    auto visit = [&](auto &self, const Instance &i, Box3 parent, Placement base) -> void {
+        auto place = base.child(i, parent);
+        prepare(i.envelope, place, i.solids, true);
+        for (const auto &child : i.children)
+            self(self, child, i.envelope, place);
+    };
+    for (const auto &i : a.instances)
+        visit(visit, i, a.bounds, {});
+    for (auto [lo, hi] : a.sheets) {
+        int flat = 0;
+        for (int k = 0; k < 3; ++k) {
+            check(a.bounds.low[k] < lo[k] && lo[k] <= hi[k] && hi[k] < a.bounds.high[k],
+                  "sheet outside domain");
+            flat += lo[k] == hi[k];
+        }
+        check(flat == 1, "invalid port sheet");
+        z.insert(lo[2]);
+        z.insert(hi[2]);
+        if (lo[2] == hi[2])
+            add_outline(edges, rectangle(lo[0], lo[1], hi[0], hi[1]));
+        else
+            edges.push_back({{lo[0], lo[1]}, {hi[0], hi[1]}});
+    }
     std::vector<int> axes;
     for (auto &patch : a.patches) {
         auto [lo, hi] = patch.box;
@@ -441,6 +652,8 @@ Mesh assemble(const Assembly &a, unsigned workers) {
         else
             edges.push_back({{lo[0], lo[1]}, {hi[0], hi[1]}});
     }
+    std::sort(edges.begin(), edges.end());
+    edges.erase(std::unique(edges.begin(), edges.end()), edges.end());
     auto triangles = planar(edges);
     check(triangles.size() <= 2000000 / (z.size() - 1), "mesh budget exceeded");
     std::vector<Slice> cells;
@@ -457,65 +670,37 @@ Mesh assemble(const Assembly &a, unsigned workers) {
     for (auto &job : jobs)
         job.get();
 
-    // Cache the material-labelled prism submesh in local coordinates.
-    // Include interface refinement so a different neighbour cannot reuse a
-    // stale partition. Only net binding and translation are per placement.
-    std::map<std::string, std::vector<std::pair<Slice, Layers>>> cache;
-    for (const auto &inst : a.instances) {
-        std::ostringstream key;
-        key.imbue(std::locale::classic());
-        for (auto &s : inst.solids) {
-            key << 'S' << s.bottom << ' ' << s.top << ' ' << s.material << ' ' << s.net << ' ' << s.priority
-                << ' ' << s.antipad;
-            for (auto p : s.outline)
-                key << ',' << p[0] << ' ' << p[1];
-        }
-        std::vector<std::size_t> ids;
+    for (const auto &[box, place, mesh] : bindings)
         for (std::size_t j = 0; j < cells.size(); ++j) {
-            auto c = local(cells[j], inst.translation);
-            if (!contains(inst.envelope, c))
+            auto c = place.local(cells[j]);
+            if (!contains(box, c))
                 continue;
-            key << 'P' << c.lo << ' ' << c.hi;
-            for (auto p : c.t)
-                key << ',' << p[0] << ' ' << p[1];
-            ids.push_back(j);
-        }
-        m.instance_keys.push_back(input_sha256(key.str()));
-        auto [it, miss] = cache.try_emplace(m.instance_keys.back());
-        if (miss)
-            for (auto id : ids) {
-                auto c = local(cells[id], inst.translation);
-                it->second.emplace_back(c, resolve(inst.solids, c));
-            }
-        else
-            ++m.hits;
-        for (std::size_t j = 0; j < ids.size(); ++j) {
-            const auto &[prism, stack] = it->second[j];
-            XYZ inverse = inst.translation;
-            for (auto &v : inverse)
-                v = -v;
-            cells[ids[j]] = local(prism, inverse);
-            for (auto label : stack) {
+            for (auto label : mesh.lookup(c)) {
                 if (label.net)
-                    label.net += inst.net_offset;
-                overlay(layers[ids[j]], label);
+                    label.net += place.offset;
+                overlay(layers[j], label);
             }
         }
-    }
     std::vector<Label> labels;
     labels.reserve(cells.size());
-    for (auto &stack : layers)
-        labels.push_back(stack.empty() ? Label{} : stack.back());
-    for (auto &[s, d] : holes) {
+    for (const auto &stack : layers) {
+        auto top = stack.empty() ? Label{} : stack.back();
+        for (auto label : stack)
+            if (label.antipad)
+                check(top.drill || (top.antipad && top.material == label.material), "dropped antipad");
+        labels.push_back(top);
+    }
+    // A drill must leave some clearance on every ply.
+    for (const auto &[hole, place] : holes) {
         std::set<Nm> seen;
         for (std::size_t i = 0; i < cells.size(); ++i) {
-            if (!labels[i].antipad || labels[i].material != s.material)
+            if (!labels[i].antipad || labels[i].material != hole->material)
                 continue;
-            auto c = local(cells[i], d);
-            if (s.bottom <= c.lo && c.hi <= s.top && inside(s.outline, c.t))
-                seen.insert(c.lo + d[2]);
+            auto c = place.local(cells[i]);
+            if (hole->bottom <= c.lo && c.hi <= hole->top && inside(hole->outline, c.t))
+                seen.insert(cells[i].lo);
         }
-        for (auto it = z.find(s.bottom + d[2]); *it < s.top + d[2]; ++it)
+        for (auto it = z.find(hole->bottom + place.shift[2]); *it < hole->top + place.shift[2]; ++it)
             check(seen.contains(*it), "dropped antipad");
         ++m.antipads;
     }

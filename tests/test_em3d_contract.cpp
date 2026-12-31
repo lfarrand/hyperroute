@@ -74,6 +74,104 @@ Json twice(const std::string& pcb, const Em3dCutout& r) {
     return root;
 }
 
+TEST_CASE("The layered cutout binds component nets and hashes each placement", "[927][em3d_contract]") {
+    const auto pcb = board(R"(
+      (segment (start -1 1) (end 1 1) (width 0.1) (layer F.Cu) (net SIG))
+      (via (at 1 2) (size 0.15) (drill 0.08) (layers F.Cu B.Cu) (net GND))
+      (zone (layer B.Cu) (net GND)
+        (polygon (pts (xy 0 0) (xy 4 0) (xy 4 3) (xy 0 3)))
+        (polygon (pts (xy 2 1) (xy 2.2 1) (xy 2.2 1.2) (xy 2 1.2)))
+        (filled_polygon (layer B.Cu) (pts (xy 3 2) (xy 3 2.1) (xy 3.1 2.1)
+          (xy 3.1 2) (xy 3 2) (xy 0 0) (xy 4 0) (xy 4 3) (xy 0 3) (xy 0 0))))
+    )");
+    auto r = request();
+    layered::Instance contact{{{-5000, -5000, -20000}, {5000, 5000, 0}},
+                              {900000, 1000000, 0},
+                              {{layered::rectangle(-5000, -5000, 5000, 5000), -20000, 0, 5, 1, 3}}};
+    r.layered_mesh = Em3dLayered{{"SIG", "GND"}, {contact, contact}};
+    auto& second = r.layered_mesh->components.back();
+    second.translation[0] += 200000;
+    second.quarter_turns = 1;
+    auto root = twice(pcb, r).obj_val;
+    CHECK(root.at("cache_hits").int_val == 1);
+    const auto& layered = root.at("request").obj_val.at("layered").obj_val;
+    const auto& components = layered.at("components").arr_val;
+    CHECK(components.at(0).obj_val.at("key_sha256").str_val ==
+          components.at(1).obj_val.at("key_sha256").str_val);
+    CHECK(components.at(1).obj_val.at("quarter_turns").int_val == 1);
+    CHECK(layered.at("nets").arr_val.at(1).str_val == "GND");
+    const auto& mesh = root.at("mesh").obj_val;
+    CHECK(mesh.at("interfaces").int_val > 0);
+    CHECK(mesh.at("schema").str_val == "kr.em3d.mesh");
+    const auto& nodes = mesh.at("nodes").arr_val;
+    int holes[2]{}, copper = 0;
+    for (const auto& tet : mesh.at("tetrahedra").arr_val) {
+        long long x = 0, y = 0, z = 0;
+        for (int k = 0; k < 4; ++k) {
+            const auto& point = nodes.at(tet.arr_val[k].int_val).arr_val;
+            x += point[0].int_val;
+            y += point[1].int_val;
+            z += point[2].int_val;
+        }
+        if (z <= 4 * 337500 || z >= 4 * 372500) continue;
+        if (x > 4 * 1500000 && x < 4 * 1900000 && y > 0 && y < 4 * 3000000) {
+            CHECK(tet.arr_val[5].int_val == 2);
+            ++copper;
+        }
+        auto check = [&](int i, int u, int v, int w) {
+            if (x > 4 * u && x < 4 * (u + w) && y > 4 * v && y < 4 * (v + w)) {
+                CHECK(tet.arr_val[5].int_val == 0);
+                ++holes[i];
+            }
+        };
+        check(0, 2000000, 1000000, 200000);
+        check(1, 3000000, 2000000, 100000);
+    }
+    CHECK(copper > 0);
+    CHECK(holes[0] > 0);
+    CHECK(holes[1] > 0);
+    second.translation[0] += 10;
+    CHECK(parse(export_em3d_cutout(pcb, r)).obj_val.at("request_sha256").str_val !=
+          root.at("request_sha256").str_val);
+    second.translation = contact.translation;
+    second.solids[0].material++;
+    CHECK_THROWS_WITH(export_em3d_cutout(pcb, r), "conflicting same-priority overlapping materials or nets");
+}
+
+TEST_CASE("Layered board input rejects ambiguous geometry before export", "[927][em3d_contract]") {
+    auto r = request();
+    r.layered_mesh = Em3dLayered{};
+    const auto pcb = board(R"(
+      (footprint "H" (layer "F.Cu") (at 3 1) (property "Reference" "H1")
+        (pad "" np_thru_hole oval (at 0 0 90) (size 0.3 0.2) (drill oval 0.3 0.2) (layers "*.Cu")))
+    )");
+    CHECK(twice(pcb, r).obj_val.at("cache_hits").int_val == 0);
+    r.boundary_padding_um = 0;
+    CHECK_THROWS_WITH(export_em3d_cutout(pcb, r), "em.mesh_padding");
+    r.boundary_padding_um = 2000;
+    CHECK_THROWS_WITH(
+        export_em3d_cutout(board("(arc (start 1 1) (mid 2 0) (end 3 1) (width 0.1) (layer F.Cu) (net SIG))"),
+                           r),
+        "em.mesh_shape");
+    CHECK_THROWS_WITH(
+        export_em3d_cutout(board("(segment (start 1 1) (end 2 1) (width 0.100001) (layer F.Cu) (net SIG))"),
+                           r),
+        "em.mesh_off_grid");
+    r.layered_mesh->names = {"SIG", "SIG"};
+    CHECK_THROWS_WITH(export_em3d_cutout(pcb, r), "em.mesh_net");
+    r.layered_mesh->names.clear();
+    r.layered_mesh->components.push_back(
+        {{{0, 0, 0}, {10, 10, 10}}, {0, 0, 0}, {{layered::rectangle(0, 0, 10, 10), 0, 10, 99, 0, 3}}});
+    CHECK_THROWS_WITH(export_em3d_cutout(pcb, r), "em.mesh_binding");
+    r.layered_mesh->components.back().solids[0].material = 4;
+    r.layered_mesh->materials = {{2.1, 0.002}};
+    auto output = twice(pcb, r);
+    const auto& materials = output.obj_val.at("request").obj_val.at("layered").obj_val.at("materials");
+    CHECK(materials.arr_val.at(0).obj_val.at("dk").num_val == 2.1);
+    r.layered_mesh->materials[0].df = -1;
+    CHECK_THROWS_WITH(export_em3d_cutout(pcb, r), "em.mesh_material");
+}
+
 TEST_CASE("The two-port line keeps the stackup, port order and exact dimensions", "[em3d_contract]") {
     const auto pcb = board(R"(
       (footprint "Launch" (layer "F.Cu") (at 5 1)

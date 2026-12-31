@@ -117,6 +117,21 @@ class Model:
             seen.add(idx)
             self.shape(data["geometry"][idx])
         self.nets = sorted({net for net, *_ in self.solids if net is not None})
+        self.extra_materials = []
+        self.layered = data.get("mesh")
+        require(("layered" in self.request) == (self.layered is not None), "Incomplete layered cutout")
+        if self.layered is not None:
+            names = self.request["layered"]["nets"]
+            require(len(set(names)) == len(names) and set(self.nets) <= set(names)
+                    and all(isinstance(n, str) and n.strip() for n in names), "Invalid layered nets")
+            self.nets = names
+            self.extra_materials = self.request["layered"]["materials"]
+            for ply in self.extra_materials:
+                require(number(ply["dk"]) >= 1 and number(ply["df"]) >= 0, "Invalid component dielectric")
+            x0, y0, x1, y1 = data["clip_nm"]
+            d = self.request["boundary_padding_nm"]
+            depth = sum(p.get("height_nm", p.get("thickness_nm")) for p in data["stackup"])
+            self.box_nm = [(x0-d, x1+d), (y0-d, y1+d), (-d, depth+d)]
         self.ports = [self.port(p, i) for i, p in enumerate(self.request["ports"], 1)]
         names = {p["name"] for p in self.ports}
         require(names and len(names) == len(self.ports) and all(n.strip() for n in names),
@@ -203,6 +218,7 @@ class Model:
                     direction=("+" if sign > 0 else "-") + "XYZ"[axis])
 
     def material(self, x, y, z):
+        require(self.layered is None, "Use the layered material tags")
         x0, y0, x1, y1 = self.clip
         if not (x0 < x < x1 and y0 < y < y1):
             return AIR
@@ -220,6 +236,7 @@ class Model:
 
     def geo(self, size, edge_mesh=None):
         """Fragment all solids and port sheets together. Tag the conformal cells in mesh()."""
+        require(self.layered is None, "Use the layered mesh")
         x, y, X, Y = self.clip
         d = self.air
         lines = ['SetFactory("OpenCASCADE");', 'Mesh.MshFileVersion = 2.2;', 'Mesh.Binary = 0;',
@@ -269,6 +286,113 @@ class Model:
         return "\n".join(lines) + "\n"
 
 
+def determinant(nodes, ids):
+    a, b, c, d = (nodes[i] for i in ids)
+    u, v, w = ([x-y for x, y in zip(pt, a)] for pt in (b, c, d))
+    return sum(u[i]*(v[i-2]*w[i-1] - w[i-2]*v[i-1]) for i in range(3))
+
+
+def layered_cells(model, max_elements, memory_mib, fine):
+    """Check all interface pairs on the nm grid before removal of the PEC cells."""
+    mesh = model.layered
+    require((mesh["schema"], mesh["schema_version"], mesh["units"], mesh["y_axis"]) ==
+            ("kr.em3d.mesh", 1, "nm", "down"), "Invalid layered mesh schema")
+    rows = mesh["tetrahedra"]
+    total = len(rows) * (8 if fine else 1)
+    require(0 < total <= max_elements, "Layered mesh exceeds element cap")
+    if memory_mib:
+        require(total * 4096 <= memory_mib * 1024**2, "Layered mesh exceeds memory cap")
+    # Use the field order of Mesh::json even if a JSON writer sorted the keys.
+    fields = ("schema", "schema_version", "units", "y_axis", "nodes", "tetrahedra",
+              "boundary", "interfaces", "antipads")
+    payload = json.dumps({k: mesh[k] for k in fields}, separators=(",", ":")).encode()
+    require(hashlib.sha256(payload).hexdigest() == model.request["layered"]["mesh_sha256"],
+            "Layered mesh hash mismatch")
+    nodes = [tuple(q) for q in mesh["nodes"]]
+    require(len(nodes) == len(set(nodes)), "Duplicate interface node")
+    for q in nodes:
+        require(len(q) == 3 and all(type(x) is int and lo <= x <= hi
+                                    for x, (lo, hi) in zip(q, model.box_nm)), "Invalid layered node")
+    faces, metal, parents = {}, {}, {}
+    volume = interfaces = 0
+
+    def root(i):
+        while parents[i] != i:
+            parents[i] = parents[parents[i]]
+            i = parents[i]
+        return i
+
+    for j, row in enumerate(rows):
+        require(len(row) == 6 and all(type(i) is int for i in row), "Invalid layered element")
+        *ids, material, net = row
+        require(all(0 <= i < len(nodes) for i in ids) and 0 <= net <= len(model.nets)
+                and material > 0 and (net or material <= 1+len(model.plies)+len(model.extra_materials)), "Invalid layered binding")
+        det = determinant(nodes, ids)
+        require(det > 0, "Degenerate or inverted tetrahedron")
+        volume += det
+        if net:
+            parents[j] = j
+            for i in ids:
+                require(metal.setdefault(i, net) == net, "Conductor short")
+        for k in range(4):
+            face = ids[k+1:] + ids[:k]
+            if k % 2:
+                face.reverse()
+            key = tuple(sorted(face))
+            positive = (face[1]-face[0])*(face[2]-face[1])*(face[0]-face[2]) > 0
+            if key not in faces:
+                faces[key] = (j, positive)
+                continue
+            other, sign = faces[key]
+            require(other >= 0 and sign != positive, "Non-manifold or folded interface")
+            faces[key] = (-1, sign)
+            interfaces += rows[other][4] != material
+            if net and rows[other][5] == net:
+                parents[root(j)] = root(other)
+    exterior = set()
+    for face, (owner, _) in faces.items():
+        if owner >= 0:
+            require(any(all(nodes[i][k] == side for i in face)
+                        for k, pair in enumerate(model.box_nm) for side in pair), "Unmatched interior face")
+            exterior.add(face)
+    boundary = mesh["boundary"]
+    require(len(exterior) == len(boundary) and exterior == {tuple(sorted(f[:3])) for f in boundary
+            if len(f) == 4 and f[3] == OUTER}, "Incomplete layered boundary")
+    require(volume == 6 * math.prod(b-a for a, b in model.box_nm), "Incomplete layered volume")
+    require(interfaces == mesh["interfaces"], "Material interface count mismatch")
+    require(len({root(i) for i in parents}) == len(set(metal.values())) == len(model.nets), "Conductor open")
+    return nodes, rows
+
+
+def layered_mesh(folder, model, max_elements=1000000, memory_mib=None, fine=False):
+    points, rows = layered_cells(model, max_elements, memory_mib, fine)
+    nodes = {i: tuple(map(mm, q)) for i, q in enumerate(points)}
+    cells, faces, midpoints = [], {}, {}
+
+    def midpoint(i, j):
+        edge = tuple(sorted((i, j)))
+        if edge not in midpoints:
+            midpoints[edge] = len(nodes)
+            nodes[len(nodes)] = tuple((x+y)/(2*MM) for x, y in zip(points[i], points[j]))
+        return midpoints[edge]
+
+    for a, b, c, d, material, net in rows:
+        tag = -(net+1) if net else material
+        pieces = [(a, b, c, d)]
+        if fine:
+            # Split the six shared edges once. Use the same four triangles on each face.
+            e, f, g, h, i, j = (midpoint(*edge) for edge in itertools.combinations(pieces[0], 2))
+            pieces = [(a, e, f, g), (e, b, h, i), (f, h, c, j), (g, i, j, d),
+                      (e, f, g, j), (e, g, i, j), (e, i, h, j), (e, h, f, j)]
+        for ids in pieces:
+            require(determinant(nodes, ids) > 0, "Invalid millimeter Jacobian")
+            if tag > 0:
+                cells.append((4, tag, ids))
+            for face in itertools.combinations(sorted(ids), 3):
+                faces.setdefault(face, []).append(tag)
+    return write_mesh(folder, model, nodes, cells, faces, len(rows) * (8 if fine else 1))
+
+
 def mesh(folder, model, max_elements=1000000, memory_mib=None):
     """Convert Gmsh ASCII MSH2 to a Palace mesh with explicit domain and face attributes."""
     raw = folder / "raw.msh"
@@ -295,15 +419,17 @@ def mesh(folder, model, max_elements=1000000, memory_mib=None):
             continue
         ids = tuple(data[n:])
         pts = [nodes[k] for k in ids]
-        a, b, c, d = pts
-        u, v, w = ([x-y for x, y in zip(pt, a)] for pt in (b, c, d))
-        det = sum(u[i]*(v[i-2]*w[i-1] - w[i-2]*v[i-1]) for i in range(3))
+        det = determinant(nodes, ids)
         require(number(det) > 0, "Degenerate or inverted tetrahedron")
         tag = model.material(*(sum(col)/4 for col in zip(*pts)))
         if tag > 0:
             cells.append((4, tag, ids))
         for face in itertools.combinations(sorted(ids), 3):
             faces.setdefault(face, []).append(tag)
+    return write_mesh(folder, model, nodes, cells, faces, total)
+
+
+def write_mesh(folder, model, nodes, cells, faces, total):
     count = len(cells)
     require(count > 0, "Empty mesh")
     x, y, X, Y = model.clip
@@ -383,7 +509,7 @@ def export_slice(folder, model, count, hz):
 
 def config(model, mode, hz, ohm, drive, order=1, short_last=False, grid=0):
     materials = [{"Attributes": [AIR], "Permittivity": 1.0, "Permeability": 1.0}]
-    for i, (_, _, ply) in enumerate(model.plies, 2):
+    for i, ply in enumerate([p for _, _, p in model.plies] + model.extra_materials, 2):
         materials.append(dict(Attributes=[i], Permittivity=ply["dk"], Permeability=1.0,
                               LossTan=ply["df"]))
     metal = list(range(2, 2+len(model.nets)))
@@ -678,9 +804,12 @@ def invoke(argv, cwd, timeout, memory_mib=None):
 
 def solve(folder, model, configs, binaries, options, hz):
     start = time.monotonic()
-    invoke([binaries["gmsh"], "-3", "-nt", "1", "model.geo", "-o", "raw.msh"],
-           folder, options.timeout, options.memory_mib)
-    stats = mesh(folder, model, options.max_elements, options.memory_mib)
+    if model.layered is None:
+        invoke([binaries["gmsh"], "-3", "-nt", "1", "model.geo", "-o", "raw.msh"],
+               folder, options.timeout, options.memory_mib)
+        stats = mesh(folder, model, options.max_elements, options.memory_mib)
+    else:
+        stats = model.mesh_stats[folder.name]
     for name in configs:
         invoke([binaries["palace"], "-np", "1", name], folder, options.timeout, options.memory_mib)
     active = model.ports[:-1] if options.short_last_port else model.ports
@@ -720,7 +849,8 @@ def run(options):
     try:
         raw = options.cutout.read_bytes()
         report["cutout_sha256"] = hashlib.sha256(raw).hexdigest()
-        model = Model(json.loads(raw))
+        data = json.loads(raw)
+        model = Model(data)
         manifest["ports"] = model.ports
         require(number(options.ohm) > 0 and number(options.mesh_mm) > 0 and number(options.timeout) > 0,
                 "Invalid impedance, mesh size or timeout")
@@ -753,6 +883,13 @@ def run(options):
         manifest["mesh"] = dict(max_mm=options.mesh_mm, edge_mesh_mm=options.edge_mesh_mm,
                                 order=options.order, max_elements=options.max_elements,
                                 memory_mib=options.memory_mib)
+        if model.layered is not None:
+            require(not options.edge_mesh_mm and not options.slice_grid,
+                    "Layered meshes do not support edge targets or field probes")
+            model.mesh_stats = {}
+            manifest["mesh"] = dict(method="layered", refinement=8, cache_hits=data["cache_hits"],
+                                    order=options.order, max_elements=options.max_elements,
+                                    memory_mib=options.memory_mib)
         configs = {}
         for drive in range(1, 1+(len(model.ports) if driven_mode else 1)):
             name = "palace.json" if drive == 1 else f"palace-{drive}.json"
@@ -761,11 +898,15 @@ def run(options):
         for level, factor in (("coarse", 1), ("fine", 0.5)):
             folder = root / level
             folder.mkdir()
-            (folder / "model.geo").write_bytes(model.geo(options.mesh_mm*factor, options.edge_mesh_mm).encode())
+            if model.layered is None:
+                (folder / "model.geo").write_bytes(model.geo(options.mesh_mm*factor, options.edge_mesh_mm).encode())
+            else:
+                model.mesh_stats[level] = layered_mesh(folder, model, options.max_elements,
+                                                       options.memory_mib, level == "fine")
             for name, deck in configs.items():
                 write_json(folder / name, deck)
         stage = "tools"
-        binaries = {key: shutil.which(key) for key in LICENSES}
+        binaries = {key: shutil.which(key) for key in LICENSES if key != "gmsh" or model.layered is None}
         missing = [k for k, v in binaries.items() if not v]
         manifest["tools"] = {name: dict(license=LICENSES[name], available=bool(binary), version=None)
                              for name, binary in binaries.items()}
@@ -782,7 +923,7 @@ def run(options):
             x, y, X, Y = model.clip
             d = 2*model.air
             volume = (X-x+d)*(Y-y+d)*(model.depth+d)
-            require(volume <= options.max_elements*(options.mesh_mm/2)**3,
+            require(model.layered is not None or volume <= options.max_elements*(options.mesh_mm/2)**3,
                     "Fine mesh estimate exceeds element cap")
             for stage in ("coarse", "fine"):
                 level = solve(root / stage, model, configs, binaries, options, hz)

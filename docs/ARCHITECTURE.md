@@ -2823,6 +2823,61 @@ The exporter rejects incomplete stackups with `em.stackup_missing` and missing r
 `request_sha256` covers the exact JSON bytes of the `request` object, from its first brace through its last brace.
 The tests in `tests/test_em3d_contract.cpp` compare two exports of each synthetic board.
 
+### Layered ECAD mesh and component assembly (item 927)
+
+Set `Em3dCutout::layered_mesh` to `Em3dLayered{}` in the C++ API to mesh the board.
+Add local `layered::Instance` records to `components` to include packages or connectors.
+An absent option preserves the original v1 export and the CLI path.
+The mesh uses integer nanometers. Z increases from the top copper surface into the board.
+Give the air box positive padding. Keep each child envelope inside its parent.
+Rotate the child about its local Z axis by 0 to 3 quarter turns. Then apply its translation.
+The parent transform applies to both. The net offsets add at each level.
+Net 1 selects the first entry in `names`. The exporter appends the remaining board nets in geometry order.
+Net 0 selects an insulator. Material 1 is air.
+Board dielectric IDs start at 2. Component dielectrics follow in `materials` order.
+The next ID identifies board copper. Palace treats each positive net as a perfect conductor.
+
+`include/kr/em3d_layered_mesher.hpp` and `src/em3d_layered_mesher.cpp` define the mesh and its checks.
+The board uses priority 0 for dielectric plies, 1 for copper and plated walls, and 2 for bores.
+Higher values take precedence. Different materials or nets at the same priority cause an error.
+This check also applies below a higher priority solid.
+A zone uses its filled rings. Each doubled bridge separates a hole from the outer ring.
+The exporter also subtracts each explicit polygon cutout from that zone.
+An antipad must keep its insulating material in each cell except at a drill or plated wall.
+Each slab must retain some clearance.
+
+Straight tracks use octagonal ends. Pads and drills use flat or octagonal corners.
+The board path accepts quarter turns and axis-aligned ports between surface pads.
+It rejects arcs, custom pads, fractional grid cuts and unsupported port geometry.
+`ball` uses octagonal sections. `package_wire` converts an item 669 wire profile from millimeters.
+It reverses the Z direction and samples the segments with overlapping boxes.
+These approximations apply before the integer subdivision.
+
+Each assembly caches local prisms and all their material priorities by SHA-256.
+The key covers the local box, solids, cutouts and labels. Each child has its own key.
+Placement and net binding occur after lookup.
+A common planar subdivision and common Z stations match the cells at each interface.
+The final subdivision can extend fine cuts across the board. The limit is two million prisms.
+Each prism gives three tetrahedra. The audit checks positive volume, total volume, face orientation,
+face count, the exterior and net connectivity. A point contact between different nets is a short.
+A net must connect through shared faces.
+
+The request includes the component tree, binding table and SHA-256 of the compact `kr.em3d.mesh` record.
+The cutout includes this record and the cache hit count.
+`tools/em3d_palace.py` checks the digest, volume, face pairs, boundary, interfaces and nets.
+It writes the coarse and fine MSH2 files without Gmsh or Boolean fragments.
+The fine mesh divides each tetrahedron into eight parts with shared edge midpoints.
+The worker checks the port area and both contacts after it removes conductor volumes.
+This path uses the supplied mesh size. It rejects edge targets and field probes.
+Gmsh and Palace run only as separate processes.
+
+`tests/test_em3d_layered_mesher.cpp` checks narrow cuts, nested placements, wire contacts and refusals.
+`tests/test_phase_db_mesh_waveport_flex.cpp` checks the eight-layer fanout and two SMA connectors.
+The SMA test solves the transverse electrostatic problem on each mesh.
+It compares complex S11 and S21 at 10 GHz with the monolithic TEM solution. The tolerance is 0.01.
+With local Palace and Gmsh, `tests/python/test_em3d_palace.py` also solves a two-port line on independent meshes.
+It checks all four complex terms at 1 MHz, 500.5 MHz and 1 GHz with the same tolerance.
+
 ### Differential via transitions
 
 `ViaTransitionSynthesizer::evaluate` checks a signal pair, shared stadium opening and

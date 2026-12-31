@@ -156,6 +156,94 @@ class Adapter(unittest.TestCase):
         self.assertEqual(rc, expected, result)
         return out, result
 
+    def layered(self):
+        model = em.Model(self.data)
+        lines = grid(False).splitlines()
+        nodes = {int(i): tuple(map(float, q)) for i, *q in
+                 (line.split() for line in lines[5:lines.index("$EndNodes")])}
+        rows, faces = [], {}
+        for line in lines[lines.index("$Elements")+2:-1]:
+            ids = list(map(int, line.split()[-4:]))
+            tag = model.material(*(sum(col)/4 for col in zip(*(nodes[k] for k in ids))))
+            rows.append([*(i-1 for i in ids), tag if tag > 0 else 3, 0 if tag > 0 else -tag-1])
+            for face in itertools.combinations(sorted(rows[-1][:4]), 3):
+                faces.setdefault(face, []).append(rows[-1][4])
+        mesh = dict(schema="kr.em3d.mesh", schema_version=1, units="nm", y_axis="down",
+                    nodes=[[round(x*em.MM) for x in q] for q in nodes.values()], tetrahedra=rows,
+                    boundary=[[*f, 1] for f, tags in faces.items() if len(tags) == 1],
+                    interfaces=sum(len(set(tags)) == 2 for tags in faces.values()), antipads=0)
+        self.data.update(mesh=mesh, cache_hits=0)
+        self.data["request"]["layered"] = dict(nets=model.nets, components=[], materials=[])
+        self.seal()
+        return mesh
+
+    def seal(self):
+        raw = json.dumps(self.data["mesh"], separators=(",", ":")).encode()
+        self.data["request"]["layered"]["mesh_sha256"] = hashlib.sha256(raw).hexdigest()
+
+    def test_layered_offline_mesh(self):
+        self.layered()
+        out, m = self.launch(binaries=(), expected=2)
+        self.assertEqual(list(m["tools"]), ["palace"])
+        for level in ("coarse", "fine"):
+            folder = out / level
+            self.assertFalse((folder / "model.geo").exists())
+            self.assertTrue((folder / "mesh.msh").is_file())
+            if shutil.which("gmsh"):
+                em.invoke(["gmsh", "mesh.msh", "-check", "-nopopup"], folder, 60)
+        out, m = self.launch(binaries=("palace",))
+        self.assertFalse(any(cmd[0] == "gmsh" for cmd in self.commands))
+        a, b = (m["verification"][k] for k in ("coarse", "fine"))
+        self.assertEqual(a["port_area_mm2"], [.5, .5])
+        self.assertEqual(b["port_area_mm2"], [.5, .5])
+        self.assertEqual(b["elements"], 8*a["elements"])
+        self.assertEqual(m["mesh"]["method"], "layered")
+
+    def test_layered_refusals(self):
+        mesh = self.layered()
+        names = self.data["request"]["layered"]["nets"]
+        self.data["request"]["layered"]["materials"] = [dict(dk=2.1, df=0.002)]
+        model = em.Model(self.data)
+        with self.assertRaisesRegex(ValueError, "layered mesh"):
+            model.geo(1)
+        with self.assertRaisesRegex(ValueError, "material tags"):
+            model.material(0, 0, 0)
+        deck = em.config(model, "Driven", [1e6, 1e9], 50, 1)
+        self.assertEqual(deck["Domains"]["Materials"][-1]["Permittivity"], 2.1)
+        names.append("missing")
+        with self.assertRaisesRegex(ValueError, "Conductor open"):
+            em.layered_mesh(self.root, em.Model(self.data))
+        names.pop()
+        for field, mutate, reason in (
+                ("boundary", lambda a: a.pop(), "Incomplete layered boundary"),
+                ("nodes", lambda a: a.append(a[0]), "Duplicate interface node"),
+                ("tetrahedra", lambda a: a.pop(len(a)//2), "Unmatched interior face"),
+                ("tetrahedra", lambda a: a.append(a[0]), "Non-manifold"),
+                ("tetrahedra", lambda a: a[0].__setitem__(0, a[0][1]), "inverted"),
+                ("tetrahedra", lambda a: a[0].__setitem__(0, -1), "Invalid layered binding"),
+                ("tetrahedra", lambda a: next(r for r in a if r[5] == 1).__setitem__(5, 2), "short")):
+            with self.subTest(reason=reason):
+                original = json.dumps(mesh[field])
+                mutate(mesh[field])
+                self.seal()
+                with self.assertRaisesRegex(ValueError, reason):
+                    em.layered_mesh(self.root, em.Model(self.data))
+                mesh[field] = json.loads(original)
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "element cap"):
+            em.layered_mesh(self.root, em.Model(self.data), max_elements=10)
+        with self.assertRaisesRegex(ValueError, "memory cap"):
+            em.layered_mesh(self.root, em.Model(self.data), memory_mib=1)
+        mesh["interfaces"] += 1
+        with self.assertRaisesRegex(ValueError, "hash mismatch"):
+            em.layered_mesh(self.root, em.Model(self.data))
+        self.seal()
+        with self.assertRaisesRegex(ValueError, "interface count"):
+            em.layered_mesh(self.root, em.Model(self.data))
+        del self.data["mesh"]
+        with self.assertRaisesRegex(ValueError, "Incomplete layered"):
+            em.Model(self.data)
+
     def test_decks_without_local_tools(self):
         self.data["geometry"].extend([
             dict(kind="segment", layer="F.Cu", net="A", start=[-100000, 1000000],
@@ -526,6 +614,20 @@ class Adapter(unittest.TestCase):
                 eps = 2.5 + 1.5/math.sqrt(7)
                 delay = .003*math.sqrt(eps)/299792458
                 self.assertAlmostEqual(cmath.phase(s[1][0]), -2*math.pi*1e9*delay, delta=.015)
+
+                # Solve the same line on an independent grid with matched faces.
+                self.layered()
+                em.write_json(self.input, self.data)
+                layered = self.root / "layered"
+                with contextlib.redirect_stdout(io.StringIO()):
+                    rc = em.main([str(self.input), str(layered), "--points", "3", "--order", "2"])
+                report = json.loads((layered / "manifest.json").read_text())["verification"]
+                self.assertEqual(rc, 0, report["diagnostics"])
+                result = em.touchstone(layered / report["fine"]["touchstone"], 2, 50)
+                for (f, reference), (hz, actual) in zip(samples, result, strict=True):
+                    self.assertEqual(hz, f)
+                    for i, j in itertools.product(range(2), repeat=2):
+                        self.assertLessEqual(abs(actual[i][j] - reference[i][j]), .01)
 
     @unittest.skipUnless(shutil.which("gmsh") and shutil.which("palace"), "Needs local Gmsh and Palace")
     def test_live_static(self):

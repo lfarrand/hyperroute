@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+namespace kr::package { struct Wire; }
+
 namespace kr::layered {
 using Nm = std::int64_t;
 using XY = std::array<Nm, 2>;
@@ -21,20 +23,30 @@ struct Solid {
     Nm bottom, top;
     int material, net, priority;
     bool antipad = false;
+    bool drill = false; // Only a drill or its plated wall can cross an antipad.
+    std::vector<Polygon> cutouts = {}; // Remove these regions from this solid only.
 };
 Polygon rectangle(Nm x0, Nm y0, Nm x1, Nm y1);
 Polygon octagon(XY center, Nm radius);
+Polygon track(XY start, XY end, Nm radius);
+Polygon clip(Polygon outline, XY low, XY high);
 std::vector<Solid> barrel(XY center, Nm bore_radius, Nm plating, Nm bottom, Nm top, int metal, int air,
                           int net, int priority);
 // Slab-sampled primitives with flat contacts. Orthogonal-plan loop with arbitrary Z slopes.
 std::vector<Solid> ball(XYZ center, Nm radius, int slices, int metal, int net, int priority);
 std::vector<Solid> bondwire(const std::vector<XYZ> &loop, Nm radius, int metal, int net, int priority);
 
+// Convert the item 669 profile from mm (+Z up) to cutout nm (+Z down).
+std::vector<Solid> package_wire(const package::Wire &wire, XYZ origin, Nm radius, int metal, int net,
+                                int priority);
+
 struct Instance {
     Box3 envelope; // local bounds
     XYZ translation;
     std::vector<Solid> solids;
     int net_offset = 0; // applies to positive net numbers
+    int quarter_turns = 0; // Rotate about local Z before translation. Use 0 to 3.
+    std::vector<Instance> children = {};
 };
 struct Patch {
     Box3 box;      // exactly one collapsed dimension, on the cutout exterior
@@ -46,6 +58,7 @@ struct Assembly {
     std::vector<Solid> solids;
     std::vector<Instance> instances;
     std::vector<Patch> patches = {};
+    std::vector<Box3> sheets = {}; // Interior port constraints. Keep both adjacent cells.
 };
 struct Tet {
     std::array<int, 4> nodes; // zero-based
