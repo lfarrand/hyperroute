@@ -1948,7 +1948,10 @@ bool GridRouter::search(Ctx& cx, int net, const std::vector<int>& sources, const
     }
     const long long e0 = cx.expansions, he0 = cx.heur_expansions, ce0 = cx.coarse_expansions;
     if (cx.wave_log) log_wave_search(cx, net, sources, rx0, ry0, rx1, ry1);
+    const long long before = contract_on() ? cx.search_nodes : e0;
     const bool found = search_window(cx, net, sources, tbox, rx0, ry0, rx1, ry1, path);
+    if (!found && is_hard(cx))
+        cx.failed_strict_expansions += (contract_on() ? cx.search_nodes : cx.expansions) - before;
     if (cx.wave_log) cx.wave_log->searches.back().result = wave_result(cx, found, path, cx.expansions - e0);
     if (pass_corr_prof_ && cx.corr_pass_order >= 0) {
         const long long total_ex = (cx.expansions - e0) + (cx.coarse_expansions - ce0) + cx.corr_pending_coarse;

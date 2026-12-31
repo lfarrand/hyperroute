@@ -842,6 +842,13 @@ struct TableBounds {
     double distance_worker_seconds = 0;  // sum across workers, can overlap
 };
 
+struct SearchEfficiency {
+    long long crowded_source_reversals = 0;
+    long long reachability_checks = 0;
+    long long reachability_aborts = 0;
+    long long failed_strict_expansions = 0;
+};
+
 struct PhaseProfile {
     TableBounds bounds;
     // "setup", "escape planning", "static build", "negotiate 1", "negotiate 2", ..., "endgame",
@@ -942,6 +949,7 @@ struct PhaseProfile {
         long long solo_searches = 0, solo_expansions = 0;
     };
     std::vector<std::vector<WaveNet>> waves;
+    SearchEfficiency search_efficiency;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

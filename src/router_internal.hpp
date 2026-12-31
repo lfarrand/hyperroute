@@ -1209,7 +1209,7 @@ private:
     };
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
-    struct Ctx {
+    struct Ctx : SearchEfficiency {
         TableBounds bounds;
         // Two-level 32x32 tile-paged per-worker search scratch (plan item 75, Step MC3).
         // nodes, sites, occ_memo, and forbid allocate slabs lazily through the router's page pool
@@ -3396,7 +3396,8 @@ private:
         &Ctx::heur_expansions, &Ctx::exact_checks,   &Ctx::edge_lookups,       &Ctx::edge_misses,   &Ctx::via_checks,
         &Ctx::class_edge_misses, &Ctx::disk_lookups, &Ctx::disk_misses,        &Ctx::occ_lookups,   &Ctx::occ_misses,
         &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips,    &Ctx::known_fail_expansions,
-        &Ctx::search_nodes};
+        &Ctx::search_nodes, &Ctx::crowded_source_reversals, &Ctx::reachability_checks,
+        &Ctx::reachability_aborts, &Ctx::failed_strict_expansions};
     static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
     static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
     struct SpecCall {
