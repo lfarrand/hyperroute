@@ -10,11 +10,14 @@
 #include "kr/part_data.hpp"
 #include "kr/pdn_impedance.hpp"
 #include "kr/routing_plan.hpp"
+#include "strict_json.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <complex>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 
@@ -632,4 +635,178 @@ TEST_CASE("PDN impedance: RoutingPlan pdn_rails round-trip, CLI options, and par
         REQUIRE(hs.str().find("Supply Rail PDN Impedance") != std::string::npos);
     }
     std::filesystem::remove_all(tmp_dir);
+}
+
+namespace {
+KiCadPcb feedthrough_board() {
+    return read_kicad_pcb_file(std::string(KR_SOURCE_DIR) + "/tests/fixtures/feedthrough.kicad_pcb");
+}
+
+FeedthroughSpec feedthrough_spec() {
+    return {"GND", {41e-12, .002, 21.4e-12, .0095, 1e-6, 2, .009, 298e-12, .01},
+            {"B.Cu", 100e-12, 500e-12, 0, .2}, 1};
+}
+} // namespace
+
+TEST_CASE("PDN keeps both line pads when the pad numbers repeat", "[pdn_impedance][800]") {
+    auto pcb = feedthrough_board();
+    const auto report = audit_pdn_impedance(pcb);
+    CHECK_FALSE(report.empty());
+    CHECK(report.rails.empty());
+    REQUIRE(report.feedthroughs.size() == 2);
+    const auto& cut = report.feedthroughs.at("C1");
+    REQUIRE(cut.assessed);
+    CHECK(cut.wiring == FeedthroughWiring::ThroughCut);
+    REQUIRE(cut.sweep.size() == 100);
+    CHECK(cut.sweep.front().hz == 10e6);
+    CHECK(cut.sweep.back().hz == 1000e6);
+    CHECK(cut.sweep[9].loss_db == Approx(55).margin(.1));
+    CHECK(cut.drop_v == Approx(.012));
+    REQUIRE(cut.findings.size() == 2);
+    CHECK(cut.findings[0] == "pdn.three_term_dc_current_exceeded");
+    CHECK(cut.findings[1] == "pdn.three_term_ir_drop_exceeded");
+    const auto& missing = report.feedthroughs.at("C2");
+    CHECK_FALSE(missing.assessed);
+    CHECK_FALSE(missing.refusal.empty());
+    CHECK(missing.sweep.empty());
+    const auto html = render_pdn_impedance_html(report);
+    CHECK(html.find("Loss at 100 MHz") != std::string::npos);
+    CHECK(html.find("pdn.three_term_dc_current_exceeded") != std::string::npos);
+    CHECK(html.find("HR_Feedthrough") != std::string::npos);
+
+    const auto json = format_pdn_impedance_json(report);
+    kr::detail::JsonValue root;
+    std::string error;
+    REQUIRE(kr::detail::StrictJsonParser(json).parse(root, error));
+    const auto& parts = root.obj_val.at("feedthroughs").arr_val;
+    REQUIRE(parts.size() == 2);
+    const auto& sides = parts[0].obj_val.at("sides").arr_val;
+    REQUIRE(sides.size() == 2);
+    CHECK(sides[0].obj_val.at("via_count").num_val == 1);
+    CHECK(sides[1].obj_val.at("branches").arr_val.at(0).obj_val.at("branch_h").num_val == Approx(100e-12));
+    CHECK(parts[0].obj_val.at("sweep").arr_val.size() == 100);
+    CHECK_FALSE(parts[1].obj_val.contains("sweep"));
+    std::reverse(pcb.vias.begin(), pcb.vias.end());
+    std::reverse(pcb.segments.begin(), pcb.segments.end());
+    CHECK(format_pdn_impedance_json(audit_pdn_impedance(pcb)) == json);
+
+    PdnImpedanceOptions opts;
+    opts.feedthroughs["C2"] = feedthrough_spec();
+    opts.feedthroughs["C2"].dc_a = 20;
+    const auto plane = audit_pdn_impedance(pcb, opts).feedthroughs.at("C2");
+    REQUIRE(plane.assessed);
+    CHECK(plane.wiring == FeedthroughWiring::NonThroughShunt);
+    CHECK(plane.drop_v == 0);
+    REQUIRE(plane.findings.size() == 1);
+    CHECK(plane.findings.front() == "pdn.three_term_non_through_plane");
+    CHECK(plane.sweep.at(9).loss_db == Approx(52.8).margin(.1));
+    opts.include_sweep_points = false;
+    CHECK(audit_pdn_impedance(pcb, opts).feedthroughs.at("C2").sweep.empty());
+}
+
+TEST_CASE("PDN detects a bypass through two vias and a trace on the other face", "[pdn_impedance][800]") {
+    auto pcb = feedthrough_board();
+    pcb.zones.clear();
+    for (double x : {6000., 14000.}) {
+        auto via = pcb.vias.front();
+        via.net_name = "+3V3";
+        via.position_um = {x, 10000};
+        pcb.vias.push_back(via);
+    }
+    auto bridge = pcb.segments.front();
+    bridge.start_um = {6000, 10000};
+    bridge.end_um = {14000, 10000};
+    bridge.layer = "B.Cu";
+    pcb.segments.push_back(bridge);
+    const auto audit = [&] { return audit_pdn_impedance(pcb).feedthroughs.at("C1"); };
+    REQUIRE(audit().wiring == FeedthroughWiring::NonThroughShunt);
+    pcb.vias.pop_back();
+    CHECK(audit().wiring == FeedthroughWiring::ThroughCut);
+}
+
+TEST_CASE("PDN measures the width of each ground stub section", "[pdn_impedance][800]") {
+    auto pcb = feedthrough_board();
+    auto stub = pcb.segments.front();
+    stub.net_name = "GND";
+    stub.start_um = {10000, 9000};
+    stub.end_um = {10000, 8000};
+    pcb.segments.push_back(stub);
+    stub.start_um = stub.end_um;
+    stub.end_um = {11000, 8000};
+    pcb.segments.push_back(stub);
+    pcb.vias[0].position_um = stub.end_um;
+    pcb.vias[1].position_um.y += 600;
+    const auto audit = [&] { return audit_pdn_impedance(pcb).feedthroughs.at("C1"); };
+    const auto thin = audit();
+    REQUIRE(thin.assessed);
+    CHECK(thin.stubs_mm[0].at(0) == 2);
+    CHECK(thin.stubs_mm[1].empty());
+    CHECK(thin.branch_h[0].at(0) == Approx(1.1e-9));
+    CHECK(thin.sweep[9].loss_db == Approx(31).margin(.1));
+    CHECK(thin.findings.back() == "pdn.three_term_via_starved");
+    pcb.segments.back().width_um = 400;
+    const auto wide = audit();
+    REQUIRE(wide.assessed);
+    CHECK(wide.side_h == Approx(.85e-9));
+    CHECK(wide.sweep[9].loss_db > thin.sweep[9].loss_db);
+    pcb.segments.back().width_um = 0;
+    CHECK_FALSE(audit().assessed);
+}
+
+TEST_CASE("PDN rejects incomplete feedthrough data without a shunt fallback", "[pdn_impedance][800]") {
+    auto pcb = feedthrough_board();
+    pcb.footprints[1].library_id = "Test:Unknown";
+    const auto generic = audit_pdn_impedance(pcb);
+    REQUIRE(generic.feedthroughs.contains("C2"));
+    CHECK(generic.rails.empty());
+    PdnImpedanceOptions opts;
+    auto& spec = opts.feedthroughs["C1"];
+    const auto audit = [&] { return audit_pdn_impedance(pcb, opts).feedthroughs.at("C1"); };
+    CHECK_FALSE(audit().assessed);
+    spec = feedthrough_spec();
+    spec.dc_a = -2;
+    spec.part.max_drop_v = .008;
+    REQUIRE(audit().assessed);
+    CHECK(audit().findings.empty());
+    spec.part.max_drop_v = .007;
+    const auto drop = audit();
+    REQUIRE(drop.findings.size() == 1);
+    CHECK(drop.findings.front() == "pdn.three_term_ir_drop_exceeded");
+    spec.part.max_drop_v = .02;
+    spec.dc_a = -3;
+    const auto overload = audit();
+    REQUIRE(overload.findings.size() == 1);
+    CHECK(overload.findings.front() == "pdn.three_term_dc_current_exceeded");
+    spec.dc_a = std::numeric_limits<double>::quiet_NaN();
+    CHECK_FALSE(audit().assessed);
+    spec.dc_a = 0;
+    CHECK(audit().assessed);
+    for (double* input : {&spec.part.max_drop_v, &spec.part.rated_a, &spec.stack.reference_width_mm,
+                          &spec.stack.via_h, &spec.stack.shared_h, &spec.part.arm_ohm}) {
+        const double saved = *input;
+        *input = -1;
+        CHECK_FALSE(audit().assessed);
+        *input = saved;
+    }
+    spec.stack.shared_h = std::numeric_limits<double>::max();
+    CHECK_FALSE(audit().assessed);
+    CHECK(audit().sweep.empty());
+    opts.feedthroughs.clear();
+    auto& record = pcb.root.items.at(pcb.footprints.front().top_level_index);
+    const auto field_it = std::find_if(record.items.begin(), record.items.end(), [](const auto& node) {
+        return node.head() == "property" && node.atom_at(1) == "HR_Feedthrough";
+    });
+    REQUIRE(field_it != record.items.end());
+    auto& field = *field_it;
+    const auto original = field.items.at(2).atom;
+    field.items[2].atom = "{";
+    CHECK_FALSE(audit().assessed);
+    field.items[2].atom = "{}";
+    CHECK_FALSE(audit().assessed);
+    field.items[2].atom = original;
+    field.items[2].atom.replace(original.find("41e-12"), 6, "null");
+    CHECK_FALSE(audit().assessed);
+    field.items[2].atom = original;
+    record.items.push_back(field);
+    CHECK_FALSE(audit().assessed);
 }

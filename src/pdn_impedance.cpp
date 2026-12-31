@@ -4,6 +4,7 @@
 
 #include "board_shapes.hpp"
 #include "pdn_ports.hpp"
+#include "strict_json.hpp"
 #include "kr/commutation_loop.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/decoupling_names.hpp"
@@ -184,6 +185,54 @@ bool footprint_has_dnp_attr(const KiCadPcb& pcb, const KiCadFootprint& fp) {
         if (!attr->items[i].is_list && attr->items[i].atom == "dnp") return true;
     }
     return false;
+}
+
+// An invalid declaration still identifies a feedthrough. Keep it out of the shunt model.
+std::optional<FeedthroughSpec> board_feedthrough(const KiCadPcb& pcb, const KiCadFootprint& fp) {
+    if (fp.top_level_index >= pcb.root.size()) return {};
+    const KiCadSExpr* field = nullptr;
+    for (const auto* prop : pcb.root.items[fp.top_level_index].find_all("property")) {
+        if (prop->size() < 2 || prop->atom_at(1) != "HR_Feedthrough") continue;
+        if (field || prop->size() < 3) return FeedthroughSpec{};
+        field = prop;
+    }
+    if (!field) return {};
+    using Kind = detail::JsonValue::Kind;
+    detail::JsonValue root;
+    std::string error;
+    if (!detail::StrictJsonParser(field->atom_at(2)).parse(root, error)) return FeedthroughSpec{};
+    FeedthroughSpec spec;
+    auto& p = spec.part;
+    auto& s = spec.stack;
+    const std::pair<const char*, double*> fields[] = {
+        {"arm_h", &p.arm_h}, {"arm_ohm", &p.arm_ohm}, {"ground_h", &p.ground_h},
+        {"esr_ohm", &p.esr_ohm}, {"capacitance_f", &p.capacitance_f}, {"rated_a", &p.rated_a},
+        {"max_drop_v", &p.max_drop_v}, {"baseline_esl_h", &p.baseline_esl_h},
+        {"baseline_esr_ohm", &p.baseline_esr_ohm}, {"via_h", &s.via_h},
+        {"stub_h_per_mm", &s.stub_h_per_mm}, {"reference_width_mm", &s.reference_width_mm},
+        {"shared_h", &s.shared_h}, {"dc_a", &spec.dc_a}
+    };
+    const auto& obj = root.obj_val;
+    if (obj.size() != std::size(fields) + 2) return FeedthroughSpec{};
+    for (const auto& [name, dest] : fields) {
+        const auto it = obj.find(name);
+        if (it == obj.end() || it->second.kind != Kind::Number) return FeedthroughSpec{};
+        *dest = it->second.num_val;
+    }
+    if (obj.contains("ground")) spec.ground = obj.at("ground").str_val;
+    if (obj.contains("return_layer")) s.return_layer = obj.at("return_layer").str_val;
+    return spec;
+}
+
+bool feedthrough_candidate(const KiCadFootprint& fp, const PartQueryKey& part, bool capacitor) {
+    const auto name = ascii_lower(part.footprint_name + " " + part.mpn + " " + part.value);
+    if (name.find("nfm") != std::string::npos || name.find("x2y") != std::string::npos ||
+        name.find("feedthrough") != std::string::npos) return true;
+    if (!capacitor || fp.pads.size() != 4) return false;
+    std::vector<Vec2> ground, line;
+    for (const auto& pad : fp.pads)
+        (is_canonical_ground_net(pad.net_name) ? ground : line).push_back(pad.position_um);
+    return ground.size() == 2 && segments_intersect(ground[0], ground[1], line[0], line[1]);
 }
 
 bool zone_is_teardrop(const KiCadPcb& pcb, const KiCadZone& z) {
@@ -1738,7 +1787,20 @@ PdnImpedanceReport audit_pdn_impedance(const KiCadPcb& pcb, const PdnImpedanceOp
             if (found && !found->not_found) rec = found;
         }
         const PartRole role = (rec && rec->role != PartRole::Unknown) ? rec->role : q.inferred_role;
-        if (role != PartRole::Capacitor && !is_capacitor_reference(ref)) continue;
+        const bool capacitor = role == PartRole::Capacitor || is_capacitor_reference(ref);
+        const auto declared = options.feedthroughs.find(ref);
+        const auto spec = declared == options.feedthroughs.end()
+            ? board_feedthrough(pcb, fp) : std::optional{declared->second};
+        if (spec || feedthrough_candidate(fp, q, capacitor)) {
+            auto& result = report.feedthroughs[ref];
+            if (!spec || spec->ground.empty())
+                result.refusal = "Supply a complete HR_Feedthrough specification.";
+            else
+                result = audit_feedthrough(pcb, fp.reference, spec->ground, spec->part, spec->stack, spec->dc_a);
+            if (!options.include_sweep_points) result.sweep.clear();
+            continue;
+        }
+        if (!capacitor) continue;
 
         const auto [p0, p1] = decoupling_terminals(fp);
         if (!p0 || !p1 || p0->net_name.empty() || p1->net_name.empty() || p0->net_name == p1->net_name) {
@@ -1931,7 +1993,7 @@ PdnImpedanceReport audit_pdn_impedance(const KiCadPcb& pcb, const PdnImpedanceOp
             const bool is_dnp = vp ? vp->dnp : footprint_has_dnp_attr(pcb, fp);
             if (is_dnp) continue;
             const std::string ref = vp ? vp->reference : fp.reference;
-            if (is_capacitor_reference(ref)) continue;
+            if (is_capacitor_reference(ref) || report.feedthroughs.contains(ref)) continue;
 
             int copper_pad_count = 0;
             for (const auto& pad : fp.pads) {
@@ -2072,6 +2134,46 @@ PdnImpedanceReport audit_pdn_impedance(const KiCadPcb& pcb, const PdnImpedanceOp
 // Deterministic JSON & HTML formatters
 // ---------------------------------------------------------------------------
 
+namespace {
+const char* wiring_text(FeedthroughWiring wiring) {
+    if (wiring == FeedthroughWiring::ThroughCut) return "ThroughCut";
+    if (wiring == FeedthroughWiring::NonThroughShunt) return "NonThroughShunt";
+    return "Unknown";
+}
+
+void write_feedthrough(std::ostream& o, const std::string& ref, const FeedthroughAudit& r) {
+    o << "{\"reference\":" << json_escape(ref)
+      << ",\"assessed\":" << (r.assessed ? "true" : "false")
+      << ",\"refusal\":" << json_opt_str(r.refusal)
+      << ",\"wiring\":" << json_escape(wiring_text(r.wiring))
+      << ",\"findings\":[";
+    for (std::size_t i = 0; i < r.findings.size(); ++i)
+        o << (i ? "," : "") << json_escape(r.findings[i]);
+    o << "]";
+    if (r.assessed) {
+        o << ",\"drop_v\":" << fmt_num(r.drop_v, 9)
+          << ",\"side_h\":" << fmt_sci(r.side_h) << ",\"sides\":[";
+        for (std::size_t i = 0; i < r.stubs_mm.size(); ++i) {
+            o << (i ? "," : "") << "{\"via_count\":" << r.stubs_mm[i].size() << ",\"branches\":[";
+            for (std::size_t j = 0; j < r.stubs_mm[i].size(); ++j)
+                o << (j ? "," : "") << "{\"stub_mm\":" << fmt_num(r.stubs_mm[i][j])
+                  << ",\"branch_h\":" << fmt_sci(r.branch_h[i][j]) << "}";
+            o << "]}";
+        }
+        o << "],\"sweep\":[";
+        for (std::size_t i = 0; i < r.sweep.size(); ++i) {
+            const auto& point = r.sweep[i];
+            o << (i ? "," : "") << "{\"hz\":" << fmt_num(point.hz)
+              << ",\"loss_db\":" << fmt_num(point.loss_db)
+              << ",\"baseline_db\":" << fmt_num(point.baseline_db)
+              << ",\"shared_penalty_db\":" << fmt_num(point.shared_penalty_db) << "}";
+        }
+        o << "]";
+    }
+    o << "}";
+}
+} // namespace
+
 std::string format_pdn_impedance_json(const PdnImpedanceReport& report) {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -2084,6 +2186,15 @@ std::string format_pdn_impedance_json(const PdnImpedanceReport& report) {
     for (std::size_t i = 0; i < report.model_limits.size(); ++i) {
         if (i) o << ",";
         o << json_escape(report.model_limits[i]);
+    }
+    if (!report.feedthroughs.empty()) {
+        o << "],\"feedthroughs\":[";
+        bool first = true;
+        for (const auto& [ref, audit] : report.feedthroughs) {
+            if (!first) o << ",";
+            write_feedthrough(o, ref, audit);
+            first = false;
+        }
     }
     o << "],\"rails\":[";
     for (std::size_t ri = 0; ri < report.rails.size(); ++ri) {
@@ -2221,6 +2332,21 @@ std::string render_pdn_impedance_html(const PdnImpedanceReport& report) {
     }
     o << "</ul>\n";
 
+    for (const auto& [ref, r] : report.feedthroughs) {
+        o << "<h3>Feedthrough " << html_escape(ref) << "</h3><p>" << wiring_text(r.wiring);
+        if (!r.assessed) o << ". " << html_escape(r.refusal);
+        else {
+            o << ". Ground vias per side " << r.stubs_mm[0].size() << " and " << r.stubs_mm[1].size()
+              << ". DC drop " << fmt_num(r.drop_v * 1000) << " mV.";
+            for (const auto& point : r.sweep)
+                if (point.hz == 1e8)
+                    o << " Loss at 100 MHz " << fmt_num(point.loss_db, 2) << " dB. Baseline "
+                      << fmt_num(point.baseline_db, 2) << " dB. Shared return penalty "
+                      << fmt_num(point.shared_penalty_db, 2) << " dB.";
+        }
+        for (const auto code : r.findings) o << " <code>" << html_escape(code) << "</code>";
+        o << "</p>\n";
+    }
     if (report.rails.empty()) {
         o << "<p>No supply rails with decoupling capacitors or target entries were found.</p>\n";
         o << "</div>\n";
