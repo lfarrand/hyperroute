@@ -15,6 +15,7 @@
 #include <locale>
 #include <map>
 #include <sstream>
+#include <string_view>
 
 namespace {
 using Catch::Approx;
@@ -174,6 +175,9 @@ TEST_CASE("794 broken neutral, both tolerance corners and thermal cutout", "[mov
     CHECK(a == pr::broken_neutral(small_mov(), t));
     CHECK(has(a, "mov.voltage_ratio"));
     CHECK(has(a, "mov.runaway"));
+    CHECK(std::ranges::count(a.findings, "mov.runaway") == 1);
+    CHECK(has(a.nominal, "mov.runaway"));
+    CHECK(has(a.low, "mov.runaway"));
     REQUIRE(a.nominal.to_180_s);
     REQUIRE(a.nominal.to_300_s);
     CHECK(*a.nominal.to_180_s == reference(18));
@@ -183,6 +187,7 @@ TEST_CASE("794 broken neutral, both tolerance corners and thermal cutout", "[mov
     CHECK(a.low.rms_a > 2.5);
     auto b = pr::broken_neutral(large_mov(), t);
     REQUIRE(b.assessed);
+    CHECK(b.voltage_ratio == 1.25);
     CHECK_FALSE(has(b, "mov.voltage_ratio"));
     CHECK(has(b, "mov.missing_disconnect"));
     CHECK(b.nominal.final_c == reference(30));
@@ -218,6 +223,8 @@ TEST_CASE("794 coordinated upstream clearing and missing TOV data", "[mov]") {
     CHECK(has(r, "fault.no_clearing"));
     REQUIRE(r.low.action_s);
     CHECK(r.low.cleared_by_upstream);
+    CHECK(has(r.nominal, "fault.no_clearing"));
+    CHECK_FALSE(has(r.low, "fault.no_clearing"));
     auto linked = t;
     linked.disconnect = pr::Disconnect::thermal_link;
     linked.disconnect_c = 180;
@@ -296,6 +303,7 @@ TEST_CASE("794 chip fuse breaking, melt envelope, derating and path stress", "[f
     auto r = pr::chip_fuse(f, p, .005);
     REQUIRE(r.assessed);
     CHECK(r.findings.empty());
+    CHECK(r == pr::chip_fuse(f, p, .005));
     REQUIRE(r.trip_s);
     CHECK(*r.trip_s == Approx(.00082));
     CHECK(r.i2t_a2s == Approx(.00082 * 4.72 * 4.72));
@@ -335,14 +343,22 @@ TEST_CASE("794 tripped PPTC remains a heater across ambient corners", "[fault]")
     p.fault_a = 5.58;
     auto hot = pr::pptc(f, p, .54, .25);
     REQUIRE(hot.assessed);
+    CHECK(hot == pr::pptc(f, p, .54, .25));
     CHECK(hot.trip_s == .078);
+    CHECK(hot.residual_c == 123);
     CHECK(hot.residual_w == reference(.79));
     CHECK(hot.residual_a == reference(.160));
     CHECK(hot.residual_j == Approx(hot.residual_w * (300 - .078)));
     CHECK(has(hot, "pptc.residual_heat"));
     CHECK(has(hot, "pptc.r1_drop"));
     p.ambient_c = 0;
-    CHECK(pr::pptc(f, p, .54, .5).residual_a == reference(.197));
+    const auto cold = pr::pptc(f, p, .54, .5);
+    REQUIRE(cold.assessed);
+    CHECK(cold.residual_a == reference(.197));
+    CHECK(cold.residual_w == Approx(123. / 127));
+    CHECK(cold.residual_w == Approx(cold.residual_a * (p.v - .54 * cold.residual_a)));
+    CHECK(cold.residual_c == 123);
+    CHECK(cold.residual_j == Approx(cold.residual_w * (300 - .078)));
     p.ambient_c = 50;
     CHECK(has(pr::pptc(f, p, .54, .5), "pptc.hold_derating"));
     p.fault_a = .4;
@@ -351,6 +367,7 @@ TEST_CASE("794 tripped PPTC remains a heater across ambient corners", "[fault]")
     const auto below_hold = pr::pptc(f, p, .54, .5);
     REQUIRE(below_hold.assessed);
     CHECK_FALSE(below_hold.trip_s);
+    CHECK_FALSE(below_hold.residual_c);
     p.fault_a = .6;
     unassessed(pr::pptc(f, p, .54, .5));
     p = port();
@@ -367,6 +384,8 @@ TEST_CASE("794 thermal vias can prevent eFuse shutdown and PGTH can miss the sho
     const auto p = port();
     const auto cool = pr::efuse(f, p, 8, .27);
     REQUIRE(cool.assessed);
+    CHECK(cool == pr::efuse(f, p, 8, .27));
+    CHECK(cool.theta_c_w == 41.7);
     CHECK(cool.steady_c == reference(122));
     CHECK_FALSE(cool.shutdown_s);
     CHECK(has(cool, "efuse.no_thermal_shutdown"));
@@ -374,6 +393,7 @@ TEST_CASE("794 thermal vias can prevent eFuse shutdown and PGTH can miss the sho
     CHECK(cool.heat_j == Approx(2.365 * 300));
     f.tap = pr::Tap::output;
     const auto hot = pr::efuse(f, p, 0, .27);
+    CHECK(hot.theta_c_w == 74.5);
     CHECK(hot.steady_c == reference(199));
     REQUIRE(hot.shutdown_s);
     CHECK(hot.i2t_a2s == Approx(.25 * *hot.shutdown_s));
@@ -415,6 +435,91 @@ TEST_CASE("794 missing fault data and nonrepresentable fault energy fail closed"
     auto s = pulse();
     s.short_a_by_s.clear();
     unassessed(pr::surge(large_mov(), s));
+}
+
+TEST_CASE("794 each screen gives its limits even if the device data are missing", "[mov][fault]") {
+    constexpr std::string_view scope = "Offline pre-screen only. No safety or mains regulatory certification.";
+    const auto check_missing = [&](const auto& result) {
+        unassessed(result);
+        CHECK(result.summary() == std::string(scope) + " Unassessed. protection.unassessed");
+    };
+    check_missing(pr::broken_neutral({}, fault()));
+    check_missing(pr::surge({}, pulse()));
+    check_missing(pr::chip_fuse({}, port(), 0));
+    check_missing(pr::pptc({}, port(), .54, .5));
+    check_missing(pr::efuse({}, port(), 0, .27));
+
+    auto t = fault();
+    t.disconnect = pr::Disconnect::thermal_link;
+    t.disconnect_c = 150;
+    const auto quiet = pr::broken_neutral(large_mov(), t);
+    REQUIRE(quiet.assessed);
+    CHECK(quiet.summary() == std::string(scope) + " No findings.");
+    CHECK(pr::surge(large_mov(), pulse()).summary() == std::string(scope) + " surge.bare_overvoltage");
+    CHECK(pr::broken_neutral(small_mov(), fault()).summary() ==
+          std::string(scope) + " mov.voltage_ratio mov.runaway");
+}
+
+TEST_CASE("794 the MOV can overheat at the low knee alone", "[mov]") {
+    auto t = fault();
+    t.fault_rms_v = 185;
+    t.disconnect = pr::Disconnect::thermal_link;
+    t.disconnect_c = 230;
+    const auto r = pr::broken_neutral(large_mov(), t);
+    REQUIRE(r.assessed);
+    CHECK(r.nominal.findings.empty());
+    CHECK(r.low.peak_c > 180);
+    CHECK(r.low.peak_c < 300);
+    CHECK(has(r.low, "mov.overtemperature"));
+    CHECK(has(r, "mov.overtemperature"));
+    CHECK_FALSE(has(r, "mov.runaway"));
+}
+
+TEST_CASE("794 the chip fuse must hold the load and reduce the fault current", "[fault]") {
+    pr::ChipFuse f{trip(), {{0, 1}, {23, 1}}, 1, .01, 10000};
+    auto p = port();
+    p.normal_a = .6;
+    const auto limited = pr::chip_fuse(f, p, 0);
+    REQUIRE(limited.assessed);
+    CHECK(limited.allowed_a == f.trip.hold_a);
+    CHECK(has(limited, "fuse.derating"));
+    p.v = 33;
+    const auto over = pr::chip_fuse(f, p, 0);
+    CHECK(has(over, "fault.interrupt_rating_exceeded"));
+    CHECK_FALSE(over.trip_s);
+    p = port();
+    p.exposure_s = .0001;
+    CHECK(has(pr::chip_fuse(f, p, 0), "fault.no_clearing"));
+    f.open_min_ohm = 1;
+    unassessed(pr::chip_fuse(f, port(), 0));
+    f.open_min_ohm = 10000;
+    f.trip.seconds_by_amp.clear();
+    unassessed(pr::chip_fuse(f, port(), 0));
+}
+
+TEST_CASE("794 inconsistent hold and via curves cannot justify fault clearing", "[fault]") {
+    pr::Pptc poly{trip(), {{0, 1.1}, {23, 1}}, 1, 123, 127};
+    unassessed(pr::pptc(poly, port(), .54, .5));
+    pr::EFuse f{"board", {{0, 74.5}, {8, 41.7}}, .5, 154, .02, 16.9 / 63.9, 1.2, 1.09,
+                pr::Tap::output};
+    auto p = port();
+    p.normal_a = .6;
+    CHECK(has(pr::efuse(f, p, 4, .27), "efuse.load_above_limit"));
+    p = port();
+    const auto mid = pr::efuse(f, p, 4, .27);
+    REQUIRE(mid.assessed);
+    CHECK(mid.theta_c_w == Approx(58.1));
+    REQUIRE(mid.shutdown_s);
+    p.exposure_s = *mid.shutdown_s / 2;
+    CHECK(has(pr::efuse(f, p, 4, .27), "efuse.no_thermal_shutdown"));
+    CHECK(has(pr::efuse(f, p, 4, 4.5), "efuse.pgth_blind"));
+    f.theta_c_w_by_vias[0].first = -1;
+    unassessed(pr::efuse(f, p, 4, .27));
+    f.theta_c_w_by_vias[0].first = 1.5;
+    unassessed(pr::efuse(f, p, 4, .27));
+    f.theta_c_w_by_vias[0].first = 0;
+    f.source = " ";
+    unassessed(pr::efuse(f, p, 4, .27));
 }
 
 kr::MlccCharge capacitor() {
