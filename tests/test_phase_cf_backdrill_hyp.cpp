@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/backdrill.hpp"
+#include "kr/cli.hpp"
 #include "kr/cross_format.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -369,4 +370,90 @@ TEST_CASE("Moving a barrel cannot open an existing pin pair", "[item742]") {
         (segment (start 5 5) (end 7 5) (layer "B.Cu") (width 0.2) (net "A")))");
     CHECK_THROWS_WITH(edit_native_backdrill(connected, 0, {5000, 8000}, 600, 300, {}, job),
                       "backdrill.must_not_cut_risk: edit disconnects pins");
+}
+
+TEST_CASE("The HYP command checks a routed six-layer board before it replaces a file", "[item747]") {
+    const std::string input = KR_SOURCE_DIR "/tests/fixtures/backdrill.kicad_pcb";
+    const auto dir = std::filesystem::temp_directory_path() / ("hyp-" + std::to_string(std::random_device{}()));
+    REQUIRE(std::filesystem::create_directory(dir));
+    const auto target = (dir / "routed.hyp").string();
+    const auto source = (dir / "board.kicad_pcb").string();
+    std::ostringstream out, err;
+    CHECK(run_cli({"--export-hyp"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--export-hyp", input, "--pcb-in", input}, out, err) == kExitUsage);
+    CHECK(run_cli({"--pcb-in", input, "--export-hyp", target, "--autoroute"}, out, err) == kExitUsage);
+    REQUIRE(run_cli({"--pcb-in", input, "--export-hyp", target}, out, err) == kExitOk);
+    CHECK(err.str().find("omitted dielectric/1") != std::string::npos);
+    auto bytes = [&] {
+        std::ifstream file(target, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(file), {});
+    };
+    const auto first = bytes();
+    Readback actual(first);
+    CHECK(actual.records.at("STACKUP").size() == 11);
+    CHECK(actual.records.at(R"(NET="A")").size() == 4);
+    CHECK(actual.records.at(R"(NET="B")").at(1) ==
+          R"(ARC X1=1 Y1=-1.2 X2=0.5 Y2=-1.2 XC=0.75 YC=-1.2 R=0.25 W=0.02 L="In4.Cu")");
+    CHECK(actual.records.at(R"(NET="GND")").at(2).starts_with(R"({POLYGON L="In3.Cu")"));
+    CHECK(run_cli({"--export-hyp", target, "--pcb-in", input}, out, err) == kExitOk);
+    CHECK(bytes() == first);
+    const auto native = (dir / "routed.hr").string();
+    REQUIRE(run_cli({"--pcb-in", input, "--save-hr", native}, out, err) == kExitOk);
+    REQUIRE(run_cli({"--pcb-in", native, "--export-hyp", target}, out, err) == kExitOk);
+    CHECK(bytes() == first);
+    std::ofstream(source) << barrel(primary).raw_text;
+    CHECK(run_cli({"--pcb-in", source, "--export-hyp", target}, out, err) == kExitError);
+    CHECK(err.str().find("refused via/1") != std::string::npos);
+    CHECK(bytes() == first);
+    CHECK(run_cli({"--pcb-in", input, "--export-hyp", (dir / "missing" / "a.hyp").string()}, out, err) == kExitError);
+    std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("An incomplete native record cannot put copper at the origin", "[item747]") {
+    refused(routed(R"((segment (end 1 1) (layer "F.Cu") (width 0.2) (net "OUT")))"), "trace");
+    refused(routed(R"((via (at 0) (size 1) (drill 0.5) (layers "F.Cu" "B.Cu") (net "OUT")))"), "via");
+    refused(routed(R"((segment (start 1 1) (end 2 1) (layer "F.Cu") (width 0.2)
+                      (net "OUT") (net "GND")))"), "net");
+}
+
+TEST_CASE("The HYP reader rejects plausible changes to electrical records", "[item747]") {
+    const auto pcb = routed();
+    const auto report = export_hyp(pcb);
+    REQUIRE(report.ok());
+    const auto changed = [&](std::string_view token, std::string_view replacement) {
+        auto text = report.text;
+        const auto pos = text.find(token);
+        REQUIRE(pos != std::string::npos);
+        text.replace(pos, token.size(), replacement);
+        CAPTURE(token, replacement);
+        CHECK_FALSE(verify_hyp_export(pcb, text));
+    };
+    changed("METRIC LENGTH", "ENGLISH LENGTH");
+    changed("T=0.002", "T=0.003");
+    changed("T=0.03 ", "T=0.04 ");
+    changed("R=\"R1.1\"", "R=\"R1.2\"");
+    changed("R=\"J1.1\"", "R=\"J1.9\"");
+    changed("Y2=-0.8", "Y2=-0.7");
+    changed("R=0.1 W=", "R=0.2 W=");
+    changed("W=0.02", "W=0.01");
+    changed("W=0.02 L=\"F.Cu\"", "W=0.02 L=\"X.Cu\"");
+    changed("P=\"PS4\"", "P=\"PS5\"");
+    changed("L2=\"In2.Cu\"", "L2=\"In1.Cu\"");
+    changed("POLYVOID ID=1", "POLYVOID ID=2");
+    changed("LINE X=1.4 Y=-1.4", "LINE X=1.4 Y=-1.3");
+    changed("LINE X=1.2 Y=-1.2", "LINE X=1.1 Y=-1.2");
+    changed("{END}", "{END}\n{NET=\"GND\"}");
+}
+
+TEST_CASE("The loss report identifies rounded arc and material values", "[item747]") {
+    auto pcb = routed();
+    pcb.arcs[0].mid_um.y = 4600;
+    pcb.stackup.dielectrics[2].loss_tangent = 0.0123456789;
+    const auto result = export_hyp(pcb);
+    REQUIRE(result.ok());
+    REQUIRE(result.losses.size() == 2);
+    CHECK(result.losses[0].object_id == "dielectric/3");
+    CHECK(result.losses[1].object_id == "arc/1");
+    for (const auto& loss : result.losses) CHECK(loss.disposition == HypDisposition::Approximated);
+    CHECK(verify_hyp_export(pcb, result.text));
 }

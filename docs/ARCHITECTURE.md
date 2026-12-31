@@ -4119,6 +4119,52 @@ the selected cycle counts. Any failure or expiry blocks the set. Missing evidenc
 an unverified signature or a changed binding leaves the board unqualified.
 This offline check does not certify IPC compliance.
 
+## HyperLynx 2.10 subset for signal analysis (item 747)
+
+Refill the zones in KiCad after each edit. Run the KiCad design rule check.
+Then run `hyperroute --pcb-in routed.kicad_pcb --export-hyp routed.hyp`.
+You can also supply a native `.hr` file. Review standard error before you
+use the file. This exchange supports analysis only. It gives no approval
+for production. A saved fill can have too little copper after a board edit.
+
+`hyp_export.cpp` implements a clean-room subset of the detailed ASCII format.
+The public [hyp2mat grammar](https://github.com/koendv/hyp2mat/blob/b15f749849610066e6c09da5b5e3f97e3317ba8a/lib/parse.yy)
+defines the records. Its [scanner](https://github.com/koendv/hyp2mat/blob/b15f749849610066e6c09da5b5e3f97e3317ba8a/lib/scan.ll)
+defines quoted fields. The public reader gives the
+[units and perimeter direction](https://github.com/koendv/hyp2mat/blob/b15f749849610066e6c09da5b5e3f97e3317ba8a/lib/exec_board.cc),
+[trace direction and via stops](https://github.com/koendv/hyp2mat/blob/b15f749849610066e6c09da5b5e3f97e3317ba8a/lib/exec_net.cc)
+and [land codes](https://github.com/koendv/hyp2mat/blob/b15f749849610066e6c09da5b5e3f97e3317ba8a/lib/exec_padstack.cc).
+The build and the export need no external reader.
+
+| Record | Rule |
+|---|---|
+| Header | Use `BOARD_FILE`, version `2.10`, `DETAILED` and `METRIC LENGTH`. All lengths are in centimetres. Keep the origin. Reverse the Y axis. Use LF and double each quote inside a UTF-8 name. |
+| `BOARD` | Keep closed contours from Edge.Cuts. Perimeter arcs go counterclockwise. Use chords for splines with a 0.5 µm error limit before rounding to 1 nm. |
+| `STACKUP` | List each copper foil as `SIGNAL` from top to bottom. Give the thickness of each foil and dielectric ply. Include the construction, material, relative permittivity and loss tangent when available. |
+| `DEVICES`, `PADSTACK` | Give the package, reference, value and side. Use absolute pin positions. Land codes 0, 1 and 2 specify a circle, rectangle and oblong. Give the drill diameter and one metal land per copper layer in the span. |
+| `NET` | Sort by net name. Keep each pin on its own net across a series part. Use `SEG` and clockwise `ARC` records. Give each `VIA` both end layers and a padstack. |
+| `POLYGON`, `POLYVOID` | Use explicit copper from saved fills. Remove paired bridge edges. Close each ring. Give each hole the ID of its parent pour. End the file with `{END}`. |
+
+Native dimensions and positions must fit a 1 nm grid. Round arc centres
+and radii to 0.00001 µm. Round other numeric properties to nine decimal
+places. The reader checks each trace length to 0.0001 µm. It checks
+record counts, foil order, pin connections, via spans and closed rings.
+`verify_hyp_export` also checks the exact bytes. The native exchange check
+rejects disconnected pin pairs, uncertain pad shapes and shorts.
+
+Each loss gives an object ID and a reason. Use the reference and pin number
+for a pad. Use the one-based index within each record type for traces,
+vias, zones and dielectric plies. The report identifies missing material
+data, masks, finish, via protection, keepouts, device population, pin
+delays and unused nets. Supply missing material data before analysis.
+The exporter refuses incomplete stacks, ambiguous nets, missing fills,
+unsupported land shapes, copper drawings and unsupported machining such
+as backdrills. It checks the board before it replaces the output file.
+
+Run the Catch2 cases with `[item747]`. For an independent check, run
+`hyp2mat -d -d -f csxcad -o routed.m routed.hyp`. Check the reader diagnostics
+and the layer and pin records in the trace.
+
 ## Native board readback checks
 
 `fuzz/fuzz_kicad_pcb.cpp` checks native boards in two modes.

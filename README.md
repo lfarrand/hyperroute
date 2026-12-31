@@ -1009,6 +1009,7 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--power-width-fallback` | off | Retry incomplete wide power nets at netclass width, keep the better verified result, and report nets left narrow. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
 | `--save-hr FILE` | | Convert the board given by `--pcb-in` to a distinct `.hr` file without routing. |
+| `--export-hyp FILE` | | Export a routed `--pcb-in` board (`.kicad_pcb` or `.hr`) to a distinct `.hyp` file for signal analysis. Supply the stackup and zone fills. Review each loss on standard error. See the HyperLynx 2.10 subset in docs/ARCHITECTURE.md. |
 | `--export-kicad FILE` | | Export the `.hr` board given by `--pcb-in` to a distinct `.kicad_pcb` file without routing. |
 | `--inspect-hr FILE` | | Verify the entire binary board and print its size and entity counts as JSON. Use alone. |
 | `--pcb-in FILE` | | Optional native `.hr` or `.kicad_pcb` sidecar read alongside `--input` to capture per-layer copper thickness from the physical stackup for `power_planes` reporting and lossless write-back with `--pcb-out`, or used on its own for placement, layout reuse, audits, teardrops and hygiene repairs. |
