@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "router_surface.hpp"
+#include "kr/regional_stack_si.hpp"
 
 namespace kr::grid_router {
 
@@ -131,6 +132,8 @@ bool GridRouter::exact_ok_ro(detail::QueryScratch& qs, int net, int layer, Vec2 
     const NetPlan& p = plans_[net];
     const double w = width > 0 ? width : net_layer_width(net, layer, false);
     if (policy_.active) {
+        if (opt_.regional_stacks && !detail::regional_track_allowed(*opt_.regional_stacks, b_.layers[layer].name, a, b, w))
+            return false;
         if (policy_.net_layers_active && !policy_.is_layer_allowed(net, layer)) return false;
         if (policy_.dru_active && !policy_.check_dru_segment(net, layer, a, b, w, opt_.clearance_margin_um))
             return false;
@@ -511,6 +514,8 @@ bool GridRouter::via_static_ok(int net, int x, int y) const {
         }
     }
     if (!ok) return false;
+    if (opt_.regional_stacks && !opt_.regional_stacks->check(make_kicad_via(b_, net, p.via, center(x, y))).legal())
+        return false;
     if (policy_.dru_active || policy_.keep_away_hard_active) {
         // A new scratch for each site would clear a mark for each static item.
         thread_local detail::QueryScratch qs;
@@ -3947,7 +3952,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
                             }
                         }
                     }
-                    const bool pol_exact = policy_.dru_active || policy_.net_has_hard_keep_away(net);
+                    const bool pol_exact = opt_.regional_stacks || policy_.dru_active || policy_.net_has_hard_keep_away(net);
                     const double seg_w = pol_exact ? net_layer_width(net, l, narrow_seg) : (narrow_seg ? w_def_ : p.w);
                     if (pol_exact) {
                         if (!exact_ok(cx, net, l, center(x, y), center(xx, yy), seg_w)) continue;

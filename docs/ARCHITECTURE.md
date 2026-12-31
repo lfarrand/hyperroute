@@ -1261,6 +1261,32 @@ rails. Setup is paid once. Cutting cost uses full score lengths or perimeter
 less the retained bridges. `json` records the baseline and frontier with
 zero-based sheet and design indices. `svg` draws a checked layout.
 
+## Regional routing (item 744)
+
+Build a `RegionalStackMap` from the three JSON documents in `RegionalSidecar`.
+Keep the map alive during the call to `route_board()`.
+Set `RouterOptions::regional_stacks` to its address.
+The default null pointer keeps the usual search and cleanup.
+
+Use KiCad copper layer names and native coordinates for the zones.
+List the zone bindings in the same order as the rigid-flex polygons.
+Each binding names a zone ID and a material stack ID.
+Give a continuous foil the same physical ID on both sides of a boundary.
+Keep all three documents with the board.
+Read the export warning in `RouteResult::notes` (`RegionalSidecar::native_loss`).
+KiCad 10.0.9 cannot store the regional constraints.
+
+The grid router checks each track step and each via against the map.
+It skips cleanup because pull-tight can move a track across a boundary.
+The router checks the retained copper and the new copper before it returns.
+A violation stops the call with `std::invalid_argument`.
+An open path can still give an incomplete route.
+
+Call `audit_regional_stack(board, route, map, frequency_hz)` for the local
+references, impedance and flight time of each track or arc interval.
+Check `unassessed` before you use a result.
+After a native edit, check the complete `KiCadPcb` with the same map.
+
 ## Interactive rigid-flex bends (item 673)
 
 Give `RigidFlexFoldEngine` a flat `FoldBoard` and an ordered array of `FoldBend`
