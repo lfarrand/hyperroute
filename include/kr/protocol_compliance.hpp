@@ -99,9 +99,13 @@ struct TrioWire {
     double length_mm = 0, package_ps = 0;
 };
 struct CphyTrio {
+    // Table PC1. A channel mask can set tighter limits.
+    static constexpr double max_skew_ps = 2, target_ohm = 100, tolerance_ohm = 10;
+    static constexpr double min_intra_gap_w = 2.5, min_inter_gap_w = 5;
+
     std::array<TrioWire, 3> wires{};
     TrioMatrix l_ph_mm{}, c_pf_mm{};
-    double intra_gap_w = 0, inter_gap_w = 0;  // Minimum edge gaps in trace widths.
+    double intra_gap_w = -1, inter_gap_w = -1;  // Minimum edge gaps in trace widths. A negative value is unknown.
     std::optional<bool> continuous_return;
 };
 

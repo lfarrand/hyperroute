@@ -199,15 +199,15 @@ TrioReport extract_trio(const CphyTrio& t) {
     TrioReport r;
     std::set<std::string> names;
     for (auto& w : t.wires) {
-        if (w.name.empty() || w.name.find_first_of(" \r\n\t") == 0 ||
-            w.name.find_last_of(" \r\n\t") == w.name.size() - 1 || !names.insert(w.name).second ||
+        if (w.name.empty() || w.name.find_first_of(" \r\n\t\f\v") == 0 ||
+            w.name.find_last_of(" \r\n\t\f\v") == w.name.size() - 1 || !names.insert(w.name).second ||
             !positive(w.length_mm) || !valid(w.package_ps))
             return {};
         if (!r.channel.name.empty()) r.channel.name += "/";
         r.channel.name += w.name;
     }
     auto z = impedance(t.l_ph_mm, t.c_pf_mm);
-    if (!z || !t.continuous_return || !positive(t.intra_gap_w) || !positive(t.inter_gap_w)) return {};
+    if (!z || !t.continuous_return || !valid(t.intra_gap_w) || !valid(t.inter_gap_w)) return {};
     // Two distinct edges connect all three wires. One edge describes only a pair.
     // Keep the diagonal reference for calibration. It cannot prove compliance.
     int edges = 0;
@@ -222,9 +222,10 @@ TrioReport extract_trio(const CphyTrio& t) {
         double ohm = (*z)[i][i] + (*z)[j][j] - 2 * (*z)[i][j];
         if (!positive(ohm)) return {};
         r.pair_ohm[i] = ohm;
-        const double worst = r.channel.impedance_ohm.value_or(100);
-        if (!r.channel.impedance_ohm || std::abs(ohm - 100) > std::abs(worst - 100) ||
-            (std::abs(ohm - 100) == std::abs(worst - 100) && ohm < worst))
+        const double worst = r.channel.impedance_ohm.value_or(t.target_ohm);
+        const double deviation = std::abs(ohm - t.target_ohm);
+        const double previous = std::abs(worst - t.target_ohm);
+        if (!r.channel.impedance_ohm || deviation > previous || (deviation == previous && ohm < worst))
             r.channel.impedance_ohm = ohm;
     }
     // First temporal moment of each differential response for all six
@@ -246,10 +247,16 @@ TrioReport extract_trio(const CphyTrio& t) {
         skew = std::max(skew, *hi - *lo);
         std::next_permutation(drive.begin(), drive.end());
     }
+    // Round the spread to 12 decimal places in ps. This removes subtraction
+    // noise at the limit. Use the same value for the check and the report.
+    skew = std::round(skew * 1e12) / 1e12;
+    if (!valid(skew)) return {};
     r.channel.signed_skew_ps = skew;
-    if (skew > 2) r.issues.emplace_back("si.trio_skew");
-    if (std::abs(*r.channel.impedance_ohm - 100) > 10) r.issues.emplace_back("si.trio_impedance");
-    if (t.intra_gap_w < 2.5 || t.inter_gap_w < 5) r.issues.emplace_back("si.trio_spacing");
+    if (skew > t.max_skew_ps) r.issues.emplace_back("si.trio_skew");
+    if (std::abs(*r.channel.impedance_ohm - t.target_ohm) > t.tolerance_ohm)
+        r.issues.emplace_back("si.trio_impedance");
+    if (t.intra_gap_w < t.min_intra_gap_w || t.inter_gap_w < t.min_inter_gap_w)
+        r.issues.emplace_back("si.trio_spacing");
     if (!*t.continuous_return) r.issues.emplace_back("si.trio_return");
     if (!r.issues.empty()) r.status = "fail";
     else if (edges != 0) r.status = "pass";
@@ -273,7 +280,8 @@ std::string validate_combo(const std::vector<ComboPin>& expected, const std::vec
     if (!remaining.empty() || !pairs.erase("CK+") || !pairs.erase("CK-") || pairs.empty())
         return "unassessed";
     for (int i = 0; !pairs.empty(); ++i) {
-        const auto lane = "D" + std::to_string(i);
+        std::string lane = "D";
+        lane += std::to_string(i);
         if (!pairs.erase(lane + "+") || !pairs.erase(lane + "-")) return "unassessed";
     }
     return wired == expected ? "pass" : "fail";

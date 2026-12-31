@@ -188,6 +188,23 @@ TEST_CASE("806 reject an isolated wire in each matrix position", "[cphy]") {
     }
 }
 
+TEST_CASE("806 the crossing spread can equal the 2 ps limit", "[cphy]") {
+    auto t = flex(false);
+    // L C = 36 I. Each wire takes 6 ps/mm. Only A has a package delay.
+    t.l_ph_mm = {{{400, 100, 100}, {100, 400, 100}, {100, 100, 400}}};
+    t.c_pf_mm = {{{.1, -.02, -.02}, {-.02, .1, -.02}, {-.02, -.02, .1}}};
+    t.wires[0].package_ps = 2;
+    const auto r = extract_trio(t);
+    REQUIRE(r.status == "pass");
+    CHECK(r.channel.signed_skew_ps == 2);
+    t.wires[0].package_ps = 2.000001;
+    CHECK(has(extract_trio(t), "si.trio_skew"));
+    const TrioMatrix expected{{{146, 144, 145}, {145, 144, 146}, {144, 144, 144}}};
+    for (int state = 0; state < 6; ++state)
+        for (int pair = 0; pair < 3; ++pair)
+            within(r.crossings_ps[state][pair], expected[std::min(state, 5 - state)][pair]);
+}
+
 TEST_CASE("806 all wire orders preserve the physical pairs and crossing spread", "[cphy]") {
     auto t = flex(false);
     t.wires[0].package_ps = 1.25;
@@ -283,6 +300,9 @@ TEST_CASE("806 the kit recomputes each trio from the full model", "[cphy][protoc
         CHECK(check_protocol_kit(kit).status == "unassessed");
     }
     SECTION("spacing and return checks are independent") {
+        t.intra_gap_w = 0;
+        CHECK(check_protocol_kit(kit).channel_checks.at(3).status == "fail");
+        t.intra_gap_w = 2.5;
         t.inter_gap_w = 4.99;
         CHECK(check_protocol_kit(kit).channel_checks.at(4).status == "fail");
         t.inter_gap_w = 5;
@@ -313,9 +333,16 @@ TEST_CASE("806 the kit recomputes each trio from the full model", "[cphy][protoc
         CHECK(check_protocol_kit(kit).status == "unassessed");
     }
     SECTION("reject a short matrix row and a numeric return flag") {
-        for (const auto& bad : {R"({"schema_version":1,"channels":[{"trio":{"l_ph_mm":[[1,2],[3,4],[5,6]]}}]})",
-                                R"({"schema_version":1,"channels":[{"trio":{"intra_gap_w":3,"inter_gap_w":6,"continuous_return":1}}]})"})
-            CHECK_THROWS_AS(parse_protocol_kit_json(bad), std::invalid_argument);
+        auto bad = json;
+        const auto row = bad.find("[[");
+        REQUIRE(row != std::string::npos);
+        bad.replace(row + 1, bad.find(']', row) - row, "[1,2]");
+        CHECK_THROWS_AS(parse_protocol_kit_json(bad), std::invalid_argument);
+        bad = json;
+        const auto flag = bad.find("true");
+        REQUIRE(flag != std::string::npos);
+        bad.replace(flag, 4, "1");
+        CHECK_THROWS_AS(parse_protocol_kit_json(bad), std::invalid_argument);
     }
 }
 
@@ -334,6 +361,12 @@ TEST_CASE("806 ordered combo-pin assignments") {
     CHECK(validate_combo(incomplete, incomplete) == "unassessed");
     pins.push_back({"GND", "GND"});
     CHECK(validate_combo(pins, pins) == "pass");
+    auto full = pins;
+    full[2].dphy = "D2+";
+    full[5].dphy = "D2-";
+    full[8].dphy = "D3+";
+    full[9] = {"D3-", "NC"};
+    CHECK(validate_combo(full, full) == "pass");
     auto duplicate = pins;
     duplicate[1].cphy = duplicate[0].cphy;
     CHECK(validate_combo(duplicate, duplicate) == "unassessed");
