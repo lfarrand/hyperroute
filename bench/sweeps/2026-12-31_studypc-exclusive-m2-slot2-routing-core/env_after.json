@@ -1,0 +1,198 @@
+{
+  "schema": 1,
+  "phase": "after",
+  "timestamp_utc": "2026-12-31T02:37:44.867596+00:00",
+  "host": "StudyPC",
+  "os": "Windows-11-10.0.26300-SP0",
+  "processor_logical_cpus": 32,
+  "git_commit": "42e19c1289a8b89e789c64ddaf40f9186fc13993",
+  "frozen_binary": {
+    "name": "hyperroute.exe",
+    "build_tag": "overnight-m2-release",
+    "sha256": "1e5ccb750224ec6998d6fedf2110705790736a139c6717e61302252081aa9026",
+    "size_bytes": 25691648,
+    "version_output": "hyperroute 0.1.0\ncommit: 42e19c1289a8b89e789c64ddaf40f9186fc13993"
+  },
+  "page_mode": "ordinary",
+  "power": {
+    "parsed": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": true
+    },
+    "active_scheme_raw": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "sub_sleep_raw": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001"
+  },
+  "memory": {
+    "uptime_s": 155628.703,
+    "commit_total_bytes": 49775173632,
+    "total_phys_bytes": 134877642752,
+    "commit_fraction": 0.36903946878373156
+  },
+  "kicad": {
+    "cli_version": "10.0.9",
+    "pcbnew_version": "10.0.9",
+    "no_swig": false
+  },
+  "amd_uprof": {
+    "amduprofcli_in_path": false,
+    "amduprofcli_under_program_files_amd": [],
+    "installed": false
+  },
+  "slot_check_passed": true,
+  "cpu_sample": {
+    "interval_s": 2.0,
+    "wall_measure_s": 3.9636,
+    "logical_processors": 32,
+    "wmiprvse_samples": [
+      {
+        "name": "WmiPrvSE",
+        "pid": 26592,
+        "one_core_pct": 83.31521,
+        "host_pct": 2.6036
+      },
+      {
+        "name": "WmiPrvSE#2",
+        "pid": 47504,
+        "one_core_pct": 2.92334,
+        "host_pct": 0.091354
+      },
+      {
+        "name": "WmiPrvSE#1",
+        "pid": 54012,
+        "one_core_pct": 0.73084,
+        "host_pct": 0.022839
+      }
+    ],
+    "msmpeng_samples": [
+      {
+        "name": "MsMpEng",
+        "pid": 9024,
+        "one_core_pct": 48.23512,
+        "host_pct": 1.507348
+      }
+    ],
+    "top": [
+      {
+        "name": "WmiPrvSE",
+        "pid": 26592,
+        "one_core_pct": 83.31521,
+        "host_pct": 2.6036
+      },
+      {
+        "name": "MsMpEng",
+        "pid": 9024,
+        "one_core_pct": 48.23512,
+        "host_pct": 1.507348
+      },
+      {
+        "name": "System",
+        "pid": 4,
+        "one_core_pct": 25.57923,
+        "host_pct": 0.799351
+      },
+      {
+        "name": "svchost#99",
+        "pid": 80880,
+        "one_core_pct": 19.00171,
+        "host_pct": 0.593804
+      },
+      {
+        "name": "pwsh#7",
+        "pid": 63760,
+        "one_core_pct": 10.96253,
+        "host_pct": 0.342579
+      },
+      {
+        "name": "agy",
+        "pid": 51188,
+        "one_core_pct": 5.84668,
+        "host_pct": 0.182709
+      },
+      {
+        "name": "T3 Code (Nightly)#4",
+        "pid": 61148,
+        "one_core_pct": 5.11585,
+        "host_pct": 0.15987
+      },
+      {
+        "name": "Taskmgr",
+        "pid": 58212,
+        "one_core_pct": 3.65418,
+        "host_pct": 0.114193
+      },
+      {
+        "name": "WmiPrvSE#2",
+        "pid": 47504,
+        "one_core_pct": 2.92334,
+        "host_pct": 0.091354
+      },
+      {
+        "name": "tailscale-ipn",
+        "pid": 48012,
+        "one_core_pct": 1.46167,
+        "host_pct": 0.045677
+      },
+      {
+        "name": "tailscaled#1",
+        "pid": 13296,
+        "one_core_pct": 1.46167,
+        "host_pct": 0.045677
+      },
+      {
+        "name": "csrss#1",
+        "pid": 3380,
+        "one_core_pct": 1.46167,
+        "host_pct": 0.045677
+      },
+      {
+        "name": "lsass",
+        "pid": 3544,
+        "one_core_pct": 1.46167,
+        "host_pct": 0.045677
+      },
+      {
+        "name": "ProcessLasso",
+        "pid": 44228,
+        "one_core_pct": 1.46167,
+        "host_pct": 0.045677
+      },
+      {
+        "name": "audiodg",
+        "pid": 6388,
+        "one_core_pct": 0.73084,
+        "host_pct": 0.022839
+      },
+      {
+        "name": "firefox#16",
+        "pid": 9912,
+        "one_core_pct": 0.73084,
+        "host_pct": 0.022839
+      },
+      {
+        "name": "WmiPrvSE#1",
+        "pid": 54012,
+        "one_core_pct": 0.73084,
+        "host_pct": 0.022839
+      },
+      {
+        "name": "svchost#24",
+        "pid": 5672,
+        "one_core_pct": 0.73084,
+        "host_pct": 0.022839
+      },
+      {
+        "name": "python#1",
+        "pid": 5368,
+        "one_core_pct": 0.73084,
+        "host_pct": 0.022839
+      },
+      {
+        "name": "T3 Code (Nightly)#3",
+        "pid": 86280,
+        "one_core_pct": 0.73084,
+        "host_pct": 0.022839
+      }
+    ]
+  }
+}

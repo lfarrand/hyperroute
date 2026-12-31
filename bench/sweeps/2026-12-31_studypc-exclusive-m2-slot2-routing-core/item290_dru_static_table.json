@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "plan_item": 290,
+  "title": "Measure and reduce the cost of custom rules for each search edge (static net-class/layer clearance table)",
+  "slot2_meta": {
+    "commit": "42e19c1289a8b89e789c64ddaf40f9186fc13993",
+    "binary_name": "hyperroute.exe",
+    "build_tag": "overnight-m2-release",
+    "sha256": "1e5ccb750224ec6998d6fedf2110705790736a139c6717e61302252081aa9026",
+    "page_mode": "ordinary",
+    "kicad_version": "10.0.9",
+    "no_swig": false
+  },
+  "cli_exposed": false,
+  "status": "not_exposed_on_cli",
+  "evidence": {
+    "header": "include/kr/dru_rules.hpp:521-522",
+    "symbol": "kr::DruEngineConfig::precompute_pair_clearance",
+    "default_value": false,
+    "source_comment": "// Item 290 experiment. Leave off until the PC timing gate is settled.",
+    "referencing_files": [
+      "include/kr/dru_rules.hpp",
+      "src/dru_rules.cpp",
+      "tests/test_dru_rules.cpp"
+    ],
+    "cli_cpp_references": 0,
+    "hyperroute_exe_help_match": false
+  },
+  "note": "At frozen commit 42e19c1289a8b89e789c64ddaf40f9186fc13993, DruEngineConfig::precompute_pair_clearance is a C++ API field only and is not wired to any hyperroute.exe CLI flag. Per Slot 2 protocol, hyperroute.exe was reused frozen without rebuilding, and no CLI flag was guessed or fabricated. Exposing a CLI toggle (or running a dedicated C++ harness in a non-frozen build slot) is required to execute the Item 290 StudyPC A/B timing gate on high-rule .kicad_dru boards."
+}
