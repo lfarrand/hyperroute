@@ -263,6 +263,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `antipad_sliver_audit` | Read-only post-refill plane-slot and same-net etching-sliver audit (`include/kr/antipad_sliver_audit.hpp`, `src/antipad_sliver_audit.cpp`; plan item 191). It checks refilled reference-plane polygons (or exact via, PTH and NPTH antipad unions where fills are absent) for merged multi-hole antipad slots and flags adjacent-layer traces that cross them (`merged_plane_antipad_slot`). It also finds sub-minimum non-overlapping same-net copper gaps (`same_net_etch_sliver`) while excluding connected joints, bridging copper and filled pours, and formats deterministic JSON and HTML sections. |
 | `parallel_runs` | Read-only parallel-run and backward-coupling audit (`include/kr/parallel_runs.hpp`, `src/parallel_runs.cpp`; plan item 338). It measures total parallel length per net pair by layer, gap and height above the reference plane for same-layer tracks, arcs, diagonals and adjacent-layer overlaps, noting when a reference plane sits between adjacent layers. It estimates saturated backward coupling (`Kb = 0.25 * (kC + kL)`) with a 2D quasi-TEM electrostatic Method of Moments model when a stackup and reference plane exist, evaluates up to four `(gap, length)` limits per net class (`--max-parallel`) and plan rules (`parallel_runs`), and exempts differential pairs and length groups by default. |
 | `regulator_feedback` | Item 461 adds a separate check in `include/kr/regulator_feedback.hpp` and `src/regulator_feedback.cpp`. The check joins the selected assembly to the board by footprint index. It traces the fitted pins and uses the resistance parser from `current_infer`. The check uses explicit data sheet limits. The nominal rail estimate and the router do not participate. |
+| `cold_board_bringup_audit` | Item 991 adds `include/kr/cold_board_bringup_audit.hpp` and `src/cold_board_bringup_audit.cpp`. The function `kr::bringup::audit` returns a bench sheet for isolated low-voltage prototypes only. It keeps a copy of all inputs. It never authorizes power. See [Cold-board bench sheet](#cold-board-bench-sheet). |
 | `eco_reqif_governance` | Item 687. `include/kr/eco_reqif_governance.hpp` and `src/eco_reqif_governance.cpp` check signed change approvals and ReqIF coverage for each assembly. `tests/test_eco_reqif_governance.cpp` exercises both offline. |
 | `assembly_variant` | The read-only check in `include/kr/assembly_variant.hpp` and `src/assembly_variant.cpp` makes one list for each selected assembly (item 199). The key is the footprint UUID and instance path. The list keeps fit, BOM and position decisions separate. Items 200 and 201 use `AssemblyVariantReport::parts`. The board audit adds the list and the item 170 witnesses only on request. |
 | `variant_i2c_startup_audit` | Item 986. `include/kr/variant_i2c_startup_audit.hpp` and `src/variant_i2c_startup_audit.cpp` compare fitted circuits and check single-master I²C and SMBus startup. See [Variant circuits and bus startup](#variant-circuits-and-bus-startup). |
@@ -3190,6 +3191,33 @@ The check subtracts the latency from the trigger marker index. It compares
 sample values only after it verifies the counts and the time range.
 An unknown input or an X or Z in the reference interval prevents a match.
 
+## Cold-board bench sheet
+
+Use this model only for an isolated low-voltage prototype. The caller must confirm that scope.
+The sheet never authorizes power. It describes three separate tests on one rail.
+
+- **Cold meter.** The meter drives the bulk capacitor and its parallel shunt through the
+  source resistance. The open-circuit voltage equals the compliance voltage. Each probe direction
+  starts with the same rail charge. An optional ideal diode limits the forward voltage.
+  The sheet gives the probe voltage plus and minus the specified meter error at 0.1, 1, 5 and 10 s.
+  A zero-ohm shunt holds the rail at zero.
+- **Startup.** Supply the total current and duration of each stage. Include all inrush.
+  The model requires the full peak demand without current limiting. It checks the reset voltage
+  at this peak with and without the ammeter. The path includes both leads and all series parts.
+  The upper bound uses the supply setting range and each part's peak, voltage drop and I²t limits.
+  The model assumes a fault immediately after startup. It subtracts the startup I²t from each
+  rating. Each fault pulse starts at the specified overshoot multiple of the setting.
+  The current then stays at the setting or falls to the specified foldback fraction.
+  For hiccup mode, specify the maximum number of pulses before cutoff. Each retry includes
+  overshoot. The model gives no credit for cooling. Each path reports an empty intersection
+  if the rail drops below reset or the lower bound exceeds the upper bound.
+- **Rebound.** Supply both capacitor voltages at bleed removal. Disconnect all external loads.
+  Charge flows only through the resistor between the two banks. The voltage difference decays
+  with time constant `R C1 C2 / (C1 + C2)`. Total charge stays constant.
+
+A missing interval means that the model could not assess the inputs. The sheet gives the reason.
+The model requires ratings for both components and copper, known initial voltages and a finite
+overshoot bound. An empty intersection means that no setting meets all the stated limits.
 ## Mixed-signal transients (item 665)
 
 Call `MixedSignalCoSimulator::run` with a circuit, stop time and maximum

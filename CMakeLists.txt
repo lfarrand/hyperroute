@@ -222,6 +222,7 @@ add_library(kr_core STATIC
   src/parallel_runs.cpp
   src/tool_access_audit.cpp
   src/regulator_feedback.cpp
+  src/cold_board_bringup_audit.cpp
   src/open_pin_audit.cpp
   src/finding_groups.cpp
   src/finding_order.cpp
@@ -1577,6 +1578,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
   target_sources(kr_tests PRIVATE tests/test_antenna_tee_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_cold_board_bringup_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_poc_choke_ladder_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
