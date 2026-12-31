@@ -3199,9 +3199,8 @@ explicit case temperature for JC. Foster stages start at ambient and update
 each rise by the fraction `1 - exp(-dt / tau)` of its remaining step. A Cauer
 ladder of up to 32 stages uses the same recurrence after diagonalizing the
 thermal conductance matrix scaled by the node heat capacities. The report
-keeps the trajectory and earliest sampled temperature peak. Capacitor life
-uses the peak core temperature and doubles per 10 °C below rated temperature
-within the declared prediction range.
+keeps the trajectory and earliest sampled temperature peak. The life check
+uses the declared temperature range. The electrolytic model also checks the seal limit.
 
 Choose commercial/industrial, automotive or high-reliability policy defaults
 with `derating_policy`. The fractions and temperature margins are adjustable
@@ -3229,6 +3228,74 @@ crossings. Missing inputs and unsupported curve ranges give `UNASSESSED`.
 Known violations remain visible. `format_component_stress_json` orders parts
 by reference and findings by severity, reference and metric. Analytic pulse,
 thermal and fail-closed cases are in `tests/test_component_derating.cpp`.
+
+## Capacitor life and rail limits (item 799)
+
+`src/component_derating.cpp` and `src/capacitor_eol_aging.cpp` use the same
+seal limit for wet electrolytics. Set `StressRatings::seal_years` to the part
+limit (typically 13 to 15 years). The default is 15 years. A higher limit
+requires a manufacturer qualification record in `manufacturer_qualification`.
+The model always stops at the specified limit.
+
+The thermal model gives the peak rise above ambient or case temperature.
+The separate `seal_life` function calculates the rise from RMS ripple current,
+ESR and thermal resistance. Use only one rise. The model sets the minimum
+base temperature to 40 °C. Life doubles for each 10 °C decrease from the
+rated temperature. Self-heating halves life per 10 °C for Panasonic
+(the default) or per 5 °C for Chemi-Con (`RippleHeating::HalvePer5C`).
+The component JSON shows the rise, the clamp and the seal limit flags.
+`outside_life_validity` warns when the base temperature is outside 60 to 95 °C.
+
+`src/capacitor_aging_audit.cpp` checks a peak-current buck converter with
+one wet electrolytic and one Class 2 MLCC. Set one board property named
+`hyperroute.aging.NET` for each rail to check. Replace `NET` with the exact
+net name. Use a JSON object as the property value. This example uses
+`hyperroute.aging.+5V`, C1 (220 µF) and C2 (10 µF).
+
+```json
+{
+  "can": "C1", "mlcc": "C2", "input_v": 12, "hz": 500000,
+  "inductor_h": 1.013e-5, "series_ohm": 0.075, "load_a": 1, "rise_s": 1e-6,
+  "gain_per_ohm_s": 1.13e6, "zero_s": 3.82242e-5, "pole_s": 1.53660329588e-5,
+  "slope_a_per_s": 35000, "step_phase": 0.04,
+  "can_esr_ohm": 0.117, "can_esl_h": 1e-8,
+  "mlcc_esr_ohm": 0.00212, "mlcc_esl_h": 4e-10,
+  "bias_fraction": 0.624, "percent_per_decade": 5, "test_v_rms": 1,
+  "ripple_limit_v": 0.025, "droop_limit_v": 0.15
+}
+```
+
+Run `hyperroute --pcb-in buck.kicad_pcb --pdn-target +5V=5:0.01:1 --aging-years 10 --audit-json audit.json`.
+The target supplies the output voltage, allowed ripple fraction and step current.
+A plan can supply the same target in `pdn_rails`. The example uses the
+[Note 68](https://nearfieldnotes.com/notes/capacitor-aging/) test circuit.
+The test assumes 10.13 µH effective inductance, controller gain, slope and
+step phase. The solver test also checks the published 10 µH value.
+
+- Set `step_phase` as a fraction of the switching period. Use a value from
+  zero up to but excluding one. The controller stays fixed for all three runs.
+- Omit the ESR and ESL fields to use the PDN branch values. Check their
+  sources in the PDN report. Omit `bias_fraction` only if the part cache
+  supplies the DC bias curve. The optional `temperature_fraction` defaults to 1.
+- The nominal run uses the labels. Day 1 uses the MLCC value at 48 hours
+  after reflow. Year N multiplies this value by
+  `1 - (percent_per_decade / 100) * log10(N * 8760 / 48)`.
+  Check the small-signal value if the AC test level is 1 Vrms or more.
+  The end-of-life run uses 80% of the can capacitance and twice its ESR.
+  These are stress limits. They do not predict the date of seal failure.
+- Read the console or `pdn_impedance.rails[].notes` in the audit JSON.
+  The ripple limit defaults to output voltage times ripple fraction.
+  The pair margin subtracts the larger impedance at the switching frequency
+  and its second harmonic from the target. The PDN margin subtracts the peak
+  across all pin sweeps from the target. Each sweep keeps the board paths.
+  The screen reports breaches separately. It does not change the board verdict.
+
+`screen_pulse_holdup` in `include/kr/capacitor_aging_audit.hpp` compares
+MLCC, polymer, electrolytic, supercapacitor and lithium-ion capacitor (LIC)
+models over a list of pulse durations. Supply the effective capacitance,
+ESR, ESL, current rating and voltage range for each part. The screen checks
+the end of the rising edge and the end of the pulse. It selects the lowest
+drop that meets the current rating and voltage floor for each duration.
 
 ## Switching stress (item 564)
 

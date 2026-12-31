@@ -84,20 +84,30 @@ bool simulate(const AgingBuck& b, AgingCorner& c) {
 } // namespace
 
 std::optional<SealLife> seal_life(const SealModel& m) {
-    if (!finite_positive({m.rated_hours, m.rated_c, m.esr_ohm, m.thermal_k_per_w, m.seal_years}) ||
-        !std::isfinite(m.ambient_c) || m.ambient_c < -273.15 || !(m.ripple_rms_a >= 0) ||
-        (m.heating != RippleHeating::HalvePer5C && m.heating != RippleHeating::HalvePer10C) ||
-        (m.seal_years > 15 &&
-         m.manufacturer_qualification.find_first_not_of(" \t\r\n") == std::string_view::npos))
+    if (!finite_positive({m.esr_ohm, m.thermal_k_per_w}) || !(m.ripple_rms_a >= 0))
         return std::nullopt;
     const double rise = m.ripple_rms_a * m.ripple_rms_a * m.esr_ohm * m.thermal_k_per_w;
-    const double years = m.rated_hours / 8760 *
-                         std::exp2((m.rated_c - std::max(40., m.ambient_c)) / 10 -
-                                   rise / (m.heating == RippleHeating::HalvePer5C ? 5 : 10));
-    if (!positive(years)) return std::nullopt;
-    return SealLife{std::min(years, m.seal_years), rise, years > m.seal_years, m.ambient_c < 40,
-                    m.ambient_c < 60 || m.ambient_c > 95};
+    return seal_life_at_rise(m.rated_hours, m.rated_c, m.ambient_c, rise, m.heating,
+                             m.seal_years, m.manufacturer_qualification);
 }
+
+std::optional<SealLife> seal_life_at_rise(double rated_hours, double rated_c, double ambient_c,
+                                         double rise_c, RippleHeating heating, double seal_years,
+                                         std::string_view manufacturer_qualification) {
+    if (!finite_positive({rated_hours, rated_c, seal_years}) ||
+        !std::isfinite(ambient_c) || ambient_c < -273.15 || !std::isfinite(rise_c) || rise_c < 0 ||
+        (heating != RippleHeating::HalvePer5C && heating != RippleHeating::HalvePer10C) ||
+        (seal_years > 15 &&
+         manufacturer_qualification.find_first_not_of(" \t\r\n\f\v") == std::string_view::npos))
+        return std::nullopt;
+    const double years = rated_hours / 8760 *
+                         std::exp2((rated_c - std::max(40., ambient_c)) / 10 -
+                                   rise_c / (heating == RippleHeating::HalvePer5C ? 5 : 10));
+    if (!positive(years)) return std::nullopt;
+    return SealLife{std::min(years, seal_years), rise_c, years > seal_years, ambient_c < 40,
+                    ambient_c < 60 || ambient_c > 95};
+}
+
 std::optional<double> aged_mlcc_f(double label, const CeramicCurve& c, double hours) {
     if (!finite_positive({label, c.bias_fraction, c.temperature_fraction, c.test_v_rms, hours}) ||
         hours < 48 || !(c.percent_per_decade >= 0 && c.percent_per_decade <= 100))

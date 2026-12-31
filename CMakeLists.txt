@@ -566,6 +566,7 @@ add_library(kr_core STATIC
   src/cad_console_strokes.cpp
   src/canvas_3d_collision.cpp
   src/capacitor_eol_aging.cpp
+  src/capacitor_aging_audit.cpp
   src/cascaded_tdr_correlator.cpp
   src/component_rules.cpp
   src/connector_esd_corridor.cpp
@@ -1634,7 +1635,7 @@ if(KR_BUILD_TESTS)
   if(MSVC)
     set_property(SOURCE tests/test_factory_process_dfm.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
-  target_sources(kr_tests PRIVATE tests/test_component_derating.cpp)
+  target_sources(kr_tests PRIVATE tests/test_component_derating.cpp tests/test_capacitor_aging_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_where_used_eol.cpp)
   target_sources(kr_tests PRIVATE tests/test_em3d_radiation.cpp)
   find_package(Python3 COMPONENTS Interpreter QUIET)

@@ -4,6 +4,7 @@
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/cli.hpp"
+#include "kr/capacitor_aging_audit.hpp"
 #include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
@@ -401,6 +402,8 @@ Options:
                          implies --passive-ratings)
   --passive-ind-margin N rated-to-operating current margin factor for inductors (assumed 2.0, >= 1.0;
                          implies --passive-ratings)
+  --aging-years N        Check nominal, Day-1 and Year-N rail limits. Use a positive integer.
+                         Supply a hyperroute.aging.NET board property and a PDN target.
   --pdn-cavity SPEC      analyse NET=LOAD:VRM[:FMAX_MHZ[:RISE_NS:HOLD_NS:VMIN:VMAX]]
                          with Ref.Pin ports and --plan pdn_rails (implies --pdn-impedance)
   --pdn-impedance        report lumped-element supply rail impedance from 1 kHz to plane quarter-wave limit
@@ -4284,6 +4287,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::optional<double> passive_res_margin;
     std::optional<double> passive_ind_margin;
     std::optional<PdnCavityRequest> pdn_cavity;
+    unsigned aging_years = 0;
     bool pdn_impedance_flag = false;
     std::vector<PdnRailTargetSpec> cli_pdn_targets;
     std::string audit_part_data_path;
@@ -5342,6 +5346,21 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (a == "--passive-ratings") {
             passive_ratings_flag = true;
             audit_board_flag = true;
+            continue;
+        }
+        if (a == "--aging-years") {
+            if (aging_years || ++i == args.size()) {
+                err << "error: specify one --aging-years N\n";
+                return kExitUsage;
+            }
+            const auto& value = args[i];
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, aging_years);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || !aging_years) {
+                err << "error: --aging-years needs a positive integer.\n";
+                return kExitUsage;
+            }
+            pdn_impedance_flag = audit_board_flag = true;
             continue;
         }
         if (a == "--pdn-cavity") {
@@ -9567,6 +9586,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
             if (add_teardrops) print_outline_warnings(pcb_doc, err);
             ures = run_unified_board_audit(pcb_doc, &design_rules, uopt);
+            if (aging_years) out << audit_capacitor_aging(pcb_doc, ures.board_audit.pdn_impedance.value(), aging_years);
             ures.kicad_rules = kicad_rules;
         } catch (const std::exception& e) {
             err << "error: audit failed: " << e.what() << "\n";
@@ -11001,6 +11021,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
                 if (add_teardrops) print_outline_warnings(routed_pcb, err);
                 UnifiedAuditResult ures = run_unified_board_audit(routed_pcb, &design_rules, uopt);
+                if (aging_years) out << audit_capacitor_aging(routed_pcb, ures.board_audit.pdn_impedance.value(), aging_years);
                 ures.kicad_rules = kicad_rules;
                 ures.pour_connections = res.pour_connections;
                 if (!board.pins_not_found.empty()) {
