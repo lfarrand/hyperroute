@@ -5495,6 +5495,44 @@ local thickness and gives a uniform foil ceiling from the release ratios.
 `tests/test_stencil_tooling.cpp` exercises both faces, blocked panes, mirrored passives,
 stepped foil, barrel fill and the refusal cases.
 
+## Reuse of a stencil and a fixed test fixture (item 990)
+
+`include/kr/tooling_fixture_replay.hpp` and `src/tooling_fixture_replay.cpp` provide two
+independent checks. Both use the native board axes in micrometres. Each check rotates the
+tool about the origin in steps of 90 degrees. It then adds one offset to the entire tool.
+Give the permitted angles and the translation tolerance on each board axis. Give zero
+explicitly for an axis with no error. Missing data blocks reuse.
+
+Use `replay_foil` for one face. Supply the existing foil thickness, at least two distinct
+fiducials, their alignment limits and all permitted machine offsets. Identify each opening
+by its site and net. Give the minimum fraction of that opening that must print on its land.
+List all revised lands, including unprinted and unfitted pads. Include all paste keepouts.
+Use exact axis-aligned rectangles for this check. Do not substitute bounding boxes for
+curved or cut-out openings or lands.
+
+For each angle, the check tries the offsets in input order. Every fiducial and opening
+must pass at the same setting. The overlap area is the product of two interval overlaps.
+Each span has its minimum at one end of the error interval. Thus the four corners give
+the minimum area. For each other pad and keepout, the check brings the two centres as
+close as the tolerance permits on each axis. This gives the maximum area, even inside
+the error box. Any positive deposit there blocks reuse.
+
+Use `replay_fixture` with the original and revised ICT programs. Give the fixed plate
+offset, gap and vertical tolerance. Supply each probe's free reach, stroke limits and
+radii. The original pin sets the drill position. The revised contact sets the target.
+Give the radius of a solid exposed copper disc at that contact. Exclude holes and mask.
+The complete tip must stay on the disc at all four corners. Test both limits of the
+plate gap. Supply a complete list of fitted parts with their heights and body bounds.
+The check assumes a full plate on each probed face. It uses the full probe body radius
+down to the board. These assumptions can reject a tool with a recess or a tapered probe.
+
+Each original step must remain at its index with the same limits, sites, nets, references,
+guards, pins and switched channels. Contact list order can change. The check does not
+run the equipment. Each decision gives a valid setup or a reason for refusal. If all
+setups fail, the first one that passed the most consecutive openings or pins supplies
+the failure location and error. `tests/test_tooling_fixture_replay.cpp` covers incompatible
+offsets, interior deposits, tolerance limits, rotated revisions and changes to the test program.
+
 ## Mask and paste openings (item 446)
 
 `src/aperture_check.cpp` and `src/aperture_check.hpp` compare the native board with four X2 plots.

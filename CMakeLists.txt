@@ -244,6 +244,7 @@ add_library(kr_core STATIC
   src/dfa_solder_audit.cpp
   src/live_process_rules.cpp
   src/stencil_tooling.cpp
+  src/tooling_fixture_replay.cpp
   src/assembler_gap_audit.cpp
   src/assembly_placement_audit.cpp
   src/msl_reflow_audit.cpp
@@ -1663,6 +1664,7 @@ if(KR_BUILD_TESTS)
       "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_em3d_radiation.py")
   endif()
   target_sources(kr_tests PRIVATE tests/test_stencil_tooling.cpp)
+  target_sources(kr_tests PRIVATE tests/test_tooling_fixture_replay.cpp)
   target_sources(kr_tests PRIVATE tests/test_constraint_workbook.cpp)
   target_sources(kr_tests PRIVATE tests/test_silk_refdes_placer.cpp)
   target_sources(kr_tests PRIVATE tests/test_smt_feeder_planner.cpp)
