@@ -2909,6 +2909,50 @@ withhold gain. The analytic checks in `tests/test_em3d_radiation.cpp` and
 adapter tests in `tests/python/test_em3d_radiation.py` establish numerical
 controls. They do not provide a chamber calibration.
 
+## PEC surface currents and characteristic modes (item 930)
+
+Use `include/kr/em3d_cma.hpp` for a metal sheet or shell in vacuum.
+Supply vertices in metres and triangles with consistent winding.
+Set `finite_dielectric_stack` for any finite dielectric layer.
+Both native solve paths refuse this input.
+
+`src/em3d_cma.cpp` assigns one RWG function to each interior edge.
+It extracts the static singularity for coincident and close triangles.
+This includes separate faces across a narrow gap.
+It integrates the transverse radiation kernel to form the real matrix R.
+Both solve paths reject a negative eigenvalue below the roundoff limit
+of `-64 n epsilon max_eigenvalue` for n interior edges.
+The driven solve logs any correction for roundoff.
+The modal solve records the minimum eigenvalue and the diagonal load.
+Set the relative floor to zero to refuse a singular matrix.
+Each mode reports the residual for the original matrix pair.
+Its scale is the maximum absolute current times the maximum row sum
+of `abs(X) + abs(lambda) abs(R)`.
+
+`sweep_cma` orders the initial modes by decreasing significance.
+It makes the first current of maximum magnitude positive.
+At each subsequent frequency it matches currents across the full spectrum
+by maximum total absolute correlation in the loaded radiation matrix.
+It aligns each sign with the preceding current.
+A repeated eigenvalue, a correlation below 0.7 or a competing match
+within 0.05 sets `ambiguous` for that track through the end of the sweep.
+Refine the frequency steps if this occurs. Check the full subspace at degeneracy.
+The output includes significance, angle in degrees, current at each triangle
+centre and the complex coefficient for a unit gap voltage at each edge.
+Use `feed_rank` to read the edge indices in order of decreasing coefficient
+magnitude. Equal magnitudes retain the edge order.
+
+For a driven solve, run `tools/em3d_bem.py` in a separate Python process.
+Send one JSON object on standard input. Use schema `kr.em3d.bem`, version 1.
+Supply `vertices_m`, `triangles`, `frequency_hz`, `direction` and `polarization`.
+Use orthogonal unit vectors for the last two fields.
+Set `routing` to `auto` to receive status `native` through 3000 interior edges.
+The caller then uses the native solver. Larger jobs use Bempp-cl.
+The default `worker` route also accepts small jobs.
+An `ok` response includes complex coefficient pairs and signed edge maps.
+Check for `unavailable` if the package is absent and `unresolved` if GMRES fails.
+Invalid data and finite dielectric stacks return `refused` with exit code 2.
+
 ## Paired EM field slices (item 727)
 
 `include/kr/em3d_field_slices.hpp` and `src/em3d_field_slices.cpp` implement the offline

@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iostream>
 #include <limits>
 #include <map>
 #include <numbers>
@@ -52,7 +53,7 @@ struct Quad {
 };
 struct Face {
     P v[3], normal, centre;
-    double area;
+    double area, radius;
     std::vector<Basis> basis;
     std::vector<Quad> regular, near;
 };
@@ -79,6 +80,8 @@ struct Mesh {
             require(std::isfinite(f.area) && f.area > 0, "em.cma: invalid triangle");
             f.normal = n * (0.5 / f.area);
             f.centre = (f.v[0] + f.v[1] + f.v[2]) * (1. / 3);
+            for (P p : f.v)
+                f.radius = std::max(f.radius, length(p - f.centre));
             // Symmetric degree-five rule for the smooth kernel.
             f.regular.push_back({f.centre, .225});
             for (double b : {.470142064105115, .101286507323456}) {
@@ -147,6 +150,7 @@ struct System {
     System(const Mesh& mesh, double hz, P direction = {}, P pol = {}) {
         require(hz > 0 && std::isfinite(hz), "em.cma: invalid frequency");
         const double k = 2 * pi * hz / c0;
+        require(std::isfinite(k) && k > 0, "em.cma: invalid wave number");
         const auto n = mesh.edges.size();
         r.resize(n * n);
         x.resize(n * n);
@@ -157,10 +161,9 @@ struct System {
                     rhs[i.id] +=
                         std::polar(w, -k * dot(direction, p)) * dot(pol, p - i.opposite) * i.scale;
             for (auto& b : mesh.faces) {
-                bool near = false;
-                for (P p : a.v)
-                    for (P q : b.v)
-                        near |= p == q;
+                // Include disjoint faces across a slot or a small air gap.
+                const bool near = length(a.centre - b.centre) <=
+                                  a.radius + b.radius + std::max(a.radius, b.radius);
                 // Accumulate moments of the kernel once for all nine basis pairs.
                 double re[3][3]{}, im[3][3]{};
                 if (near)
@@ -174,20 +177,30 @@ struct System {
                                                      (proj - b.basis[j].opposite) * s + m) -
                                              4 * s / k);
                     }
-                // e^(jwt). Keep sin(kr)/r on the same product rule everywhere,
-                // preserving the radiation Gram matrix even at coincident points.
+                // Integrate the transverse radiation kernel directly. Separate
+                // quadrature of the charge term can give negative radiated power.
+                // (I + grad grad / k^2) sinc(u) = (sinc - j1/u) I + j2 rhat rhat.
                 for (auto [p, w] : a.regular)
                     for (auto [q, v] : b.regular) {
-                        double d = length(p - q);
-                        double s = d == 0 ? k : std::sin(k * d) / d;
-                        double t = d == 0 ? 0 : (std::cos(k * d) - (near ? 1 : 0)) / d;
+                        P delta = p - q;
+                        double d = length(delta), u = k * d;
+                        double sinc = u == 0 ? 1 : std::sin(u) / u;
+                        // Use the series near zero to avoid cancellation.
+                        double u2 = u * u;
+                        double j1u = u < .1
+                                         ? 1. / 3 - u2 * (1. / 30 - u2 * (1. / 840 - u2 / 45360))
+                                         : (sinc - std::cos(u)) / u2;
+                        P axis = d == 0 ? P{} : delta * (1 / d);
+                        double half = std::sin(.5 * u);
+                        double t = d == 0 ? 0 : (near ? -2 * half * half : std::cos(u)) / d;
                         for (std::size_t i = 0; i < a.basis.size(); ++i)
                             for (std::size_t j = 0; j < b.basis.size(); ++j) {
-                                double z =
-                                    w * v *
-                                    (k * dot(p - a.basis[i].opposite, q - b.basis[j].opposite) - 4 / k);
-                                re[i][j] += s * z;
-                                im[i][j] += t * z;
+                                P fi = p - a.basis[i].opposite, fj = q - b.basis[j].opposite;
+                                double product = dot(fi, fj);
+                                re[i][j] += w * v * k * k *
+                                            ((sinc - j1u) * product +
+                                             (3 * j1u - sinc) * dot(fi, axis) * dot(fj, axis));
+                                im[i][j] += w * v * t * (k * product - 4 / k);
                             }
                     }
                 for (std::size_t i = 0; i < a.basis.size(); ++i)
@@ -317,7 +330,10 @@ void track(const std::vector<CmaMode>& prev, std::vector<CmaMode>& next, const M
             auto& mode = ordered[i] = std::move(next[j]);
             double z = corr[i * n + j];
             mode.correlation = std::abs(z);
-            mode.ambiguous |= mode.correlation < .7;
+            mode.ambiguous |= prev[i].ambiguous || mode.correlation < .7;
+            // A second old mode can claim the same new current.
+            for (std::size_t k = 0; k < m; ++k)
+                if (k != i && std::abs(corr[k * n + j]) >= mode.correlation - .05) mode.ambiguous = true;
             for (std::size_t k = 0; k < n; ++k)
                 if (k != j && std::abs(corr[i * n + k]) >= mode.correlation - .05) mode.ambiguous = true;
             if (z < 0)
@@ -325,6 +341,46 @@ void track(const std::vector<CmaMode>& prev, std::vector<CmaMode>& next, const M
                     value = -value;
         }
     next = std::move(ordered);
+}
+
+struct Spectrum {
+    Matrix diagonal, vectors;
+    double minimum, maximum, tolerance;
+};
+
+Spectrum radiation_spectrum(const Matrix& r, std::size_t n) {
+    Matrix d = r;
+    auto q = diagonalize(d, n);
+    double lo = d[0], hi = d[0];
+    for (std::size_t i = 0; i < n; ++i) {
+        double value = d[i * n + i];
+        require(std::isfinite(value), "em.cma: invalid radiation eigenvalue");
+        lo = std::min(lo, value);
+        hi = std::max(hi, value);
+    }
+    double tol = 64 * n * std::numeric_limits<double>::epsilon() * hi;
+    require(hi > 0 && lo >= -tol, "em.cma: radiation not positive semidefinite");
+    return {std::move(d), std::move(q), lo, hi, tol};
+}
+
+// Use the infinity norm. Keep the original R in the residual so that the
+// caller can see the effect of the correction even for a weak mode.
+double residual(const Matrix& r, const Matrix& x, const CmaMode& mode) {
+    const auto n = mode.current.size();
+    double error = 0, scale = 0, peak = 0;
+    for (std::size_t i = 0; i < n; ++i) {
+        double row = 0, sum = 0;
+        for (std::size_t j = 0; j < n; ++j) {
+            double a = x[i * n + j], b = mode.lambda * r[i * n + j];
+            row += (a - b) * mode.current[j];
+            sum += std::abs(a) + std::abs(b);
+        }
+        require(std::isfinite(row) && std::isfinite(sum), "em.cma: invalid residual");
+        error = std::max(error, std::abs(row));
+        scale = std::max(scale, sum);
+        peak = std::max(peak, std::abs(mode.current[i]));
+    }
+    return scale == 0 ? 0 : error / peak / scale;
 }
 }  // namespace
 
@@ -338,15 +394,7 @@ CmaSample characteristic_modes(const Matrix& r, const Matrix& x, std::size_t cou
             for (std::size_t j = 0; j <= i; ++j)
                 require(std::isfinite((*a)[i * n + j]) && (*a)[i * n + j] == (*a)[j * n + i],
                         "em.cma: invalid symmetry");
-    Matrix d = r;
-    auto q = diagonalize(d, n);
-    double lo = d[0], hi = d[0];
-    for (std::size_t i = 1; i < n; ++i) {
-        lo = std::min(lo, d[i * n + i]);
-        hi = std::max(hi, d[i * n + i]);
-    }
-    double tol = 64 * n * std::numeric_limits<double>::epsilon() * hi;
-    require(hi > 0 && lo >= -tol, "em.cma: radiation not positive semidefinite");
+    auto [d, q, lo, hi, tol] = radiation_spectrum(r, n);
     CmaSample out{0, lo, std::max(0., floor * hi - lo), {}, {}};
     require(lo + out.diagonal_loading > tol, "em.cma: singular radiation, request regularization");
     for (std::size_t j = 0; j < n; ++j) {
@@ -376,6 +424,12 @@ CmaSample characteristic_modes(const Matrix& r, const Matrix& x, std::size_t cou
         mode.angle_deg = 180 - 180 / pi * std::atan(l);
         for (std::size_t k = 0; k < n; ++k)
             mode.current.push_back(vectors[k * n + j]);
+        auto pivot = std::max_element(mode.current.begin(), mode.current.end(),
+                                      [](double a, double c) { return std::abs(a) < std::abs(c); });
+        if (*pivot < 0)
+            for (double& value : mode.current)
+                value = -value;
+        mode.relative_residual = residual(r, x, mode);
         out.modes.push_back(std::move(mode));
     }
     return out;
@@ -408,6 +462,11 @@ std::vector<CmaSample> sweep_cma(const PecSurface& surface, const std::vector<do
                 double l = length(surface.vertices_m[a] - surface.vertices_m[b]);
                 mode.feed_mwc.push_back(l * mode.current[mode.feed_mwc.size()] / C(1, mode.lambda));
             }
+            mode.feed_rank.resize(mesh.edges.size());
+            std::iota(mode.feed_rank.begin(), mode.feed_rank.end(), 0);
+            std::stable_sort(mode.feed_rank.begin(), mode.feed_rank.end(), [&](auto i, auto j) {
+                return std::abs(mode.feed_mwc[i]) > std::abs(mode.feed_mwc[j]);
+            });
         }
         out.push_back(std::move(sample));
     }
@@ -421,6 +480,15 @@ double pec_scattering_m2(const PecSurface& surface, double hz, P dir, P pol) {
     System system(Mesh(surface), hz, dir, pol);
     auto rhs = system.rhs;
     auto n = rhs.size();
+    const auto spectrum = radiation_spectrum(system.r, n);
+    if (spectrum.minimum < 0) {
+        double load = spectrum.tolerance - spectrum.minimum;
+        std::clog << "em.cma: minimum radiation eigenvalue " << spectrum.minimum
+                  << ", diagonal loading " << load << ", relative correction "
+                  << load / spectrum.maximum << '\n';
+        for (std::size_t i = 0; i < n; ++i)
+            system.r[i * n + i] += load;
+    }
     std::vector<C> z(n * n);
     for (std::size_t i = 0; i < n * n; ++i)
         z[i] = {system.r[i], system.x[i]};

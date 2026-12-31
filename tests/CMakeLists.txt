@@ -305,6 +305,7 @@ add_executable(kr_tests
   test_pex_extract.cpp
   test_receiver_noise_inspect.cpp
   test_schematic_sweeps.cpp
+  test_em3d_cma.cpp
   test_em3d_contract.cpp
   test_em3d_regime.cpp
   test_em3d_pad_cutout.cpp
