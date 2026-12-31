@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/ssc_cdr_replay.hpp"
+
 #include <complex>
 #include <optional>
 #include <span>
@@ -107,6 +109,7 @@ struct EmcIndication {
 };
 
 struct EmcReceiverReading {
+    static constexpr auto evidence = EmcEvidence::Analytical;
     EmcModeResponse common;
     EmcModeResponse differential;
     std::complex<double> ferrite_ohm;
@@ -129,14 +132,7 @@ struct EmcReceiverResult {
     std::optional<EmcReceiverReading> reading;
 };
 
-// Item 807. Supply the signed area of each short pulse at the receiver port.
-// For a sampled voltage, use the sample voltage times the sample interval.
-// Sample above the Nyquist rate of the input. Put each sample at its midpoint.
-struct EmcPulse {
-    double time_s;
-    double area_vs;
-};
-
+// Item 807. The input is the signal at the receiver port.
 struct EmcReplaySettings {
     double tuned_hz;
     double dwell_s;  // The record starts at zero. Include all quiet time.
@@ -150,18 +146,19 @@ struct EmcReplaySettings {
 struct EmcReplayResult {
     static constexpr auto evidence = EmcEvidence::FiniteRecord;
     static constexpr bool prescreen_model_only = true;
-    double tuned_hz, dwell_s, rbw_hz;
-    double peak_v{}, average_v{}, quasi_peak_v{};  // RMS voltage of an equivalent tone
-    double longest_gap_s{};
+    IfCalibration filter;
+    ReplayReading reading;
+    double longest_gap_s{};  // Zero when the PWM check is off.
     bool pwm_dropout{};
 };
 
 class EmcSystemReceiverModel {
 public:
-    // Start with zero filter and detector state. Use at most 100 million
-    // detector steps. Supply pulses in time order within the dwell.
-    static std::optional<EmcReplayResult> replay(const EmcReplaySettings&,
-                                                  std::span<const EmcPulse> pulses);
+    // Start with zero filter and detector state. Supply samples in strictly
+    // increasing time order within [0, dwell_s). Use RMS volts for held IQ.
+    // For real RF samples, use voltage times sample interval as impulse area.
+    static std::optional<EmcReplayResult> replay(const EmcReplaySettings&, ReplayInput,
+                                                 std::span<const IfSample> samples);
     // Per conductor, ideal RF ground on supply side. Empty outside the network band.
     static std::optional<std::complex<double>> lisn_impedance(EmcReceiverProfile profile, double hz);
     // Dimensionless detector response, also usable for Band A below the LISN range.

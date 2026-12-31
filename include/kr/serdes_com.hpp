@@ -3,10 +3,13 @@
 #pragma once
 
 #include "kr/sexpr.hpp"
+#include "kr/ssc_cdr_replay.hpp"
 
 #include <complex>
 #include <cstddef>
+#include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -113,8 +116,24 @@ struct SerdesResult {
     std::string svg() const;
 };
 
+// Item 807. The timing eye contains only observed threshold crossings.
+// It gives no bit error probability.
+struct SerdesClockReplay {
+    static constexpr std::string_view evidence = "finite-record timing";
+    EyeReplay eye;  // Fixed mean period and tracking clock. Includes the loop settings.
+    double nominal_pp_ui{}, nominal_eye_ui{};  // Fixed clock at the specified bit rate.
+    double peak_error_s{};  // Largest absolute tracking error after acquisition.
+    std::size_t gaps{};  // Intervals with missing transitions after acquisition.
+    // This lower bound uses the frequency limit from the first crossing.
+    // The linear loop reports its own slip count after acquisition in eye.
+    std::uint64_t minimum_slips{};
+};
+
 class IbisAmiEngine {
 public:
+    // Supply the bit index and time of each observed crossing.
+    static std::optional<SerdesClockReplay> replay_clock(const RecoveryConfig&,
+                                                          std::span<const DataTransition>);
     // IBIS 7.2 parameter tree, with a closed reference-model vocabulary.
     static SNode parse(std::string_view ami);
     static SerdesResult simulate(const SerdesChannel&, const SerdesSettings&);

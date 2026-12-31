@@ -346,8 +346,8 @@ TEST_CASE("Uncalibrated, unsupported and singular fixtures withhold all levels",
 namespace {
 
 // Note 6. Use short pulses with equal area. Step PRBS15 by 12 bits per cycle.
-std::vector<kr::EmcPulse> switching(double dwell, bool triangle, bool prbs) {
-    std::vector<kr::EmcPulse> record;
+std::vector<kr::IfSample> switching(double dwell, bool triangle, bool prbs) {
+    std::vector<kr::IfSample> record;
     unsigned state = 1;
     for (double t = 0; t < dwell;) {
         record.push_back({t, 1e-9});
@@ -364,45 +364,53 @@ std::vector<kr::EmcPulse> switching(double dwell, bool triangle, bool prbs) {
     return record;
 }
 
+std::optional<kr::EmcReplayResult> replay(const kr::EmcReplaySettings& s,
+                                          std::span<const kr::IfSample> samples) {
+    return Model::replay(s, kr::ReplayInput::RfImpulses, samples);
+}
+
 constexpr kr::EmcCalibration port{150e3, 32e6, 0};
 
 }  // namespace
 
 TEST_CASE("The IF filter preserves tone calibration and bandwidth", "[emc667][replay807]") {
     constexpr double dt = 1. / 4e6;
-    std::vector<kr::EmcPulse> samples;
+    std::vector<kr::IfSample> samples;
     for (int i = 0; i < 80000; ++i) {
         const double t = (i + 0.5) * dt;
         samples.push_back({t, dt * std::numbers::sqrt2 * std::cos(2 * pi * 400e3 * t)});
     }
     kr::EmcReplaySettings s{400e3, .02, port};
     s.detector.correction_db = 6;
-    const auto tone = Model::replay(s, samples).value();
+    const auto tone = replay(s, samples).value();
     CHECK(tone.evidence == kr::EmcEvidence::FiniteRecord);
     CHECK(Model::measure(fixture(400e3), 1).evidence == kr::EmcEvidence::Analytical);
     CHECK(Model::detector(400e3, 0)->evidence == kr::EmcEvidence::Analytical);
-    CHECK(tone.rbw_hz == 9e3);
-    CHECK(tone.dwell_s == s.dwell_s);
-    for (double v : {tone.peak_v, tone.quasi_peak_v, tone.average_v})
+    CHECK(tone.filter.rbw_hz == 9e3);
+    CHECK(tone.filter.dwell_s == s.dwell_s);
+    for (double v : {tone.reading.peak_v, tone.reading.quasi_peak_v, tone.reading.average_v})
         CHECK(20 * std::log10(v) == Approx(6).margin(0.5));
     s.tuned_hz += 4500;
-    CHECK(20 * std::log10(Model::replay(s, samples)->average_v) == Approx(0).margin(0.5));
+    CHECK(20 * std::log10(replay(s, samples)->reading.average_v) == Approx(0).margin(0.5));
 
-    // Equal and opposite waves cancel before the detector sees them.
-    std::vector<kr::EmcPulse> pair{{0, 1e-9}, {0, -1e-9}};
-    CHECK(Model::replay(s, pair)->peak_v == 0);
+    s.tuned_hz = 400e3;
+    const kr::IfSample iq[] = {{0, Complex{0, 1}}};
+    const auto held = Model::replay(s, kr::ReplayInput::BasebandIQ, iq).value();
+    CHECK(held.reading.average_v == Approx(tone.reading.average_v).epsilon(.001));
+    s.max_pwm_period_s = 3e-6;
+    CHECK_FALSE(Model::replay(s, kr::ReplayInput::BasebandIQ, iq));
 }
 
 TEST_CASE("A 100 Hz pulse train gives the Band B reference response", "[emc667][replay807]") {
-    std::vector<kr::EmcPulse> pulses;
+    std::vector<kr::IfSample> pulses;
     for (int i = 0; i < 100; ++i) pulses.push_back({i * .01, 1e-9});
-    const auto r = Model::replay({4e6, 1, port}, pulses).value();
+    const auto r = replay({4e6, 1, port}, pulses).value();
     // The impulse response peaks at three time constants. Its integral is one.
     const double pole = pi * 9000 / std::sqrt(std::numbers::sqrt2 - 1);
     const double peak = std::numbers::sqrt2 * 1e-9 * pole * 4.5 * std::exp(-3.);
-    CHECK(20 * std::log10(r.peak_v / peak) == Approx(0).margin(.5));
-    CHECK(20 * std::log10(r.quasi_peak_v / peak) == Approx(-6.1).margin(.5));
-    CHECK(20 * std::log10(r.average_v / (std::numbers::sqrt2 * 1e-7)) == Approx(0).margin(.5));
+    CHECK(20 * std::log10(r.reading.peak_v / peak) == Approx(0).margin(.5));
+    CHECK(20 * std::log10(r.reading.quasi_peak_v / peak) == Approx(-6.1).margin(.5));
+    CHECK(20 * std::log10(r.reading.average_v / (std::numbers::sqrt2 * 1e-7)) == Approx(0).margin(.5));
 }
 
 TEST_CASE("A hybrid clock spreads overlapping harmonics in one record", "[emc667][replay807]") {
@@ -411,12 +419,12 @@ TEST_CASE("A hybrid clock spreads overlapping harmonics in one record", "[emc667
     const auto hybrid = switching(dwell, true, true);
     for (auto [hz, target] : {std::pair{400e3, -1.}, {4e6, -10.}, {30e6, -12.}}) {
         kr::EmcReplaySettings s{hz, dwell, port, Rbw::Khz9};
-        const double reference = Model::replay(s, fixed).value().quasi_peak_v;
+        const double reference = replay(s, fixed).value().reading.quasi_peak_v;
         double highest = 0;
         // Scan to half the switching frequency on each side in half-RBW steps.
         for (int bin = -44; bin <= 44; ++bin) {
             s.tuned_hz = hz + bin * 4500;
-            highest = std::max(highest, Model::replay(s, hybrid).value().quasi_peak_v);
+            highest = std::max(highest, replay(s, hybrid).value().reading.quasi_peak_v);
         }
         CAPTURE(hz);
         CHECK(20 * std::log10(highest / reference) == Approx(target).margin(.5));
@@ -427,32 +435,42 @@ TEST_CASE("A slow PFM interval interrupts the PWM record", "[emc667][replay807]"
     kr::EmcReplaySettings s{400e3, .01, port, Rbw::Automatic, 3e-6};
     for (bool triangle : {true, false}) {
         auto pulses = switching(s.dwell_s, triangle, !triangle);
-        const auto active = Model::replay(s, pulses).value();
+        const auto active = replay(s, pulses).value();
         CHECK_FALSE(active.pwm_dropout);
-        CHECK(active.quasi_peak_v == Model::replay(s, pulses)->quasi_peak_v);
+        CHECK(active.reading.quasi_peak_v == replay(s, pulses)->reading.quasi_peak_v);
         pulses.resize(2000);
         for (double t = pulses.back().time_s + 20e-6; t < s.dwell_s; t += 20e-6)
             pulses.push_back({t, 1e-9});
-        const auto slow = Model::replay(s, pulses).value();
+        const auto slow = replay(s, pulses).value();
         CHECK(slow.pwm_dropout);
         CHECK(slow.longest_gap_s == Approx(20e-6));
-        CHECK(slow.average_v < active.average_v);
+        CHECK(slow.reading.average_v < active.reading.average_v);
         s.dwell_s += .01;
-        CHECK(Model::replay(s, pulses)->longest_gap_s >= .01);
+        CHECK(replay(s, pulses)->longest_gap_s >= .01);
         s.dwell_s = .01;
     }
 }
 
+TEST_CASE("The dropout check accepts the longest permitted period", "[emc667][replay807]") {
+    const kr::EmcReplaySettings s{400e3, 10e-6, port, Rbw::Khz9, 2.5e-6};
+    kr::IfSample pulses[] = {{0, 1e-9}, {2.5e-6, 1e-9}, {5e-6, 1e-9}, {7.5e-6, 1e-9}};
+    CHECK_FALSE(replay(s, pulses).value().pwm_dropout);
+    pulses[2].value = 0;
+    CHECK(replay(s, pulses).value().pwm_dropout);
+}
+
 TEST_CASE("The receiver rejects invalid calibration and records", "[emc667][replay807]") {
     kr::EmcReplaySettings s{400e3, .01, port};
-    CHECK_FALSE(Model::replay({150e3, .01, port}, {}));
-    CHECK_FALSE(Model::replay({400e3, 1e8, port}, {}));
-    CHECK_FALSE(Model::replay({400e3, 0, port}, {}));
-    CHECK_FALSE(Model::replay({400e3, .01, {1, 1e6, 1e6}}, {}));
+    const kr::IfSample valid[] = {{0, 1e-9}};
+    CHECK_FALSE(replay({150e3, .01, port}, valid));
+    CHECK_FALSE(replay({400e3, 1e8, port}, valid));
+    CHECK_FALSE(replay({400e3, 0, port}, valid));
+    CHECK_FALSE(replay({400e3, .01, port, Rbw::Khz9, -1}, valid));
+    CHECK_FALSE(replay({400e3, .01, {1, 1e6, 1e6}}, valid));
     const double bad = std::numeric_limits<double>::quiet_NaN();
-    for (kr::EmcPulse p : {kr::EmcPulse{.01, bad}, {.001, 1}, {.1, 1}, {bad, 1},
+    for (kr::IfSample p : {kr::IfSample{.009, bad}, {.001, 1}, {.1, 1}, {bad, 1},
                             {.008, std::numeric_limits<double>::max()}}) {
-        const kr::EmcPulse pulses[] = {{.005, 0}, p};
-        CHECK_FALSE(Model::replay(s, pulses));
+        const kr::IfSample pulses[] = {{.005, 0}, p};
+        CHECK_FALSE(replay(s, pulses));
     }
 }
