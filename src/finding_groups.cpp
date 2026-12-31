@@ -78,6 +78,8 @@ constexpr FindingGroupRow kGroups[] = {
     {"insulation.clearance-low", G::Unreliable, "more-drc-errors"},
     {"insulation.creepage-low", G::Unreliable, "more-drc-errors"},
     {"insulation.inner-clearance-low", G::Unreliable, "more-drc-errors"},
+    {"insulation.interlayer-clearance-low", G::Unreliable, "more-drc-errors"},
+    {"insulation.dielectric-field-high", G::Unreliable, "more-drc-errors"},
     {"protection_bypass_path", G::Unreliable, "more-drc-errors"},
     {"ground_join.extra", G::Unreliable, "more-drc-errors"},
     {"drc_violation", G::Unreliable, "more-drc-errors"},

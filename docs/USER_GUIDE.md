@@ -5987,6 +5987,7 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `rf.unswitched_antenna_tee`, `rf.open_stub_band_notch`, `rf.switch_connector_reversed` | The feed can send power to the wrong antenna or block the signal. |
 | `rf.feedline_exceeds_coax_breakeven`, `rf.unqualified_cable_model`, `rf.near_ddr`, `rf.near_usb3`, `rf.near_inductor` | Loss or noise can reduce the radio range. The cable data can also be insufficient. |
 | `insulation.clearance-low`, `insulation.creepage-low`, `insulation.inner-clearance-low` | The air gap or surface path between two voltage domains is too small, so a voltage peak or tracking can cross it. |
+| `insulation.interlayer-clearance-low`, `insulation.dielectric-field-high` | The distance between copper layers is too small or the field exceeds the specified limit. |
 | `protection_bypass_path` | A fault current has a path around the protection switch. |
 | `ground_join.extra` | An extra or unpermitted connection joins two separate ground nets. |
 | `drc_violation`, `copper_spacing_violation`, `clearance_violation` | Copper of two nets is too close, so a small production error makes a short circuit. |
@@ -6196,6 +6197,8 @@ or `status` field is an explanation and has no row.
 | [`insulation.clearance-low`](troubleshooting/more-drc-errors.md) | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
 | [`insulation.creepage-low`](troubleshooting/more-drc-errors.md) | The shortest surface path between two voltage domains is too short. | Shortest path along the outer board surface around qualifying slots, cutouts, unplated holes and board edges in mm against `min_creepage_mm` of the record. | Move the copper apart, add or widen an isolation slot to at least `min_slot_width_mm`, or correct the record if its value is wrong. |
 | [`insulation.inner-clearance-low`](troubleshooting/more-drc-errors.md) | The inner-layer copper distance between two voltage domains is less than `min_inner_clearance_mm`. | Measured inner-layer distance against `min_inner_clearance_mm`. | Increase the inner-layer copper spacing between the two domains. |
+| [`insulation.interlayer-clearance-low`](troubleshooting/more-drc-errors.md) | The 3D gap is too small. | Compare the measured distance with `min_interlayer_clearance_mm`. | Increase the gap between the features. |
+| [`insulation.dielectric-field-high`](troubleshooting/more-drc-errors.md) | The peak voltage gives a field above the specified limit. | Compare the field with `max_dielectric_field_kv_per_mm`. | Check the peak voltage and the dielectric thickness. |
 | [`insulation.input-missing`](troubleshooting/rule-not-supported.md) | The check lacks an input for this pair, so the result is unknown. | Record fields, hardware envelopes, potentials, `min_slot_width_mm` when an opening affects the surface path, and net patterns. | Supply the missing value, or correct the net pattern. |
 | [`insulation.record-conflict`](troubleshooting/rule-not-supported.md) | Two records for one pair disagree or a net is in two domains, so the result is unknown. | Each field of the records except `supplied_by`, and the nets of each domain. | Find the correct record and remove the other one, or put the net in one domain. |
 | [`insulation.not-measured`](troubleshooting/rule-not-supported.md) | The check cannot measure some copper or the board surface, so the result is unknown. | Copper without a measured shape, inner-layer or intermediate copper, or board surface geometry that the model does not cover against `min_clearance_mm` and `min_creepage_mm`. | Fill the zones and save the board. Supply the board outline and thickness, move the copper that the reason names, or measure the path with an independent tool. |
@@ -7315,6 +7318,8 @@ Give one record for each pair of domains. A pair without a record is unknown.
 | `min_creepage_mm` | The minimum distance along the surface, in mm. |
 | `min_slot_width_mm` | Optional unless a slot, cutout or unplated hole lies between the two domains. A slot or unplated hole narrower than this width gives no creepage credit and is bridged straight across. |
 | `min_inner_clearance_mm` | Optional. The minimum copper distance on inner layers, in mm. Checked separately from outer-surface distances. |
+| `min_interlayer_clearance_mm` | Optional. Give the minimum 3D distance between copper features on separate layers in mm. |
+| `max_dielectric_field_kv_per_mm` | Optional. Give the maximum field through the stack in kV/mm. |
 | `reduced_clearance_mm` | Optional. A reduced air distance in mm, less than `min_clearance_mm`. Applies only with a qualified coating construction and a qualifying document. |
 | `reduced_creepage_mm` | Optional. A reduced surface distance in mm, less than `min_creepage_mm`. Applies only with a qualified coating construction and a qualifying document. |
 | `construction` | Optional. A board-level or pair-level construction object with `outer_surface`, `inner_layer`, `coating_type` and `qualifying_document`. |
@@ -7402,6 +7407,23 @@ Each reduced distance in the JSON, HTML and text reports names its `qualifying_d
 The audit reports inner-layer copper distances (`In*.Cu`) separately from outer-surface distances (`F.Cu` and `B.Cu`).
 When a record gives `min_inner_clearance_mm`, the audit checks same-layer inner copper against it and reports `insulation.inner-clearance-low` if an inner layer is below the limit.
 Outer coating credit never reduces `min_inner_clearance_mm`.
+
+Set either inter-layer limit to start the Z check. Supply a positive value for each limit that you use.
+Supply the thickness of each copper foil and each core and prepreg ply in the board stackup.
+A missing thickness gives `unknown` even if the file gives the total board thickness.
+The check uses the filled copper in zones. Refill the zones before the audit.
+
+The check measures Z from the top of the front copper towards the back.
+It uses the facing surfaces of the foils. It uses the first and last surviving lands for a via.
+The native reader removes the layers in the backdrill span, including both ends.
+Same-layer checks cover features that share a copper layer.
+The Z check uses the shortest distance in the board plane and the Z gap to calculate the 3D distance.
+It divides `peak_voltage_v` by the Z gap in um to get kV/mm. This limit applies even with a lateral offset.
+The check uses the field limit that you supply. It does not predict breakdown or local field concentrations.
+
+The audit lists each failure in `checks`. If all measurements pass, it gives the closest pair.
+Read `layer_a`, `layer_b`, `dz_um`, `dist_3d_um`, `overlap_area_mm2`, `field_kv_per_mm` and
+`witness_xyz` in the check reasons. The two XYZ points use um. Air and surface checks keep their own results.
 
 
 If two records for one pair disagree, the report prints the two records and the fields that differ.

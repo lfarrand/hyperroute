@@ -11,6 +11,7 @@
 #include <map>
 #include <set>
 #include <stdexcept>
+#include <type_traits>
 #include <utility>
 
 #include "insulation_surface.hpp"
@@ -114,6 +115,8 @@ void read_field(InsulationRecord& r, const std::string& key, const detail::JsonV
     else if (key == "min_clearance_mm") number(r.min_clearance_mm);
     else if (key == "min_creepage_mm") number(r.min_creepage_mm);
     else if (key == "min_slot_width_mm") number(r.min_slot_width_mm);
+    else if (key == "min_interlayer_clearance_mm") number(r.min_interlayer_clearance_mm);
+    else if (key == "max_dielectric_field_kv_per_mm") number(r.max_dielectric_field_kv_per_mm);
     else if (key == "min_inner_clearance_mm") number(r.min_inner_clearance_mm);
     else if (key == "reduced_clearance_mm") number(r.reduced_clearance_mm);
     else if (key == "reduced_creepage_mm") number(r.reduced_creepage_mm);
@@ -129,7 +132,7 @@ std::vector<InsulationField> insulation_fields(const InsulationRecord& r) {
     };
     const auto degree = r.pollution_degree ? std::optional<std::string>(std::to_string(*r.pollution_degree))
                                            : std::nullopt;
-    return {{"working_voltage_v", number(r.working_voltage_v), false, true},
+    std::vector<InsulationField> fields{{"working_voltage_v", number(r.working_voltage_v), false, true},
             {"peak_voltage_v", number(r.peak_voltage_v), false, true},
             {"insulation_type", r.insulation_type, true, true},
             {"pollution_degree", degree, false, true},
@@ -140,6 +143,11 @@ std::vector<InsulationField> insulation_fields(const InsulationRecord& r) {
             {"min_clearance_mm", number(r.min_clearance_mm), false, true},
             {"min_creepage_mm", number(r.min_creepage_mm), false, true},
             {"min_slot_width_mm", number(r.min_slot_width_mm), false, false}};
+    if (r.min_interlayer_clearance_mm)
+        fields.push_back({"min_interlayer_clearance_mm", number(r.min_interlayer_clearance_mm), false, false});
+    if (r.max_dielectric_field_kv_per_mm)
+        fields.push_back({"max_dielectric_field_kv_per_mm", number(r.max_dielectric_field_kv_per_mm), false, false});
+    return fields;
 }
 
 InsulationSpec parse_insulation_json(std::string_view text) {
@@ -218,6 +226,8 @@ const char* insulation_finding_kind_name(InsulationFindingKind kind) {
     if (kind == InsulationFindingKind::ClearanceLow) return "insulation.clearance-low";
     if (kind == InsulationFindingKind::CreepageLow) return "insulation.creepage-low";
     if (kind == InsulationFindingKind::InnerClearanceLow) return "insulation.inner-clearance-low";
+    if (kind == InsulationFindingKind::InterlayerClearanceLow) return "insulation.interlayer-clearance-low";
+    if (kind == InsulationFindingKind::DielectricFieldHigh) return "insulation.dielectric-field-high";
     if (kind == InsulationFindingKind::InputMissing) return "insulation.input-missing";
     if (kind == InsulationFindingKind::RecordConflict) return "insulation.record-conflict";
     if (kind == InsulationFindingKind::UnqualifiedCoating) return "insulation.unqualified-coating";
@@ -433,8 +443,9 @@ std::vector<Shape> shaped_pad(const KiCadPad& pad, const KiCadSExpr& node) {
 
 class CopperMap {
 public:
-    CopperMap(const KiCadPcb& pcb, const std::vector<std::string>& domains, std::map<std::string, std::size_t> owner)
-        : owner_(std::move(owner)) {
+    CopperMap(const KiCadPcb& pcb, const std::vector<std::string>& domains, std::map<std::string, std::size_t> owner,
+              bool check_z)
+        : interlayer(check_z ? domains.size() : 0), owner_(std::move(owner)) {
         for (const auto& name : domains) groups.push_back({"domain " + name, {}, {}, {}});
         read_footprints(pcb);
         for (const auto& s : pcb.segments) {
@@ -479,6 +490,7 @@ public:
         if (plating && !(plating->size() >= 2 && plating->atom_at(1) == "no")) skip_drawing("plating of the board edge");
     }
 
+    std::vector<std::vector<detail::InterlayerCopper>> interlayer;
     std::vector<Group> groups;  // The domains come first.
 
 private:
@@ -509,6 +521,25 @@ private:
         if (item.net_name.empty() && item.net_id > 0) return skip(item, label + " on an unknown net");
         if (shapes.empty()) return skip(item, label);
         auto& g = group(item.net_name, label);
+        const auto index = static_cast<std::size_t>(&g - groups.data());
+        if (index < interlayer.size()) {
+            auto& object = interlayer[index].emplace_back();
+            object.layers = layers;
+            if constexpr (std::is_same_v<Item, KiCadArc>) {
+                if (item.width_um > 0)
+                    object.arc = {item.start_um, item.mid_um, item.end_um, item.width_um / 2};
+            }
+            if (!object.arc && grow == 0) object.solids = shapes;
+            if constexpr (std::is_same_v<Item, KiCadVia>) {
+                object.barrel = true;
+                object.solids.front().holes.push_back(Shape::circle(item.position_um, item.drill_um / 2));
+            }
+            if constexpr (std::is_same_v<Item, KiCadPad>) {
+                object.barrel = item.pad_type == "thru_hole";
+                if (const auto hole = item.hole_shape_world())
+                    for (auto& solid : object.solids) solid.holes.push_back(*hole);
+            }
+        }
         auto on = [&](const char* name) { return std::find(layers.begin(), layers.end(), name) != layers.end(); };
         const bool front = on("F.Cu"), back = on("B.Cu");
         std::vector<std::string> inner_layers;
@@ -938,7 +969,12 @@ static InsulationReport audit_copper(const KiCadPcb& pcb, const InsulationSpec& 
         report.domains.push_back({domain.name, {nets.begin(), nets.end()}});
     }
 
-    CopperMap copper(pcb, names, owner);
+    const auto has_z_rule = [](const InsulationRecord& r) {
+        return r.min_interlayer_clearance_mm || r.max_dielectric_field_kv_per_mm;
+    };
+    const bool check_z = std::any_of(spec.pairs.begin(), spec.pairs.end(),
+                                     [&](const auto& pair) { return has_z_rule(pair.record); });
+    CopperMap copper(pcb, names, owner, check_z);
     // Include proposed copper before computing any distances. A third domain can
     // shorten a path even for a pair that the candidate does not belong to.
     for (std::size_t d = 0; d < extra.size(); ++d) {
@@ -946,6 +982,13 @@ static InsulationReport audit_copper(const KiCadPcb& pcb, const InsulationSpec& 
         for (const auto& item : extra[d]) {
             group.box.add(item.box);
             group.items.push_back(item);
+            if (check_z) {
+                auto& object = copper.interlayer[d].emplace_back();
+                object.solids.push_back(item.shape);
+                for (const auto& layer : pcb.copper_layer_names())
+                    if (item.on_layer(layer)) object.layers.push_back(layer);
+                object.barrel = object.layers.size() > 1;
+            }
         }
     }
     const auto first_unknown = copper.groups.size();
@@ -997,6 +1040,10 @@ static InsulationReport audit_copper(const KiCadPcb& pcb, const InsulationSpec& 
                 for (std::size_t k = 1; k < row.records.size(); ++k) {
                     const auto& rec = row.records[k];
                     const auto& con = effective_construction(rec);
+                    if (rec.min_interlayer_clearance_mm != base_rec.min_interlayer_clearance_mm)
+                        conflicts.insert("min_interlayer_clearance_mm");
+                    if (rec.max_dielectric_field_kv_per_mm != base_rec.max_dielectric_field_kv_per_mm)
+                        conflicts.insert("max_dielectric_field_kv_per_mm");
                     if (rec.min_inner_clearance_mm != base_rec.min_inner_clearance_mm)
                         conflicts.insert("min_inner_clearance_mm");
                     if (rec.reduced_clearance_mm != base_rec.reduced_clearance_mm)
@@ -1257,6 +1304,29 @@ static InsulationReport audit_copper(const KiCadPcb& pcb, const InsulationSpec& 
                 }
                 row.result = std::max(row.result, inner_check.result);
                 row.checks.push_back(std::move(inner_check));
+            }
+
+            if (std::any_of(row.records.begin(), row.records.end(), has_z_rule)) {
+                if (!conflict_text.empty() || !missing_text.empty()) {
+                    auto& check = row.checks.emplace_back();
+                    check.requirement = "interlayer";
+                    check.finding = conflict_text.empty() ? InsulationFindingKind::InputMissing
+                                                          : InsulationFindingKind::RecordConflict;
+                    check.reasons = conflict_text.empty() ? missing_text : conflict_text;
+                    row.result = std::max(row.result, check.result);
+                } else {
+                    auto checks = detail::check_interlayer(pcb, row.records.front(), copper.interlayer[a],
+                                                            copper.interlayer[b]);
+                    for (auto& check : checks) {
+                        if (check.result == InsulationResult::Pass && !unmeasured_text.empty()) {
+                            check.result = InsulationResult::Unknown;
+                            check.finding = InsulationFindingKind::NotMeasured;
+                            check.reasons = unmeasured_text;
+                        }
+                        row.result = std::max(row.result, check.result);
+                        row.checks.push_back(std::move(check));
+                    }
+                }
             }
 
             if (row.coating_credit.refused) {

@@ -285,6 +285,7 @@ add_library(kr_core STATIC
   src/net_bounds.cpp
   src/insulation_construction.cpp
   src/insulation.cpp
+  src/insulation_3d_z.cpp
   src/board_measure.cpp
   src/insulation_surface.cpp
   src/isolation_slots.cpp
@@ -1574,6 +1575,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_poc_choke_ladder_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
+  target_sources(kr_tests PRIVATE tests/test_insulation_3d_z.cpp)
   target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)
   target_sources(kr_tests PRIVATE tests/test_patch_array_synth.cpp)

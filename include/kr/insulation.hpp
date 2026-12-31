@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "kr/geometry.hpp"
+#include "kr/insulation_3d_z.hpp"
 #include "kr/insulation_construction.hpp"
 #include "kr/isolation_slots.hpp"
 
@@ -33,6 +34,8 @@ struct InsulationRecord {
     std::optional<double> min_creepage_mm;
     std::optional<double> min_slot_width_mm;  // Optional unless a slot or unplated hole affects creepage.
     std::optional<double> min_inner_clearance_mm;  // Optional. Separate inner-layer spacing requirement.
+    std::optional<double> min_interlayer_clearance_mm;
+    std::optional<double> max_dielectric_field_kv_per_mm;
     std::optional<double> reduced_clearance_mm;    // Optional. Applies only with a qualified coating construction.
     std::optional<double> reduced_creepage_mm;     // Optional. Applies only with a qualified coating construction.
     InsulationConstruction construction;           // Optional per-pair construction record override.
@@ -85,6 +88,8 @@ enum class InsulationFindingKind {
     ClearanceLow,
     CreepageLow,
     InnerClearanceLow,
+    InterlayerClearanceLow,
+    DielectricFieldHigh,
     InputMissing,
     RecordConflict,
     NotMeasured,
@@ -108,6 +113,7 @@ struct InsulationCheck {
     InsulationResult result = InsulationResult::Unknown;
     std::optional<InsulationFindingKind> finding;
     std::vector<std::string> reasons;
+    std::optional<InterlayerMeasurement> interlayer;
     std::vector<InsulationPathPoint> witness_path;  // Populated on failure (air or surface path).
 };
 
