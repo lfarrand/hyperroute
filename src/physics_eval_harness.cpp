@@ -23,11 +23,15 @@ bool label(const std::string& s) {
     return s.find_first_not_of(" \t\r\n") != s.npos && s.find_first_of("\r\n") == s.npos;
 }
 
+bool local(const Probe& p) {
+    return p.support == Support::point || p.support == Support::nodal_max;
+}
+
 bool inside(double f, const Probe& p) { return f >= p.low_hz && f <= p.high_hz; }
 
 std::complex<double> linear(const Field& field, Scale scale) {
     const Probe& p = field.probe;
-    const bool point = p.support == Support::point;
+    const bool point = local(p);
     require(point || p.support == Support::radius || p.support == Support::ring ||
             p.support == Support::volume, "invalid support");
     require(p.reference == Reference::A || p.reference == Reference::B ||
@@ -86,13 +90,15 @@ Score evaluate(const Benchmark& b) {
     const auto observed = linear(b.observed, b.scale);
     require(std::abs(reference) > 0, "zero relative reference");
     Score score;
-    score.raw_error = std::abs(observed - reference) / std::abs(reference);
+    score.residual = observed - reference;
+    score.raw_error = std::abs(score.residual) / std::abs(reference);
     score.band = grade(score.raw_error);
     auto flag = [&](const char* reason) { score.diagnostics.emplace_back(reason); };
     if (ref.reference == Reference::B && lock != b.tolerance_sha) flag("tolerance_lock_mismatch");
-    if (ref != obs || b.reference.sample_hz != b.observed.sample_hz) flag("probe_mismatch");
-    if ((ref.metallic_corner && ref.support == Support::point) ||
-        (obs.metallic_corner && obs.support == Support::point)) flag("singular_point");
+    const bool mismatch = ref != obs || b.reference.sample_hz != b.observed.sample_hz;
+    const bool singular = (ref.metallic_corner && local(ref)) || (obs.metallic_corner && local(obs));
+    if (mismatch) flag("probe_mismatch");
+    if (singular) flag("singular_point");
     if (!provenance.missing.empty()) flag("missing_inputs");
     if (b.resonance) {
         const auto& pole = *b.resonance;
@@ -102,14 +108,17 @@ Score evaluate(const Benchmark& b) {
         if (pole.linewidth_hz > 0)
             score.linewidth_fraction = *score.displacement_hz / pole.linewidth_hz;
         const double half = pole.linewidth_hz / 2;
-        auto covered = [&](double f) { return inside(f - half, ref) && inside(f + half, ref); };
-        if (pole.spacing_hz <= 0 || pole.spacing_hz > half || !covered(pole.reference_hz) ||
-            !covered(pole.observed_hz)) flag("unresolved_linewidth");
+        auto covered = [&](double f, const Probe& p) {
+            return inside(f - half, p) && inside(f + half, p);
+        };
+        if (pole.spacing_hz <= 0 || pole.spacing_hz > half ||
+            !covered(pole.reference_hz, ref) || !covered(pole.observed_hz, obs))
+            flag("unresolved_linewidth");
         if (score.linewidth_fraction && *score.linewidth_fraction > *b.tolerance)
             flag("resonance_shift");
     }
     if (b.refinement) {
-        score.convergence = richardson(*b.refinement);
+        score.convergence = singular || mismatch ? Convergence{} : richardson(*b.refinement);
         if (!score.convergence->resolved) flag("unresolved_refinement");
     }
     if (score.raw_error > *b.tolerance) flag("outside_tolerance");
