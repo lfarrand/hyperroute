@@ -134,6 +134,7 @@ add_executable(kr_tests
   test_net_bounds.cpp
   test_board_measure.cpp
   test_insulation.cpp
+  test_fault_event_trace_audit.cpp
   test_isolation_slots.cpp
   test_copper_overlap.cpp
   test_insulation_construction.cpp
@@ -517,7 +518,7 @@ if(KR_BUILD_GUI)
   endif()
 endif()
 if(MSVC)
-  set_property(SOURCE test_gui_schematic_editor.cpp test_gui_workspace.cpp
+  set_property(SOURCE test_gui_schematic_editor.cpp test_gui_workspace.cpp test_fault_event_trace_audit.cpp
     APPEND PROPERTY COMPILE_OPTIONS /W4 $<$<BOOL:${KR_WERROR}>:/WX>)
   set_source_files_properties(test_hr_format.cpp test_ai_device_select.cpp PROPERTIES COMPILE_OPTIONS "/W4")
   target_link_libraries(kr_tests PRIVATE dxgi)

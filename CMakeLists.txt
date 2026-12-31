@@ -550,6 +550,7 @@ add_library(kr_core STATIC
   src/amd_rdna_squeeze_vulkan.cpp
   src/bootstrap_zvs_audit.cpp
   src/bus_opto_capture_audit.cpp
+  src/fault_event_trace_audit.cpp
   src/bvh_batch_filter.cpp
   src/cad_console_strokes.cpp
   src/canvas_3d_collision.cpp
