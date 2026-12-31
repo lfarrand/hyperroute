@@ -22,7 +22,7 @@ namespace fs = std::filesystem;
 namespace pack = kr::ai_hrpack;
 
 struct Scratch {
-    fs::path root = fs::temp_directory_path() / ("hr-local-" + std::to_string(std::random_device{}()));
+    fs::path root = fs::canonical(fs::temp_directory_path()) / ("hr-local-" + std::to_string(std::random_device{}()));
     Scratch() { REQUIRE(fs::create_directory(root)); }
     ~Scratch() {
         std::error_code ec;

@@ -218,7 +218,7 @@ TEST_CASE("Parametric footprint, waveguide and fence share preview and apply", "
 }
 
 struct Scratch {
-    fs::path path = fs::temp_directory_path() /
+    fs::path path = fs::canonical(fs::temp_directory_path()) /
                     ("kr-spice-" + std::to_string(std::chrono::steady_clock::now().time_since_epoch().count()));
     Scratch() { REQUIRE(fs::create_directory(path)); }
     ~Scratch() {

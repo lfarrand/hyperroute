@@ -67,14 +67,17 @@ struct Evidence {
 #endif
 };
 
-void backend(const Dispatch& run, unsigned shared = 0) {
+void backend(const Dispatch& run, unsigned shared = 0, bool metal_required = true) {
 #ifdef KR_METAL_TABLES
-    check(run.backend == "metal" && !run.device_name.empty() && run.reason.empty(), "live Metal required");
-    check(run.identical_buffers == shared, "bytesNoCopy identity");
-#else
-    (void)shared;
-    check(run.backend == "cpu" && !run.reason.empty(), "automatic CPU fallback");
+    if (metal_required) {
+        check(run.backend == "metal" && !run.device_name.empty() && run.reason.empty(), "live Metal required");
+        check(run.identical_buffers == shared, "bytesNoCopy identity");
+        return;
+    }
 #endif
+    (void)shared;
+    (void)metal_required;
+    check(run.backend == "cpu" && !run.reason.empty(), "automatic CPU fallback");
 }
 
 Wave make_wave() {
@@ -199,14 +202,29 @@ void test_graph(Evidence& evidence, bool report) {
 }
 
 void test_filter(Evidence& evidence, bool report) {
+    Mode filter_mode = mode;
+#ifdef KR_METAL_TABLES
+    bool filter_metal = true;
+    {
+        const std::array<Copper, 1> probe_c = {Copper{{0, 0}, {10, 0}, 1}};
+        auto probe_r = clearance(probe_c, probe_c, 10, Mode::automatic);
+        if (probe_r.run.backend == "cpu" && probe_r.run.reason == "Metal ray queries unavailable") {
+            rejects<std::runtime_error>([&] { (void)clearance(probe_c, probe_c, 10, Mode::required); });
+            filter_mode = Mode::automatic;
+            filter_metal = false;
+        }
+    }
+#else
+    const bool filter_metal = false;
+#endif
     for (int origin : {0, 900000000, -900000000}) {
         std::vector<Copper> copper = {{{origin - 500, origin}, {origin + 500, origin}, 10}};
         std::vector<Copper> queries;
         for (int y : {119, 120, 121}) queries.push_back({{origin - 80, origin + y}, {origin + 91, origin + y}, 10});
         queries.push_back({{origin, origin - 200}, {origin, origin + 200}, 0});
         queries.push_back({{origin + 609, origin}, {origin + 609, origin}, 0});
-        auto batch = clearance(copper, queries, 100, mode);
-        backend(batch.run);
+        auto batch = clearance(copper, queries, 100, filter_mode);
+        backend(batch.run, 0, filter_metal);
         check(batch.violations == std::vector<Pair>{{0, 0}, {3, 0}, {4, 0}}, "nm boundary, crossing or pad");
         check(std::binary_search(batch.candidates.begin(), batch.candidates.end(), Pair{1, 0}) &&
                   std::binary_search(batch.candidates.begin(), batch.candidates.end(), Pair{2, 0}),
@@ -219,7 +237,7 @@ void test_filter(Evidence& evidence, bool report) {
     std::array<Copper, 1> long_trace = {Copper{{-1000000000, -500000000}, {1000000000, -500000000}, 0}};
     std::array<Copper, 3> pads{};
     for (int i = 0; i < 3; ++i) pads[i] = {{0, 499999999 + i}, {0, 499999999 + i}, 0};
-    auto large = clearance(long_trace, pads, 1000000000, mode);
+    auto large = clearance(long_trace, pads, 1000000000, filter_mode);
     check(large.violations == std::vector<Pair>{{0, 0}}, "wide integer projection");
     evidence.pairs(large.candidates);
     evidence.pairs(large.violations);
@@ -231,11 +249,11 @@ void test_filter(Evidence& evidence, bool report) {
             queries.push_back({{u - 7100, v + 13571}, {u + 11901, v - 3179}, uint32_t(405 + y * 3)});
         }
     auto exact = clearance(board, queries, 1500, Mode::cpu);
-    auto filtered = clearance(board, queries, 1500, mode);
-    backend(filtered.run);
+    auto filtered = clearance(board, queries, 1500, filter_mode);
+    backend(filtered.run, 0, filter_metal);
     check(exact.violations.size() > board.size() && filtered.violations == exact.violations, "missed BVH pair");
 #ifdef KR_METAL_TABLES
-    check(filtered.candidates.size() < exact.candidates.size() / 10, "BVH did not prune");
+    if (filter_metal) check(filtered.candidates.size() < exact.candidates.size() / 10, "BVH did not prune");
 #endif
     if (report)
         std::cout << "B segments=" << board.size() << " pairs=" << exact.candidates.size()

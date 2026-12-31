@@ -310,6 +310,8 @@ std::vector<Snapshot> refit_series(std::span<const Scene> scenes) {
         return std::vector<Snapshot>(scenes.size());
     @autoreleasepool {
         auto device = checked(MTLCreateSystemDefaultDevice());
+        if (!device.supportsRaytracing)
+            throw std::runtime_error("Metal ray tracing unavailable");
         auto queue = checked([device newCommandQueue]);
         auto lib = compile(device, [@(source) stringByAppendingString:@(query_source)]);
         auto kernel = pipeline(lib, @"pairs");

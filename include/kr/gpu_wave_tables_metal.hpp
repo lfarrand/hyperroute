@@ -100,8 +100,12 @@ struct Device {
         auto options = [MTLCompileOptions new];
         if (@available(macOS 15.0, *))
             options.mathMode = MTLMathModeSafe;
-        else
-            throw std::runtime_error("Metal safe math requires macOS 15");
+        else {
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+            options.fastMathEnabled = NO;
+#pragma clang diagnostic pop
+        }
         auto lib = [gpu newLibraryWithSource:@(source) options:options error:&error];
         auto fn = [lib newFunctionWithName:name];
         auto state = fn ? [gpu newComputePipelineStateWithFunction:fn error:&error] : nil;

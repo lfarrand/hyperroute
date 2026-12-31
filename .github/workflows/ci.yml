@@ -710,10 +710,12 @@ jobs:
             wait -n || true
             active=$((active - 1))
           done
+          failed_names=()
           for name in "${names[@]}"; do
             code=$(cat "py-logs/$name.rc" 2>/dev/null || echo 1)
             if [ "$code" != "0" ]; then
               rc=1
+              failed_names+=("$name")
               echo "=== $name FAILED (exit $code) ==="
               cat "py-logs/$name.log"
             else
@@ -726,6 +728,13 @@ jobs:
             /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb || rc=1
           python3 -m coverage combine || rc=1
           python3 -m coverage report --fail-under=80 || rc=1
+          if [ "${#failed_names[@]}" -gt 0 ]; then
+            echo "=== FAILED Python tests (${#failed_names[@]}): ${failed_names[*]} ===" >&2
+            for name in "${failed_names[@]}"; do
+              echo "--- tail $name ---" >&2
+              tail -n 40 "py-logs/$name.log" >&2
+            done
+          fi
           exit $rc
       - name: Keep the results
         if: always()

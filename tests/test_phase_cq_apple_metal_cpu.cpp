@@ -56,12 +56,18 @@ TEST_CASE("CQ live Apple tiers and portable selection", "[cq]") {
               << " residency " << d.residency << " RT " << d.raytracing
               << " simdgroup " << d.simdgroup_matrix << " tensor tier " << d.cooperative_tensor << '\n';
 #if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
-    REQUIRE(d.apple_family >= 7);
-    CHECK(d.simdgroup_matrix);
-    CHECK(d.raytracing);
-    if (__builtin_available(macOS 26.0, *)) {
-        CHECK(d.metal4);
-        CHECK(d.residency);
+    REQUIRE_FALSE(d.name.empty());
+    const bool paravirtual = d.name.find("Paravirtual") != std::string::npos;
+    if (!paravirtual) {
+        REQUIRE(d.apple_family >= 7);
+        CHECK(d.simdgroup_matrix);
+        CHECK(d.raytracing);
+        if (__builtin_available(macOS 26.0, *)) {
+            CHECK(d.metal4);
+            CHECK(d.residency);
+        }
+    } else {
+        CHECK(d.simdgroup_matrix == (d.apple_family >= 7));
     }
     CHECK(d.cooperative_tensor == (d.metal4 && d.apple_family >= 10));
 #else
@@ -98,6 +104,10 @@ TEST_CASE("CQ Class A compacts partial waves, inactive waves and duplicate edges
 }
 
 TEST_CASE("CQ Class B refits the same tree through four 20 percent moves", "[cq]") {
+#if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
+    if (!probe().raytracing)
+        SKIP("Metal ray tracing unavailable on this host");
+#endif
     std::vector<Scene> scenes{board()};
     for (int pass = 0; pass < 4; ++pass) {
         auto next = scenes.back();
@@ -135,18 +145,25 @@ TEST_CASE("CQ BVH covers point boxes, extreme coordinates, row tails and validat
     constexpr int m = 1 << 21;
     Scene s{{-m, -m, m, m, -m}, {m, m, m, m, -m}, {-m, -m, -m, -m, -m},
             {m, m, m, m, m}, {m, m, m, m, m}};
-    auto results = refit_series({&s, 1});
-    REQUIRE(results[0].refitted == Edges{{0, 1}, {0, 2}, {3, 4}});
-    CHECK(results[0].rebuilt == results[0].refitted);
     CHECK(refit_series({}).empty());
     std::array invalid{Scene{}, s};
     CHECK(refit_series({invalid.data(), 1}).front().refitted.empty());
     CHECK_THROWS_AS(refit_series(invalid), std::invalid_argument);
-    s.back().right++;
-    CHECK_THROWS_AS(refit_series({&s, 1}), std::invalid_argument);
+    auto bad = s;
+    bad.back().right++;
+    CHECK_THROWS_AS(refit_series({&bad, 1}), std::invalid_argument);
     auto diff = compare_pairs({{0, 1}, {1, 2}, {2, 3}}, {{0, 2}, {1, 2}, {4, 5}});
     CHECK(diff.missed_pairs == 2);
     CHECK(diff.extra_pairs == 2);
+#if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
+    if (!probe().raytracing) {
+        CHECK_THROWS_AS(refit_series({&s, 1}), std::runtime_error);
+        SKIP("Metal ray tracing unavailable on this host");
+    }
+#endif
+    auto results = refit_series({&s, 1});
+    REQUIRE(results[0].refitted == Edges{{0, 1}, {0, 2}, {3, 4}});
+    CHECK(results[0].rebuilt == results[0].refitted);
 }
 
 TEST_CASE("CQ feature projection agrees with FP64 and repeats byte for byte", "[cq]") {

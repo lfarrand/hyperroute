@@ -5,6 +5,8 @@
 #include <chrono>
 #include <fstream>
 #include <set>
+#include <stdexcept>
+#include <string_view>
 
 namespace {
 using namespace kr;
@@ -429,7 +431,18 @@ TEST_CASE("Metal interpolates a rounded surface and preserves deterministic line
     studio_smooth(m);
     shot.focus_um = studio_lens(bounds, shot).focus_um - 4000;
     StudioBatch job{shot, 0, 1, [] { return false; }};
-    auto a = studio_metal_rt(parts, bounds, job);
+    StudioAov a;
+    try {
+        a = studio_metal_rt(parts, bounds, job);
+    } catch (const std::runtime_error& e) {
+        if (std::string_view(e.what()).find("Metal ray tracing unavailable") != std::string_view::npos) {
+            job.cancelled = [] { return true; };
+            CHECK_FALSE(studio_metal_rt(parts, bounds, job).valid());
+            CHECK_THROWS(studio_metal_rt({}, bounds, job));
+            SKIP("Metal ray tracing unavailable on this host");
+        }
+        throw;
+    }
     REQUIRE(a.valid());
     auto b = studio_metal_rt(parts, bounds, job);
     CHECK(a.normal == b.normal);
