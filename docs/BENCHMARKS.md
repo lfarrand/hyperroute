@@ -9,6 +9,107 @@ python3 tools/bench.py --router build/hyperroute --demos -- --time-limit-s 600
 Every version's results are kept in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md), one table per
 version, newest first. How other autorouters are run is in [OTHER_ROUTERS.md](OTHER_ROUTERS.md).
 
+## StudyPC on 31 December 2026
+
+**6,729 of 7,523 connections, 794 open, zero new KiCad DRC violations.**
+The default CPU router completed 15 of the 29 development boards. A board can
+pass DRC and still have open connections. The separate large-board screen below
+has a drill failure.
+
+![Default routing results on the eight KiCad demos and 21 KRT boards](graphs/studypc-baseline.svg)
+
+| Suite | Connected | Open | Complete | Vias | Expansions | Wall time | New DRC |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| KiCad demos | 2,805/2,835 | 30 | 5/8 | 1,465 | 1,305,287,321 | 156.08 s | 0 |
+| KRT | 3,924/4,688 | 764 | 10/21 | 1,680 | 3,702,123,501 | 309.63 s | 0 |
+| **Both** | **6,729/7,523** | **794** | **15/29** | **3,145** | **5,007,410,822** | **465.71 s** | **0** |
+
+Slot 4 ran the default settings once after warm-up on Windows 11 Pro, Ryzen 9
+9950X3D2 (16 cores, 32 logical processors), 128 GB RAM, ordinary pages, at
+`42e19c128`. KiCad CLI and `pcbnew` both reported 10.0.9. The times sum router
+process wall time. They exclude export, import and DRC. The run used the
+[PC timing protocol](#pc-timing-protocol) for isolation and power. No other
+build or router ran. Windows management and antimalware services remained
+active. The overnight log records the break before Slot 4 block 3 and the
+binary checks on resumption. A single pass cannot measure a speed change.
+
+All 29 session SHA-256 values, connection counts and via counts matched
+`pc/0038` and `krt-boards/0032` (`7684f17`, 26 December). Expansion counts rose
+on `glasgow_revC` (+4,201,156), `haasoscope_pro_max_test` (+2,301,995) and
+`orangecrab_ext_pll` (+612,757). The other 26 counts matched. The [published
+router comparison](OTHER_ROUTERS.md#published-comparison-on-31-december-2026)
+used `2cbd4fd4` and reported 3,940 on KRT. Keep the two records separate.
+
+### Four overnight slots
+
+The ratios below divide the reference median by the candidate median. A value
+below one means the candidate took longer. The tests discarded warm-ups, then
+alternated or rotated arms. A timing result with overlapping ranges is
+**not resolved**. The comparisons are screens for the stated workloads.
+Only the default run above covered all 29 boards together.
+
+| Slot and record commit | Items | What the run established |
+|---|---|---|
+| 1 · `3d5083711` | 418, 510, 532 | The `video` calibration spread was 2.2246%. Five sessions matched. Across 5,170 edits on 29 boards, the slowest keystroke took 1.9749 ms. Four parallel placement starts gave 3.735× against serial on 300 parts. |
+| 1 | 639, 405, 546 | Prepared SPICE gave 10.52× against fresh runs. Vulkan took longer in the node and field tests. AVX2 gave 1.485× on the large field grid. |
+| 2 · `06b5031fc` | 291, 206, 208 | Corridor profiling missed its 2% overhead target. Repair took 26.2–54.6% on the five-board profile. The wave occupancy bound missed 1.15×. The static distance test timed out on `splitflap_driver`. |
+| 2 | 81, 82, 290, 298, 230, 836, 853 | Conflict repair gained one connection on `StickHub` but cost time on four boards. The AMD profiler was absent. Items 290 and 230 had C++ entry points only. Items 836 and 853 had no live router path. |
+| 3 · `23696b7d2` | 83, 84, 212, 213, 216, 217 | The RX 9070 XT accelerated specific clearance, raster and wave cases. HIP independent-set selection and escape scoring took longer. Vulkan placement tested eight starts against one CPU start. |
+| 3 | 832, 833, 870, 871 | AVX-512 reached 9.84× on spatial compaction. Studio baked at 20 µm/pixel and rendered 2048 × 1400 at 256 samples/pixel in 2.884 s. These were standalone probes. |
+| 4 · `0ba2cd3d4` | 135, 94, 95 | Seven demo portfolios gained no connections. Post-smoothing recovery gained 14 across six boards. Wide batches cut time on five of six, sometimes with fewer connections. |
+| 4 | 232, 96, 745, 819, 958 | Five of six large designs added no DRC errors. `polarfire-som` added 199. Thermal placement gave 10.05× at 16 threads. A 32 MiB NVMe restore took 129.68 ms. Shove replay and AI controls were measured separately. |
+
+![Ratios for selected workloads in the four StudyPC slots and absolute Studio rendering time](graphs/studypc-workloads.svg)
+
+The [performance notes](PERFORMANCE.md#studypc-workloads-on-31-december-2026)
+give the inputs, reference arms, timing ranges, exceptions and work left.
+
+### Apple Silicon on 30 December 2026
+
+The binary64 field test compared three arms in each retained exclusive block.
+It used ordinary pages, one discarded warm-up per arm and five rounds under
+the [Apple protocol](#apple-hardware-timing-protocol). All 15 field hashes
+matched within each case. Metal beat scalar on each selected grid. NEON was
+faster again. These are field updates, not complete routes.
+
+![Ratios to the same Mac's scalar CPU for Metal and NEON field updates](graphs/apple-fields.svg)
+
+| Host and source | Grid | Scalar ÷ Metal | Scalar ÷ NEON |
+|---|---|---:|---:|
+| [M1 Max](../bench/sweeps/2026-12-30_m1max-exclusive-metal-546-212-217/README.md) · `2829a362` | 128 × 128 × 64 | 1.11× | 1.21× |
+| [M4 Pro](../bench/sweeps/2026-12-30_m4pro-exclusive-metal-546-212-217/README.md) · `ea3fdcd7` | 128 × 128 × 64 | 1.09× | 1.23× |
+| [M5 Max](../bench/sweeps/2026-12-30_m5max-exclusive-metal-202-546-212-217-919/README.md) · `ea3fdcd7` | 129 × 129 × 65 | 1.10× | 1.23× |
+
+The 129 grid on M1 Max was in use and is excluded. The grids and revisions
+differ. Compare only arms on the same host. The [M1 Max wave and solver
+record](../bench/sweeps/2026-12-30_m1max-exclusive-metal-213-216/README.md)
+separates repeatability from CPU agreement. The [RX 7900 XTX HIP tests](../bench/sweeps/2026-12-30_ub5-rx7900xtx-item211-p2-and-83-84/README.md)
+matched the CPU on 12 cases. The Linux [Intel Vulkan checks](../bench/sweeps/2026-12-30_ub3-intel-cuda-212-213-216/README.md)
+and [solver checks](../bench/sweeps/2026-12-30_ub3-intel-cuda-405-546-217/README.md)
+include CUDA compilation only. They establish no physical NVIDIA result.
+
+### Tiled video on Linux
+
+![Six sizes from 1,458 to 46,656 connections and peak four-thread resident memory](graphs/video-scaling.svg)
+
+On `ub-4` (Linux x86-64), item 294 compared two four-thread runs and one
+single-thread run per size. All three sessions matched at each size. The
+router made 44,996 of 46,656 connections at 32× with 1,660 open. The 10 GiB
+limit held. The [phase fits and memory table](PERFORMANCE.md#tiled-video-scaling)
+explain why the grid pitch matters. No Linux timing enters a StudyPC comparison.
+
+### Rebuild the charts
+
+Run `python tools/qualification_graphs.py` from the repository root and use
+`python tools/qualification_graphs.py --check` to check the four SVGs without
+writing. The [dated extract](graphs/2026-12-31.json) includes all 29 rows,
+the paired workload medians, the scaling measurements and the record commits
+and directories. `tests/python/test_qualification_graphs.py` checks the
+extract against the committed JSON for StudyPC slots 1–4 and item 294 under
+`bench/sweeps/`. The script reads the three Apple `item546_fdtd.json` files
+directly. The rolling Actions comparison uses `tools/benchmark_graph.py`.
+The version history stays under `tools/bench_history.py`.
+
 ## Half-cell grid shifts on 27 December 2026
 
 The [item 319 study](../bench/sweeps/2026-12-26_item319-grid-shifts/README.md) covers all 29 benchmark boards and all 794 open connections.
@@ -904,7 +1005,7 @@ this decision from a partial matrix or a comparison of different builds.
 
 ### Sealed evaluation log
 
-Use the 17 held-out boards only for a final yes or no on a proposed default.
+The original protocol reserved 17 boards for a single proposal.
 Before access, append a dated entry here. Give the proposal ID, operator, frozen
 commit and binary hashes, options, rules, KiCad version, corpus revision and
 pass criteria. Specify the current default as the control. Require all 17 valid
@@ -936,6 +1037,33 @@ There was no entry before the access. No router ran, and there is no routing res
 - **Options & pass criteria:** control `--pass-rollback --threads 12` vs candidate CRTP `--pass-rollback --conflict-repair --post-smooth-recovery --route-tidy --pour-layer-cost --threads 12` (plus 1-thread determinism check); required 20/20 valid pairs, zero new KiCad `10.0.9` DRC violations on every board for both arms, zero per-board clean-connection losses, byte-identical 1t/12t candidate `.ses` SHA-256, and positive combined clean-connection gain.
 - **Aggregate result & decision:** **20/20 valid pairs**, **1,975/2,220 vs 1,973/2,220 clean connections (`+2`, `0` losses)**, **20/20 byte-identical 1t==12t candidate sessions**, **FAILED the zero-new-DRC gate** due to `272` identical baseline+CRTP new DRC violations across 3 unseen boards (`199` `track_width`, `47` `drill_out_of_range`, `26` `via_diameter`; `0` new DRC on the other 17 boards) -> **`REJECT_KEEP_CURRENT_DEFAULTS`** (router defaults and golden hashes remain unchanged; no PC wall-clock speed claim from Linux `ub-2`).
 - **Evidence & retirement:** [bench/sealed_eval/2026-12-30_item225-heldout2/README.md](../bench/sealed_eval/2026-12-30_item225-heldout2/README.md) and [results.json](../bench/sealed_eval/2026-12-30_item225-heldout2/results.json) (verified by `tests/python/test_item225_sealed_eval_record.py`). **`bench/corpus/heldout2` is now OPENED & RETIRED** and must not be reused for tuning or future sealed decisions.
+
+#### Frozen comparisons and replay costs
+
+**30 December 2026. Both sets are now open and retired.** These entries
+summarize the frozen evaluation records. Keep both sets out of training,
+development, tuning and further decisions. No board identities appear here.
+
+Lee Farrand authorized both one-shot evaluations on Linux at
+`781b00cf1f837f46d9635caf2e2ea65081c12a5d` with KiCad 10.0.9. Each preserved
+placement and project rules, stripped pours, exported once and reused the same
+DSN. Both required every pair to complete, zero new DRC violations per arm,
+no board losing clean connections and identical 1-thread and 12-thread
+candidate sessions.
+
+| Proposal and UTC interval | Frozen comparison and additional rule | Aggregate decision |
+|---|---|---|
+| `item135-variant-portfolio-heldout1-2026-12-30` · ub-1 · 22:21:03 to 22:48:06 | Default vs `--variant-portfolio`. Require incumbent parity and a nonnegative gain. | **`PASS_KEEP_OPT_IN`**. 17/17 valid pairs, 1,073 → 1,074 of 1,082 clean connections, 568 → 532 vias, zero new DRC. All incumbent and thread checks passed. |
+| `item225-v03-defaults-crtp-heldout2-2026-12-30` · ub-2 · 22:40:45 to 22:44:38 | `--pass-rollback` vs the same plus `--conflict-repair --post-smooth-recovery --route-tidy --pour-layer-cost`. Require a strictly positive gain. | **`REJECT_KEEP_CURRENT_DEFAULTS`**. 20/20 pairs completed. Both arms added 272 errors on three boards each. The 17 DRC-clean pairs gained one connection, insufficient to pass. |
+
+Item 135 selected routes used 257,433,074 expansions against 284,193,561 for
+the control (−26,760,487). All variant attempts together used 1,583,972,412
+(+1,299,778,851). The winning route's count understates the search cost.
+
+| Evidence commit and record under `bench/sealed_eval/` | Frozen binary SHA-256 | Corpus manifest SHA-256 |
+|---|---|---|
+| `8b2a30a6c` · `2026-12-30_item135-heldout/results.json` | `1803be1e3233bd6dc4647894433ed81fd656e5a2197e89d95a7ffd26e35da6dc` | `025ef38f91a0cb061b03cca40afbcc6ba24ce66876dfc671ab8482f3d5931571` |
+| `2bdae9682` · `2026-12-30_item225-heldout2/results.json` | `ffd2180d9ef6081b1dc584e5c5090ec7fb31f8ae2248cf4bd9d30b70dec66699` | `cb715cd3a65bf49120790bc3c70851f5a763d3958ead4bad231ab186d2fb13e7` |
 
 ## Public power boards (item 255)
 

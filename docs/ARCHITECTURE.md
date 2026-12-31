@@ -8922,6 +8922,28 @@ and a bijection between source and output nets, allowing renames. Library-only
 documents have no placed pins. The importer also checks the pin numbers in the standalone
 library against the source definitions.
 
+## Qualification charts
+
+`tools/qualification_graphs.py` renders the four dated SVGs in [graphs](graphs/)
+from the StudyPC and scaling extract and the Apple field records. The
+[reproduction steps](BENCHMARKS.md#rebuild-the-charts) identify the inputs.
+
+## Integration at Merge Train 30
+
+At `42e19c128` the desktop `GuiApp` initializes `GuiLocalAiPanel`, supplies
+schematic and board context and calls it during rendering. The panel can
+start the sibling worker, check a local pack and run the copilot. The KiCad
+IPC plugin has a separate Python interface. The normal route needs neither
+a model nor an accelerator.
+
+The inventory below describes code built into the project. Build inclusion
+does not guarantee a live GUI control. For example, spatial overlays, the
+guided review board, privacy and persistence helpers and the Studio path
+tracer have standalone tests. The [hardware measurements](PERFORMANCE.md#studypc-workloads-on-31-december-2026)
+exercise probes. They do not measure those features inside the running
+editor. See the [user guide](USER_GUIDE.md#what-works-in-the-desktop-app)
+for the current desktop workflow.
+
 ## Merge Train 30 engines (items 95, 137, 202, 217, 263, 295, 641, and Phases CF, CN–DD)
 
 - **Portable parsing, transport, and large-board scaling:** `portable_from_chars.cpp`

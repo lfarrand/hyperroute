@@ -1,5 +1,21 @@
 # HyperRoute: status
 
+**31 December 2026 · Merge Train 30 at `a8b163991`.** The [overnight
+StudyPC run](docs/BENCHMARKS.md#studypc-on-31-december-2026) at `42e19c128` connected
+6,729/7,523 on 29 boards in 465.71 s with ordinary pages. KiCad 10.0.9 found
+zero new DRC violations and 15 complete boards. All session hashes matched
+`pc/0038` and `krt-boards/0032`. Three expansion counts changed. The separate
+[large-board screen](docs/PERFORMANCE.md#slot-4-large-boards-and-interactive-work)
+found 199 undersized drills on `polarfire-som`. Fix the via minimum and retest.
+
+The [four slots](docs/BENCHMARKS.md#four-overnight-slots) include Zen 5,
+RX 9070 XT and Studio measurements. CPU routing remains the default. The
+[sealed evaluations](docs/BENCHMARKS.md#sealed-evaluation-log) left the
+portfolio optional and routing defaults unchanged. The [desktop GUI ZIPs](docs/USER_GUIDE.md#standalone-desktop-archives)
+are workflow artifacts. The tag upload still omits them. No Round 5 model
+qualified. [Next work](docs/ROADMAP.md#work-ahead) includes desktop integration,
+Round 6 and the longer-term [2030+ proposals](docs/ROADMAP.md#hyperroute-2030).
+
 The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.py` writes them.
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
@@ -3200,6 +3216,13 @@ a screen, not a verdict (AGENTS.md, "Speed is measured on Lee's PC").
   figures are the vendor's: no independent benchmark was found.
 
 ## Latest measurements, and where each came from
+
+- **31 December 2026.** [StudyPC](docs/BENCHMARKS.md#studypc-on-31-december-2026)
+  recorded 2,805/2,835 in 156.08 s on the demos and 3,924/4,688 in 309.63 s
+  on KRT. The [Actions comparison](docs/OTHER_ROUTERS.md#published-comparison-on-31-december-2026)
+  used another revision. Its KRT count was 3,940/4,688. The [Apple results](docs/BENCHMARKS.md#apple-silicon-on-30-december-2026)
+  use same-host ratios. [Linux scaling](docs/PERFORMANCE.md#tiled-video-scaling)
+  gives counts and memory through 46,656 connections.
 
 - **21 December 2026.** The [default records](docs/BENCHMARK_HISTORY.md) include route quality and clearance checks for both suites.
   KiCad 10.0.9 counted 2,805/2,835 on the demos (`pc/0035`) and 3,940/4,688 on KRT (`krt-boards/0028`).

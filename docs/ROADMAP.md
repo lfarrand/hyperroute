@@ -1,8 +1,79 @@
 # HyperRoute roadmap
 
-**The order of future work is in [PLAN.md](PLAN.md)** (numbered items, re-planned 2026-11-18 and re-assessed 2026-11-19: 20 open, 21 to 26 added).
-This page records what was built and why. Where a "Next" list below disagrees with the plan, the
-plan is right: speed and incremental routing now come before the remaining completion work.
+The [implementation plan](PLAN.md#4-the-items) sets priorities and dependencies.
+This page records what the project has built and where measurements changed
+the next steps. The early “Next” lists below describe decisions at the time.
+
+## Merge Train 30 at 31 December 2026
+
+At `42e19c128` the default router is deterministic, multi-core and CPU based.
+The KiCad 10 IPC plugin runs the round trip in the editor. The standalone
+desktop app can launch jobs and inspect boards. [Native formats](CROSS_FORMAT.md)
+include supported KiCad, Altium and Allegro inputs. Session checks still need
+confirmation inside the licensed destination editors.
+
+- **Desktop distribution.** Commit `8dd447f21` added [GUI ZIPs](USER_GUIDE.md#standalone-desktop-archives)
+  for Windows x86-64, Linux x86-64 and macOS arm64. The workflow collects
+  them separately. Tag publication still selects the nine CLI and plugin ZIPs.
+  Verify publication and the Python helpers for prompt generation before release.
+- **Qualification.** The [four StudyPC slots](BENCHMARKS.md#four-overnight-slots)
+  recorded 6,729/7,523 connections, 15 complete boards, 465.71 s in one default
+  pass and no new errors on the 29 development boards. The [six larger boards](PERFORMANCE.md#slot-4-large-boards-and-interactive-work)
+  exposed the `polarfire-som` drill floor. The [sealed decisions](BENCHMARKS.md#sealed-evaluation-log)
+  keep the variant portfolio optional and retain current defaults.
+- **Hardware.** Zen 5 vector operations, RX 9070 XT HIP and Vulkan kernels,
+  Studio ray tracing and [Mac field solvers](BENCHMARKS.md#apple-silicon-on-30-december-2026)
+  have measured workloads. The CPU verifier remains authoritative. The
+  [tiled Linux study](PERFORMANCE.md#tiled-video-scaling) reached 46,656
+  connections and identified clean-up as the fastest-growing phase.
+- **Build checks.** The item 146 Linux x86-64 record (`948cfc4ab`) checked
+  hardened libstdc++, 12 golden hashes, GUI analysis with clang-tidy-18 and
+  eight AVX2 mutations. Tests caught all eight. AVX-512 was outside the audit.
+  Full CTest still reported two failures in the hardened build and one in the
+  ordinary build. This record alone cannot clear release checks.
+
+## Work ahead
+
+First correct the drill minimum and repeat the failing round trip. Investigate
+corridor profiling overhead, clean-up growth and the cost of the last open
+connections. Keep changes to defaults subject to all-board DRC and connectivity
+checks. Some Merge Train 30 engines have library tests but still need editor
+integration. See the [architecture notes](ARCHITECTURE.md#integration-at-merge-train-30).
+
+| Phase | Items | Remaining work |
+|---|---|---|
+| DA | 920–925 | Connect streaming, cancellation, change previews, missing-input prompts and pack setup to one desktop workflow. |
+| DB and DC | 926–950 | Integrate and validate field solvers, meshing, packaging reliability and multiphysics results against independent references. |
+| DD | 951–958 | Bring spatial questions, fast local queries, progressive checks, review, citations and session recovery into the editor. |
+
+### Local AI from Round 5 to Round 6
+
+The [M5 Max Round 5 record](../bench/sweeps/2026-12-30_v8-optionb-r5-m5max/README.md)
+shows more correct answers overall for each export. Lite, Fast and MoE lost
+answers their parents got right. Pro guessed missing facts and failed Auto-Fix.
+**None qualified.** The [RX 7900 XTX release check](../bench/sweeps/2026-12-30_ai-live-qual-ub5-rx7900xtx/README.md)
+also failed its policy check. The desktop worker and a release-approved model
+are separate deliverables.
+
+Round 6 needs new independent evaluation material, no regressions, grounded
+citations, safe refusal and verified edit, undo and rollback behaviour. Do not
+reuse the retired evaluation set. Hardware checks and offline signing still
+apply. Item 968 proposes training smaller models on verifier-checked examples
+from other tiers and using reinforcement learning with verifiable rewards
+(RLVR). This work is planned. It does not activate learning on a user's board.
+
+## HyperRoute 2030+
+
+These five proposed phases follow the [vision study](research/hyperroute-2030-vision-2026-12-30/NOTES.md).
+The item ranges identify scope and carry no release date.
+
+| Phase | Items | Planned outcome |
+|---|---|---|
+| DE | 959–964 | Check power sequencing, firmware and FPGA pin ownership and sampling windows. Carry fabrication proofs with reusable designs and merge board changes by meaning. |
+| DF | 965–968 | Connect local instruments, calibrate simulations from measurements, select test coupons and train models against verified results. |
+| DG | 969–971 | Explore curved routing, integrated passives and redundant channels with physical separation guarantees. |
+| DH | 972–976 | Design test fixtures and boundary-scan vectors, qualify replacements, model solder yield and support repair. |
+| DI | 977–980 | Extend routing to chiplet interposers, photonics, conformal structures and extreme environments. |
 
 ## Track width and clearance (item 499, 26 December 2026)
 
@@ -27,7 +98,7 @@ KiCad can omit the gap check for a pair that HyperRoute accepts. The check prese
 
 ## Schematic viewer (item 419, 26 December 2026)
 
-The [desktop viewer](USER_GUIDE.md#view-a-schematic) shows each use of a child sheet in the tree.
+The [desktop viewer](USER_GUIDE.md#edit-a-schematic) shows each use of a child sheet in the tree.
 The full sheet path identifies the instance. The viewer keeps a separate view for each path.
 
 ## Local PCB workspace (items 415 and 416, 26 December 2026)

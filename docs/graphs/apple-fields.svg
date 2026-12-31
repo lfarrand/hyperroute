@@ -1,0 +1,46 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="448" viewBox="0 0 1040 448" role="img" aria-labelledby="title desc">
+<title id="title">Apple Silicon   /   Binary64 field updates</title><desc id="desc">30 Dec 2026   ·   Item 546   ·   One warm-up, five rounds   ·   Scalar CPU median ÷ same-Mac median</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1040.00" height="94" fill="#102d46"/>
+<text x="28" y="40" text-anchor="start" font-size="26" font-weight="700" fill="#ffffff">Apple Silicon   /   Binary64 field updates</text>
+<text x="28" y="73" text-anchor="start" font-size="17" font-weight="400" fill="#ddecfa">30 Dec 2026   ·   Item 546   ·   One warm-up, five rounds   ·   Scalar CPU median ÷ same-Mac median</text>
+<text x="28" y="144" text-anchor="start" font-size="20" font-weight="700" fill="#102d46">M1 Max</text>
+<text x="28" y="172" text-anchor="start" font-size="16" font-weight="400" fill="#405b71">128 × 128 × 64</text>
+<text x="233" y="136" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">Metal</text>
+<rect x="318" y="121" width="585.00" height="17" fill="#dce7ee"/>
+<rect x="318" y="121" width="497.66" height="17" fill="#2460ab"/>
+<rect x="768" y="117" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="136" text-anchor="end" font-size="19" font-weight="700" fill="#2460ab">1.11×</text>
+<text x="233" y="168" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">NEON</text>
+<rect x="318" y="153" width="585.00" height="17" fill="#dce7ee"/>
+<rect x="318" y="153" width="543.31" height="17" fill="#00796b"/>
+<rect x="768" y="149" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="168" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">1.21×</text>
+<text x="28" y="236" text-anchor="start" font-size="20" font-weight="700" fill="#102d46">M4 Pro</text>
+<text x="28" y="264" text-anchor="start" font-size="16" font-weight="400" fill="#405b71">128 × 128 × 64</text>
+<text x="233" y="228" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">Metal</text>
+<rect x="318" y="213" width="585.00" height="17" fill="#dce7ee"/>
+<rect x="318" y="213" width="489.38" height="17" fill="#2460ab"/>
+<rect x="768" y="209" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="228" text-anchor="end" font-size="19" font-weight="700" fill="#2460ab">1.09×</text>
+<text x="233" y="260" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">NEON</text>
+<rect x="318" y="245" width="585.00" height="17" fill="#dce7ee"/>
+<rect x="318" y="245" width="552.32" height="17" fill="#00796b"/>
+<rect x="768" y="241" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="260" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">1.23×</text>
+<text x="28" y="328" text-anchor="start" font-size="20" font-weight="700" fill="#102d46">M5 Max</text>
+<text x="28" y="356" text-anchor="start" font-size="16" font-weight="400" fill="#405b71">129 × 129 × 65</text>
+<text x="233" y="320" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">Metal</text>
+<rect x="318" y="305" width="585.00" height="17" fill="#dce7ee"/>
+<rect x="318" y="305" width="492.78" height="17" fill="#2460ab"/>
+<rect x="768" y="301" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="320" text-anchor="end" font-size="19" font-weight="700" fill="#2460ab">1.10×</text>
+<text x="233" y="352" text-anchor="start" font-size="17" font-weight="400" fill="#102d46">NEON</text>
+<rect x="318" y="337" width="585.00" height="17" fill="#dce7ee"/>
+<rect x="318" y="337" width="553.53" height="17" fill="#00796b"/>
+<rect x="768" y="333" width="2.00" height="25" fill="#102d46"/>
+<text x="1010" y="352" text-anchor="end" font-size="19" font-weight="700" fill="#00796b">1.23×</text>
+<text x="28" y="420" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">Marker = scalar on that Mac (1×). Grids differ. Compare arms within each host only.</text>
+</g>
+</svg>

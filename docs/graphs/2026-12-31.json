@@ -1,0 +1,62 @@
+{
+  "revision": "42e19c1289a8b89e789c64ddaf40f9186fc13993",
+  "sources": [
+    ["3d5083711fe9701f0148f2d21b0b61753a88f114", "bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546"],
+    ["06b5031fc4a40e14a7ca95cf5e4b7882908798bb", "bench/sweeps/2026-12-31_studypc-exclusive-m2-slot2-routing-core"],
+    ["23696b7d293b49dd05214992baa09f9ee2be8a14", "bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio"],
+    ["0ba2cd3d4301ca6527b091099e296fb9d334fdac", "bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail"],
+    ["3b0194803a54c9e6d25b809ff34728debfd950c5", "bench/sweeps/2026-12-30_item294-video-scaling-46k-ub4"]
+  ],
+  "board_columns": ["suite","board","routed","connections","new_drc","wall_s","vias","expansions"],
+  "boards": [
+    ["demo", "ecc83-pp", 20, 20, 0, 0.0553, 0, 51955],
+    ["demo", "interf_u", 198, 200, 0, 4.065, 86, 32889047],
+    ["demo", "pic_programmer", 125, 125, 0, 1.3155, 4, 3247439],
+    ["demo", "StickHub", 222, 226, 0, 2.2982, 50, 8840897],
+    ["demo", "multichannel_mixer-unrouted", 160, 160, 0, 0.8971, 38, 4342918],
+    ["demo", "complex_hierarchy", 112, 112, 0, 0.5153, 1, 1029658],
+    ["demo", "kit-dev-coldfire-xilinx_5213", 534, 534, 0, 39.2162, 359, 251654514],
+    ["demo", "video", 1434, 1458, 0, 107.7162, 927, 1003230893],
+    ["krt", "cap_chain", 4, 4, 0, 0.0391, 0, 3252],
+    ["krt", "esp_prog", 45, 46, 0, 0.2359, 14, 882569],
+    ["krt", "fb_t2q_fresh", 115, 139, 0, 23.3148, 124, 155665937],
+    ["krt", "fb_t2q_human", 118, 139, 0, 17.9335, 115, 127439869],
+    ["krt", "fb_t2q_pairs", 115, 139, 0, 22.2802, 124, 155665937],
+    ["krt", "fb_t2q_pairs2", 118, 139, 0, 13.6316, 103, 117590150],
+    ["krt", "flat_hierarchy", 127, 127, 0, 2.3735, 2, 5283367],
+    ["krt", "glasgow_revC", 739, 811, 0, 33.6478, 266, 233218779],
+    ["krt", "haasoscope_pro_max_test", 336, 544, 0, 137.2892, 173, 2046280318],
+    ["krt", "lvds_converter_dualclk", 54, 54, 0, 0.2942, 17, 1547820],
+    ["krt", "orangecrab_ext_pll", 542, 735, 0, 20.5317, 124, 220780953],
+    ["krt", "qfn_csi_underpad_diff", 4, 4, 0, 0.2653, 3, 1511886],
+    ["krt", "qfn_diffpair_escape", 1, 1, 0, 0.0389, 0, 4],
+    ["krt", "qfn_interior_pads", 3, 3, 0, 0.0399, 0, 38],
+    ["krt", "qfn_underpad_coupling", 0, 0, 0, 0.0336, 0, 0],
+    ["krt", "rp2350_fpga_eensy_prePlane", 179, 227, 0, 8.3576, 79, 98788999],
+    ["krt", "sonde_u", 66, 66, 0, 0.4846, 3, 1221785],
+    ["krt", "splitflap_driver", 201, 201, 0, 1.7752, 96, 9764432],
+    ["krt", "tigard", 290, 290, 0, 2.0041, 108, 16395620],
+    ["krt", "ulx3s", 689, 827, 0, 23.9983, 256, 502891487],
+    ["krt", "watchy", 178, 192, 0, 1.0582, 73, 7190299]
+  ],
+  "screen_columns": ["slot","item","workload","reference_ms","candidate_ms"],
+  "screens": [
+    [1, 639, "SPICE · fresh vs prepared, 16 workers", 8045.8785, 764.784],
+    [2, 291, "video · corridor profiling on", 107491.8, 123391.1],
+    [3, 833, "Zen 5 · AVX-512 spatial compaction", 165.7163, 16.8375],
+    [3, 216, "Vulkan · capsule clearance", 6807.1057, 378.085],
+    [3, 213, "HIP · zero-copy wave ring", 740.0669, 43.6759],
+    [3, 212, "HIP · exact integer raster", 161.9437, 17.4205],
+    [4, 96, "Thermal placement · 1 vs 16 threads", 7413.956, 737.4935]
+  ],
+  "studio_2048x1400_256spp_ms": 2884.082,
+  "scale_columns": ["tiles","connections","routed","rss_1t_mib","max_rss_4t_mib","pitch_um"],
+  "scaling": [
+    [1, 1458, 1434, 1479.1640625, 3823.1015625, 90.714286],
+    [2, 2916, 2774, 3199.70703125, 5226.03515625, 90.714286],
+    [4, 5832, 5650, 4577.40234375, 7055.0234375, 102.5],
+    [8, 11664, 11197, 5254.12890625, 8414.98046875, 135.887169],
+    [16, 23328, 22502, 5435.9765625, 9077.97265625, 192.275603],
+    [32, 46656, 44996, 5910.69921875, 9124.14453125, 272.143824]
+  ]
+}
