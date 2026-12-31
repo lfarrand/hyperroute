@@ -762,3 +762,214 @@ TEST_CASE("EMC config parser, JSON and offline HTML reports are deterministic wi
 
     fs::remove_all(tmp_dir);
 }
+
+namespace {
+EmcAuditOptions shell_options() {
+    return parse_emc_config_json(R"({
+        "shell_esd": {
+            "ground_net":"GND", "layer":"In1.Cu", "cell_mm":1,
+            "shell_pads":{"J1":["S"]}, "exit_pads":{"P1":"1"},
+            "sensitive_ic_a":{"U1":5}, "capacitor_ratings_v":{"C1":50},
+            "tab_nh":0.8, "via_nh":0.2, "stitch_radius_mm":2, "spike_limit_v":20
+        }
+    })");
+}
+
+KiCadPcb shell_board(bool rc, bool same_edge = false, int tabs = 1) {
+    TestPcbBuilder b;
+    b.width_mm = 31;
+    b.height_mm = 21;
+    b.add_rect_zone("GND", "In1.Cu", 0, 0, 31, 21);
+    std::string pads;
+    for (int i = 0; i < tabs; ++i) {
+        const double dy = (i - (tabs - 1) * 0.5) * 0.8;
+        pads += b.smd_pad("S", 0, dy, 0.4, 0.4, rc ? "SHIELD" : "GND");
+        if (!rc) b.add_via(0.95, 10.5 + dy, 0.35, 0.15, "GND");
+    }
+    b.add_part("Connector", "J1", "USB_C", 0.5, 10.5, pads);
+    b.add_via(1, 11, 0.35, 0.15, "VCC");
+    b.add_via(10, 11, 0.35, 0.15, "GND");
+    if (rc) {
+        const auto pair = b.smd_pad("1", 1, 0, 0.4, 0.4, "SHIELD") + b.smd_pad("2", 0, 0, 0.4, 0.4, "GND");
+        b.add_part("Device:R", "R1", "1M", 0.5, 9.5, pair);
+        b.add_part("Device:C", "C1", "4.7nF", 0.5, 11.5, pair);
+    }
+    b.add_part("Power", "P1", "Power", same_edge ? 0.5 : 30.5, same_edge ? 5.5 : 10.5,
+               b.th_pad("1", 0, 0, 0.6, 0.3, "GND"));
+    b.add_part("IC", "U1", "SoC", 15.5, 10.5,
+               R"((fp_rect (start -3 -3) (end 3 3) (stroke (width 0.05) (type solid))
+                   (fill none) (layer "F.CrtYd")))");
+    return read_kicad_pcb(b.build());
+}
+}  // namespace
+
+TEST_CASE("The EMC audit checks both shell capacitor voltages and requires a rating", "[795][emc_audit]") {
+    auto opt = shell_options();
+    auto pcb = shell_board(true);
+    auto report = audit_emc(pcb, nullptr, opt);
+    REQUIRE(report.shells.size() == 1);
+    const auto& s = report.shells.front();
+    REQUIRE(s.contact_8kv.bond == ShellBond::HybridRC);
+    CHECK(s.contact_8kv.bleed_s == Catch::Approx(0.0047));
+    CHECK(s.capacitor == "C1");
+    std::vector<double> voltages;
+    for (const auto& f : report.findings) {
+        if (f.kind != EmcRuleKind::ShellCapOvervoltage) continue;
+        REQUIRE(f.threshold_value == 50);
+        voltages.push_back(f.measured_value.value());
+    }
+    REQUIRE(voltages.size() == 2);
+    CHECK(std::round(voltages[0]) == 124);
+    CHECK(std::round(voltages[1]) == 249);
+    CHECK(render_emc_audit_html(report).find("HybridRC") != std::string::npos);
+    CHECK(format_emc_audit_json(report).find("emc.shell_rc_cap_overvoltage") != std::string::npos);
+
+    opt.shell_esd->capacitor_ratings_v["C1"] = 1000;
+    const auto safe = audit_emc(pcb, nullptr, opt);
+    REQUIRE(safe.shells.at(0).contact_8kv.assessed);
+    CHECK_FALSE(has_rule(safe, EmcRuleKind::ShellCapOvervoltage));
+    opt.shell_esd->capacitor_ratings_v.clear();
+    const auto unknown = audit_emc(pcb, nullptr, opt);
+    CHECK_FALSE(unknown.shells.at(0).contact_8kv.assessed);
+    CHECK(has_rule(unknown, EmcRuleKind::Unassessed));
+    CHECK(has_rule(unknown, EmcRuleKind::EsdReturnCrossing));
+    CHECK(format_emc_audit_json(unknown).find(R"("rating_v":null)") != std::string::npos);
+    CHECK(render_emc_audit_html(unknown).find("Stress unassessed") != std::string::npos);
+    pcb.footprints.at(1).dnp = true;
+    CHECK(audit_emc(pcb, nullptr, opt).shells.at(0).contact_8kv.bond == ShellBond::Unknown);
+}
+
+TEST_CASE("The EMC audit counts each local ground via once and checks the spike", "[795][emc_audit]") {
+    auto opt = shell_options();
+    const auto one = audit_emc(shell_board(false), nullptr, opt);
+    REQUIRE(one.shells.size() == 1);
+    CHECK(has_rule(one, EmcRuleKind::ShellSingleTab));
+    CHECK(one.shells[0].contact_8kv.spike_v == Catch::Approx(37.5));
+    CHECK(render_emc_audit_html(one).find("37.5 V") != std::string::npos);
+    auto pcb = shell_board(false, false, 4);
+    const auto four = audit_emc(pcb, nullptr, opt);
+    CHECK_FALSE(has_rule(four, EmcRuleKind::ShellSingleTab));
+    CHECK(four.shells.at(0).connection.stitching_vias == 4);
+    CHECK(four.shells.at(0).contact_8kv.spike_v == Catch::Approx(9.375));
+    opt.shell_esd->spike_limit_v = 9;
+    CHECK(has_rule(audit_emc(pcb, nullptr, opt), EmcRuleKind::GroundJoinRisk));
+    pcb.vias.clear();
+    CHECK_FALSE(audit_emc(pcb, nullptr, opt).shells.at(0).contact_8kv.assessed);
+}
+
+TEST_CASE("The EMC audit conserves return current and screens each IC courtyard", "[795][emc_audit]") {
+    const auto opt = shell_options();
+    const auto pcb = shell_board(false);
+    const auto opposite = audit_emc(pcb, nullptr, opt);
+    const auto same = audit_emc(shell_board(false, true), nullptr, opt);
+    for (const auto* report : {&opposite, &same}) {
+        const auto& s = report->shells.at(0);
+        REQUIRE(s.relative_error.has_value());
+        CHECK(*s.relative_error <= 0.01);
+        CHECK(s.exit_a.at("P1.1") == Catch::Approx(30).epsilon(0.01));
+    }
+    const double across = opposite.shells.at(0).courtyard_inflow_a.at("U1");
+    CHECK(std::round(across) == 11);
+    CHECK(same.shells.at(0).courtyard_inflow_a.at("U1") * 3 <= across);
+    CHECK(has_rule(opposite, EmcRuleKind::EsdReturnCrossing));
+    CHECK_FALSE(has_rule(same, EmcRuleKind::EsdReturnCrossing));
+    const auto json = format_emc_audit_json(opposite);
+    CHECK(json == format_emc_audit_json(audit_emc(pcb, nullptr, opt)));
+    CHECK(json.find("emc.esd_return_crosses_sensitive_ic") != std::string::npos);
+    detail::JsonValue root;
+    std::string error;
+    REQUIRE(detail::StrictJsonParser(json).parse(root, error));
+    CHECK(root.obj_val.at("shell_esd").arr_val.size() == 1);
+}
+
+TEST_CASE("Incomplete shell and return evidence cannot pass the EMC audit", "[795][emc_audit]") {
+    auto opt = shell_options();
+    auto pcb = shell_board(false);
+    opt.shell_esd->exit_pads.clear();
+    const auto missing = audit_emc(pcb, nullptr, opt);
+    CHECK_FALSE(missing.shells.at(0).relative_error);
+    CHECK(has_rule(missing, EmcRuleKind::Unassessed));
+    opt.shell_esd->exit_pads["P1"] = "9";
+    CHECK_FALSE(audit_emc(pcb, nullptr, opt).shells.at(0).relative_error);
+    opt = shell_options();
+    opt.shell_esd->sensitive_ic_a["U2"] = 1;
+    CHECK_FALSE(audit_emc(pcb, nullptr, opt).shells.at(0).relative_error);
+    opt = shell_options();
+    opt.shell_esd->cell_mm = 0.001;
+    CHECK_FALSE(audit_emc(pcb, nullptr, opt).shells.at(0).relative_error);
+    pcb.zones.clear();
+    CHECK_FALSE(audit_emc(pcb, nullptr, shell_options()).shells.at(0).relative_error);
+    pcb.footprints.front().pads.front().net_name.clear();
+    const auto floating = audit_emc(pcb, nullptr, opt);
+    CHECK(has_rule(floating, EmcRuleKind::ShellFloating));
+    CHECK(render_emc_audit_html(floating).find("Floating") != std::string::npos);
+    opt.shell_esd->shell_pads["J1"].insert("X");
+    const auto unknown = audit_emc(pcb, nullptr, opt);
+    CHECK(unknown.shells.at(0).contact_8kv.bond == ShellBond::Unknown);
+    CHECK(format_emc_audit_json(unknown).find("Unknown") != std::string::npos);
+    CHECK_FALSE(esd_partition({1, 1, {1}, {}, {}}, {0, 0}, 30));
+    for (double invalid : {0.0, -1.0}) {
+        ShellConnection s{};
+        s.traced = true;
+        s.rating_v = 1000;
+        s.capacitance_f = invalid;
+        s.bleed_ohm = 1e6;
+        CHECK_FALSE(audit_shell(s, 8).assessed);
+        s.capacitance_f = 4.7e-9;
+        s.bleed_ohm = invalid;
+        CHECK_FALSE(audit_shell(s, 8).assessed);
+    }
+}
+
+TEST_CASE("The EMC configuration rejects invalid shell data", "[795][emc_audit]") {
+    for (const auto* text : {R"({"shell_esd":false})", R"({"shell_esd":{"layer":""}})",
+                             R"({"shell_esd":{"cell_mm":0}})", R"({"shell_esd":{"typo":5}})",
+                             R"({"shell_esd":{"shell_pads":{"J1":[]}}})"})
+        CHECK_THROWS_AS(parse_emc_config_json(text), std::invalid_argument);
+}
+
+TEST_CASE("Shell pin functions identify external connectors without signal nets", "[795][emc_audit]") {
+    auto pcb = shell_board(false);
+    auto& first = pcb.footprints.front();
+    first.pads.front().pin_function = "SHIELD";
+    auto second = first;
+    second.reference = "J2";
+    second.pads.front().pin_function = "SHELL";
+    second.pads.front().net_name.clear();
+    pcb.footprints.push_back(second);
+    auto opt = shell_options();
+    opt.shell_esd->shell_pads.clear();
+    CHECK(audit_emc(pcb).shells.empty());
+    const auto report = audit_emc(pcb, nullptr, opt);
+    REQUIRE(report.shells.size() == 2);
+    CHECK(report.shells[0].reference == "J1");
+    CHECK(report.shells[0].contact_8kv.bond == ShellBond::DirectGround);
+    CHECK(report.shells[1].contact_8kv.bond == ShellBond::Floating);
+    std::swap(pcb.footprints.front(), pcb.footprints.back());
+    CHECK(format_emc_audit_json(audit_emc(pcb, nullptr, opt)) == format_emc_audit_json(report));
+}
+
+TEST_CASE("The shell audit rejects ambiguous RC branches and exit pads", "[795][emc_audit]") {
+    auto pcb = shell_board(true);
+    auto extra = pcb.footprints.at(2);
+    extra.reference = "C2";
+    pcb.footprints.push_back(extra);
+    const auto unknown = audit_emc(pcb, nullptr, shell_options());
+    CHECK(unknown.shells.at(0).contact_8kv.bond == ShellBond::Unknown);
+    CHECK(unknown.shells.at(0).capacitor.empty());
+
+    pcb = shell_board(false);
+    auto opt = shell_options();
+    auto other = pcb.footprints.at(1);
+    other.reference = "P2";
+    other.pads.front().position_um.y = 500;
+    pcb.footprints.push_back(other);
+    opt.shell_esd->exit_pads["P2"] = "1";
+    const auto report = audit_emc(pcb, nullptr, opt);
+    const auto& currents = report.shells.at(0).exit_a;
+    REQUIRE(currents.size() == 2);
+    CHECK(currents.at("P1.1") + currents.at("P2.1") == Catch::Approx(30).epsilon(0.01));
+    CHECK(render_emc_audit_html(report).find("Exit P2.1") != std::string::npos);
+    pcb.footprints.back().pads.push_back(other.pads.front());
+    CHECK_FALSE(audit_emc(pcb, nullptr, opt).shells.at(0).relative_error);
+}

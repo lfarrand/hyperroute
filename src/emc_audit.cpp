@@ -140,7 +140,7 @@ const char* emc_rule_code_name(EmcRuleKind kind) {
         case EmcRuleKind::ShellFloating: return "emc.shell_floating";
         case EmcRuleKind::ShellSingleTab: return "emc.shell_single_tab";
         case EmcRuleKind::ShellCapOvervoltage: return "emc.shell_rc_cap_overvoltage";
-        case EmcRuleKind::EsdReturnCrossing: return EsdPartition::crossing_code.data();
+        case EmcRuleKind::EsdReturnCrossing: return "emc.esd_return_crosses_sensitive_ic";
         case EmcRuleKind::Unassessed: return "emc.unassessed";
     }
     return "emc.unassessed";
@@ -1557,7 +1557,8 @@ EmcAuditReport audit_emc(const KiCadPcb& pcb,
                 }
             }
         }
-        if (io_nets.empty()) continue;
+        // A shell can be the only connected pin on an external connector.
+        if (io_nets.empty() && !options.shell_esd) continue;
 
         EmcIoConnectorSpec auto_spec;
         auto_spec.ref = fp.reference;
@@ -2285,6 +2286,8 @@ std::string render_emc_audit_html(const EmcAuditReport& report) {
             } else if (peak.bond == ShellBond::DirectGround && peak.assessed) {
                 o << " &middot; Spike at 8 kV &middot; " << format_num(peak.spike_v) << " V";
             }
+            for (const auto& [exit, amps] : shell.exit_a)
+                o << " &middot; Exit " << html_escape(exit) << " at 8 kV &middot; " << format_num(amps) << " A";
             for (const auto& [ic, amps] : shell.courtyard_inflow_a)
                 o << " &middot; " << html_escape(ic) << " at 8 kV &middot; " << format_num(amps) << " A";
             o << "</p>\n";
