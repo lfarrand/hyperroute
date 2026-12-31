@@ -693,6 +693,11 @@ struct CompiledRuleArea {
     Shape polygon_shape;  // with the cutouts as holes
     Box bbox_um;
 
+    bool matches_scope(const std::string& pattern) const {
+        if (pattern.starts_with("InRoom(")) return room && pattern == room_scope(name);
+        return !name.empty() && glob_match(pattern, name);
+    }
+
     bool contains(Vec2 p) const {
         return point_in_or_on_polygon(p, outline_um, bbox_um) &&
                (polygon_shape.holes.empty() || dist_point_shape(p, polygon_shape) <= kZeroGap);
@@ -5417,9 +5422,7 @@ bool DruRuleEngine::has_rule_area(const std::string& pattern, int layer_idx) con
     for (const auto& area : impl_->areas) {
         if (layer_idx >= 0 && !area.all_layers &&
             (layer_idx >= 64 || !(area.layer_mask & (std::uint64_t{1} << layer_idx)))) continue;
-        if (pattern.starts_with("InRoom(")) {
-            if (area.room && pattern == "InRoom('" + area.name + "')") return true;
-        } else if (!area.name.empty() && glob_match(pattern, area.name)) return true;
+        if (area.matches_scope(pattern)) return true;
     }
     return false;
 }
@@ -5428,7 +5431,7 @@ bool DruRuleEngine::rule_areas_overlap(const std::string& first, const std::stri
     auto matches = [layer_idx](const CompiledRuleArea& area, const std::string& pattern) {
         return (area.all_layers || (layer_idx >= 0 && layer_idx < 64 &&
                 (area.layer_mask & (std::uint64_t{1} << layer_idx)))) &&
-               !area.name.empty() && (pattern.starts_with("InRoom(") ? area.room && pattern == "InRoom('" + area.name + "')" : glob_match(pattern, area.name));
+               area.matches_scope(pattern);
     };
     for (const auto& a : impl_->areas) {
         if (!matches(a, first)) continue;
@@ -6729,7 +6732,7 @@ std::uint64_t DruRuleEngine::state_fingerprint() const {
         hash_str(h, a.name);
         hash_u64(h, a.layer_mask);
         hash_u64(h, a.all_layers ? 1ULL : 0ULL);
-        hash_u64(h, a.is_keepout ? 1ULL : 0ULL);
+        hash_u64(h, (a.is_keepout ? 1ULL : 0ULL) | (a.room ? 2ULL : 0ULL));
         hash_u64(h, (a.keepout.disallow_tracks ? 1ULL : 0ULL) |
                         (a.keepout.disallow_vias ? 2ULL : 0ULL) |
                         (a.keepout.disallow_pads ? 4ULL : 0ULL) |

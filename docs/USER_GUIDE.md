@@ -1001,6 +1001,45 @@ python3 tools/library_snapshot.py update snapshots candidate/unit.kicad_pcb --ap
    `approval` value. The tool checks both revisions again before it switches `CURRENT`.
    To go back, preview and approve the board in the previous revision as the candidate.
 
+### Repeat a sheet and copy room formats
+
+Use the C++ interface in `include/kr/multichannel_rooms.hpp`. Use KiCad 10.0.9
+with named nets. Put `kicad-cli` on the search path.
+
+1. Set `RepeatCircuit::sheet.expression` to `Repeat(Driver, 1, N)`.
+   Set `sheet.count` to 4 for four phases. Supply the schematic components
+   in `parts`. Give each pin a number and a net. Use `PWM[1..N]` for one
+   bus member per phase. List common nets such as `VCC` in `sheet.shared`.
+   Set `ref_format` and `net_format` on the sheet to change the defaults
+   `{ref}_CH{index}` and `{net}_CH{index}`.
+2. Set the room origin, size and pitch in micrometres. Call `compile_circuits`
+   with all ranges. Each result has a placement slice, a room, a net map and
+   the components with their new references and pins.
+3. For a manual room, supply a name, a binding and a simple polygon.
+   Add `room.rule_area()` to `DruEngineConfig::extra_rule_areas`.
+   Use `InRoom('Driver/CH1')` in a rule. The boundary belongs to the room.
+   Use `room.scope()` as the region of a workbook clearance pair.
+   Both objects must be in the room for this pair to match.
+4. Place and route the source channel. Keep each copper item inside the room.
+   Supply the matching footprints on the same board sides for the other channels.
+   Leave the target rooms free of routed copper. Supply the board, project and
+   rule bytes in `ZoneRefillInput`. Call `copy_room_formats` with all targets.
+   Each transform turns the board coordinates about the origin in quarter turns
+   from +X towards +Y. It then adds the offset in micrometres.
+5. Use `command.apply(board)` to get the new board. Use
+   `command.apply(new_board, true)` to undo all copies. A stale board, a
+   missing pin or net, a changed pour, a DRC violation or an open connection
+   stops the edit.
+
+For an offline library, use `save_design_snippet` with one complete leaf sheet
+and its board. Give each connected pad a unique pin number on its component.
+Use named labels for nets that you want to rename. Use `paste_design_snippet`
+with the destination project, a one-to-one map for all references, a one-to-one
+map for all nets and a board transform. The copper layer names must match.
+The result contains a separate sheet document and one board command.
+The caller adds that sheet to the destination hierarchy. See
+`tests/test_multichannel_rooms.cpp` for both operations.
+
 ### Synchronize a linked design block
 
 Build the `kr_block_check` target. Put it on the search path or set

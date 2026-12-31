@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/constraint_workbook.hpp"
+#include "kr/multichannel_rooms.hpp"
 
 #include "assembly_csv.hpp"
 #include "kr/placement_io.hpp"
@@ -59,11 +60,12 @@ void validate(const Cell& c, const std::set<std::string>& classes, const DruRule
         std::find(fields.begin(), fields.end(), c.field) == fields.end() ||
         (!c.other.empty() && c.field != "clearance") || (!c.region.empty() && c.other.empty()))
         throw std::invalid_argument("invalid cell " + name);
-    for (const auto* part : {&c.row, &c.other, &c.layer, &c.region})
+    for (const auto* part : {&c.row, &c.other, &c.layer, &c.region}) {
         if (part == &c.region && c.region.starts_with("InRoom(")) continue;
-        else if (std::any_of(part->begin(), part->end(), [](unsigned char ch) { return ch < 32; }) ||
+        if (std::any_of(part->begin(), part->end(), [](unsigned char ch) { return ch < 32; }) ||
             part->find_first_of("*?'\\\r\n") != std::string::npos)
             throw std::invalid_argument("unsafe rule selector " + name);
+    }
     for (const auto& name_in_board : classes)
         if ((name_in_board != c.row && class_matches(c.row, name_in_board)) ||
             (!c.other.empty() && name_in_board != c.other && class_matches(c.other, name_in_board)))
@@ -883,7 +885,7 @@ void ConstraintWorkbook::compare(Preview& p) const {
     regions(board_.zones);
     regions(config_.extra_rule_areas);
     for (const auto& area : config_.extra_rule_areas)
-        if (area.is_room) probes.emplace("InRoom('" + area.name + "')", area.outline_um.at(0));
+        if (area.is_room) probes.emplace(room_scope(area.name), area.outline_um.at(0));
     bool clearance = false, width = false;
     for (int l = 0; l < old.num_layers(); ++l) {
         const auto& layer = old.layer_name(l);
