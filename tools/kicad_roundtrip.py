@@ -681,8 +681,7 @@ def export_dsn(pcbnew, board, dsn, hole_clearance_um=0.0):
 @contextlib.contextmanager
 def seeded_uuids(pcbnew, *paths):
     """KiCad gives each new item a random UUID. Seed it from the bytes of the input files, so that the
-    same inputs give the same board bytes. Other inputs must not give the same UUIDs:
-    violation_signature() uses them as identity. Random UUIDs start again at the end."""
+    same inputs give the same board bytes. Keep UUIDs as evidence. Restore random UUIDs at the end."""
     seed = hashlib.sha256("".join(str(file_sha256(p)) for p in paths).encode()).digest()
     pcbnew.KIID.SeedGenerator(int.from_bytes(seed[:4], "big"))
     try:
@@ -1837,24 +1836,117 @@ def import_ses(board_path, ses_path, out_path, reader=None):
     return out_path
 
 
-def violation_signature(v):
-    """Stable identity of a DRC violation: its type plus the UUIDs of the items involved."""
-    items = sorted(i.get("uuid") or i.get("description", "") for i in v.get("items", []))
-    return v.get("type", "") + "|" + "|".join(items)
+# KiCad 10.0.9 stops at 499 clearance or open items. Other types stop at 199.
+DRC_TYPE_CAP = 199
+
+
+def drc_limit(kind):
+    return 499 if kind in ("clearance", "unconnected_items") else DRC_TYPE_CAP
+
+
+def _physical():
+    # Some callers load this file by path.
+    here = os.path.dirname(os.path.abspath(__file__))
+    if here not in sys.path:
+        sys.path.insert(0, here)
+    import drc_physical_compare
+    return drc_physical_compare
+
+
+def _signature(key):
+    return key[0] + "|" + json.dumps(key[1:], separators=(",", ":"))
+
+
+def violation_signature(v, units="mm"):
+    """Use physical identity. Keep the old format for archived UUID lists without geometry."""
+    if "severity" not in v and not any("pos" in i for i in v.get("items", [])):
+        items = sorted(i.get("uuid") or i.get("description", "") for i in v.get("items", []))
+        return v.get("type", "") + "|" + "|".join(items)
+    physical = _physical()
+    return _signature(physical._finding(dict(v, severity=v.get("severity", "error")),
+                                        physical._SCALE[units], {}, {}).physical_key)
+
+
+def _findings(summary, side, reasons, caps, previous, observed):
+    """Check the full list before cancellation. Count both severities for each type."""
+    physical = _physical()
+    try:
+        if not isinstance(summary, dict):
+            raise ValueError("no report")
+        raw = summary.get("physical_report", summary)
+        if not isinstance(raw, dict):
+            raise ValueError("invalid report")
+        if "kicad_version" in raw and raw["kicad_version"] != "10.0.9":
+            reasons.append(f"{side} has unverified KiCad limits")
+        for source in (summary, raw) if raw is not summary else (raw,):
+            if (source.get("complete", True) is not True or source.get("status", "ok") not in ("ok", "complete")
+                    or any(source.get(k) for k in ("truncated", "drc_truncated", "incomplete", "malformed",
+                                                   "missing", "timed_out", "error", "saturated", "refusal_code",
+                                                   "unconnected_truncated"))):
+                reasons.append(f"{side} report is incomplete")
+        if not isinstance(raw["included_severities"], list) or set(raw["included_severities"]) != {"error", "warning"}:
+            reasons.append(f"{side} report does not cover errors and warnings")
+        scale = physical._SCALE[raw["coordinate_units"]]
+        rows, opens = raw["violations"], raw["unconnected_items"]
+        if not isinstance(rows, list) or not isinstance(opens, list):
+            raise ValueError("invalid finding lists")
+        findings = [physical._finding(v, scale, previous, observed) for v in rows]
+        for item in opens:
+            physical._finding(item, scale, {}, {})
+        counts = Counter(f.physical_key[0] for f in findings)
+        counts["unconnected_items"] += len(opens)
+        for kind, n in sorted(counts.items()):
+            if n >= drc_limit(kind):
+                caps.add(kind)
+                reasons.append(f"{side} reached the {kind} limit ({n})")
+        return findings
+    except (KeyError, TypeError, AttributeError, ValueError, ArithmeticError) as exc:
+        reasons.append(f"{side} report is missing or invalid ({exc})")
+        return None
+
+
+def drc_comparison(row):
+    """Replay the two reports. A saved count alone cannot certify a board."""
+    reasons, caps, lengths = [], set(), {}
+    before = _findings(row.get("unrouted_baseline"), "input", reasons, caps, {}, lengths)
+    after = _findings(row.get("drc"), "output", reasons, caps, lengths, {})
+    if before is None or after is None:
+        return None, {"old_uuid_verdict": "unknown", "new_physical_verdict": "unknown",
+                      "reasons": reasons, "capped_types": sorted(caps)}
+    remaining = Counter(f.physical_key for f in before)
+    fresh = []
+    for finding in after:
+        key = finding.physical_key
+        if remaining[key]:
+            remaining[key] -= 1
+        else:
+            fresh.append(_signature(key))
+
+    def old_keys(findings):
+        return Counter(f.uuid_signature for f in findings if f.physical_key[1] == "error")
+
+    old = old_keys(after) - old_keys(before)
+    verdict = "unknown" if reasons else "new" if fresh else "clean"
+    if fresh:
+        reasons.append(f"The output has {len(fresh)} additional physical findings.")
+    elif old and verdict == "clean":
+        reasons.append("The UUIDs changed. The physical findings match.")
+    audit = {"old_uuid_verdict": "new" if old else "clean", "new_physical_verdict": verdict,
+             "reasons": reasons, "capped_types": sorted(caps)}
+    return (None if verdict == "unknown" else fresh), audit
 
 
 def new_violations(routed, baseline):
-    """Violations present after routing that were not present before (by identity, with multiplicity)."""
-    remaining = {}
-    for s in baseline["signatures"]:
-        remaining[s] = remaining.get(s, 0) + 1
-    new = []
-    for s in routed["signatures"]:
-        if remaining.get(s, 0) > 0:
-            remaining[s] -= 1
-        else:
-            new.append(s)
-    return new
+    """Return new physical findings, or None for an incomplete report pair."""
+    if all(isinstance(r, dict) and set(r) <= {"signatures", "report"} and "signatures" in r
+           for r in (routed, baseline)):
+        # Older diagnostic tools pass only signatures. CI requires both reports.
+        for report in (routed, baseline):
+            counts = Counter(s.split("|", 1)[0] for s in report["signatures"])
+            if any(n >= drc_limit(kind) for kind, n in counts.items()):
+                return None
+        return list((Counter(routed["signatures"]) - Counter(baseline["signatures"])).elements())
+    return drc_comparison({"drc": routed, "unrouted_baseline": baseline})[0]
 
 
 # Match the net field in "Pad A[1] [BUS[3]] of R[1] on F.Cu". Keep bus indices in the name.
@@ -1903,10 +1995,6 @@ def open_not_reported(open_by_kicad, report, left_alone=()):
     return sorted(n for n in open_by_kicad if n not in told)
 
 
-# KiCad lists at most this many errors of one type. An absent finding at the cap is inconclusive.
-DRC_TYPE_CAP = 199
-
-
 def _copper_key(items, layer):
     # KiCad reports positions in mm to 1 nm. The gap text has less precision.
     return layer, tuple(sorted((net, round(x, 6), round(y, 6)) for net, x, y in items))
@@ -1934,8 +2022,8 @@ def compare_clearances(report, routed, baseline):
     """Compare final copper findings only. Do not infer a distance from a rule or a pass."""
     if report.get("verifier_violations") is None or routed.get("clearances") is None:
         return None
-    routed_cap = routed.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
-    baseline_cap = baseline.get("violation_types", {}).get("clearance", 0) >= DRC_TYPE_CAP
+    routed_cap = routed.get("violation_types", {}).get("clearance", 0) >= drc_limit("clearance")
+    baseline_cap = baseline.get("violation_types", {}).get("clearance", 0) >= drc_limit("clearance")
     result = {"disagreements": [], "uncompared": [], "matched": 0, "truncated": routed_cap or baseline_cap}
     pairs = {}
     for finding in report["verifier_violations"]:
@@ -1953,13 +2041,13 @@ def compare_clearances(report, routed, baseline):
 
     remaining = Counter(baseline["signatures"])
     for error in routed["clearances"]:
-        signature = violation_signature(error)
-        if remaining[signature]:
-            remaining[signature] -= 1
-            continue
         key = _kicad_key(error)
         if key is None:
             result["uncompared"].append({"reason": "unknown_items", "kicad": error})
+            continue
+        signature = violation_signature(error)
+        if remaining[signature]:
+            remaining[signature] -= 1
             continue
         pairs.setdefault(key, ([], []))[1].append(error)
 
@@ -1994,6 +2082,32 @@ def compare_clearances(report, routed, baseline):
                 else:
                     result["matched"] += 1
     return result
+
+
+def drc_summary(data, report):
+    """Keep the raw evidence for replay. The existing error counters exclude warnings."""
+    reasons = []
+    findings = _findings(data, "DRC", reasons, set(), {}, {})
+    if findings is None:
+        return {"physical_report": data, "report": report, "signatures": [], "violations": None,
+                "violation_types": {}, "clearances": None, "unconnected": None, "unconnected_truncated": True,
+                "unconnected_nets": {}, "incomplete": True, "reasons": reasons}
+    errors = [f for f in findings if f.physical_key[1] == "error"]
+    opens = data["unconnected_items"]
+    open_count = _noswig().open_count(opens)
+    return {
+        "physical_report": data,
+        "violations": len(errors),
+        "violation_types": dict(Counter(f.physical_key[0] for f in errors)),
+        "clearances": ([v for f, v in zip(findings, data.get("violations") or [])
+                        if f.physical_key[:2] == ("clearance", "error")]
+                       if data.get("coordinate_units") == "mm" else None),
+        "signatures": [_signature(f.physical_key) for f in errors],
+        "unconnected": open_count,
+        "unconnected_truncated": open_count is None,
+        "unconnected_nets": open_nets(opens),
+        "report": report,
+    }
 
 
 def drc(board_path, report=None, refill=False, all_track_errors=False,
@@ -2035,8 +2149,8 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
             }
         run_parity_flag = bool(sch_schema["present"])
 
-    severity_flag = "--severity-all" if run_parity_flag else "--severity-error"
-    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", severity_flag, "--output", report]
+    cmd = ["kicad-cli", "pcb", "drc", "--format", "json", "--severity-error", "--severity-warning",
+           "--output", report]
     if run_parity_flag:
         cmd.append("--schematic-parity")
     if all_track_errors:
@@ -2050,29 +2164,11 @@ def drc(board_path, report=None, refill=False, all_track_errors=False,
     # nonzero exit or a missing report is a real failure.
     if proc.returncode != 0 or not os.path.exists(report):
         raise SystemExit(f"kicad-cli drc failed ({proc.returncode}): {proc.stderr.strip()[-500:]}")
-    with open(report) as f:
+    with open(report, encoding="utf-8") as f:
         data = json.load(f)
-    raw_violations = data.get("violations", [])
-    if run_parity_flag:
-        error_violations = [v for v in raw_violations if str(v.get("severity", "error")).lower() == "error"]
-    else:
-        error_violations = raw_violations
-    opens = data.get("unconnected_items", [])
-    open_count = _noswig().open_count(opens)
-    by_type = {}
-    for v in error_violations:
-        by_type[v["type"]] = by_type.get(v["type"], 0) + 1
-    out = {
-        "violations": len(error_violations),
-        "violation_types": by_type,
-        "clearances": ([v for v in error_violations if v["type"] == "clearance"]
-                       if data.get("coordinate_units") == "mm" else None),
-        "signatures": [violation_signature(v) for v in error_violations],
-        "unconnected": open_count,
-        "unconnected_truncated": open_count is None,
-        "unconnected_nets": open_nets(opens),
-        "report": report,
-    }
+    out = drc_summary(data, report)
+    if not isinstance(data, dict):
+        return out
     if data.get("kicad_version"):
         out["kicad_version"] = data["kicad_version"]
     if schematic_parity:
@@ -3155,23 +3251,26 @@ def evaluate_fab_rules(row, tier, rules_match):
         if not path or not Path(path).is_file():
             return result
         with open(path, encoding="utf-8") as f:
-            errors = json.load(f).get("violations")
-        if errors is None or [violation_signature(v) for v in errors] != row[key].get("signatures"):
+            raw = json.load(f)
+        if raw != row[key].get("physical_report"):
+            return result
+        if drc_summary(raw, path)["signatures"] != row[key].get("signatures"):
             return result
         if key == "drc":
-            routed = errors
-    fresh = new_violations(row["drc"], row["unrouted_baseline"])
-    if row.get("new_violations") != fresh:
+            routed = raw["violations"]
+    fresh, _ = drc_comparison(row)
+    if fresh is None or row.get("new_violations") != fresh:
         return result
     result["original_kicad_drc"] = "failed" if fresh else "passed"
-    # Cancel the first occurrences, in the same order as new_violations().
-    remaining = Counter(row["unrouted_baseline"]["signatures"])
-    for violation in routed:
-        signature = violation_signature(violation)
-        if remaining[signature]:
-            remaining[signature] -= 1
+    # Match the excess rows from the end. The first copies cancel.
+    remaining = Counter(fresh)
+    for violation in reversed(routed):
+        signature = violation_signature(violation, row["drc"]["physical_report"]["coordinate_units"])
+        if not remaining[signature]:
             continue
+        remaining[signature] -= 1
         result["findings"].append(dict(attribute_fab_error(violation, result["changes_um"]), signature=signature))
+    result["findings"].reverse()
     # KiCad DRC does not check the class width. The project gate does.
     if fresh:
         result.update(verdict="drc-failed", exit_code=3)
@@ -3324,8 +3423,8 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
               "stages": stages, "command": repeat_cmd, "inputs": run_inputs}
     t_stage = time.perf_counter()
     refill_baseline = keep_pours if refill is None else refill
-    # A router can add pours under different rules. Check these pours with the project rules by default.
-    refill_routed = (keep_pours or kind == "template-pcb") if refill is None else refill
+    # Refill output zones before the benchmark DRC. Keep explicit settings for paired runs.
+    refill_routed = True if refill is None else refill
     result.update(refill_baseline=refill_baseline, refill_routed=refill_routed)
     baseline = drc(stripped, os.path.join(outdir, name + ".unrouted.drc.json"), refill=refill_baseline)
     stages["baseline_drc"] = round(time.perf_counter() - t_stage, 3)
@@ -3407,7 +3506,7 @@ def run(board_path, outdir, router, router_args, keep_pours=False, route_timeout
             result["session_sha256"] = ses_sha
     t_stage = time.perf_counter()
     result["pour_nets"] = pour_nets
-    result["new_violations"] = new_violations(result["drc"], baseline)
+    result["new_violations"], result["drc_comparison"] = drc_comparison(result)
     result["score"], result["off_board"] = scored(stripped, routed, refill_baseline, refill_routed, router_report,
                                                   reader=reader)
     net_summary = per_net_results(stripped, routed, refill_stripped=refill_baseline, refill_routed=refill_routed)
