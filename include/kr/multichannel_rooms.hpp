@@ -18,6 +18,7 @@ struct ChannelInstance {
     std::string path;
     ChannelArraySlice slice;
     RoomNames refs, nets; // logical role -> flattened name
+    std::set<std::string> shared = {};
 };
 struct RepeatSheet {
     std::string expression;
@@ -32,6 +33,9 @@ struct ChannelMapping {
     RoomNames refs, nets;
 };
 ChannelMapping channel_mapping(const ChannelInstance &from, const ChannelInstance &to);
+
+// Quote one exact room name for the rule engine and the workbook.
+std::string room_scope(std::string_view name);
 
 struct BoardRoom {
     std::string name, binding; // channel path or design block
@@ -109,6 +113,10 @@ struct RoomCommand {
 RoomCommand copy_room_formats(const ZoneRefillInput& board, const RoomChannel& source,
                               const std::vector<CircuitTarget>& targets,
                               const ZoneRefillRunner& runner = kicad_zone_runner());
+
+// For a regular array, align the first vertex of every room with that of the source.
+RoomCommand copy_room_formats(const ZoneRefillInput& board, const std::vector<RoomChannel>& channels,
+                              size_t source_index, const ZoneRefillRunner& runner = kicad_zone_runner());
 
 struct SnippetPaste {
     std::string schematic;  // New sheet document.
