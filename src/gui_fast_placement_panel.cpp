@@ -11,6 +11,7 @@
 #include <iomanip>
 #include <limits>
 #include <locale>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <utility>
@@ -26,6 +27,37 @@ bool same_pose(const PlacerPart& a, const PlacerPart& b) {
     return a.ref == b.ref && a.uuid == b.uuid && a.source_order == b.source_order &&
            a.pos_um.x == b.pos_um.x && a.pos_um.y == b.pos_um.y &&
            a.angle_deg == b.angle_deg && a.side == b.side;
+}
+
+// Work on the preview copy. Keep unrelated copper and refuse to remove locked items.
+std::size_t rip_up_moved_nets(const KiCadPcb& before, KiCadPcb& after) {
+    if (after.segments.empty() && after.arcs.empty() && after.vias.empty()) return 0;
+    if (before.footprints.size() != after.footprints.size()) throw std::runtime_error("Footprint count changed");
+    std::set<std::string> moved;
+    for (std::size_t i = 0; i < after.footprints.size(); ++i) {
+        const auto& a = before.footprints[i];
+        const auto& b = after.footprints[i];
+        if (a.position_um.x == b.position_um.x && a.position_um.y == b.position_um.y &&
+            a.rotation_deg == b.rotation_deg && a.layer == b.layer) continue;
+        for (const auto& pad : b.pads)
+            if (!pad.net_name.empty()) moved.insert(pad.net_name);
+    }
+    KiCadEditSet edits;
+    std::set<std::string> affected;
+    const auto collect = [&](const auto& items) {
+        for (const auto& item : items) {
+            if (!moved.contains(item.net_name)) continue;
+            if (item.locked) throw std::runtime_error("Cannot remove locked copper on " + item.net_name);
+            edits.remove_top_level_indices.push_back(item.top_level_index);
+            affected.insert(item.net_name);
+        }
+    };
+    collect(after.segments);
+    collect(after.arcs);
+    collect(after.vias);
+    if (!affected.empty())
+        after = read_kicad_pcb(after.write_with_edits(edits), UnknownBoardToken::Preserve);
+    return affected.size();
 }
 
 PlacerOptions options_for(FastPlacePreset preset) {
@@ -244,23 +276,29 @@ void GuiFastPlacementController::unpin_all() {
     refresh();
 }
 
-bool GuiFastPlacementController::preview(FastPlacePreset preset, bool place_silk) {
+bool GuiFastPlacementController::preview(FastPlacePreset preset, bool place_silk,
+                                         std::function<bool()> cancel_requested) {
     const auto start = std::chrono::steady_clock::now();
     preview_.reset();
     error_.clear();
     const auto& before = current_.board;
-    const auto options = options_for(preset);
+    auto options = options_for(preset);
+    options.cancel_requested = std::move(cancel_requested);
+    if (options.cancelled()) return false;
     Snapshot next;
     next.board = before;
     next.plan = current_.plan;
     auto& b = next.board;
     if (!run_global_placement(b, current_.plan, options, nullptr, &error_)) return false;
     std::vector<std::string> unplaced;
-    if (!legalize_placement(b, current_.plan, options, before, &unplaced, nullptr, &error_) || !unplaced.empty()) {
+    const bool legal = legalize_placement(b, current_.plan, options, before, &unplaced, nullptr, &error_);
+    if (options.cancelled()) return false;
+    if (!legal || !unplaced.empty()) {
         if (error_.empty()) error_ = "Some parts have no legal position";
         return false;
     }
     if (options.max_swap_passes) refine_placement(b, current_.plan, options);
+    if (options.cancelled()) return false;
 
     auto& m = next.metrics;
     const auto check = [&] {
@@ -288,6 +326,7 @@ bool GuiFastPlacementController::preview(FastPlacePreset preset, bool place_silk
                 return false;
             }
             auto pcb = read_kicad_pcb(write.pcb_text, UnknownBoardToken::Preserve);
+            next.affected_nets = rip_up_moved_nets(*current_.pcb, pcb);
             if (place_silk || base.silkscreen_measured) {
                 m.silkscreen_measured = base.silkscreen_measured;
                 m.silkscreen_overlaps_before = base.silkscreen_overlaps_after;
@@ -318,12 +357,13 @@ bool GuiFastPlacementController::preview(FastPlacePreset preset, bool place_silk
     if (m.hpwl_before_mm > 0)
         m.hpwl_delta_pct = 100 * (m.hpwl_after_mm - m.hpwl_before_mm) / m.hpwl_before_mm;
     m.solver_ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    if (options.cancelled()) return false;
     preview_ = std::move(next);
     return true;
 }
 
-bool GuiFastPlacementController::apply() {
-    if (!preview_) return false;
+bool GuiFastPlacementController::apply(CopperAction action) {
+    if (!preview_ || (affected_nets() && action != CopperAction::RipUpAffectedNets)) return false;
     previous_ = std::move(current_);
     current_ = std::move(*preview_);
     preview_.reset();
@@ -360,13 +400,20 @@ void FastPlacementPanelState::start(const GuiFastPlacementController& controller
     error.clear();
     discard = false;
     try {
-        pending = std::async(std::launch::async, [copy = controller, mode = preset, silk = place_silk]() mutable {
-            copy.preview(mode, silk);
+        stop = std::make_shared<std::atomic<bool>>(false);
+        pending = std::async(std::launch::async, [copy = controller, mode = preset, silk = place_silk,
+                                                  flag = stop]() mutable {
+            copy.preview(mode, silk, [flag] { return flag->load(); });
             return std::move(copy);
         });
     } catch (const std::exception& e) {
         error = e.what();
     }
+}
+
+void FastPlacementPanelState::cancel() {
+    discard = true;
+    if (stop) stop->store(true);
 }
 
 void FastPlacementPanelState::poll(GuiFastPlacementController& controller) {
@@ -385,7 +432,7 @@ bool draw_fast_placement_panel(GuiFastPlacementController& c, FastPlacementPanel
     ImGui::PushID(&c);
     state.poll(c);
     if (state.busy()) {
-        if (state.discard) ImGui::TextWrapped("Preview cancelled. Waiting for the solver to finish.");
+        if (state.discard) ImGui::TextWrapped("Stopping the solver...");
         else {
             if (ImGui::Button("Cancel preview")) state.cancel();
             ImGui::SameLine();
@@ -433,7 +480,10 @@ bool draw_fast_placement_panel(GuiFastPlacementController& c, FastPlacementPanel
     if (ImGui::Button("Preview")) state.start(c);
     ImGui::SameLine();
     ImGui::BeginDisabled(!c.has_preview());
-    if (ImGui::Button("Apply")) changed = c.apply();
+    if (c.affected_nets()) {
+        if (ImGui::Button("Apply and rip up affected nets"))
+            changed = c.apply(GuiFastPlacementController::CopperAction::RipUpAffectedNets);
+    } else if (ImGui::Button("Apply")) changed = c.apply();
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(!c.can_undo());
@@ -448,6 +498,9 @@ bool draw_fast_placement_panel(GuiFastPlacementController& c, FastPlacementPanel
         changed = true;
     }
     ImGui::EndDisabled();
+    if (c.affected_nets())
+        ImGui::TextWrapped("Affected nets: %zu. This action removes all tracks and vias on these nets. "
+                           "Route these nets again.", c.affected_nets());
     if (!state.error.empty()) ImGui::TextWrapped("%s", state.error.c_str());
     if (!c.error().empty()) ImGui::TextWrapped("%s", c.error().c_str());
     const auto& m = c.metrics();

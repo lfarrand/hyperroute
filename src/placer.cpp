@@ -2975,6 +2975,7 @@ LegalPoseCandidate find_exact_slot(PlacerBoard& board, const FloorplanSpec& floo
 
             const double column_step = std::max(grid, (domain.x1 - domain.x0) / 256.0);
             for (double y : rows) {
+                if (options.cancelled()) break;
                 // Pack compares the top of the courtyard, so that a flat turn wins.
                 if ((pack ? y + cw.y1 : std::abs(y - target.y)) >= best.cost) break;
                 std::vector<Span> blocked;
@@ -3538,6 +3539,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
     for (double step : steps) {
         const int max_ring = (step <= grid * 1.5) ? 10 : 18;
         for (int r = 0; r <= max_ring; ++r) {
+            if (options.cancelled()) break;
             if (r == 0) {
                 for (PlacerSide s : sides) {
                     for (int ang : rots) {
@@ -3615,6 +3617,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
             std::max(grid, std::round((std::max(bw, bh) / 36.0) / grid) * grid);
         for (double y = std::ceil(bounds.y0 / grid) * grid; y <= bounds.y1 + kCoordEps;
              y += scan_step) {
+            if (options.cancelled()) break;
             for (double x = std::ceil(bounds.x0 / grid) * grid; x <= bounds.x1 + kCoordEps;
                  x += scan_step) {
                 for (PlacerSide s : sides) {
@@ -3632,6 +3635,7 @@ LegalPoseCandidate find_best_legal_slot(PlacerBoard& board, const FloorplanSpec&
             const int max_ny = static_cast<int>(std::ceil(bh / fine));
             if (max_nx * max_ny <= 4096) {
                 for (double y = bounds.y0; y <= bounds.y1 + kCoordEps; y += fine) {
+                    if (options.cancelled()) break;
                     for (double x = bounds.x0; x <= bounds.x1 + kCoordEps; x += fine) {
                         const Vec2 p{snap_to_grid(x, grid), snap_to_grid(y, grid)};
                         for (PlacerSide s : sides) {
@@ -6401,6 +6405,8 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
     const int total_iters = options.max_global_iters;
 
     for (int iter = 0; iter < total_iters; ++iter) {
+        if (iters_run) *iters_run = iter;
+        if (options.cancelled()) return false;
         const double progress =
             (total_iters > 1) ? static_cast<double>(iter) / static_cast<double>(total_iters - 1)
                               : 1.0;
@@ -6712,6 +6718,7 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                 density.update(ci, cw[static_cast<std::size_t>(ci)].inflated(pad_inflate(
                     board.parts[static_cast<std::size_t>(cp.canon_to_orig[static_cast<std::size_t>(ci)])])));
             for (int ci = 0; ci < n; ++ci) {
+                if (options.cancelled()) return false;
                 const auto& pa = board.parts[static_cast<std::size_t>(
                     cp.canon_to_orig[static_cast<std::size_t>(ci)])];
                 const Box ba = cw[static_cast<std::size_t>(ci)].inflated(pad_inflate(pa));
@@ -7228,7 +7235,9 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
     const bool relocate = options.try_blocker_relocation && stage != LegalizeStage::Repack;
 
     for (int ci : movable_order) {
+        if (options.cancelled()) return false;
         LegalPoseCandidate best = find_slot(ci);
+        if (options.cancelled()) return false;
         if (best.found && cp.in_layout(ci) && !cp.layout_of(ci) && stage != LegalizeStage::Repack) {
             best = make_layout_space(ci, best);
         }
@@ -7263,6 +7272,7 @@ bool legalize_pass(PlacerBoard& board, const FloorplanSpec& floorplan,
             });
 
             for (int blk_ci : placed_movables) {
+                if (options.cancelled()) return false;
                 if (reloc_used >= options.max_blocker_relocations) break;
                 PlacerPart& blocker = board.parts[static_cast<std::size_t>(
                     cp.canon_to_orig[static_cast<std::size_t>(blk_ci)])];
@@ -7712,6 +7722,7 @@ PlacerRefineStats refine_placement_impl(
 
         // 1. Quarter-turn rotation (and optional side-flip) optimization.
         for (int ci : movables) {
+            if (options.cancelled()) return stats;
             PlacerPart& part = board.parts[static_cast<std::size_t>(
                 cp.canon_to_orig[static_cast<std::size_t>(ci)])];
             const double orig_ang = part.angle_deg;
@@ -7751,6 +7762,7 @@ PlacerRefineStats refine_placement_impl(
 
         // 2. Single-part legal nudge moves toward pin median and cardinal steps.
         for (int ci : movables) {
+            if (options.cancelled()) return stats;
             PlacerPart& part = board.parts[static_cast<std::size_t>(
                 cp.canon_to_orig[static_cast<std::size_t>(ci)])];
             const Vec2 orig_pos = part.pos_um;
@@ -7850,6 +7862,7 @@ PlacerRefineStats refine_placement_impl(
             PlacerPart& pa = board.parts[static_cast<std::size_t>(
                 cp.canon_to_orig[static_cast<std::size_t>(ci)])];
             for (std::size_t b = a + 1; b < m_sz && swaps_checked < kMaxSwapPairsPerPass; ++b) {
+                if (options.cancelled()) return stats;
                 const int cj = movables[b];
                 PlacerPart& pb = board.parts[static_cast<std::size_t>(
                     cp.canon_to_orig[static_cast<std::size_t>(cj)])];
@@ -7929,6 +7942,7 @@ PlacerRefineStats refine_placement_impl(
     // The full-board objective can move a capacitor just outside its pin limit.
     // Prefer a legal position inside it if that also reduces the pin/ground/escape cost.
     for (int ci : movables) {
+        if (options.cancelled()) return stats;
         if (!cp.pull_of(ci)) continue;
         for (auto k : cp.part_decoupling[static_cast<std::size_t>(ci)]) {
             const auto& pull = cp.decoupling[k];

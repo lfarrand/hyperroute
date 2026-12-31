@@ -205,8 +205,9 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         }
     }
 
-    // 4. Pads (true rotated pad shapes: circle, oval stadium, rect, roundrect)
+    // 4. Draw the pad outline in board coordinates.
     if (filter.show_pads) {
+        const auto mouse = qstate.cam2d.screen_to_world(io.MousePos.x, io.MousePos.y, cv_x, cv_y, cv_w, cv_h);
         std::vector<ImVec2> pad_pts;
         for (const auto& pad : scene.pads) {
             if (!pad.thru_hole && !filter.is_copper_visible(pad.layer_idx)) continue;
@@ -225,7 +226,13 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
                     const GuiVec2 sp = qstate.cam2d.world_to_screen(pt.x, pt.y, cv_x, cv_y, cv_w, cv_h);
                     pad_pts.push_back(ImVec2(sp.x, sp.y));
                 }
-                dl->AddConvexPolyFilled(pad_pts.data(), static_cast<int>(pad_pts.size()), pad_col);
+                if (pad.shape == GuiPadShape::Polygon)
+                    dl->AddConcavePolyFilled(pad_pts.data(), static_cast<int>(pad_pts.size()), pad_col);
+                else
+                    dl->AddConvexPolyFilled(pad_pts.data(), static_cast<int>(pad_pts.size()), pad_col);
+                if (hovered && !active && std::abs(mouse.x - pad.x) <= (pad.sx + pad.sy) * 0.5f &&
+                    std::abs(mouse.y - pad.y) <= (pad.sx + pad.sy) * 0.5f && gui_pad_hit_world_mm(pad, mouse))
+                    ImGui::SetTooltip("%s", pad.ref.c_str());
             }
             if (pad.drill_mm > 0.05f) {
                 const float hr = std::max(1.0f, 0.5f * pad.drill_mm * qstate.cam2d.px_per_mm);

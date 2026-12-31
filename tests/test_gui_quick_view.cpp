@@ -612,3 +612,46 @@ TEST_CASE("All preview modes load the same DSN and route to a session", "[gui_qu
     CHECK_FALSE(kr::gui_load_quick_board_text("(pcb broken", "broken.dsn", scene, error));
     CHECK(error.find("DSN") != std::string::npos);
 }
+
+TEST_CASE("Quick View uses the rotated DSN pad contour for picking and projection", "[gui_quick][item1045]") {
+    constexpr auto dsn = R"dsn((pcb polygon.dsn (resolution um 1) (unit um)
+      (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))
+        (boundary (path pcb 0 0 0 20000 0 20000 20000 0 20000 0 0)))
+      (placement (component P (place U1 10000 10000 front 90)))
+      (library (image P (pin L 1 0 0))
+        (padstack L (shape (polygon F.Cu 0 0 0 4000 0 4000 1000 1000 1000 1000 3000 0 3000 0 0))))
+      (network (net SIG (pins U1-1)))))dsn";
+    kr::GuiQuickBoardScene scene;
+    std::string error;
+    const bool ok = kr::gui_load_quick_board_text(dsn, "polygon.dsn", scene, error);
+    INFO(error);
+    REQUIRE(ok);
+    REQUIRE(scene.pads.size() == 1);
+    const auto& pad = scene.pads.front();
+    REQUIRE(pad.shape == kr::GuiPadShape::Polygon);
+    const auto outline = kr::gui_pad_outline_world_mm(pad);
+    REQUIRE(outline.size() == 6);
+    for (const auto v : std::vector<kr::GuiVec2>{{10,-10}, {10,-14}, {9,-14}, {9,-11}, {7,-11}, {7,-10}}) {
+        CHECK(std::any_of(outline.begin(), outline.end(), [v](auto p) { return v.x == p.x && v.y == p.y; }));
+        CHECK(kr::gui_pad_hit_world_mm(pad, v));
+    }
+    CHECK(kr::gui_pad_hit_world_mm(pad, {9.5f, -13}));
+    CHECK(kr::gui_pad_hit_world_mm(pad, {8, -10.5f}));
+    CHECK_FALSE(kr::gui_pad_hit_world_mm(pad, {8, -13}));
+    kr::GuiCamera3D cam;
+    cam.fit(scene, kr::GuiCamera3DPreset::Top, 640, 480);
+    kr::GuiLayerFilter filter;
+    filter.reset_for_scene(scene);
+    const auto items = kr::gui_build_3d_scene_items(scene, filter, cam, 0, 0, 640, 480);
+    const auto poly = std::find_if(items.begin(), items.end(), [](const auto& item) {
+        return item.poly.size() == 6;
+    });
+    REQUIRE(poly != items.end());
+    const float z = static_cast<float>(scene.copper_layer_z_mm.front()) + 0.04f;
+    for (const auto v : outline) {
+        const auto projected = cam.project(v.x, v.y, z, 0, 0, 640, 480);
+        CHECK(std::any_of(poly->poly.begin(), poly->poly.end(), [&](auto p) {
+            return p.x == Catch::Approx(projected.sx) && p.y == Catch::Approx(projected.sy);
+        }));
+    }
+}
