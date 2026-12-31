@@ -21,12 +21,18 @@ def score(n, **kwargs):
                      vias=0, expansions=0, seconds=0), **kwargs)
 
 
+def drc(count=0):
+    fault = dict(type="short", severity="error", items=[dict(uuid="a", description="Pad 1", pos=dict(x=1, y=2))])
+    return vm.kr.drc_summary(dict(coordinate_units="mm", included_severities=["error", "warning"],
+                                  violations=[fault] * count, unconnected_items=[]), "board.json")
+
+
 def raw(n):
-    clean = {"signatures": [], "violations": 0, "violation_types": {}}
+    clean = drc()
     return dict(router_exit=2, router_kind="hyperroute", timed_out=False, route_seconds=1.5,
                 class_width_issues=[], router=dict(expansions=15, connections_routed=20, stopped_early=False),
                 score=dict(connections=20, routed=n, unconnected=20 - n), copper=dict(vias=2),
-                drc=clean, unrouted_baseline=clean, new_violations=[])
+                drc=clean, unrouted_baseline=clean, new_violations=[], refill_routed=True)
 
 
 class VariantMatrix(unittest.TestCase):
@@ -74,8 +80,8 @@ class VariantMatrix(unittest.TestCase):
             self.assertEqual(vm.attempt(vm.from_bench(dict(raw(4), **changes)))["status"], "unverified")
         row = raw(5)
         for n, status in [(1, "dirty"), (vm.DRC_TYPE_CAP, "unverified")]:
-            row["drc"] = dict(violations=n, signatures=["short"] * n, violation_types={"short": n})
-            row["new_violations"] = ["short"] * n
+            row["drc"] = drc(n)
+            row["new_violations"] = row["drc"]["signatures"]
             self.assertEqual(vm.attempt(vm.from_bench(row))["status"], status)
         row["drc"] = dict(violations=1, signatures=["short"], violation_types={"short": 1})
         row["new_violations"] = []
@@ -365,7 +371,7 @@ class VariantMatrix(unittest.TestCase):
         ok_row["router"]["large_pages"] = {"status": "off"}
         ok_row["pour_nets"] = []
         ok_row["refill_baseline"] = False
-        ok_row["refill_routed"] = False
+        ok_row["refill_routed"] = True
         self.assertEqual(vm.attempt(vm.from_bench(ok_row))["status"], "valid")
 
         unverified_cases = [
@@ -389,7 +395,9 @@ class VariantMatrix(unittest.TestCase):
             dict(router=dict(raw(4)["router"], large_pages={"status": "partial"})),
             dict(pour_nets=["GND"]),
             dict(refill_baseline=True),
-            dict(refill_routed=True),
+            dict(refill_routed=False),
+            dict(drc=dict(signatures=[], violations=0, violation_types={})),
+            dict(drc=dict(drc(), incomplete=True), new_violations=None),
             dict(score={"connections": False, "routed": 0, "unconnected": 0}),
             dict(commit="a" * 40, router=dict(raw(4)["router"], commit="b" * 40)),
         ]

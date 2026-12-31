@@ -130,6 +130,18 @@ class BenchmarkComparison(unittest.TestCase):
             self.assertIn("Expecting value", ci.check([row], {})[0])
             self.assertEqual(path.read_bytes(), b'{"violations": [')
 
+    def test_archived_signatures_do_not_prove_a_clean_result(self):
+        old = {"signatures": ["clearance|a"], "violations": 1, "violation_types": {"clearance": 1}}
+        self.assertEqual(kr.new_violations(old, old), [])
+        for change in ({"violations": 0}, {"violation_types": {}}, {"signatures": [None]}):
+            self.assertIsNone(kr.new_violations(old, dict(old, **change)))
+        row = dict(self.row(self.raw(), self.raw()), drc=old, unrouted_baseline=old)
+        self.assertIn("unknown", ci.check([row], {})[0])
+        self.assertIsNone(history.condense(row)["new_violations"])
+        self.assertEqual(kr.replay_refill(row), (False, True))
+        self.assertEqual(kr.replay_refill({}), (False, False))
+        self.assertEqual(kr.replay_refill(dict(row, refill_routed=False)), (False, False))
+
     def test_gate_replays_evidence(self):
         row = self.row(self.raw(), self.raw())
         for key in ("drc", "unrouted_baseline"):

@@ -159,6 +159,14 @@ class ViolationsByPlace(unittest.TestCase):
             self.assertEqual(len(new), 1)
             self.assertIn("Pad 1", new[0])
 
+    def test_a_warning_cannot_cancel_an_error(self):
+        issue = v("clearance", ("p", "Pad 1", 1.0, 1.0))
+        before = self.path("before.json", dict(issue, severity="warning"))
+        after = self.path("after.json", dict(issue, severity="error"))
+        self.assertEqual(len(ic.new_violations_by_place(after, before)), 1)
+        self.assertEqual(ic.new_violations_by_place(before, after), [])
+        self.assertEqual(len(ic.new_violations_by_place(before, after, severity="warning")), 1)
+
     def test_each_old_violation_excuses_one(self):
         one = v("clearance", ("p1", "Pad 1", 1.0, 1.0))
         before = self.path("a.json", one)
@@ -208,7 +216,8 @@ class Pipeline(unittest.TestCase):
 
         ic.move_part = lambda src, dst, ref, dx, dy, reader=None: ["PART"]
         ic.board_copper = lambda p, reader=None: self.copper[kind(p)]
-        ic.new_violations_by_place = lambda a, b: self.new
+        self.complete = True
+        ic.new_violations_by_place = lambda a, b, severity="error": self.new if severity == "error" else ["warning"]
         ic.dsn_copper = lambda p: self.wiring
         ic.session_copper = lambda p: self.session
         kr.export_for_routing = lambda b, dsn, keep_pours=True, reader=None: open(dsn, "w").close() or []
@@ -221,7 +230,8 @@ class Pipeline(unittest.TestCase):
         def drc(p, report=None, refill=False, all_track_errors=False):
             self.refills.append(("drc", kind(p), refill))
             self.drc_all_track_errors.append((kind(p), all_track_errors))
-            return {"report": report or p + ".drc.json"}
+            return {"report": report or p + ".drc.json", "coordinate_units": "mm", "complete": self.complete,
+                    "included_severities": ["error", "warning"], "violations": [], "unconnected_items": []}
 
         def unconnected_count(p, refill=False, reader=None):
             self.refills.append(("unconnected", kind(p), refill))
@@ -250,6 +260,13 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(self.cmd[self.cmd.index("--only-parts") + 1], "Q1")
         self.assertIn("--drop-dangling", self.cmd)
         self.assertIn("--edge-clearance-um", self.cmd)
+
+    def test_warnings_are_visible_and_incomplete_reports_fail(self):
+        self.assertEqual(self.go()["new_warnings"], ["warning"])
+        self.complete = False
+        result = self.go()
+        self.assertIsNone(result["new_violations"])
+        self.assertIn("DRC unknown", result["failures"][0])
 
     def test_each_check(self):
         cases = [
@@ -337,12 +354,19 @@ class DrcFlags(unittest.TestCase):
         self.assertIn("--all-track-errors", seen[1])
 
 
+def demo_board():
+    root = kr.find_demo_root()
+    if root:
+        return next(glob.iglob(os.path.join(root, "**", "pic_programmer.kicad_pcb"), recursive=True), None)
+    return None
+
+
 def live_missing():
     if not HAVE_KICAD:
         return "KiCad's pcbnew module can't be imported"
     if not ROUTER or not os.path.exists(ROUTER):
         return "KR_ROUTER is not set to a router binary"
-    if not glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True):
+    if not demo_board():
         return "KiCad demos not installed"
     return None
 
@@ -356,7 +380,7 @@ class Live(unittest.TestCase):
             self.skipTest(why)
 
     def test_move_a_part_and_reroute(self):
-        board = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)[0]
+        board = demo_board()
         with tempfile.TemporaryDirectory() as d:
             r = ic.run(board, ROUTER, "Q1", 0, 3, d)
             self.assertEqual(r["failures"], [])
@@ -367,7 +391,7 @@ class Live(unittest.TestCase):
             self.assertTrue(nets)
 
     def test_checkpoint_and_initial_session_resume(self):
-        board = glob.glob("/usr/share/kicad/demos/**/pic_programmer.kicad_pcb", recursive=True)[0]
+        board = demo_board()
         routed_nets = sorted(n for n in ic.board_copper(board) if n)
         self.assertGreaterEqual(len(routed_nets), 4)
         subset = routed_nets[: len(routed_nets) // 2]

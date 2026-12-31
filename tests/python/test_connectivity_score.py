@@ -342,6 +342,19 @@ class AmbiguousNestedPadAliasTest(unittest.TestCase):
 
 
 class DrcAttributionAndCleanScoringTest(unittest.TestCase):
+    def test_unknown_drc_keeps_the_raw_count_only(self):
+        pads = [make_pad("a", "U1", "1", 0, 0, "A"), make_pad("b", "U2", "1", 10, 0, "A")]
+        before = dict(coordinate_units="mm", included_severities=["error", "warning"],
+                      violations=[], unconnected_items=[])
+        after = dict(before, truncated=True)
+        result = cs.score_board_snapshot("board", {"pads": pads}, {"pads": pads, "pad_groups_by_net": {"A": [["a", "b"]]}},
+                                         baseline_drc=before, routed_drc=after)
+        self.assertEqual(result["independent_connections"]["raw_connected"], 1)
+        self.assertEqual(result["independent_connections"]["clean_connected"], 0)
+        self.assertIsNone(result["native_metrics"]["new_drc_violations"])
+        self.assertFalse(cs.evaluate_assertions({}, result)["passed"])
+        self.assertEqual(cs.summarize_scores([result])["boards_clean_complete"], 0)
+
     def test_short_invalidates_both_nets_while_baseline_drc_ignored(self):
         pads = [
             make_pad("a1", "U1", "1", 0, 0, "/CLK"),
@@ -1311,7 +1324,8 @@ class LiveKiCadConnectivityScoreTest(unittest.TestCase):
             routed_drc = os.path.join(tmp, "routed.drc.json")
             for dp in (base_drc, routed_drc):
                 with open(dp, "w", encoding="utf-8") as f:
-                    json.dump({"violations": [], "unconnected_items": []}, f)
+                    json.dump({"violations": [], "unconnected_items": [], "coordinate_units": "mm",
+                               "included_severities": ["error", "warning"]}, f)
 
             res = cs.score_kicad_pair(
                 base_path,
