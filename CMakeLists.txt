@@ -597,6 +597,7 @@ add_library(kr_core STATIC
   src/multiphysics_spec_oplog.cpp
   src/placer_hip.cpp
   src/power_domain_backpower.cpp
+  src/backpower_audit.cpp
   src/power_layer_route_guard.cpp
   src/project_git_sidebar.cpp
   src/regional_stack_si.cpp
@@ -1691,6 +1692,7 @@ if(KR_BUILD_TESTS)
   set_source_files_properties(tests/test_ai_project_memory.cpp TARGET_DIRECTORY kr_tests
     PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
   target_sources(kr_tests PRIVATE tests/test_emc_system_receiver.cpp)
+  target_sources(kr_tests PRIVATE tests/test_backpower_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_mcu_cosim_bridge.cpp)
   if(MSVC)
     set_source_files_properties(tests/test_mcu_cosim_bridge.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
