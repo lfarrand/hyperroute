@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <optional>
 #include <vector>
 
 namespace kr {
@@ -17,7 +18,7 @@ struct TwoWireBus {
     unsigned i2c_khz{};
     // Leave this list empty for I2C alone.
     std::vector<I3cPhase> i3c_phases{};
-    bool legacy_target{};
+    std::optional<bool> legacy_target{};  // Specify this for I3C.
     double legacy_filter_ns{}, longest_i3c_clock_high_ns{};
 };
 

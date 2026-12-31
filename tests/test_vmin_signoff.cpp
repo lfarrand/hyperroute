@@ -5,10 +5,10 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
-#include <limits>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -1030,7 +1030,13 @@ TEST_CASE("A zero-ohm jumper has a voltage drop, heat loss and current limit", "
         INFO(report.error);
         REQUIRE(report.ok);
         CHECK_THAT(report.to_json(), ContainsSubstring("\"loss_w\":0.2"));
-        CHECK_FALSE(evaluate_vmin_signoff_case(board, spec, nullptr, &report).passed);
+        const auto updated = evaluate_vmin_signoff_case(board, spec, nullptr, &report);
+        REQUIRE(updated.ok);
+        CHECK_FALSE(updated.passed);
+        board.jumpers.clear();
+        const auto missing = evaluate_vmin_signoff_case(board, spec, nullptr, &report);
+        CHECK_FALSE(missing.ok);
+        CHECK_THAT(missing.error, ContainsSubstring("jumper data"));
     }
     SECTION("A return jumper adds a separate drop") {
         board.pads.push_back(make_rect_pad("GND", "R2", "1", 1, {1250, 2250}, 500, 500));

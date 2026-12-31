@@ -52,6 +52,10 @@ TEST_CASE("I3C detects a drive conflict and a visible legacy clock", "[item808]"
     CHECK_FALSE(audit_two_wire_bus(b).passed);
     b.legacy_filter_ns = 0;
     CHECK_THROWS_AS(audit_two_wire_bus(b), std::invalid_argument);
+    b.legacy_target.reset();
+    CHECK_THROWS_AS(audit_two_wire_bus(b), std::invalid_argument);
+    b.legacy_target = false;
+    CHECK(audit_two_wire_bus(b).passed);
     b.i3c_phases.front().controller = unknown;
     CHECK_THROWS_AS(audit_two_wire_bus(b), std::invalid_argument);
 }

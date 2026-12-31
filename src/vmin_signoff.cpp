@@ -614,9 +614,13 @@ VminCaseSignoffResult evaluate_vmin_signoff_case(
     res.total_load_current_a = total_load_a;
 
     // A cached solution can have different jumper ratings or connections.
-    if (!work.jumpers.empty() || (precomputed_supply_report && !precomputed_supply_report->dc_results.empty() &&
-                                  !precomputed_supply_report->dc_results.front().jumpers.empty()))
+    if (!work.jumpers.empty()) {
         precomputed_supply_report = nullptr;
+    } else if (precomputed_supply_report && !precomputed_supply_report->dc_results.empty() &&
+               !precomputed_supply_report->dc_results.front().jumpers.empty()) {
+        res.error = "The board lacks the jumper data in the supply report.";
+        return res;
+    }
 
     // Apply optional part power overrides when solving standalone coupled thermal.
     if (precomputed_supply_report == nullptr && !spec.power_w.empty()) {

@@ -46,7 +46,9 @@ BusAudit audit_two_wire_bus(const TwoWireBus& b) {
             (target_low && phase.controller == BusDrive::push_high))
             r.contention = true;
     }
-    if (b.legacy_target) {
+    if (!b.i3c_phases.empty() && !b.legacy_target.has_value())
+        throw std::invalid_argument("Specify whether the bus has a legacy target.");
+    if (b.legacy_target.value_or(false)) {
         if (b.i3c_phases.empty()) throw std::invalid_argument("Supply the I3C drive states.");
         const double filter = positive(b.legacy_filter_ns);
         const double high = positive(b.longest_i3c_clock_high_ns);
