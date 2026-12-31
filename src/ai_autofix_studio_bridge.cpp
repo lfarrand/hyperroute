@@ -132,11 +132,10 @@ Status AutoFix::evaluate(Attempt& attempt) {
     if (preview.touched != attempt.patch.objects) return Status::RejectedScope;
     if (verdict != Status::ReadyForHumanApproval) return verdict;
 
+    // Keep the preview for review. Only a complete check can permit publication.
     const auto& checks = audit_.request.active;
     if (!checks.contains(Discipline::DRC) || !checks.contains(Discipline::ERC) ||
-        !checks.contains(Discipline::SI)) return Status::VerificationFailed;
-    // Keep a digest-only host in the review dialog. It cannot publish this attempt.
-    if (!host_.copper_inputs) return verdict;
+        !checks.contains(Discipline::SI) || !host_.copper_inputs) return verdict;
     attempt.review_sha256 = qualify_copper(host_, preview, &attempt.copper);
     attempt.verified = !attempt.review_sha256.empty();
     return attempt.verified ? verdict : Status::VerificationFailed;
@@ -611,7 +610,7 @@ std::string diff_summary(const Audit& audit) {
         summary += " | ";
         summary += name(a.status);
         if (!a.verified) {
-            if (a.status == Status::ReadyForHumanApproval) summary += " (review only, no copper evidence)";
+            if (a.status == Status::ReadyForHumanApproval) summary += " (review only, incomplete copper checks)";
             continue;
         }
         summary += " " + std::to_string(audit.before.size()) +

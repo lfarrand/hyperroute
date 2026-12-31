@@ -351,7 +351,8 @@ TEST_CASE("Omitted disciplines and unknown edits cannot publish", "[ghost]") {
     r.target.finding_id = "repair";
     r.target.discipline = Discipline::DFM;
     r.scope.insert("trace");
-    r.active.erase(Discipline::SI);
+    SECTION("The host checks DFM only") { r.active = {Discipline::DFM}; }
+    SECTION("The host omits SI") { r.active.erase(Discipline::SI); }
     Callbacks cb;
     cb.propose = [&](const auto&, const auto*) { return Patch{r.board_sha256, "move", r.scope}; };
     cb.apply = [&](const auto&) { return Preview{r.board_sha256, input_sha256("trial"), r.scope}; };
@@ -360,11 +361,20 @@ TEST_CASE("Omitted disciplines and unknown edits cannot publish", "[ghost]") {
         if (digest == r.board_sha256 && d == Discipline::DFM) v.findings.push_back(r.target);
         return v;
     };
-    cb.rollback = [](const auto& sha) { return sha; };
+    int rollbacks = 0;
+    cb.rollback = [&](const auto& sha) { ++rollbacks; return sha; };
     cb.exchange = [](const auto&, const auto&) { FAIL("Incomplete checks reached exchange"); return true; };
     AutoFix review(r, cb);
+    REQUIRE(review.audit().status == Status::ReadyForHumanApproval);
+    const auto& attempt = review.audit().attempts.at(0);
+    CHECK_FALSE(attempt.verified);
+    CHECK(attempt.preview.board_sha256 == input_sha256("trial"));
+    CHECK(diff_summary(review.audit()).find("review only") != std::string::npos);
+    CHECK(rollbacks == 0);
     CHECK_FALSE(review.approve_and_commit(r.board_sha256));
     CHECK(review.audit().status == Status::VerificationFailed);
+    CHECK(rollbacks == 1);
+    CHECK(attempt.rollback_sha256 == r.board_sha256);
     CHECK_THROWS_AS(AiRemediationLoop::stage_ghost({}, {static_cast<GhostDomain>(99), {}, {}}),
                     std::invalid_argument);
 }
