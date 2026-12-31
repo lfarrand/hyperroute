@@ -5479,6 +5479,8 @@ void relax_rescue(const Board& board, RouteResult& live, const RouterOptions& op
     const auto stop = [&] { return (opt.cancel && opt.cancel()) || detail::router_time_expired(opt); };
     const auto original = live.connections_routed;
     stats.relaxed_routed = stats.legal_kept = original;
+    std::vector<int> best;
+    for (const auto& net : live.nets) best.push_back(net.connections_routed);
     // The slot search adds branches to the existing trees. It never rips up a live net.
     if (!live.stopped_early && !opt.max_expansions && opt.protected_areas.empty() &&
         live.connections_routed < live.connections && !stop()) {
@@ -5502,18 +5504,31 @@ void relax_rescue(const Board& board, RouteResult& live, const RouterOptions& op
                 const auto& src = proposed.nets[i];
                 const int added = src.connections_routed - live.nets[i].connections_routed;
                 if (added <= 0) continue;
-                if (percent < 100) stats.relaxed_routed += added;
-                RouteResult trial = live;
-                auto& dst = trial.nets[i];
-                dst.wires.insert(dst.wires.end(), src.wires.begin() + static_cast<std::ptrdiff_t>(dst.wires.size()),
-                                 src.wires.end());
-                dst.vias.insert(dst.vias.end(), src.vias.begin() + static_cast<std::ptrdiff_t>(dst.vias.size()),
-                                src.vias.end());
-                dst.connections_routed += added;
-                if (dst.complete()) dst.issues.clear();
-                if (percent < 100 && !verify_routes(board, trial, opt).empty() &&
-                    !legalize_copper(board, trial, opt, stats, options)) continue;
-                if (rescue_improves(board, opt, live, trial) && !stop()) live = std::move(trial);
+                if (percent < 100 && src.connections_routed > best[i]) {
+                    stats.relaxed_routed += src.connections_routed - best[i];
+                    best[i] = src.connections_routed;
+                }
+                const auto wires = live.nets[i].wires.size();
+                const auto vias = live.nets[i].vias.size();
+                auto attempt = [&](std::size_t first, std::size_t end, int count) {
+                    RouteResult trial = live;
+                    auto& dst = trial.nets[i];
+                    for (auto k = first; k < end; ++k) dst.wires.push_back(src.wires[k]);
+                    for (auto k = vias; k < src.vias.size(); ++k) dst.vias.push_back(src.vias[k]);
+                    dst.connections_routed += count;
+                    if (dst.complete()) dst.issues.clear();
+                    if (percent < 100 && !verify_routes(board, trial, opt).empty() &&
+                        !legalize_copper(board, trial, opt, stats, options)) return false;
+                    if (!rescue_improves(board, opt, live, trial) || stop()) return false;
+                    live = std::move(trial);
+                    return true;
+                };
+                if (attempt(wires, src.wires.size(), added)) continue;
+                // A branch with vias can have several wires. Keep that group intact.
+                // Retry separate single-layer branches after a group fails.
+                if (added > 1 && vias == src.vias.size() &&
+                    src.wires.size() - wires == static_cast<std::size_t>(added))
+                    for (auto k = wires; k < src.wires.size() && !stop(); ++k) attempt(k, k + 1, 1);
             }
             if (percent < 100) stats.legal_kept = live.connections_routed;
         }

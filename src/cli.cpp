@@ -10459,6 +10459,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     RouteResult res;
     std::optional<PlanExecutionReport> plan_exec_report;
     const bool use_plan_runner = autoroute || parsed_plan.has_value();
+    if (rescue && (use_plan_runner || conflict_path || fab_recommended || opt.max_expansions)) {
+        err << "error: --relax-rescue requires a standard route without an expansion limit.\n";
+        return kExitUsage;
+    }
     const std::optional<RoutingPlan> active_plan_to_run =
         (use_plan_runner || !save_plan_file.empty())
             ? std::optional<RoutingPlan>(parsed_plan ? *parsed_plan : build_cli_autoroute_plan(opt))
@@ -10649,13 +10653,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return fail("operation.failed", input, e.what());
         }
     }
-    if (rescue) {
-        if (plan_exec_report || conflict_path || fab_recommended) {
-            err << "error: --relax-rescue requires a standard routing run.\n";
-            return kExitUsage;
-        }
-        relax_rescue(board, res, route_opt, rescue_options);
-    }
+    if (rescue) relax_rescue(board, res, route_opt, rescue_options);
     // A plan already has these counts. The report, the audit and the exit code use them.
     detail::PourCheck pour_check;
     const auto check_final_pours = [&](const std::string* edited) {
