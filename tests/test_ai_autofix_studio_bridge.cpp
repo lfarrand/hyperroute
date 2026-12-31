@@ -23,8 +23,8 @@ kr::detail::JsonValue parse(const std::string& text) {
 
 namespace fixture = kr::assisted_fixture;
 const auto source_pcb = fixture::routed(false);
-const auto first_pcb = fixture::replace(source_pcb, "(width 0.15)", "(width 0.18)");
-const auto retry_pcb = fixture::replace(source_pcb, "(width 0.15)", "(width 0.17)");
+const auto first_pcb = fixture::replace(source_pcb, "(width 0.21)", "(width 0.24)");
+const auto retry_pcb = fixture::replace(source_pcb, "(width 0.21)", "(width 0.23)");
 const auto base = kr::input_sha256(source_pcb);
 const auto candidate = kr::input_sha256(first_pcb);
 const auto other = kr::input_sha256(retry_pcb);
@@ -37,6 +37,7 @@ struct Host {
     std::string live = base, scratch = base;
     int applies = 0, rollbacks = 0, exchanges = 0;
     std::vector<Finding> before{clearance}, after;
+    bool si_available = true;
     std::vector<std::pair<std::string, Discipline>> verified;
     Callbacks callbacks;
 
@@ -57,7 +58,7 @@ struct Host {
         };
         callbacks.verify = [&](const std::string& sha, Discipline discipline) {
             verified.emplace_back(sha, discipline);
-            Verification report{sha, {}, true};
+            Verification report{sha, {}, discipline != Discipline::SI || si_available};
             for (const auto& f : sha == base ? before : after)
                 if (f.discipline == discipline) report.findings.push_back(f);
             return report;
@@ -95,7 +96,9 @@ TEST_CASE("A scoped preview verifies every discipline and needs approval before 
             REQUIRE(std::count(h.verified.begin(), h.verified.end(), std::pair{sha, d}) == 1);
     REQUIRE(audit.attempts.front().resolved);
     REQUIRE(audit.attempts.front().verified);
+    REQUIRE(audit.attempts.front().copper);
     REQUIRE(audit.attempts.front().copper->complete);
+    CHECK(audit.attempts.front().review_sha256.size() == 64);
     REQUIRE_FALSE(fix.undo());
     REQUIRE(fix.approve_and_commit(h.live));
     REQUIRE(h.live == candidate);
@@ -133,7 +136,7 @@ TEST_CASE("Studio keeps incomplete copper proposals available for review", "[ai_
         h.callbacks.copper_inputs = [inputs] { return inputs; };
     }
     SECTION("Only a neighbour moves") {
-        const auto moved = fixture::replace(source_pcb, "(start 6 8)(end 34 8)", "(start 6 5.8)(end 34 5.8)");
+        const auto moved = fixture::move_clock(source_pcb);
         h.callbacks.apply = [&](const Patch& patch) {
             h.scratch = kr::input_sha256(moved);
             return Preview{base, h.scratch, patch.objects};
@@ -171,6 +174,9 @@ TEST_CASE("Studio must reproduce the reviewed measurements at publication", "[ai
     AutoFix fix(h.request, h.callbacks);
     REQUIRE(fix.audit().attempts.at(0).verified);
     SECTION("The board changes") { current.base.pcb += " "; }
+    SECTION("The baseline changes") { h.before.clear(); }
+    SECTION("A new finding appears") { h.after.push_back(noise); }
+    SECTION("The SI check stops before approval") { h.si_available = false; }
     SECTION("The project changes") { current.project.project_json += " "; }
     SECTION("The model changes but its output stays the same") {
         current.project.models = [make = current.project.models](const auto& board) {
@@ -181,6 +187,8 @@ TEST_CASE("Studio must reproduce the reviewed measurements at publication", "[ai
     }
     SECTION("The host drops the solver") { current.project.models = {}; }
     SECTION("The host drops a path") { current.project.paths.clear(); }
+    SECTION("The model pack changes") { current.turn.runtime.model_pack_sha256 = other; }
+    SECTION("The prompt changes") { current.turn.prompt_sha256 = other; }
     SECTION("The attestation expires") { current.turn.runtime.board_sha256 = other; }
     CHECK_FALSE(fix.approve_and_commit(base));
     CHECK(fix.audit().status == Status::VerificationFailed);

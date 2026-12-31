@@ -45,7 +45,7 @@ GhostEdit prepare_copper(const GhostDesign& live, const std::string& replacement
     Controller c(snapshot, editor);
     const auto id = c.begin_turn({}, "widen");
     REQUIRE(c.finish_turn(id, "{\"card_id\":\"A\",\"board_sha256\":\"" + snapshot->board_sha256 +
-        R"(","summary":"Widen","verifier_passed":true,"operations":[{"op":"set_net_width","target":"CLK","value_mm":0.18}]})"));
+        R"(","summary":"Widen","verifier_passed":true,"operations":[{"op":"set_net_width","target":"CLK","value_mm":0.24}]})"));
     REQUIRE(c.preview_patch("A"));
     CHECK_FALSE(c.verify_patch("A", [](auto&, auto&) { return true; }));
     CHECK(c.apply_patch("A") == PatchResult::Unverified);
@@ -57,7 +57,6 @@ GhostEdit prepare_copper(const GhostDesign& live, const std::string& replacement
 
 TEST_CASE("Dense assisted edit needs explicit approval, readback and one exact undo", "[ghost]") {
     auto live = design(true);
-    live.pcb = replace(live.pcb, "(start 6 8)(end 34 8)", "(start 6 6.5)(end 34 6.5)");
     const auto base = live;
     auto p = project();
     ReviewLedger ledger;
@@ -92,7 +91,7 @@ TEST_CASE("Dense assisted edit needs explicit approval, readback and one exact u
     auto reopened = read_kicad_pcb(live.pcb);
     CHECK(reopened.footprints.size() == 1125);
     CHECK(reopened.copper_layer_names().size() == 10);
-    CHECK(reopened.segments.at(2).width_um == Catch::Approx(180));
+    CHECK(reopened.segments.at(2).width_um == Catch::Approx(240));
     ReviewLedger offline;
     REQUIRE(ai_provenance::verify_ledger_chain(ledger.jsonl(), ledger.checkpoint(), &offline).valid);
     CHECK(GhostDiffPreview::replay(base, live, p, offline.turn(1).verifier_outcome));
@@ -124,8 +123,14 @@ TEST_CASE("Dense copper fails closed on independent routing defects", "[ghost]")
         expected = "reflection";
     }
     SECTION("coupled neighbour only") {
-        edit.replacement = replace(live.pcb, "(start 6 8)(end 34 8)", "(start 6 5.8)(end 34 5.8)");
+        edit.replacement = move_clock(live.pcb);
         expected = "parallel";
+    }
+    SECTION("Coupling alone blocks a clock move below the parallel length limit") {
+        edit.replacement = move_clock(live.pcb);
+        p.max_parallel_mm = 100;
+        p.max_coupling = .02;
+        expected = "coupling";
     }
     SECTION("package-adjusted skew on a detour") {
         edit.replacement = replace(live.pcb, "(start 5 5)(end 35 5)",
@@ -146,7 +151,7 @@ TEST_CASE("Dense copper fails closed on independent routing defects", "[ghost]")
         drc = true;
     }
     SECTION("short") {
-        edit.replacement = replace(live.pcb, "(end 34 8)", "(end 34 4)");
+        edit.replacement = replace(live.pcb, "(end 34 6.5)", "(end 34 4)");
         drc = true;
     }
     if (edit.domain == GhostDomain::Copper) edit = prepare_copper(live, edit.replacement);
@@ -162,6 +167,18 @@ TEST_CASE("Dense copper fails closed on independent routing defects", "[ghost]")
         CHECK(d.drc_after == 0);
         CHECK(d.hs_checks_after > 0);
         CHECK(std::ranges::any_of(d.faults_after, [&](const auto& f) { return f.find(expected) != f.npos; }));
+    }
+    if (expected == "coupling") {
+        CHECK(d.hs_checks_after == 1);
+        CHECK(d.after.at("unrouted") == 0);
+        CHECK(d.before.at("3:CLK/TX_N/coupling") < p.max_coupling);
+        CHECK(d.after.at("3:CLK/TX_N/coupling") > p.max_coupling);
+    }
+    if (expected == "skew_ps") {
+        const double total = d.after.at("4:TX_P/TX_N/skew_ps");
+        const double package = d.after.at("4:TX_P/TX_N/package_skew_ps");
+        CHECK(total > p.paths.front().max_skew_ps);
+        CHECK(total - package < p.paths.front().max_skew_ps);
     }
     REQUIRE_FALSE(g.can_accept());
     CHECK_FALSE(g.refusal().empty());
@@ -323,7 +340,7 @@ TEST_CASE("A failed host preview supplies no edit", "[ghost]") {
     Controller failed(snapshot, editor);
     REQUIRE(failed.finish_turn(failed.begin_turn({}, "widen"),
         "{\"card_id\":\"A\",\"board_sha256\":\"" + snapshot->board_sha256 +
-        R"(","summary":"Widen","operations":[{"op":"set_net_width","target":"CLK","value_mm":0.18}]})"));
+        R"(","summary":"Widen","operations":[{"op":"set_net_width","target":"CLK","value_mm":0.24}]})"));
     CHECK_FALSE(failed.prepare_ghost("A"));
 }
 
