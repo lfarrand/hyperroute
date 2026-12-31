@@ -7145,6 +7145,14 @@ hyperroute --pcb-in board.kicad_pcb --part-data parts.json --pdn-impedance --pdn
 
 Read `pdn_impedance` in `--audit-json` or **Supply Rail PDN Impedance** in `--report-html`.
 
+For a four-pad NFM or X2Y capacitor, set the footprint property `HR_Feedthrough`.
+Use the JSON fields in `tests/fixtures/feedthrough.kicad_pcb` on C1.
+Give the resistance and inductance of **one** arm.
+Give the stub inductance per mm at `reference_width_mm`.
+Use `shared_h` for the common return inductance.
+Read `pdn_impedance.feedthroughs` for the 50 Ω insertion loss and the two-terminal baseline from 10 to 1000 MHz.
+If data are missing, the audit gives a reason and excludes the part from the shunt model.
+
 - **Network model.** For each rail and supply pin, HyperRoute combines the VRM (`R_vrm`, `L_vrm`), overlapping power/ground plane pair capacitance and spreading inductance, each fitted capacitor (`C_eff`, `ESR`, `ESL`), and the track and via inductance of its connection. When `--part-data` holds a qualified Item 342 `dc_bias_capacitance` curve and the rail voltage is known, `C_eff` uses the interpolated DC-bias value; cached `esl_h` and `dc_resistance_ohm` override the default package assumptions (KYOCERA AVX `0.60` to `1.25 nH` package table and Sierra Circuits via-pair loop equation).
 - **Sweep range and peaks.** The frequency sweep starts at `1 kHz` and stops at the quarter-wave plane lumped limit (half of the first cavity mode `c0 / (2 * L_max * sqrt(er))`). The report lists each series resonance and parallel anti-resonance peak with its cause from branch susceptance decomposition (`capacitor_series_resonance`, `parallel_cap_antiresonance`, `vrm_bulk_resonance`, `cap_plane_antiresonance`).
 - **Target impedance.** HyperRoute computes `Z_target = voltage * ripple / step` only when you explicitly supply all three inputs via `--pdn-target NET=V:RIPPLE:STEP` or `pdn_rails` in `--plan`.

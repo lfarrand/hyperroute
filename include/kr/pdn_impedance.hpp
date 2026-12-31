@@ -29,6 +29,7 @@
 #include <vector>
 
 #include "kr/assembly_variant.hpp"
+#include "kr/feedthrough_esl_audit.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/part_data.hpp"
 #include "kr/passive_ratings.hpp"
@@ -217,6 +218,8 @@ struct PdnImpedanceOptions {
     int points_per_decade = kPdnDefaultPointsPerDecade;
     bool include_sweep_points = true;
     double default_copper_thickness_um = 35.0;
+    // Each key is a footprint reference. An entry overrides the board property.
+    std::map<std::string, FeedthroughSpec> feedthroughs;
 };
 
 struct PdnImpedanceReport {
@@ -227,7 +230,9 @@ struct PdnImpedanceReport {
     std::vector<std::string> model_limits;
     std::vector<PdnRailImpedanceReport> rails;
 
-    bool empty() const { return rails.empty(); }
+    std::map<std::string, FeedthroughAudit> feedthroughs;
+
+    bool empty() const { return rails.empty() && feedthroughs.empty(); }
 };
 
 struct PdnPinComparisonEntry {
