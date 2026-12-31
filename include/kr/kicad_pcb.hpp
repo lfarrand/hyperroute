@@ -254,7 +254,7 @@ struct KiCadVia {
     std::string via_type = "through";     // "through", "blind", "buried" (emitted as blind), "micro"
     std::string start_layer;
     std::string end_layer;
-    std::vector<std::string> span_layers; // inclusive copper layers in board order
+    std::vector<std::string> span_layers; // Surviving copper in board order.
     std::string net_name;
     int net_id = -1;
     std::string uuid;
@@ -269,11 +269,21 @@ struct KiCadVia {
     std::string backdrill_start_layer;    // KiCad 10 (backdrill (layers "<start>" "<end>"))
     std::string backdrill_end_layer;
     double backdrill_size_um = 0.0;       // optional KiCad 10 (backdrill (size <mm>)) in um (0 = omitted)
+    // KiCad 10.0.9 can put either face in either slot. The job supplies the depth tolerances.
+    std::string tertiary_drill_start_layer;
+    std::string tertiary_drill_end_layer;
+    double tertiary_drill_size_um = 0.0;
     std::string padstack_raw;             // optional verbatim KiCad (padstack ...) S-expression
     std::size_t top_level_index = 0;
     std::size_t byte_start = 0;
     std::size_t byte_end = 0;
 
+    bool has_tertiary_drill() const {
+        return !tertiary_drill_start_layer.empty() || !tertiary_drill_end_layer.empty() || tertiary_drill_size_um != 0;
+    }
+    void read_drill(const KiCadSExpr& operation);
+    std::pair<ViaCuts, LayerSpan> drill_geometry(const std::vector<std::string>& copper) const;
+    void apply_drill_span(const std::vector<std::string>& copper);
     bool spans_layer(std::string_view layer) const;
 };
 
