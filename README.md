@@ -58,7 +58,7 @@ charts](#benchmarks) for the tested grids and the Linux memory study.
 
 ## Planned work
 
-The plan has **1,028 items across Phases A–DS**, with 738 done as of
+The plan has **1,042 items across Phases A–DT**, with 738 done as of
 31 December 2026. The time ranges below are planning horizons.
 
 - **Routing and checks.** Address the via drill floor on `polarfire-som`.
@@ -76,6 +76,10 @@ The plan has **1,028 items across Phases A–DS**, with 738 done as of
   checks, lab calibration, curved routing, manufacturing test and repair,
   chiplets and photonics. These are proposals. See `docs/ROADMAP.md` for context
   and `docs/PLAN.md` for order and dependencies.
+- **Phase DT (items 1029–1042).** Two Parallel CLI research sweeps added
+  14 proposals across the three horizons below. Waves 69–71 cover assembly
+  and inspection limits, sleep current, rule evaluation, package and circuit
+  checks, repeated layouts, cold optics and field solvers.
 - **Short term (2 weeks to 3 months, v0.2–v0.4).** DJ–DL, items 981–996,
   cover route explanations, checks before ordering, first power and repair,
   an offline board viewer and a hardware review card.
