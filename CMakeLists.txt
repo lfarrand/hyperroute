@@ -1491,6 +1491,7 @@ if(KR_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
   endif()
   add_subdirectory(tests)
+  target_sources(kr_tests PRIVATE tests/test_cut_capacity.cpp)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
       src/gui_local_ai_panel.cpp

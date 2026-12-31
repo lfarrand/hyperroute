@@ -8960,6 +8960,14 @@ library against the source definitions.
   `ai_progressive_verify.cpp`, and `gui_ai_trust_persistence.cpp` provide fast-path
   board queries, progressive verification, and offline session trust persistence
   (items 952, 953, 958).
+- The read-only cut audit in `src/cut_capacity.cpp` (item 847) checks pad and via
+  channels before SQP and on request from the CLI. It orders crossings by exact
+  fractions and tests the via cell when a channel is too narrow. It uses disks
+  inside solid non-round pads. A disk can leave more space than the pad.
+  Net numbers start at 1 in board order. Layer bit 0 is the first copper layer.
+  The board scan reports the smallest sampled slack in tracks. The samples
+  never restrict the search. A null interval list means that the scan has no
+  free interval or used a bounding box.
 - **Routing, legalization, DRC, and CAD parity (Phases CS–CX):** `zone_refiller.cpp`
   (item 845), `copper_legalize.cpp` and `cut_capacity.cpp` (items 846–847),
   `diff_pair_stagger_crossover.cpp`, `open_repair_diagnosis.cpp`, and
