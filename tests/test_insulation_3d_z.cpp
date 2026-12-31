@@ -259,6 +259,35 @@ TEST_CASE("The Z rule needs consistent pair records and measured copper", "[insu
     }
 }
 
+TEST_CASE("Invalid via depths cannot give a Z pass", "[insulation_3d_z]") {
+    const auto via = [](const std::string& cut) {
+        return board("(via (at 11 10)(size 0.6)(drill 0.2)(layers B.Cu F.Cu)(net 1)" + cut + ")" + plane);
+    };
+    for (const auto& cut : {"(backdrill (layers In1.Cu In2.Cu))", "(backdrill (layers B.Cu missing))",
+                            "(backdrill (size 0.4))", "(backdrill (layers B.Cu In2.Cu))(backdrill (layers F.Cu In1.Cu))"})
+        CHECK(last(via(cut)).result == InsulationResult::Unknown);
+    auto pcb = via("(backdrill (layers In2.Cu B.Cu))");
+    REQUIRE(last(pcb).result == InsulationResult::Fail);
+    pcb.vias[0].span_layers.pop_back();
+    CHECK(last(pcb).result == InsulationResult::Unknown);
+}
+
+TEST_CASE("The Z check can veto a complete 2D pass", "[insulation_3d_z]") {
+    const std::string pads = R"((footprint "P" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+        (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "HV"))
+        (pad "2" smd circle (at 5 0) (size 1 1) (layers "F.Cu") (net 2 "LV"))))";
+    const auto report = audit_insulation(board(pads, ""), rules());
+    const auto& pair = report.pairs.at(0);
+    CHECK(pair.checks.at(0).result == InsulationResult::Pass);
+    CHECK(pair.checks.at(1).result == InsulationResult::Pass);
+    CHECK(pair.checks.at(2).result == InsulationResult::Unknown);
+    CHECK(pair.result == InsulationResult::Unknown);
+    CHECK(audit_insulation(board(pads), rules()).pairs.at(0).result == InsulationResult::Pass);
+    auto invalid = rules();
+    invalid.pairs.front().record.min_interlayer_clearance_mm = std::numeric_limits<double>::quiet_NaN();
+    CHECK(last(board(pads), invalid).result == InsulationResult::Unknown);
+}
+
 TEST_CASE("One worker and four workers give the same Z report", "[insulation_3d_z]") {
     const auto pcb = board(top + plane + track + arc);
     const auto spec = rules();

@@ -34,7 +34,9 @@ Stack read_stack(const KiCadPcb& pcb) {
     auto advance = [&](std::optional<double> thickness) {
         const double nm = thickness.value_or(0) * 1000;
         if (!(nm >= 1 && nm <= 1e12) || std::abs(nm - std::round(nm)) > 1e-5) return false;
-        z += std::llround(nm);
+        const auto step = std::llround(nm);
+        if (step > std::numeric_limits<std::int64_t>::max() - z) return false;
+        z += step;
         return true;
     };
     std::size_t ply = 0;
@@ -42,7 +44,9 @@ Stack read_stack(const KiCadPcb& pcb) {
         const auto& foil = stack.copper_layers[i];
         if (foil.canonical_name != names[i] || foil.stackup_index < 0) return {};
         if (i) {
-            int next = stack.copper_layers[i - 1].stackup_index + 1;
+            const int previous = stack.copper_layers[i - 1].stackup_index;
+            if (previous >= foil.stackup_index) return {};
+            int next = previous + 1;
             if (next >= foil.stackup_index) return {};
             for (; next < foil.stackup_index; ++next) {
                 int sub = 0;
@@ -60,6 +64,35 @@ Stack read_stack(const KiCadPcb& pcb) {
     }
     if (ply != stack.dielectrics.size() || result.size() != names.size()) return {};
     return result;
+}
+
+// Check both orders of the drill endpoints. Reject an internal cut that
+// leaves two disconnected pieces or a second cut that the reader did not apply.
+bool valid_barrels(const KiCadPcb& pcb) {
+    const auto layers = pcb.copper_layer_names();
+    const auto index = [&](const auto& name) {
+        return std::find(layers.begin(), layers.end(), name);
+    };
+    for (const auto& via : pcb.vias) {
+        if (!(via.drill_um > 0 && via.size_um > via.drill_um)) return false;
+        auto first = index(via.start_layer), last = index(via.end_layer);
+        if (first > last) std::swap(first, last);
+        if (last == layers.end() || first == last) return false;
+        const auto& root = pcb.root;
+        if (via.top_level_index && via.top_level_index < root.size()) {
+            const auto drills = root.items[via.top_level_index].find_all("backdrill");
+            if (drills.size() > 1 || (!drills.empty() && via.backdrill_start_layer.empty())) return false;
+        }
+        if (!via.backdrill_start_layer.empty() || !via.backdrill_end_layer.empty()) {
+            auto lo = index(via.backdrill_start_layer), hi = index(via.backdrill_end_layer);
+            if (lo > hi) std::swap(lo, hi);
+            if (lo == first && hi < last) first = hi + 1;
+            else if (hi == last && lo > first) last = lo - 1;
+            else return false;
+        }
+        if (!std::equal(first, last + 1, via.span_layers.begin(), via.span_layers.end())) return false;
+    }
+    return true;
 }
 
 constexpr double pi = std::numbers::pi;
@@ -278,7 +311,7 @@ double overlap(const Outline& a, const Outline& b, Gap& gap, std::vector<double>
         int count_a = 0, count_b = 0;
         for (std::size_t j = 0; j < events.size(); ++j) {
             const auto& event = events[j];
-            if (count_a && count_b && event.y > events[j - 1].y) {
+            if (j && count_a && count_b && event.y > events[j - 1].y) {
                 area += event.integral - events[j - 1].integral;
                 const Vec2 point{(l + r) / 2, (events[j - 1].y + event.y) / 2};
                 gap.offer(point, point);
@@ -295,7 +328,7 @@ struct Feature {
     Outline rings;
     Box box;
     std::string first, last;
-    Foil extent;
+    Foil extent{};
 };
 
 std::vector<Feature> features(const Stack& stack, const std::vector<InterlayerCopper>& objects) {
@@ -383,10 +416,13 @@ std::vector<InsulationCheck> check_interlayer(const KiCadPcb& pcb, const Insulat
     };
     const auto stack = read_stack(pcb);
     if (stack.empty()) return unknown("Supply the thickness of each foil and each dielectric ply in stack order.");
+    if (!valid_barrels(pcb)) return unknown("Supply one continuous copper span for each via.");
     const auto left = features(stack, a), right = features(stack, b);
     if (left.empty() || right.empty()) return unknown("Supply complete copper shapes and layer spans.");
     const double peak = record.peak_voltage_v.value_or(0);
     if (!(peak > 0 && std::isfinite(peak))) return unknown("Supply a positive peak voltage.");
+    for (const auto limit : {record.min_interlayer_clearance_mm, record.max_dielectric_field_kv_per_mm})
+        if (limit && !(*limit > 0 && std::isfinite(*limit))) return unknown("Supply positive inter-layer limits.");
     std::vector<InsulationCheck> checks;
     std::optional<InterlayerMeasurement> nearest;
     const auto emit = [&](const InterlayerMeasurement& m, std::optional<InsulationFindingKind> finding) {
