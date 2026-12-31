@@ -14,7 +14,7 @@ import unittest
 class ChainCopy(unittest.TestCase):
     def test_editor_copy(self):
         cli = shutil.which("kicad-cli")
-        tests = os.environ.get("KR_CHAIN_TESTS")
+        tests = os.environ.get("KR_TESTS")
         if not tests or not cli or subprocess.check_output([cli, "version"], text=True).strip() != "10.0.9":
             message = "Run this check through CTest with KiCad 10.0.9."
             if os.environ.get("KR_REQUIRE_LIVE") == "1":
