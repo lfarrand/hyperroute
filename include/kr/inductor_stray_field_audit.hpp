@@ -13,7 +13,7 @@ struct InductorPickup {
 };
 
 // Supply L_H[victim][source] for the nominal port order if a 3D solve is available.
-// Otherwise use the 1 mm reference loop. Reverse the loop only once.
+// Otherwise use the reference loop 1 mm from the part. Reverse the loop only once.
 std::optional<InductorPickup> screen_inductor_pickup(InductorConstruction build, double slew_a_per_s,
                                                     bool reverse_loop,
                                                     std::optional<double> cutout_mutual_h = {});

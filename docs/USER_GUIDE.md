@@ -7949,7 +7949,7 @@ Use the offline C++ functions in `kr/inductor_stray_field_audit.hpp`.
 
 - `screen_inductor_pickup` calculates `V = -M dI/dt`. Supply the slope in A/s.
   Use the signed `L_H[victim][source]` in henries from a PyPEEC cutout if available.
-  Otherwise the check uses the 1 mm loop from [Near Field Notes 36](https://nearfieldnotes.com/notes/inductor-types-2/).
+  Otherwise the check uses the loop 1 mm from the part in [Near Field Notes 36](https://nearfieldnotes.com/notes/inductor-types-2/).
   The ten reference builds apply only to that test.
 - `audit_spiral_plane` checks the spiral footprint in micrometres against one ground or supply plane below it.
   Check each plane separately. A partial overlap gives no estimate.

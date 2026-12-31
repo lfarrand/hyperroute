@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <map>
+#include <numbers>
 #include <utility>
 
 #include "kr/portable_from_chars.hpp"
@@ -205,6 +207,46 @@ std::optional<ScanComparison> compare_rows(std::string_view csv, Columns columns
 }
 
 }  // namespace
+
+BeadAudit audit_bead(std::span<const BeadPoint> curve, double dc, double thermal, double cap, double esr) {
+    if (!nonnegative(dc) || !positive(thermal)) return {};
+    BeadAudit incomplete;
+    incomplete.needs_bias_curve = dc > 0.2 * thermal;
+
+    // Match exact bias and frequency pairs before calculating any result.
+    // A tie in peak gain selects the lowest frequency.
+    std::map<double, std::complex<double>> zero, biased;
+    for (const auto& p : curve) {
+        if (!positive(p.hz) || !nonnegative(p.dc_a) || !nonnegative(p.impedance_ohm.real()) ||
+            !positive(std::abs(p.impedance_ohm)))
+            return incomplete;
+        if (p.dc_a == 0 && !zero.emplace(p.hz, p.impedance_ohm).second) return incomplete;
+        if (p.dc_a == dc && !biased.emplace(p.hz, p.impedance_ohm).second) return incomplete;
+    }
+    if (zero.empty() || zero.size() != biased.size()) return incomplete;
+    for (const auto& entry : zero)
+        if (!biased.contains(entry.first)) return incomplete;
+
+    if (!positive(cap) || !nonnegative(esr)) return {};
+    BeadAudit result;
+    for (const auto& [hz, unloaded] : zero) {
+        const auto z = biased.at(hz);
+        const double reactance = 1 / (2 * std::numbers::pi * hz * cap);
+        if (!positive(reactance)) return {};
+        const std::complex<double> zc(esr, -reactance);
+        const double gain = std::abs(zc / (z + zc));
+        if (!positive(gain)) return {};
+        const double db = 20 * std::log10(gain);
+        if (result.peak_hz == 0 || db > result.peak_db) {
+            result.peak_db = db;
+            result.peak_hz = hz;
+        }
+        result.worst_loss_fraction = std::max(result.worst_loss_fraction, 1 - std::abs(z) / std::abs(unloaded));
+    }
+    result.assessed = true;
+    result.peaking = result.peak_db > 3;
+    return result;
+}
 
 std::optional<SpiralAudit> audit_spiral_plane(Box box, const Plane& plane) {
     if (!valid_length_um(box.x1 - box.x0) || !valid_length_um(box.y1 - box.y0) ||

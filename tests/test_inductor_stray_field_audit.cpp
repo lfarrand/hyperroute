@@ -6,6 +6,7 @@
 #include "kr/finding_order.hpp"
 #include "kr/inductor_stray_field_audit.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <limits>
 #include <numbers>
@@ -33,8 +34,8 @@ TEST_CASE("The cutout and reference loops use the same voltage sign", "[798][mag
     CHECK(forward->from_cutout);
     CHECK(forward->voltage_v == Approx(-.001));
     CHECK(reverse->voltage_v == -forward->voltage_v);
-    CHECK(screen_inductor_pickup(PcbSpiral, 1e6, false, -1e-9)->voltage_v == reverse->voltage_v);
-    CHECK(screen_inductor_pickup(PcbSpiral, 1e6, false, 0)->voltage_v == 0);
+    CHECK(screen_inductor_pickup(PcbSpiral, 1e6, false, -1e-9).value().voltage_v == reverse->voltage_v);
+    CHECK(screen_inductor_pickup(PcbSpiral, 1e6, false, 0).value().voltage_v == 0);
     CHECK_FALSE(screen_inductor_pickup(PcbSpiral, 1e6, false, std::numeric_limits<double>::quiet_NaN()));
     CHECK_FALSE(screen_inductor_pickup(static_cast<InductorConstruction>(10), 1e6, false));
 }
@@ -50,11 +51,22 @@ TEST_CASE("A partial bead curve cannot supply a peak or a saturation limit", "[7
     CHECK(result.peak_db == Approx(10));
     CHECK(result.peaking);
     CHECK_FALSE(result.needs_bias_curve);
-    CHECK_FALSE(audit_bead(curve, .25, 1, cap, 10).peaking);
+    const auto damped = audit_bead(curve, .25, 1, cap, 10);
+    REQUIRE(damped.assessed);
+    CHECK_FALSE(damped.peaking);
+    CHECK_FALSE(audit_bead(curve, .25, 1, std::numeric_limits<double>::max(), 0).assessed);
+    auto duplicate = curve;
+    duplicate.push_back(curve.front());
+    CHECK_FALSE(audit_bead(duplicate, .25, 1, cap, 0).assessed);
     CHECK_FALSE(audit_bead({}, .2, 1, cap, 0).needs_bias_curve);
     CHECK(audit_bead({}, .201, 1, cap, 0).needs_bias_curve);
     CHECK_FALSE(audit_bead({}, 1, 1, cap, 0).assessed);
     CHECK(audit_bead({}, 1, 1, 0, 0).needs_bias_curve);
+    CHECK_FALSE(audit_bead(curve, .25, 1, 0, 0).needs_bias_curve);
+    CHECK_FALSE(audit_bead(curve, .25, 1, 0, 0).assessed);
+    CHECK(audit_bead(curve, 0, 1, cap, 0).assessed);
+    curve.back().hz = 90e6;
+    CHECK(audit_bead(curve, .25, 1, cap, 0).needs_bias_curve);
     curve.pop_back();
     const auto partial = audit_bead(curve, .25, 1, cap, 0);
     CHECK(partial.needs_bias_curve);
@@ -63,6 +75,23 @@ TEST_CASE("A partial bead curve cannot supply a peak or a saturation limit", "[7
     CHECK(partial.peak_db == 0);
     CHECK(partial.peak_hz == 0);
     CHECK(partial.worst_loss_fraction == 0);
+}
+
+TEST_CASE("The MLCC warning uses the 3 dB limit and a stable peak frequency", "[798][magnetics]") {
+    const double cap = 1 / (2 * std::numbers::pi * 1e6);
+    // Both points have the same ratio of resistance to capacitive reactance.
+    for (double db : {2.999, 3.001}) {
+        const double r = std::pow(10., -db / 20);
+        std::vector<BeadPoint> curve{{2e6, 0, {1, 2}}, {2e6, .25, {r / 2, .5}},
+                                     {1e6, 0, {1, 2}}, {1e6, .25, {r, 1}}};
+        const auto result = audit_bead(curve, .25, 1, cap, 0);
+        REQUIRE(result.assessed);
+        CHECK(result.peak_db == Approx(db));
+        CHECK(result.peaking == (db > 3));
+        CHECK(result.peak_hz == 1e6);
+        std::reverse(curve.begin(), curve.end());
+        CHECK(audit_bead(curve, .25, 1, cap, 0).peak_hz == result.peak_hz);
+    }
 }
 
 TEST_CASE("Only a complete plane under a spiral gives the collapse finding", "[798][magnetics]") {
@@ -80,7 +109,7 @@ TEST_CASE("Only a complete plane under a spiral gives the collapse finding", "[7
     CHECK(open->finding.empty());
     CHECK(open->loss_fraction == 0);
     plane.windows[0] = Shape::rect(0, 0, 35000, 35000).pts;
-    CHECK(audit_spiral_plane(coil, plane)->finding.empty());
+    CHECK(audit_spiral_plane(coil, plane).value().finding.empty());
     plane.windows[0] = Shape::rect(200, 200, 300, 300).pts;
     CHECK_FALSE(audit_spiral_plane(coil, plane));
     plane.windows[0] = Shape::rect(1000, -500, 2000, 35500).pts;
@@ -91,6 +120,8 @@ TEST_CASE("Only a complete plane under a spiral gives the collapse finding", "[7
     plane.outline = Shape::rect(0, 0, 35000, 35000).pts;
     CHECK_FALSE(audit_spiral_plane({}, plane));
     CHECK_FALSE(audit_spiral_plane({1, 0, 1, 2}, plane));
+    plane.outline[0].x = std::numeric_limits<double>::infinity();
+    CHECK_FALSE(audit_spiral_plane(coil, plane));
     plane.outline.clear();
     CHECK_FALSE(audit_spiral_plane(coil, plane));
 }
@@ -183,6 +214,12 @@ TEST_CASE("Reject inconsistent scan data before absolute comparison", "[798][em-
                              "x_mm,y_mm,i,q\n0,0,1,2\n0,1,nan,3", "x_mm,y_mm,i,q\n0,0,0,0"})
         CHECK_FALSE(read(metadata() + rows));
     CHECK_FALSE(import_nearfield_scan(metadata() + iq, b, "rotor", key));
+    CHECK_FALSE(import_nearfield_scan(metadata() + iq, b, "probe", {"p2", "r1", 1e6}));
+    CHECK_FALSE(import_nearfield_scan(metadata() + iq, b, "probe", {"p1", "r2", 1e6}));
+    CHECK_FALSE(import_nearfield_scan(metadata() + iq, b, "probe", {"p1", "r1", 2e6}));
+    b.planes.front().quantity = EmFieldQuantity::B;
+    CHECK_FALSE(read(metadata() + iq));
+    b.planes.front().quantity = EmFieldQuantity::Bz;
     b.board_sha256[0] = 'b';
     CHECK_FALSE(read(metadata() + iq));
     b.board_sha256[0] = 'a';
