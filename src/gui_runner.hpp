@@ -10,6 +10,7 @@
 #include <filesystem>
 #include <mutex>
 #include <string>
+#include <system_error>
 #include <thread>
 #include <vector>
 
@@ -40,6 +41,14 @@ std::filesystem::path gui_application_dir();
 std::filesystem::path gui_resolve_command(const std::filesystem::path& command);
 std::string gui_find_hyperroute_binary(const std::string& preferred_path = {});
 std::filesystem::path gui_sibling_binary(const std::filesystem::path& executable);
+
+#ifndef _WIN32
+namespace detail {
+using LinkBoard = void(const std::filesystem::path&, const std::filesystem::path&, std::error_code&);
+void publish_routed_board(const std::filesystem::path& staged, const std::filesystem::path& destination,
+                          LinkBoard& link = std::filesystem::create_hard_link);
+}  // namespace detail
+#endif
 
 // GUI text and command arguments use UTF-8, including on Windows.
 inline std::filesystem::path gui_path(const std::string& text) {

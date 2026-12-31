@@ -4,6 +4,7 @@
 """Item 604. Repeated routed filter channels and an existing hierarchical host."""
 from contextlib import redirect_stderr, redirect_stdout
 from copy import deepcopy
+import errno
 import io
 import json
 import os
@@ -12,7 +13,7 @@ import shutil
 import sys
 import tempfile
 import unittest
-from unittest.mock import patch
+from unittest.mock import DEFAULT, call, patch
 from uuid import UUID
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
@@ -122,6 +123,49 @@ def host(folder, source, count=4, demo=None):
                             ports={"IN": dict(name="IN", pin=pin, net=f"/INPUT{i}")}))
     root.write_text(text + ")")
     return board, targets
+
+
+class PublishTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.output = self.root / "output"
+
+    def test_windows_retries_the_same_complete_directory(self):
+        denied = PermissionError(errno.EACCES, "Access denied")
+        denied.winerror = 5
+        with patch.object(os, "rename", wraps=os.rename, side_effect=[denied, DEFAULT]) as move, \
+                patch("time.sleep") as sleep:
+            token = sync.publish(self.output, {}, {"board": b"data"})
+        self.assertEqual(move.call_count, 2)
+        self.assertEqual(move.call_args_list[0], move.call_args_list[1])
+        sleep.assert_called_once_with(0.025)
+        self.assertEqual((self.output / "project/board").read_bytes(), b"data")
+        self.assertEqual(token, sync.digest((self.output / "undo.json").read_bytes()))
+        self.assertEqual(list(self.root.iterdir()), [self.output])
+
+    def test_windows_stops_after_five_attempts_and_removes_the_stage(self):
+        denied = PermissionError(errno.EACCES, "Access denied")
+        with patch.object(sys, "platform", "win32"), patch.object(os, "rename", side_effect=denied) as move, \
+                patch("time.sleep") as sleep:
+            with self.assertRaises(PermissionError) as raised:
+                sync.publish(self.output, {}, {"board": b"data"})
+        self.assertIs(raised.exception, denied)
+        self.assertEqual(move.call_count, 5)
+        self.assertEqual(sleep.call_args_list, [call(0.025 * n) for n in range(1, 5)])
+        self.assertEqual(list(self.root.iterdir()), [])
+
+    def test_other_rename_errors_do_not_retry(self):
+        for error in (PermissionError(errno.EACCES, "Access denied"), FileExistsError("File exists")):
+            with self.subTest(error=error), patch.object(sys, "platform", "darwin"), \
+                    patch.object(os, "rename", side_effect=error) as move, patch("time.sleep") as sleep:
+                with self.assertRaises(type(error)) as raised:
+                    sync.publish(self.output, {}, {"board": b"data"})
+                self.assertIs(raised.exception, error)
+                move.assert_called_once()
+                sleep.assert_not_called()
+                self.assertEqual(list(self.root.iterdir()), [])
 
 
 class BlockTests(unittest.TestCase):
@@ -346,7 +390,7 @@ class BlockTests(unittest.TestCase):
 
     def test_real_hierarchical_host(self):
         self.live()
-        demo = Path("/usr/share/kicad/demos/complex_hierarchy")
+        demo = Path(os.environ.get("KICAD_DEMOS_DIR", "/usr/share/kicad/demos")) / "complex_hierarchy"
         if not demo.exists() and os.environ.get("KR_REQUIRE_LIVE") != "1":
             self.skipTest("Install KiCad demo projects")
         board, targets = host(self.root / "real", self.source.parent, 2, demo)
