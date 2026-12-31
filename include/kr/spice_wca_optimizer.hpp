@@ -18,8 +18,8 @@ struct Sensitivity {
     std::string reference;
     double derivative;
     std::optional<double> normalized; // P/M dM/dP, undefined at M=0.
-    int minimum_sign, maximum_sign;   // Offsets from nominal, in increasing parameter order.
-    double variance{};                // Square of derivative times the SI half-range squared.
+    int minimum_sign, maximum_sign;   // Signs of the offsets from nominal.
+    double variance{};                // (derivative * SI half-range)^2.
     bool sign_agrees = true;
     bool operator==(const Sensitivity&) const = default;
 };
@@ -45,10 +45,15 @@ struct ModelComparison {
     std::string csv;
 };
 // Replace one {model} line in a fixed experiment. The evaluator owns deck
-// validation, simulator isolation and measurement. Rows sort by model id.
+// isolation and measurement. Rows sort by model ID.
 ModelComparison compare_models(std::string_view experiment, const std::map<std::string, std::string>& models,
                                const std::string& baseline,
                                const std::function<Metrics(std::string_view)>& evaluate);
+
+// Use the model ID to retain the corresponding trace.
+ModelComparison compare_models(std::string_view experiment, const std::map<std::string, std::string>& models,
+                               const std::string& baseline,
+                               const std::function<Metrics(const std::string&, std::string_view)>& evaluate);
 
 enum class Series { E12, E24, E96 };
 struct Variable {

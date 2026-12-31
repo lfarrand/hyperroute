@@ -181,6 +181,7 @@ Metrics simulate(const ModelBench& bench, const std::string& card, std::string_v
         for (const auto* problem : {"error", "warning", "failed", "aborted", "singular matrix", "ignored"})
             check(text.find(problem) == text.npos, line);
     }
+    check(log.eof() && !log.bad(), "Cannot read the ngspice log");
     std::ifstream raw(dir.path / "raw", std::ios::binary);
     return read_plot(raw, bench, trace);
 }
@@ -190,14 +191,14 @@ ModelSweep step_models(const ModelBench& bench, const std::map<std::string, std:
                        const std::string& baseline, const std::string& rank_by, bool descending) {
     const auto card = analysis_card(bench);
     ModelSweep sweep;
-    auto model = models.begin();
-    sweep.table = compare_models(bench.cards, models, baseline, [&](std::string_view cards) {
-        const auto& id = (model++)->first;
+    auto evaluate = [&](const std::string& id, std::string_view cards) {
         sweep.ranking.push_back(id);
         auto metrics = simulate(bench, card, cards, sweep.traces[id]);
         check(metrics.contains(rank_by), "Unknown ranking metric");
+        check(sweep.traces.at(id).axis == sweep.traces.begin()->second.axis, "Different model grids");
         return metrics;
-    });
+    };
+    sweep.table = compare_models(bench.cards, models, baseline, evaluate);
     const auto& rows = sweep.table.rows;
     std::stable_sort(sweep.ranking.begin(), sweep.ranking.end(), [&](const auto& a, const auto& b) {
         const double x = rows.at(a).at(rank_by), y = rows.at(b).at(rank_by);
