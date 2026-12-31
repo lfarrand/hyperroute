@@ -288,6 +288,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `commutation_loop` | Read-only switching commutation-loop geometry audit (`include/kr/commutation_loop.hpp`, `src/commutation_loop.cpp`; plan items 196 and 307). It traces the minimum-impedance closed AC copper path for declared or topology-inferred buck, boost, and half-bridge loops across routed tracks, refilled pours, vias, and the nearest continuous return plane. It reports planar loop area, vertical flux area, copper lengths, pulsed-path vias, and return-plane slot crossings linked to item 191. Item 307 calibrated the item 196 closed-form partial-inductance estimate against PyPEEC 5.8.0 (MPL-2.0) on six loop fixtures, found errors above the 30% kill limit, and removed the inductance and overshoot figures from the audit report. `check_input_capacitor` (plan item 380) looks for a ceramic capacitor near the input pin of each step-down converter, with `classify_capacitor_kind` for the kind. `region_infer` finds the external diode and the input pin. A finding is a warning witness. |
 | `rf_regulatory_ota` | `include/kr/rf_regulatory_ota.hpp` and `src/rf_regulatory_ota.cpp` screen one intentional transmitter state and its installed antenna (item 721). The library produces advisory JSON and offline HTML with named evidence gaps and lab cases. |
 | `emc_audit` | Read-only unified EMC pre-compliance screening engine (`include/kr/emc_audit.hpp`, `src/emc_audit.cpp`; plan item 406). It aggregates findings from items 140, 191, 193, 196, 338, 340, 341 and 344 into one severity-ranked EMC risk model, maps clock and switching-regulator odd harmonics up to `f_knee = 0.5 / t_r` against FCC Part 15 Class A/B, CISPR 32 Class A/B and CISPR 25 frequency bands, checks board-edge stitching vias (`<= lambda / 20`), plane-slot antenna resonance and external I/O connector ESD/filter proximity, and writes deterministic JSON and offline HTML reports with explicit analytical uncertainty bounds and an ordered pre-compliance lab test plan. Advisory only; missing clock frequency or rise time reports `emc.unassessed`, and findings never alter `BoardVerdict` or exit codes. |
+| `shell_esd_audit` | Item 795 adds an optional `shell_esd` object to the EMC configuration. `src/shell_esd_audit.hpp` and `src/shell_esd_audit.cpp` read the board and call `audit_shell` and `esd_partition`. The EMC report includes both contact voltages and the peak current at each exit and IC. |
 | `emc_system_receiver` | Item 667. [System fixture and receiver](#system-fixture-and-receiver-item-667) for calibrated switching harmonics at a pair of LISN terminals or a broadside field probe. |
 | `board_audit` | Stackup impedance solver, whole-board signal-integrity and manufacturing/hygiene audit, safe deterministic hygiene repairs, step-level improvement gate, and single designer verdict engine (`include/kr/board_audit.hpp`, `src/board_audit.cpp`; plan item 71): Hammerstad-Jensen / Kirschning-Jansen microstrip, Wadell/Cohn symmetric and asymmetric stripline, and CPWG elliptic-integral solvers with explicit equation IDs, validity bounds and missing-stackup refusals; whole-board impedance, reference-plane split, return-via, and 10-class hygiene audits, [inside radii of outlines and slots](FABRICATION_AUDIT.md), connectivity-preserving stub/via pruning, lexicographic rollback gate and versioned JSON reporting. The advisory reference transition check uses local plane islands, exact circular arc and circle contacts, and connected return vias or capacitors checked for reactance at frequency (items 140 and 308). It does not affect the score. |
 | `signal_boundary_audit` | Fast-signal plane-edge and board-edge proximity audit, and foreign-region crossing audit (`include/kr/signal_boundary_audit.hpp`, `src/signal_boundary_audit.cpp`; plan item 341): measures exact track-edge distances to reference-plane boundaries (filtering KiCad keyhole bridges and own-net via antipads) and `Edge.Cuts` outlines in units of stackup dielectric height `H`, and clips signal tracks against inferred functional-region hulls (`region_infer`) while excluding nets with a pin in the target region. Advisory only; does not alter routing or verdict exit codes. |
@@ -5284,6 +5285,45 @@ Only the selected body face supplies height data. The tool writes local reports 
   The JSON report includes the audit, bend centers, radii, branch lengths, covering cuts and
   splice positions. A failed audit withholds all runs. `tests/test_harness_3d_router.cpp` checks
   a measured fork, tangent elbows, protected clearances, bore fit and splice exclusions.
+
+- **Connector shell ESD (item 795).** Use this example in the EMC configuration.
+
+  ```json
+  {
+    "shell_esd": {
+      "shell_pads": {"J1": ["S1", "S2"]},
+      "ground_net": "GND",
+      "layer": "In1.Cu",
+      "exit_pads": {"J2": "1", "J3": "4"},
+      "sensitive_ic_a": {"U1": 5},
+      "capacitor_ratings_v": {"C1": 50},
+      "cell_mm": 1,
+      "stitch_radius_mm": 2,
+      "tab_nh": 0.8,
+      "via_nh": 0.2,
+      "spike_limit_v": 20
+    }
+  }
+  ```
+
+  The example shows the default plane, cell size, radius, inductances and spike limit.
+  The limits are screening assumptions. Supply the voltage rating for each shell capacitor.
+  The audit checks each external I/O connector and each connector in `shell_pads`.
+  It uses the SHELL or SHIELD pin function if the list omits a connector.
+  It counts each tab position once. It counts local ground vias that span the connector
+  layer and the plane. The direct bond model puts the parallel tabs in series with
+  the parallel vias. A single tab gives `emc.shell_single_tab`. A high spike on a
+  bond with more tabs gives `emc.ground-join-risk`.
+
+  The RC model requires one fitted resistor and one fitted capacitor in parallel to ground.
+  The delivered charge is 0.585 and 1.17 µC at 4 and 8 kV. The audit reports an unknown
+  rating as unassessed. The return check still uses the full 30 A peak at 8 kV.
+  It projects the tab center or the ground pad of the capacitor onto the selected plane.
+  Each exit identifies a ground pad on a power or earth connector. The solver samples
+  filled copper at cell centers. It sums inward current at the bounding box of each
+  specified IC courtyard. It rejects a grid above 512 cells on either axis, a missing
+  return path or a current error above 1%. Check the fill and cell size before use.
+  The grid can miss narrow gaps. This screen does not model wave propagation.
 
 - **Cable shield audit (item 692).** `include/kr/cable_shield_audit.hpp` and `src/cable_shield_audit.cpp`
   take an independent physical schedule keyed by wire, shield and junction ID. `CableShieldAuditEngine`

@@ -17,13 +17,16 @@
 //    the missing input rather than inventing a default pass.
 
 #include <cstddef>
+#include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/commutation_loop.hpp"
+#include "kr/connector_esd_corridor.hpp"
 #include "kr/geometry.hpp"
 #include "kr/ground_join_audit.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -81,6 +84,10 @@ enum class EmcRuleKind {
     ViaStubResonance,
     GroundJoinRisk,
     Unassessed,
+    ShellFloating,
+    ShellSingleTab,
+    ShellCapOvervoltage,
+    EsdReturnCrossing,
 };
 
 const char* emc_rule_code_name(EmcRuleKind kind);
@@ -118,6 +125,19 @@ struct EmcIoConnectorSpec {
     bool operator==(const EmcIoConnectorSpec&) const = default;
 };
 
+// Item 795. Declare the ground plane and the external return pads.
+// Use shell_pads for connectors without SHELL or SHIELD pin functions.
+struct ShellEsdOptions {
+    std::string ground_net = "GND", layer = "In1.Cu";
+    std::map<std::string, std::set<std::string>> shell_pads;
+    std::map<std::string, std::string> exit_pads;
+    std::map<std::string, double> sensitive_ic_a, capacitor_ratings_v;
+    double cell_mm = 1, stitch_radius_mm = 2;
+    double tab_nh = 0.8, via_nh = 0.2, spike_limit_v = 20;
+
+    bool operator==(const ShellEsdOptions&) const = default;
+};
+
 struct EmcAuditOptions {
     EmcProfile profile = EmcProfile::FccPart15ClassB;
     std::vector<EmcSignalSpec> signals;
@@ -130,6 +150,7 @@ struct EmcAuditOptions {
     double io_return_max_mm = 5.0;
     double min_slot_length_mm = 1.5;
     int max_harmonics_per_source = 25;
+    std::optional<ShellEsdOptions> shell_esd;
 
     bool operator==(const EmcAuditOptions&) const = default;
 };
@@ -226,6 +247,15 @@ struct EmcLabTestStep {
     std::string objective;
 };
 
+struct ShellEsdResult {
+    std::string reference, capacitor;
+    ShellConnection connection;
+    ShellStress contact_4kv, contact_8kv;
+    // The 8 kV pulse supplies the peak return current.
+    std::optional<double> relative_error;
+    std::map<std::string, double> exit_a, courtyard_inflow_a;
+};
+
 struct EmcAuditReport {
     int schema_version = kEmcAuditSchemaVersion;
     bool read_only = true;
@@ -256,6 +286,7 @@ struct EmcAuditReport {
     std::vector<EmcNetRiskSummary> net_risks;
     EmcUncertaintyBounds uncertainty_bounds;
     std::vector<EmcLabTestStep> lab_test_plan;
+    std::vector<ShellEsdResult> shells;
 };
 
 // Run read-only unified EMC pre-compliance risk analysis on `pcb`.
