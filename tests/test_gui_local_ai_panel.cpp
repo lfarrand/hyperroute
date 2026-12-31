@@ -91,7 +91,7 @@ struct Workspace {
     ~Workspace() { std::error_code ec; fs::remove_all(root, ec); }
 };
 
-TEST_CASE_METHOD(Workspace, "Hygiene preview is private, stale-safe and one document edit", "[gui_local_ai_panel]") {
+TEST_CASE_METHOD(Workspace, "Hygiene preview stays private without copper evidence", "[gui_local_ai_panel]") {
     std::ofstream(path) << R"((kicad_pcb (version 20240108) (generator "test")
       (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
       (net 1 "DATA")
@@ -122,12 +122,9 @@ TEST_CASE_METHOD(Workspace, "Hygiene preview is private, stale-safe and one docu
         CHECK_FALSE(panel.apply(doc));
         CHECK_FALSE(doc.dirty());
     }
-    SECTION("undo restores the exact saved design") {
-        REQUIRE(panel.apply(doc));
-        CHECK(doc.dirty());
-        CHECK(read_kicad_pcb(doc.snapshot().design->board).vias.empty());
+    SECTION("A hygiene report alone cannot authorize a board edit") {
         CHECK_FALSE(panel.apply(doc));
-        REQUIRE(panel.undo(doc));
+        CHECK_FALSE(panel.undo(doc));
         const auto restored = doc.snapshot();
         CHECK(restored.design->board == initial.design->board);
         CHECK(restored.design->project == initial.design->project);

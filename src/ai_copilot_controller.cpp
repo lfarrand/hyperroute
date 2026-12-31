@@ -55,6 +55,13 @@ std::string revision(const BoardSnapshot& b) {
     return input_sha256(bytes);
 }
 
+// A summary has no copper geometry. Only the native preview can check physical edits.
+bool needs_native_preview(const CopilotPatchCard& card) {
+    return std::ranges::any_of(card.operations, [](const auto& op) {
+        return op.kind != Edit::AddDecouplingNote && op.kind != Edit::UpdateRule;
+    });
+}
+
 std::string field(std::string_view text, Context& ctx) {
     // Compare ASCII words without whitespace, punctuation, or case. The
     // structural fence is independent of this additional instruction filter.
@@ -377,7 +384,7 @@ std::optional<GhostEdit> Controller::prepare_ghost(const std::string& key) const
         it->second.applied || it->second.revision != revision(*board_)) return {};
     const auto& card = it->second.card;
     const auto& base = *board_->native_design;
-    if (input_sha256(base.pcb) != card.board_sha256) return {};
+    if (board_->board_sha256 != card.board_sha256 || input_sha256(base.pcb) != card.board_sha256) return {};
     auto next = editor_.prepare(board_, card);
     if (!next || !next->native_design || next->variant_id != board_->variant_id ||
         next->board_sha256 != input_sha256(next->native_design->pcb) ||
@@ -396,7 +403,7 @@ bool Controller::verify_patch(const std::string& key, const Verify& verify) {
     auto& proposal = it->second;
     auto& card = proposal.card;
     card.verifier_passed = false;
-    if (!board_->native_design && verify && card.board_sha256 == board_->board_sha256 &&
+    if (!board_->native_design && !needs_native_preview(card) && verify && card.board_sha256 == board_->board_sha256 &&
         proposal.revision == revision(*board_))
         card.verifier_passed = verify(board_, card);
     return card.verifier_passed;
@@ -419,10 +426,11 @@ PatchResult Controller::apply_patch(const std::string& key) {
     if (proposal.applied) return PatchResult::AlreadyApplied;
     if (card.board_sha256 != board_->board_sha256 || proposal.revision != revision(*board_))
         return PatchResult::Stale;
-    if (board_->native_design || (editor_.require_verifier_pass && !card.verifier_passed)) return PatchResult::Unverified;
+    if (board_->native_design || needs_native_preview(card) ||
+        (editor_.require_verifier_pass && !card.verifier_passed)) return PatchResult::Unverified;
     if (!editor_.prepare || !editor_.commit) return PatchResult::Rejected;
     Frame frame{&proposal, board_, editor_.prepare(board_, card)};
-    if (!frame.after || frame.after->native_design || !digest(frame.after->board_sha256) ||
+    if (!frame.after || frame.after->native_design || frame.after->board_sha256 != board_->board_sha256 ||
         frame.after->variant_id != board_->variant_id ||
         revision(*frame.after) == proposal.revision)
         return PatchResult::Rejected;
