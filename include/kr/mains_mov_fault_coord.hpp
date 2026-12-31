@@ -10,9 +10,11 @@
 namespace kr::protection {
 
 struct Screen {
-    static constexpr const char* scope = "Offline pre-screen only. No safety certification.";
+    static constexpr const char* scope = "Offline pre-screen only. No safety or mains regulatory certification.";
+    // The model can give findings after an assessment. Review each finding.
     bool assessed = false;
     std::vector<std::string> findings;
+    std::string summary() const;
     bool operator==(const Screen&) const = default;
 };
 
@@ -42,6 +44,7 @@ struct Port {
 };
 struct PortResult : Clearing {
     double allowed_a = 0, drop_v = 0, residual_a = 0, residual_w = 0, residual_j = 0;
+    std::optional<double> residual_c; // The PPTC model holds this temperature after trip.
     bool operator==(const PortResult&) const = default;
 };
 PortResult chip_fuse(const ChipFuse&, const Port&, double inrush_a2s);
@@ -64,6 +67,7 @@ struct EFuse {
 struct EFuseResult : Screen {
     double steady_c = 0, pg_fault_v = 0, limited_w = 0, i2t_a2s = 0, heat_j = 0;
     std::optional<double> shutdown_s; // Latching version after entering current limit.
+    double theta_c_w = 0; // Use the board curve at the specified via count.
     bool operator==(const EFuseResult&) const = default;
 };
 EFuseResult efuse(const EFuse&, const Port&, unsigned thermal_vias, double output_short_v);
@@ -73,6 +77,7 @@ struct Mov {
     double rating_rms_v = 0, nominal_1ma_v = 0, low_1ma_v = 0, alpha = 0;
     double theta_c_w = 0, capacity_j_c = 0;
 };
+// Use thermal_link for a TMOV. Use coupled_ptc only for a PTC in thermal contact with the MOV.
 enum class Disconnect { unknown, none, thermal_link, coupled_ptc };
 struct Tov {
     double line_rms_v = 0, fault_rms_v = 0, ambient_c = -300, exposure_s = 0;
@@ -82,7 +87,7 @@ struct Tov {
     std::optional<double> ptc_residual_w;
     std::optional<Trip> upstream; // Absent means no upstream clearing credit.
 };
-struct Heating {
+struct Heating : Screen {
     double rms_a = 0, watts = 0, asymptote_c = 0;
     std::optional<double> to_180_s, to_300_s; // Uninterrupted TOV.
     std::optional<double> action_s;
@@ -95,9 +100,11 @@ struct MovResult : Screen {
     Heating nominal, low;
     bool operator==(const MovResult&) const = default;
 };
+// Screen the voltage ratio and the disconnect per IEC 62368-1 Annex G.8.
+// Use the NIST power law at both knees. The 180 and 300 C markers apply to this model only.
 MovResult broken_neutral(const Mov&, const Tov&);
 
-// Loaded combination-wave approximation. Supply a measured or bounded
+// Approximate the loaded IEC 61000-4-5 combination wave. Supply a measured or bounded
 // prospective short-current waveform (s,A) and effective source impedance.
 // Initial line crest stays constant over the pulse. Ideal rectifier.
 struct Surge {
