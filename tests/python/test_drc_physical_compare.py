@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -107,6 +108,27 @@ class BenchmarkComparison(unittest.TestCase):
         row = self.check_pair(self.raw(), after, "unknown")
         self.assertEqual(row["score"]["routed"], 5)
         self.assertIsNone(row["drc"]["unconnected"])
+
+    def test_clearance_count_below_its_limit(self):
+        row = self.row(self.raw(0), self.raw(200))
+        record = history.condense(row)
+        self.assertFalse(history.capped(record))
+        self.assertEqual(history.cell(record), "5/5 ⚠200")
+
+    def test_truncated_json(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "damaged.json"
+
+            def damaged(cmd, **kwargs):
+                path.write_bytes(b'{"violations": [')
+                return subprocess.CompletedProcess(cmd, 0)
+
+            with mock.patch.object(kr, "run_hidden", damaged):
+                report = kr.drc("input.kicad_pcb", str(path))
+            row = {"drc": report, "unrouted_baseline": self.raw()}
+            self.assertIsNone(kr.drc_comparison(row)[0])
+            self.assertIn("Expecting value", ci.check([row], {})[0])
+            self.assertEqual(path.read_bytes(), b'{"violations": [')
 
     def test_gate_replays_evidence(self):
         row = self.row(self.raw(), self.raw())
