@@ -7,6 +7,7 @@
 #include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
+#include "kr/cut_capacity.hpp"
 #include "kr/worker_protocol.hpp"
 #include "kr/ai_route_trace.hpp"
 #include "kr/ai_routing_guidance.hpp"
@@ -819,6 +820,9 @@ Options:
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --spice-ibis FILE      Read local input and output buffers for native .tran with PEX.
+  --audit-cuts           check input copper without routing, or check the final route after --output
+                         or --pcb-out. Write cut_audit to --report or stdout. Samples are advisory.
+  --cut-max-gap-mm N     set the maximum gap for --audit-cuts in mm (default 2.0)
   --report FILE          write a JSON summary
   -v, --verbose          progress messages on stderr
   -h, --help             this text
@@ -4245,6 +4249,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool autoroute = false;
     bool require_complete = false;
     bool estimate_only = false;
+    bool audit_cuts = false, cut_gap_set = false;
+    cuts::Options cut_options;
     bool portfolio_pareto = false;
     bool variant_portfolio = false;
     std::vector<std::string> guide_layers;
@@ -6184,6 +6190,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             opt.profile_endgame = true;
             continue;
         }
+        if (a == "--audit-cuts") {
+            audit_cuts = true;
+            continue;
+        }
+        if (a == "--cut-max-gap-mm") {
+            if (!need(v, 0, kMaxLength / 1000)) return kExitUsage;
+            cut_options.max_gap_nm = std::llround(v * 1'000'000);
+            cut_gap_set = true;
+            continue;
+        }
         if (a == "--profile-nets") {
             opt.profile_nets = true;
             continue;
@@ -6600,6 +6616,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         const auto message = "unknown option '" + detail::single_line(a) + "'" + option_hint(a);
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
+        return kExitUsage;
+    }
+    if (cut_gap_set && !audit_cuts) {
+        err << "error: --cut-max-gap-mm requires --audit-cuts\n";
+        return kExitUsage;
+    }
+    const bool cuts_only = audit_cuts && output.empty() && pcb_out.empty();
+    if (audit_cuts && (estimate_only || audit_board_flag || !preview_net.empty() ||
+                       (cuts_only && (autoroute || !plan_file.empty() || !opt.initial_session.empty())))) {
+        err << "error: Use --audit-cuts alone or with a route output.\n";
         return kExitUsage;
     }
     if (placer_gpu) {
@@ -9630,8 +9656,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: --preview-conflicts requires routing with --report FILE.json\n";
         return kExitUsage;
     }
-    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only);
-    if (!native_pcb_only && (input.empty() || (!estimate_only && preview_net.empty() && output.empty()))) {
+    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only || cuts_only);
+    if (!native_pcb_only && (input.empty() || (!estimate_only && !cuts_only && preview_net.empty() && output.empty()))) {
         err << "error: --input and --output are required. See --help.\nTry hyperroute --input board.dsn --output board.ses or hyperroute --doctor.\n";
         return kExitUsage;
     }
@@ -10278,6 +10304,12 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                               (fab_profile->offers(ViaProtectionType::VII) ? " offers" : " does not offer") + " type VII" +
                               (fab_profile->via_protection_confirmed ? "" : " (no dated source confirms this)");
         }
+    }
+    if (cuts_only) {
+        const std::string json = "{\"cut_audit\":" + cuts::audit_json(board, {}, opt, cut_options) + "}\n";
+        if (report.empty()) out << json;
+        else if (!write_atomic_bytes(report, json, route_protected_inputs, "report", err)) return kExitError;
+        return kExitOk;
     }
     if (estimate_only) {
         try {
@@ -11164,6 +11196,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
     }
 
+    std::string cut_report;
+    if (audit_cuts) {
+        cut_report = cuts::audit_json(board, res, route_opt, cut_options);
+        if (report.empty()) out << "{\"cut_audit\":" << cut_report << "}\n";
+    }
     if (!report.empty()) {
         // The reference route can replace the last allocation statistics.
         const auto pages = large_pages_json(res.large_pages, page_diag);
@@ -11519,6 +11556,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (!via_spans.empty()) r << ",\n  \"via_spans\": " << board.via_span_rules.drill_pairs.size();
         r << ",\n  \"version\": " << json_str(KR_VERSION)
           << ",\n  \"commit\": " << json_str(KR_BUILD_COMMIT);
+        if (audit_cuts) r << ",\n  \"cut_audit\": " << cut_report;
         r << "\n}\n";
         if (!write_atomic_bytes(report, r.str(), route_protected_inputs, "report", err)) return kExitError;
         if (job) job->artifacts["report"] = report;
