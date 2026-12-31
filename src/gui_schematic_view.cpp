@@ -463,6 +463,10 @@ void GuiSchematicView::toolbar() {
     place(button_width("Save As"));
     const bool save_as = ImGui::Button("Save As");
     if (save || save_as) save_document(save_as);
+    place(button_width("Project symbols") + ImGui::GetFrameHeight());
+    ImGui::Checkbox("Project symbols", &e.register_symbol_library);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Save built-in symbols in HyperRoute.kicad_sym. Register the library in this project.");
     place(button_width("Undo"), true);
     ImGui::BeginDisabled(split_ || !e.document().preview_undo());
     if (ImGui::Button("Undo") || (keys && !split_ && io.KeyCtrl && !io.KeyShift && pressed(ImGuiKey_Z)))

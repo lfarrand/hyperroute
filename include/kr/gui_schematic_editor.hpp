@@ -35,6 +35,7 @@ public:
     GuiSchematicEditor();
     void new_schematic();
     void open(const std::filesystem::path& path);
+    bool register_symbol_library = false;
     void save();
     void save_as(const std::filesystem::path& path);
     const auto& path() const { return path_; }

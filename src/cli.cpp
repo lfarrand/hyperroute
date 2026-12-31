@@ -8133,6 +8133,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: --sch-in and --sch-out require --sch-create, --sch-edit, or --sch-sync\n";
         return kExitUsage;
     }
+    const auto check_symbol_report = [&](const fs::path& root) {
+        if (report.empty()) return;
+        for (const auto& file : {root, fs::path(root).replace_extension(".kicad_pro"),
+                                 root.parent_path() / "sym-lib-table", root.parent_path() / "HyperRoute.kicad_sym"}) {
+            if (same_file(file, report) || same_output_name(file, report))
+                throw std::invalid_argument("Choose a report file outside the schematic outputs.");
+        }
+    };
     if (!sch_create.empty()) {
         if (sch_out.empty()) {
             err << "error: --sch-create requires --sch-out <dir>\n";
@@ -8149,7 +8157,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             is.close();
             const SchematicProjectSpec spec = parse_schematic_spec_json(ss.str());
             const auto files = generate_schematic_project(spec);
-            write_schematic_project_files(sch_out, files);
+            if (spec.register_symbol_library) check_symbol_report(fs::path(sch_out) / files.front().relative_path);
+            write_schematic_project_files(sch_out, files, spec.register_symbol_library);
             const std::string json = schematic_create_report_json(spec.project_name, files);
             if (!report.empty()) {
                 if (!write_atomic_bytes(fs::path(report), json, {fs::path(sch_create)},
@@ -8180,6 +8189,11 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             ss << is.rdbuf();
             is.close();
             const SchematicEditBatch batch = parse_schematic_edit_json(ss.str());
+            if (batch.register_symbol_library) {
+                const fs::path out_path(sch_out);
+                check_symbol_report(sch_out.empty() ? fs::path(sch_in) :
+                    (out_path.extension() == ".kicad_sch" ? out_path : out_path / fs::path(sch_in).filename()));
+            }
             const auto results = apply_schematic_project_edits(sch_in, batch, sch_out);
             const std::string json = schematic_edit_report_json(results);
             if (!report.empty()) {

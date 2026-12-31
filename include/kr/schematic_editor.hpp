@@ -63,6 +63,7 @@ public:
     std::uint64_t revision() const { return revision_; }
     // Save As keeps the edit history and the UUID paths of every instance.
     void rename_root(const std::string& name);
+    void use_companion_library();
 
     // Show all the instances to the operator. Pass the preview back only after confirmation.
     SheetImpact preview(const std::string& file) const;
@@ -73,7 +74,7 @@ public:
     bool redo(const std::optional<SheetImpact>& confirmed = {});
 
     // Run KiCad on a private copy. A worker can also return the JSON for a specified revision.
-    void run_erc(const std::string& cli = "kicad-cli");
+    void run_erc(const std::string& cli = "kicad-cli", bool register_symbol_library = false);
     void bind_erc(std::uint64_t checked_revision, std::string_view json);
     const std::vector<SchematicMarker>& markers() const { return markers_; }
     SchematicMarker select(std::size_t index);

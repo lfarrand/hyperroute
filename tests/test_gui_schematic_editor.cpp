@@ -387,3 +387,43 @@ TEST_CASE_METHOD(Workspace, "KiCad ERC locates an error then clears after wiring
     }
 }
 }  // namespace
+
+TEST_CASE_METHOD(Workspace, "Save and reuse the project symbol library", "[gui_schematic_editor][item1044]") {
+    place("Device:R", {50.8, 50.8});
+    e.save_as(file);
+    CHECK_FALSE(fs::exists(dir / "sym-lib-table"));
+    e.register_symbol_library = true;
+    e.save();
+    CHECK_FALSE(e.dirty());
+    REQUIRE(fs::exists(dir / "audio.kicad_pro"));
+    Editor other;
+    other.open(file);
+    REQUIRE(other.register_symbol_library);
+    CHECK(other.document().files() == e.document().files());
+    other.save();
+    Editor plain;
+    plain.save_as(dir / "unrelated.kicad_sch");
+    plain.open(dir / "unrelated.kicad_sch");
+    CHECK_FALSE(plain.register_symbol_library);
+    other.load_library(dir / "HyperRoute.kicad_sym");
+    for (const auto& [id, part] : builtin_schematic_symbols()) {
+        const auto target = "HyperRoute:" + id.substr(id.find(':') + 1);
+        CHECK(other.library().at(target).pins.size() == part.pins.size());
+    }
+    place("Device:R", {63.5, 50.8});
+    e.save();
+    const auto& text = e.document().files().at("audio.kicad_sch");
+    CHECK(text.find("Device:R") == std::string::npos);
+    const auto root = parse_kicad_sexpr(text);
+    REQUIRE(root.find("lib_symbols"));
+    CHECK(root.find("lib_symbols")->find_all("symbol").size() == 1);
+    CHECK(root.find_all("symbol").size() == 2);
+    e.undo();
+    CHECK(e.dirty());
+    e.redo();
+    CHECK_FALSE(e.dirty());
+    e.save_as(dir / "other" / "new.kicad_sch");
+    CHECK(fs::exists(dir / "other" / "sym-lib-table"));
+    e.new_schematic();
+    CHECK_FALSE(e.register_symbol_library);
+}

@@ -94,24 +94,6 @@ SchematicCommand segment(const Object& o) {
     return SchematicBus{o.a.x, o.a.y, o.b.x, o.b.y, o.width, o.style, o.id};
 }
 
-const auto& builtins() {
-    static const auto parts = [] {
-        std::map<std::string, SchematicLibSymbol> result;
-        auto add = [&](const std::string& id) {
-            auto part = builtin_schematic_lib_symbol(id).value();
-            part.lib_id = id;
-            result.emplace(id, std::move(part));
-        };
-        for (auto id : {"Device:R", "Device:C", "Device:C_Polarized", "Device:L", "Device:D", "Device:LED",
-                        "Device:Q_NMOS_GSD", "Device:Q_PMOS_GSD", "Device:Q_NPN_BCE", "Device:Q_PNP_BCE",
-                        "Device:Fuse", "Device:Crystal", "Switch:SW_Push", "Amplifier_Operational:OpAmp",
-                        "Regulator_Linear:LDO", "Connector:TestPoint", "power:GND", "power:+3V3",
-                        "power:+5V", "power:+12V", "power:VCC", "power:VDD", "power:PWR_FLAG"}) add(id);
-        for (int i = 2; i <= 8; ++i) add("Connector_Generic:Conn_01x0" + std::to_string(i));
-        return result;
-    }();
-    return parts;
-}
 }  // namespace
 
 GuiSchematicEditor::GuiSchematicEditor() { new_schematic(); }
@@ -122,6 +104,7 @@ void GuiSchematicEditor::new_schematic() {
     spec.root_sheet.file_name = "Untitled.kicad_sch";
     const auto blank = generate_schematic_project(spec).front();
     path_.clear();
+    register_symbol_library = false;
     label = "NET1";
     root_ = blank.relative_path;
     saved_ = {{root_, blank.content}};
@@ -136,6 +119,7 @@ void GuiSchematicEditor::open(const fs::path& path) {
     const auto full = fs::absolute(path).lexically_normal();
     const auto root = gui_path_text(full.filename());
     SchematicEditor::Files files;
+    bool uses_companion = false;
     auto load = [&](auto&& self, const fs::path& file, int depth) -> void {
         const auto name = gui_generic_path(file);
         if (files.contains(name)) return;
@@ -143,6 +127,10 @@ void GuiSchematicEditor::open(const fs::path& path) {
             file.extension() != ".kicad_sch" || files.size() >= 4096 || depth >= 64)
             throw std::invalid_argument("Invalid schematic path: " + name);
         const auto parsed = parse_kicad_sexpr(files[name] = read_sheet(full.parent_path() / file));
+        if (const auto* libs = parsed.find("lib_symbols")) {
+            for (const auto* entry : libs->find_all("symbol"))
+                if (entry->atom_at(1).starts_with("HyperRoute:")) uses_companion = true;
+        }
         for (const auto* child : parsed.find_all("sheet"))
             self(self, (file.parent_path() / gui_path(property(*child, "Sheetfile"))).lexically_normal(), depth + 1);
     };
@@ -152,6 +140,10 @@ void GuiSchematicEditor::open(const fs::path& path) {
     next.doc_.emplace(root, files, fs::exists(settings) ? read_sheet(settings) : "");
     next.saved_ = std::move(files);
     next.path_ = full;
+    const auto library = full.parent_path() / "HyperRoute.kicad_sym";
+    next.register_symbol_library = uses_companion && fs::is_regular_file(full.parent_path() / "sym-lib-table") &&
+        fs::is_regular_file(library) && fs::file_size(library) == companion_symbol_library().size() &&
+        read_sheet(library) == companion_symbol_library();
     next.root_ = root;
     next.grid_ = grid_;
     next.imported_ = imported_;
@@ -169,24 +161,26 @@ void GuiSchematicEditor::save_as(const fs::path& path) {
     if (path.extension() != ".kicad_sch") throw std::invalid_argument("Save as a .kicad_sch file.");
     const auto full = fs::absolute(path).lexically_normal();
     const auto name_on_disk = gui_path_text(full.filename());
-    std::optional<SchematicEditor> renamed;
-    if (name_on_disk != root_) {
-        renamed = *doc_;
-        renamed->rename_root(name_on_disk);
+    std::optional<SchematicEditor> candidate;
+    if (name_on_disk != root_ || register_symbol_library) {
+        candidate = *doc_;
+        candidate->rename_root(name_on_disk);
+        if (register_symbol_library) candidate->use_companion_library();
     }
-    const auto& files = doc_->files();
+    const auto& files = candidate ? candidate->files() : doc_->files();
     std::vector<detail::FileUpdate> writes;
     for (const auto& [name, bytes] : files) {
-        const auto target = name == root_ ? full : full.parent_path() / gui_path(name);
-        if (name != root_ && (target == full || (fs::exists(full) && fs::exists(target) &&
-                                                fs::equivalent(target, full))))
+        const bool root = name == name_on_disk;
+        const auto target = root ? full : full.parent_path() / gui_path(name);
+        if (!root && (target == full || (fs::exists(full) && fs::exists(target) &&
+                                        fs::equivalent(target, full))))
             throw std::invalid_argument("The root would overwrite a child sheet.");
-        const auto original = name == root_ ? path_ : path_.parent_path() / gui_path(name);
+        const auto original = root ? path_ : path_.parent_path() / gui_path(name);
         detail::FileUpdate update(target);
         if (!path_.empty() && target == original) {
-            if (update.original != saved_.at(name))
+            if (update.original != saved_.at(root ? root_ : name))
                 throw std::runtime_error("File changed on disk. Reload or save elsewhere: " + name);
-        } else if (name != root_ && update.original && update.original != bytes) {
+        } else if (!root && update.original && update.original != bytes) {
             throw std::runtime_error("Refusing to overwrite another project's sheet: " + name);
         }
         if (update.original == bytes) continue;
@@ -194,11 +188,15 @@ void GuiSchematicEditor::save_as(const fs::path& path) {
         writes.push_back(std::move(update));
     }
     // Stage the whole set and retain backups until the last sheet has been replaced.
-    for (const auto& update : writes) fs::create_directories(update.path.parent_path());
-    detail::publish_files(writes, {});
+    if (register_symbol_library) {
+        detail::publish_with_symbol_library(full, std::move(writes));
+    } else {
+        for (const auto& update : writes) fs::create_directories(update.path.parent_path());
+        detail::publish_files(writes, {});
+    }
     path_ = full;
-    if (renamed) {
-        doc_ = std::move(renamed);
+    if (candidate) {
+        doc_ = std::move(candidate);
         root_ = name_on_disk;
         saved_ = doc_->files();
         refresh();
@@ -221,7 +219,7 @@ std::optional<BoardSyncReport> GuiSchematicEditor::preview_sync() const {
 
 void GuiSchematicEditor::run_erc(const std::string& cli) {
     checked_ = false;
-    doc_->run_erc(cli);
+    doc_->run_erc(cli, register_symbol_library);
     checked_ = true;
 }
 
@@ -253,7 +251,7 @@ void GuiSchematicEditor::refresh() {
     nets_.reset();
     viewer_.open_memory(root_, doc_->files());
     references_.clear();
-    library_ = builtins();
+    library_ = builtin_schematic_symbols();
     for (const auto& [id, part] : imported_) library_[id] = part;
     for (const auto& [name, bytes] : doc_->files()) {
         const auto root = parse_kicad_sexpr(bytes);

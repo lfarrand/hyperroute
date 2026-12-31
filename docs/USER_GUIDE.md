@@ -813,9 +813,25 @@ If the viewer cannot identify the reference and unit for a child symbol, it omit
 The tree accepts up to 64 levels and 4096 instances.
 The viewer cannot show images, tables or text boxes. It uses the desktop font and colors.
 It shows global labels as text.
-Use KiCad to check the final plot. The editor reads and saves `.kicad_sch` files only.
-The `.hr_sch` asset format requires conversion before editing. Built-in symbols are embedded
-under HyperRoute library IDs. Load a `.kicad_sym` library to place its exact definitions.
+Use KiCad to check the final plot. The editor reads and saves `.kicad_sch` files.
+Convert `.hr_sch` assets before you edit them.
+Load a `.kicad_sym` library to place its exact definitions.
+
+#### Save the built-in symbols with the project
+
+Select **Project symbols** before you save. For `--sch-create` or `--sch-edit`, set
+`"register_symbol_library": true` at the top level of the JSON file. Include each sheet
+that needs the new symbol names in the edit batch.
+
+HyperRoute writes all 30 editor symbols to `HyperRoute.kicad_sym` beside the root sheet.
+It adds one entry to `sym-lib-table`. KiCad needs a project file to read this table.
+HyperRoute creates an empty `.kicad_pro` file only if the project has none.
+Keep these files with the schematic when you move it.
+
+The writer changes the library name only for matching built-in symbols. For example,
+`Device:R` becomes `HyperRoute:R`. A custom resistor keeps its original name.
+If a different library uses the same file or entry, the save stops.
+Use **Save As** in a new folder to keep both libraries.
 
 ### Inspect model packs and the local worker
 
