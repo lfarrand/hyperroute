@@ -1,8 +1,17 @@
 # HyperRoute: status
 
+**31 December 2026 · Phase DT, Parallel CLI research.** The
+[two research sweeps](docs/research/hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md)
+add 14 open items and suggest 24 refinements to existing tests. The plan
+now has **1,042 items across Phases A–DT** with 738 done. Wave 69 (1029–1033)
+covers assembly, standby and rule checks. Wave 70 (1034–1038) covers
+package, isolation and channel design. Wave 71 (1039–1042) covers buried
+interfaces, cold optics, dense field solves and through-wall ultrasonic links.
+These are proposals. No routing results or release gates changed.
+
 **31 December 2026 · Phase DS, Local AI in installed hosts.** The
 [Local AI audit](docs/research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md) adds eight
-open items to the plan, now **1,028 items across Phases A–DS** with 738 done.
+open items to the plan.
 Wave 67 (1021–1025) covers truthful readiness, model-free inspection, one
 worker, reversible edits and a 60-second walkthrough. Wave 68 (1026–1028)
 covers changed answers, RAM-only consultation and private regression cases.
@@ -35,15 +44,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1028.
+- Items in the plan: 1042.
 
 - Done: 738.
 
-- Not done: 290.
+- Not done: 304.
 
 - In progress: 46.
 
-- Open: 243.
+- Open: 257.
 
 - Blocked: 1.
 
@@ -3125,6 +3134,40 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1027** Offer “Ask once, keep nothing” for confidential local consultations (follows 829, 893, 907, 958, 1025).
     <!-- 1028 -->
     - **1028** Make a private regression example from a wrong Local AI answer (follows 842, 849, 893, 903, 1025, 1027).
+
+69. **Wave 69.** Short term · Assembly, standby and rule checks.
+    <!-- 1029 -->
+    - **1029** Audit sensor wash, ultrasound, conformal coating and vent tape at each assembly step (follows 674, 676).
+    <!-- 1030 -->
+    - **1030** Budget cumulative AXI X-ray dose for flash, EEPROM and FRAM retention through rework (follows 566, 610).
+    <!-- 1031 -->
+    - **1031** Audit steady-state deep-sleep leakage in µA and hot Schottky thermal runaway (follows 792).
+    <!-- 1032 -->
+    - **1032** Constrain the Local AI token decoder with board-symbol radix tries and seven SI base dimensions (follows 599, 748, 755, 812, 826, 1021).
+    <!-- 1033 -->
+    - **1033** Compile `.kicad_dru` and Constraint Matrix rules with a zero-LLVM Copy-and-Patch SIMD stencil JIT (follows 290, 598, 654, 863, 880).
+
+70. **Wave 70.** Medium term · Package, isolation and channel design.
+    <!-- 1034 -->
+    - **1034** Trace light-induced photoelectric faults in WLCSP and bare silicon (follows 517, 566, 614, 728).
+    <!-- 1035 -->
+    - **1035** Compile adaptive RDL lithography corrections from measured die shift (follows 507, 619, 669).
+    <!-- 1036 -->
+    - **1036** Verify galvanic-isolation `C_iso × dv/dt` and high-side gate-loop CMTI (follows 564, 797, 864, 1001).
+    <!-- 1037 -->
+    - **1037** Check buffered femtoamp guard rings, TIA `C_in` stability and Seebeck thermal EMF in µV (follows 554, 670, 796, 884).
+    <!-- 1038 -->
+    - **1038** Infer spatial constraints from one example with visual intent glyphs for elastic multi-channel rooms (follows 598, 604, 840, 863, 865, 895, 1024).
+
+71. **Wave 71.** Longer term · Buried interfaces, cold optics and field solvers.
+    <!-- 1039 -->
+    - **1039** Gate irreversible bond burial on the last qualified inspection or probe access (follows 610, 669, 941).
+    <!-- 1040 -->
+    - **1040** Audit line-of-sight molecular outgassing onto cold and cryogenic optics (follows 614, 728, 940, 941, 944).
+    <!-- 1041 -->
+    - **1041** Audit Ozaki Scheme II INT8 modular CRT for dense RWG-MoM and BEM on FP64-limited GPUs (follows 202, 832, 834, 835, 930, 941).
+    <!-- 1042 -->
+    - **1042** Co-design a hermetic ultrasonic power and data link through an unperforated metal wall (follows 614, 784, 940, 941, 942, 946, 980).
 
 <!-- plan_graph: end order -->
 

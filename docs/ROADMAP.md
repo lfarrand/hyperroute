@@ -34,6 +34,8 @@ confirmation inside the licensed destination editors.
 
 ## Work ahead
 
+The [plan](PLAN.md#4-the-items) covers **1,042 items across Phases A–DT**, with 738 done.
+
 First correct the drill minimum and repeat the failing round trip. Investigate
 corridor profiling overhead, clean-up growth and the cost of the last open
 connections. Keep changes to defaults subject to all-board DRC and connectivity
@@ -46,12 +48,12 @@ integration. See the [architecture notes](ARCHITECTURE.md#integration-at-merge-t
 | DB and DC | 926–950 | Integrate and validate field solvers, meshing, packaging reliability and multiphysics results against independent references. |
 | DD | 951–958 | Bring spatial questions, fast local queries, progressive checks, review, citations and session recovery into the editor. |
 | DS | 1021–1028 | Verify Local AI in the installed GUI and KiCad 10 plugin, then add offline evidence replay and privacy controls. |
+| DT | 1029–1042 | Test the [Parallel CLI proposals](research/hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md) in three waves. See the [planning horizons](#three-planning-horizons). |
 
 ### Local AI from Round 5 to Round 6
 
 The [Local AI audit](research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md)
-maps 15 actions to Phase DS and items 813 and 968. The [plan](PLAN.md#4-the-items)
-now covers **1,028 items across Phases A–DS**.
+maps 15 actions to Phase DS and items 813 and 968.
 
 - **Wave 67 (1021–1025).** Inspect the selected object before setup, show
   which checks ran and share one worker. Verify interruption, source jumps,
@@ -90,10 +92,11 @@ The item ranges identify scope and carry no release date.
 
 ## Three planning horizons
 
-On 31 December 2026 eight reviews added the [40 open items below](PLAN.md#three-planning-horizons-31-december-2026).
+On 31 December 2026 eight reviews added [40 open items](PLAN.md#three-planning-horizons-31-december-2026).
 The [proposal index](research/hyperroute-vision-2026-12-31/NOTES.md)
-maps 107 suggestions to Phases DJ–DR. The
-horizons guide research and development. Release dates remain open.
+maps 107 suggestions to Phases DJ–DR. Two Parallel CLI sweeps added 14 more
+items in Phase DT. The 24 suggested changes to existing tests have no new
+item numbers. The horizons guide research and development. Release dates remain open.
 
 | Horizon | Phase | Wave | Items | Planned outcome |
 |---|---|---:|---|---|
@@ -106,6 +109,9 @@ horizons guide research and development. Release dates remain open.
 | Longer term (18 months to 5+ years) | DP | 64 | 1009–1013 | Patterned surfaces and package interfaces. Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
 | Longer term (18 months to 5+ years) | DQ | 65 | 1014–1017 | Moving circuits and specialized devices. Model the path between operating states. Verify the delivered electrical or field response over the full sequence. |
 | Longer term (18 months to 5+ years) | DR | 66 | 1018–1020 | Manufacture, recovery and product service. Compile a product promise into manufacturing, operating and recovery steps that a second team can replay. |
+| Short term (2 weeks to 3 months) | DT | 69 | 1029–1033 | Check sensor handling, cumulative X-ray dose and sleep current. Constrain Local AI tokens and test compiled rules against the interpreter. |
+| Medium term (3 to 18 months) | DT | 70 | 1034–1038 | Trace light-induced faults, correct measured die shift, check isolation and precision inputs, and confirm layout intent before adapting repeated rooms. |
+| Longer term (18 months to 5+ years) | DT | 71 | 1039–1042 | Check access before bonding and film deposition on cold optics. Test dense GPU products and ultrasonic links through sealed metal walls. |
 
 ## Track width and clearance (item 499, 26 December 2026)
 

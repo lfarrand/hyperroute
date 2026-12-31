@@ -7,6 +7,7 @@ It is reference material only — nothing here is built or shipped.
 
 | Folder | Contents |
 |--------|----------|
+| `hyperroute-parallel-cli-blindspots-2026-12-31/` | [Parallel CLI blind spots](hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md). Four research runs, 14 open items in Phase DT (1029–1042) and 24 refinements to existing tests. |
 | `hyperroute-local-ai-ux-audit-2026-12-31/` | [Local AI in the installed product](hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md). Source census, five trust defects, Round 5 scores and the 15 actions mapped to Phase DS (1021–1028) and items 813 and 968. |
 | `hyperroute-vision-2026-12-31/` | [Three planning horizons](hyperroute-vision-2026-12-31/NOTES.md). Eight reviews, 107 proposals and their mapping to 40 open items in Phases DJ–DR (981–1020), with source checks and limits. |
 | `hyperroute-2030-vision-2026-12-30/` | Two independent long-term strategic vision audits (Codex Faradyne Astra 6.3 Extra High: `18` proposals `V1`–`V18` across 17,244 plan comparisons; Antigravity Gemini Carbon High: `17` proposals `G1`–`G17`) audited against items 1 to 958 and Section 5 exclusions, plus Lee's offline verifier-guided local AI distillation & RLVR/GRPO self-improvement request. See the [synthesis notes](hyperroute-2030-vision-2026-12-30/NOTES.md), deduplicated into Phases DE to DI (Waves 53 to 57, items 959 to 980). |
