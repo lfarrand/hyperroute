@@ -3985,6 +3985,29 @@ Zero air speed skips forced air and reproduces the still-air surface model bit f
   Predictions exceed 15% of the temperature rise at 4 m/s on all PQFP-160 boards and at 2 m/s on the 233 mm
   Stage 1, Stage 2 and Stage 3 boards. Forced-air results are not validated, and no wake model was added.
 
+## Solder contact and isolated thermal jumpers
+
+Item 805 adds two local checks. Both checks give simulation results.
+
+- Give `audit_sac305` the dimensions of the plated joint and the iron settings.
+  Use the finished hole diameter and the copper thickness of each equal plane.
+  The iron heats the near side. The barrel conducts heat to the far side.
+  `solder_audit` solves the transient response of both copper masses.
+  It finds the first crossing of 217 °C during the dwell and the tip temperature
+  necessary to reach 217 °C at the end of the dwell. It omits latent heat and wetting.
+  The audit checks 4 K/W, the specified contact resistance (default 7 K/W) and 12 K/W.
+  It gives a warning if the far side stays below 217 °C at 12 K/W.
+  For a via that needs no solder, it reports the extra resistance of the spokes.
+- Give `advise_aln_perimeter` a hot pad and four ground pads on the same outer layer.
+  Check the fit of both packages at each site first. The advisor reads the board.
+  It makes no change to nets, copper or clearance rules. It compares the bare pad,
+  all 15 combinations of 0603 positions and each of the four single 0612 positions.
+  A shared thermal resistance connects the hot pad to its perimeter.
+  Each parallel path includes the AlN body, two solder joints and local spreading
+  resistance. The advisor checks the voltage rating of each part and the optional
+  limit on total capacitance. It ranks the permitted layouts by hot pad temperature.
+  The bare path and all jumper paths must carry the full source power together.
+
 ## Rated heatsinks and explicit chassis contacts
 
 Item 169 adds opt-in `ThermalContactsConfig` to `ThermalDcOptions` and `ThermalPlacementOptions`.
