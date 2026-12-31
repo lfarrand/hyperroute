@@ -479,15 +479,14 @@ void via_geometry(Cursor item, KiCadVia& via, const Layers& copper) {
         via.end_layer = layers.required(2);
         via.span_layers = span(copper, via.start_layer, via.end_layer);
     }
-    auto back = item.find("backdrill");
-    via.backdrill_size_um = back.length("size");
-    layers = back.find("layers");
-    if (layers.child(2)) {
-        via.backdrill_start_layer = layers.required(1);
-        via.backdrill_end_layer = layers.required(2);
-        for (const auto& layer : span(copper, via.backdrill_start_layer, via.backdrill_end_layer))
-            std::erase(via.span_layers, layer);
+    for (auto op = item.child(1); op; op = op.next(item)) {
+        const auto key = op.head();
+        if (key != "backdrill" && key != "tertiary_drill") continue;
+        // A drill record has at most nine nodes. Bound the temporary tree.
+        if (op.node->next > 9) throw std::invalid_argument("unsupported or duplicate via drill operation");
+        via.read_drill(parse_kicad_sexpr(op.text.substr(op.node->begin, op.node->end - op.node->begin)));
     }
+    if (!via.backdrill_start_layer.empty() || via.has_tertiary_drill()) via.apply_drill_span(copper);
 }
 
 void rings(Cursor item, KiCadZone& zone) {
@@ -610,7 +609,8 @@ std::size_t extract(Cursor item, KiCadDisplayRecord& record, Nets& nets, const L
         nets.resolve(item, via);
         return sizeof(via) + via.uuid.size() + via.net_name.size() + via.via_type.size() +
                via.start_layer.size() + via.end_layer.size() + layer_bytes(via.span_layers) +
-               via.backdrill_start_layer.size() + via.backdrill_end_layer.size();
+               via.backdrill_start_layer.size() + via.backdrill_end_layer.size() +
+               via.tertiary_drill_start_layer.size() + via.tertiary_drill_end_layer.size();
     }
     if (kind == "zone") {
         auto& zone = record.geometry.emplace<KiCadZone>();

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/audit_report.hpp"
 #include "kr/backdrill.hpp"
 #include "kr/cli.hpp"
 #include "kr/cross_format.hpp"
+#include "kr/field_mesh.hpp"
+#include "kr/kicad_pcb_stream.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -124,18 +127,162 @@ TEST_CASE("Both native drill slots survive edits, readback and independent proce
     CHECK_THROWS(edit_native_backdrill(checked.pcb, 0, {}, 600, 300, {}, job));
 }
 
+TEST_CASE("Both readers and the board writer keep the same copper and drill slots", "[item742]") {
+    const std::string bottom = R"((backdrill (size 0.8) (layers "In4.Cu" "B.Cu")))";
+    const std::string top = R"((tertiary_drill (size 0.7) (layers "In1.Cu" "F.Cu")))";
+    for (const auto& operations : {std::string{}, primary, bottom, primary + secondary, bottom + top}) {
+        CAPTURE(operations);
+        const auto pcb = barrel(operations);
+        const auto& via = pcb.vias.at(0);
+        const auto copper = pcb.copper_layer_names();
+        const bool front = operations.find("In1.Cu") != std::string::npos;
+        const bool back = operations.find("In4.Cu") != std::string::npos;
+        const std::vector<std::string> expected(copper.begin() + (front ? 2 : 0), copper.end() - (back ? 2 : 0));
+        REQUIRE(via.span_layers == expected);
+        CHECK(via.start_layer == "F.Cu");
+        CHECK(via.end_layer == "B.Cu");
+        CHECK(pcb.write_with_edits({}) == pcb.raw_text);
+        KiCadEditSet edits;
+        edits.remove_top_level_indices.push_back(via.top_level_index);
+        edits.add_vias.push_back(via);
+        edits.add_vias.back().position_um.x = 5150;
+        const auto text = pcb.write_with_edits(edits);
+        const auto saved = read_kicad_pcb(text);
+        REQUIRE(saved.vias.size() == 1);
+        const auto& moved = saved.vias.front();
+        CHECK(moved.span_layers == expected);
+        CHECK(moved.position_um.x == 5150);
+        CHECK(moved.uuid == via.uuid);
+        CHECK(read_via_cuts(saved, 0) == read_via_cuts(pcb, 0));
+        CHECK(moved.tertiary_drill_start_layer == via.tertiary_drill_start_layer);
+        CHECK(moved.tertiary_drill_end_layer == via.tertiary_drill_end_layer);
+        CHECK(moved.tertiary_drill_size_um == via.tertiary_drill_size_um);
+        int seen = 0;
+        visit_kicad_pcb(text, [&](const KiCadDisplayRecord& record) {
+            if (record.kind != "via") return;
+            ++seen;
+            const auto& display = std::get<KiCadVia>(record.geometry);
+            CHECK(display.span_layers == expected);
+            CHECK(display.tertiary_drill_start_layer == via.tertiary_drill_start_layer);
+            CHECK(display.tertiary_drill_end_layer == via.tertiary_drill_end_layer);
+            CHECK(display.tertiary_drill_size_um == via.tertiary_drill_size_um);
+        });
+        CHECK(seen == 1);
+        const auto result = check_native_backdrills(saved, job);
+        CHECK(result.plan.files.size() == static_cast<unsigned>(front) + static_cast<unsigned>(back));
+        if (front && back) {
+            CHECK(result.barrels.at(0).cuts == both);
+            REQUIRE(result.barrels.at(0).top);
+            REQUIRE(result.barrels.at(0).bottom);
+            CHECK(result.barrels.at(0).top->max_um == 225);
+            CHECK(result.barrels.at(0).bottom->max_um == 328);
+            auto returned = result.plan.files;
+            for (auto& [name, file] : returned) {
+                CAPTURE(name);
+                REQUIRE(file.find("X5.150000Y-5.000000") != std::string::npos);
+                file.replace(file.find("X5.150000"), 9, "X5.150001");
+                CHECK_THROWS(verify_backdrills(result.plan, returned));
+                file = result.plan.files.at(name);
+            }
+        }
+    }
+}
+
+TEST_CASE("The native contact graph uses the two inner layers before a drill audit", "[item742]") {
+    const std::string pads = R"(
+        (footprint "Pins" (layer "F.Cu") (at 5 5) (property "Reference" "J1")
+          (pad "1" smd circle (at -1 0) (size 0.3 0.3) (layers "In2.Cu") (net "A"))
+          (pad "2" smd circle (at 1 0) (size 0.3 0.3) (layers "In3.Cu") (net "A"))))";
+    const auto pcb = barrel(primary + secondary, pads);
+    DiffPairIntent intent;
+    intent.net_p = "A";
+    intent.net_n = "B";
+    const auto leg = inspect_routed_diff_pair(pcb, intent).leg_p;
+    FieldMeshRequest request;
+    request.feed = "J1.1";
+    request.returns = {"GND"};
+    const auto mesh = make_field_mesh(pcb.raw_text, request);
+    CHECK_FALSE(mesh.pass);
+    CHECK(mesh.refusal.starts_with("Unsupported via"));
+    REQUIRE(leg.complete);
+    REQUIRE(leg.vias.size() == 1);
+    CHECK(leg.vias[0].span_layers == std::vector<std::string>{"In2.Cu", "In3.Cu"});
+    REQUIRE(leg.vias[0].barrel_length_um);
+    CHECK(*leg.vias[0].barrel_length_um == Approx(220));
+    auto text = pcb.raw_text;
+    for (auto pos = text.find("In3.Cu", text.find("(segment")); pos != std::string::npos;
+         pos = text.find("In3.Cu", pos + 6)) text.replace(pos, 6, "In4.Cu");
+    const auto broken = read_kicad_pcb(text);
+    CHECK_FALSE(inspect_routed_diff_pair(broken, intent).leg_p.complete);
+    CHECK(find_broken_connectivity_pair(extract_connectivity_partition(pcb), extract_connectivity_partition(broken)));
+    CHECK_THROWS(check_native_backdrills(broken, job));
+}
+
+TEST_CASE("Via edits check clearance on the surviving copper", "[item742]") {
+    auto pcb = barrel(primary + secondary, R"((segment (start 4.7000002 4) (end 4.7000002 6)
+        (layer "In3.Cu") (width 0.1) (net "Z")))");
+    KiCadEditSet edits;
+    edits.remove_top_level_indices = {pcb.vias[0].top_level_index};
+    edits.add_vias = pcb.vias;
+    edits.enforce_min_clearance_um = 100;
+    auto& via = edits.add_vias.front();
+    via.position_um.x = 5150.0004;
+    via.span_layers.clear();
+    CHECK_THROWS_WITH(pcb.write_with_edits(edits), Catch::Matchers::ContainsSubstring("clearance_broken"));
+    pcb.segments.back().layer = "In4.Cu";
+    via.span_layers = pcb.copper_layer_names();
+    CHECK(check_kicad_edit_clearance_preservation(pcb, edits, 100).ok);
+    via.tertiary_drill_size_um = 800.0001;
+    CHECK_THROWS(pcb.write_with_edits(edits));
+}
+
+TEST_CASE("The second cut must agree with the native record", "[item742]") {
+    auto pcb = barrel(primary + secondary);
+    auto& via = pcb.vias.at(0);
+    SECTION("Tool") { via.tertiary_drill_size_um += 10; }
+    SECTION("Stop") { via.tertiary_drill_end_layer = "In3.Cu"; }
+    SECTION("Face") { via.tertiary_drill_start_layer = "F.Cu"; }
+    SECTION("Missing record") {
+        via.top_level_index = pcb.root.size();
+    }
+    SECTION("Lost slot") {
+        via.tertiary_drill_start_layer.clear();
+        via.tertiary_drill_end_layer.clear();
+        via.tertiary_drill_size_um = 0;
+        KiCadEditSet edits;
+        edits.remove_top_level_indices = {via.top_level_index};
+        edits.add_vias = {via};
+        edits.add_vias.front().position_um.x += 150;
+        CHECK_THROWS(pcb.write_with_edits(edits));
+    }
+    CHECK_THROWS(read_via_cuts(pcb, 0));
+    CHECK_FALSE(audit_via_stubs(pcb).unknown.empty());
+    CHECK_THROWS(check_native_backdrills(pcb, job));
+}
+
 TEST_CASE("Cuts reject conflicting faces, unsafe tolerances and severed copper", "[item742]") {
     CHECK_THROWS(surviving_via_span({0, 5}, 6, {3, 2, 0.7, 0.8}));
     CHECK_THROWS(surviving_via_span({1, 5}, 6, both));
     CHECK_THROWS(surviving_via_span({0, 5}, 6, {-1, 4, 0.1, 0.8}));
-    for (const auto& bad : {primary + primary, secondary + secondary, primary + R"((tertiary_drill (size 0.5)
+    for (const auto& bad : {primary + primary, secondary + secondary, secondary,
+        primary + "(tertiary_drill (size 0.8))",
+        primary + "(tertiary_drill (layers B.Cu In4.Cu))",
+        primary + "(tertiary_drill (size 0) (layers B.Cu In4.Cu))",
+        primary + "(tertiary_drill (size 0.8) (layers B.Cu In4.Cu) (depth 0.4))",
+        primary + "(tertiary_drill (size 0.8) (layers B.Cu In2.Cu))",
+        primary + R"((tertiary_drill (size 0.5)
         (layers "F.Cu" "In2.Cu")))", primary + R"((tertiary_drill (size 0.6) (layers "B.Cu" "X")))"}) {
-        CHECK_THROWS(check_native_backdrills(barrel(bad), job));
-        CHECK_FALSE(audit_via_stubs(barrel(bad)).unknown.empty());
+        CAPTURE(bad);
+        CHECK_THROWS(barrel(bad));
+        const auto text = board("(via (layers F.Cu B.Cu) " + bad + ")");
+        int seen = 0;
+        CHECK_THROWS(visit_kicad_pcb(text, [&](auto) { ++seen; }));
+        CHECK(seen == 0);
     }
     auto pcb = barrel(primary + secondary);
     CHECK_THROWS(check_native_backdrills(pcb, {-1, 0}));
     CHECK_THROWS(check_native_backdrills(pcb, {210, 0}));
+    CHECK_THROWS(check_native_backdrills(pcb, {0, 310}));
     CHECK_THROWS(check_native_backdrills(pcb, {0, 0, 201}));
     pcb.stackup = {};
     CHECK_THROWS(check_native_backdrills(pcb, job));
@@ -251,6 +398,16 @@ TEST_CASE("Face comes from layer pair even when the bottom is the primary operat
     CHECK(moved.barrels[0].cuts == both);
     CHECK(moved.pcb.vias[0].backdrill_start_layer == "B.Cu");
     CHECK(moved.pcb.vias[0].backdrill_size_um == 800);
+    const ViaCuts changed{1, 5, 0.701025, 0.85};
+    const auto edited = edit_native_backdrill(moved.pcb, 0, {5050, 5000}, 600, 300, changed, job);
+    const auto saved = read_kicad_pcb(edited.pcb.raw_text);
+    CHECK(saved.vias[0].span_layers == std::vector<std::string>{"In2.Cu", "In3.Cu", "In4.Cu"});
+    CHECK(saved.vias[0].backdrill_size_um == 850);
+    CHECK(saved.vias[0].tertiary_drill_size_um == Approx(701.025));
+    CHECK(read_via_cuts(saved, 0) == changed);
+    CHECK(edited.plan.groups.at(0).diameter_nm == 701025);
+    CHECK(edited.plan.groups.at(1).diameter_nm == 850000);
+    CHECK(edited.barrels.at(0).bottom_residual_stub_mm == Approx(0.54));
     auto stale = reversed;
     stale.vias[0].backdrill_size_um = 900;
     CHECK_THROWS(read_via_cuts(stale, 0));
