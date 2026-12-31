@@ -93,6 +93,8 @@
 #include "kr/placement_reuse.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/power_planes.hpp"
+#include "kr/zone_refiller.hpp"
+#include "kr/dual_limit_drc.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/router.hpp"
 #include "kr/router_session_daemon.hpp"
@@ -440,6 +442,7 @@ Options:
                          (manual costs take priority). A report can require a second route.
   --net-layers SPEC      per-net/class allowed copper layers PATTERN:L1,L2,... (repeatable,
                          e.g. CLK*:F.Cu,B.Cu or class:RF:F.Cu)
+  --protect-thermal-spokes  Reserve clear thermal spokes before routing. Requires --pcb-in.
   --protect-area ZONE=NET  protect a named keepout or KiCad zone on its layer(s) so only NET
                          may enter it (tracks, vias and generated pours; repeatable)
   --keep-away SPEC       symmetric pairwise keep-away GROUPA:GROUPB:MM[:SOFT_MM:PENALTY]
@@ -4295,6 +4298,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
+    bool protect_thermal_spokes = false;
     bool ai_guide = false, guide_alpha_explicit = false;
     double guide_alpha = 0.35;
     std::vector<RuleFloor> floors;
@@ -6477,6 +6481,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             policy_flag_set = true;
             continue;
         }
+        if (a == "--protect-thermal-spokes") {
+            protect_thermal_spokes = true;
+            continue;
+        }
         if (a == "--protect-area") {
             const std::string spec = i + 1 < args.size() ? args[i + 1] : std::string();
             const std::size_t eq = spec.find('=');
@@ -6670,6 +6678,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                    "estimate, replay, checkpoint, power width fallback, --require-complete or --swap-was-is\n";
             return kExitUsage;
         }
+    }
+    if (protect_thermal_spokes && pcb_in.empty()) {
+        err << "error: --protect-thermal-spokes requires --pcb-in.\n";
+        return kExitUsage;
     }
     // The observer belongs to one GridRouter. The outer driver can run several,
     // or publish a final live snapshot after it selects the winning route.
@@ -10183,6 +10195,12 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             if (!clamp_net_class_min) {
                 if (!native_pcb_only) native_design_rules = load_kicad_design_rules(pcb_in);
                 warn_net_class_below_minimums(board, native_design_rules, opt, err);
+            }
+            if (protect_thermal_spokes) {
+                const auto project = parse_dual_limit_project(load_companion_project(pcb_in).value_or("{}"));
+                const auto trial = zone::trial_board(*pcb_in_doc, native_design_rules, project.min_resolved_spokes);
+                const auto count = zone::protect_spokes(board, trial);
+                err << "Reserved " << count << " thermal spokes. Check the final refill with KiCad.\n";
             }
         } catch (const std::exception& e) {
             err << "error: cannot read the rules of '" << pcb_in << "': " << e.what() << "\n";
