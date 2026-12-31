@@ -5,8 +5,12 @@
 #include "assembly_csv.hpp"
 #include "kr/input_sha256.hpp"
 
+#ifdef KR_DBLIB_GIT
 #include <git2.h>
+#endif
+#ifdef KR_DBLIB_SQLITE
 #include <sqlite3.h>
+#endif
 
 #include <algorithm>
 #include <charconv>
@@ -43,11 +47,14 @@ bool flag(const string& text) {
     check(text == "1" || text == "0", "Invalid compliance status");
     return text == "1";
 }
+bool released(const Component& c) {
+    return c.lifecycle == "Active" || c.lifecycle == "Approved";
+}
 void validate(const Component& c) {
     for (const auto* value :
          {&c.key, &c.mpn, &c.manufacturer, &c.package, &c.voltage, &c.power, &c.temperature})
         check(present(*value), "Missing required component parameter");
-    check(c.lifecycle == "Active" || c.lifecycle == "NRND" || c.lifecycle == "EOL" ||
+    check(released(c) || c.lifecycle == "NRND" || c.lifecycle == "EOL" ||
               c.lifecycle == "Obsolete",
           "Unknown lifecycle");
     check(digest(c.symbol_sha256) && digest(c.footprint_sha256) && digest(c.pinout_sha256),
@@ -125,9 +132,18 @@ Component decode(const Row& r) {
     return c;
 }
 
+void local_path(const path& file) {
+    const auto name = file.string();
+    check(present(name) && !name.starts_with("//") && !name.starts_with(R"(\\)") &&
+              name.find("://") == string::npos && !name.starts_with("file:"),
+          "Select a local path");
+}
+
+#ifdef KR_DBLIB_SQLITE
 struct Database {
     std::unique_ptr<sqlite3, decltype(&sqlite3_close)> db{nullptr, sqlite3_close};
     Database(const path& file, bool write) {
+        local_path(file);
         sqlite3* raw = nullptr;
         const int rc = sqlite3_open_v2(
             file.string().c_str(), &raw,
@@ -150,11 +166,14 @@ struct Database {
         check(sqlite3_column_count(query.get()) == static_cast<int>(columns.size()),
               "Invalid database columns");
         for (std::size_t i = 0; i < columns.size(); ++i)
-            check(columns[i] == sqlite3_column_name(query.get(), i), "Unexpected database column");
+            check(columns[i] == sqlite3_column_name(query.get(), static_cast<int>(i)), "Unexpected database column");
         return query;
     }
 };
 
+#endif
+
+#ifdef KR_DBLIB_GIT
 // Dedicated local bare repository. Build trees in memory without staging
 // working files, invoking a shell, resolving remotes or using the wall clock.
 template <auto Free, class T> auto handle(T* raw) {
@@ -175,6 +194,7 @@ struct Archive {
     std::unique_ptr<git_repository, decltype(&git_repository_free)> repo{nullptr, git_repository_free};
     string ref;
     Archive(const path& dir, const string& branch, bool create) : ref("refs/heads/" + branch) {
+        local_path(dir);
         git_repository* raw = nullptr;
         if (create && !std::filesystem::exists(dir))
             git_ok(git_repository_init(&raw, dir.string().c_str(), 1));
@@ -189,8 +209,10 @@ struct Archive {
             const auto rc = git_reference_name_to_id(&id, repo.get(), ref.c_str());
             if (allow_missing && rc == GIT_ENOTFOUND) return handle<git_commit_free>(ptr);
             git_ok(rc);
-        } else
+        } else {
+            check(revision.size() == GIT_OID_HEXSZ && present(revision), "Use a full Git commit ID");
             git_ok(git_oid_fromstr(&id, revision.c_str()));
+        }
         git_ok(git_commit_lookup(&ptr, repo.get(), &id));
         return handle<git_commit_free>(ptr);
     }
@@ -230,7 +252,32 @@ struct Archive {
         return {static_cast<const char*>(git_blob_rawcontent(raw)), git_blob_rawsize(raw)};
     }
 };
+#else
+struct Archive {
+    Archive(const path& dir, const string&, bool) {
+        local_path(dir);
+        throw std::invalid_argument("Build with libgit2 to use local Git");
+    }
+    string write(const std::map<string, string>&) const { return {}; }
+    string read(const string&, const string&) const { return {}; }
+};
+#endif
 } // namespace
+
+bool has_local_git() {
+#ifdef KR_DBLIB_GIT
+    return true;
+#else
+    return false;
+#endif
+}
+bool has_sqlite() {
+#ifdef KR_DBLIB_SQLITE
+    return true;
+#else
+    return false;
+#endif
+}
 
 string pinout_digest(const AssemblyPinMap& pins) {
     check(!pins.empty(), "Missing pin map");
@@ -245,7 +292,7 @@ void DbLib::commit(Component c, const TemplateApproval& a) {
     validate(c);
     check(c.revision == a.revision && (!parts_.contains(c.key) || c.revision > parts_.at(c.key).revision),
           "Incorrect component revision");
-    check(a.lifecycle_approved && present(a.reviewer) && c.lifecycle == "Active" && c.rohs && c.reach,
+    check(a.lifecycle_approved && present(a.reviewer) && released(c) && c.rohs && c.reach,
           "Component approval blocked");
     check(present(a.symbol_bytes) && present(a.footprint_bytes) &&
               input_sha256(a.symbol_bytes) == c.symbol_sha256 &&
@@ -270,6 +317,7 @@ void DbLib::refresh_csv(std::string_view bytes) {
     }
     parts_.swap(next);
 }
+#ifdef KR_DBLIB_SQLITE
 void DbLib::save_sqlite(const path& file) const {
     Database db(file, true);
     string schema, values;
@@ -299,15 +347,19 @@ void DbLib::refresh_sqlite(const path& file) {
     while ((rc = sqlite3_step(query.get())) == SQLITE_ROW) {
         Row row;
         for (std::size_t i = 0; i < columns.size(); ++i) {
-            auto value = sqlite3_column_text(query.get(), i);
+            auto value = sqlite3_column_text(query.get(), static_cast<int>(i));
             check(value != nullptr, "Null component field");
-            row.emplace_back(reinterpret_cast<const char*>(value), sqlite3_column_bytes(query.get(), i));
+            row.emplace_back(reinterpret_cast<const char*>(value), sqlite3_column_bytes(query.get(), static_cast<int>(i)));
         }
         data += record(row);
     }
     check(rc == SQLITE_DONE, "Snapshot read failed");
     refresh_csv(data);
 }
+#else
+void DbLib::save_sqlite(const path&) const { throw std::invalid_argument("Build with SQLite to save parts"); }
+void DbLib::refresh_sqlite(const path&) { throw std::invalid_argument("Build with SQLite to read parts"); }
+#endif
 string DbLib::save_git(const path& dir) const {
     return Archive(dir, "components", true).write({{"components.csv", csv()}});
 }
@@ -373,7 +425,7 @@ std::vector<BomRow> ActiveBom::rows(const DbLib& db, int64_t boards, const Compl
             row.alerts.push_back(message);
             row.light = std::max(row.light, level);
         };
-        if (c.lifecycle != "Active") alert(c.lifecycle, c.lifecycle == "NRND" ? Light::Amber : Light::Red);
+        if (!released(c)) alert(c.lifecycle, c.lifecycle == "NRND" ? Light::Amber : Light::Red);
         if (!c.rohs) alert("RoHS");
         if (!c.reach) alert("REACH");
         if (c.stock < required) alert("Insufficient stock");
@@ -393,7 +445,7 @@ std::vector<BomRow> ActiveBom::rows(const DbLib& db, int64_t boards, const Compl
             const auto demand = product(counts[alt] + 1, boards);
             if (candidate.pinout_sha256 == p.pinout_sha256 && c.pinout_sha256 == p.pinout_sha256 &&
                 candidate.package == c.package && candidate.footprint_sha256 == c.footprint_sha256 &&
-                candidate.rohs && candidate.reach && candidate.lifecycle == "Active" &&
+                candidate.rohs && candidate.reach && released(candidate) &&
                 candidate.stock >= demand)
                 ranked.emplace_back(unit(candidate, demand), alt);
         }
@@ -469,7 +521,7 @@ AssemblyStockReport ActiveBom::allocate(const DbLib& db, const VariantCostReques
         if (offered.insert(c.key).second) {
             const auto& map = pins.at(c.key);
             check(pinout_digest(map) == c.pinout_sha256, "Offer pinout mismatch");
-            if (c.rohs && c.reach && c.lifecycle == "Active")
+            if (c.rohs && c.reach && released(c))
                 order.offers.push_back({offer_for(c, request, date), map});
         }
     };
@@ -506,46 +558,73 @@ VariantCostReport ActiveBom::cost(const DbLib& db, const VariantCostRequest& req
 ReviewSession::ReviewSession(string peer, string genesis)
     : peer_(std::move(peer)), genesis_(std::move(genesis)), session_(peer_, genesis_) {}
 collab::Operation ReviewSession::edit(collab::Edit change) {
-    return session_.edit(std::move(change));
+    auto op = session_.edit(std::move(change));
+    remember();
+    return op;
 }
 collab::Receipt ReviewSession::receive(const collab::Operation& op) {
-    return session_.receive(op);
+    const auto receipt = session_.receive(op);
+    if (receipt == collab::Receipt::Accepted) remember();
+    return receipt;
+}
+
+// The layout can supersede an edit. Only a review decision closes its record.
+std::set<string> ReviewSession::excluded() const {
+    std::set<string> result;
+    for (const auto& [key, entry] : reviews_) {
+        const auto choice = entry.decision;
+        if (choice == Decision::Reject) {
+            result.insert(key.first);
+            result.insert(key.second);
+        } else if (choice == Decision::AcceptLocal || choice == Decision::AcceptPeer) {
+            const bool local = entry.conflict.winner.op_id.peer_id == entry.reviewer;
+            result.insert(local == (choice == Decision::AcceptLocal) ? key.second : key.first);
+        }
+    }
+    return result;
+}
+
+void ReviewSession::remember() {
+    for (const auto& conflict : log().replay(excluded()).conflicts) {
+        const ConflictKey key{conflict.winner.hash, conflict.displaced.hash};
+        reviews_.try_emplace(key, ReviewEntry{conflict, Decision::Defer, {}, {}});
+    }
+}
+
+collab::BoardState ReviewSession::board() const {
+    auto state = log().replay(excluded());
+    state.conflicts.clear();
+    for (const auto& [key, entry] : reviews_)
+        if (entry.decision == Decision::Defer) state.conflicts.push_back(entry.conflict);
+    return state;
 }
 
 void ReviewSession::resolve(const collab::Conflict& choice, Decision decision,
                             std::optional<collab::Edit> merge) {
-    const auto live = board();
-    auto it = std::find_if(live.conflicts.begin(), live.conflicts.end(), [&](const auto& item) {
-        return item.winner.hash == choice.winner.hash && item.displaced.hash == choice.displaced.hash;
-    });
-    check(it != live.conflicts.end(), "Stale conflict");
+    const ConflictKey key{choice.winner.hash, choice.displaced.hash};
+    const auto it = reviews_.find(key);
+    check(it != reviews_.end() && it->second.decision == Decision::Defer, "Stale conflict");
     if (decision == Decision::Defer) return;
-    const auto& a = it->winner;
-    const auto& b = it->displaced;
-    auto staged = session_;
+    const auto& a = it->second.conflict.winner;
+    const auto& b = it->second.conflict.displaced;
+    auto staged = *this;
+    auto& entry = staged.reviews_.at(key);
     if (decision == Decision::Merge) {
         check(merge && (merge->entity == a.edit.entity || merge->entity == b.edit.entity),
               "Missing conflict merge");
-        staged.edit(*merge);
+        entry.merge_hash = staged.session_.edit(*merge).hash;
+        for (const auto& conflict : staged.log().replay(excluded()).conflicts)
+            check(conflict.winner.hash != entry.merge_hash && conflict.displaced.hash != entry.merge_hash,
+                  "Merge still conflicts");
+    } else if (decision == Decision::AcceptLocal || decision == Decision::AcceptPeer) {
+        check((a.op_id.peer_id == peer_) != (b.op_id.peer_id == peer_), "Select an explicit merge");
     } else {
-        const bool local = a.op_id.peer_id == peer_;
-        check(local != (b.op_id.peer_id == peer_), "Select an explicit merge for two remote edits");
-        const bool first = (decision == Decision::AcceptLocal) == local;
-        const auto& keep = first ? a : b;
-        const auto& drop = first ? b : a;
-        if (keep.edit.entity != drop.edit.entity) staged.edit({drop.edit.entity, collab::RemoveTrack{}});
-        staged.edit(keep.edit);
+        check(decision == Decision::KeepBoth || decision == Decision::Reject, "Unknown decision");
     }
-    const auto after = staged.board();
-    for (const auto& remaining : after.conflicts) {
-        const auto existing =
-            std::find_if(live.conflicts.begin(), live.conflicts.end(), [&](const auto& old) {
-                return old.winner.hash == remaining.winner.hash &&
-                       old.displaced.hash == remaining.displaced.hash;
-            });
-        check(existing != live.conflicts.end() && existing != it, "Resolution still conflicts");
-    }
-    session_ = std::move(staged);
+    entry.reviewer = peer_;
+    entry.decision = decision;
+    staged.remember();
+    *this = std::move(staged);
 }
 
 collab::LeaseGrant ReviewSession::acquire(const collab::RegionLease& request) {
@@ -579,7 +658,7 @@ string ReviewSession::replay_bytes() const {
     CollabSessionEngine ordered(peer_, genesis_);
     for (const auto& op : ops)
         check(ordered.receive(op) == collab::Receipt::Accepted, "Invalid causal history");
-    check(ordered.board().sha256 == board().sha256, "Replay mismatch");
+    check(ordered.log().replay(excluded()).sha256 == board().sha256, "Replay mismatch");
     std::ostringstream bytes;
     ordered.checkpoint(bytes);
     return bytes.str();
@@ -590,22 +669,53 @@ string ReviewSession::save_git(const path& dir) const {
         for (const auto& reply : t.replies)
             comments += record(
                 {id, to_string(t.point_nm.x), to_string(t.point_nm.y), t.refdes, reply.peer, reply.text});
+    string journal;
+    for (const auto& [key, entry] : reviews_)
+        journal += record({key.first, key.second, entry.conflict.code,
+                           to_string(static_cast<int>(entry.decision)), entry.reviewer, entry.merge_hash});
     return Archive(dir, "reviews", true)
         .write(
-            {{"session.log", replay_bytes()}, {"threads.csv", comments}, {"board.sha256", board().sha256}});
+            {{"session.log", replay_bytes()}, {"threads.csv", comments}, {"review.csv", journal}, {"board.sha256", board().sha256}});
 }
 void ReviewSession::load_git(const path& dir, string revision) {
     Archive archive(dir, "reviews", false);
+#ifdef KR_DBLIB_GIT
     if (revision.empty()) revision = git_oid_tostr_s(git_commit_id(archive.lookup({}).get()));
+#endif
     ReviewSession next(peer_, genesis_);
     std::istringstream stream(archive.read(revision, "session.log"));
     next.session_.recover(stream);
+    std::map<string, const collab::Operation*> ops;
+    for (const auto& op : next.log().operations()) ops.emplace(op.hash, &op);
+    for (const auto& r : detail::read_csv(archive.read(revision, "review.csv"), "review")) {
+        check(r.size() == 6 && ops.contains(r[0]) && ops.contains(r[1]), "Invalid conflict key");
+        const auto n = integer(r[3]);
+        check(n >= 0 && n <= static_cast<int>(Decision::Reject), "Invalid review decision");
+        const auto decision = static_cast<Decision>(n);
+        check((decision == Decision::Defer ? r[4].empty() : present(r[4])) &&
+              (decision == Decision::Merge ? ops.contains(r[5]) : r[5].empty()), "Invalid review record");
+        ReviewEntry entry{{r[2], *ops.at(r[0]), *ops.at(r[1])}, decision, r[4], r[5]};
+        check(next.reviews_.emplace(ConflictKey{r[0], r[1]}, std::move(entry)).second, "Duplicate review");
+    }
+    next.remember();
     check(next.board().sha256 == archive.read(revision, "board.sha256"), "Git board digest mismatch");
     for (const auto& r : detail::read_csv(archive.read(revision, "threads.csv"), "comments")) {
         check(r.size() == 6 && present(r[4]), "Invalid review thread");
         next.comment(r[0], {integer(r[1]), integer(r[2])}, r[3], r[5]);
         next.threads_.at(r[0]).replies.back().peer = r[4];
     }
+    // A checkout must not discard an unsaved conflict or a recorded decision.
+    check(!log().pending() && !log().rejected_pending(), "Incomplete local history");
+    for (const auto& op : log().operations()) check(ops.contains(op.hash), "Missing local edit");
+    for (const auto& [key, local] : reviews_) {
+        const auto& incoming = next.reviews_.try_emplace(key, local).first->second;
+        check(local.decision == Decision::Defer ||
+              (local.decision == incoming.decision && local.reviewer == incoming.reviewer &&
+               local.merge_hash == incoming.merge_hash), "Conflicting review decisions");
+    }
+    next.manager_ = manager_;
+    next.active_ = active_;
+    next.now_ = now_;
     *this = std::move(next);
 }
 } // namespace kr::workbench

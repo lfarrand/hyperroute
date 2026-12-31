@@ -316,10 +316,10 @@ bool same_field(const Change& a, const Change& b) {
 
 }  // namespace
 
-collab::BoardState CausalOpLog::replay() const {
+collab::BoardState CausalOpLog::replay(const std::set<std::string>& excluded) const {
     std::vector<const Operation*> order;
     for (const auto& op : accepted_) {
-        if (!retracted_.contains(op.hash) && !std::holds_alternative<Undo>(op.edit.change))
+        if (!excluded.contains(op.hash) && !retracted_.contains(op.hash) && !std::holds_alternative<Undo>(op.edit.change))
             order.push_back(&op);
     }
     std::sort(order.begin(), order.end(), [](const Operation* a, const Operation* b) {

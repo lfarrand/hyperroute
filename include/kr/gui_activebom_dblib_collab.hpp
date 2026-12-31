@@ -12,6 +12,9 @@
 
 namespace kr::workbench {
 
+bool has_sqlite();
+bool has_local_git();
+
 enum class Light { Green, Amber, Red };
 struct Component {
     std::string key, mpn, manufacturer, package, voltage, power, temperature;
@@ -62,6 +65,7 @@ struct BomRow {
 class ActiveBom {
   public:
     explicit ActiveBom(std::vector<Probe>);
+    const auto& links() const { return probes_; }
     const Probe& probe(std::string_view ref_or_object) const;
     // Aggregate demand by part so stock and tier selection cover every placement.
     std::vector<BomRow> rows(const DbLib&, std::int64_t boards,
@@ -95,7 +99,14 @@ struct ActiveLease {
     collab::RegionLease request;
     collab::Tick expires;
 };
-enum class Decision { AcceptLocal, AcceptPeer, Merge, Defer };
+enum class Decision { AcceptLocal, AcceptPeer, Merge, Defer, KeepBoth, Reject };
+using ConflictKey = std::pair<std::string, std::string>;
+struct ReviewEntry {
+    collab::Conflict conflict;
+    Decision decision = Decision::Defer;
+    std::string reviewer;
+    std::string merge_hash;
+};
 
 class ReviewSession {
   public:
@@ -103,7 +114,9 @@ class ReviewSession {
     collab::Operation edit(collab::Edit);
     collab::Receipt receive(const collab::Operation&);
     const CausalOpLog& log() const { return session_.log(); }
-    collab::BoardState board() const { return session_.board(); }
+    collab::BoardState board() const;
+    const auto& reviews() const { return reviews_; }
+    const auto& peer() const { return peer_; }
     // Conflict identity is the exact pair of operation hashes. Stale choices fail.
     void resolve(const collab::Conflict&, Decision, std::optional<collab::Edit> merge = {});
     collab::LeaseGrant acquire(const collab::RegionLease&);
@@ -117,6 +130,9 @@ class ReviewSession {
     void load_git(const std::filesystem::path&, std::string commit = {});
 
   private:
+    void remember();
+    std::set<std::string> excluded() const;
+    std::map<ConflictKey, ReviewEntry> reviews_;
     std::string peer_, genesis_;
     CollabSessionEngine session_;
     RegionLeaseManager manager_;
