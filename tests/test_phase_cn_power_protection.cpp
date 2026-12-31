@@ -626,7 +626,7 @@ TEST_CASE("797 checks the driver and the switch node before it uses the capacito
     loop.return_net = "SW";
     loop.driver_pad = {"U1", "1"};
     loop.driver_return_pad = {"U1", "2"};
-    std::vector<kr::BootstrapRelation> links{{"C1", "U2", "BST", "SW"}, {"C1", "U1", "BST", "SW"}};
+    std::vector<kr::BootstrapRelation> links{{"C2", "U2", "BST", "SW"}, {"C1", "U1", "BST", "SW"}};
     auto b = driver();
     auto audit = [&] { return kr::audit_bootstrap_gate_loop(loop, links, "C1", b, &cap); };
     const auto good = audit();
