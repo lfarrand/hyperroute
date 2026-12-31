@@ -126,6 +126,35 @@ public:
         std::string vcd, json, ngspice_deck;
     };
 
+    // One local FIFO snapshot for one wire. Counts are in samples.
+    // A wrap word has count zero. It emits one full counter period.
+    // A loss marker invalidates the rest of the snapshot.
+    struct CaptureWord {
+        enum class Kind { run, wrap, unknown, overflow };
+        Kind kind = Kind::run;
+        Logic value = Logic::X;
+        std::uint32_t count{};
+    };
+    struct BenchCapture {
+        std::string net;
+        Time period_fs{}, samples{};
+        unsigned counter_bits{};
+        // The hardware records the marker after the trigger latency.
+        std::optional<Time> marker_sample, latency_samples, trigger_fs;
+        std::vector<CaptureWord> words;
+    };
+    struct CaptureCheck {
+        enum class Status { invalid, overflow, unknown, mismatch, match };
+        Status status = Status::invalid;
+        struct Interval {
+            Time begin, end;  // Sample indices. Exclude the end.
+        };
+        std::vector<Interval> unknown;
+        std::optional<Time> first_fs;
+        bool passed() const { return status == Status::match; }
+    };
+    static CaptureCheck compare_capture(const BenchCapture& capture, const Result& reference);
+
     // Invalid models, ambiguous driver updates, failed solves and exhausted
     // budgets throw. Electrical and timing faults are retained in the trace.
     static Result run(const Circuit& circuit, Options options);
