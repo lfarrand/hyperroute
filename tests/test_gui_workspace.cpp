@@ -210,6 +210,43 @@ struct WorkspaceTemp {
     ~WorkspaceTemp() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
 };
 
+TEST_CASE_METHOD(Workspace, "Quick Start draws the DSN triangle and picks only its copper", "[gui_workspace][item1045]") {
+    const WorkspaceTemp temp;
+    const auto path = temp.dir / "triangle.dsn";
+    std::ofstream(path) << R"dsn((pcb triangle.dsn (resolution um 1) (unit um)
+      (structure (layer F.Cu (type signal)) (layer B.Cu (type signal))
+        (boundary (path pcb 0 0 0 20000 0 20000 20000 0 20000 0 0)))
+      (placement (component P (place U1 5000 5000 front 0)))
+      (library (image P (pin T 1 0 0))
+        (padstack T (shape (polygon F.Cu 0 0 0 10000 0 0 10000 0 0))))
+      (network (net SIG (pins U1-1)))))dsn";
+    app.set_app_mode(kr::GuiAppMode::QuickStart);
+    REQUIRE(app.open_quick_board(path.string()));
+    app.set_quick_split_mode(kr::GuiQuickSplitMode::Only2D);
+    frame();
+    frame();
+    auto* pane = find_pane("##Quick2DPane");
+    const auto color = kr::gui_copper_layer_color("F.Cu", 0);
+    ImRect bounds(FLT_MAX, FLT_MAX, -FLT_MAX, -FLT_MAX);
+    int vertices = 0;
+    for (const auto& vertex : pane->DrawList->VtxBuffer) {
+        if (vertex.col != IM_COL32(color.r, color.g, color.b, color.a)) continue;
+        bounds.Add(vertex.pos);
+        ++vertices;
+    }
+    REQUIRE(vertices == 3);
+    const auto tooltip = [&](float fraction) {
+        io.AddMousePosEvent(bounds.Min.x + bounds.GetWidth() * fraction,
+                            bounds.Max.y - bounds.GetHeight() * fraction);
+        frame();
+        for (auto* window : context->Windows)
+            if (window->Active && (window->Flags & ImGuiWindowFlags_Tooltip)) return true;
+        return false;
+    };
+    CHECK_FALSE(tooltip(0.8f));
+    CHECK(tooltip(0.2f));
+}
+
 TEST_CASE("IPC registration resolves bare commands and installs the standard plugin binary", "[onboarding]") {
     namespace fs = std::filesystem;
     using Status = kr::GuiOnboardingWizard::Status;

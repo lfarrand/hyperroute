@@ -53,6 +53,7 @@ enum class GuiPadShape {
     Rect = 2,
     RoundRect = 3,
     Trapezoid = 4,
+    Polygon = 5,
 };
 
 struct GuiQuickPad {
@@ -67,6 +68,7 @@ struct GuiQuickPad {
     bool thru_hole = false;
     GuiPadShape shape = GuiPadShape::Rect;
     std::string ref;
+    std::vector<GuiVec2> polygon_mm{};  // DSN vertices in board coordinates.
 };
 
 // Build the rotated world-space polygon outline (in mm, KiCad Y-down) for a pad.
@@ -74,6 +76,7 @@ struct GuiQuickPad {
 // 4 corners; RoundRect emits rounded corners using roundrect_rratio; Trapezoid uses a
 // rotated bounding-rectangle preview approximation.
 std::vector<GuiVec2> gui_pad_outline_world_mm(const GuiQuickPad& pad);
+bool gui_pad_hit_world_mm(const GuiQuickPad& pad, GuiVec2 point);
 
 struct GuiQuickVia {
     float x = 0.0f;

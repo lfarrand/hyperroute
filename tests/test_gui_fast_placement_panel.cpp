@@ -4,9 +4,12 @@
 #include "kr/gui_document.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/silk_refdes_placer.hpp"
+#include "kicad_drc.hpp"
+#include "route_checks.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <chrono>
@@ -20,6 +23,7 @@
 
 #ifdef KR_HAS_IMGUI
 #include "imgui.h"
+#include "imgui_internal.h"
 #endif
 
 namespace {
@@ -285,7 +289,7 @@ void benchmark(KiCadPcb pcb, const std::vector<std::string>& keys, std::size_t e
         check_locked(before, c.board());
         CHECK(verify_placement_legality(c.board(), {}, {}, &before).ok);
         CHECK(c.apply_to_kicad_pcb().raw_text == pcb.raw_text);
-        REQUIRE(c.apply());
+        REQUIRE(c.apply(GuiFastPlacementController::CopperAction::RipUpAffectedNets));
         const auto& native = c.apply_to_kicad_pcb();
         auto audit = native;
         SilkRefdesOptions fixed;
@@ -312,7 +316,7 @@ void benchmark(KiCadPcb pcb, const std::vector<std::string>& keys, std::size_t e
         CHECK(c.apply_to_kicad_pcb().raw_text == pcb.raw_text);
     }
     REQUIRE(c.preview());
-    REQUIRE(c.apply());
+    REQUIRE(c.apply(GuiFastPlacementController::CopperAction::RipUpAffectedNets));
     c.revert_to_original();
     CHECK(c.apply_to_kicad_pcb().raw_text == pcb.raw_text);
     CHECK_FALSE(c.can_undo());
@@ -344,8 +348,19 @@ TEST_CASE("Applied placement is one undoable and saveable board edit", "[fast_pl
     GuiFastPlacementController controller;
     controller.load(read_kicad_pcb(before.design->board, UnknownBoardToken::Preserve));
     controller.pin_selected(controller.suggested_pins());
+    int checks = 0;
+    REQUIRE_FALSE(controller.preview(FastPlacePreset::HighQuality, false, [&] { return ++checks >= 5; }));
+    CHECK(checks == 5);
+    CHECK_FALSE(controller.has_preview());
+    CHECK_FALSE(controller.apply());
+    CHECK(controller.apply_to_kicad_pcb().raw_text == before.design->board);
+    CHECK(doc.snapshot().revision == before.revision);
+    CHECK_FALSE(doc.dirty());
+    CHECK_FALSE(doc.can_undo());
     REQUIRE(controller.preview());
-    REQUIRE(controller.apply());
+    REQUIRE(controller.affected_nets() > 0);
+    CHECK_FALSE(controller.apply());
+    REQUIRE(controller.apply(GuiFastPlacementController::CopperAction::RipUpAffectedNets));
     const auto& placed = controller.apply_to_kicad_pcb();
     doc.apply_placement(placed, before.revision);
     REQUIRE(doc.dirty());
@@ -358,6 +373,87 @@ TEST_CASE("Applied placement is one undoable and saveable board edit", "[fast_pl
     doc.open(file);
     CHECK_FALSE(doc.dirty());
     CHECK(doc.snapshot().design->board == placed.raw_text);
+}
+
+TEST_CASE("Cancel stops the global solver before the iteration limit", "[fast_place][item1045]") {
+    auto board = small_board();
+    PlacerOptions options;
+    options.max_global_iters = 100;
+    options.density_weight = 0;
+    int checks = 0, iterations = -1;
+    options.cancel_requested = [&] { return ++checks >= 4; };
+    CHECK_FALSE(run_global_placement(board, {}, options, &iterations));
+    CHECK(checks == 4);
+    CHECK(iterations == 3);
+}
+
+std::string tracked_board() {
+    return R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (5 "F.SilkS" user) (25 "Edge.Cuts" user) (31 "F.CrtYd" user))
+      (gr_rect (start 0 0) (end 40 30) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+      (footprint "J" (layer "F.Cu") (locked yes) (at 5 15)
+        (property "Reference" "J1" (at 0 0) (layer "F.SilkS") (hide yes))
+        (fp_rect (start -1 -1) (end 1 1) (stroke (width 0.05) (type default)) (fill no) (layer "F.CrtYd"))
+        (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net "SIG")))
+      (footprint "R" (layer "F.Cu") (at 35 15)
+        (property "Reference" "R1" (at 0 0) (layer "F.SilkS") (hide yes))
+        (fp_rect (start -1 -1) (end 1 1) (stroke (width 0.05) (type default)) (fill no) (layer "F.CrtYd"))
+        (pad "1" smd circle (at 0 0) (size 1 1) (layers "F.Cu") (net "SIG")))
+      (segment (start 5 15) (end 35 15) (width 0.25) (layer "F.Cu") (net "SIG"))
+    ))pcb";
+}
+
+TEST_CASE("Fast Placement refuses to remove locked copper", "[fast_place][item1045]") {
+    auto text = tracked_board();
+    text.insert(text.find("(start 5 15)"), "(locked yes) ");
+    GuiFastPlacementController c;
+    c.load(read_kicad_pcb(text));
+    CHECK_FALSE(c.preview());
+    CHECK(c.error().find("locked copper on SIG") != std::string::npos);
+    CHECK_FALSE(c.apply(GuiFastPlacementController::CopperAction::RipUpAffectedNets));
+    CHECK(c.apply_to_kicad_pcb().raw_text == text);
+}
+
+TEST_CASE("Fast Placement removes only the affected routes", "[fast_place][item1045]") {
+    auto text = tracked_board();
+    GuiFastPlacementController c;
+    const bool keep = GENERATE(false, true);
+    if (keep) {
+        text.insert(text.rfind(')'), R"pcb(
+          (segment (start 3 3) (end 10 3) (width 0.25) (layer "F.Cu") (net "KEEP"))
+          (arc (start 35 15) (mid 36 16) (end 35 17) (width 0.25) (layer "F.Cu") (net "SIG"))
+          (via (at 35 17) (size 0.8) (drill 0.4) (layers "F.Cu" "B.Cu") (net "SIG")))pcb");
+    }
+    c.load(read_kicad_pcb(text));
+    const bool ok = c.preview();
+    INFO(c.error());
+    REQUIRE(ok);
+    REQUIRE(c.affected_nets() == 1);
+    CHECK_FALSE(c.apply());
+    CHECK(c.apply_to_kicad_pcb().raw_text == text);
+    REQUIRE(c.apply(GuiFastPlacementController::CopperAction::RipUpAffectedNets));
+    const auto& pcb = c.apply_to_kicad_pcb();
+    CHECK(pcb.footprints.at(1).position_um.x != 35000);
+    CHECK(pcb.segments_on_net("SIG").empty());
+    CHECK(pcb.arcs.empty());
+    CHECK(pcb.vias.empty());
+    if (keep) {
+        REQUIRE(pcb.segments.size() == 1);
+        CHECK(pcb.segments.front().net_name == "KEEP");
+    } else {
+        PlaceRouteLoopOptions options;
+        options.placement_mode = PlacementMode::Off;
+        const auto result = run_place_route_verify_loop(pcb, options);
+        INFO(result.error);
+        REQUIRE(result.verdict == LoopVerdict::Converged);
+        REQUIRE(result.final_route_result.connections_routed == 1);
+        CHECK(verify_routes(result.final_router_board, result.final_route_result, options.router_options).empty());
+        CHECK(krtest::copper_connected(result.final_router_board, result.final_route_result,
+                                       result.final_router_board.net_index("SIG")));
+        krtest::check_kicad_drc("kr-fast-place-" + std::to_string(std::random_device{}()), result.final_pcb_text);
+    }
+    REQUIRE(c.undo());
+    CHECK(c.apply_to_kicad_pcb().raw_text == text);
 }
 
 TEST_CASE("Fast placement on the native pic_programmer fixture", "[fast_place]") {
@@ -420,15 +516,39 @@ TEST_CASE("The placement panel renders the active document without applying its 
     unsigned char* pixels = nullptr;
     int width = 0, height = 0;
     io.Fonts->GetTexDataAsRGBA32(&pixels, &width, &height);
-    ImGui::NewFrame();
-    ImGui::SetNextWindowSize(io.DisplaySize);
-    ImGui::Begin("Placement");
     FastPlacementPanelState state;
-    CHECK_FALSE(draw_fast_placement_panel(c, state, {"U1"}));
-    ImGui::End();
-    ImGui::Render();
+    const auto frame = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("Placement");
+        const bool applied = draw_fast_placement_panel(c, state, {"U1"});
+        ImGui::End();
+        ImGui::Render();
+        return applied;
+    };
+    CHECK_FALSE(frame());
     CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
     CHECK(c.has_preview());
+
+    c.load(read_kicad_pcb(tracked_board()));
+    REQUIRE(c.preview());
+    CHECK_FALSE(frame());
+    auto* window = ImGui::FindWindowByName("Placement");
+    REQUIRE(window);
+    context->NavWindow = window;
+    const auto panel = window->GetID(&c);
+    context->NavId = ImHashStr("Apply and rip up affected nets", 0, panel);
+    CHECK_FALSE(frame());
+    REQUIRE(context->NavIdIsAlive);
+    const auto button = ImGui::WindowRectRelToAbs(window, window->NavRectRel[ImGuiNavLayer_Main]).GetCenter();
+    io.AddMousePosEvent(button.x, button.y);
+    CHECK_FALSE(frame());
+    io.AddMouseButtonEvent(0, true);
+    CHECK_FALSE(frame());
+    io.AddMouseButtonEvent(0, false);
+    CHECK(frame());
+    CHECK(c.apply_to_kicad_pcb().segments.empty());
+    CHECK_FALSE(c.has_preview());
     ImGui::DestroyContext(context);
     ImGui::SetCurrentContext(previous);
 }

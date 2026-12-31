@@ -6,7 +6,9 @@
 #include "kr/placer.hpp"
 #include "kr/region_infer.hpp"
 
+#include <atomic>
 #include <cstddef>
+#include <functional>
 #include <future>
 #include <memory>
 #include <optional>
@@ -52,8 +54,11 @@ public:
     std::size_t pin_selected(const std::vector<std::string>& refs);
     void unpin_all();
 
-    bool preview(FastPlacePreset preset = FastPlacePreset::InteractiveFast, bool place_silk = false);
-    bool apply();
+    bool preview(FastPlacePreset preset = FastPlacePreset::InteractiveFast, bool place_silk = false,
+                 std::function<bool()> cancel_requested = {});
+    enum class CopperAction { Keep, RipUpAffectedNets };
+    std::size_t affected_nets() const { return preview_ ? preview_->affected_nets : 0; }
+    bool apply(CopperAction action = CopperAction::Keep);
     bool undo();  // Cancel a preview, otherwise restore the previous applied snapshot.
     void revert_to_original();
     bool has_preview() const { return preview_.has_value(); }
@@ -75,6 +80,7 @@ private:
         FloorplanSpec plan;
         FastPlacementMetrics metrics;
         std::shared_ptr<const KiCadPcb> pcb;
+        std::size_t affected_nets = 0;
     };
     Snapshot original_, current_;
     std::optional<Snapshot> previous_, preview_;
@@ -95,11 +101,12 @@ struct FastPlacementPanelState {
     bool place_silk = false;
     void start(const GuiFastPlacementController& controller);
     void poll(GuiFastPlacementController& controller);
-    void cancel() { discard = true; }
+    void cancel();
     bool busy() const { return pending.valid(); }
     bool discard = false;
     std::string error;
 private:
+    std::shared_ptr<std::atomic<bool>> stop;
     std::future<GuiFastPlacementController> pending;
 };
 

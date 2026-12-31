@@ -278,6 +278,10 @@ struct PlacerOptions {
 
     // Skip covered sites and stage trial moves in private storage.
     bool fast_legalize = false;
+
+    // Keep the request active until the solver stops. Discard the trial board on cancel.
+    std::function<bool()> cancel_requested{};
+    bool cancelled() const { return cancel_requested && cancel_requested(); }
 };
 
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---

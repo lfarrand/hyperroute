@@ -348,6 +348,7 @@ void extract_footprint_bounds_mm(const KiCadFootprint& fp, const KiCadSExpr* fp_
 }  // namespace
 
 std::vector<GuiVec2> gui_pad_outline_world_mm(const GuiQuickPad& pad) {
+    if (pad.shape == GuiPadShape::Polygon) return pad.polygon_mm;
     const float hx = std::max(0.05f, pad.sx * 0.5f);
     const float hy = std::max(0.05f, pad.sy * 0.5f);
     const float rad = -pad.rot_deg * kDegToRadF;
@@ -418,6 +419,15 @@ std::vector<GuiVec2> gui_pad_outline_world_mm(const GuiQuickPad& pad) {
     return world;
 }
 
+bool gui_pad_hit_world_mm(const GuiQuickPad& pad, GuiVec2 point) {
+    const auto outline = gui_pad_outline_world_mm(pad);
+    std::vector<Vec2> ring;
+    ring.reserve(outline.size());
+    for (auto v : outline) ring.push_back({v.x, v.y});
+    const Vec2 p{point.x, point.y};
+    return point_in_polygon(p, ring) || dist_point_polyline_closed(p, ring) <= 1e-6;
+}
+
 GuiLayerColor gui_copper_layer_color(std::string_view layer_name, int copper_order) {
     if (layer_name == "F.Cu") return {216, 74, 74, 240};
     if (layer_name == "B.Cu") return {66, 134, 232, 240};
@@ -446,11 +456,15 @@ bool gui_is_dsn(std::string_view path) {
            (ext[2] == 's' || ext[2] == 'S') && (ext[3] == 'n' || ext[3] == 'N');
 }
 
+static bool dsn_preview(std::string_view text, std::string_view filename) {
+    const auto start = text.find_first_not_of(" \t\r\n");
+    return gui_is_dsn(filename) || (start != text.npos && text.substr(start).starts_with("(pcb"));
+}
+
 KiCadPcb gui_preview_board(std::string_view text, std::string_view filename, std::string_view session) {
     if (to_lower_ascii(filename).ends_with(".hr"))
         return read_hr_bytes(text, {}, UnknownBoardToken::Preserve);
-    const auto start = text.find_first_not_of(" \t\r\n");
-    if (!gui_is_dsn(filename) && (start == text.npos || !text.substr(start).starts_with("(pcb")))
+    if (!dsn_preview(text, filename))
         return read_kicad_pcb(text, UnknownBoardToken::Preserve);
 
     // Project DSN geometry into the common preview reader's coordinate system.
@@ -495,9 +509,8 @@ KiCadPcb gui_preview_board(std::string_view text, std::string_view filename, std
                 const auto& shape = copper.shape;
                 const auto box = shape.bbox();
                 if (box.empty()) continue;
-                // The 2D and 3D preview use the envelope for polygon pads.
                 const char* kind = shape.kind == Shape::Kind::Circle ? "circle" :
-                                   shape.kind == Shape::Kind::Capsule ? "oval" : "rect";
+                                   shape.kind == Shape::Kind::Capsule ? "oval" : "custom";
                 // Specctra image pads often omit the drill diameter entirely.
                 // Use a visual bore only in the preview for through stacks.
                 const bool through = copper.layer < 0 || std::any_of(pad->copper.begin(), pad->copper.end(),
@@ -509,6 +522,14 @@ KiCadPcb gui_preview_board(std::string_view text, std::string_view filename, std
                      << (origin.y - (box.y0 + box.y1) / 2) / 1000 << ") (size "
                      << (box.x1 - box.x0) / 1000 << " " << (box.y1 - box.y0) / 1000 << ")";
                 if (through) geometry << " (drill " << std::min(box.x1 - box.x0, box.y1 - box.y0) / 2000 << ")";
+                if (shape.kind == Shape::Kind::Polygon) {
+                    // Include the vertices in the key. Different shapes can have the same bounds.
+                    geometry << " (primitives (gr_poly (pts";
+                    for (const auto& pt : shape.pts)
+                        geometry << " (xy " << (pt.x - (box.x0 + box.x1) / 2) / 1000 << " "
+                                 << ((box.y0 + box.y1) / 2 - pt.y) / 1000 << ")";
+                    geometry << ") (width 0) (fill yes)))";
+                }
                 geometry << " (layers";
                 shapes[geometry.str()].push_back(copper.layer < 0 ? "*.Cu" : layers.at(copper.layer));
             }
@@ -692,6 +713,7 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
         loaded.via_count = loaded.vias.size();
 
         // Footprints & pads
+        const bool dsn = dsn_preview(kicad_pcb_text, display_name);
         loaded.parts.reserve(pcb.footprints.size());
         for (const auto& fp : pcb.footprints) {
             const KiCadSExpr* fp_node =
@@ -709,7 +731,10 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
             grow_bounds(part.max_x, part.max_y);
             loaded.parts.push_back(std::move(part));
 
-            for (const auto& pad : fp.pads) {
+            const auto pad_nodes = fp_node && dsn
+                ? fp_node->find_all("pad") : std::vector<const KiCadSExpr*>{};
+            for (std::size_t i = 0; i < fp.pads.size(); ++i) {
+                const auto& pad = fp.pads[i];
                 const double px = pad.position_um.x * 0.001;
                 const double py = pad.position_um.y * 0.001;
                 const bool th = (pad.pad_type == "thru_hole" || pad.pad_type == "np_thru_hole");
@@ -730,6 +755,24 @@ static bool load_preview(std::string_view kicad_pcb_text, const std::string& dis
                     parse_pad_shape(pad.pad_shape),
                     fp.reference,
                 });
+                if (!pad_nodes.empty() && pad.pad_shape == "custom") {
+                    const auto* primitives = pad_nodes.at(i)->find("primitives");
+                    const auto* poly = primitives ? primitives->find("gr_poly") : nullptr;
+                    const auto* pts = poly ? poly->find("pts") : nullptr;
+                    if (!pts) throw std::invalid_argument("Missing DSN pad polygon");
+                    auto& quick = loaded.pads.back();
+                    quick.shape = GuiPadShape::Polygon;
+                    auto& ring = quick.polygon_mm;
+                    for (const auto* xy : pts->find_all("xy")) {
+                        const GuiVec2 v{static_cast<float>(px + xy->number_at(1)),
+                                        static_cast<float>(py + xy->number_at(2))};
+                        if (ring.empty() || ring.back().x != v.x || ring.back().y != v.y) ring.push_back(v);
+                    }
+                    if (ring.size() > 1 && ring.back().x == ring.front().x && ring.back().y == ring.front().y)
+                        ring.pop_back();
+                    if (ring.size() < 3) throw std::invalid_argument("Invalid DSN pad polygon");
+                    if (screen_signed_area(ring) < 0) std::reverse(ring.begin(), ring.end());
+                }
                 grow_bounds(px, py);
             }
         }
