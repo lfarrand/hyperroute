@@ -5,6 +5,7 @@
 #include "kr/spice_wca_optimizer.hpp"
 
 #include <complex>
+#include <iosfwd>
 
 namespace kr::wca {
 
@@ -45,4 +46,9 @@ struct VerifiedOptimization {
 VerifiedOptimization optimize_spice(std::span<const Variable>, std::span<const Target>,
                                    const std::string& deck, const std::vector<MonteCarloYieldEngine::Probe>&,
                                    int rounds = 40);
+
+namespace detail {
+// Parse an ngspice binary or ASCII raw plot into metrics and a trace.
+Metrics read_ngspice_plot(std::istream& raw, const ModelBench& bench, ModelTrace& trace);
+} // namespace detail
 } // namespace kr::wca

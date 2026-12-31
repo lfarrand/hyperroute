@@ -11,6 +11,7 @@
 #include <cstdlib>
 #include <limits>
 #include <numbers>
+#include <sstream>
 
 namespace {
 using namespace kr::wca;
@@ -261,5 +262,97 @@ TEST_CASE("Compare op-amp subcircuits on common AC and transient grids", "[spice
     CHECK(time.table.rows.at("slow").at("overshoot_v") == 0);
     pulse.settling_target = 15;
     CHECK_THROWS(step_models(pulse, models, "slow", "settling_s"));
+}
+
+TEST_CASE("Parse both binary and ASCII ngspice raw plots", "[spice_wca_opt]") {
+    auto binary_bytes = [](std::initializer_list<double> values) {
+        std::string bytes(values.size() * sizeof(double), '\0');
+        std::size_t pos = 0;
+        for (double v : values) {
+            const auto* p = reinterpret_cast<const char*>(&v);
+            for (std::size_t k = 0; k < sizeof(double); ++k) bytes[pos++] = p[k];
+        }
+        return bytes;
+    };
+
+    const std::string op_header =
+        "Title: * Model sweep\r\n"
+        "Plotname: Operating Point\r\n"
+        "Flags: real\r\n"
+        "No. Variables: 3\r\n"
+        "No. Points: 1       \r\n"
+        "Variables:\r\n"
+        "\t0\tv(in)\tvoltage\r\n"
+        "\t1\tv(out)\tvoltage\r\n"
+        "\t2\ti(v1)\tcurrent\r\n";
+    ModelTrace op_ascii_trace, op_bin_trace;
+    std::istringstream op_ascii(op_header + "Values:\r\n0\t\t5.0e+00\r\n\t4.5e+00\r\n\t-5.0e-04\r\n");
+    std::istringstream op_bin(op_header + "Binary:\n" + binary_bytes({5.0, 4.5, -5.0e-4}));
+    const auto op_a = kr::wca::detail::read_ngspice_plot(op_ascii, diode, op_ascii_trace);
+    const auto op_b = kr::wca::detail::read_ngspice_plot(op_bin, diode, op_bin_trace);
+    CHECK(op_a == op_b);
+    CHECK(op_ascii_trace == op_bin_trace);
+    CHECK(op_a.at("dc_v") == Approx(4.5));
+    CHECK(op_a.at("power_w") == Approx(0.0025));
+
+    const ModelBench ac_bench{"V1 in 0 AC 1\nD1 in out dut\n{model}", "out", Analysis::ac, 10, 1000, 3};
+    const std::string ac_header =
+        "Plotname: AC Analysis\r\n"
+        "Flags: complex\r\n"
+        "No. Variables: 2\r\n"
+        "No. Points: 3\r\n"
+        "Variables:\r\n"
+        "\t0\tfrequency\tfrequency\r\n"
+        "\t1\tv(out)\tvoltage\r\n";
+    ModelTrace ac_ascii_trace, ac_bin_trace;
+    std::istringstream ac_ascii(
+        ac_header + "Values:\r\n"
+        "0\t\t1.0e+01,0.0e+00\r\n\t1.0e+01,0.0e+00\r\n"
+        "1\t\t1.0e+02,0.0e+00\r\n\t5.0e+00,-5.0e+00\r\n"
+        "2\t\t1.0e+03,0.0e+00\r\n\t0.0e+00,-1.0e+00\r\n");
+    std::istringstream ac_bin(
+        ac_header + "Binary:\n" +
+        binary_bytes({10.0, 0.0, 10.0, 0.0, 100.0, 0.0, 5.0, -5.0, 1000.0, 0.0, 0.0, -1.0}));
+    const auto ac_a = kr::wca::detail::read_ngspice_plot(ac_ascii, ac_bench, ac_ascii_trace);
+    const auto ac_b = kr::wca::detail::read_ngspice_plot(ac_bin, ac_bench, ac_bin_trace);
+    CHECK(ac_a == ac_b);
+    CHECK(ac_ascii_trace == ac_bin_trace);
+    CHECK(ac_a.at("gain") == Approx(10.0));
+    CHECK(ac_a.at("cutoff_hz") == Approx(100.0));
+
+    const ModelBench tran_bench{"V1 in 0 1\nD1 in out dut\n{model}", "out", Analysis::transient,
+                                0, 1.0, 3, {}, {}, 1.0, 0.1};
+    const std::string tran_header =
+        "Plotname: Transient Analysis\n"
+        "Flags: real\n"
+        "No. Variables: 2\n"
+        "No. Points: 3\n"
+        "Variables:\n"
+        "\t0\ttime\ttime\n"
+        "\t1\tv(out)\tvoltage\n";
+    ModelTrace tr_ascii_trace, tr_bin_trace;
+    std::istringstream tr_ascii(
+        tran_header + "Values:\n0\t0.0\n\t0.0\n1\t0.5\n\t0.95\n2\t1.0\n\t1.0\n");
+    std::istringstream tr_bin(tran_header + "Binary:\n" + binary_bytes({0.0, 0.0, 0.5, 0.95, 1.0, 1.0}));
+    const auto tr_a = kr::wca::detail::read_ngspice_plot(tr_ascii, tran_bench, tr_ascii_trace);
+    const auto tr_b = kr::wca::detail::read_ngspice_plot(tr_bin, tran_bench, tr_bin_trace);
+    CHECK(tr_a == tr_b);
+    CHECK(tr_ascii_trace == tr_bin_trace);
+    CHECK(tr_a.at("settling_s") == Approx(0.5));
+    CHECK(tr_a.at("overshoot_v") == Approx(0.0));
+
+    for (const std::string& bad : {
+             op_header + "Other:\n",
+             op_header + "Values:\n1\t5.0\t4.5\t-5e-4\n",
+             op_header + "Values:\n0\t5.0,0.0\t4.5\t-5e-4\n",
+             op_header + "Values:\n0\tbad\t4.5\t-5e-4\n",
+             op_header + "Values:\n0\t5.0\t4.5\t-5e-4\textra\n",
+             ac_header + "Values:\n0\t10.0\t10.0,0.0\n1\t100.0,0.0\t5.0,-5.0\n2\t1000.0,0.0\t0.0,-1.0\n",
+         }) {
+        std::istringstream stream(bad);
+        ModelTrace ignored;
+        const auto& bench = bad.starts_with("Plotname: AC") ? ac_bench : diode;
+        CHECK_THROWS(kr::wca::detail::read_ngspice_plot(stream, bench, ignored));
+    }
 }
 } // namespace

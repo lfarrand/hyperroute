@@ -3,6 +3,7 @@
 #include "kr/spice_wca_opt.hpp"
 
 #include "kr/external_spice_adapter.hpp"
+#include "kr/portable_from_chars.hpp"
 #include "kr/spice_execution_sandbox.hpp"
 
 #include <algorithm>
@@ -13,6 +14,7 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #ifndef _WIN32
 #include <sys/stat.h>
@@ -84,9 +86,42 @@ std::string analysis_card(const ModelBench& b) {
     return card.str();
 }
 
-// ngspice stores local binary64 values in row order. AC has two values
-// per column. The imaginary part of the frequency column is unspecified.
-Metrics read_plot(std::istream& raw, const ModelBench& b, ModelTrace& trace) {
+double parse_double(std::string_view token) {
+    double value{};
+    const auto* end = token.data() + token.size();
+    const auto [ptr, error] = kr::from_chars_portable(token.data(), end, value);
+    check(error == std::errc{} && ptr == end && std::isfinite(value), "Invalid ngspice sample");
+    return value;
+}
+
+Metrics simulate(const ModelBench& bench, const std::string& card, std::string_view cards, ModelTrace& trace) {
+    lint_spice_model(cards);
+    auto deck = spice_sandbox::sanitize(std::string(cards) + "\n" + card + "\n.end\n", {});
+    // A comment works as the title even when the adapter checks the deck again.
+    deck.replace(0, deck.find('\n'), "* Model sweep");
+    Workspace dir;
+    std::ofstream file(dir.path / "deck", std::ios::binary);
+    file << deck;
+    file.close();
+    check(file.good(), "Cannot write the model bench");
+    const bool ran = kr::detail::run_isolated_ngspice(dir.path);
+    std::ifstream log(dir.path / "log");
+    check(ran && log.good(), "ngspice failed to run the model bench");
+    for (std::string line; std::getline(log, line);) {
+        const auto text = lower(line);
+        for (const auto* problem : {"error", "warning", "failed", "aborted", "singular matrix", "ignored"})
+            check(text.find(problem) == text.npos, line);
+    }
+    check(log.eof() && !log.bad(), "Cannot read the ngspice log");
+    std::ifstream raw(dir.path / "raw", std::ios::binary);
+    return detail::read_ngspice_plot(raw, bench, trace);
+}
+} // namespace
+
+namespace detail {
+// ngspice stores binary64 rows under Binary: or text rows under Values:.
+// AC has two values per column. The imaginary part of frequency is unspecified.
+Metrics read_ngspice_plot(std::istream& raw, const ModelBench& b, ModelTrace& trace) {
     const bool ac = b.analysis == Analysis::ac;
     const bool op = b.analysis == Analysis::operating_point;
     const std::string plot = op ? "Operating Point" : ac ? "AC Analysis" : "Transient Analysis";
@@ -115,20 +150,49 @@ Metrics read_plot(std::istream& raw, const ModelBench& b, ModelTrace& trace) {
               "Invalid ngspice columns");
         if (!i && !op) check(name == (ac ? "frequency" : "time"), "Incorrect ngspice axis");
     }
-    check(line() == "Binary:" && (op ? rows == 1 : !ac || rows == b.points), "Incomplete model sweep");
+    const auto data_tag = line();
+    const bool binary = data_tag == "Binary:";
+    const bool ascii = data_tag == "Values:";
+    check((binary || ascii) && (op ? rows == 1 : !ac || rows == b.points), "Incomplete model sweep");
     auto column = [&](const std::string& name) {
         check(index.contains(lower(name)), "Missing probe " + name);
         return index.at(lower(name)) * (ac ? 2 : 1);
     };
     const auto out = column("v(" + b.output + ")");
     std::vector<double> row(columns * (ac ? 2 : 1));
-    for (std::size_t i = 0; i < rows; ++i) {
-        check(bool(raw.read(reinterpret_cast<char*>(row.data()), row.size() * sizeof(double))),
-              "Incomplete ngspice samples");
-        trace.axis.push_back(op ? 0 : row.front());
-        trace.samples.emplace_back(row[out], ac ? row[out + 1] : 0);
+    if (binary) {
+        for (std::size_t i = 0; i < rows; ++i) {
+            check(bool(raw.read(reinterpret_cast<char*>(row.data()),
+                                static_cast<std::streamsize>(row.size() * sizeof(double)))),
+                  "Incomplete ngspice samples");
+            trace.axis.push_back(op ? 0 : row.front());
+            trace.samples.emplace_back(row[out], ac ? row[out + 1] : 0);
+        }
+        check(raw.peek() == std::char_traits<char>::eof(), "Unexpected extra ngspice data");
+    } else {
+        raw.imbue(std::locale::classic());
+        for (std::size_t i = 0; i < rows; ++i) {
+            std::size_t row_index{};
+            check((raw >> row_index) && row_index == i, "Incomplete ngspice samples");
+            for (std::size_t j = 0; j < columns; ++j) {
+                std::string token;
+                check(bool(raw >> token), "Incomplete ngspice samples");
+                const auto comma = token.find(',');
+                if (ac) {
+                    check(comma != token.npos, "Invalid ngspice sample");
+                    row[2 * j] = parse_double(std::string_view(token).substr(0, comma));
+                    row[2 * j + 1] = parse_double(std::string_view(token).substr(comma + 1));
+                } else {
+                    check(comma == token.npos, "Invalid ngspice sample");
+                    row[j] = parse_double(token);
+                }
+            }
+            trace.axis.push_back(op ? 0 : row.front());
+            trace.samples.emplace_back(row[out], ac ? row[out + 1] : 0);
+        }
+        raw >> std::ws;
+        check(raw.eof() && !raw.bad(), "Unexpected extra ngspice data");
     }
-    check(raw.peek() == std::char_traits<char>::eof(), "Unexpected extra ngspice data");
     const SpiceWaveform wave(trace.axis, trace.samples);
     Metrics metrics;
     if (op) {
@@ -162,30 +226,7 @@ Metrics read_plot(std::istream& raw, const ModelBench& b, ModelTrace& trace) {
     }
     return metrics;
 }
-
-Metrics simulate(const ModelBench& bench, const std::string& card, std::string_view cards, ModelTrace& trace) {
-    lint_spice_model(cards);
-    auto deck = spice_sandbox::sanitize(std::string(cards) + "\n" + card + "\n.end\n", {});
-    // A comment works as the title even when the adapter checks the deck again.
-    deck.replace(0, deck.find('\n'), "* Model sweep");
-    Workspace dir;
-    std::ofstream file(dir.path / "deck", std::ios::binary);
-    file << deck;
-    file.close();
-    check(file.good(), "Cannot write the model bench");
-    const bool ran = detail::run_isolated_ngspice(dir.path);
-    std::ifstream log(dir.path / "log");
-    check(ran && log.good(), "ngspice failed to run the model bench");
-    for (std::string line; std::getline(log, line);) {
-        const auto text = lower(line);
-        for (const auto* problem : {"error", "warning", "failed", "aborted", "singular matrix", "ignored"})
-            check(text.find(problem) == text.npos, line);
-    }
-    check(log.eof() && !log.bad(), "Cannot read the ngspice log");
-    std::ifstream raw(dir.path / "raw", std::ios::binary);
-    return read_plot(raw, bench, trace);
-}
-} // namespace
+} // namespace detail
 
 ModelSweep step_models(const ModelBench& bench, const std::map<std::string, std::string>& models,
                        const std::string& baseline, const std::string& rank_by, bool descending) {
