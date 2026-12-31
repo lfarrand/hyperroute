@@ -5967,6 +5967,8 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 
 | Codes of this group | Reason |
 | --- | --- |
+| `rf.unswitched_antenna_tee`, `rf.open_stub_band_notch`, `rf.switch_connector_reversed` | The feed can send power to the wrong antenna or block the signal. |
+| `rf.feedline_exceeds_coax_breakeven`, `rf.unqualified_cable_model`, `rf.near_ddr`, `rf.near_usb3`, `rf.near_inductor` | Loss or noise can reduce the radio range. The cable data can also be insufficient. |
 | `insulation.clearance-low`, `insulation.creepage-low`, `insulation.inner-clearance-low` | The air gap or surface path between two voltage domains is too small, so a voltage peak or tracking can cross it. |
 | `protection_bypass_path` | A fault current has a path around the protection switch. |
 | `ground_join.extra` | An extra or unpermitted connection joins two separate ground nets. |
@@ -6164,6 +6166,14 @@ or `status` field is an explanation and has no row.
 | [`preflight.dsn-clearance-override`](troubleshooting/rule-not-supported.md) | A footprint or pad has a local clearance override that a standard Specctra DSN cannot carry. | Local `(clearance ...)` value on each footprint and pad of the native `.kicad_pcb`. | Pass `--pcb-in` when you route a standard DSN, or export the DSN with `HR_PAD_V1` records. |
 | [`rule_coverage.shadowed-netclass-pattern`](troubleshooting/rule-not-supported.md) | Earlier patterns match all nets of this pattern. | The check counts the nets that only the new pattern adds. | Check the earlier patterns before you remove a duplicate. |
 | [`rule_coverage.unused-net-class`](troubleshooting/rule-not-supported.md) | No board net uses this class. | The check counts nets in each declared class except `Default`. | Check the class assignments and patterns in the project. |
+| [`rf.unswitched_antenna_tee`](troubleshooting/more-drc-errors.md) | Two branches share one RF feed. | Check the junction degree and the power at each load. | Add an RF switch or a selector. |
+| [`rf.open_stub_band_notch`](troubleshooting/more-drc-errors.md) | An open branch blocks part of the band. | Check the effective length and the frequency of the notch. | Disconnect the branch at the junction. |
+| [`rf.switch_connector_reversed`](troubleshooting/more-drc-errors.md) | The plug disconnects the radio. | Compare the two pad nets with the connector drawing. | Connect the radio to the common contact. |
+| [`rf.feedline_exceeds_coax_breakeven`](troubleshooting/more-drc-errors.md) | The trace loses more power than the jumper. | Compare the trace length with the break-even length. | Shorten the trace or use a coaxial jumper. |
+| [`rf.unqualified_cable_model`](troubleshooting/more-drc-errors.md) | The cable data do not support this comparison. | Check the coefficients and frequency limits. | Supply valid loss data for this band. |
+| [`rf.near_ddr`](troubleshooting/more-drc-errors.md) | The feed is near DDR circuits. | Check the DDR clearance area. | Move the feed away from the DDR circuits. |
+| [`rf.near_usb3`](troubleshooting/more-drc-errors.md) | The feed is near a USB 3 port or line. | Check the USB 3 clearance area. | Move the feed away from the USB 3 circuit. |
+| [`rf.near_inductor`](troubleshooting/more-drc-errors.md) | The feed is near an inductor. | Check the inductor clearance area. | Move the feed away from the inductor. |
 | [`insulation.clearance-low`](troubleshooting/more-drc-errors.md) | Two voltage domains are too close through air. | Straight distance on one outer face in mm against `min_clearance_mm` of the record. | Move the copper apart, or correct the record if its value is wrong. |
 | [`insulation.creepage-low`](troubleshooting/more-drc-errors.md) | The shortest surface path between two voltage domains is too short. | Shortest path along the outer board surface around qualifying slots, cutouts, unplated holes and board edges in mm against `min_creepage_mm` of the record. | Move the copper apart, add or widen an isolation slot to at least `min_slot_width_mm`, or correct the record if its value is wrong. |
 | [`insulation.inner-clearance-low`](troubleshooting/more-drc-errors.md) | The inner-layer copper distance between two voltage domains is less than `min_inner_clearance_mm`. | Measured inner-layer distance against `min_inner_clearance_mm`. | Increase the inner-layer copper spacing between the two domains. |

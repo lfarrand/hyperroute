@@ -151,6 +151,8 @@ add_library(kr_core STATIC
   src/diff_pair_inspector.cpp
   src/antenna_detuning.cpp
   src/fiber_weave.cpp
+  include/kr/antenna_tee_audit.hpp
+  src/antenna_tee_audit.cpp
   src/antenna_feed_audit.cpp
   src/antenna_intent.cpp
   src/antenna_placement.cpp
@@ -1559,6 +1561,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_dual_limit_drc.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
+  target_sources(kr_tests PRIVATE tests/test_antenna_tee_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
   target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
