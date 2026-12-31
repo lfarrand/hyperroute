@@ -248,14 +248,14 @@ struct ZeroOhmJumper {
     double resistance_mohm{}, rated_a{};
 };
 
-struct JumperResult {
+struct ZeroOhmJumperResult {
     ZeroOhmJumper part;
     std::string net;
     double drop_v{}, current_a{}, loss_w{};
     bool over_current{};
 };
 
-std::string format_jumpers_json(const std::vector<JumperResult>& rows);
+std::string format_jumpers_json(const std::vector<ZeroOhmJumperResult>& rows);
 
 struct ThermalDcBoard {
     Box domain_um;
@@ -543,7 +543,7 @@ struct DcNetSolveResult {
 
     std::vector<DcPadResult> pads;
     std::vector<DcViaResult> vias;
-    std::vector<JumperResult> jumpers{};
+    std::vector<ZeroOhmJumperResult> jumpers{};
     bool pth_audited = false;
     // Full L * nx * ny grids indexed as (layer * ny + iy) * nx + ix.
     std::vector<std::uint8_t> cell_active;
