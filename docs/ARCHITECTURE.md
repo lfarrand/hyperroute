@@ -2035,6 +2035,47 @@ supplies the patch. An incomplete search retains a lower cost bound for the opti
 and labels any incumbent feasible. Only a complete search can claim optimality or
 infeasibility. Margins and peaks are model predictions within the supplied band.
 
+## Solver verification (item 941)
+
+Run the offline examples from the repository root.
+
+```sh
+python3 tools/multiphysics_eval.py --suite --jsonl first.jsonl --markdown first.md
+python3 tools/multiphysics_eval.py --suite --check-tier-slip first.jsonl --jsonl next.jsonl --markdown next.md
+```
+
+- Class A checks six analytic volume averages. It also checks a singular wedge peak and a shifted RLC pole.
+  The NAFEMS LE1 example replays a quadratic stress export from `cc7cdce8`.
+  The `[nafems]` test runs the C++ solver.
+- Class B replays two published SO-8 junction temperature rises from item 155.
+  Both predictions miss the 10% tolerance. The predictions predate registration.
+  These examples test the ledger. They cannot establish blind accuracy or a safe part temperature.
+- Class C compares a sine expansion with a finite difference solution for a heated slab.
+
+For a new blind run, prepare one JSON object per line. Use the fields in
+`include/kr/physics_eval_harness.hpp`. The tool accepts older rows without a `domain`.
+Give each reference a source, a physical probe, an excitation and a frequency window.
+Use a positive relative tolerance in linear units. Register the references before you run the solver.
+
+```sh
+python3 tools/multiphysics_eval.py specs.jsonl --register --jsonl locks.jsonl
+python3 tools/multiphysics_eval.py runs.jsonl --locks locks.jsonl --expect-sha256 "$LOCK_SHA" --jsonl first.jsonl
+python3 tools/multiphysics_eval.py runs.jsonl --check-tier-slip first.jsonl --expect-sha256 "$FIRST_SHA" --jsonl next.jsonl
+```
+
+Keep each approved `ledger_sha256` outside the files under test. Use the registration digest for
+`LOCK_SHA` and the first scorecard digest for `FIRST_SHA`. Each digest covers the sorted rows
+without their digest fields. This lets a surviving row detect a deletion. A separate trusted digest
+also detects a replacement of all rows and their hashes. Older files lack this protection.
+Use the last approved scorecard for each subsequent comparison. It carries each distinct Class B
+miss forward with the original inputs, even after a later pass.
+
+`src/physics_eval_harness.cpp` and the Python tool grade the original complex sample in linear units.
+The pole shift is a separate result. A singular point or nodal maximum cannot establish convergence.
+The band limits are 0.1%, 1% and 10%, inclusive. Band 4 contains larger errors.
+A recorded miss can stay in the baseline. A worse band, a lost pass, a deleted case or an invalid
+registration gives exit code 2. Keep the failed report separate from the approved baseline.
+
 ## Part verification and bench checks (item 566)
 
 `tools/physics_verify_matrix.py` reads the default assembly from a KiCad board.

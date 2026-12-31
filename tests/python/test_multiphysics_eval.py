@@ -153,6 +153,157 @@ class Harness(unittest.TestCase):
         a["provenance"]["missing"].append("load")
         self.assertEqual(ev.evaluate(a, {})["diagnostics"], ["missing_inputs", "unresolved_refinement"])
 
+    def test_six_domains_class_and_scale(self):
+        for domain in ev.DOMAINS:
+            for group in "ABC":
+                for scale, divisor in (("amplitude_db", 20), ("power_db", 10)):
+                    with self.subTest(domain=domain, group=group, scale=scale):
+                        row = dict(fixture(group), domain=domain, scale=scale, tolerance=0.1)
+                        row["reference"]["sample"] = [-30, 0]
+                        row["observed"]["sample"] = [-30 + divisor * math.log10(1.05), 0]
+                        locks = {row["id"]: ev.registration(blind(row), blind=True)} if group == "B" else {}
+                        score = ev.evaluate(row, locks)
+                        self.assertEqual(score["domain"], domain)
+                        self.assertTrue(score["passed"])
+                        self.assertAlmostEqual(score["raw_error"], 0.05)
+                        self.assertEqual(score["band"], 3)
+                        del row["tolerance"]
+                        with self.assertRaisesRegex(ValueError, "missing tolerance"):
+                            ev.evaluate(row, locks)
+        self.write(dict(fixture(), domain="invalid"))
+        self.assertIn("invalid physics domain", self.cli(expected=2))
+
+    def test_class_b_miss_history_survives_recovery(self):
+        b = dict(fixture("B"), domain="EM")
+        self.register(b)
+        lock = ev.read(self.locks)[b["id"]]
+        self.write(dict(b, domain="thermal"))
+        self.assertIn("changed Class B", self.cli("--locks", self.locks, expected=2))
+        b["observed"]["sample"] = [1, 0.25]
+        self.write(b, fixture())
+        self.cli("--locks", self.locks, "--expect-sha256", lock["ledger_sha256"], "--jsonl", self.base)
+        first = ev.read(self.base)
+        b["observed"]["sample"] = [1, 0]
+        self.write(b, fixture())
+        self.cli("--check-tier-slip", self.base, "--jsonl", self.after)
+        recovered = ev.read(self.after)
+        self.assertTrue(recovered[b["id"]]["passed"])
+        self.assertNotEqual(recovered[b["id"]]["ledger_sha256"], first[b["id"]]["ledger_sha256"])
+        miss, = recovered[b["id"]]["misses"]
+        self.assertEqual(miss["raw_error"], 0.25)
+        self.assertEqual(miss["inputs"], first[b["id"]]["inputs"])
+        self.assertEqual(self.cli("--check-tier-slip", self.after), self.after.read_text(encoding="utf-8"))
+
+        # Remove the miss from a passing row. Then rewrite all embedded hashes.
+        expected = recovered[b["id"]]["ledger_sha256"]
+        recovered[b["id"]]["misses"].clear()
+        self.assertNotEqual(ev.ledger_sha256(recovered), expected)
+        self.after.write_text("".join(ev.canonical(r) + "\n" for r in recovered.values()), encoding="utf-8")
+        self.assertIn("ledger SHA-256", self.cli("--check-tier-slip", self.after, expected=2))
+        for row in recovered.values():
+            row["ledger_sha256"] = ev.ledger_sha256(recovered)
+        self.after.write_text("".join(ev.canonical(r) + "\n" for r in recovered.values()), encoding="utf-8")
+        self.assertIn("ledger SHA-256", self.cli("--check-tier-slip", self.after,
+                                                "--expect-sha256", expected, expected=2))
+
+        # Delete a failed row from both files. The surviving row must detect it.
+        self.base.write_text(ev.canonical(first["case-A"]), encoding="utf-8")
+        self.write(fixture())
+        self.assertIn("ledger SHA-256", self.cli("--check-tier-slip", self.base, expected=2))
+
+    def test_edited_tolerance_and_unregistered_result_cannot_authorize_a_run(self):
+        b = fixture("B")
+        self.register(b)
+        self.write(b)
+        lock = ev.read(self.locks)[b["id"]]
+        lock["tolerance"] = math.nextafter(lock["tolerance"], 1)
+        self.locks.write_text(ev.canonical(lock), encoding="utf-8")
+        self.assertIn("ledger SHA-256", self.cli("--locks", self.locks, expected=2))
+        self.assertFalse(ev.evaluate(b, {b["id"]: lock})["passed"])
+        self.cli("--jsonl", self.base, expected=2)
+        self.assertIn("changed lock", self.cli("--check-tier-slip", self.base, expected=2))
+
+    def test_reject_hidden_observations_and_missing_seal(self):
+        b = fixture("B")
+        b["reference"]["probe"]["observed"] = 1
+        self.write(blind(b))
+        self.assertIn("unexpected reference", self.cli("--register", expected=2))
+        del b["reference"]["probe"]["observed"]
+        self.register(b)
+        self.write(b)
+        self.cli("--locks", self.locks, "--jsonl", self.base)
+        score = ev.read(self.base)[b["id"]]
+        del score["ledger_sha256"]
+        self.base.write_text(ev.canonical(score), encoding="utf-8")
+        self.assertIn("ledger SHA-256", self.cli("--check-tier-slip", self.base, expected=2))
+
+    def test_singular_maximum_and_mismatched_window_block_convergence(self):
+        row = fixture()
+        row["refinement"] = dict(coarse=17, medium=5, fine=2, ratio=2)
+        for support in ("nodal_max", "point"):
+            for side in ("reference", "observed"):
+                row[side]["probe"].update(metallic_corner=True, support=support)
+            score = ev.evaluate(row, {})
+            self.assertFalse(score["passed"])
+            self.assertIsNone(score["convergence"])
+            self.assertIn("singular_point", score["diagnostics"])
+        for support in ("radius", "ring", "volume"):
+            for side in ("reference", "observed"):
+                row[side]["probe"].update(support=support, extent=1e-6)
+            self.assertTrue(ev.evaluate(row, {})["passed"])
+        row["observed"]["probe"]["high_hz"] = 1000.01
+        row["observed"]["sample"] = [1, -0.02]
+        row["resonance"] = dict(reference_hz=1000, observed_hz=1000.0009, linewidth_hz=0.1, spacing_hz=0.001)
+        score = ev.evaluate(row, {})
+        self.assertIsNone(score["convergence"])
+        self.assertIn("probe_mismatch", score["diagnostics"])
+        self.assertIn("unresolved_linewidth", score["diagnostics"])
+        self.assertEqual(score["residual"], [0, -0.02])
+        self.assertEqual(score["raw_error"], 0.02)
+
+    def test_suite_replay_and_refined_volume(self):
+        args = ["--suite", "--markdown", str(self.md), "--jsonl"]
+        self.assertEqual(ev.main([*args, str(self.base)]), 0)
+        report = self.md.read_bytes()
+        scores = ev.read(self.base)
+        self.assertEqual({s["domain"] for s in scores.values() if s["reference_class"] == "A"},
+                         set(ev.DOMAINS))
+        self.assertEqual({s["reference_class"] for s in scores.values()}, set("ABC"))
+        self.assertEqual({name: row["band"] for name, row in scores.items()},
+                         {"beam": 1, "diffusion": 1, "eveloy_so8_jesd51_3_1s0p": 4,
+                          "eveloy_so8_jesd51_7_2s2p": 4, "le1": 1, "rlc": 3, "slab": 1,
+                          "slab-parity": 1, "wave": 1, "wedge": 1, "wedge-peak": 1, "wire": 1})
+        peak = scores["wedge-peak"]
+        self.assertFalse(peak["passed"])
+        self.assertIn("singular_point", peak["diagnostics"])
+        self.assertIsNone(peak["convergence"])
+        self.assertTrue(scores["slab-parity"]["passed"])
+        self.assertTrue(scores["le1"]["passed"])
+        self.assertLessEqual(scores["le1"]["raw_error"], 0.001)
+        wedge = scores["wedge"]
+        self.assertTrue(wedge["passed"])
+        self.assertLessEqual(wedge["raw_error"], 0.02)
+        self.assertGreater(wedge["convergence"]["order"], 1.5)
+        self.assertLess(wedge["convergence"]["uncertainty"], 0.001)
+        self.assertLess(scores["rlc"]["linewidth_fraction"], 0.01)
+        self.assertGreater(scores["rlc"]["raw_error"], 0.017)
+        self.assertIn(b"0.017997", report)
+        self.assertEqual(sum(len(s.get("misses", [])) for s in scores.values()), 2)
+        self.assertEqual(ev.main([*args, str(self.after), "--threads", "4",
+                                  "--check-tier-slip", str(self.base)]), 0)
+        self.assertEqual(report, self.md.read_bytes())
+        self.assertEqual(self.base.read_bytes(), self.after.read_bytes())
+
+    def test_gate_catches_each_adjacent_band_even_for_a_prior_miss(self):
+        row = dict(fixture(), tolerance=0.0001)
+        for before, after in ((0.001, 0.002), (0.01, 0.012), (0.1, 0.11)):
+            row["observed"]["sample"] = [1, before]
+            self.write(row)
+            self.cli("--jsonl", self.base)
+            row["observed"]["sample"] = [1, after]
+            self.write(row)
+            self.assertIn("tier slip", self.cli("--check-tier-slip", self.base, expected=2))
+
     def test_db_and_shape_checks(self):
         a = fixture("C")
         a["reference"]["sample"] = [0, 0]
