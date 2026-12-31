@@ -1121,6 +1121,9 @@ An empty list means that the check found no API problem. The report always gives
 
 ## Route from inside KiCad (plugins)
 
+For installation steps and screenshots, see the [KiCad Plug-in User Guide](KICAD_PLUGIN_USER_GUIDE.md)
+or its [printable PDF edition](KICAD_PLUGIN_USER_GUIDE.pdf).
+
 There are two plugins, because KiCad is changing how plugins talk to it. Use the first on
 KiCad 9 and 10; the second is the older one and stays until KiCad 10 support ends.
 

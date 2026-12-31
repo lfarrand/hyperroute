@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" width="1120" height="460" role="img" aria-labelledby="title desc">
+  <title id="title">HyperRoute Routing Settings 8-Tab Workbench and Plan Export Map</title>
+  <desc id="desc">Visual overview of the eight tabs in HyperRoute Routing Settings, project settings, plan digests and command formatting helpers.</desc>
+  <defs>
+    <linearGradient id="bg4" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <style>
+      .t-h1 { font: 700 20px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-sub { font: 400 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .t-tab { font: 700 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-body { font: 400 11px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #cbd5e1; }
+      .t-mono { font: 600 10.2px 'Cascadia Code', Consolas, monospace; fill: #7dd3fc; }
+      .t-out { font: 700 12px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="460" rx="14" fill="url(#bg4)"/>
+  <text x="32" y="40" class="t-h1">Routing settings · eight tabs and plan tools</text>
+  <text x="32" y="61" class="t-sub">Review the fields before running. The dialog validates your input. Some settings need a separate command or are unavailable for direct routing.</text>
+
+  <!-- Row 1: Tabs 1–4 -->
+  <rect x="28" y="82" width="256" height="120" rx="9" fill="#162542" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="42" y="105" class="t-tab">1. Auto</text>
+  <text x="42" y="125" class="t-body">standard, fast_wide_batch,</text>
+  <text x="42" y="141" class="t-body">power_plane,</text>
+  <text x="42" y="159" class="t-body">high_completeness_portfolio</text>
+  <text x="42" y="186" class="t-mono">--autoroute</text>
+
+  <rect x="298" y="82" width="256" height="120" rx="9" fill="#162542" stroke="#22c55e" stroke-width="1.2"/>
+  <text x="312" y="105" class="t-tab">2. Route</text>
+  <text x="312" y="125" class="t-body">Wide-batch, parallel A*, global route,</text>
+  <text x="312" y="141" class="t-body">portfolio, threads, iterations, guide</text>
+  <text x="312" y="157" class="t-body">layers, checkpoints and live viewer.</text>
+  <text x="312" y="186" class="t-mono">--wide-batch --threads</text>
+
+  <rect x="568" y="82" width="256" height="120" rx="9" fill="#162542" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="582" y="105" class="t-tab">3. Rules/Advanced</text>
+  <text x="582" y="125" class="t-body">Strict sizes (default), no-neckdown</text>
+  <text x="582" y="141" class="t-body">classes, keep-away, layer cost map,</text>
+  <text x="582" y="157" class="t-body">protected nets, disclosed fab tier.</text>
+  <text x="582" y="186" class="t-mono">--clearance-margin-um</text>
+
+  <rect x="838" y="82" width="254" height="120" rx="9" fill="#162542" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="852" y="105" class="t-tab">4. Differential</text>
+  <text x="852" y="125" class="t-body">Joint or lead-and-follow mode,</text>
+  <text x="852" y="141" class="t-body">target impedance &amp; intra-pair skew,</text>
+  <text x="852" y="157" class="t-body">return-via proximity check.</text>
+  <text x="852" y="186" class="t-mono">Inspect Selected Pair</text>
+
+  <!-- Row 2: Tabs 5–8 -->
+  <rect x="28" y="216" width="256" height="120" rx="9" fill="#162542" stroke="#2dd4bf" stroke-width="1.2"/>
+  <text x="42" y="239" class="t-tab">5. Fanout</text>
+  <text x="42" y="259" class="t-body">Escape planner &amp; escape lanes,</text>
+  <text x="42" y="275" class="t-body">BGA and QFN escape modes,</text>
+  <text x="42" y="291" class="t-body">partial via spans.</text>
+  <text x="42" y="320" class="t-mono">--escape-planner --escape-lanes</text>
+
+  <rect x="298" y="216" width="256" height="120" rx="9" fill="#162542" stroke="#f97316" stroke-width="1.2"/>
+  <text x="312" y="239" class="t-tab">6. Planes</text>
+  <text x="312" y="259" class="t-body">Auto planes, explicit NET:LAYER,</text>
+  <text x="312" y="275" class="t-body">via sharing, solid nets, per-net</text>
+  <text x="312" y="291" class="t-body">currents, temp rise &amp; stitch spacing.</text>
+  <text x="312" y="320" class="t-mono">--auto-planes --plane --net-current</text>
+
+  <rect x="568" y="216" width="256" height="120" rx="9" fill="#162542" stroke="#f43f5e" stroke-width="1.2"/>
+  <text x="582" y="239" class="t-tab">7. Matching/Audit</text>
+  <text x="582" y="259" class="t-body">Length &amp; time matching groups,</text>
+  <text x="582" y="275" class="t-body">board audit, teardrops, hygiene</text>
+  <text x="582" y="291" class="t-body">checks, max drill and HTML report.</text>
+  <text x="582" y="320" class="t-mono">--audit-board --max-drill-mm</text>
+
+  <rect x="838" y="216" width="254" height="120" rx="9" fill="#162542" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="852" y="239" class="t-tab">8. Log/Plan</text>
+  <text x="852" y="259" class="t-body">Input and output plan files,</text>
+  <text x="852" y="275" class="t-body">JSON report path, log capacity,</text>
+  <text x="852" y="291" class="t-body">stage order and overrides.</text>
+  <text x="852" y="320" class="t-mono">--plan --save-plan</text>
+
+  <!-- Bottom strip: Outputs -->
+  <rect x="28" y="352" width="342" height="82" rx="10" fill="#0f1b30" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="44" y="376" class="t-out">Project settings</text>
+  <text x="44" y="396" class="t-mono">.hyperroute-settings.json</text>
+  <text x="44" y="416" class="t-body">Read beside the board. Close cancels edits.</text>
+
+  <rect x="389" y="352" width="342" height="82" rx="10" fill="#0f1b30" stroke="#22c55e" stroke-width="1.2"/>
+  <text x="405" y="376" class="t-out">Routing plan</text>
+  <text x="405" y="396" class="t-mono" fill="#86efac">hyperroute_routing_plan · SHA-256</text>
+  <text x="405" y="416" class="t-body">Schema 1 with six stages from rules to matching_audit.</text>
+
+  <rect x="750" y="352" width="342" height="82" rx="10" fill="#0f1b30" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="766" y="376" class="t-out">Command formatting API</text>
+  <text x="766" y="396" class="t-mono" fill="#ddd6fe">posix / cmd / powershell escaping</text>
+  <text x="766" y="416" class="t-body">Available in plugin_tabs.py for supported options.</text>
+</svg>

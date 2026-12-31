@@ -676,6 +676,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_checks PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_build_gui_guide_pdf COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_build_gui_guide_pdf.py)
   add_test(NAME python_build_cli_guide_pdf COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_build_cli_guide_pdf.py)
+  add_test(NAME python_build_kicad_plugin_guide_pdf COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_build_kicad_plugin_guide_pdf.py)
   # Source archives do not have a Git index.
   if(EXISTS "${PROJECT_SOURCE_DIR}/.git")
     add_test(NAME check_local_paths COMMAND ${Python3_EXECUTABLE} "${PROJECT_SOURCE_DIR}/tools/check_local_paths.py")
