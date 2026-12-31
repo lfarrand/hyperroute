@@ -117,6 +117,37 @@ PoolTotals pool_totals(const RouteResult& r) {
 }
 }  // namespace
 
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+#include "parallel_astar.hpp"
+#include <barrier>
+#include <pthread/qos.h>
+
+TEST_CASE("Apple wave workers use interactive QoS and preserve caller priority", "[pool][apple_wave]") {
+    STATIC_REQUIRE(alignof(detail::ShardedSearchState::Shard) == 128);
+    REQUIRE(detail::default_wave_threads() == static_cast<int>(cq::performance_cores()));
+    const auto caller = qos_class_self();
+    WorkerPool pool(2);
+    std::barrier both(2);
+    qos_class_t worker = QOS_CLASS_UNSPECIFIED;
+    pool.run(2, [&](std::size_t w, std::size_t) {
+        if (w != 0) worker = qos_class_self();
+        both.arrive_and_wait();
+    }, never);
+    CHECK(worker == QOS_CLASS_USER_INTERACTIVE);
+    CHECK(qos_class_self() == caller);
+
+    const auto board = grid_board();
+    auto options = opts();
+    options.threads = 0;
+    options.batch_size = 16;
+    const auto automatic = route_board(board, options);
+    check_sound(board, automatic);
+    CHECK(pool_totals(automatic).workers_used <= cq::performance_cores());
+    options.threads = 1;
+    CHECK(session(board, automatic) == session(board, route_board(board, options)));
+}
+#endif
+
 TEST_CASE("pool: every task runs exactly once, for any count and any number of workers", "[pool]") {
     for (std::size_t workers : {std::size_t{1}, std::size_t{2}, std::size_t{3}, std::size_t{8}}) {
         WorkerPool pool(workers);

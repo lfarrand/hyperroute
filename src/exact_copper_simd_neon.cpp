@@ -29,6 +29,13 @@ inline uint32_t lane_mask(uint32x4_t lanes) noexcept {
     return vaddvq_u32(vandq_u32(lanes, vld1q_u32(bits)));
 }
 
+// Unsigned subtraction maps the closed interval to [0, hi - lo].
+// Coordinates below lo wrap above the upper bound.
+inline uint32x4_t in_range(Vec value, int32_t lo, int32_t hi) noexcept {
+    const auto offset = vsubq_u32(vreinterpretq_u32_s32(value), vdupq_n_u32(static_cast<uint32_t>(lo)));
+    return vcleq_u32(offset, vdupq_n_u32(static_cast<uint32_t>(hi) - static_cast<uint32_t>(lo)));
+}
+
 inline Vec squared(Vec x, Vec y) noexcept {
     return vmlaq_s32(vmulq_s32(x, x), y, y);
 }
@@ -74,8 +81,7 @@ bool scan_one(const Bucket& b, std::size_t bi, const Query& q, Callback callback
         const Vec x = load(b.x_data()), y = load(b.y_data());
         const auto eq = vceqq_s32(load(b.net_data()), vdupq_n_s32(q.match_net));
         auto keep = q.single_other ? eq : vmvnq_u32(eq);
-        keep = vandq_u32(keep, vandq_u32(vcgeq_s32(x, vdupq_n_s32(q.xlo)), vcleq_s32(x, vdupq_n_s32(q.xhi))));
-        keep = vandq_u32(keep, vandq_u32(vcgeq_s32(y, vdupq_n_s32(q.ylo)), vcleq_s32(y, vdupq_n_s32(q.yhi))));
+        keep = vandq_u32(keep, vandq_u32(in_range(x, q.xlo, q.xhi), in_range(y, q.ylo, q.yhi)));
         if (!vmaxvq_u32(keep)) continue;
 
         Vec dx = vdupq_n_s32(0), dy = vdupq_n_s32(0);

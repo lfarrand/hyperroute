@@ -6347,6 +6347,22 @@ showed that the four scans used 2.78% of active samples. NEON checks four vertic
 wide tracks or vias at a time. It keeps the scalar callback order. Queries outside the 32-bit
 limits use the scalar reference.
 
+Item 831 adds an Apple arm64 trial. Set `KR_APPLE_CPU_TRIAL=ON` in a new build
+directory. This selects NEON by default in that build. Set `KR_EXACT_SIMD_NEON=OFF`
+to isolate the worker changes. The release default stays off until both Macs pass
+the timing test. The NEON raster path checks four circle cells at a time. It uses
+64-bit squares and keeps the strict and closed tests separate.
+
+`src/apple_wave.hpp` sets the trial alignment to 128 bytes for each search context,
+open list, worker counter block and parallel A* shard. The default worker limit
+comes from `hw.perflevel0.physicalcpu`. An explicit thread count still applies.
+Only pool threads request interactive QoS. The caller keeps its priority.
+
+For thermal multigrid, Accelerate adds coarse corrections to grids with no fixed
+rows. Both Gauss-Seidel sweeps keep their order. The separate SPICE trial solves
+one sparse system per port. Accelerate selects the dense matrix kernel for
+`D - C X` at run time. The router does not use the Schur result.
+
 On Arm64 the active level reads `neon` when enabled. An explicit scalar override selects the
 reference. The scalar scan rejects distant coordinates before squaring their differences.
 
