@@ -299,6 +299,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `assembly_placement_audit` | Read-only assembly heat, screw-access, and ceramic capacitor flex-stress placement audit (`include/kr/assembly_placement_audit.hpp`, `src/assembly_placement_audit.cpp`; plan items 124 and 334): checks `solder-heat-near`, `hole-covered` (strictly as an assembly-sequence note, never a refusal), `hole-head-clear`, and `capacitor-stress` (two-pad chip capacitors near panel break lines or board edges, screw holes, and connectors, with slot visibility and cutting-disc handling, reporting a stress risk and not a failure rate) with configurable limits, exact millimetre distances, deterministic sorting, and zero file mutation. |
 | `axi_xray_dose_audit` | Item 1030. `include/kr/axi_xray_dose_audit.hpp` and `src/axi_xray_dose_audit.cpp` check the dose for each installed memory on one serialized unit. The audit matches the inspection log to calibrated die doses in mGy(Si). It checks service dates and retention evidence for each family. It reports the dose and remaining budget before and after the proposed scan. See `tests/test_axi_xray_dose_audit.cpp`. |
 | `sensor_process_step_audit` | Item 1029. `include/kr/sensor_process_step_audit.hpp` and `src/sensor_process_step_audit.cpp` check the [sensor assembly traveller](#sensor-assembly-traveller-item-1029) for each board and variant. |
+| `msl_lot_xray_planner` | Item 1005. Schedule physical reels and select calibrated X-ray views. Replay each result independently. |
 | `msl_reflow_audit` | Item 676. `include/kr/msl_reflow_audit.hpp` and `src/msl_reflow_audit.cpp` match fitted references and exact ordering codes to lot evidence. Each oven pass checks cumulative floor time, supplier ratings and the J-STD-020F package classification independently. Local wave or selective cycles count only for declared exposures. The JSON report and traveler list J-STD-033D user bake options and glue dots. The inverted-side screen uses declared wettable area, warns within 10% of 0.0465 g/mm² and requires process validation. `tests/test_msl_reflow_audit.cpp` covers the tables and multi-pass fixtures. |
 | `copper_density.cpp`, `copper_density.hpp`, `copper_density_report.cpp` | Item 269. Use closed board contours and saved zone fills to estimate the copper fraction in each 5 mm cell. Scan each horizontal strip once for the union of the copper shapes. Compare opposite copper layers and dielectric gaps. Show the user limits and the layer maps in the audit. |
 | `src/copper_rings.cpp`, `src/copper_rings.hpp` | Item 445. The density audit uses the saved fill check and the KiCad layer flags. It checks track and arc contacts at the barrel and zone contacts at the land. Separate lists hold the drills, the rings that remain and the rings that KiCad removes. The audit compares both copper areas with the same drills. |
@@ -4338,6 +4339,81 @@ exclusion, less the nozzle radius and tolerance. Zero permits contact.
 In the example, pickup at [1500, 0] gives 350 - 100 - 300 - 100 = -150 micrometres.
 The pad center is the mean of the local pad positions. It has no effect on the result.
 The check leaves the board and the position and vertical access reports unchanged.
+
+## Moisture-sensitive lots and X-ray views (item 1005)
+
+The two planners in `include/kr/msl_lot_xray_planner.hpp` have separate inputs.
+Each `verify()` checks a proposed result without running the search.
+Malformed input raises `std::invalid_argument`.
+
+### Schedule a shift
+
+`MslLotPlanner` uses one line and a bank of interchangeable single-reel slots.
+Each demand row takes its full quantity from one physical reel. Supply separate
+rows for a split lot. All reels for a lot must fit at the same time. Each new
+load, including initial setup, adds one change and takes `reload_s` seconds.
+An idle reel can stay in a spare slot. The queue follows setup. The process
+ends at reflow. Each lot starts when the previous lot finishes.
+
+Supply times in seconds from one origin. Supply floor life and prior exposure
+in hours. Use qualified shop conditions and verified dry stock. The floor
+limit cannot exceed the item 676 limit for MSL 2 through 5A. Supply a site
+limit for level 1 and the label limit for level 6. A sealed reel opens at
+the start of its first setup. An open reel keeps its clock during unloading,
+waiting, reloading and reflow. The scheduler rounds the floor limit down
+and prior exposure up to whole seconds.
+
+Only a validated bake after opening and complete by shift start resets the
+clock. Supply the qualified temperature range and minimum duration for the
+device and carrier. A ban overrides validation. Level 6 requires a bake.
+The scheduler never adds a bake to a lot. A missing `allowed_steps` permits
+all ordinary steps. An empty set permits none. Include `reflow`, each
+additional process step and, when needed, `open`, `reload` and `queue`.
+The process duration includes the additional steps.
+
+The exact search branches on lot order, reel assignment and which idle reels
+to keep. It rejects shortages and impossible deadlines. It keeps the lowest
+load count for each set of completed lots, stock balances, openings and
+mounted reels. The search can grow exponentially. Use it for one small shift.
+The baseline fixes the order by due date and lot ID. Both searches optimize
+the reel choices. Equal costs keep the baseline. An absent schedule means
+no feasible sequence. The run log gives the load set, queue time, reflow
+time, exposure and balance for each draw.
+
+### Select X-ray views
+
+`XrayViewPlanner` uses one package and one calibration per tilt and azimuth.
+Supply each requested pair in enum order. Use lower bounds for projected
+feature separation in object-plane micrometres and contrast in detector
+counts. Supply upper bounds for beam loss and the signal hidden by each
+obstruction in parts per thousand of the original contrast. The planner
+subtracts all three losses. The remaining contrast must exceed twice the
+noise bound. Missing measurements give no evidence.
+
+For focal spot width F, source-to-object distance S and object-to-detector
+distance D, the object-plane blur is F times D divided by (S + D).
+Supply the maximum change in the projected slope in parts per million
+over the tilt error range. Multiply this bound by the lever arm to get
+the tilt displacement. Round blur and displacement up to whole micrometres.
+The gap must exceed the resolution plus blur and twice the sum of pose
+and tilt displacement. Equality fails either test.
+
+The full scan defines the set of pairs that have a witness. The planner
+lists every other pair as unresolved. It branches on each possible witness
+for the first uncovered pair. It caches the minimum cover for each remaining
+set. Ties use ascending tilt and azimuth. If every view is essential, the
+planner keeps the full scan. If no pair has a witness, it returns no views.
+The result applies only to the declared bounds and reference measurements.
+
+`tests/test_msl_lot_xray_planner.cpp` enumerates ten synthetic shift cards
+and all subsets of two eight-view recipes. A second set of synthetic coupon
+measurements checks the selected views without changing the selection.
+The median reduction in loads is 35.4167% across the ten cards.
+The BGA recipe uses four of eight views and resolves nine of ten pairs.
+The QFN recipe uses three of eight views and resolves eight of ten pairs.
+Neither recipe separates head-in-pillow from open or non-wet joints.
+The QFN recipe also cannot separate open or non-wet joints from insufficient
+solder. These fixtures do not qualify a production line or an X-ray system.
 
 ## SMT feeder allocation and placement replay (item 681)
 

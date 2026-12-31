@@ -251,6 +251,7 @@ add_library(kr_core STATIC
   src/axi_xray_dose_audit.cpp
   src/msl_reflow_audit.cpp
   src/sensor_process_step_audit.cpp
+  src/msl_lot_xray_planner.cpp
   src/smt_feeder_planner.cpp
   src/part_heights.cpp
   src/test_access_audit.cpp

@@ -277,6 +277,7 @@ add_executable(kr_tests
   test_dfa_solder_audit.cpp
   test_assembler_gap_audit.cpp
   test_assembly_placement_audit.cpp
+  test_msl_lot_xray_planner.cpp
   test_escape_lanes.cpp
   test_escape_site_density.cpp
   test_gpu_mis.cpp
