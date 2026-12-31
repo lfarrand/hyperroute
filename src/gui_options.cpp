@@ -667,6 +667,11 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     add(SpecBuilder("audit_board", "--audit-board", "Run Whole-Board Audit", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
             .desc("Run read-only impedance, SI, hygiene, fab-drill, open-pin, and decoupling audit on --pcb-in."));
+    add(SpecBuilder("audit_cuts", "--audit-cuts", "Audit Planar Cut Capacity", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
+            .desc("Check saved copper with --pcb-in or --input without routing, or check final copper after routing."));
+    add(SpecBuilder("cut_max_gap_mm", "--cut-max-gap-mm", "Cut Audit Max Gap", C::AuditsSignoff, "Board Audit & Reports", T::Double)
+            .unit("mm").def_dbl(2.0, 0.0, 1000.0)
+            .desc("Set the maximum gap between pad or via edges for --audit-cuts, in mm (default 2.0)."));
     add(SpecBuilder("audit_json", "--audit-json", "Unified Audit JSON Output", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("audit.json")
             .desc("Write deterministic versioned unified audit JSON (implies --audit-board)."));
@@ -1968,15 +1973,25 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     const bool estimate_mode = state.value("estimate").bool_val;
+    const bool audit_cuts_mode = state.value("audit_cuts").bool_val;
+    const bool cuts_only = audit_cuts_mode && output.empty() && pcb_out.empty();
+    if (state.is_modified("cut_max_gap_mm") && !audit_cuts_mode)
+        add_err("cut_max_gap_mm", "--cut-max-gap-mm requires --audit-cuts");
+    if (audit_cuts_mode &&
+        (estimate_mode || state.value("audit_board").bool_val || !state.value("preview_conflicts").str_val.empty() ||
+         (cuts_only && (state.value("autoroute").bool_val || !state.value("plan").str_val.empty() ||
+                        !state.value("initial_session").str_val.empty()))))
+        add_err("audit_cuts", "Use --audit-cuts alone or with a route output.");
     if (!inspect_hr && !convert_hr && !doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
-        if (estimate_mode && input.empty() && pcb_in.empty()) {
-            add_err("input", "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");
+        if ((estimate_mode || cuts_only) && input.empty() && pcb_in.empty()) {
+            add_err("input", cuts_only ? "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --audit-cuts"
+                                       : "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");
         } else if ((audit_implied || dc_mode || pex_mode || place_active) && pcb_in.empty() && input.empty()) {
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!estimate_mode && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
+        } else if (!estimate_mode && !cuts_only && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
                    !(input.empty() && !pcb_in.empty() && !pcb_out.empty())) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");
