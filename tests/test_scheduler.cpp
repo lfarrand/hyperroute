@@ -20,6 +20,12 @@
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
 #include "scheduler.hpp"
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+#include "parallel_astar.hpp"
+#include <barrier>
+#include <pthread/qos.h>
+#endif
+
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -118,10 +124,6 @@ PoolTotals pool_totals(const RouteResult& r) {
 }  // namespace
 
 #if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
-#include "parallel_astar.hpp"
-#include <barrier>
-#include <pthread/qos.h>
-
 TEST_CASE("Apple wave workers use interactive QoS and preserve caller priority", "[pool][apple_wave]") {
     STATIC_REQUIRE(alignof(detail::ShardedSearchState::Shard) == 128);
     REQUIRE(detail::default_wave_threads() == static_cast<int>(cq::performance_cores()));

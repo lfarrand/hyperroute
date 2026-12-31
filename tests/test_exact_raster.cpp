@@ -62,6 +62,9 @@ TEST_CASE("integer circles keep tangent cells and all tail lengths", "[exact_ras
         compare_mask(cpu, grid, Shape::circle({0, 0}, 3.5), Test::Clearance, 0.5);
         compare_mask(cpu, grid, Shape::circle({0, 0}, 0), Test::Closed, 0);
     }
+    Audit fallback;
+    const auto point = mask(fallback, {5, 3, {0, 0}, 1}, Shape::circle({4, 1}, 0), Test::Closed);
+    CHECK(point == Mask{0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0});
     const Grid wide{9, 2, {0, 0}, 100000000};
     compare_mask(cpu, wide, Shape::circle({-900000000, 0}, 1000000000), Test::Closed, 0);
 }
