@@ -256,7 +256,7 @@ struct VminCaseSignoffResult {
     std::vector<SeriesNeckFinding> series_necks;
     std::vector<PinVoltageCheckResult> pin_voltage_checks;
     std::vector<VminSignoffFinding> findings;
-    std::vector<JumperResult> jumpers{};
+    std::vector<ZeroOhmJumperResult> jumpers{};
 
     int power_track_failures = 0;
     int sense_tracks_exempt = 0;

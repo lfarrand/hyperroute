@@ -19,6 +19,7 @@
 #include "kr/cli.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/part_data.hpp"
+#include "kr/rf_feed_poc_audit.hpp"
 #include "kr/thermal_dc.hpp"
 #include "kr/vmin_signoff.hpp"
 

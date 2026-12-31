@@ -5611,7 +5611,7 @@ std::string SurfaceLossReport::to_json() const {
            ",\"top\":" + top_json + ",\"bottom\":" + bottom_json + "}";
 }
 
-std::string format_jumpers_json(const std::vector<JumperResult>& rows) {
+std::string format_jumpers_json(const std::vector<ZeroOhmJumperResult>& rows) {
     std::string out = "[";
     for (const auto& r : rows) {
         if (out.size() > 1) out += ',';
