@@ -15,6 +15,7 @@ struct ExternalSpiceDeck {
     std::string elements, mode, source, sweep;
     double start{}, stop{}, step{};
     std::vector<std::size_t> nodes;
+    std::vector<std::filesystem::path> roots;
 };
 
 struct ExternalSpiceReport {
@@ -31,6 +32,9 @@ struct ExternalReference {
 ExternalReference isolated_reference(std::string_view deck, const SpiceOptions& options);
 void check_xyce_syntax(std::string_view input);
 ExternalSpiceReport run_xyce(const ExternalSpiceDeck& deck, SpiceResult& result);
+// The compiler owns the fresh output directory. Only numeric probe IDs enter the save list.
+bool run_compiled_ngspice(const std::filesystem::path& directory, std::string_view cards,
+                          bool sparse, const std::vector<std::size_t>& probes);
 bool run_isolated_ngspice(const std::filesystem::path& directory);
 std::string xyce_comparisons(const std::function<std::string(const std::string&)>& compare);
 std::string sweep_deltas(const SpiceResult& reference, const SpiceResult& candidate);

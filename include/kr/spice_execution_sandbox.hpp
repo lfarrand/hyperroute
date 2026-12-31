@@ -35,9 +35,12 @@ struct Result {
 // Policy and setup errors throw. No input is passed through a shell.
 std::string sanitize(std::string_view cards, const Options& options);
 
+// Check device cards before the adapter adds its fixed output commands.
+std::string sanitize_elements(std::string_view cards, const std::vector<std::filesystem::path>& roots);
+std::string read_deck(const std::filesystem::path& directory);
+
 // The host selects a trusted absolute batch executable and a fresh directory
 // under a private parent. The caller owns deck, log and raw after the run.
-// Preserve the adapter's OS isolation when integrating these resource limits.
 Result run(const std::filesystem::path& executable, const std::filesystem::path& directory,
            std::string_view cards, const Options& options);
 

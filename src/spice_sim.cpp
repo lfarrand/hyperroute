@@ -13,7 +13,6 @@
 #include "kr/schematic_writer.hpp"
 
 #include <algorithm>
-#include <cerrno>
 #include <charconv>
 #include "kr/portable_from_chars.hpp"
 #include <cmath>
@@ -34,18 +33,8 @@
 #include <type_traits>
 #include <utility>
 
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#else
-#include <fcntl.h>
-#include <spawn.h>
+#ifndef _WIN32
 #include <sys/stat.h>
-#include <sys/wait.h>
-#include <unistd.h>
-extern char** environ;
 #endif
 
 namespace kr {
@@ -1126,10 +1115,7 @@ void element_cards(std::ostream& out, const Circuit& c) {
 std::string ng_deck(const Circuit& c) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::setprecision(17) << "* HyperRoute\n.option "
-        << (c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu")
-        << " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
-        << ".control\nversion\n.endc\n";
+    out << std::setprecision(17);
     const auto node = external_node;
     const auto id = [&](const Element& e) { return external_id(c, e); };
     element_cards(out, c);
@@ -1139,10 +1125,6 @@ std::string ng_deck(const Circuit& c) {
             out << "vp" << i+1 << ' ' << node(c.nodes.at(p.positive)) << " 0 dc 0 ac 1 portnum "
                 << i+1 << " z0 " << p.ohms << '\n';
         }
-    } else if (c.mode != "noise" && c.mode != "pz") {
-        out << ".save";
-        for (const auto& name : c.probes) out << " v(" << node(c.nodes.at(name)) << ')';
-        out << '\n';
     }
     out << '.' << c.mode;
     if (c.mode == "pz") {
@@ -1174,47 +1156,6 @@ struct Workspace {
     }
 };
 
-bool launch(const fs::path& dir) {
-    const std::string missing = "Cannot start ngspice. Check PATH.";
-#ifdef _WIN32
-    std::wstring path(32768, L'\0'), program(32768, L'\0');
-    const DWORD length = GetEnvironmentVariableW(L"PATH", path.data(), static_cast<DWORD>(path.size()));
-    require(length && length < path.size(), missing);
-    DWORD n = SearchPathW(path.c_str(), L"ngspice_con.exe", nullptr, static_cast<DWORD>(program.size()), program.data(), nullptr);
-    if (!n) n = SearchPathW(path.c_str(), L"ngspice.exe", nullptr, static_cast<DWORD>(program.size()), program.data(), nullptr);
-    require(n && n < program.size(), missing);
-    std::wstring args = L"ngspice -n -b -o log -r raw deck";
-    STARTUPINFOW start{};
-    start.cb = sizeof(start);
-    PROCESS_INFORMATION child{};
-    require(CreateProcessW(program.c_str(), args.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-                           nullptr, dir.c_str(), &start, &child) != 0, missing);
-    CloseHandle(child.hThread);
-    DWORD code = 1;
-    WaitForSingleObject(child.hProcess, INFINITE);
-    const bool ok = GetExitCodeProcess(child.hProcess, &code) && code == 0;
-    CloseHandle(child.hProcess);
-    return ok;
-#else
-    Words args{"ngspice", "-n", "-b", "-o", (dir/"log").string(), "-r", (dir/"raw").string(),
-               (dir/"deck").string()};
-    std::vector<char*> argv;
-    for (auto& arg : args) argv.push_back(arg.data());
-    argv.push_back(nullptr);
-    pid_t pid{};
-    posix_spawn_file_actions_t actions;
-    require(posix_spawn_file_actions_init(&actions) == 0, missing);
-    const bool started = posix_spawn_file_actions_addopen(&actions, STDOUT_FILENO, "/dev/null", O_WRONLY, 0) == 0 &&
-                         posix_spawn_file_actions_adddup2(&actions, STDOUT_FILENO, STDERR_FILENO) == 0 &&
-                         posix_spawnp(&pid, argv[0], &actions, nullptr, argv.data(), environ) == 0;
-    posix_spawn_file_actions_destroy(&actions);
-    require(started, missing);
-    int status{};
-    while (waitpid(pid, &status, 0) < 0) require(errno == EINTR, "Cannot wait for ngspice");
-    return WIFEXITED(status) && WEXITSTATUS(status) == 0;
-#endif
-}
-
 // The first column of a pole-zero plot is a complex root, not a frequency.
 // Distortion produces two plots. Check both names and both frequency grids.
 void network_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const std::string& plot,
@@ -1241,7 +1182,9 @@ void network_plot(std::istream& raw, const Circuit& c, SpiceResult& result, cons
         for (const std::string i : {"1", "2"}) {
             for (const std::string j : {"1", "2"}) {
                 result.probes.push_back({"S" + i + j, {}, {}});
-                keys.push_back("v(S_" + i + "_" + j + ")");
+                // ngspice 47 gives S parameters their own vector type.
+                const auto key = "S_" + i + "_" + j;
+                keys.push_back(columns.contains(key) ? key : "v(" + key + ")");
             }
         }
     } else {
@@ -1334,13 +1277,13 @@ void read_plot(std::istream& raw, const Circuit& c, SpiceResult& result, const s
             "Incomplete ngspice sweep\n" + log);
 }
 
-void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats, bool isolated = false) {
+void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats) {
     Workspace temp;
-    std::ofstream input(temp.dir/"deck");
-    input << ng_deck(c);
-    input.close();
-    require(input.good(), "Cannot write the ngspice deck");
-    const bool ok = isolated ? detail::run_isolated_ngspice(temp.dir) : launch(temp.dir);
+    std::vector<std::size_t> probes;
+    if (c.mode != "sp" && c.mode != "noise" && c.mode != "pz")
+        for (const auto& name : c.probes) probes.push_back(c.nodes.at(name));
+    const bool sparse = c.mode == "noise" || c.optional_analysis();
+    const bool ok = detail::run_compiled_ngspice(temp.dir, ng_deck(c), sparse, probes);
     const auto log = read_file((temp.dir/"log").string());
     const auto version = log.find("ngspice-");
     const auto diagnostic = lower(log);
@@ -1354,7 +1297,7 @@ void run_ngspice(const Circuit& c, SpiceResult& result, Stats& stats, bool isola
     stats.version = name;
     if (c.optional_analysis())
         require(diagnostic.find("warning") == std::string::npos && diagnostic.find("converg") == std::string::npos, log);
-    stats.solver = c.mode == "noise" || c.optional_analysis() ? "sparse" : "klu";
+    stats.solver = sparse ? "sparse" : "klu";
     require(diagnostic.find("using " + stats.solver) != std::string::npos, log);
     std::ifstream raw(temp.dir/"raw");
     raw.imbue(std::locale::classic());
@@ -1540,7 +1483,7 @@ SpiceResult solve_samples(const Circuit& circuit, const SpiceOptions& options, S
         stats.solver = "xyce";
         stats.external = report.metadata;
         stats.convergence = report.convergence;
-    } else if (isolated) run_ngspice(circuit, result, stats, true);
+    } else if (isolated) run_ngspice(circuit, result, stats);
     else ngspice(circuit, result, stats);
     stats.accepted = result.axis.size();
     return result;
