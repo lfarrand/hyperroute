@@ -2038,9 +2038,9 @@ void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx
 namespace kr {
 namespace {
 
-// Record shapes verified against the 11.0.0-rc1 QA triplet
-// qa/data/pcbnew/drc_net_chain_tuning_profiles. The schematic owns direction,
-// the PCB owns pin membership. Neither list of member names implies order.
+// The KiCad 11 QA projects store direction in the schematic.
+// The board supplies net membership and optional terminal pad IDs.
+// Check both sources before you use the path.
 void chain_check(bool ok, const std::string& message) {
     if (!ok) throw std::invalid_argument(message);
 }
@@ -2052,10 +2052,24 @@ const KiCadSExpr& unique_field(const KiCadSExpr& parent, std::string_view key, s
     return *hits.front();
 }
 
+// Keep the project bytes. Identify each constraint that the path cannot carry.
+void project_losses(const detail::JsonValue& value, const std::string& key, std::vector<std::string>& losses) {
+    if (!value.obj_val.empty()) {
+        for (const auto& [name, field] : value.obj_val) project_losses(field, key + "." + name, losses);
+    } else if (!value.arr_val.empty()) {
+        for (std::size_t i = 0; i < value.arr_val.size(); ++i)
+            project_losses(value.arr_val[i], key + "[" + std::to_string(i) + "]", losses);
+    } else {
+        losses.push_back(key + " retained in project only");
+    }
+}
+
 struct ChainSource {
     KiCadSExpr sch, pcb;
     KiCadPcb pins;
     std::map<std::string, std::string> classes;
+    std::map<std::string, std::string> pad_ids;
+    std::map<std::string, std::pair<std::string, std::string>> terminals;
     const KiCadSExpr* property = nullptr;
     bool rc1 = false;
 
@@ -2081,11 +2095,30 @@ struct ChainSource {
                 fp.reference = prop->atom_at(2);
             }
             for (const auto* item : part->find_all("pad")) {
-                if (!item->find("net")) continue;
+                // Count all pads. An unused pin can change the type of a part.
                 auto& pad = fp.pads.emplace_back();
                 pad.footprint_ref = fp.reference;
                 pad.pad_number = item->atom_at(1);
-                pad.net_name = unique_field(*item, "net", 2).atom_at(1);
+                if (item->find("net")) pad.net_name = unique_field(*item, "net", 2).atom_at(1);
+                if (item->find("uuid")) {
+                    const auto& id = unique_field(*item, "uuid", 2).atom_at(1);
+                    chain_check(!id.empty() && pad_ids.emplace(id, fp.reference + "-" + pad.pad_number).second,
+                                "empty or duplicate pad ID");
+                }
+            }
+        }
+        if (const auto* list = pcb.find("net_chains")) {
+            for (const auto* record : list->find_all("net_chain")) {
+                const auto ends = record->find_all("terminal_pad");
+                if (ends.empty()) continue;
+                const auto& name = unique_field(*record, "name", 2).atom_at(1);
+                chain_check(ends.size() == 2 && ends[0]->size() == 2 && ends[1]->size() == 2,
+                            name + ": expected two terminal pads");
+                const auto& from = ends[0]->atom_at(1);
+                const auto& to = ends[1]->atom_at(1);
+                chain_check(from != to && pad_ids.contains(from) && pad_ids.contains(to),
+                            name + ": missing or repeated terminal pad");
+                terminals.emplace(name, std::pair{from, to});
             }
         }
         if (files.project.empty()) return;
@@ -2094,6 +2127,8 @@ struct ChainSource {
         if (!detail::StrictJsonParser(files.project).parse(root, error)) throw std::invalid_argument(error);
         using Kind = detail::JsonValue::Kind;
         chain_check(root.kind == Kind::Object, "expected project object");
+        if (root.obj_val.contains("tuning_profiles"))
+            project_losses(root.obj_val.at("tuning_profiles"), "tuning_profiles", losses);
         if (!root.obj_val.contains("net_settings")) return;
         chain_check(root.obj_val.at("net_settings").kind == Kind::Object, "invalid net_settings");
         const auto& settings = root.obj_val.at("net_settings").obj_val;
@@ -2106,9 +2141,7 @@ struct ChainSource {
         }
         if (settings.contains("net_chain_classes") && (settings.at("net_chain_classes").kind != Kind::Object ||
             !settings.at("net_chain_classes").obj_val.empty()))
-            losses.push_back("net_chain_classes retained in project only");
-        if (root.obj_val.contains("tuning_profiles"))
-            losses.push_back("tuning_profiles retained in project only, bridge delays require explicit mapping");
+            project_losses(settings.at("net_chain_classes"), "net_settings.net_chain_classes", losses);
     }
 };
 
@@ -2129,7 +2162,7 @@ Members board_members(const ChainSource& src, NativeChainExchange& out) {
     const auto& list = unique_field(src.pcb, "net_chains");
     preserve_extras(list, 1, {"net_chain"}, out.files.board, out.losses);
     for (const auto* record : list.find_all("net_chain")) {
-        preserve_extras(*record, 1, {"name", "members"}, out.files.board, out.losses);
+        preserve_extras(*record, 1, {"name", "members", "terminal_pad"}, out.files.board, out.losses);
         const auto& name = unique_field(*record, "name", 2).atom_at(1);
         chain_check(!name.empty() && !members.contains(name), "empty or duplicate board chain ID");
         const auto& nets = unique_field(*record, "members");
@@ -2144,7 +2177,12 @@ Members board_members(const ChainSource& src, NativeChainExchange& out) {
     return members;
 }
 
-void check_class(ChainSource& src, XSignalSpec& path) {
+void check_chain_metadata(ChainSource& src, XSignalSpec& path) {
+    if (auto it = src.terminals.find(path.name); it != src.terminals.end()) {
+        const auto& [from, to] = it->second;
+        chain_check(src.pad_ids.at(from) == path.start_pin && src.pad_ids.at(to) == path.end_pin,
+                    path.name + ": terminal pads disagree with path direction");
+    }
     if (auto node = src.classes.extract(path.name)) {
         chain_check(path.class_name.empty() || path.class_name == node.mapped(), "conflicting project chain class");
         path.class_name = node.mapped();
@@ -2152,7 +2190,18 @@ void check_class(ChainSource& src, XSignalSpec& path) {
 }
 
 void record_sidecar_fields(const XSignalConfig& paths, std::vector<std::string>& losses) {
-    if (!paths.groups.empty()) losses.push_back("groups and group budgets require sidecar");
+    for (const auto& group : paths.groups) {
+        auto field = [&](const std::string& key) { losses.push_back(group.name + ": group." + key + " requires sidecar"); };
+        field("xsignal_names");
+        if (!group.class_name.empty()) field("class_name");
+        if (group.target_length_mm) field("target_length_mm");
+        if (group.target_delay_ps) field("target_delay_ps");
+        if (group.tolerance_mm) field("tolerance_mm");
+        if (group.tolerance_ps) field("tolerance_ps");
+        if (group.intra_pair_skew_mm) field("intra_pair_skew_mm");
+        if (group.intra_pair_skew_ps) field("intra_pair_skew_ps");
+        if (group.time_matching) field("time_matching");
+    }
     if (!paths.discoveries.empty()) losses.push_back("discovery specifications require sidecar");
     for (const auto& path : paths.xsignals) {
         auto field = [&](const std::string& key) { losses.push_back(path.name + ": " + key + " requires sidecar"); };
@@ -2163,7 +2212,15 @@ void record_sidecar_fields(const XSignalConfig& paths, std::vector<std::string>&
         if (path.require_declared_delays) field("require_declared_delays");
         if (path.start_package_delay_ps) field("start_package_delay_ps");
         if (path.end_package_delay_ps) field("end_package_delay_ps");
-        if (!path.budget.empty()) field("budget");
+        const auto& budget = path.budget;
+        if (budget.min_length_mm) field("budget.min_length_mm");
+        if (budget.max_length_mm) field("budget.max_length_mm");
+        if (budget.min_delay_ps) field("budget.min_delay_ps");
+        if (budget.max_delay_ps) field("budget.max_delay_ps");
+        if (budget.group_tolerance_mm) field("budget.group_tolerance_mm");
+        if (budget.group_tolerance_ps) field("budget.group_tolerance_ps");
+        if (budget.intra_pair_skew_mm) field("budget.intra_pair_skew_mm");
+        if (budget.intra_pair_skew_ps) field("budget.intra_pair_skew_ps");
         for (const auto& hop : path.series_components)
             if (hop.propagation_delay_ps) field(hop.ref + ".propagation_delay_ps");
     }
@@ -2195,7 +2252,7 @@ NativeChainExchange read_native_chains(const NativeChainFiles& files) {
             for (auto& path : paths.xsignals) {
                 auto group = members.extract(path.name);
                 chain_check(!group.empty(), "missing native board chain");
-                check_class(src, path);
+                check_chain_metadata(src, path);
                 path = resolve_signal_chain(src.pins, path, group.mapped());
             }
             chain_check(members.empty() && src.classes.empty(), "orphan chain records");
@@ -2212,12 +2269,20 @@ NativeChainExchange read_native_chains(const NativeChainFiles& files) {
             path.name = record->atom_at(1);
             auto pin = [&](const char* field) {
                 const auto& node = unique_field(*record, field, 3);
-                return node.atom_at(1) + "-" + node.atom_at(2);
+                const auto& ref = node.atom_at(1);
+                const auto& number = node.atom_at(2);
+                // Check both fields before a hyphen can hide a different pin boundary.
+                chain_check(!ref.empty() && !number.empty() && std::ranges::any_of(src.pins.footprints, [&](const auto& fp) {
+                    return fp.reference == ref && std::ranges::any_of(fp.pads, [&](const auto& pad) {
+                        return pad.pad_number == number;
+                    });
+                }), path.name + ": missing endpoint");
+                return ref + "-" + number;
             };
             path.start_pin = pin("from");
             path.end_pin = pin("to");
             if (record->find("net_class")) path.class_name = unique_field(*record, "net_class", 2).atom_at(1);
-            check_class(src, path);
+            check_chain_metadata(src, path);
             const auto& nets = unique_field(*record, "nets");
             std::vector<std::string> names;
             for (std::size_t i = 1; i < nets.size(); ++i) names.push_back(nets.atom_at(i));
@@ -2247,22 +2312,22 @@ NativeChainExchange write_native_chains(const NativeChainFiles& files, const XSi
     out.files = files;
     try {
         record_sidecar_fields(paths, out.losses);
-        if (target_major != 11) {
-            out.files.sidecar = serialize_xsignal_config_json(paths);
-            for (const auto& path : paths.xsignals) out.losses.push_back(path.name + ": entire chain requires sidecar");
-            throw std::invalid_argument("unsupported target version, native files unchanged");
-        }
         ChainSource src(files, out.losses);
         const auto original = read_native_chains(files);
         chain_check(original.ok(), original.error);
-        for (const auto& loss : original.losses)
-            chain_check(!loss.starts_with("source only:"), "refusing to overwrite " + loss);
+        bool unsupported = false;
+        for (const auto& loss : original.losses) {
+            if (!loss.starts_with("source only:")) continue;
+            out.losses.push_back(loss);
+            unsupported = true;
+        }
+        chain_check(!unsupported || target_major != 11, "refusing to overwrite unsupported chain fields");
         std::set<std::string> ids;
         std::string sch, pcb = "(net_chains";
         auto bound = paths;
         for (auto& path : bound.xsignals) {
             chain_check(!path.name.empty() && ids.insert(path.name).second, "empty or duplicate chain ID");
-            check_class(src, path);
+            check_chain_metadata(src, path);
             // Older named paths have explicit pins but no stored net list.
             // Bind those pins against the live table before writing membership.
             if (path.ordered_nets.empty()) {
@@ -2283,6 +2348,11 @@ NativeChainExchange write_native_chains(const NativeChainFiles& files, const XSi
                     path.ordered_nets.push_back(net_for(hop.ref + "-" + hop.out_pin));
             }
             path = resolve_signal_chain(src.pins, path, path.ordered_nets);
+            if (target_major != 11) {
+                if (src.terminals.contains(path.name))
+                    out.losses.push_back(path.name + ": terminal_pad IDs remain in the source board");
+                continue;
+            }
             auto endpoint = [&](const std::string& id) -> std::string {
                 for (const auto& fp : src.pins.footprints)
                     for (const auto& pad : fp.pads)
@@ -2300,7 +2370,12 @@ NativeChainExchange write_native_chains(const NativeChainFiles& files, const XSi
                 pcb += " (net " + quote_kicad_string(net) + ")";
             }
             sch += "))";
-            pcb += "))";
+            pcb += ")";
+            if (auto it = src.terminals.find(path.name); it != src.terminals.end()) {
+                const auto& [from, to] = it->second;
+                pcb += " (terminal_pad " + quote_kicad_string(from) + ") (terminal_pad " + quote_kicad_string(to) + ")";
+            }
+            pcb += ")";
         }
         chain_check(src.classes.empty(), "orphan project chain class");
         for (const auto& path : original.paths.xsignals)
@@ -2314,9 +2389,18 @@ NativeChainExchange write_native_chains(const NativeChainFiles& files, const XSi
             }
             return text;
         };
-        // The property is valid on both board formats. Insert it immediately
-        // before the container so re-export replaces exactly the same bytes.
         const auto config = serialize_xsignal_config_json(bound);
+        if (target_major != 11) {
+            XSignalConfig recovered;
+            std::vector<std::string> errors;
+            chain_check(parse_xsignal_config_json(config, recovered, errors) && recovered == bound,
+                        "cannot recover all chain fields from the sidecar");
+            out.files.sidecar = config;
+            for (const auto& path : bound.xsignals)
+                out.losses.push_back(path.name + ": entire chain requires sidecar");
+            throw std::invalid_argument("unsupported target version, native files unchanged");
+        }
+        // Put the property before the chain list to keep the second export stable.
         const std::string property = "(property \"hyperroute.xsignal_config\" " + quote_kicad_string(config) + ")";
         if (src.rc1 && !src.sch.find("net_chain")) {
             sch.clear();

@@ -1,0 +1,15 @@
+(kicad_sch
+	(version 20260722)
+	(net_chain "CHAIN_1"
+		(from "U1" "6")
+		(to "U2" "6")
+		(net_class "CHAIN_NC_1")
+		(nets "Net-(R1-Pad1)" "Net-(R1-Pad2)" "Net-(R2-Pad2)")
+	)
+	(net_chain "CHAIN_2"
+		(from "U4" "6")
+		(to "U3" "6")
+		(net_class "CHAIN_NC_2")
+		(nets "Net-(R3-Pad1)" "Net-(R3-Pad2)" "Net-(R4-Pad2)")
+	)
+)

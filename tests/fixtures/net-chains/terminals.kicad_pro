@@ -1,0 +1,21 @@
+{
+  "net_settings": {
+    "net_chain_classes": {},
+    "net_chain_netclasses": {
+      "CHAIN_1": "CHAIN_NC_1",
+      "CHAIN_2": "CHAIN_NC_2"
+    }
+  },
+  "tuning_profiles": {
+    "tuning_profiles_impedance_geometric": [
+      {
+        "net_chain_bridge_prop_delay": 0,
+        "profile_name": "NC_1"
+      },
+      {
+        "net_chain_bridge_prop_delay": 1000000,
+        "profile_name": "NC_2"
+      }
+    ]
+  }
+}
