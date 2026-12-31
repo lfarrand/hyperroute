@@ -75,6 +75,25 @@ The item ranges identify scope and carry no release date.
 | DH | 972–976 | Design test fixtures and boundary-scan vectors, qualify replacements, model solder yield and support repair. |
 | DI | 977–980 | Extend routing to chiplet interposers, photonics, conformal structures and extreme environments. |
 
+## Three planning horizons
+
+On 31 December 2026 the [plan](PLAN.md#three-planning-horizons-31-december-2026)
+reached **1,020 items across Phases A–DR**. The [proposal index](research/hyperroute-vision-2026-12-31/NOTES.md)
+maps 107 suggestions from eight reviews to the 40 open items below. The
+horizons guide research and development. Release dates remain open.
+
+| Horizon | Phase | Wave | Items | Planned outcome |
+|---|---|---:|---|---|
+| Short term (2 weeks to 3 months, v0.2–v0.4) | DJ | 58 | 981–984 | Route choices in the editor. Show the cost of a choice before committing copper. Keep the routing evidence separate from the interactive preview. |
+| Short term (2 weeks to 3 months, v0.2–v0.4) | DK | 59 | 985–990 | Assembly and fabrication checks before ordering. Find a concrete failure on the selected build, price the correction and check whether the workshop can reuse existing tools. |
+| Short term (2 weeks to 3 months, v0.2–v0.4) | DL | 60 | 991–996 | First power, repair and review. Use the same revision and variant for bench predictions, repair drawings, offline handoff and change review. |
+| Medium term (3 to 18 months) | DM | 61 | 997–1000 | Route bounds and signal integrity. Test a bound against exact small instances before using it to guide search or reduce the number of field solves. |
+| Medium term (3 to 18 months) | DN | 62 | 1001–1005 | Drive electronics, field failures and production. Trace a measured failure to a design choice or a production step. Keep the conditions under which that conclusion holds. |
+| Medium term (3 to 18 months) | DO | 63 | 1006–1008 | Safety cases and hardware assurance. Connect claims to evidence, expose missing coverage and limit what leaves the project. |
+| Longer term (18 months to 5+ years) | DP | 64 | 1009–1013 | Patterned surfaces and package interfaces. Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
+| Longer term (18 months to 5+ years) | DQ | 65 | 1014–1017 | Moving circuits and specialized devices. Model the path between operating states. Verify the delivered electrical or field response over the full sequence. |
+| Longer term (18 months to 5+ years) | DR | 66 | 1018–1020 | Manufacture, recovery and product service. Compile a product promise into manufacturing, operating and recovery steps that a second team can replay. |
+
 ## Track width and clearance (item 499, 26 December 2026)
 
 A [route stage](USER_GUIDE.md#track-widths-and-clearances) can use a nominal value above each minimum.

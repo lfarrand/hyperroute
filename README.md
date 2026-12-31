@@ -58,6 +58,9 @@ charts](#benchmarks) for the tested grids and the Linux memory study.
 
 ## Planned work
 
+The plan has **1,020 items across Phases A–DR**, with 738 done as of
+31 December 2026. The time ranges below are planning horizons.
+
 - **Routing and checks.** Address the via drill floor on `polarfire-som`.
   In a separate six-board test KiCad reported 199 new drill violations on that
   board. Investigate clean-up work on large boards and reduce profiling overhead.
@@ -71,6 +74,14 @@ charts](#benchmarks) for the tested grids and the Linux memory study.
   checks, lab calibration, curved routing, manufacturing test and repair,
   chiplets and photonics. These are proposals. See `docs/ROADMAP.md` for context
   and `docs/PLAN.md` for order and dependencies.
+- **Short term (2 weeks to 3 months, v0.2–v0.4).** DJ–DL, items 981–996,
+  cover route explanations, checks before ordering, first power and repair,
+  an offline board viewer and a hardware review card.
+- **Medium term (3 to 18 months).** DM–DO, items 997–1008, cover search
+  bounds, signal and power integrity, production, reliability and safety evidence.
+- **Longer term (18 months to 5+ years).** DP–DR, items 1009–1020, explore
+  new substrates, moving circuits, automated assembly and recovery, and
+  product designs that meet a stated service guarantee.
 
 ## Autorouter comparison
 

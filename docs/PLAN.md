@@ -2821,6 +2821,46 @@ item's work can be done on a cloud machine.
 | 978 | Co-packaged integrated photonics (CPO), adiabatic G2 Euler-spiral waveguide-plus-copper co-router, and coupled thermo-optic alignment/heater budgeter | CI | photonics_cpo_router, package_codesign, thermal_dc, tests | 239, 651, 669, 926, 940, 944, 966, 969, 977 | open |
 | 979 | Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier | CI | conformal_3d_mid_router, rigid_flex_fold, fdtd_cpu, tests | 239, 244, 443, 708, 784, 911, 926, 930, 937, 969 | open |
 | 980 | Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics | CI | extreme_env_physics, thermal_dc, fdtd_cpu, tests | 247, 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971 | open |
+| 981 | Find pre-route bottlenecks and copper that survives a pinout change | CI, PC | cut capacity, poses, incremental routes | 6, 55, 61, 65, 125, 198, 471, 482, 627, 847 | open |
+| 982 | Explain a routed detour or via and preview a bounded net swap | CI, PC | route quality, repair, preview | 6, 63, 120, 130, 815, 852 | open |
+| 983 | Paint local routing preferences on the canvas | CI, PC | canvas, rule areas, search costs | 67, 278, 426, 815, 861, 909 | open |
+| 984 | Preview stackup, width and clearance changes on the selected net | CI, PC | stackup, impedance, DC, editor | 118, 331, 475, 477, 533, 650, 741, 815 | open |
+| 985 | Check connector orientation, contact order and discrete pin functions | CI | mating geometry, pin functions | 103, 197, 203, 204, 456, 457, 730, 771 | open |
+| 986 | Solve I²C startup and compare fitted circuits across variants | CI | variant graphs, straps, bus states | 199, 204, 408, 460, 461, 528, 771 | open |
+| 987 | Check fuse clearing against copper damage and footprint process limits | CI | protection, vias, paste, mask | 118, 127, 331, 446, 533, 608, 666, 771 | open |
+| 988 | Check mating and tool access, paper fit and thermal camera visibility | CI | assembly geometry, drawings, view factors | 103, 201, 345, 456, 728, 867 | open |
+| 989 | Locate price thresholds and prove that the available strips can feed a panel | CI | fab pricing, artwork, feeder stock | 167, 271, 331, 463, 615, 619, 681, 815, 827 | open |
+| 990 | Replay an existing stencil and fixed test fixture on a new revision | CI | stencil registration, test access | 198, 264, 446, 488, 508, 608, 610, 680, 682, 702 | open |
+| 991 | Predict cold-board readings and bound first-power current limits | CI | SPICE, rail loads, meter models | 117, 204, 404, 477, 513, 533, 554, 666 | open |
+| 992 | Expose probe shorts, loaded waveforms and missed pulses | CI, PC | ground paths, SPICE, sampling, probe pads | 6, 204, 264, 344, 403, 404, 457, 513, 665 | open |
+| 993 | Plan a one-cut, one-wire repair and remove prototype features in Rev B | CI | connectivity, repair, ECO preview | 6, 52, 65, 198, 199, 203, 264, 400, 815 | open |
+| 994 | Print useful board legends and distinguish unmarked assemblies | CI | silkscreen, marking sets, overlays | 197, 199, 286, 337, 460, 489, 705, 988 | open |
+| 995 | Export a single-file offline HTML5 Board Companion | CI | local HTML, assembly views, redaction | 199, 286, 345, 413, 489, 523, 728, 893, 994 | open |
+| 996 | Generate a zero-blob hardware change card with hyperroute ci-card | CI | CLI, revision diff, review reports | 109, 198, 286, 321, 410, 729, 985, 986, 989 | open |
+| 997 | Price congestion and select compatible paths from a route pool | CI, PC | negotiation, conflict solver, route pool | 64, 82, 207, 228, 836, 847 | open |
+| 998 | Check a learned A* potential against the canonical shortest path | CI, PC | A* search, guidance, path replay | 9, 207, 372, 627, 774 | open |
+| 999 | Bound the error of a passive parametric EM model | CI | field sweeps, macromodels, calibration | 541, 559, 560, 563, 565, 926, 933, 966 | open |
+| 1000 | Close jitter, crosstalk and PLL limits across radio channels | CI | PDN, channel analysis, clock registers | 407, 650, 652, 660, 706, 718, 721, 919 | open |
+| 1001 | Balance GaN and SiC commutation paths with cable and shaft limits | CI | commutation, conducted noise, cable bonds | 196, 404, 564, 667, 692, 944, 945 | open |
+| 1002 | Place robot sensors against motor return fields and vibration modes | CI | return currents, mechanics, sensor placement | 45, 56, 196, 671, 691, 942, 945, 946 | open |
+| 1003 | Distinguish glass-weave filament growth from wet surface migration | CI | moisture, insulation, lifetime models | 45, 247, 250, 660, 671, 864, 940, 942, 943 | open |
+| 1004 | Trace insulation, timestamp and contact faults to missed system events | CI | insulation evidence, timing, fault replay | 246, 247, 250, 312, 404, 408, 564, 652, 665, 672 | open |
+| 1005 | Schedule moisture-sensitive lots and choose discriminating X-ray views | CI | lot exposure, feeder schedule, inspection | 199, 541, 610, 614, 615, 619, 676, 681 | open |
+| 1006 | Allocate safeguards, field loops and representative EMC tests | CI | insulation, field wiring, compliance | 199, 246, 247, 250, 406, 566, 617, 691, 721, 864, 940, 962 | open |
+| 1007 | Compute functional safety metrics with seven physical dependence checks | CI | FMEDA, failure dependencies, evidence | 666, 672, 903, 942, 944, 945, 959, 971, 1003 | open |
+| 1008 | Bind physical integrity checks and private compliance evidence to a build | CI | hardware integrity, evidence packages | 137, 286, 407, 610, 685, 893, 945, 962, 963, 965, 966 | open |
+| 1009 | Synthesize freeform copper and time-coded microwave surfaces | CI | adjoint EM, thermal limits, switching | 919, 926, 931, 932, 933, 940, 950, 960, 970 | open |
+| 1010 | Shape heat flow and mechanical stop bands around sensitive parts | CI | thermal conduction, vibration, mechanical limits | 239, 671, 940, 942, 944, 946 | open |
+| 1011 | Co-route two-phase coolant channels and interposer copper | CI | package geometry, heat flow, fluid networks | 668, 670, 940, 942, 944, 947, 977 | open |
+| 1012 | Connect glass-core packages through detachable sub-THz links | CI | wave ports, glass vias, mating tolerances | 661, 669, 926, 929, 932, 942, 977 | open |
+| 1013 | Partition embedded dies and vertical power delivery across the package boundary | CI | lamination, PDN, package contracts | 196, 668, 669, 864, 942, 944, 945, 960, 977 | open |
+| 1014 | Verify liquid-metal and textile circuits over a full strain history | CI | deformation, materials, electrical continuity | 514, 940, 942, 943, 944, 948, 979 | open |
+| 1015 | Compile a self-deploying circuit and its moving phased array | CI | fold kinematics, flexible circuits, antennas | 514, 612, 718, 784, 931, 937, 942, 1014 | open |
+| 1016 | Co-design a tactile event readout and a memristive crossbar | CI | sensor layout, parasitics, mixed-signal replay | 403, 639, 665, 731, 944, 977, 1014 | open |
+| 1017 | Synthesize trap electrodes and cryogenic fanout for ion and spin devices | CI | electrostatics, package escape, cryogenic limits | 639, 926, 928, 930, 933, 944, 977, 980 | open |
+| 1018 | Plan a print-and-place cell with bounded recovery and process qualification | CI | assembly sequencing, process records, metrology | 201, 681, 784, 940, 944, 965, 966, 967, 975, 979 | open |
+| 1019 | Verify reversible and transient assemblies through recovery and power loss | CI | materials, disassembly, energy, optical records | 615, 685, 805, 809, 943, 959, 960, 965, 974, 976 | open |
+| 1020 | Compile a product service guarantee into a multi-board design | CI | system partition, harness, service verification | 614, 691, 784, 809, 900, 903, 959, 960, 962, 963, 1019 | open |
 
 ### Order of work
 
@@ -2899,6 +2939,15 @@ stays in the item table.
 | 55 | HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy | 969, 970, 971 | Phase DG (items 969 to 971, synthesized from Astra 6.3 Extra High + Gemini Carbon High audits; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). Addresses Section 5's topological push-and-shove challenge with Constrained Delaunay cut-capacity routing, planar magnetics/T-coil co-synthesis, and 3D bounded-damage spatial channel separation proofs. |
 | 56 | HyperRoute 2030+ Autonomous Bed-of-Nails Fixtures, Proof-Carrying Boundary-Scan, Zero-Spin Alternate Qualification, Reflow Meniscus Yield, and Right-to-Repair Cartridges | 972, 973, 974, 975, 976 | Phase DH (items 972 to 976, synthesized from Astra 6.3 Extra High + Gemini Carbon High audits; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). End-to-end physical test fixture & pogo PCB compilation, contention-free JTAG proofs, firmware-invariant alternate qualification, 3D capillary reflow optimization, and IP-safe `.hrrepair` diagnostic cartridges. |
 | 57 | HyperRoute 2030+ Post-FR4 Frontier Substrates: 2.5D/3D Chiplet Interposers, Co-Packaged Photonics, Conformal 3D-MID/Aerosol-Jet, and Cryogenic/Space Extreme Physics | 977, 978, 979, 980 | Phase DI (items 977 to 980, synthesized from Astra 6.3 Extra High + Gemini Carbon High audits; see [notes](research/hyperroute-2030-vision-2026-12-30/NOTES.md)). Multi-year frontier substrates extending HyperRoute's deterministic physical compiler to UCIe interposers, adiabatic photonics, doubly curved 3D housings, and millikelvin/space environments. |
+| 58 | Route choices in the editor | 981, 982, 983, 984 | Phase DJ (items 981 to 984, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Short term (2 weeks to 3 months, v0.2–v0.4). Show the cost of a choice before committing copper. Keep the routing evidence separate from the interactive preview. |
+| 59 | Assembly and fabrication checks before ordering | 985, 986, 987, 988, 989, 990 | Phase DK (items 985 to 990, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Short term (2 weeks to 3 months, v0.2–v0.4). Find a concrete failure on the selected build, price the correction and check whether the workshop can reuse existing tools. |
+| 60 | First power, repair and review | 991, 992, 993, 994, 995, 996 | Phase DL (items 991 to 996, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Short term (2 weeks to 3 months, v0.2–v0.4). Use the same revision and variant for bench predictions, repair drawings, offline handoff and change review. |
+| 61 | Route bounds and signal integrity | 997, 998, 999, 1000 | Phase DM (items 997 to 1000, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Medium term (3 to 18 months). Test a bound against exact small instances before using it to guide search or reduce the number of field solves. |
+| 62 | Drive electronics, field failures and production | 1001, 1002, 1003, 1004, 1005 | Phase DN (items 1001 to 1005, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Medium term (3 to 18 months). Trace a measured failure to a design choice or a production step. Keep the conditions under which that conclusion holds. |
+| 63 | Safety cases and hardware assurance | 1006, 1007, 1008 | Phase DO (items 1006 to 1008, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Medium term (3 to 18 months). Connect claims to evidence, expose missing coverage and limit what leaves the project. |
+| 64 | Patterned surfaces and package interfaces | 1009, 1010, 1011, 1012, 1013 | Phase DP (items 1009 to 1013, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Longer term (18 months to 5+ years). Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
+| 65 | Moving circuits and specialized devices | 1014, 1015, 1016, 1017 | Phase DQ (items 1014 to 1017, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Longer term (18 months to 5+ years). Model the path between operating states. Verify the delivered electrical or field response over the full sequence. |
+| 66 | Manufacture, recovery and product service | 1018, 1019, 1020 | Phase DR (items 1018 to 1020, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Longer term (18 months to 5+ years). Compile a product promise into manufacturing, operating and recovery steps that a second team can replay. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -3917,6 +3966,104 @@ Beside the waves: item 7 in a separate visible editor session.
     - **979** Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier (follows 443, 708, 784, 911, 926, 930, 937, 969).
     <!-- 980 -->
     - **980** Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics (follows 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971).
+
+58. **Wave 58.** Route choices in the editor.
+    <!-- 981 -->
+    - **981** Find pre-route bottlenecks and copper that survives a pinout change (follows 471, 482, 627, 847).
+    <!-- 982 -->
+    - **982** Explain a routed detour or via and preview a bounded net swap (follows 815, 852).
+    <!-- 983 -->
+    - **983** Paint local routing preferences on the canvas (follows 426, 815, 861, 909).
+    <!-- 984 -->
+    - **984** Preview stackup, width and clearance changes on the selected net (follows 331, 475, 477, 533, 650, 741, 815).
+
+59. **Wave 59.** Assembly and fabrication checks before ordering.
+    <!-- 985 -->
+    - **985** Check connector orientation, contact order and discrete pin functions (follows 456, 730, 771).
+    <!-- 986 -->
+    - **986** Solve I²C startup and compare fitted circuits across variants (follows 408, 460, 461, 528, 771).
+    <!-- 987 -->
+    - **987** Check fuse clearing against copper damage and footprint process limits (follows 331, 446, 533, 608, 666, 771).
+    <!-- 988 -->
+    - **988** Check mating and tool access, paper fit and thermal camera visibility (follows 345, 456, 728, 867).
+    <!-- 989 -->
+    - **989** Locate price thresholds and prove that the available strips can feed a panel (follows 271, 331, 463, 615, 619, 681, 815, 827).
+    <!-- 990 -->
+    - **990** Replay an existing stencil and fixed test fixture on a new revision (follows 264, 446, 488, 508, 608, 610, 680, 682, 702).
+
+60. **Wave 60.** First power, repair and review.
+    <!-- 991 -->
+    - **991** Predict cold-board readings and bound first-power current limits (follows 477, 513, 533, 554, 666).
+    <!-- 992 -->
+    - **992** Expose probe shorts, loaded waveforms and missed pulses (follows 264, 513, 665).
+    <!-- 993 -->
+    - **993** Plan a one-cut, one-wire repair and remove prototype features in Rev B (follows 264, 815).
+    <!-- 994 -->
+    - **994** Print useful board legends and distinguish unmarked assemblies (follows 460, 489, 705, 988).
+    <!-- 995 -->
+    - **995** Export a single-file offline HTML5 Board Companion (follows 345, 489, 523, 728, 893, 994).
+    <!-- 996 -->
+    - **996** Generate a zero-blob hardware change card with hyperroute ci-card (follows 321, 729, 985, 986, 989).
+
+61. **Wave 61.** Route bounds and signal integrity.
+    <!-- 997 -->
+    - **997** Price congestion and select compatible paths from a route pool (follows 82, 207, 836, 847).
+    <!-- 998 -->
+    - **998** Check a learned A* potential against the canonical shortest path (follows 207, 627, 774).
+    <!-- 999 -->
+    - **999** Bound the error of a passive parametric EM model (follows 541, 559, 560, 563, 565, 926, 933, 966).
+    <!-- 1000 -->
+    - **1000** Close jitter, crosstalk and PLL limits across radio channels (follows 407, 650, 652, 660, 706, 718, 721, 919).
+
+62. **Wave 62.** Drive electronics, field failures and production.
+    <!-- 1001 -->
+    - **1001** Balance GaN and SiC commutation paths with cable and shaft limits (follows 564, 667, 692, 944, 945).
+    <!-- 1002 -->
+    - **1002** Place robot sensors against motor return fields and vibration modes (follows 671, 691, 942, 945, 946).
+    <!-- 1003 -->
+    - **1003** Distinguish glass-weave filament growth from wet surface migration (follows 660, 671, 864, 940, 942, 943).
+    <!-- 1004 -->
+    - **1004** Trace insulation, timestamp and contact faults to missed system events (follows 408, 564, 652, 665, 672).
+    <!-- 1005 -->
+    - **1005** Schedule moisture-sensitive lots and choose discriminating X-ray views (follows 541, 610, 614, 615, 619, 676, 681).
+
+63. **Wave 63.** Safety cases and hardware assurance.
+    <!-- 1006 -->
+    - **1006** Allocate safeguards, field loops and representative EMC tests (follows 566, 617, 691, 721, 864, 940, 962).
+    <!-- 1007 -->
+    - **1007** Compute functional safety metrics with seven physical dependence checks (follows 666, 672, 903, 942, 944, 945, 959, 971, 1003).
+    <!-- 1008 -->
+    - **1008** Bind physical integrity checks and private compliance evidence to a build (follows 137, 407, 610, 685, 893, 945, 962, 963, 965, 966).
+
+64. **Wave 64.** Patterned surfaces and package interfaces.
+    <!-- 1009 -->
+    - **1009** Synthesize freeform copper and time-coded microwave surfaces (follows 919, 926, 931, 932, 933, 940, 950, 960, 970).
+    <!-- 1010 -->
+    - **1010** Shape heat flow and mechanical stop bands around sensitive parts (follows 671, 940, 942, 944, 946).
+    <!-- 1011 -->
+    - **1011** Co-route two-phase coolant channels and interposer copper (follows 668, 670, 940, 942, 944, 947, 977).
+    <!-- 1012 -->
+    - **1012** Connect glass-core packages through detachable sub-THz links (follows 661, 669, 926, 929, 932, 942, 977).
+    <!-- 1013 -->
+    - **1013** Partition embedded dies and vertical power delivery across the package boundary (follows 668, 669, 864, 942, 944, 945, 960, 977).
+
+65. **Wave 65.** Moving circuits and specialized devices.
+    <!-- 1014 -->
+    - **1014** Verify liquid-metal and textile circuits over a full strain history (follows 514, 940, 942, 943, 944, 948, 979).
+    <!-- 1015 -->
+    - **1015** Compile a self-deploying circuit and its moving phased array (follows 514, 612, 718, 784, 931, 937, 942, 1014).
+    <!-- 1016 -->
+    - **1016** Co-design a tactile event readout and a memristive crossbar (follows 639, 665, 731, 944, 977, 1014).
+    <!-- 1017 -->
+    - **1017** Synthesize trap electrodes and cryogenic fanout for ion and spin devices (follows 639, 926, 928, 930, 933, 944, 977, 980).
+
+66. **Wave 66.** Manufacture, recovery and product service.
+    <!-- 1018 -->
+    - **1018** Plan a print-and-place cell with bounded recovery and process qualification (follows 681, 784, 940, 944, 965, 966, 967, 975, 979).
+    <!-- 1019 -->
+    - **1019** Verify reversible and transient assemblies through recovery and power loss (follows 615, 685, 805, 809, 943, 959, 960, 965, 974, 976).
+    <!-- 1020 -->
+    - **1020** Compile a product service guarantee into a multi-board design (follows 614, 691, 784, 809, 900, 903, 959, 960, 962, 963, 1019).
 
 <!-- plan_graph: end order -->
 
@@ -5093,6 +5240,113 @@ flowchart LR
     i979["979 Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier"]
     %% 980
     i980["980 Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics"]
+  end
+  %% Lane: Route choices in the editor
+  subgraph route_choices_in_the_editor ["Lane: Route choices in the editor"]
+    %% 981
+    i981["981 Find pre-route bottlenecks and copper that survives a pinout change"]
+    %% 982
+    i982["982 Explain a routed detour or via and preview a bounded net swap"]
+    %% 983
+    i983["983 Paint local routing preferences on the canvas"]
+    %% 984
+    i984["984 Preview stackup, width and clearance changes on the selected net"]
+  end
+  %% Lane: Assembly and fabrication checks before ordering
+  subgraph assembly_and_fabrication_checks_before_ordering ["Lane: Assembly and fabrication checks before ordering"]
+    %% 985
+    i985["985 Check connector orientation, contact order and discrete pin functions"]
+    %% 986
+    i986["986 Solve I²C startup and compare fitted circuits across variants"]
+    %% 987
+    i987["987 Check fuse clearing against copper damage and footprint process limits"]
+    %% 988
+    i988["988 Check mating and tool access, paper fit and thermal camera visibility"]
+    %% 989
+    i989["989 Locate price thresholds and prove that the available strips can feed a panel"]
+    %% 990
+    i990["990 Replay an existing stencil and fixed test fixture on a new revision"]
+  end
+  %% Lane: First power, repair and review
+  subgraph first_power_repair_and_review ["Lane: First power, repair and review"]
+    %% 991
+    i991["991 Predict cold-board readings and bound first-power current limits"]
+    %% 992
+    i992["992 Expose probe shorts, loaded waveforms and missed pulses"]
+    %% 993
+    i993["993 Plan a one-cut, one-wire repair and remove prototype features in Rev B"]
+    %% 994
+    i994["994 Print useful board legends and distinguish unmarked assemblies"]
+    %% 995
+    i995["995 Export a single-file offline HTML5 Board Companion"]
+    %% 996
+    i996["996 Generate a zero-blob hardware change card with hyperroute ci-card"]
+  end
+  %% Lane: Route bounds and signal integrity
+  subgraph route_bounds_and_signal_integrity ["Lane: Route bounds and signal integrity"]
+    %% 997
+    i997["997 Price congestion and select compatible paths from a route pool"]
+    %% 998
+    i998["998 Check a learned A* potential against the canonical shortest path"]
+    %% 999
+    i999["999 Bound the error of a passive parametric EM model"]
+    %% 1000
+    i1000["1000 Close jitter, crosstalk and PLL limits across radio channels"]
+  end
+  %% Lane: Drive electronics, field failures and production
+  subgraph drive_electronics_field_failures_and_production ["Lane: Drive electronics, field failures and production"]
+    %% 1001
+    i1001["1001 Balance GaN and SiC commutation paths with cable and shaft limits"]
+    %% 1002
+    i1002["1002 Place robot sensors against motor return fields and vibration modes"]
+    %% 1003
+    i1003["1003 Distinguish glass-weave filament growth from wet surface migration"]
+    %% 1004
+    i1004["1004 Trace insulation, timestamp and contact faults to missed system events"]
+    %% 1005
+    i1005["1005 Schedule moisture-sensitive lots and choose discriminating X-ray views"]
+  end
+  %% Lane: Safety cases and hardware assurance
+  subgraph safety_cases_and_hardware_assurance ["Lane: Safety cases and hardware assurance"]
+    %% 1006
+    i1006["1006 Allocate safeguards, field loops and representative EMC tests"]
+    %% 1007
+    i1007["1007 Compute functional safety metrics with seven physical dependence checks"]
+    %% 1008
+    i1008["1008 Bind physical integrity checks and private compliance evidence to a build"]
+  end
+  %% Lane: Patterned surfaces and package interfaces
+  subgraph patterned_surfaces_and_package_interfaces ["Lane: Patterned surfaces and package interfaces"]
+    %% 1009
+    i1009["1009 Synthesize freeform copper and time-coded microwave surfaces"]
+    %% 1010
+    i1010["1010 Shape heat flow and mechanical stop bands around sensitive parts"]
+    %% 1011
+    i1011["1011 Co-route two-phase coolant channels and interposer copper"]
+    %% 1012
+    i1012["1012 Connect glass-core packages through detachable sub-THz links"]
+    %% 1013
+    i1013["1013 Partition embedded dies and vertical power delivery across the package boundary"]
+  end
+  %% Lane: Moving circuits and specialized devices
+  subgraph moving_circuits_and_specialized_devices ["Lane: Moving circuits and specialized devices"]
+    %% 1014
+    i1014["1014 Verify liquid-metal and textile circuits over a full strain history"]
+    %% 1015
+    i1015["1015 Compile a self-deploying circuit and its moving phased array"]
+    %% 1016
+    i1016["1016 Co-design a tactile event readout and a memristive crossbar"]
+    %% 1017
+    i1017["1017 Synthesize trap electrodes and cryogenic fanout for ion and spin devices"]
+  end
+  %% Lane: Manufacture, recovery and product service
+  subgraph manufacture_recovery_and_product_service ["Lane: Manufacture, recovery and product service"]
+    %% 1018
+    i1018["1018 Plan a print-and-place cell with bounded recovery and process qualification"]
+    %% 1019
+    i1019["1019 Verify reversible and transient assemblies through recovery and power loss"]
+    %% 1020
+    i1020["1020 Compile a product service guarantee into a multi-board design"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -7514,6 +7768,379 @@ flowchart LR
   i966 --> i980
   %% 980 follows 971
   i971 --> i980
+  %% 981 follows 471
+  %% 981 follows 482
+  %% 981 follows 627
+  %% 981 follows 847
+  i847 --> i981
+  %% 982 follows 815
+  i815 --> i982
+  %% 982 follows 852
+  i852 --> i982
+  %% 983 follows 426
+  %% 983 follows 815
+  i815 --> i983
+  %% 983 follows 861
+  i861 --> i983
+  %% 983 follows 909
+  i909 --> i983
+  %% 984 follows 331
+  %% 984 follows 475
+  %% 984 follows 477
+  %% 984 follows 533
+  %% 984 follows 650
+  %% 984 follows 741
+  i741 --> i984
+  %% 984 follows 815
+  i815 --> i984
+  %% 985 follows 456
+  %% 985 follows 730
+  %% 985 follows 771
+  %% 986 follows 408
+  %% 986 follows 460
+  %% 986 follows 461
+  %% 986 follows 528
+  %% 986 follows 771
+  %% 987 follows 331
+  %% 987 follows 446
+  %% 987 follows 533
+  %% 987 follows 608
+  %% 987 follows 666
+  %% 987 follows 771
+  %% 988 follows 345
+  %% 988 follows 456
+  %% 988 follows 728
+  %% 988 follows 867
+  i867 --> i988
+  %% 989 follows 271
+  %% 989 follows 331
+  %% 989 follows 463
+  %% 989 follows 615
+  %% 989 follows 619
+  %% 989 follows 681
+  %% 989 follows 815
+  i815 --> i989
+  %% 989 follows 827
+  i827 --> i989
+  %% 990 follows 264
+  %% 990 follows 446
+  %% 990 follows 488
+  %% 990 follows 508
+  %% 990 follows 608
+  %% 990 follows 610
+  %% 990 follows 680
+  %% 990 follows 682
+  %% 990 follows 702
+  %% 991 follows 477
+  %% 991 follows 513
+  %% 991 follows 533
+  %% 991 follows 554
+  %% 991 follows 666
+  %% 992 follows 264
+  %% 992 follows 513
+  %% 992 follows 665
+  %% 993 follows 264
+  %% 993 follows 815
+  i815 --> i993
+  %% 994 follows 460
+  %% 994 follows 489
+  %% 994 follows 705
+  %% 994 follows 988
+  i988 --> i994
+  %% 995 follows 345
+  %% 995 follows 489
+  %% 995 follows 523
+  %% 995 follows 728
+  %% 995 follows 893
+  i893 --> i995
+  %% 995 follows 994
+  i994 --> i995
+  %% 996 follows 321
+  i321 --> i996
+  %% 996 follows 729
+  %% 996 follows 985
+  i985 --> i996
+  %% 996 follows 986
+  i986 --> i996
+  %% 996 follows 989
+  i989 --> i996
+  %% 997 follows 82
+  i82 --> i997
+  %% 997 follows 207
+  %% 997 follows 836
+  i836 --> i997
+  %% 997 follows 847
+  i847 --> i997
+  %% 998 follows 207
+  %% 998 follows 627
+  %% 998 follows 774
+  %% 999 follows 541
+  %% 999 follows 559
+  %% 999 follows 560
+  %% 999 follows 563
+  %% 999 follows 565
+  %% 999 follows 926
+  i926 --> i999
+  %% 999 follows 933
+  i933 --> i999
+  %% 999 follows 966
+  i966 --> i999
+  %% 1000 follows 407
+  %% 1000 follows 650
+  %% 1000 follows 652
+  %% 1000 follows 660
+  %% 1000 follows 706
+  %% 1000 follows 718
+  %% 1000 follows 721
+  %% 1000 follows 919
+  i919 --> i1000
+  %% 1001 follows 564
+  %% 1001 follows 667
+  %% 1001 follows 692
+  %% 1001 follows 944
+  i944 --> i1001
+  %% 1001 follows 945
+  i945 --> i1001
+  %% 1002 follows 671
+  %% 1002 follows 691
+  %% 1002 follows 942
+  i942 --> i1002
+  %% 1002 follows 945
+  i945 --> i1002
+  %% 1002 follows 946
+  i946 --> i1002
+  %% 1003 follows 660
+  %% 1003 follows 671
+  %% 1003 follows 864
+  i864 --> i1003
+  %% 1003 follows 940
+  i940 --> i1003
+  %% 1003 follows 942
+  i942 --> i1003
+  %% 1003 follows 943
+  i943 --> i1003
+  %% 1004 follows 408
+  %% 1004 follows 564
+  %% 1004 follows 652
+  %% 1004 follows 665
+  %% 1004 follows 672
+  %% 1005 follows 541
+  %% 1005 follows 610
+  %% 1005 follows 614
+  %% 1005 follows 615
+  %% 1005 follows 619
+  %% 1005 follows 676
+  %% 1005 follows 681
+  %% 1006 follows 566
+  %% 1006 follows 617
+  %% 1006 follows 691
+  %% 1006 follows 721
+  %% 1006 follows 864
+  i864 --> i1006
+  %% 1006 follows 940
+  i940 --> i1006
+  %% 1006 follows 962
+  i962 --> i1006
+  %% 1007 follows 666
+  %% 1007 follows 672
+  %% 1007 follows 903
+  i903 --> i1007
+  %% 1007 follows 942
+  i942 --> i1007
+  %% 1007 follows 944
+  i944 --> i1007
+  %% 1007 follows 945
+  i945 --> i1007
+  %% 1007 follows 959
+  i959 --> i1007
+  %% 1007 follows 971
+  i971 --> i1007
+  %% 1007 follows 1003
+  i1003 --> i1007
+  %% 1008 follows 137
+  i137 --> i1008
+  %% 1008 follows 407
+  %% 1008 follows 610
+  %% 1008 follows 685
+  %% 1008 follows 893
+  i893 --> i1008
+  %% 1008 follows 945
+  i945 --> i1008
+  %% 1008 follows 962
+  i962 --> i1008
+  %% 1008 follows 963
+  i963 --> i1008
+  %% 1008 follows 965
+  i965 --> i1008
+  %% 1008 follows 966
+  i966 --> i1008
+  %% 1009 follows 919
+  i919 --> i1009
+  %% 1009 follows 926
+  i926 --> i1009
+  %% 1009 follows 931
+  i931 --> i1009
+  %% 1009 follows 932
+  i932 --> i1009
+  %% 1009 follows 933
+  i933 --> i1009
+  %% 1009 follows 940
+  i940 --> i1009
+  %% 1009 follows 950
+  i950 --> i1009
+  %% 1009 follows 960
+  i960 --> i1009
+  %% 1009 follows 970
+  i970 --> i1009
+  %% 1010 follows 671
+  %% 1010 follows 940
+  i940 --> i1010
+  %% 1010 follows 942
+  i942 --> i1010
+  %% 1010 follows 944
+  i944 --> i1010
+  %% 1010 follows 946
+  i946 --> i1010
+  %% 1011 follows 668
+  %% 1011 follows 670
+  %% 1011 follows 940
+  i940 --> i1011
+  %% 1011 follows 942
+  i942 --> i1011
+  %% 1011 follows 944
+  i944 --> i1011
+  %% 1011 follows 947
+  i947 --> i1011
+  %% 1011 follows 977
+  i977 --> i1011
+  %% 1012 follows 661
+  %% 1012 follows 669
+  %% 1012 follows 926
+  i926 --> i1012
+  %% 1012 follows 929
+  i929 --> i1012
+  %% 1012 follows 932
+  i932 --> i1012
+  %% 1012 follows 942
+  i942 --> i1012
+  %% 1012 follows 977
+  i977 --> i1012
+  %% 1013 follows 668
+  %% 1013 follows 669
+  %% 1013 follows 864
+  i864 --> i1013
+  %% 1013 follows 942
+  i942 --> i1013
+  %% 1013 follows 944
+  i944 --> i1013
+  %% 1013 follows 945
+  i945 --> i1013
+  %% 1013 follows 960
+  i960 --> i1013
+  %% 1013 follows 977
+  i977 --> i1013
+  %% 1014 follows 514
+  %% 1014 follows 940
+  i940 --> i1014
+  %% 1014 follows 942
+  i942 --> i1014
+  %% 1014 follows 943
+  i943 --> i1014
+  %% 1014 follows 944
+  i944 --> i1014
+  %% 1014 follows 948
+  i948 --> i1014
+  %% 1014 follows 979
+  i979 --> i1014
+  %% 1015 follows 514
+  %% 1015 follows 612
+  %% 1015 follows 718
+  %% 1015 follows 784
+  %% 1015 follows 931
+  i931 --> i1015
+  %% 1015 follows 937
+  i937 --> i1015
+  %% 1015 follows 942
+  i942 --> i1015
+  %% 1015 follows 1014
+  i1014 --> i1015
+  %% 1016 follows 639
+  %% 1016 follows 665
+  %% 1016 follows 731
+  %% 1016 follows 944
+  i944 --> i1016
+  %% 1016 follows 977
+  i977 --> i1016
+  %% 1016 follows 1014
+  i1014 --> i1016
+  %% 1017 follows 639
+  %% 1017 follows 926
+  i926 --> i1017
+  %% 1017 follows 928
+  i928 --> i1017
+  %% 1017 follows 930
+  i930 --> i1017
+  %% 1017 follows 933
+  i933 --> i1017
+  %% 1017 follows 944
+  i944 --> i1017
+  %% 1017 follows 977
+  i977 --> i1017
+  %% 1017 follows 980
+  i980 --> i1017
+  %% 1018 follows 681
+  %% 1018 follows 784
+  %% 1018 follows 940
+  i940 --> i1018
+  %% 1018 follows 944
+  i944 --> i1018
+  %% 1018 follows 965
+  i965 --> i1018
+  %% 1018 follows 966
+  i966 --> i1018
+  %% 1018 follows 967
+  i967 --> i1018
+  %% 1018 follows 975
+  i975 --> i1018
+  %% 1018 follows 979
+  i979 --> i1018
+  %% 1019 follows 615
+  %% 1019 follows 685
+  %% 1019 follows 805
+  i805 --> i1019
+  %% 1019 follows 809
+  i809 --> i1019
+  %% 1019 follows 943
+  i943 --> i1019
+  %% 1019 follows 959
+  i959 --> i1019
+  %% 1019 follows 960
+  i960 --> i1019
+  %% 1019 follows 965
+  i965 --> i1019
+  %% 1019 follows 974
+  i974 --> i1019
+  %% 1019 follows 976
+  i976 --> i1019
+  %% 1020 follows 614
+  %% 1020 follows 691
+  %% 1020 follows 784
+  %% 1020 follows 809
+  i809 --> i1020
+  %% 1020 follows 900
+  i900 --> i1020
+  %% 1020 follows 903
+  i903 --> i1020
+  %% 1020 follows 959
+  i959 --> i1020
+  %% 1020 follows 960
+  i960 --> i1020
+  %% 1020 follows 962
+  i962 --> i1020
+  %% 1020 follows 963
+  i963 --> i1020
+  %% 1020 follows 1019
+  i1019 --> i1020
 ```
 
 <!-- plan_graph: end graph -->
@@ -7981,6 +8608,15 @@ file before the next writer starts. File order does not add a technical prerequi
 | Homotopy Delaunay curvilinear routing, 3D passive/magnetics co-synthesis, and bounded-damage separation | `src/bus_router.cpp`, `src/rf_copper.cpp`, `src/router_repair.cpp`, `src/em3d_optimetrics.cpp` | **969**, **970**, **971** | Homotopy-first Constrained Delaunay rubber-band topological autorouter with $G^2$ curvilinear realization, space-constrained 3D planar magnetics and 40+ GHz ESD T-coil co-synthesis, and bounded-damage-event spatial redundancy routing. |
 | Autonomous test fixtures, proof-carrying boundary-scan, alternate qualification, reflow yield, and Right-to-Repair | `src/board_reliability_mech.cpp`, `src/dft_coverage.cpp`, `src/dfa_solder_audit.cpp`, `src/variant_cost.cpp`, `src/compliance_audit.cpp` | **972**, **973**, **974**, **975**, **976** | Bed-of-nails mechanical CAD + `< 500 µε` clamp FEM + autorouted pogo carrier PCB, contention-free boundary-scan proofs, zero-spin physics alternate-part qualification and multi-source co-footprints, 3D Laplace-Young reflow yield optimization, and IP-safe `.hrrepair` diagnostic cartridges. |
 | Post-FR4 frontier substrates: chiplet interposers, co-packaged photonics, conformal 3D-MID, and extreme-environment physics | `src/package_codesign.cpp`, `src/pex_extract.cpp`, `src/rigid_flex_fold.cpp`, `src/thermal_dc.cpp`, `src/fdtd_cpu.cpp` | **977**, **978**, **979**, **980** | 2.5D/3D chiplet interposer RDL/UCIe/CMP/spare-lane co-router, co-packaged integrated photonics adiabatic waveguide-plus-copper co-router and thermo-optic heater budgeter, conformal doubly curved 3D-MID/LDS/5-axis aerosol-jet geodesic manifold router, and millikelvin quantum/space extreme-environment physics pack. |
+| Route choices in the editor | `src/cut_capacity.cpp`, `src/placement_crossing_cost.cpp`, `src/router_incremental.cpp`, `src/route_quality.cpp`, `src/rule_area_editor.cpp`, `src/layer_impedance_preview.cpp` | **981**, **982**, **983**, **984** | Show the cost of a choice before committing copper. Keep the routing evidence separate from the interactive preview. |
+| Assembly and fabrication checks before ordering | `src/assembly_variant.cpp`, `src/pin_voltage_limits.cpp`, `src/aperture_check.cpp`, `src/plug_cable_transit.cpp`, `src/fab_price_tier.cpp`, `src/smt_feeder_planner.cpp`, `src/stencil_tooling.cpp`, `src/test_program_gen.cpp` | **985**, **986**, **987**, **988**, **989**, **990** | Find a concrete failure on the selected build, price the correction and check whether the workshop can reuse existing tools. |
+| First power, repair and review | `src/spice_sim.cpp`, `src/ground_join_audit.cpp`, `src/test_point_inserter.cpp`, `src/existing.cpp`, `src/semantic_silkscreen.cpp`, `src/live_view_3d.cpp`, `src/audit_report.cpp`, `src/cli.cpp` | **991**, **992**, **993**, **994**, **995**, **996** | Use the same revision and variant for bench predictions, repair drawings, offline handoff and change review. |
+| Route bounds and signal integrity | `src/router_negotiate.cpp`, `src/conflict_sat.cpp`, `src/router_search.cpp`, `src/ai_routing_guidance.cpp`, `src/em3d_macromodel.cpp`, `src/protocol_compliance.cpp` | **997**, **998**, **999**, **1000** | Test a bound against exact small instances before using it to guide search or reduce the number of field solves. |
+| Drive electronics, field failures and production | `src/commutation_loop.cpp`, `src/emc_system_receiver.cpp`, `src/board_reliability_mech.cpp`, `src/insulation_surface.cpp`, `src/fmeda_safety.cpp`, `src/msl_reflow_audit.cpp`, `src/cam_compare_aoi_audit.cpp` | **1001**, **1002**, **1003**, **1004**, **1005** | Trace a measured failure to a design choice or a production step. Keep the conditions under which that conclusion holds. |
+| Safety cases and hardware assurance | `src/compliance_audit.cpp`, `src/insulation_construction.cpp`, `src/fmeda_safety.cpp`, `src/pdn_impedance.cpp`, `src/eco_reqif_governance.cpp` | **1006**, **1007**, **1008** | Connect claims to evidence, expose missing coverage and limit what leaves the project. |
+| Patterned surfaces and package interfaces | `src/em3d_optimetrics.cpp`, `src/em3d_floquet_array.cpp`, `src/thermal_transient_nl.cpp`, `src/vibro_acoustic_piezo.cpp`, `src/package_codesign.cpp`, `src/tsv_rc_extract.cpp`, `src/hdi_lamination.cpp` | **1009**, **1010**, **1011**, **1012**, **1013** | Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
+| Moving circuits and specialized devices | `src/rigid_flex_folds.cpp`, `src/multiphysics_materials.cpp`, `src/em3d_flex_curved.cpp`, `src/inductive_sensor_synth.cpp`, `src/pex_extract.cpp`, `src/spice_sim.cpp`, `src/field_mesh.cpp` | **1014**, **1015**, **1016**, **1017** | Model the path between operating states. Verify the delivered electrical or field response over the full sequence. |
+| Manufacture, recovery and product service | `src/factory_process_dfm.cpp`, `src/assembly_placement_audit.cpp`, `src/physics_eval_harness.cpp`, `src/moisture_hygro_fem.cpp`, `src/multiboard_system_matcher.cpp`, `src/harness_3d_router.cpp`, `src/operating_power.cpp` | **1018**, **1019**, **1020** | Compile a product promise into manufacturing, operating and recovery steps that a second team can replay. |
 
 ### Scope and dependency record
 
@@ -23699,6 +24335,8 @@ The tests check numerical convergence on each circuit. They do not establish mes
 
 **Done when.** Named `xSignal` definitions and automatic discovery work across series passives and differential pairs, router/tuner/audit all use the same 3D Z-stack delay model, all fixture skew and DRC checks pass under KiCad 10.0.9, and default routing on the 29 benchmark boards is byte-identical.
 
+<a name="phase-bc-2026-12-25-boardrepo-research-items-409-to-414"></a>
+
 ### Phase BD (2026-12-25). BoardRepo research (items 409 to 414)
 
 Our [primary-source checks](research/boardrepo-2026-12-25/NOTES.md) on `https://boardrepo.com`, its OpenAPI and handbook files, `flintt-dev/boardrepo-plugin` (`496e88ae`), the Parallel `ultra` [report](research/boardrepo-2026-12-25/REPORT.md), and the attached product video yield six local, deterministic, zero-network items in wave 45.
@@ -26929,6 +27567,8 @@ Each complete pair agrees with a separate comparison. Both runs give identical r
 Record the number of comparisons and bytes used. For 100 commits on one path, compare at most 99 adjacent pairs.
 
 
+<a name="phase-bj-2026-12-27-3d-em-cutouts-field-to-spice-coupling-and-uncertainty-aware-verification-items-506-to-516"></a>
+
 ### Phase BQ (2026-12-27). 3D EM cutouts, field-to-SPICE coupling and uncertainty-aware verification (items 558 to 568)
 
 From Parallel CLI `ultra` deep research ([REPORT.md](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/REPORT.md)) and [primary-source checks](research/nearfieldnotes-circuit-vs-field-sim-2026-12-27/NOTES.md) on Near Field Notes Note 91 (`circuit-vs-field-sim`), companion notes, `PCBUnit`, `Heaviside` and open-source 3D field solvers.
@@ -27253,6 +27893,8 @@ The [primary sources](research/ngspice-accel-2026-12-28/NOTES.md) give design in
 Use an independent implementation. Keep all results in analysis class D.
 Neither item can change copper, route sessions or DRC results. Permit zero new DRC violations.
 Renumbered from provisional Phase BR items 569 and 570 to Phase BS items 572 and 573.
+
+<a name="569-solve-large-linear-circuits-with-sparse-cpu-factors"></a>
 
 ### 572. Solve large linear circuits with sparse CPU factors
 
@@ -34738,6 +35380,780 @@ Synthesized from the 2026-12-30 HyperRoute 2030+ vision audits (`G14`–`G17`, `
 **Done when.** Engineers can budget millikelvin cryo-interconnect stages and verify superconducting/vacuum/space-radiation margins inside HyperRoute's deterministic solver stack.
 
 **Kill criterion.** Stop if cryogenic thermal budgets omit stage attenuator dissipation or conductor thermal-conductivity temperature integrals, or if vacuum breakdown checks apply sea-level air clearance tables instead of Paschen/multipaction curves.
+
+### Three planning horizons, 31 December 2026
+
+The [synthesis and proposal index](research/hyperroute-vision-2026-12-31/NOTES.md)
+maps 107 proposals from eight reviews to 40 open items in Phases DJ–DR.
+The horizons describe intent. The wave table and dependencies govern work.
+Existing gates and Section 5 exclusions apply to every item.
+
+Keep board data and replay inputs local. Use fixed work budgets and stable
+tie breaks. Compare replay bytes across one and many threads. Report missing
+inputs, uncertainty and uncovered cases explicitly. A physical measurement
+is a new input. Preserve its calibration and operating conditions.
+
+Preview edits on copies. Require clearance, connectivity, locked geometry,
+schematic parity and zero new KiCad DRC violations before accepting copper.
+Benchmark routing changes on all 29 boards under the existing timing rules.
+The targets below are acceptance tests. No proposed command, performance
+figure or safety assessment here is a shipped capability.
+
+### Phase DJ (Wave 58, items 981 to 984): Route choices in the editor
+
+**Short term (2 weeks to 3 months, v0.2–v0.4).** Show the cost of a choice before committing copper. Keep the routing evidence separate from the interactive preview.
+
+### 981. Find pre-route bottlenecks and copper that survives a pinout change
+
+**Status:** open
+
+**Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C1`, `PG1`, `PS1`, `S1`.
+
+**Depends on.** 6, 55, 61, 65, 125, 198, 471, 482, 627, 847.
+
+**Why.** A crossing count can hide a forced extra layer. A winning pose can also strand the next pinout.
+
+**Scope.** Build a pre-route X-ray from item 847 cuts. Rank allowed rotations and flips of up to three parts by ratsnest crossings, keeping centroids fixed. For two opposite pin rows in an empty strip with no swaps, vias or end exits, pair a longest decreasing pin subsequence with a partition into increasing chains. On two to four approved pinouts, replay subsets of up to six proposed locking groups in priority order on private copies.
+
+**Tests.** Exhaust small permutations, including equal crossing counts with different minima. Replay a swapped connector where one via must move and an alternate where every lock survives.
+
+**Done when.** The X-ray names the limiting pins. The two certificates agree on the minimum layers in the strip. Every offered lock preserves identical copper and required connectivity in every alternative.
+
+**Kill criterion.** Reject a changed lock or any general board minimum inferred from the strip. A failed bounded trial leaves the result unknown.
+
+### 982. Explain a routed detour or via and preview a bounded net swap
+
+**Status:** open
+
+**Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C2`, `PG2`.
+
+**Depends on.** 6, 63, 120, 130, 815, 852.
+
+**Why.** An outlier ratio cannot tell the designer why an already connected path took a longer route.
+
+**Scope.** For “Explain my detour” and “Explain my via”, replay a selected span against a shorter or via-free candidate. Name each intersecting rule, object, layer and distance. Test necessity by lifting one constraint on a diagnostic copy only. Try priority swaps with up to three blocking nets, restoring every rule before rerouting all affected nets.
+
+**Tests.** Use a track, a keepout and two independent blockers. Compare a removable via with one forced by incompatible pad layers. Cancel midway through a swap.
+
+**Done when.** A click returns a replayable witness or an explicit search limit. A proposed swap preserves all connections, improves the declared cost and can be undone byte for byte.
+
+**Kill criterion.** Drop the explanation if it blames an object without replay evidence. Discard any candidate that loses a net, changes a lock or needs relaxed clearance.
+
+### 983. Paint local routing preferences on the canvas
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C3`.
+
+**Depends on.** 67, 278, 426, 815, 861, 909.
+
+**Why.** A global layer preference cannot express a quiet region beside one amplifier or a short directional channel.
+
+**Scope.** Convert spray-paint brush strokes for analog separation, flow direction and sparse vias into board-coordinate masks with explicit nets, layers, radius and bounded soft costs. Show the cost change before applying it. Order overlaps by stable stroke ID and store the strokes in the undo log.
+
+**Tests.** Replay identical board coordinates at two zoom levels. Cross a hard keepout, erase an overlap and compare a complete undo with the untouched session.
+
+**Done when.** The preview identifies affected tracks and costs. Reopening the design reproduces the masks and route bytes. Erasing all strokes restores the baseline.
+
+**Kill criterion.** Stop if display resolution changes a mask, a soft preference weakens a rule or an unpainted board changes.
+
+### 984. Preview stackup, width and clearance changes on the selected net
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C4`.
+
+**Depends on.** 118, 331, 475, 477, 533, 650, 741, 815.
+
+**Why.** An isolated impedance calculator misses the via or narrow segment that controls the actual board margin.
+
+**Scope.** Bind a disposable copy to a board revision and net. Vary copper weight, dielectric, width and gap. Display impedance, ampacity, voltage loss and minimum signed clearance at the limiting feature. Label estimates while dragging and invalidate them when the revision changes.
+
+**Tests.** Sweep a neck-down and a via-limited rail across a fab boundary. Compare settled values with full audits. Record frame times for a fixed drag trace on StudyPC, including a missing-material case.
+
+**Done when.** A 60 FPS preview meets a 16.7 ms 95th-percentile frame budget on the named fixture. Apply requires a fresh full check and cancellation leaves the source unchanged.
+
+**Kill criterion.** Remove the interactive claim if the frame target fails. Reject stale results, invented material data or any use of frame time to decide a route.
+
+### Phase DK (Wave 59, items 985 to 990): Assembly and fabrication checks before ordering
+
+**Short term (2 weeks to 3 months, v0.2–v0.4).** Find a concrete failure on the selected build, price the correction and check whether the workshop can reuse existing tools.
+
+### 985. Check connector orientation, contact order and discrete pin functions
+
+**Status:** open
+
+**Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `S4`, `C5`, `PS3`, `PG3`.
+
+**Depends on.** 103, 197, 203, 204, 456, 457, 730, 771.
+
+**Why.** Correct net names can conceal a mirrored socket, a switch tied across one permanent contact pair or an inverted transistor.
+
+**Scope.** Draw both mating faces. Enumerate reachable wrong sockets, rotations and pitch offsets for declared families. Check hot-plug ground-first and ground-last requirements on insertion and withdrawal for a keyed linear plug under a common tilt and datum. Check protocol polarity, switch staples, body diodes, biased capacitor values and crystal load including strays.
+
+**Tests.** Seed a mirrored header, a blocked offset, ground last on insertion, a four-pin switch short and unequal crystal capacitors. Compare the series equivalent plus strays with the specified load.
+
+**Done when.** Each finding shows the physical contacts, circuit path or arithmetic. Explain when twice the target crystal load per capacitor would be wrong. Unknown pin roles stay unassessed.
+
+**Kill criterion.** Reject an impossible mating pose, independent extremes of the same tilt or any inference of safe hot plugging from nominal pin length.
+
+### 986. Solve I²C startup and compare fitted circuits across variants
+
+**Status:** open
+
+**Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `S5`, `PG4`, `PG12`.
+
+**Depends on.** 199, 204, 408, 460, 461, 528, 771.
+
+**Why.** Removing a part can break feedback or leave a copper stub. Two devices with distinct final addresses can collide at reset.
+
+**Scope.** Build a fitted electrical graph and a retained copper graph per variant. Check pull-ups, feedback, mutually exclusive jumpers, pass-FET thresholds and open stubs. For up to eight single-master I²C or SMBus targets, search reset, enable, mux and writable-address states. Allow a write only to a unique responder.
+
+**Tests.** Replay two equal defaults with independent enables and then a shared enable. Remove a pull-up, a divider leg and a termination separately. Exercise a brownout that clears a programmed address.
+
+**Done when.** The matrix links each changed function to a fit decision and stub length. Each proposed strap or startup sequence replays from every declared reset state.
+
+**Kill criterion.** Reject a write with two listeners, an assumed mux default, a deleted DNP trace or a feasible claim after the state budget expires.
+
+### 987. Check fuse clearing against copper damage and footprint process limits
+
+**Status:** open
+
+**Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C6`, `PG11`.
+
+**Depends on.** 118, 127, 331, 446, 533, 608, 666, 771.
+
+**Why.** A nominal fuse rating can hide an earlier failure at a via or pad. A nominal footprint can also fail the actual mask process.
+
+**Scope.** Compare maximum fuse clearing I²t with minimum trace, barrel and neck damage limits across declared fault and temperature ranges. At the package, verify exposed-pad function, paste coverage, via wicking, escape room and post-registration mask dams for the chosen color and process.
+
+**Tests.** Test a neck that fails first, a fuse that clears first and overlapping intervals. Change from filled to open vias and switch the mask profile on the same QFN.
+
+**Done when.** A preflight report identifies the first limiting feature, its curve or process rule and uncertainty. It distinguishes an electrical pad conflict from an assembly defect.
+
+**Kill criterion.** Withhold an ordering when intervals overlap or a curve is out of range. Stop if the tool guesses an exposed-pad net or credits an unspecified solder process.
+
+### 988. Check mating and tool access, paper fit and thermal camera visibility
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C7`, `PS2`, `S14`.
+
+**Depends on.** 103, 201, 345, 456, 728, 867.
+
+**Why.** A final assembly can clear the enclosure while its plug, washer or iron tip cannot reach the required pose.
+
+**Scope.** Sweep plug overmolds, adjacent cables, fastener stacks and a 45° iron tip through ordered assembly steps. Propagate measured fiducial error through a local 1:1 seating template. For fixed infrared camera poses, count only pixels whose entire uncertain footprint lies on one visible target.
+
+**Tests.** Use a recessed connector, a washer over a passive and an occluded package. Reverse the paper face and set its residual error exactly equal to the fit margin.
+
+**Done when.** Return the first contact and pose, a resolvable or indeterminate paper fit and the worst guaranteed pure-pixel count for each camera pose.
+
+**Kill criterion.** Stop if a swept collision is missed, distortion consumes the claimed margin or mixed pixels count as temperature evidence.
+
+### 989. Locate price thresholds and prove that the available strips can feed a panel
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C8`, `S9`, `PS6`, `PS8`, `PG5`.
+
+**Depends on.** 167, 271, 331, 463, 615, 619, 681, 815, 827.
+
+**Why.** A small slot or finish area can change the entire quote. A reel total cannot show whether a feeder can finish an indivisible run.
+
+**Scope.** Extend item 827’s cost preview with a dated shop tariff. Identify the exact slot, finish area, drill pattern or layer change behind each surcharge and show the marginal price. Count distinct final panel designs by comparing normalized copper, mask and silk regions. Consolidate approved Basic parts onto shared feeders and simulate contiguous tape pockets after leader, damage, orientation and reload losses.
+
+**Tests.** Exercise a mixed-slot fee, an ENIG area boundary, rotated identical units, one changed legend and strips with enough parts in total but no legal reload.
+
+**Done when.** Reconcile each fee with a line in the supplied quote and show the first exhausted pocket or a feasible feed schedule. Preview only approved, fully checked substitutions.
+
+**Kill criterion.** Stop if image hashes alone decide equivalence, a pocket is allocated twice, a price is extrapolated or the proposed saving vanishes on repricing.
+
+### 990. Replay an existing stencil and fixed test fixture on a new revision
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `S7`, `S8`, `PS7`, `PS9`.
+
+**Depends on.** 198, 264, 446, 488, 508, 608, 610, 680, 682, 702.
+
+**Why.** A new stencil or jig design says little about whether the old physical tool still works.
+
+**Scope.** Register an immutable foil and a drilled plate to the revised board. Test aperture coverage and forbidden deposits over the whole translation tolerance at allowed quarter turns. With the plate offset fixed, check tip travel, height, exposed copper, channel identity and the original electrical checks.
+
+**Tests.** Move a pad, rename a net, swap two channels and add a tall part. Include two openings that each admit a different offset but have no common registration.
+
+**Done when.** Issue separate reuse decisions for foil and fixture, showing a common valid setup or the first failed aperture, pin or lost check. Preserve both tools unchanged.
+
+**Kill criterion.** Reject reuse if it depends on an individual pin adjustment, incomplete pad mapping or a nominal alignment that fails at a tolerance limit.
+
+### Phase DL (Wave 60, items 991 to 996): First power, repair and review
+
+**Short term (2 weeks to 3 months, v0.2–v0.4).** Use the same revision and variant for bench predictions, repair drawings, offline handoff and change review.
+
+### 991. Predict cold-board readings and bound first-power current limits
+
+**Status:** open
+
+**Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C9`, `PG9`, `PS11`, `S13`.
+
+**Depends on.** 117, 204, 404, 477, 513, 533, 554, 666.
+
+**Why.** A charging capacitor can resemble a short. The meter itself can cause a reset or hide recovered charge.
+
+**Scope.** For isolated low-voltage prototypes, model meter polarity, compliance, resistance, diode drop and settling time. Intersect startup inrush and the supply current-limit response with component and copper damage envelopes. Include ammeter burden and two-capacitor voltage rebound after removing a bleed load.
+
+**Tests.** Compare a short with a charging rail, trace a brownout that appears only with the meter inserted and check a rebound against charge conservation and the analytic RC solution.
+
+**Done when.** A bench sheet gives timed reading ranges, limiting parts and the feasible current interval, including an empty intersection. It records all load, source and meter assumptions.
+
+**Kill criterion.** Withhold a recommendation for missing ratings, unknown initial charge or unbounded supply overshoot. Never issue a power-on authorization.
+
+### 992. Expose probe shorts, loaded waveforms and missed pulses
+
+**Status:** open
+
+**Priority / Source.** `P0` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `S10`, `PS10`, `S11`, `C11`, `PS12`, `S12`, `PS13`, `C10`.
+
+**Depends on.** 6, 204, 264, 344, 403, 404, 457, 513, 665.
+
+**Why.** Connecting the instrument changes both the circuit and the evidence available to debug it.
+
+**Scope.** On isolated low-voltage fixtures, enumerate minimal forbidden paths through declared earth bonds, USB returns and scope leads. Compare unloaded and loaded waveforms with probe capacitance and ground-lead inductance. Bound sampling phase, thresholds and dead time. Preview in-line probe lands with an adjacent spring return and optional unpopulated debug headers.
+
+**Tests.** Use two individually harmless clips that short together, a ringing edge, a threshold crossing lost to loading and a narrow pulse between samples. Check a landing for branches and added discontinuity.
+
+**Done when.** Show the shortest conflicting lead set, both traces and a missed-pulse phase or a coverage proof. A zero-stub claim needs a branch-free extracted path.
+
+**Kill criterion.** Reject inferred isolation, lifted protective bonds, a capture guarantee with unknown timing or a landing that fails clearance or signal limits.
+
+### 993. Plan a one-cut, one-wire repair and remove prototype features in Rev B
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `S2`, `C12`, `PG10`.
+
+**Depends on.** 6, 52, 65, 198, 199, 203, 264, 400, 815.
+
+**Why.** A schematic change can be clear while a physical cut still leaves a path through a pour.
+
+**Scope.** On a de-energized low-voltage logic prototype, enumerate at most one permitted outer-track cut and one insulated strap. Check tool depth, contact access and wire corridors at both tolerance limits. Offer optional Rev A escape pads and branch isolation links with an explicit Rev B removal manifest.
+
+**Tests.** Seed a hidden via bypass, a nearby protected trace, a trapped GPIO and a valid strap. Apply the intended schematic change to Rev B, strip only recorded additions and rerun parity.
+
+**Done when.** Produce a drawing with dimensions and a before/after connectivity delta matching the intended change. A fresh Rev B export preserves every unrelated connection.
+
+**Kill criterion.** Reject unmodeled copper, inaccessible contacts, changes to bystander nets or a removal step that deletes a user edit.
+
+### 994. Print useful board legends and distinguish unmarked assemblies
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `S3`, `S6`, `C13`, `C16`, `PS4`, `PS5`, `PG6`.
+
+**Depends on.** 197, 199, 286, 337, 460, 489, 705, 988.
+
+**Why.** Similar markings and mirrored views make it easy to select the wrong assembly or jumper setting.
+
+**Scope.** Derive connector tables, jumper truth tables, rail labels and probe rings from resolved fitted states. Add an optional offline revision QR code and test its readability after fabrication. Intersect approved marking patterns under allowed rotations. Find the smallest set of visible checks separating up to 16 variants at 32 sites. Reuse the calibrated paper transform for 1:1 overlays and labels.
+
+**Tests.** Compare reversed board faces, a rotated jumper, two wildcard package codes and variants that differ only under a shield. Verify small keys by exhaustive enumeration.
+
+**Done when.** Each readable legend traces to a pin or valid state. The printable key returns all indistinguishable builds and the overlay includes scale and face checks.
+
+**Kill criterion.** Reject clipped or mirrored text, a unique identification from overlapping marks, or a minimality claim after a search cutoff.
+
+### 995. Export a single-file offline HTML5 Board Companion
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C15`, `PG7`.
+
+**Depends on.** 199, 286, 345, 413, 489, 523, 728, 893, 994.
+
+**Why.** A technician needs synchronized schematic, copper and assembly views on a machine with no editor or network.
+
+**Scope.** Package the approved revision, pin diagrams, variant BOM, height-ordered assembly steps and local geometry in a single HTML5 Board Companion file. Cross-highlight stable references between schematic, 2D and optional WebGL views. Provide a printable 2D path and keep progress separate from the board.
+
+**Tests.** Open the file offline with network logging, block WebGL, change variants and select a back-side part. Exercise hostile label text and a recipient policy that removes a net and model.
+
+**Done when.** Repeated exports match byte for byte. Every visible part resolves to its correct fitted state and side in both interactive and printed views.
+
+**Kill criterion.** Stop if opening the file contacts a service, executes board text, leaks excluded content or presents a missing model as checked geometry.
+
+### 996. Generate a zero-blob hardware change card with hyperroute ci-card
+
+**Status:** open
+
+**Priority / Source.** `P1` · Short term (2 weeks to 3 months, v0.2–v0.4) · 2026-12-31 vision reviews `C14`, `PG8`.
+
+**Depends on.** 109, 198, 286, 321, 410, 729, 985, 986, 989.
+
+**Why.** Reviewers need to see a pin change or cost jump without opening a design archive.
+
+**Scope.** Compare two local Git revisions or directories. Write a bounded Markdown summary and machine-readable findings for parity, DRC, pin semantics, firmware contracts, variant behavior and tariff changes. Offer cropped vector excerpts as disposable artifacts. Do not commit blobs or post comments.
+
+**Tests.** Compare identical trees, a renamed net, an address strap change, a firmware pin break and a tariff crossing. Omit a required input and reverse checkout order.
+
+**Done when.** The proposed command returns distinct outcomes for clean, regressed and incomplete checks. Unchanged inputs create no image, and the working tree stays untouched.
+
+**Kill criterion.** Stop if missing evidence produces green status, a harmless rename trips a semantic gate or output contains restricted board content.
+
+### Phase DM (Wave 61, items 997 to 1000): Route bounds and signal integrity
+
+**Medium term (3 to 18 months).** Test a bound against exact small instances before using it to guide search or reduce the number of field solves.
+
+### 997. Price congestion and select compatible paths from a route pool
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC1`.
+
+**Depends on.** 64, 82, 207, 228, 836, 847.
+
+**Why.** Independent repair choices can consume the same bottleneck. A lower bound for a restricted route pool can overstate what the full router must spend.
+
+**Scope.** Update resource prices by a bounded primal-dual augmented-Lagrangian rule. Keep up to 16 distinct verified paths per net. Use column generation and a route-pool master ILP to select one path per net with conflict constraints. Label each bound by its domain and certify full pricing before claiming a global gap.
+
+**Tests.** Exhaust tiny grids and include a missing cheap column, an infeasible pool with a feasible board and a fractional relaxation. Compare completion and expansions on all 29 boards at matched budgets.
+
+**Done when.** Report the selected routes, primal cost, valid dual bound, residual conflicts and stopping reason. Every certified gap brackets the enumerated optimum.
+
+**Kill criterion.** Reject a bound from incomplete pricing or an incompatible pool winner. Drop the extra search if it improves neither completion nor work at equal quality.
+
+### 998. Check a learned A* potential against the canonical shortest path
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC2`.
+
+**Depends on.** 9, 207, 372, 627, 774.
+
+**Why.** A good prediction can still make search expand the wrong frontier or change an equal-cost session.
+
+**Scope.** Freeze a small local neural model and a single potential per node for the search. Use reduced costs `c(u,v) + Φ(v) − Φ(u)` only if each is nonnegative and the endpoint correction is common to all goals. Check arithmetic and consistency. Preserve the original cost representation and canonical tie rule. Fall back to ordinary search on a failed proof.
+
+**Tests.** Compare all costs and path bytes with exhaustive tiny graphs and item 207, including multiple goals, tied paths, overflow and an inconsistent prediction. Run interleaved trials on both suites including setup cost.
+
+**Done when.** Demonstrate zero optimality loss and identical sessions on all 29 boards. Report expansions and total cost of inference under the PC protocol.
+
+**Kill criterion.** Stop on a changed path or per-edge clipping that breaks telescoping. Retire the speed claim if end-to-end timings fail to resolve a gain.
+
+### 999. Bound the error of a passive parametric EM model
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC3`.
+
+**Depends on.** 541, 559, 560, 563, 565, 926, 933, 966.
+
+**Why.** A passive fit at one geometry can miss a narrow resonance when dimensions change.
+
+**Scope.** Fit Loewner or AAA rational models to approved local full-wave samples. Enforce stability, causality and passivity over the stated band. Refine uncertain regions with the existing solver. Distinguish a proved residual bound from sampled error and use the full solver outside certified cells.
+
+**Tests.** Reserve independent via and filter geometries, a high-Q stub and calibrated VNA traces. Check passivity between sample frequencies and compare with a dense 256-point sweep.
+
+**Done when.** Meet the declared S-parameter tolerance throughout each certified region, with no unflagged miss on the blind set. Target 15 times fewer full solves, counting refinements and fallbacks.
+
+**Kill criterion.** Withdraw certification for a passivity violation, an uncovered resonance or a bound below observed error. Exclude proprietary weights and unlicensed training data.
+
+### 1000. Close jitter, crosstalk and PLL limits across radio channels
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC4`, `PM3`.
+
+**Depends on.** 407, 650, 652, 660, 706, 718, 721, 919.
+
+**Why.** A clean eye on one lane can hide supply-induced jitter or an impossible clock plan on another channel.
+
+**Scope.** Combine spatial supply sensitivity with PDN noise to bound power-supply-induced jitter. Vary passive trace tabs for far-end crosstalk cancellation under impedance and mode-conversion limits. Search shared oscillator settings and per-channel PLL registers, including spur families, lock time and phase noise.
+
+**Tests.** Enumerate 30 small channel maps. Round-trip register encodings, compare plain and tabbed coupons and replay measured rail noise on two radios.
+
+**Done when.** One decodable register plan covers every requested channel. Report worst jitter, FEXT, Scd21 and measured mask margin against the untabbed control, or show the conflicting limits.
+
+**Kill criterion.** Reject an unencodable divider, a clock change forbidden between channels or a tab that improves crosstalk by violating the eye or emissions mask.
+
+### Phase DN (Wave 62, items 1001 to 1005): Drive electronics, field failures and production
+
+**Medium term (3 to 18 months).** Trace a measured failure to a design choice or a production step. Keep the conditions under which that conclusion holds.
+
+### 1001. Balance GaN and SiC commutation paths with cable and shaft limits
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC5`, `PM4`, `PM10`.
+
+**Depends on.** 196, 404, 564, 667, 692, 944, 945.
+
+**Why.** Matching copper length alone misses mutual coupling, current imbalance and the common-mode path through a motor.
+
+**Scope.** Extract the parallel-die commutation matrix and switch-node capacitances. Calibrate a two-port fixture and separate common and differential noise only in observable bins. Select a symmetric layout, edge setting, shield bond and filter together under loss, overshoot and shaft-voltage limits.
+
+**Tests.** Inject known mixtures on two fixtures, including a singular transfer matrix. Replay at least 18 withheld cases spanning three cable lengths and three speeds with the approved insulation envelope fixed.
+
+**Done when.** Recover at least 90% of eligible bins within 2 dB and 10° and predict 90% of measured shaft peaks above the declared floor within 20%. Show each limiting operating point.
+
+**Kill criterion.** Stop if a poorly conditioned measurement implies mode dominance or the selected configuration fails a measured corner. Exclude unvalidated shaft-discharge predictions.
+
+### 1002. Place robot sensors against motor return fields and vibration modes
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PM11`, `PMC6`.
+
+**Depends on.** 45, 56, 196, 671, 691, 942, 945, 946.
+
+**Why.** A magnetometer far from a phase trace can sit above its return. A quiet electrical site can coincide with a mechanical antinode.
+
+**Scope.** Integrate Biot-Savart fields over forward paths, barrels, split returns and harnesses for each motor state. Compare paired and quadrupole returns. Rank compass poses by worst heading error and IMU or crystal sites by modal response across mounting tolerances.
+
+**Tests.** Check a closed loop against its analytic field, reverse a motor phase and move a standoff. Compare with a field scan and shaker sweep on a populated fixture.
+
+**Done when.** Keep loop error within 5%. A proposed layout meets the declared heading and vibration limits across the full fixture set and retains connector access.
+
+**Kill criterion.** Reject omitted return current, cancellation at only one motor state or a modal node that disappears within allowed mounting tolerances.
+
+### 1003. Distinguish glass-weave filament growth from wet surface migration
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PM7`, `PMC9`.
+
+**Depends on.** 45, 247, 250, 660, 671, 864, 940, 942, 943.
+
+**Why.** Internal conductive anodic filament growth and biased surface migration have different paths and evidence.
+
+**Scope.** Trace warp and fill bundles between biased vias to assess conductive anodic filament (CAF) risk and compare staggered alternatives. Separately track time-dependent wet surface connectivity, polarity and contamination. Fit competing Weibull failure modes only with identified laminate, coupon, censoring and mission data.
+
+**Tests.** Rotate weave relative to a via pair, interrupt a wet bridge and reverse bias. Recover known B1 and B10 intervals on censored reference data and hold out one coupon lot.
+
+**Done when.** Locate the first eligible path for each mechanism. Report a supported life interval for the stated warranty profile or identify missing calibration.
+
+**Kill criterion.** Stop if straight-line distance substitutes for fiber direction, moisture alone implies conduction or the model combines dependent failures as independent.
+
+### 1004. Trace insulation, timestamp and contact faults to missed system events
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PM5`, `PM6`, `PM8`.
+
+**Depends on.** 246, 247, 250, 312, 404, 408, 564, 652, 665, 672.
+
+**Why.** A system log can miss a connector interruption, misdate an event or obscure where a discharge was observed.
+
+**Scope.** Index three independent evidence sets by feature, operating state and time uncertainty. Map repetitive-pulse partial-discharge inception and extinction to tested sites. Bound directional Ethernet PTP delay through copper, PHY and timestamp unit. Replay correlated contact interruptions against the receiver and diagnostic deadline.
+
+**Tests.** Hold out discharge-positive coupons, three asymmetric links at cold and hot reset, and a contact pulse between monitor samples. Shift the timestamp origin and repeat.
+
+**Done when.** Report site coverage, one-way delay intervals and the shortest observed silent upset separately. Bound all reference offsets and resolve at least 75% of eligible discharge sites without a false clearance.
+
+**Kill criterion.** Reject a one-way estimate from round trips alone, a safe verdict outside the tested pulse class or a diagnostic claim for an unsampled phase.
+
+### 1005. Schedule moisture-sensitive lots and choose discriminating X-ray views
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PM9`, `PM12`.
+
+**Depends on.** 199, 541, 610, 614, 615, 619, 676, 681.
+
+**Why.** A feasible feeder plan can exhaust a reel’s floor life. A visible solder joint can still have two indistinguishable defects.
+
+**Scope.** Track each reel through opening, validated bake, queue, reload and reflow. Schedule mixed lots with stock and due dates fixed. For each package, minimize calibrated X-ray angles that separate specified defect pairs after attenuation, overlap, blur and pose error.
+
+**Tests.** Enumerate small shifts and recipes. Compare ten held-out shifts with due-date order and blind defect pairs on two packages with a full-angle scan.
+
+**Done when.** Demonstrate zero stock or exposure violations. Target 15% fewer median feeder changes and 25% fewer views with unchanged measured discrimination. List unresolved pairs explicitly.
+
+**Kill criterion.** Stop on an invented exposure reset, double allocation or false distinction. Drop either optimization if its gain vanishes under the calibrated constraints.
+
+### Phase DO (Wave 63, items 1006 to 1008): Safety cases and hardware assurance
+
+**Medium term (3 to 18 months).** Connect claims to evidence, expose missing coverage and limit what leaves the project.
+
+### 1006. Allocate safeguards, field loops and representative EMC tests
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PM1`, `PM2`, `PMC10`.
+
+**Depends on.** 199, 246, 247, 250, 406, 566, 617, 691, 721, 864, 940, 962.
+
+**Why.** One tested configuration cannot represent every population, cable or patient connection without a documented coverage rule.
+
+**Scope.** Import approved hazard-based safety engineering (HBSE) rules for IEC 62368-1 and operator or patient protection requirements for IEC 60601-1. Trace energy sources, barriers and leakage paths under stated faults. Assign intrinsically safe loops against control drawings, including joint cable inductance and capacitance limits. Minimize EMC setups only over approved equivalences.
+
+**Tests.** Break one of two protective means, exceed a combined cable limit and change a variant after test. Compare assignments and spare lengths with independent worksheets and small campaigns with exhaustive covers.
+
+**Done when.** Every required case has a traceable safeguard and test or an explicit gap. Recover a feasible reassignment and remove at least 20% of setups in two of three frozen families with coverage intact.
+
+**Kill criterion.** Reject an undocumented equivalence, missing drawing, stale result or claim of certification. An incomplete search cannot establish a minimum.
+
+### 1007. Compute functional safety metrics with seven physical dependence checks
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC11`.
+
+**Depends on.** 666, 672, 903, 942, 944, 945, 959, 971, 1003.
+
+**Why.** Redundant channels can share a fault path even when their net names and component lists differ.
+
+**Scope.** Extend the FMEDA with mission-specific rates, exposure intervals and common-cause cut sets. Record a physical dependent failure analysis (DFA) for each function and its safety mechanism. Report SPFM, LFM and PMHF for an ISO 26262 case and a separate IEC 61508 assessment under its own assumptions. Check shared supply or return, heat, electromagnetic coupling, connector bridges, strain, clock or reset, and glass-weave paths.
+
+**Tests.** Reproduce a hand-calculated two-channel example with latent faults. Inject each of the seven dependencies separately, then combine two paths with the same initiating event.
+
+**Done when.** Every contribution traces to a rate, diagnostic interval and physical witness. The dossier reconciles the small reference totals without double counting.
+
+**Kill criterion.** Withhold independence credit for an unknown channel. Stop if a common cause disappears, a latent term is lost or a metric alone sets a safety integrity level.
+
+### 1008. Bind physical integrity checks and private compliance evidence to a build
+
+**Status:** open
+
+**Priority / Source.** `P1` · Medium term (3 to 18 months) · 2026-12-31 vision reviews `PMC7`, `PMC8`, `PMC12`, `PLC3`.
+
+**Depends on.** 137, 286, 407, 610, 685, 893, 945, 962, 963, 965, 966.
+
+**Why.** An approved design record cannot by itself establish which hardware and firmware were assembled or what a recipient can verify.
+
+**Scope.** Bind defensive EM side-channel (EM-SCA) protection requirements, active tamper-mesh continuity and calibrated broadband PDN measurements to one revision. Keep emission acceptance records separate from screening for assembly changes. Use `.hrfingerprint` to locate unexplained differences by region. Generate a CycloneDX hardware and firmware inventory (HBOM and FBOM) for EU CRA review. Let an approved local zero-knowledge library attest a bounded item 962 DFM or safety predicate in `.hrzkp` without disclosing geometry.
+
+**Tests.** Use known-good lots across temperature, a replaced passive and an interrupted mesh. Change the firmware digest and replay a proof against a different revision, units and policy. Inspect the export for private geometry.
+
+**Done when.** Report localization resolution and false alarms on a blind fixture set. Verify only the disclosed predicate against the expected inventory and rule version, with an explicit unsupported result where needed.
+
+**Kill criterion.** Stop if normal lot variation implies tampering, a stale proof verifies, protected content escapes or the dossier claims regulatory approval.
+
+### Phase DP (Wave 64, items 1009 to 1013): Patterned surfaces and package interfaces
+
+**Longer term (18 months to 5+ years).** Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements.
+
+### 1009. Synthesize freeform copper and time-coded microwave surfaces
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL1`, `PL3`, `PLC1`.
+
+**Depends on.** 919, 926, 931, 932, 933, 940, 950, 960, 970.
+
+**Why.** Optimizing a few dimensions cannot discover a new copper topology or bound the sidebands of its switching schedule.
+
+**Scope.** Start from a metasurface scattering mask, thermal limit, cell pitch and legal feature sizes. Use Maxwell adjoints to propose binary copper and then a finite switching code. Re-extract the etched contour and check every significant diffraction order on a refined independent mesh.
+
+**Tests.** Compare gradients with finite differences and rejection with an equal-area template at three etch corners. Measure two codes, including a deliberately forbidden sideband.
+
+**Done when.** A coupon gains 3 dB worst-case rejection while holding its passband and heat limits. The three strongest measured orders agree within 2 dB and beam peaks within 5°.
+
+**Kill criterion.** Reject unmanufacturable contours, an unbounded omitted sideband or a gain that depends on intermediate gray material.
+
+### 1010. Shape heat flow and mechanical stop bands around sensitive parts
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL2`, `PLC2`.
+
+**Depends on.** 239, 671, 940, 942, 944, 946.
+
+**Why.** A thermal shield can redirect heat into another part. A vibration isolator can move the resonance just beyond the measured band.
+
+**Scope.** Approximate a transformation-thermal cloak or concentrator with legal copper patterns and vias. Combine it with slots or local resonators for a specified phononic stop band. Constrain return continuity, stiffness, strain and adjacent temperatures.
+
+**Tests.** Compare equal-mass coupons under two mounts. Map temperatures inside and outside the protected region and sweep both neighboring bands under the same loads.
+
+**Done when.** Meet the stated thermal target and reduce worst transfer by at least 6 dB on both mounts with no adjacent peak increasing more than 3 dB.
+
+**Kill criterion.** Reject an unrealizable conductivity tensor, broken return path, damaging strain or displacement of a hot spot into another protected region.
+
+### 1011. Co-route two-phase coolant channels and interposer copper
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL5`, `PLC4`.
+
+**Depends on.** 668, 670, 940, 942, 944, 947, 977.
+
+**Why.** A cooled interposer can meet its nominal temperature target and still dry out at one branch after a load step.
+
+**Scope.** Route manifolds, boiling microchannels, pin fins, electrical vias and seals in a shared volume. Enforce keepouts, dielectric thickness, pump head and stress limits. Bound quality, pressure drop and dry-out over the supplied coolant regime.
+
+**Tests.** Use a single-phase control, a blocked branch and blind load steps on a sealed coupon. Measure flow, wall temperatures, leakage and dielectric isolation.
+
+**Done when.** Flag every blind dry-out case before the critical step. Keep wet-case pressure error within 10%, peak wall error within 5 K and mass and energy residuals below 1%.
+
+**Kill criterion.** Stop if a phase correlation is extrapolated, a leak path is ignored or a design needs more pump head than the specified supply.
+
+### 1012. Connect glass-core packages through detachable sub-THz links
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL4`, `PLC5`.
+
+**Depends on.** 661, 669, 926, 929, 932, 942, 977.
+
+**Why.** A nominal transition loss misses imperfect seating, glass damage and launch misalignment across a removable joint.
+
+**Scope.** Within characterized portions of 100–330 GHz, combine coaxial through-glass via cages, launch geometry, a dielectric guide and a keyed detachable seat. Include material dispersion, drilling flaws, bend loss, thermal drift and insertion tolerances.
+
+**Tests.** De-embed a line and two launches. Sweep measured offsets and reseats over a 10 GHz band around 140 GHz. Include a reversed seat and a glass flaw outside the qualified range.
+
+**Done when.** One detachable path keeps the specified link margin at every qualified offset with at most 1 dB worst insertion-loss error across the test band.
+
+**Kill criterion.** Reject out-of-tolerance seating, unsupported frequency extrapolation or a claimed pass based on ideal ports alone.
+
+### 1013. Partition embedded dies and vertical power delivery across the package boundary
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PLC6`, `PLC7`.
+
+**Depends on.** 196, 668, 669, 864, 942, 944, 945, 960, 977.
+
+**Why.** An electrically attractive bare-die placement can leave no viable escape, cooling path or lamination sequence.
+
+**Scope.** Consume authorized open-PDK interface abstracts for fixed die options. Partition functions at the silicon-to-board boundary and co-design laminate cavities, vertical power delivery, return vias, decoupling and package escape. Keep device design outside the flow.
+
+**Tests.** Compare surface-mounted and embedded versions of one power stage. Perturb pad maps, shrink a cavity and remove a return column. Re-extract resistance, loop inductance, temperature and stress from final geometry.
+
+**Done when.** Return a buildable stack, matched pin contract and manufacturing sequence that meet the declared electrical and mechanical budgets, or identify the failed interface.
+
+**Kill criterion.** Reject an idealized die connection, missing insulation evidence or a solution that requires an IC-only design flow.
+
+### Phase DQ (Wave 65, items 1014 to 1017): Moving circuits and specialized devices
+
+**Longer term (18 months to 5+ years).** Model the path between operating states. Verify the delivered electrical or field response over the full sequence.
+
+### 1014. Verify liquid-metal and textile circuits over a full strain history
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL6`, `PLC8`.
+
+**Depends on.** 514, 940, 942, 943, 944, 948, 979.
+
+**Why.** Two garments at the same extension can have different resistance after different bend and stretch histories.
+
+**Scope.** Map a time-ordered deformation field onto elastomer channels, textile yarns and rigid junctions. Propagate hysteresis, fatigue, barrier damage and contact resistance. Treat implantable designs as encapsulated material coupons with supplied exposure limits only.
+
+**Tests.** Compare load and unload sequences ending in the same shape. On three withheld coupon geometries, measure resistance through cycles and seed a junction failure and a barrier breach.
+
+**Done when.** Enclose every measured resistance within a band no wider than 20% of initial resistance. Detect each seeded failure and demonstrate one continuous path.
+
+**Kill criterion.** Stop if the final pose erases accumulated damage, a fluid leak is ignored or a coupon result implies clinical suitability.
+
+### 1015. Compile a self-deploying circuit and its moving phased array
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL7`, `PLC9`.
+
+**Depends on.** 514, 612, 718, 784, 931, 937, 942, 1014.
+
+**Why.** A valid folded shape can be unreachable without collisions or an overstrained conductor.
+
+**Scope.** Choose thick-panel origami hinges, kirigami cuts and actuator order from a flat blank. Propagate strain history, swept volumes and conductor continuity. Recompute array phase and aperture for each supported shape and define a stop state for failed deployment.
+
+**Tests.** Deploy two shapes from one blank. Inject a stalled hinge and a hot actuator, then compare measured poses, continuity and beam directions with the schedule.
+
+**Done when.** Reach both nominal shapes within 2 mm and 3°. Keep the array inside its specified mask at each operating pose. Every injected stall halts before the strain or heat limit.
+
+**Kill criterion.** Reject an endpoint-only clearance check, a disconnected intermediate state or a beam correction that depends on an unobserved pose.
+
+### 1016. Co-design a tactile event readout and a memristive crossbar
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL8`, `PLC10`.
+
+**Depends on.** 403, 639, 665, 731, 944, 977, 1014.
+
+**Why.** Shared wires can make two contacts indistinguishable. A crossbar trained on ideal conductances can amplify that ambiguity.
+
+**Scope.** Choose tactile skin electrodes, event encodings and neuromorphic crossbar placement together. Extract wire and contact drops under strain. Compensate the analog operator within measured conductance, write and thermal limits. Preserve a separate ambiguity output.
+
+**Tests.** Compare with an eight-wire control using single touches, simultaneous pairs and a blind moving trace. Repeat with a saturated cell and a changed sheet resistance.
+
+**Done when.** Use at most six external signal wires, identify every declared single contact and flag all indistinguishable pairs. Meet the preregistered latency and operator-error bounds after extraction.
+
+**Kill criterion.** Stop if compensation requires unreachable weights, the evaluation leaks contact labels or ambiguous inputs produce confident coordinates.
+
+### 1017. Synthesize trap electrodes and cryogenic fanout for ion and spin devices
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PLC11`.
+
+**Depends on.** 639, 926, 928, 930, 933, 944, 977, 980.
+
+**Why.** A cryogenic wiring budget does not establish that the voltage delivered to an electrode produces the intended field.
+
+**Scope.** Fit electrode geometry, buried fanout, filters and optical clearances to a declared device model. For trapped-ion QCCD segments verify confinement and shuttle waveforms. For spin devices verify the gate cross-capacitance and pulse response separately. Apply item 980 stage loads.
+
+**Tests.** Compare symmetric analytic electrodes with a refined independent field solve. Replay filtered pulses through the extracted RC network and introduce a blocked optical path and excess stage load.
+
+**Done when.** Return toleranced masks and drive tables meeting the device-specific field, motion or gate error limits and the thermal budget. Report convergence and uncertainty for each device family.
+
+**Kill criterion.** Reject ideal-source waveforms, exposed dielectric in an excluded sight line or use of an ion confinement metric as evidence for a spin device.
+
+### Phase DR (Wave 66, items 1018 to 1020): Manufacture, recovery and product service
+
+**Longer term (18 months to 5+ years).** Compile a product promise into manufacturing, operating and recovery steps that a second team can replay.
+
+### 1018. Plan a print-and-place cell with bounded recovery and process qualification
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL11`, `PL12`, `PLC12`.
+
+**Depends on.** 201, 681, 784, 940, 944, 965, 966, 967, 975, 979.
+
+**Why.** An interrupted additive build can leave an unknown deposit. Repeating the last command may ruin the part.
+
+**Scope.** Schedule dielectric printing, conductor deposition, cure, inspection and placement with measured state checkpoints. Require a unique verified continuation or latch a stop. Use a bounded local experiment plan to discover process windows and reserve independent transfer coupons.
+
+**Tests.** Interrupt before and after every irreversible step on a simulator and guarded fixture. Compare at most 32 discovery trials with a fixed grid, then test 30 blind jobs and a changed material lot.
+
+**Done when.** Replay captures without duplicate operations. Verify isolation, adhesion, width, continuity and pose on all accepted jobs. Record the equipment and material domain of the transferable window.
+
+**Kill criterion.** Stop on an ambiguous restart, a skipped interlock or a blind failure inside the claimed window. A changed process requires requalification.
+
+### 1019. Verify reversible and transient assemblies through recovery and power loss
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL9`, `PL10`, `PL13`, `PLC13`.
+
+**Depends on.** 615, 685, 805, 809, 943, 959, 960, 965, 974, 976.
+
+**Why.** A product can survive normal use yet lose evidence during power loss or destroy the components meant for recovery.
+
+**Scope.** For a reversible substrate, plan disassembly from target parts backwards. For a transient coupon, order loss of function by measured dissolution windows. Place passive optical opening witnesses and verify batteryless checkpoint recovery across an energy trace. Keep these lifecycle modes distinct.
+
+**Tests.** Retest recovered parts from ten units, check timed transitions in an inert medium and compare 30 opened and 30 intact samples with obscured views. Interrupt power at each checkpoint.
+
+**Done when.** Recover at least 18 of 20 designated parts and close dry mass within 2%. Detect every opening, label obscured views unreadable and replay required records without loss or duplication.
+
+**Kill criterion.** Reject unsupported recycling credit, overlapping deadlines claimed as ordered, or a recovery sequence that assumes continuous power.
+
+### 1020. Compile a product service guarantee into a multi-board design
+
+**Status:** open
+
+**Priority / Source.** `P2` · Longer term (18 months to 5+ years) · 2026-12-31 vision reviews `PL14`, `PLC14`.
+
+**Depends on.** 614, 691, 784, 809, 900, 903, 959, 960, 962, 963, 1019.
+
+**Why.** A locally valid module can break the product promise when harness losses, storage, mounting or recovery costs are included.
+
+**Scope.** Compose finite module contracts for a system of systems. Use a quantale for compatible ordered costs with explicit composition and joins, and separate constraints for mass, center of gravity, heat and energy. Search board partitions, shells, harnesses and firmware schedules. Feed measured losses and recovery yields back into the timed service model.
+
+**Tests.** Compare the finite Pareto frontier with exhaustive enumeration. Build a logger that must retain one sample per minute through 12 hours without harvested energy. Inject a reset, an oversized connector and a late uplink.
+
+**Done when.** A replayable manifest includes routed boards, fitted cables, enclosure, parts, recovery plan and schedule. Deliver all 720 distinct samples by the declared deadline within every physical budget.
+
+**Kill criterion.** Stop if composition hides a peak limit, missing harness, lost record or unsupported recovery assumption. Claim optimality only for the enumerated domain.
 
 ## 5. Findings for later stages, and left out on purpose
 

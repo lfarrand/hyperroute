@@ -14,21 +14,28 @@ RX 9070 XT and Studio measurements. CPU routing remains the default. The
 portfolio optional and routing defaults unchanged. The [desktop GUI ZIPs](docs/USER_GUIDE.md#standalone-desktop-archives)
 are workflow artifacts. The tag upload still omits them. No Round 5 model
 qualified. [Next work](docs/ROADMAP.md#work-ahead) includes desktop integration,
-Round 6 and the longer-term [2030+ proposals](docs/ROADMAP.md#hyperroute-2030).
+Round 6 and the [2030+ proposals](docs/ROADMAP.md#hyperroute-2030).
+
+**31 December 2026 · [Three planning horizons](docs/ROADMAP.md#three-planning-horizons).**
+The plan now covers **1,020 items across Phases A–DR**. Eight reviews added
+40 open items without changing the 738 completed items. Short-term work
+(DJ–DL, 981–996) covers routing choices, assembly and bring-up. Medium-term
+work (DM–DO, 997–1008) covers optimization, reliability and safety. Longer-term
+work (DP–DR, 1009–1020) covers new substrates, manufacturing and product life.
 
 The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.py` writes them.
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 980.
+- Items in the plan: 1020.
 
 - Done: 738.
 
-- Not done: 242.
+- Not done: 282.
 
 - In progress: 46.
 
-- Open: 195.
+- Open: 235.
 
 - Blocked: 1.
 
@@ -2992,6 +2999,104 @@ Beside the waves: item 7 in a separate visible editor session.
     - **979** Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier (follows 443, 708, 784, 911, 926, 930, 937, 969).
     <!-- 980 -->
     - **980** Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics (follows 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971).
+
+58. **Wave 58.** Route choices in the editor.
+    <!-- 981 -->
+    - **981** Find pre-route bottlenecks and copper that survives a pinout change (follows 471, 482, 627, 847).
+    <!-- 982 -->
+    - **982** Explain a routed detour or via and preview a bounded net swap (follows 815, 852).
+    <!-- 983 -->
+    - **983** Paint local routing preferences on the canvas (follows 426, 815, 861, 909).
+    <!-- 984 -->
+    - **984** Preview stackup, width and clearance changes on the selected net (follows 331, 475, 477, 533, 650, 741, 815).
+
+59. **Wave 59.** Assembly and fabrication checks before ordering.
+    <!-- 985 -->
+    - **985** Check connector orientation, contact order and discrete pin functions (follows 456, 730, 771).
+    <!-- 986 -->
+    - **986** Solve I²C startup and compare fitted circuits across variants (follows 408, 460, 461, 528, 771).
+    <!-- 987 -->
+    - **987** Check fuse clearing against copper damage and footprint process limits (follows 331, 446, 533, 608, 666, 771).
+    <!-- 988 -->
+    - **988** Check mating and tool access, paper fit and thermal camera visibility (follows 345, 456, 728, 867).
+    <!-- 989 -->
+    - **989** Locate price thresholds and prove that the available strips can feed a panel (follows 271, 331, 463, 615, 619, 681, 815, 827).
+    <!-- 990 -->
+    - **990** Replay an existing stencil and fixed test fixture on a new revision (follows 264, 446, 488, 508, 608, 610, 680, 682, 702).
+
+60. **Wave 60.** First power, repair and review.
+    <!-- 991 -->
+    - **991** Predict cold-board readings and bound first-power current limits (follows 477, 513, 533, 554, 666).
+    <!-- 992 -->
+    - **992** Expose probe shorts, loaded waveforms and missed pulses (follows 264, 513, 665).
+    <!-- 993 -->
+    - **993** Plan a one-cut, one-wire repair and remove prototype features in Rev B (follows 264, 815).
+    <!-- 994 -->
+    - **994** Print useful board legends and distinguish unmarked assemblies (follows 460, 489, 705, 988).
+    <!-- 995 -->
+    - **995** Export a single-file offline HTML5 Board Companion (follows 345, 489, 523, 728, 893, 994).
+    <!-- 996 -->
+    - **996** Generate a zero-blob hardware change card with hyperroute ci-card (follows 321, 729, 985, 986, 989).
+
+61. **Wave 61.** Route bounds and signal integrity.
+    <!-- 997 -->
+    - **997** Price congestion and select compatible paths from a route pool (follows 82, 207, 836, 847).
+    <!-- 998 -->
+    - **998** Check a learned A* potential against the canonical shortest path (follows 207, 627, 774).
+    <!-- 999 -->
+    - **999** Bound the error of a passive parametric EM model (follows 541, 559, 560, 563, 565, 926, 933, 966).
+    <!-- 1000 -->
+    - **1000** Close jitter, crosstalk and PLL limits across radio channels (follows 407, 650, 652, 660, 706, 718, 721, 919).
+
+62. **Wave 62.** Drive electronics, field failures and production.
+    <!-- 1001 -->
+    - **1001** Balance GaN and SiC commutation paths with cable and shaft limits (follows 564, 667, 692, 944, 945).
+    <!-- 1002 -->
+    - **1002** Place robot sensors against motor return fields and vibration modes (follows 671, 691, 942, 945, 946).
+    <!-- 1003 -->
+    - **1003** Distinguish glass-weave filament growth from wet surface migration (follows 660, 671, 864, 940, 942, 943).
+    <!-- 1004 -->
+    - **1004** Trace insulation, timestamp and contact faults to missed system events (follows 408, 564, 652, 665, 672).
+    <!-- 1005 -->
+    - **1005** Schedule moisture-sensitive lots and choose discriminating X-ray views (follows 541, 610, 614, 615, 619, 676, 681).
+
+63. **Wave 63.** Safety cases and hardware assurance.
+    <!-- 1006 -->
+    - **1006** Allocate safeguards, field loops and representative EMC tests (follows 566, 617, 691, 721, 864, 940, 962).
+    <!-- 1007 -->
+    - **1007** Compute functional safety metrics with seven physical dependence checks (follows 666, 672, 903, 942, 944, 945, 959, 971, 1003).
+    <!-- 1008 -->
+    - **1008** Bind physical integrity checks and private compliance evidence to a build (follows 137, 407, 610, 685, 893, 945, 962, 963, 965, 966).
+
+64. **Wave 64.** Patterned surfaces and package interfaces.
+    <!-- 1009 -->
+    - **1009** Synthesize freeform copper and time-coded microwave surfaces (follows 919, 926, 931, 932, 933, 940, 950, 960, 970).
+    <!-- 1010 -->
+    - **1010** Shape heat flow and mechanical stop bands around sensitive parts (follows 671, 940, 942, 944, 946).
+    <!-- 1011 -->
+    - **1011** Co-route two-phase coolant channels and interposer copper (follows 668, 670, 940, 942, 944, 947, 977).
+    <!-- 1012 -->
+    - **1012** Connect glass-core packages through detachable sub-THz links (follows 661, 669, 926, 929, 932, 942, 977).
+    <!-- 1013 -->
+    - **1013** Partition embedded dies and vertical power delivery across the package boundary (follows 668, 669, 864, 942, 944, 945, 960, 977).
+
+65. **Wave 65.** Moving circuits and specialized devices.
+    <!-- 1014 -->
+    - **1014** Verify liquid-metal and textile circuits over a full strain history (follows 514, 940, 942, 943, 944, 948, 979).
+    <!-- 1015 -->
+    - **1015** Compile a self-deploying circuit and its moving phased array (follows 514, 612, 718, 784, 931, 937, 942, 1014).
+    <!-- 1016 -->
+    - **1016** Co-design a tactile event readout and a memristive crossbar (follows 639, 665, 731, 944, 977, 1014).
+    <!-- 1017 -->
+    - **1017** Synthesize trap electrodes and cryogenic fanout for ion and spin devices (follows 639, 926, 928, 930, 933, 944, 977, 980).
+
+66. **Wave 66.** Manufacture, recovery and product service.
+    <!-- 1018 -->
+    - **1018** Plan a print-and-place cell with bounded recovery and process qualification (follows 681, 784, 940, 944, 965, 966, 967, 975, 979).
+    <!-- 1019 -->
+    - **1019** Verify reversible and transient assemblies through recovery and power loss (follows 615, 685, 805, 809, 943, 959, 960, 965, 974, 976).
+    <!-- 1020 -->
+    - **1020** Compile a product service guarantee into a multi-board design (follows 614, 691, 784, 809, 900, 903, 959, 960, 962, 963, 1019).
 
 <!-- plan_graph: end order -->
 
