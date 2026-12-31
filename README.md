@@ -19,6 +19,8 @@ editor before fabrication.
   GUI ZIPs for Windows and Linux x86-64 and macOS arm64.
   See the illustrated desktop guide in `docs/GUI_USER_GUIDE.md` or its
   printable edition in `docs/GUI_USER_GUIDE.pdf`.
+  For terminal examples, see `docs/CLI_USER_GUIDE.md` or its printable
+  edition in `docs/CLI_USER_GUIDE.pdf`.
 - **Work across editors.** Read supported Altium Designer and Cadence Allegro
   boards and check a session for the destination editor. Live import in those
   licensed editors remains unverified. EAGLE XML and EasyEDA Standard need

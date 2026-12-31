@@ -11,6 +11,8 @@ lists supported native files and inspection limits. GPU acceleration is
 experimental. The CPU router needs no model pack.
 
 For a first run with three example projects, follow the [first-run tutorial](TUTORIAL.md).
+For command examples and report interpretation, see the [CLI User Guide](CLI_USER_GUIDE.md)
+or its [printable PDF edition](CLI_USER_GUIDE.pdf).
 
 ## Windows x64 runtime prerequisite
 

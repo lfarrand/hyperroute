@@ -1,0 +1,111 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 470" role="img" aria-labelledby="ct1 cd1">
+  <title id="ct1">Routing inputs, checks and outputs</title>
+  <desc id="cd1">Five stages of CPU routing with options for separate preflight and board checks.</desc>
+  <defs>
+    <marker id="ca" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff"/>
+    </marker>
+    <marker id="cg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3fb950"/>
+    </marker>
+    <style>
+      .bg { fill: #0d1117; }
+      .box { fill: #161b22; stroke: #30363d; stroke-width: 1.5; rx: 10; }
+      .box-hi { fill: #132238; stroke: #388bfd; stroke-width: 1.75; rx: 10; }
+      .box-ok { fill: #0f2419; stroke: #2ea043; stroke-width: 1.75; rx: 10; }
+      .h1 { font: 700 23px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h2 { font: 700 14px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .sub { font: 400 13.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #bbc9d9; }
+      .mono { font: 600 12.5px "Cascadia Mono", "Consolas", monospace; fill: #79c0ff; }
+      .badge { font: 700 11px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #ffffff; text-anchor: middle; dominant-baseline: central; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="470" rx="14"/>
+  <text class="h1" x="28" y="38">From board files to a routed session</text>
+  <text class="sub" x="28" y="58">Read each column as a set of related options. Run preflight, routing and the final board checks as separate commands.</text>
+
+  <!-- Stage 1 -->
+  <rect class="box" x="28" y="84" width="194" height="248" rx="10"/>
+  <circle cx="50" cy="108" r="12" fill="#1f6feb"/><text class="badge" x="50" y="108">1</text>
+  <text class="h2" x="70" y="112">Design inputs</text>
+  <text class="sub" x="42" y="138">• Specctra .dsn</text>
+  <text class="sub" x="42" y="156">• KiCad 10 .kicad_pcb</text>
+  <text class="sub" x="42" y="174">• Native .hr board</text>
+  <text class="sub" x="42" y="192">• Project rules</text>
+  <text class="sub" x="42" y="210">• Stackup and zones</text>
+  <text class="sub" x="42" y="226">• Net classes</text>
+  <text class="sub" x="42" y="242">• Existing wiring</text>
+  <text class="mono" x="42" y="274">--input / --pcb-in</text>
+  <text class="mono" x="42" y="292">--input b.dsn</text>
+  <text class="mono" x="42" y="310">--pcb-in b.kicad_pcb</text>
+
+  <line x1="222" y1="208" x2="246" y2="208" stroke="#58a6ff" stroke-width="2" marker-end="url(#ca)"/>
+
+  <!-- Stage 2 -->
+  <rect class="box" x="252" y="84" width="194" height="248" rx="10"/>
+  <circle cx="274" cy="108" r="12" fill="#1f6feb"/><text class="badge" x="274" y="108">2</text>
+  <text class="h2" x="294" y="112">Plan the route</text>
+  <text class="sub" x="266" y="138">• Check rule coverage</text>
+  <text class="sub" x="266" y="156">• Read the stackup</text>
+  <text class="sub" x="266" y="174">• Fine-pitch escape</text>
+  <text class="sub" x="266" y="192">  enabled by default</text>
+  <text class="sub" x="266" y="210">• Optional planes</text>
+  <text class="sub" x="266" y="228">• Optional placement</text>
+  <text class="mono" x="266" y="274">--preflight</text>
+  <text class="mono" x="266" y="292">--auto-planes</text>
+  <text class="mono" x="266" y="310">--escape-planner</text>
+
+  <line x1="446" y1="208" x2="470" y2="208" stroke="#58a6ff" stroke-width="2" marker-end="url(#ca)"/>
+
+  <!-- Stage 3 -->
+  <rect class="box-hi" x="476" y="84" width="198" height="248" rx="10"/>
+  <circle cx="498" cy="108" r="12" fill="#388bfd"/><text class="badge" x="498" y="108">3</text>
+  <text class="h2" x="518" y="112">Route copper</text>
+  <text class="sub" x="490" y="138" fill="#bfdbfe">• Wide-batch A*</text>
+  <text class="sub" x="490" y="156" fill="#bfdbfe">• Negotiate conflicts</text>
+  <text class="sub" x="490" y="174" fill="#bfdbfe">• Rip up and reroute</text>
+  <text class="sub" x="490" y="192" fill="#bfdbfe">• Count expansions</text>
+  <text class="sub" x="490" y="210" fill="#bfdbfe">• Break equal-cost ties</text>
+  <text class="sub" x="490" y="228" fill="#bfdbfe">  by node index</text>
+  <text class="mono" x="490" y="274">--threads 8</text>
+  <text class="mono" x="490" y="292">--max-iterations 20</text>
+  <text class="mono" x="490" y="310">--protect-nets CLK</text>
+
+  <line x1="674" y1="208" x2="698" y2="208" stroke="#58a6ff" stroke-width="2" marker-end="url(#ca)"/>
+
+  <!-- Stage 4 -->
+  <rect class="box-hi" x="704" y="84" width="190" height="248" rx="10"/>
+  <circle cx="726" cy="108" r="12" fill="#388bfd"/><text class="badge" x="726" y="108">4</text>
+  <text class="h2" x="746" y="112">Check copper</text>
+  <text class="sub" x="718" y="138" fill="#bfdbfe">• Check clearance</text>
+  <text class="sub" x="718" y="156" fill="#bfdbfe">• Clean up segments</text>
+  <text class="sub" x="718" y="174" fill="#bfdbfe">• Review open nets</text>
+  <text class="sub" x="718" y="192" fill="#bfdbfe">• Optional repairs</text>
+  <text class="sub" x="718" y="210" fill="#bfdbfe">  and teardrops</text>
+  <text class="sub" x="718" y="228" fill="#bfdbfe">• Check completeness</text>
+  <text class="mono" x="718" y="274">--require-complete</text>
+  <text class="mono" x="718" y="292">--audit-board</text>
+  <text class="mono" x="718" y="310">--repair-hygiene</text>
+
+  <line x1="894" y1="208" x2="918" y2="208" stroke="#3fb950" stroke-width="2" marker-end="url(#cg)"/>
+
+  <!-- Stage 5 -->
+  <rect class="box-ok" x="924" y="84" width="168" height="248" rx="10"/>
+  <circle cx="946" cy="108" r="12" fill="#238636"/><text class="badge" x="946" y="108">5</text>
+  <text class="h2" x="966" y="112">Outputs</text>
+  <text class="sub" x="938" y="138" fill="#a7f3d0">• Specctra session</text>
+  <text class="sub" x="938" y="156" fill="#a7f3d0">• Routed board copy</text>
+  <text class="sub" x="938" y="174" fill="#a7f3d0">• JSON route report</text>
+  <text class="sub" x="938" y="192" fill="#a7f3d0">• JSON audit report</text>
+  <text class="sub" x="938" y="210" fill="#a7f3d0">• HTML summary</text>
+  <text class="sub" x="938" y="228" fill="#a7f3d0">• SVG finding pages</text>
+  <text class="mono" x="938" y="274" fill="#7ee787">--output b.ses</text>
+  <text class="mono" x="938" y="292" fill="#7ee787">--report r.json</text>
+  <text class="mono" x="938" y="310" fill="#7ee787">--report-html a.html</text>
+
+  <!-- Determinism Guarantees Strip -->
+  <rect x="28" y="352" width="1064" height="90" rx="10" fill="#132238" stroke="#264773"/>
+  <text class="h2" x="48" y="378" fill="#93c5fd">Checks before accepting a route</text>
+  <text class="sub" x="48" y="400" fill="#bfdbfe">• Compare session bytes with identical inputs and settings. Time limits or cancellation can stop a run early.</text>
+  <text class="sub" x="48" y="419" fill="#bfdbfe">• Use separate paths for inputs, outputs and reports. Refill zones and check connectivity and clearance in KiCad.</text>
+</svg>

@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 430" role="img" aria-labelledby="ct2 cd2">
+  <title id="ct2">Two KiCad 10 routing workflows</title>
+  <desc id="cd2">The session exchange and direct board workflows both end with a zone refill and KiCad DRC.</desc>
+  <defs>
+    <marker id="ba" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#58a6ff"/>
+    </marker>
+    <marker id="bg2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#2dd4bf"/>
+    </marker>
+    <style>
+      .bg { fill: #0d1117; }
+      .lane1 { fill: #121a28; stroke: #388bfd; stroke-width: 1.5; rx: 12; }
+      .lane2 { fill: #0f2022; stroke: #2dd4bf; stroke-width: 1.5; rx: 12; }
+      .node { fill: #161b22; stroke: #30363d; stroke-width: 1.3; rx: 8; }
+      .h1 { font: 700 23px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h2 { font: 700 14px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h3 { font: 700 14px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #e6edf3; }
+      .sub { font: 400 13.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #bbc9d9; }
+      .mono { font: 600 12px "Cascadia Mono", "Consolas", monospace; fill: #79c0ff; }
+      .mono2 { font: 600 12px "Cascadia Mono", "Consolas", monospace; fill: #5eead4; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="430" rx="14"/>
+  <text class="h1" x="28" y="38">Two ways to route a KiCad 10 board</text>
+  <text class="sub" x="28" y="58">Keep the original project rules. Use a copy for the session import or choose a separate output board.</text>
+
+  <!-- Track A: Specctra DSN/SES -->
+  <rect class="lane1" x="28" y="78" width="1064" height="152" rx="12"/>
+  <text class="h2" x="48" y="104" fill="#93c5fd">A    /    Exchange a Specctra session</text>
+
+  <rect class="node" x="48" y="120" width="218" height="92" rx="8"/>
+  <text class="h3" x="62" y="143">1. Export a DSN</text>
+  <text class="sub" x="62" y="163">Use the PCB Editor</text>
+  <text class="sub" x="62" y="179">or the round-trip tool.</text>
+  <text class="mono" x="62" y="199">prepare b.kicad_pcb out</text>
+
+  <line x1="266" y1="166" x2="300" y2="166" stroke="#58a6ff" stroke-width="2" marker-end="url(#ba)"/>
+
+  <rect class="node" x="306" y="120" width="268" height="92" rx="8"/>
+  <text class="h3" x="320" y="143">2. Route the design</text>
+  <text class="sub" x="320" y="163">Run the CPU router</text>
+  <text class="sub" x="320" y="179">on the exported DSN.</text>
+  <text class="mono" x="320" y="199">--input b.dsn --output b.ses</text>
+
+  <line x1="574" y1="166" x2="608" y2="166" stroke="#58a6ff" stroke-width="2" marker-end="url(#ba)"/>
+
+  <rect class="node" x="614" y="120" width="214" height="92" rx="8"/>
+  <text class="h3" x="628" y="143">3. Import the SES</text>
+  <text class="sub" x="628" y="163">Use the editor or import</text>
+  <text class="sub" x="628" y="179">into a separate file.</text>
+  <text class="mono" x="628" y="199">Import Specctra Session</text>
+
+  <line x1="828" y1="166" x2="862" y2="166" stroke="#58a6ff" stroke-width="2" marker-end="url(#ba)"/>
+
+  <rect class="node" x="868" y="120" width="204" height="92" rx="8"/>
+  <text class="h3" x="882" y="143">4. Refill and run DRC</text>
+  <text class="sub" x="882" y="163">Check for opens and</text>
+  <text class="sub" x="882" y="179">new violations in KiCad.</text>
+  <text class="mono" x="882" y="199">Review the DRC report</text>
+
+  <!-- Track B: Native Board -->
+  <rect class="lane2" x="28" y="250" width="1064" height="156" rx="12"/>
+  <text class="h2" x="48" y="276" fill="#5eead4">B    /    Route directly to a new board</text>
+
+  <rect class="node" x="48" y="292" width="240" height="96" rx="8"/>
+  <text class="h3" x="62" y="315">1. Read the source</text>
+  <text class="sub" x="62" y="335">Keep project and rule files</text>
+  <text class="sub" x="62" y="351">beside the input board.</text>
+  <text class="mono2" x="62" y="373">--pcb-in b.kicad_pcb</text>
+
+  <line x1="288" y1="340" x2="322" y2="340" stroke="#2dd4bf" stroke-width="2" marker-end="url(#bg2)"/>
+
+  <rect class="node" x="328" y="292" width="254" height="96" rx="8"/>
+  <text class="h3" x="342" y="315">2. Write a new board</text>
+  <text class="sub" x="342" y="335">Use a separate output</text>
+  <text class="sub" x="342" y="351">for the routed copy.</text>
+  <text class="mono2" x="340" y="373">--pcb-out out.kicad_pcb</text>
+
+  <line x1="582" y1="340" x2="616" y2="340" stroke="#2dd4bf" stroke-width="2" marker-end="url(#bg2)"/>
+
+  <rect class="node" x="622" y="292" width="222" height="96" rx="8"/>
+  <text class="h3" x="636" y="315">3. Review the route</text>
+  <text class="sub" x="636" y="335">Read coverage, skipped</text>
+  <text class="sub" x="636" y="351">nets and open connections.</text>
+  <text class="mono2" x="636" y="373">--report route.json</text>
+
+  <line x1="844" y1="340" x2="878" y2="340" stroke="#2dd4bf" stroke-width="2" marker-end="url(#bg2)"/>
+
+  <rect class="node" x="884" y="292" width="188" height="96" rx="8"/>
+  <text class="h3" x="898" y="315">4. Refill and run DRC</text>
+  <text class="sub" x="898" y="335">Open the copy in KiCad</text>
+  <text class="sub" x="898" y="351">with the project rules.</text>
+  <text class="mono2" x="898" y="373">Review the DRC report</text>
+</svg>
