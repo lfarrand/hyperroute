@@ -24,7 +24,9 @@ def attempted():
 
 
 def roundtrip():
-    drc = dict(kicad_version="10.0.9", signatures=[])
+    drc = dict(kicad_version="10.0.9", signatures=[],
+               physical_report=dict(coordinate_units="mm", included_severities=["error", "warning"],
+                                    violations=[], unconnected_items=[]))
     return dict(timed_out=False, router_exit=2, router_kind="hyperroute", session_sha256=HASH,
                 router=attempted(), off_board=dict(router_agrees=True), score=sweep.rt.score(10, 1, 0),
                 refill_baseline=True, refill_routed=True, drc=drc, unrouted_baseline=drc,
@@ -247,6 +249,8 @@ class RunnerTests(unittest.TestCase):
             for change in (dict(timed_out=True), dict(error="crash"), dict(new_violations=["unexpected"]),
                            dict(refill_baseline=False), dict(router_exit=3), dict(router_exit=False),
                            dict(score={}), dict(session_sha256=None), dict(off_board={}),
+                           dict(drc=dict(raw["drc"], truncated=True), new_violations=None),
+                           dict(drc={"kicad_version": "10.0.9", "signatures": []}),
                            dict(drc={"kicad_version": "10.0.9", "signatures": [{}]})):
                 run.return_value = dict(raw, **change)
                 with self.assertRaises(ValueError):

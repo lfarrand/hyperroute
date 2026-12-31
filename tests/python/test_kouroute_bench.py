@@ -18,12 +18,15 @@ VIA = '(via (at 1 2) (layers "F.Cu" "B.Cu") (size 1) (locked yes) (uuid "v"))'
 BOARD = ('(kicad_pcb (layers (0 "F.Cu" signal)) (footprint "R" (at 1 2) '
          '(pad "1" smd rect (size 2 2) (net "A"))) ' + VIA + ')')
 TRACK = '(segment (start 0 0) (end 1 2) (width 1) (uuid "t"))'
-OPEN = dict(type="unconnected_items", severity="error", items=[dict(uuid="a"), dict(uuid="b")])
-FAULT = dict(type="solder_mask_bridge", severity="error", items=[dict(uuid="v")])
+OPEN = dict(type="unconnected_items", severity="error",
+            items=[dict(uuid="a", description="Pad 1", pos=dict(x=1, y=2)),
+                   dict(uuid="b", description="Pad 2", pos=dict(x=3, y=4))])
+FAULT = dict(type="solder_mask_bridge", severity="error",
+             items=[dict(uuid="v", description="Via [A]", pos=dict(x=1, y=2))])
 
 
 def report(board, opens=(), errors=()):
-    return dict(source=board.name, kicad_version=kb.KICAD, violations=list(errors),
+    return dict(source=board.name, kicad_version=kb.KICAD, coordinate_units="mm", violations=list(errors),
                 included_severities=["error"], ignored_checks=[], unconnected_items=list(opens))
 
 
@@ -111,6 +114,12 @@ class Adapter(unittest.TestCase):
                 raw = report(board, opens, errors)
                 if self.case == "ignored":
                     raw["ignored_checks"] = [{"key": "clearance"}]
+            self.assertIn("--severity-warning", cmd)
+            raw["included_severities"].append("warning")
+            if board.name.startswith("final") and self.case == "warning":
+                raw["violations"].append(dict(FAULT, severity="warning"))
+            if self.case == "incomplete":
+                raw["complete"] = False
             kb.write(Path(cmd[-2]), raw)
             return 0, "checked", ""
         root = Path(cwd)
@@ -216,11 +225,17 @@ class Adapter(unittest.TestCase):
     def test_exit_zero_with_another_error(self):
         row = self.check("error", "partial")["runs"][0]
         self.assertEqual(row["exit"], 0)
-        self.assertEqual(row["new_violations"], ["solder_mask_bridge|v"])
+        self.assertEqual(row["new_violations"], [kb.rt.violation_signature(FAULT)])
+
+    def test_referee_keeps_warnings_and_refuses_incomplete_results(self):
+        row = self.check("warning", "partial")["runs"][0]
+        self.assertEqual(row["new_violations"], [kb.rt.violation_signature(dict(FAULT, severity="warning"))])
+        failed = self.check("incomplete", "tool_failure")["runs"][0]
+        self.assertIn("Incomplete referee reports", failed["reason"])
 
     def test_existing_error_is_not_a_clean_result(self):
         row = self.check("existing", "partial")["runs"][0]
-        self.assertEqual(row["violations"], ["solder_mask_bridge|v"])
+        self.assertEqual(row["violations"], [kb.rt.violation_signature(FAULT)])
         self.assertEqual(row["new_violations"], [])
 
     def test_incomplete_baseline_excludes_input_before_routing(self):
@@ -320,6 +335,14 @@ class Adapter(unittest.TestCase):
     def test_via_has_to_touch_a_common_layer(self):
         self.assertFalse(kb.via_in_pad(item("v"), [item("a", (2,)), item("b", position=(5, 5))]))
         self.assertTrue(kb.via_in_pad(item("v", (0, 2)), [item("a", (2,))]))
+
+    def test_clearance_limit_and_component_identity(self):
+        fault = dict(FAULT, type="clearance")
+        kb.check_report(report(self.src, errors=[fault] * 498), self.src)
+        with self.assertRaises(kb.TruncatedReport):
+            kb.check_report(report(self.src, errors=[fault] * 499), self.src)
+        source = dict(OPEN, items=[dict(uuid="t", pos=dict(x=0, y=2)), dict(uuid="b")])
+        self.assertEqual(kb.identities([source], {"t": "a"}), ["unconnected_items|a|b"])
 
     def test_drc_caps_and_bad_board(self):
         for data in (report(self.src, errors=[FAULT] * kb.rt.DRC_TYPE_CAP),

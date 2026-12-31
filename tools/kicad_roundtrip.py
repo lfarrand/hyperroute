@@ -1859,7 +1859,8 @@ def _signature(key):
 
 def violation_signature(v, units="mm"):
     """Use physical identity. Keep the old format for archived UUID lists without geometry."""
-    if "severity" not in v and not any("pos" in i for i in v.get("items", [])):
+    # Diagnostic snapshots can name only the objects. The gate checks raw geometry in _findings.
+    if not any("pos" in i for i in v.get("items", [])):
         items = sorted(i.get("uuid") or i.get("description", "") for i in v.get("items", []))
         return v.get("type", "") + "|" + "|".join(items)
     physical = _physical()
@@ -1906,8 +1907,8 @@ def _findings(summary, side, reasons, caps, previous, observed):
         return None
 
 
-def drc_comparison(row):
-    """Replay the two reports. A saved count alone cannot certify a board."""
+def drc_comparison(row, *, records=False):
+    """Replay both reports. Return raw findings for net attribution or signatures for the gate."""
     reasons, caps, lengths = [], set(), {}
     before = _findings(row.get("unrouted_baseline"), "input", reasons, caps, {}, lengths)
     after = _findings(row.get("drc"), "output", reasons, caps, lengths, {})
@@ -1916,12 +1917,16 @@ def drc_comparison(row):
                       "reasons": reasons, "capped_types": sorted(caps)}
     remaining = Counter(f.physical_key for f in before)
     fresh = []
-    for finding in after:
+    for index, finding in enumerate(after):
         key = finding.physical_key
         if remaining[key]:
             remaining[key] -= 1
         else:
-            fresh.append(_signature(key))
+            if records:
+                raw = row["drc"].get("physical_report", row["drc"])
+                fresh.append(raw["violations"][index])
+            else:
+                fresh.append(_signature(key))
 
     def old_keys(findings):
         return Counter(f.uuid_signature for f in findings if f.physical_key[1] == "error")
@@ -1939,12 +1944,18 @@ def drc_comparison(row):
 
 def new_violations(routed, baseline):
     """Return new physical findings, or None for an incomplete report pair."""
-    if all(isinstance(r, dict) and set(r) <= {"signatures", "report"} and "signatures" in r
+    legacy = {"signatures", "report", "violations", "violation_types", "kicad_version", "unconnected",
+              "unconnected_nets", "unconnected_truncated", "clearances"}
+    if all(isinstance(r, dict) and set(r) <= legacy and isinstance(r.get("signatures"), list)
            for r in (routed, baseline)):
-        # Older diagnostic tools pass only signatures. CI requires both reports.
+        # Subtract archived signatures for diagnostics only. Gates replay both raw reports.
         for report in (routed, baseline):
-            counts = Counter(s.split("|", 1)[0] for s in report["signatures"])
-            if any(n >= drc_limit(kind) for kind, n in counts.items()):
+            sigs = report["signatures"]
+            if not all(isinstance(s, str) and s for s in sigs):
+                return None
+            counts = Counter(s.split("|", 1)[0] for s in sigs)
+            if (report.get("violations", len(sigs)) != len(sigs) or report.get("violation_types", counts) != counts
+                    or report.get("unconnected_truncated") or any(n >= drc_limit(kind) for kind, n in counts.items())):
                 return None
         return list((Counter(routed["signatures"]) - Counter(baseline["signatures"])).elements())
     return drc_comparison({"drc": routed, "unrouted_baseline": baseline})[0]
@@ -3566,8 +3577,8 @@ def round_trip_share(stages):
 def replay_refill(row):
     """Use the old defaults only for results without refill data."""
     pours = bool(row.get("pour_nets"))
-    return (row.get("refill_baseline", pours),
-            row.get("refill_routed", pours or row.get("router_kind") == "template-pcb"))
+    routed = "drc_comparison" in row or pours or row.get("router_kind") == "template-pcb"
+    return row.get("refill_baseline", pours), row.get("refill_routed", routed)
 
 
 def rescore(rows, reader=None):

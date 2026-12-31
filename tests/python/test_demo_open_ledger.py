@@ -17,6 +17,12 @@ sys.path.insert(0, str(ROOT / "tools"))
 import demo_open_ledger as ledger  # noqa: E402
 
 
+def clean_report():
+    return dict(kicad_version=ledger.KICAD, signatures=[],
+                physical_report=dict(coordinate_units="mm", included_severities=["error", "warning"],
+                                     violations=[], unconnected_items=[]))
+
+
 class DemoLedger(unittest.TestCase):
     def setUp(self):
         self.data = ledger.read(ledger.REFERENCE)
@@ -122,7 +128,7 @@ class DemoLedger(unittest.TestCase):
             self.assertEqual(self.cli("--router", "router", "--work", self.work, "--verify")[0], 1)
 
     def test_trial_checks_imported_session(self):
-        drc = dict(kicad_version=ledger.KICAD, signatures=[])
+        drc = clean_report()
         pcb = self.work / "StickHub.kicad_pcb"
         def route(command, **kwargs):
             Path(command[command.index("--output") + 1]).touch()
@@ -132,10 +138,14 @@ class DemoLedger(unittest.TestCase):
                 mock.patch.object(ledger.rt, "import_ses") as apply, \
                 mock.patch.object(ledger.rt, "drc", return_value=drc), \
                 mock.patch.object(ledger.rt, "class_width_issues", return_value=[]):
-            args = ("router", self.work, "StickHub", "local", ["--c10-pad-recovery"], {"signatures": []})
+            args = ("router", self.work, "StickHub", "local", ["--c10-pad-recovery"], clean_report())
             output, ses = ledger.run_trial(*args)
             apply.assert_called_once_with(str(pcb), str(ses), str(output))
-            drc["signatures"] = ["clearance"]
+            drc["physical_report"]["violations"] = [
+                dict(type="clearance", severity="error", items=[dict(description="Via", pos=dict(x=0, y=0))])]
+            with self.assertRaisesRegex(ValueError, "trial DRC"):
+                ledger.run_trial(*args)
+            drc["physical_report"].update(violations=[], truncated=True)
             with self.assertRaisesRegex(ValueError, "trial DRC"):
                 ledger.run_trial(*args)
             run.side_effect = None
@@ -198,7 +208,7 @@ class DemoLedger(unittest.TestCase):
         (self.work / "video.drc.json").write_text(json.dumps({"unconnected_items": [{"items": ends}]}))
         pcb, ses = self.work / "video.kicad_pcb", self.work / "video.ses"
         ses.write_text("(session video (routes (resolution um 10)))")
-        drc = dict(kicad_version=ledger.KICAD, signatures=[], unconnected=1, unconnected_nets={net: 1})
+        drc = dict(clean_report(), unconnected=1, unconnected_nets={net: 1})
         report = dict(stopped_early=False, large_pages={"requested": False}, connections=1,
                       connections_routed=0, expansions=110, phases=[dict(phase="explain", expansions=10)])
         score = dict(count_method=dict(connections="pcbnew", unconnected="pcbnew"), connections=1,

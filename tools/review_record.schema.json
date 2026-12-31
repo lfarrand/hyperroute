@@ -204,6 +204,7 @@
       "additionalProperties": false,
       "required": ["severities", "checks_off", "input", "output", "new", "removed", "unchanged"],
       "properties": {
+        "physical_verdict": {"enum": ["clean", "new", "unknown"]},
         "severities": {"$ref": "#/$defs/strings"},
         "checks_off": {
           "type": "array",

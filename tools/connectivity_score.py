@@ -421,11 +421,7 @@ def load_drc_report(path):
     """Load a KiCad JSON DRC report (returns dict with `violations` and `unconnected_items`)."""
     with open(path, encoding="utf-8") as f:
         data = json.load(f)
-    return {
-        "violations": list(data.get("violations") or []),
-        "unconnected_items": list(data.get("unconnected_items") or []),
-        "report": path,
-    }
+    return dict(data, report=path)
 
 
 def new_drc_violations(routed_drc, baseline_drc=None):
@@ -573,6 +569,7 @@ def score_board_snapshot(
     count_timed_out_as_zero=True,
     nested_alias_ambiguities=None,
     include_pads=True,
+    require_drc=False,
 ):
     """Score one board from pure-Python snapshots (no KiCad required).
 
@@ -744,9 +741,13 @@ def score_board_snapshot(
         routed_pads, _, _ = assign_physical_pad_ids(routed_raw_pads)
 
     ids_ok, id_issues = _check_pad_identity_preservation(base_pads, routed_pads)
-    new_viols = new_drc_violations(routed_drc, baseline_drc)
+    # The connectivity controls use pad snapshots only. Board replays require both reports.
+    if require_drc or any("coordinate_units" in (r or {}) for r in (baseline_drc, routed_drc)):
+        new_viols, _ = rt.drc_comparison({"drc": routed_drc, "unrouted_baseline": baseline_drc}, records=True)
+    else:
+        new_viols = new_drc_violations(routed_drc, baseline_drc)
     drc_attr = attribute_drc_violations(
-        new_viols,
+        new_viols or [],
         item_nets=routed_snapshot.get("item_nets"),
         pad_records=routed_pads,
     )
@@ -773,7 +774,7 @@ def score_board_snapshot(
 
         net_viols = drc_attr["by_net"].get(net, [])
         net_vtypes = dict(sorted(Counter(str(v.get("type") or "unknown") for v in net_viols).items()))
-        net_drc_clean = (len(net_viols) == 0) and (unattributed_count == 0)
+        net_drc_clean = new_viols is not None and not net_viols and not unattributed_count
 
         if is_routable:
             open_total += net_open
@@ -823,13 +824,13 @@ def score_board_snapshot(
     if routable_nets > 0:
         clean_net_pct = round(100.0 * clean_complete_nets / routable_nets, 2)
     else:
-        clean_net_pct = 100.0 if (len(new_viols) == 0 and split_total == 0) else 0.0
+        clean_net_pct = 100.0 if (new_viols == [] and split_total == 0) else 0.0
 
     if total_independent > 0:
         clean_conn_pct = round(100.0 * clean_connected_total / total_independent, 2)
         raw_conn_pct = round(100.0 * raw_connected_total / total_independent, 2)
     else:
-        clean_conn_pct = 100.0 if (len(new_viols) == 0 and split_total == 0) else 0.0
+        clean_conn_pct = 100.0 if (new_viols == [] and split_total == 0) else 0.0
         raw_conn_pct = 100.0 if split_total == 0 else 0.0
 
     copper = routed_snapshot.get("copper") or {}
@@ -873,7 +874,7 @@ def score_board_snapshot(
             "opens": open_total,
             "opens_all_pads": kicad_routed_all,
             "shorts": drc_attr["shorts"],
-            "new_drc_violations": len(new_viols),
+            "new_drc_violations": None if new_viols is None else len(new_viols),
             "new_drc_by_type": drc_attr["by_type"],
             "baseline_drc_violations": len(base_drc_violations),
             "routed_drc_violations": routed_drc_count,
@@ -1061,9 +1062,12 @@ def evaluate_assertions(spec, board_score, copper_diff=None, refusal_reported=Fa
     exec_status = board_score.get("execution_status", "ok")
     nets = board_score.get("nets") or {}
     native = board_score.get("native_metrics") or {}
-    new_drc = int(native.get("new_drc_violations", 0))
+    new_drc = native.get("new_drc_violations", 0)
 
     safety_failures = []
+    if new_drc is None:
+        safety_failures.append("The DRC result is unknown.")
+        new_drc = 0
     refusal_failures = []
     intent_failures = []
     checks = {}
@@ -1260,7 +1264,8 @@ def summarize_scores(board_scores, assertion_results=None):
     raw_indep = sum(s["independent_connections"]["raw_connected"] for s in board_scores)
     total_opens = sum(s["native_metrics"]["opens"] for s in board_scores)
     total_shorts = sum(s["native_metrics"]["shorts"] for s in board_scores)
-    total_new_drc = sum(s["native_metrics"]["new_drc_violations"] for s in board_scores)
+    counts = [s["native_metrics"]["new_drc_violations"] for s in board_scores]
+    total_new_drc = None if None in counts else sum(counts)
     total_vias = sum(s["native_metrics"]["vias"] for s in board_scores)
     total_wire_mm = round(sum(s["native_metrics"]["wire_length_mm"] for s in board_scores), 1)
     total_off_board = sum(s["denominators"]["off_board_connections_excluded"] for s in board_scores)
@@ -1348,7 +1353,7 @@ def format_markdown_table(summary):
             f"| {s['board']} | {s['execution_status']} | "
             f"{wn['clean_complete']}/{wn['routable']} | {wn['clean_percent']:.1f} | "
             f"{ic['clean_connected']}/{ic['total']} | {ic['clean_percent']:.1f} | "
-            f"{nm['opens']} | {nm['shorts']} | {nm['new_drc_violations']} | "
+            f"{nm['opens']} | {nm['shorts']} | {nm['new_drc_violations'] if nm['new_drc_violations'] is not None else 'unknown'} | "
             f"{nm['vias']} | {nm['wire_length_mm']:.1f} | {match} |"
         )
     wn = summary["whole_nets"]
@@ -1360,7 +1365,7 @@ def format_markdown_table(summary):
         f"{summary['execution_counts'].get('ok', 0)}/{summary['boards_total']} ok | "
         f"**{wn['clean_complete']}/{wn['routable']}** | **{wn['clean_percent']:.1f}** | "
         f"**{ic['clean_connected']}/{ic['total']}** | **{ic['clean_percent']:.1f}** | "
-        f"**{nm['opens']}** | **{nm['shorts']}** | **{nm['new_drc_violations']}** | "
+        f"**{nm['opens']}** | **{nm['shorts']}** | **{nm['new_drc_violations'] if nm['new_drc_violations'] is not None else 'unknown'}** | "
         f"**{nm['vias']}** | **{nm['wire_length_mm']:.1f}** | "
         f"**{disc} discrepancies** |"
     )
@@ -1512,6 +1517,7 @@ def score_kicad_pair(
         routed_snap,
         baseline_drc=base_drc,
         routed_drc=routed_drc,
+        require_drc=True,
         execution_status=execution_status,
         execution_error=execution_error,
         count_timed_out_as_zero=count_timed_out_as_zero,
