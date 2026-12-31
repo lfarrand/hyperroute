@@ -12,6 +12,11 @@
 
 namespace kr {
 namespace {
+constexpr std::string_view kViaCode = "pdn.three_term_via_starved";
+constexpr std::string_view kBypassCode = "pdn.three_term_non_through_plane";
+constexpr std::string_view kCurrentCode = "pdn.three_term_dc_current_exceeded";
+constexpr std::string_view kDropCode = "pdn.three_term_ir_drop_exceeded";
+
 using Complex = std::complex<double>;
 bool positive(double x) {
     return x > 0 && std::isfinite(x);
@@ -114,7 +119,7 @@ FeedthroughAudit audit_feedthrough(const KiCadPcb& pcb, std::string_view ref, st
             }
         if (bypass) {
             r.wiring = FeedthroughWiring::NonThroughShunt;
-            r.findings.push_back("pdn.three_term_non_through_plane");
+            r.findings.push_back(kBypassCode);
         } else if (path.empty() || supply.from(b).empty())
             return r;
     }
@@ -123,8 +128,8 @@ FeedthroughAudit audit_feedthrough(const KiCadPcb& pcb, std::string_view ref, st
     const bool cut = r.wiring == FeedthroughWiring::ThroughCut;
     r.drop_v = cut ? std::abs(dc) * 2 * p.arm_ohm : 0;
     if (!std::isfinite(r.drop_v)) return r;
-    if (cut && std::abs(dc) > p.rated_a) r.findings.push_back("pdn.three_term_dc_current_exceeded");
-    if (r.drop_v > p.max_drop_v) r.findings.push_back("pdn.three_term_ir_drop_exceeded");
+    if (cut && std::abs(dc) > p.rated_a) r.findings.push_back(kCurrentCode);
+    if (r.drop_v > p.max_drop_v) r.findings.push_back(kDropCode);
     if (!positive(p.arm_h) || !positive(p.ground_h) || !positive(p.capacitance_f) || !positive(p.esr_ohm) ||
         !positive(p.baseline_esl_h) || !positive(p.baseline_esr_ohm) || s.return_layer.empty() ||
         s.return_layer == fp->layer || !positive(s.via_h) || !positive(s.stub_h_per_mm) ||
@@ -153,7 +158,7 @@ FeedthroughAudit audit_feedthrough(const KiCadPcb& pcb, std::string_view ref, st
         reciprocal += 1 / (s.via_h + s.stub_h_per_mm * length / 1000);
     }
     if (r.stubs_mm[0].empty() || r.stubs_mm[1].empty() || reciprocal < 1 / s.via_h)
-        r.findings.push_back("pdn.three_term_via_starved");
+        r.findings.push_back(kViaCode);
     if (!positive(reciprocal)) return r;
     r.side_h = 1 / reciprocal;
     for (int mhz = 10; mhz <= 1000; mhz += 10) {
