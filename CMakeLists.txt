@@ -245,6 +245,8 @@ add_library(kr_core STATIC
   src/prog_recovery_access.cpp
   src/commutation_loop.cpp
   src/emc_audit.cpp
+  src/shell_esd_audit.hpp
+  src/shell_esd_audit.cpp
   src/rf_regulatory_ota.cpp
   src/emc_system_receiver.cpp
   src/panel.cpp
