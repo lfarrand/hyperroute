@@ -499,6 +499,34 @@ The `kind` field selects the calculation.
 Run `ngspice -n -b tests/fixtures/specialty_power_rf.cir` to check the circuit references
 in `tests/test_specialty_power_rf.cpp`.
 
+## Connector and pin function checks (item 985)
+
+The library API in `include/kr/connector_pin_function_audit.hpp` takes data from the
+part drawing and circuit. The caller supplies the plug, candidate sockets and intended
+orientations. Use the same interface ID for mechanically compatible parts. Give both faces
+the same axes and origin in the straight pose. Specify all dimensions in micrometres.
+The coordinate limit is ±10 m. Include clearance in the rectangular projections of the
+body, walls, tabs and slots over the insertion stroke. Declare a mirror only if the
+assembly permits that flip. The family name alone cannot establish that a pose fits.
+
+`src/connector_pin_function_audit.cpp` aligns pairs of centres at whole pitch offsets.
+It checks each shared orientation. A tab must fit a slot. A wall must clear the opposite
+body, walls and tabs. Only a pin outside the other body can miss a contact. The result
+lists the physical pairs for each reachable pose. TX must meet RX. The other protocol
+contacts must keep their polarity. Missing geometry or an unknown role gives
+`pincheck.unassessed`. Use this model only for straight insertion with a fixed cross section.
+
+For a keyed row, supply the effective make and release reaches of each contact pair.
+Give the local tolerance and the limits of the common tilt tangent. The reach at position
+`x` includes `(x - datum) * tan(angle)`. Subtraction cancels the shared datum.
+The sign of `x_ground - x_other` selects one tilt limit for both contacts. Each ground
+must close first and open last. A tie fails. This check covers sequence only.
+
+The switch check uses the two fixed pairs from the drawing. The device check compares
+physical terminals with the wired functions. The diode check uses the declared off-state
+voltages and forward threshold. The bias check interpolates within a cited part curve.
+The crystal check compares the exact fraction `C1 * C2 / (C1 + C2) + Cstray` with the
+target range. It accepts values up to 10^9 fF. The tests use synthetic declarations.
 ## Installed antennas
 
 `AntennaIntent` schema 1 describes a printed radiator or a discrete assembly and its board

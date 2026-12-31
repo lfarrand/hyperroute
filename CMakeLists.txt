@@ -202,6 +202,7 @@ add_library(kr_core STATIC
   src/movable_fills.cpp
   src/channel_arrays.cpp
   src/connector_edges.cpp
+  src/connector_pin_function_audit.cpp
   src/gpu_placer.cpp
   src/legalize_runs.cpp
   src/placer.cpp
@@ -1561,6 +1562,7 @@ if(KR_BUILD_TESTS)
     target_compile_options(test_hr_asset_format PRIVATE -Wall -Wextra $<$<BOOL:${KR_WERROR}>:-Werror>)
   endif()
   add_test(NAME test_hr_asset_format COMMAND test_hr_asset_format)
+  target_sources(kr_tests PRIVATE tests/test_connector_pin_function_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_non_pad_aperture_verify.cpp)
   target_sources(kr_tests PRIVATE tests/test_antenna_intent.cpp)
   target_sources(kr_tests PRIVATE tests/test_coax_launch_synth.cpp)

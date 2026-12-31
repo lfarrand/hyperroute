@@ -5963,6 +5963,7 @@ The board has this fault now: a connection, a part or a level that the circuit n
 | `copper_touching` | Copper objects that must be separate touch or overlap. |
 | `power_stage.terminal_unconnected`, `power_stage.terminal_disconnected`, `power_stage.missing_zone`, `power_stage.unfilled_zone` | The copper that must supply a power pin is absent. |
 | `backdrill_cuts_copper` | The backdrill removes a connection that the net needs. |
+| `pincheck.wiring` | The pin map or the current path conflicts with the circuit. |
 | `pin_voltage.definite_excess` | Each permitted input voltage is above the limit of the pin, so the part can fail at once. |
 | `boot.wrong_level` | The pin selects the wrong boot state at reset release. |
 | `passive_rating.voltage_exceeded`, `passive_rating.power_exceeded`, `passive_rating.current_exceeded` | The working voltage, power or current of a passive part is above its rated limit, so the part can fail. |
@@ -5998,6 +5999,10 @@ The circuit can operate, but production, heat, noise or time can stop it. A chec
 | `below_min_pth_annular_ring`, `below_min_surface_pad_width`, `below_min_via_annular_ring`, `below_min_via_pad`, `below_min_via_drill`, `below_min_plated_slot_width`, `below_min_plated_slot_length_ratio`, `preflight.annular`, `min_drill`, `fab-rules.min-drill`, `fab-rules.max-drill-aspect` | The ring, the plating, the pad width or the slot geometry of the feature can be bad, so the connection can open later. |
 | `supply.unsupported_memory` | An unsupported memory effect can change the result after an event. |
 | `boot.indeterminate` | The pin has no guaranteed logic state during the sample. |
+| `pincheck.wrong_mate` | The plug can make contact in an incorrect position. |
+| `pincheck.order` | Ground can close too late or open too early. |
+| `pincheck.capacitance` | The effective capacitance is outside the specified limits. |
+| `pincheck.unassessed` | The check lacks valid input data. |
 | `pin_voltage.possible_excess` | A part of the permitted input range is above the limit of the pin. |
 | `passive_rating.voltage_margin`, `passive_rating.power_margin`, `passive_rating.current_margin` | A passive part operates within its absolute limit, but above the stated margin. |
 | `MisplacedPin1Marker`, `MissingPin1Marker`, `HiddenPin1Marker`, `PolarityLabelMismatch` | A person can fit the part or the plug in the wrong direction. |
@@ -6087,6 +6092,11 @@ or `status` field is an explanation and has no row.
 | --- | --- | --- | --- |
 | [`SenseTapViolation`](troubleshooting/open-connection.md) | The sense pin has no permitted connection to the load. | The first junction on the load copper, the distance to the permitted pad and the tap radius. | Connect the sense trace directly to a permitted pad. Keep it clear of the other load pads. |
 | [`QuietZoneViolation`](troubleshooting/more-drc-errors.md) | Sense copper is too close to switch copper. | The edge clearance on the specified layers and the minimum clearance. | Move the sense trace or via outside the quiet zone. |
+| [`pincheck.wiring`](troubleshooting/more-drc-errors.md) | The pin map or the current path conflicts with the circuit. | Physical pin names, fixed pairs or the diode voltage. | Check the pin numbers against the part drawing. |
+| [`pincheck.wrong_mate`](troubleshooting/more-drc-errors.md) | The plug can make contact in an incorrect position. | Socket, orientation, offset and contact pairs. | Add a key or change the interface. |
+| [`pincheck.order`](troubleshooting/more-drc-errors.md) | Ground can close too late or open too early. | The contact pair and its minimum margin at one tilt. | Increase the ground contact reach. |
+| [`pincheck.capacitance`](troubleshooting/more-drc-errors.md) | The effective capacitance is outside the specified limits. | The bias curve or the crystal load calculation. | Check the part data and the circuit limits. |
+| [`pincheck.unassessed`](troubleshooting/rule-not-supported.md) | The check lacks valid input data. | The affected pins or part and the missing data. | Supply the missing data before you use the result. |
 | [`pin_voltage.definite_excess`](troubleshooting/more-drc-errors.md) | All of the declared input range is above the limit. | Lowest input against the limit at the highest local supply, in microvolts. | Change the drive path or the power sequence, or add protection to the input. |
 | [`supply.unsupported_memory`](troubleshooting/rule-not-supported.md) | The model specifies an unsupported memory effect. | The event, latch or model field. | Use Boolean latches only if they fully describe the effect. |
 | [`boot.wrong_level`](troubleshooting/more-drc-errors.md) | The boot state is incorrect. | The full input interval against VIL and VIH. | Correct the pulls or the drive at reset release. |
