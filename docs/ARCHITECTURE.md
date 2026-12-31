@@ -8358,6 +8358,83 @@ a proposal uses derived data. Each export checks the grant, parent chain and cur
 Treat exports as snapshots. Check again before use. Withdrawal cannot erase copies outside
 the managed library.
 
+## Offline verifier-guided training evidence (item 968)
+
+`tools/ai_rlvr_distill.py` prepares examples, preferences and inactive GGUF
+builds. It never trains a model, signs an approval, runs a sealed evaluation
+or edits an installed pack. Keep the work directory private. The library
+owner must supply **independent** verifier results, grants, source owners
+and a complete directory of owner locks, including retired ones. A model
+may supply only the response. A hash binds bytes and cannot attest to the
+truth or completeness of a verifier log.
+
+All commands require `--input FILE --locks DIRECTORY --out DIRECTORY`.
+Use a fresh destination except when checking a previous quantization.
+The lock directory contains metadata only. Every nested
+`sealed_panel_*_lock.json` must give a nonempty `owners` or `sealed_owners`
+list of owner strings or objects with an `owner` string. The tool excludes
+the union after trimming and case folding. A missing lock set, malformed
+list or overlap, even in a losing rollout, stops the run. Keep panel cases
+out of this directory and all training and dev inputs.
+
+Use UTF-8 JSON Lines, one complete record per line. For `filter`,
+`grpo-pairs` and `distill-pack` supply these fields.
+
+- Each group shares `case_id`, `owner`, `split` (`train`), `prompt`,
+  `source_sha256` and the booleans `parent_correct`, `missing_fact` and
+  `anchor`. Only independently grounded real-board or safety examples
+  count as anchors.
+- Each rollout adds `teacher`, `teacher_sha256`, `response` and `verifier`.
+  Digests are lowercase SHA-256. The verifier's `trace_sha256` hashes
+  `circuit_memory.canonical_json` of the entire row without `verifier`.
+- The other verifier fields are boolean `exact`, `citations`, `auto_fix`,
+  `rollback`, `abstention`, `spice` and `delimiter_safe`, plus integer
+  `new_drc` and `invented_citations`. The independent checker must resolve
+  applicability and report every gate. Only all true and both counts zero
+  pass. On missing facts, a guess fails `abstention`.
+
+`filter` writes one verified winner per passing case to `winners.jsonl`,
+breaking ties by smallest trace digest. `grpo-pairs` writes `rewards.jsonl`
+for every rollout. A lost parent-correct case or missing-fact guess gets
+`--penalty` (default −10), a verified gain gets +1 and a tie gets 0.
+`dpo.jsonl` pairs the winner with distinct failing answers from its case.
+Unsafe delimiters never enter either side. An empty selection supplies
+no training examples.
+
+`distill-pack --student Lite|Fast --grants FILE --owners FILE --license ID`
+rechecks the winners. Supply the item 634 registry and a JSON map from
+each source digest, including teacher ancestry, to its owner. The packet
+requires MoE (30B-A3B) or Pro (8B) winners, at least 30% anchors and
+approved training uses. It writes student-labelled `traces.jsonl` for Lite
+(1.7B) or Fast (4B), a proposed `grants.json` with that file's digest as
+a private model derivative, and `manifest.json` with the full item 634
+lineage hash. Register actual trained weights separately. No permission
+is granted by the packet.
+
+For `quantize-gate` use training-only calibration rows containing just
+`owner`, `split` (`train`) and `text`. Choose `Q8_0` or `Q6_K`. Run each
+precision in a separate directory with trusted local llama.cpp binaries.
+
+```sh
+tool=tools/ai_rlvr_distill.py
+python3 "$tool" quantize-gate --input train.jsonl --locks locks --out q8 \
+  --bf16 parent.gguf --quant Q8_0 --bin-dir "$LLAMA_BIN"
+# Run the independent development checker on both models before continuing.
+python3 "$tool" quantize-gate --input train.jsonl --locks locks --out q8 \
+  --bf16 parent.gguf --quant Q8_0 --dev dev.json
+```
+
+The build produces `calibration.txt`, `imatrix.dat`, the GGUF and
+`build.json`. It is ineligible until the second call verifies all hashes
+and an independent report with `parent_sha256`, `candidate_sha256` and
+two lists, `parent` and `candidate`. Each score has `case_id`, `owner`,
+`split` (`dev`) and boolean `correct`. Both lists must cover identical
+cases and owners outside calibration and the locks. At least one parent
+case must pass. Any loss disqualifies the export, even with gains elsewhere.
+Only a successful check prints eligibility for separate item 634/813
+evaluation. Release approval stays false. See the [M4 Pro development
+screen](../bench/sweeps/2026-12-31_m4pro-ai-responsiveness-and-item968/README.md).
+
 ## Qualify a local model update (item 634)
 
 `tools/ai_model_qualify.py` selects one approved generation per private directory.

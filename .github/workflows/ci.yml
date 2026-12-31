@@ -651,6 +651,7 @@ jobs:
           run_bg test_local_certification 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_certification.py || rc=1'
           run_bg test_local_circuit_eval 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_eval.py || rc=1'
           run_bg test_ai_model_qualify 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_model_qualify.py || rc=1'
+          run_bg test_ai_rlvr_distill 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_rlvr_distill.py || rc=1'
           run_bg test_ai_lora_trainer 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ai_lora_trainer.py || rc=1'
           run_bg test_local_circuit_coreml 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_coreml.py || rc=1'
           run_bg test_local_circuit_gpu 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_local_circuit_gpu.py || rc=1'
