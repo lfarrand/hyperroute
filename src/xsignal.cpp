@@ -21,6 +21,7 @@
 #include "kr/diff_pair_router.hpp"
 #include "kr/exact_geometry.hpp"
 #include "kr/length_match.hpp"
+#include "kr/input_sha256.hpp"
 #include "strict_json.hpp"
 
 namespace kr {
@@ -792,7 +793,13 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
     };
 
     if (!spec.series_components.empty()) {
+        std::set<std::string> seen;
         for (const auto& sc : spec.series_components) {
+            if (!seen.insert(sc.ref).second) {
+                out_findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", spec.name,
+                                                    "The path repeats the series part " + sc.ref + "."));
+                return meas;
+            }
             const KiCadFootprint* fp = find_fp(sc.ref);
             if (!fp) {
                 meas.status = "unassessed";
@@ -1164,7 +1171,7 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
         se.out_pin = br.pad_b->pad_number;
         se.in_net = br.pad_a->net_name;
         se.out_net = br.pad_b->net_name;
-        se.delay_declared = br.delay_ps.has_value();
+        se.delay_declared = br.delay_ps && std::isfinite(*br.delay_ps) && *br.delay_ps >= 0;
         g.add_edge(std::move(se));
     }
 
@@ -1369,6 +1376,17 @@ XSignalMeasurement measure_one_xsignal(const KiCadPcb& pcb, const XSignalSpec& s
 
     meas.start_package = resolve_endpoint_delay(*start_pad, spec.start_package_delay_ps);
     meas.end_package = resolve_endpoint_delay(*end_pad, spec.end_package_delay_ps);
+    // Include the raw pad values. An override can hide a change to the pin table.
+    auto pin_data = [](const KiCadPad& pad) {
+        std::ostringstream key;
+        key.imbue(std::locale::classic());
+        key << std::setprecision(std::numeric_limits<double>::max_digits10)
+            << std::quoted(pad.uuid) << ' ' << pad.position_um.x << ' ' << pad.position_um.y
+            << ' ' << delay_value(pad.package_delay_ps) << ' ' << delay_value(pad.package_length_um);
+        return key.str();
+    };
+    meas.delay_inputs = input_sha256(serialize_one_xsignal(spec) + "/" + pin_data(*start_pad) +
+                                      "/" + pin_data(*end_pad));
     meas.start_package_delay_ps = meas.start_package.ps.value_or(0);
     meas.end_package_delay_ps = meas.end_package.ps.value_or(0);
     meas.die_length_mm = (meas.start_package.length_um.value_or(0) + meas.end_package.length_um.value_or(0)) / 1000;
@@ -1648,13 +1666,21 @@ std::string StackupDelayModel::status_name() const {
 // Series passive discovery and automatic xSignal topology discovery
 // ---------------------------------------------------------------------------
 
+std::string delay_value(std::optional<double> ps) {
+    if (!ps || !std::isfinite(*ps) || *ps < 0) return "null";
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10) << canonical_number(*ps);
+    return out.str();
+}
+
 EndpointDelay resolve_endpoint_delay(const KiCadPad& pad, std::optional<double> override_ps) {
     const auto length = pad.package_length_um;
     const auto time = override_ps ? override_ps : pad.package_delay_ps;
     auto bad = [](auto v) { return v && (!std::isfinite(*v) || *v < 0); };
     if (bad(length) || bad(time)) return {{}, {}, "invalid"};
-    if (time) return {time, length, override_ps ? "override" : "die_delay"};
-    if (length) return {*length / 149.896229, length, "estimated_from_die_length"};
+    if (time) return {time, length, override_ps ? "override" : "declared_pad_time"};
+    if (length) return {*length / 149.896229, length, "estimated_from_length"};
     return {};
 }
 
@@ -2137,18 +2163,25 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
     }
 
     // Explicit declarations for one physical pin must agree across paths.
-    std::map<const KiCadPad*, double> declared;
+    std::map<const KiCadPad*, std::map<double, std::vector<std::size_t>>> declared;
     for (const auto& [name, path] : merged_xs) {
         auto check = [&](const std::string& pin, std::optional<double> ps) {
             const auto* pad = find_pad_by_spec(pcb, pin);
-            if (pad && ps && declared.emplace(pad, *ps).first->second != *ps) {
-                rep.xsignals[xs_index.at(name)].status = "unassessed";
-                rep.findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", name,
-                                                    "Conflicting package overrides for " + pin));
-            }
+            if (pad && ps && std::isfinite(*ps)) declared[pad][*ps].push_back(xs_index.at(name));
         };
         check(path.start_pin, path.start_package_delay_ps);
         check(path.end_pin, path.end_package_delay_ps);
+    }
+    for (const auto& [pad, values] : declared) {
+        if (values.size() < 2) continue;
+        for (const auto& [_, paths] : values) {
+            for (auto index : paths) {
+                auto& m = rep.xsignals[index];
+                m.status = "unassessed";
+                rep.findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", m.name,
+                    "Conflicting package overrides for " + pad->footprint_ref + "-" + pad->pad_number));
+            }
+        }
     }
 
     // Evaluate differential pairs.
@@ -2286,6 +2319,8 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
             gs.members.push_back(mname);
             member_indices.push_back(it->second);
         }
+        // A time target without a tolerance requires an exact match within the audit precision.
+        if (grp.target_delay_ps && !gs.tolerance_ps) gs.tolerance_ps = 0;
         if (member_indices.empty() || member_indices.size() != grp.xsignal_names.size()) {
             auto finding = make_finding(XSignalFindingKind::Unassessed, "error", "",
                 "The xSignal group '" + gname + "' is empty or has a missing member.");
@@ -2385,6 +2420,27 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
         rep.groups.push_back(std::move(gs));
     }
 
+    // Bind each path to its actual nets, series pins and applicable limits.
+    for (auto& m : rep.xsignals) {
+        auto path = merged_xs.at(m.name);
+        path.ordered_nets = m.net_names;
+        path.start_package_delay_ps.reset();
+        path.end_package_delay_ps.reset();
+        path.series_components.clear();
+        for (const auto& part : m.series_components)
+            path.series_components.push_back({part.ref, part.kind, part.in_pin, part.out_pin, {}});
+        auto key = serialize_one_xsignal(path);
+        for (const auto& [_, group] : merged_groups)
+            if (std::ranges::find(group.xsignal_names, m.name) != group.xsignal_names.end())
+                key += serialize_one_group(group);
+        for (const auto& pair : rep.diff_pairs) {
+            if (pair.positive_xsignal != m.name && pair.negative_xsignal != m.name) continue;
+            key += json_escape(pair.positive_xsignal) + json_escape(pair.negative_xsignal) +
+                   "/" + delay_value(pair.skew_limit_ps) + "/" + delay_value(pair.skew_limit_mm);
+        }
+        m.timing_binding = input_sha256(key);
+    }
+
     // Sort findings deterministically.
     std::sort(rep.findings.begin(), rep.findings.end(), [](const XSignalFinding& a, const XSignalFinding& b) {
         return std::tie(a.severity, a.code, a.xsignal_name, a.component, a.message) <
@@ -2449,8 +2505,8 @@ std::string format_xsignal_audit_json(const XSignalAuditReport& report) {
         o << "      \"via_barrel_length_mm\": " << fmt_num(m.via_barrel_length_mm, 4) << ",\n";
         o << "      \"via_barrel_delay_ps\": " << fmt_num(m.via_barrel_delay_ps, 4) << ",\n";
         o << "      \"series_delay_ps\": " << fmt_num(m.series_delay_ps, 4) << ",\n";
-        o << "      \"start_package_delay_ps\": " << fmt_num(m.start_package_delay_ps, 4) << ",\n";
-        o << "      \"end_package_delay_ps\": " << fmt_num(m.end_package_delay_ps, 4) << ",\n";
+        o << "      \"start_package_delay_ps\": " << delay_value(m.start_package.ps) << ",\n";
+        o << "      \"end_package_delay_ps\": " << delay_value(m.end_package.ps) << ",\n";
         o << "      \"start_package_source\": " << json_escape(m.start_package.source) << ",\n";
         o << "      \"end_package_source\": " << json_escape(m.end_package.source) << ",\n";
         o << "      \"delays_declared\": " << (m.delays_declared ? "true" : "false") << ",\n";
@@ -2499,7 +2555,8 @@ std::string format_xsignal_audit_json(const XSignalAuditReport& report) {
               << ", \"out_pin\": " << json_escape(sc.out_pin)
               << ", \"in_net\": " << json_escape(sc.in_net)
               << ", \"out_net\": " << json_escape(sc.out_net)
-              << ", \"propagation_delay_ps\": " << fmt_num(sc.propagation_delay_ps, 4)
+              << ", \"propagation_delay_ps\": " << (sc.delay_declared ? delay_value(sc.propagation_delay_ps) : "null")
+              << ", \"source\": " << json_escape(sc.source())
               << ", \"delay_declared\": " << (sc.delay_declared ? "true" : "false") << "}";
         }
         o << "]\n    }";
@@ -2593,13 +2650,18 @@ std::string render_xsignal_audit_html(const XSignalAuditReport& report) {
             std::string parts;
             for (std::size_t i = 0; i < m.series_components.size(); ++i) {
                 if (i > 0) parts += ", ";
-                parts += m.series_components[i].ref;
+                const auto& part = m.series_components[i];
+                parts += part.ref + " (" + part.source() + ")";
+                if (part.delay_declared) parts += " " + delay_value(part.propagation_delay_ps) + " ps";
             }
+            auto pin = [](const std::string& name, const EndpointDelay& delay) {
+                return name + " (" + delay.source + ")" + (delay.ps ? " " + delay_value(delay.ps) + " ps" : "");
+            };
             std::string skew_str = "-";
             if (m.intra_pair_skew_ps) skew_str = fmt_num(*m.intra_pair_skew_ps, 3) + " ps (pair)";
             else if (m.group_skew_ps) skew_str = fmt_num(*m.group_skew_ps, 3) + " ps (group)";
             o << "      <tr><td>" << html_escape(m.name)
-              << "</td><td>" << html_escape(m.start_pin + " -> " + m.end_pin)
+              << "</td><td>" << html_escape(pin(m.start_pin, m.start_package) + " -> " + pin(m.end_pin, m.end_package))
               << "</td><td>" << html_escape(parts.empty() ? "-" : parts)
               << "</td><td>" << m.vias.size()
               << "</td><td>" << fmt_num(m.total_length_mm, 3)

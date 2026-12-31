@@ -122,8 +122,7 @@ struct XSignalSpec;
 struct XSignalMeasurement;
 struct DiffPairInspectReport;
 
-// The xSignal specification supplies explicit package delays. An audit can
-// otherwise encode an unknown pin delay as zero. Unresolved paths stay empty.
+// Use declared times from a passing audit. Reject stale overrides and missing data.
 ProtocolPath protocol_path(const XSignalSpec& spec, const XSignalMeasurement& measurement);
 // Import signed skew and the impedance extreme furthest from the target.
 // Supply loss, stub, coupling and any required COM measurements separately.

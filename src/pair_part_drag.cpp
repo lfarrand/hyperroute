@@ -257,7 +257,7 @@ bool pads_clear(const Board& b, const std::string& ref, const std::vector<Item>&
     return true;
 }
 
-bool within_limits(const Board& b, const DragPair& pair, const std::vector<Item>& items) {
+bool within_limits(const Board& b, const DragPair& pair, const std::vector<Item>& items, bool live) {
     const int p = b.fixed_wires[pair.p.wire].net, n = b.fixed_wires[pair.n.wire].net;
     auto delay = [&](int net, double ps) {
         for (const auto& w : b.fixed_wires) {
@@ -268,11 +268,13 @@ bool within_limits(const Board& b, const DragPair& pair, const std::vector<Item>
         }
         return ps;
     };
-    const double dp = delay(p, pair.fixed_p_ps), dn = delay(n, pair.fixed_n_ps);
-    if (!(pair.fixed_p_ps >= 0 && pair.fixed_n_ps >= 0 && dp >= 0 && dn >= 0 &&
-          std::isfinite(pair.max_delay_ps) && std::max(dp, dn) <= pair.max_delay_ps &&
-          std::isfinite(pair.max_skew_ps) && std::abs(dp - dn) <= pair.max_skew_ps &&
-          valid_length_um(pair.min_gap_um))) return false;
+    if (!valid_length_um(pair.min_gap_um) || !std::isfinite(pair.max_delay_ps) ||
+        !std::isfinite(pair.max_skew_ps)) return false;
+    if (!live) {
+        const double dp = delay(p, pair.fixed_p_ps), dn = delay(n, pair.fixed_n_ps);
+        if (!(pair.fixed_p_ps >= 0 && pair.fixed_n_ps >= 0 && dp >= 0 && dn >= 0 &&
+              std::max(dp, dn) <= pair.max_delay_ps && std::abs(dp - dn) <= pair.max_skew_ps)) return false;
+    }
     for (const auto& a : items) {
         if (a.net != p) continue;
         for (const auto& s : items)
@@ -316,7 +318,7 @@ bool legal(const Board& b, Board& next, const PairPartRules& rules, const Router
     for (const auto& pair : rules.pairs) {
         const int p = b.fixed_wires[pair.p.wire].net, n = b.fixed_wires[pair.n.wire].net;
         if (!affected.contains(p) && !affected.contains(n)) continue;
-        if (!within_limits(next, pair, items)) return false;
+        if (!within_limits(next, pair, items, bool(rules.timing))) return false;
         affected.erase(p);
         affected.erase(n);
     }
@@ -382,7 +384,8 @@ PairPartDrag::PairPartDrag(Board& board, Selection selection, PairPartRules rule
 
 namespace {
 
-XSignalAuditReport measure_drag(const Board& board, const DragTiming& binding) {
+XSignalAuditReport measure_drag(const Board& board, const PairPartRules& rules) {
+    const auto& binding = *rules.timing;
     KiCadPcb pcb;
     pcb.layers = binding.pin_table.layers;
     pcb.stackup = binding.pin_table.stackup;
@@ -423,7 +426,38 @@ XSignalAuditReport measure_drag(const Board& board, const DragTiming& binding) {
     }
     auto options = binding.options;
     options.discoveries = binding.paths.discoveries;
-    return audit_xsignals(pcb, binding.paths.xsignals, binding.paths.groups, options);
+    auto report = audit_xsignals(pcb, binding.paths.xsignals, binding.paths.groups, options);
+    if (report.status != "pass") return report;
+    for (const auto& pair : rules.pairs) {
+        auto leg = [&](DragSegment segment) -> XSignalMeasurement* {
+            const auto& net = board.nets[board.fixed_wires[segment.wire].net].name;
+            XSignalMeasurement* match = nullptr;
+            for (auto& path : report.xsignals) {
+                if (std::ranges::find(path.net_names, net) == path.net_names.end()) continue;
+                if (match) return nullptr;
+                match = &path;
+            }
+            return match;
+        };
+        auto* p = leg(pair.p);
+        auto* n = leg(pair.n);
+        const auto bound = std::ranges::find_if(report.diff_pairs, [&](const auto& measured) {
+            return p && n && measured.positive_xsignal == p->name && measured.negative_xsignal == n->name;
+        });
+        if (bound == report.diff_pairs.end()) {
+            report.status = "unassessed";
+            return report;
+        }
+        const double skew = bound->abs_delay_skew_ps;
+        if (!bound->skew_limit_ps || pair.max_skew_ps < *bound->skew_limit_ps)
+            bound->skew_limit_ps = pair.max_skew_ps;
+        for (auto* path : {p, n}) {
+            const double margin = std::min(pair.max_skew_ps - skew, pair.max_delay_ps - path->total_delay_ps);
+            path->delay_margin_ps = std::min(path->delay_margin_ps.value_or(margin), margin);
+            if (!(margin >= 0)) path->status = bound->status = report.status = "fail";
+        }
+    }
+    return report;
 }
 
 }  // namespace
@@ -446,7 +480,7 @@ bool PairPartDrag::preview(Vec2 delta) {
         if (!legal(board_, next, rules_, options_, ref)) return false;
     }
     if (rules_.timing) {
-        auto measured = measure_drag(next, *rules_.timing);
+        auto measured = measure_drag(next, rules_);
         if (measured.status != "pass" || measured.xsignals.empty()) return false;
         timing_ = std::move(measured);
     }
@@ -455,18 +489,24 @@ bool PairPartDrag::preview(Vec2 delta) {
     return true;
 }
 
+XSignalAuditReport PairPartDrag::timing() const {
+    if (rules_.timing && state_ == State::Dragging) return measure_drag(shown_, rules_);
+    return timing_;
+}
+
+bool PairPartDrag::preview_current() const {
+    if (state_ != State::Dragging || !unchanged(board_, original_)) return false;
+    if (!rules_.timing) return true;
+    const auto current = timing();
+    return current.status == "pass" && std::ranges::equal(current.xsignals, timing_.xsignals,
+        [](const auto& a, const auto& b) {
+            return a.timing_binding == b.timing_binding && a.delay_inputs == b.delay_inputs &&
+                   a.total_delay_ps == b.total_delay_ps && a.delay_margin_ps == b.delay_margin_ps;
+        });
+}
+
 bool PairPartDrag::finish() {
-    if (same(delta_, {})) return false;
-    if (rules_.timing) {
-        const auto current = measure_drag(shown_, *rules_.timing);
-        if (current.status != "pass" || !std::ranges::equal(current.xsignals, timing_.xsignals,
-                [](const auto& a, const auto& b) {
-                    return a.name == b.name && a.start_pin == b.start_pin && a.end_pin == b.end_pin &&
-                           a.start_package == b.start_package && a.end_package == b.end_package &&
-                           a.total_delay_ps == b.total_delay_ps && a.delay_margin_ps == b.delay_margin_ps;
-                })) return false;
-    }
-    if (!preview(delta_)) return false;
+    if (same(delta_, {}) || !preview_current() || !preview(delta_)) return false;
     auto pads = shown_.pads;
     auto wires = shown_.fixed_wires;
     board_.pads.swap(pads);
@@ -478,7 +518,7 @@ bool PairPartDrag::finish() {
 void PairPartDrag::cancel() {
     if (state_ != State::Dragging) return;
     shown_ = original_;
-    if (rules_.timing) timing_ = measure_drag(shown_, *rules_.timing);
+    if (rules_.timing) timing_ = measure_drag(shown_, rules_);
     delta_ = {};
     state_ = State::Closed;
 }
@@ -486,7 +526,7 @@ void PairPartDrag::cancel() {
 bool PairPartDrag::undo() {
     if (state_ != State::Applied || !unchanged(board_, shown_)) return false;
     shown_ = original_;
-    if (rules_.timing) timing_ = measure_drag(shown_, *rules_.timing);
+    if (rules_.timing) timing_ = measure_drag(shown_, rules_);
     board_.pads.swap(original_.pads);
     board_.fixed_wires.swap(original_.fixed_wires);
     delta_ = {};

@@ -168,7 +168,9 @@ struct SeriesChainBreakdown {
     double series_delay_ps = 0;
     std::optional<double> delay_margin_ps;
     double die_delay_ps = 0.0;
-    std::string die_delay_source = "none";  // "die_delay", "estimated_from_die_length", "mixed", "none"
+    std::string die_delay_source = "none";
+    std::string start_pin, end_pin;
+    std::vector<XSignalSeriesBreakdown> series_delays;
     double copper_delay_ps = 0.0;
     double total_length_um = 0.0;
     double total_delay_ps = 0.0;
@@ -202,6 +204,7 @@ struct LengthPattern {
     double amplitude_um = 0, min_amplitude_um = 0, max_amplitude_um = 0;
     int bumps = 0;
     std::string xsignal_name = {};
+    bool delay_inputs_changed = false;
     std::optional<XSignalMeasurement> measured_path = {};  // Refreshed on reopen, never serialized.
 };
 

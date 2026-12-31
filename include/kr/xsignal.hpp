@@ -270,6 +270,8 @@ struct XSignalSeriesBreakdown {
     std::string out_net;
     double propagation_delay_ps = 0.0;
     bool delay_declared = false;
+    const char* source() const { return delay_declared ? "declared_passive" : "unknown"; }
+    bool operator==(const XSignalSeriesBreakdown&) const = default;
 };
 
 // Package length is independent physical evidence. When it alone is
@@ -278,10 +280,11 @@ struct EndpointDelay {
     std::optional<double> ps;
     std::optional<double> length_um;
     std::string source = "unknown";
-    bool declared() const { return source == "override" || source == "die_delay"; }
+    bool declared() const { return ps && (source == "override" || source == "declared_pad_time"); }
     bool operator==(const EndpointDelay&) const = default;
 };
 
+std::string delay_value(std::optional<double> ps);
 EndpointDelay resolve_endpoint_delay(const KiCadPad& pad, std::optional<double> override_ps = {});
 
 struct XSignalMeasurement {
@@ -309,6 +312,8 @@ struct XSignalMeasurement {
     double via_barrel_delay_ps = 0.0;
     double series_delay_ps = 0.0;
     EndpointDelay start_package, end_package;
+    // Keep the path and its limits separate from the live delay data.
+    std::string timing_binding, delay_inputs;
     bool delays_declared = false;
     std::optional<double> delay_margin_ps;  // Smallest signed slack across applicable time limits.
     double start_package_delay_ps = 0.0;

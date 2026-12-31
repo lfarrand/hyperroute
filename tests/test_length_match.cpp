@@ -2737,3 +2737,133 @@ TEST_CASE("A board editor can sort group members and remove board properties", "
     CHECK(after[1].begin_um == Approx(*move.begin_um));
     CHECK(after[0].begin_um == before[0].begin_um);
 }
+
+TEST_CASE("Time limits stay with a run after an edit and a package change", "[length_match][item740]") {
+    auto board = lm_line();
+    board.pads.front().die_delay_ps = 0;
+    board.pads.back().die_length_mm = 1;
+    auto options = lm_options("bus:DATA;target=150ps;tol=1ps");
+    options.mode = LengthMatchMode::Time;
+    SECTION("Use the net endpoints") {}
+    SECTION("Use the driver and receiver") {
+        options.groups.front().driver_pin = "U1-1";
+        options.groups.front().receiver_pins = {"U2-1"};
+    }
+    const auto tuned = match_board_lengths(read_kicad_pcb(board.build()), nullptr, options);
+    INFO(format_length_match_report_json(tuned));
+    REQUIRE(tuned.all_matched);
+    TempDir files;
+    GuiDocument doc;
+    doc.open(files.write("timed.kicad_pcb", tuned.tuned_pcb_text));
+    auto read = [](const std::string& text) {
+        return read_length_patterns(read_kicad_pcb(text)).at(0);
+    };
+    const auto pattern = read(doc.snapshot().design->board);
+    REQUIRE(pattern.measured_path);
+    const auto& m = *pattern.measured_path;
+    CHECK(m.start_package.source == "declared_pad_time");
+    CHECK(m.start_package.ps == 0);
+    CHECK(m.end_package.source == "estimated_from_length");
+    CHECK_FALSE(m.delays_declared);
+    CHECK(m.total_delay_ps == Approx(150).margin(1));
+    CHECK(m.status == "pass");
+    CHECK_FALSE(pattern.delay_inputs_changed);
+    LengthPatternEdit edit;
+    edit.end_um = pattern.end_um - 50;
+    doc.stage(preview_length_pattern(doc.snapshot(), pattern.id, edit));
+    const auto preview = read(doc.preview()->board);
+    CHECK(preview.measured_path->total_delay_ps == Approx(m.total_delay_ps));
+    doc.accept();
+    doc.undo();
+    CHECK(read(doc.snapshot().design->board).measured_path->total_delay_ps == m.total_delay_ps);
+    doc.redo();
+    doc.save();
+    GuiDocument reopened;
+    reopened.open(doc.path());
+    CHECK(read(reopened.snapshot().design->board).measured_path->status == "pass");
+    auto design = std::make_shared<GuiDesign>(*reopened.snapshot().design);
+    const auto pos = design->board.find("(die_delay 0)");
+    REQUIRE(pos != std::string::npos);
+    design->board.replace(pos, 13, "(die_delay 20)");
+    const auto changed = read(design->board);
+    REQUIRE(changed.delay_inputs_changed);
+    CHECK(changed.measured_path->total_delay_ps == Approx(preview.measured_path->total_delay_ps + 20));
+    CHECK(changed.measured_path->status == "fail");
+    const auto length = match_board_lengths(read_kicad_pcb(design->board), nullptr, lm_options("bus:DATA"));
+    CHECK_FALSE(length.all_matched);
+    CHECK_FALSE(length.modified);
+    CHECK_THROWS_AS(preview_length_pattern({2, design}, pattern.id, edit), std::invalid_argument);
+}
+
+TEST_CASE("A series part contributes once through edit, undo and reload", "[length_match][item740]") {
+    auto board = lm_line();
+    board.pads.front().die_length_mm = 1;
+    board.pads.back().net = "TAIL";
+    board.pads.back().die_delay_ps = 3;
+    board.pads.push_back({"R1", "1", 14, 15, "F.Cu", "DATA"});
+    board.pads.push_back({"R1", "2", 16, 15, "F.Cu", "TAIL"});
+    board.segs.front().x1 = 14;
+    board.segs.push_back({16, 15, 25, 15, 0.2, "F.Cu", "TAIL"});
+    XSignalConfig config;
+    auto& path = config.xsignals.emplace_back();
+    path.name = "full";
+    path.start_pin = "U1-1";
+    path.end_pin = "U2-1";
+    path.start_package_delay_ps = 0;
+    path.series_components.push_back({"R1", "resistor", "1", "2", 8});
+    path.require_declared_delays = true;
+    path.budget.min_delay_ps = 134;
+    path.budget.max_delay_ps = 137;
+    XSignalTuneOptions options;
+    options.profiles[{"DATA", "F.Cu"}] = {200, 6, 3.25};
+    options.profiles[{"TAIL", "F.Cu"}] = {200, 6, 3.25};
+    const auto pcb = read_kicad_pcb(board.build());
+    const auto tuned = tune_xsignals(pcb, config, nullptr, options);
+    INFO(format_xsignal_audit_json(tuned.after_audit));
+    REQUIRE(tuned.ok);
+    CHECK(tuned.tuned_pcb_text == tune_xsignals(pcb, config, nullptr, options).tuned_pcb_text);
+    XSignalAuditOptions timing;
+    timing.profiles = options.profiles;
+    auto check = [&](const std::string& text) {
+        const auto patterns = read_length_patterns(read_kicad_pcb(text), timing);
+        REQUIRE_FALSE(patterns.empty());
+        for (const auto& pattern : patterns) {
+            REQUIRE(pattern.measured_path);
+            const auto& m = *pattern.measured_path;
+            REQUIRE(m.series_components.size() == 1);
+            CHECK(m.series_delay_ps == 8);
+            CHECK(m.start_package.source == "override");
+            CHECK(m.total_delay_ps == Approx(m.copper_delay_ps + 11));
+            CHECK(m.status == "pass");
+            CHECK(m.net_names == std::vector<std::string>{"DATA", "TAIL"});
+        }
+        return patterns.front();
+    };
+    TempDir files;
+    GuiDocument doc;
+    doc.open(files.write("series.kicad_pcb", tuned.tuned_pcb_text));
+    const auto pattern = check(doc.snapshot().design->board);
+    LengthPatternEdit edit;
+    edit.end_um = pattern.end_um - 50;
+    doc.stage(preview_length_pattern(doc.snapshot(), pattern.id, edit, timing));
+    check(doc.preview()->board);
+    doc.accept();
+    doc.undo();
+    check(doc.snapshot().design->board);
+    doc.redo();
+    doc.save();
+    GuiDocument reopened;
+    reopened.open(doc.path());
+    check(reopened.snapshot().design->board);
+
+    path.series_components.front().propagation_delay_ps.reset();
+    KiCadEditSet update;
+    update.upsert_properties.push_back(encode_xsignal_property(path));
+    auto design = std::make_shared<GuiDesign>(*reopened.snapshot().design);
+    design->board = read_kicad_pcb(design->board).write_with_edits(update);
+    const auto missing = read_length_patterns(read_kicad_pcb(design->board), timing).front();
+    CHECK(missing.delay_inputs_changed);
+    CHECK_FALSE(missing.measured_path->delays_declared);
+    CHECK(missing.measured_path->status != "pass");
+    CHECK_THROWS_AS(preview_length_pattern({3, design}, pattern.id, edit, timing), std::invalid_argument);
+}

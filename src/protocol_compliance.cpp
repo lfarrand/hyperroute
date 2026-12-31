@@ -419,15 +419,30 @@ ProtocolPath protocol_path(const XSignalSpec& spec, const XSignalMeasurement& me
     if (measurement.name != spec.name || !present(spec.start_pin) || !present(spec.end_pin) ||
         measurement.start_pin != spec.start_pin || measurement.end_pin != spec.end_pin ||
         !measurement.connected || measurement.ambiguous_branch || measurement.polarity_swapped ||
-        (measurement.status != "pass" && measurement.status != "fail") ||
-        !nonnegative(measurement.copper_delay_ps) ||
+        measurement.status != "pass" || !measurement.delays_declared ||
+        !nonnegative(measurement.copper_delay_ps) || !nonnegative(measurement.via_barrel_delay_ps) ||
         !nonnegative(measurement.series_delay_ps)) return path;
-    for (const auto& part : measurement.series_components)
-        if (!part.delay_declared) return path;
-    path.pcb_ps = measurement.copper_delay_ps + measurement.series_delay_ps;
+    auto declared = [](const EndpointDelay& delay, std::optional<double> override_ps) {
+        return delay.declared() && nonnegative(delay.ps) &&
+               (override_ps ? delay.source == "override" && delay.ps == override_ps
+                            : delay.source == "declared_pad_time");
+    };
+    if (!declared(measurement.start_package, spec.start_package_delay_ps) ||
+        !declared(measurement.end_package, spec.end_package_delay_ps) ||
+        measurement.series_components.size() != spec.series_components.size()) return path;
+
+    double series = 0;
+    for (std::size_t i = 0; i < measurement.series_components.size(); ++i) {
+        const auto& part = measurement.series_components[i];
+        const auto& requested = spec.series_components[i];
+        if (!part.delay_declared || part.ref != requested.ref || !nonnegative(requested.propagation_delay_ps) ||
+            part.propagation_delay_ps != requested.propagation_delay_ps) return path;
+        series += part.propagation_delay_ps;
+    }
+    if (series != measurement.series_delay_ps) return path;
+    path.pcb_ps = measurement.copper_delay_ps + series;
     path.via_ps = measurement.via_barrel_delay_ps;
-    if (nonnegative(spec.start_package_delay_ps) && nonnegative(spec.end_package_delay_ps))
-        path.package_ps = *spec.start_package_delay_ps + *spec.end_package_delay_ps;
+    path.package_ps = *measurement.start_package.ps + *measurement.end_package.ps;
     return path;
 }
 
@@ -435,7 +450,15 @@ ChannelMeasurement protocol_channel(const ChannelMask& mask, const DiffPairInspe
     ChannelMeasurement channel;
     channel.name = pair.intent.name;
     if (!pair.geometry_complete || !pair.polarity_preserved) return channel;
-    if (pair.delay_available) channel.signed_skew_ps = pair.end_to_end_delay_skew_ps;
+    auto declared = [](const std::optional<DiffPairEndpoint>& pin, double measured) {
+        return pin && nonnegative(pin->package_delay_ps) && pin->package_delay_ps == measured;
+    };
+    if (pair.delay_available &&
+        declared(pair.intent.source_p, pair.delay_p.source_package_delay_ps) &&
+        declared(pair.intent.load_p, pair.delay_p.load_package_delay_ps) &&
+        declared(pair.intent.source_n, pair.delay_n.source_package_delay_ps) &&
+        declared(pair.intent.load_n, pair.delay_n.load_package_delay_ps))
+        channel.signed_skew_ps = pair.end_to_end_delay_skew_ps;
     if (pair.impedance_available && positive(pair.min_z_diff_ohm) && positive(pair.max_z_diff_ohm) &&
         positive(mask.impedance_ohm) && *pair.min_z_diff_ohm <= *pair.max_z_diff_ohm) {
         channel.impedance_ohm = *mask.impedance_ohm - *pair.min_z_diff_ohm >=

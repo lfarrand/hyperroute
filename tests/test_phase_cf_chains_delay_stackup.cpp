@@ -6,6 +6,7 @@
 #include "kr/native_plan.hpp"
 #include "kr/gui_document.hpp"
 #include "kr/pair_part_drag.hpp"
+#include "kr/protocol_compliance.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -178,7 +179,7 @@ TEST_CASE("CF endpoints preserve zero and report signed slack across a package-o
     REQUIRE(initial.status == "pass");
     const auto& p = initial.xsignals.back();
     CHECK_FALSE(p.delays_declared);
-    CHECK(p.start_package.source == "estimated_from_die_length");
+    CHECK(p.start_package.source == "estimated_from_length");
     CHECK(p.start_package_delay_ps == Approx(1000 / 149.896229));
     CHECK(*p.delay_margin_ps == Approx(8 - std::abs(p.start_package_delay_ps - 2)));
     pos.require_declared_delays = true;
@@ -199,7 +200,10 @@ TEST_CASE("CF endpoints preserve zero and report signed slack across a package-o
     duplicate.polarity = XSignalPolarity::SingleEnded;
     duplicate.start_package_delay_ps = 7;
     cfg.xsignals.push_back(duplicate);
-    CHECK(audit().status == "unassessed");
+    const auto conflict = audit();
+    CHECK(conflict.status == "unassessed");
+    CHECK(conflict.xsignals[1].status == "unassessed");
+    CHECK(conflict.xsignals[2].status == "unassessed");
     CHECK(resolve_endpoint_delay(pad, -1).source == "invalid");
     CHECK_FALSE(resolve_endpoint_delay(KiCadPad{}).ps);
 }
@@ -214,7 +218,7 @@ TEST_CASE("CF one-sided channel overrides retain the other leg's evidence", "[ph
     auto report = inspect_diff_channel(pcb, spec);
     REQUIRE(report.states.size() == 1);
     CHECK_FALSE(report.states[0].declared_delays());
-    CHECK(report.states[0].source_p.source == "estimated_from_die_length");
+    CHECK(report.states[0].source_p.source == "estimated_from_length");
     spec.source_package_delay_p_ps = 0;
     report = inspect_diff_channel(pcb, spec);
     const auto& state = report.states.front();
@@ -244,10 +248,31 @@ TEST_CASE("CF series delays and live pad values survive tune, reload and a later
     x.require_declared_delays = true;
     x.start_package_delay_ps = 0;
     x.series_components.push_back({"R1", "resistor", "1", "2", {}});
-    CHECK(audit_xsignals(board, cfg.xsignals).status == "unassessed");
+    const auto missing = audit_xsignals(board, cfg.xsignals);
+    CHECK(missing.status == "unassessed");
+    CHECK_FALSE(protocol_path(x, missing.xsignals[0]).pcb_ps);
+    CHECK(format_xsignal_audit_json(missing).find("\"propagation_delay_ps\": null") != std::string::npos);
+    x.series_components[0].propagation_delay_ps = -1;
+    const auto invalid = audit_xsignals(board, cfg.xsignals);
+    CHECK_FALSE(invalid.xsignals[0].delays_declared);
+    CHECK_FALSE(protocol_path(x, invalid.xsignals[0]).pcb_ps);
+    x.series_components[0].propagation_delay_ps = 0;
+    const auto zero = audit_xsignals(board, cfg.xsignals);
+    CHECK(zero.status == "pass");
+    CHECK(zero.xsignals[0].delays_declared);
+    CHECK(format_xsignal_audit_json(zero).find("declared_passive") != std::string::npos);
+    CHECK(render_xsignal_audit_html(zero).find("R1 (declared_passive) 0 ps") != std::string::npos);
     x.series_components[0].propagation_delay_ps = 8;
     const auto m = audit_xsignals(board, cfg.xsignals).xsignals.front();
     CHECK(m.total_delay_ps == Approx(m.copper_delay_ps + 11));
+    const auto declared = protocol_path(x, m);
+    CHECK(declared.pcb_ps == m.copper_delay_ps + 8);
+    CHECK(declared.package_ps == 3);
+    auto stale = x;
+    stale.series_components[0].propagation_delay_ps = 6;
+    CHECK_FALSE(protocol_path(stale, m).pcb_ps);
+    stale.series_components.push_back(x.series_components.front());
+    CHECK(audit_xsignals(board, {stale}).status == "unassessed");
     LengthMatchOptions opts;
     opts.xsignal_config = cfg;
     opts.persist_xsignal_properties = true;
@@ -255,6 +280,10 @@ TEST_CASE("CF series delays and live pad values survive tune, reload and a later
     REQUIRE(result.ok);
     REQUIRE_FALSE(result.groups.empty());
     CHECK(result.groups[0].members[0].chain.series_delay_ps == 8);
+    const auto json = format_length_match_report_json(result);
+    CHECK(json.find("declared_passive") != std::string::npos);
+    CHECK(json.find("\"start_package_delay_ps\": 0") != std::string::npos);
+    CHECK(json.find("\"end_package_delay_ps\": 3") != std::string::npos);
     auto saved = result.tuned_pcb_text;
     auto reopened = read_kicad_pcb(saved);
     CHECK(read_xsignals_from_pcb(reopened) == cfg.xsignals);
@@ -340,10 +369,16 @@ TEST_CASE("CF drag rechecks live pins on finish and recomputes skew on undo", "[
     b.fixed_wires.push_back({0, 0, 200, {{13000, 4000}, {18000, 4000}}});
     timing->paths.xsignals[0].budget.intra_pair_skew_ps = 50;
     timing->paths.xsignals[1].budget.intra_pair_skew_ps = 50;
+    PairPartDrag strict(b, "J1", rules);
+    CHECK_FALSE(strict.preview({}));
+    CHECK(strict.timing().status == "fail");
+    CHECK(strict.timing().diff_pairs.front().status == "fail");
+    rules.pairs.front().max_skew_ps = 50;
     PairPartDrag vias(b, "J1", rules);
     REQUIRE(vias.preview({}));
     CHECK(vias.timing().xsignals.back().vias.size() == 2);
     CHECK(vias.timing().xsignals.back().via_barrel_delay_ps > 0);
+    CHECK(vias.timing().diff_pairs.front().abs_delay_skew_ps > 10);
     timing->pin_table.footprints.clear();
     CHECK_FALSE(vias.preview({}));
 }
@@ -529,6 +564,13 @@ TEST_CASE("CF editable meanders remeasure the bound path and reject stale timing
     REQUIRE_FALSE(patterns.empty());
     auto pattern = patterns.front();
     CHECK(pattern.xsignal_name == x.name);
+    CHECK_FALSE(pattern.delay_inputs_changed);
+    auto relaxed = x;
+    relaxed.budget.min_delay_ps.reset();
+    KiCadEditSet replace;
+    replace.upsert_properties.push_back(encode_xsignal_property(relaxed));
+    auto changed_target = read_kicad_pcb(saved.write_with_edits(replace));
+    CHECK_THROWS_AS(read_length_patterns(changed_target, timing), std::invalid_argument);
     REQUIRE(pattern.measured_path);
     CHECK(pattern.measured_path->status == "pass");
     CHECK(pattern.measured_path->total_delay_ps == Approx(107).margin(0.1));
@@ -539,11 +581,90 @@ TEST_CASE("CF editable meanders remeasure the bound path and reject stale timing
     const auto command = preview_length_pattern({1, design}, pattern.id, edit, timing);
     auto after = read_kicad_pcb(saved.write_with_edits(command.edits));
     CHECK(read_length_patterns(after, timing)[0].measured_path->status == "pass");
-    change(design->board, "(die_delay 1)", "(die_delay 20)");
+    change(design->board, "(die_delay 1)", "(die_delay 2)");
+    auto revised = read_kicad_pcb(design->board);
+    const auto revised_path = read_length_patterns(revised, timing)[0];
+    CHECK(revised_path.delay_inputs_changed);
+    CHECK(revised_path.measured_path->status == "pass");
+    const auto fresh = preview_length_pattern({2, design}, pattern.id, edit, timing);
+    auto rebound = read_kicad_pcb(revised.write_with_edits(fresh.edits));
+    CHECK_FALSE(read_length_patterns(rebound, timing)[0].delay_inputs_changed);
+    change(design->board, "(die_delay 2)", "(die_delay 20)");
     auto changed = read_length_patterns(read_kicad_pcb(design->board), timing);
     REQUIRE(changed[0].measured_path);
+    CHECK(changed[0].delay_inputs_changed);
     CHECK(changed[0].measured_path->status == "fail");
     CHECK_THROWS_AS(preview_length_pattern({2, design}, pattern.id, edit, timing), std::invalid_argument);
     CHECK(read_length_patterns(saved, timing)[0].measured_path->status == "pass");
 }
+
+TEST_CASE("Protocol paths require current declarations at both ends", "[item740]") {
+    auto board = read_kicad_pcb(board_text());
+    auto cfg = signals();
+    auto& x = cfg.xsignals[0];
+    auto measure = [&] { return audit_xsignals(board, cfg.xsignals).xsignals.back(); };
+    const auto estimated = measure();
+    REQUIRE(estimated.status == "pass");
+    CHECK_FALSE(protocol_path(x, estimated).package_ps);
+    x.start_package_delay_ps = 0;
+    CHECK_FALSE(protocol_path(x, estimated).package_ps);
+    CHECK(protocol_path(x, measure()).package_ps == 3);
+    x.start_package_delay_ps.reset();
+    auto& pin = board.footprints[0].pads[0];
+    pin.package_delay_ps = 0;
+    const auto both = measure();
+    REQUIRE(both.delays_declared);
+    CHECK(both.start_package.length_um == 1000);
+    CHECK(both.start_package.ps == 0);
+    CHECK(protocol_path(x, both).package_ps == 3);
+    x.budget.max_delay_ps = 1;
+    CHECK(measure().status == "fail");
+    CHECK_FALSE(protocol_path(x, measure()).pcb_ps);
+    x.budget.max_delay_ps.reset();
+    pin.package_length_um.reset();
+    pin.package_delay_ps.reset();
+    const auto no_time = audit_xsignals(board, cfg.xsignals);
+    CHECK_FALSE(protocol_path(x, no_time.xsignals.back()).package_ps);
+    CHECK(format_xsignal_audit_json(no_time).find("\"start_package_delay_ps\": null") != std::string::npos);
+    CHECK(render_xsignal_audit_html(no_time).find("J1-1 (unknown)") != std::string::npos);
+    XSignalGroupSpec group;
+    group.name = "bus";
+    group.xsignal_names = {"P", "N"};
+    group.target_delay_ps = 3;
+    group.tolerance_mm = 10;
+    CHECK(audit_xsignals(board, cfg.xsignals, {group}).status == "fail");
+}
+
+TEST_CASE("Pair previews use the complete paths and reject stale limits", "[item740]") {
+    auto b = drag_board();
+    auto timing = std::make_shared<DragTiming>();
+    timing->pin_table = read_kicad_pcb(board_text());
+    timing->paths = signals();
+    PairPartRules rules;
+    rules.pairs.push_back({{0, 0}, {1, 0}, 150, 6, 180, {}, 500, 900});
+    rules.timing = timing;
+    PairPartDrag drag(b, "J1", rules);
+    REQUIRE(drag.preview({500, 0}));
+    CHECK(drag.preview_current());
+    const auto shown = format_xsignal_audit_json(drag.timing());
+    CHECK(drag.preview({500, 0}));
+    CHECK(format_xsignal_audit_json(drag.timing()) == shown);
+    timing->pin_table.footprints[0].pads[0].uuid = "replacement";
+    CHECK_FALSE(drag.preview_current());
+    CHECK_FALSE(drag.finish());
+    REQUIRE(drag.preview({500, 0}));
+    timing->paths.xsignals.front().budget.max_delay_ps = 149;
+    CHECK_FALSE(drag.preview_current());
+    CHECK_FALSE(drag.finish());
+    REQUIRE(drag.preview({500, 0}));
+    timing->pin_table.footprints[0].pads[0].package_delay_ps = 9;
+    CHECK_FALSE(drag.preview_current());
+    CHECK(drag.timing().status == "fail");
+    CHECK_FALSE(drag.preview({500, 0}));
+    timing->paths.xsignals.resize(1);
+    timing->paths.xsignals[0].polarity = XSignalPolarity::SingleEnded;
+    timing->paths.xsignals[0].diff_pair_name.clear();
+    CHECK_FALSE(drag.preview({500, 0}));
+}
+
 }  // namespace

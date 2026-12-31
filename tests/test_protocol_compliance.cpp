@@ -389,11 +389,15 @@ TEST_CASE("Native path and pair measurements preserve missing evidence", "[proto
     measured.copper_delay_ps = 60;
     measured.series_delay_ps = 10;
     measured.via_barrel_delay_ps = 11;
-    measured.series_components.emplace_back();
+    spec.series_components.push_back({"R1", "resistor", "1", "2", 10});
+    measured.series_components.push_back({"R1", "resistor", "1", "2", "A", "B", 10, false});
+    measured.start_package = {8, {}, "override"};
     CHECK_FALSE(protocol_path(spec, measured).pcb_ps);
     measured.series_components.front().delay_declared = true;
     CHECK_FALSE(protocol_path(spec, measured).package_ps);
     spec.end_package_delay_ps = 12;
+    measured.end_package = {12, {}, "override"};
+    measured.delays_declared = true;
     auto kit = memory();
     auto& data = kit.lanes[0].observations[0].write.eyes[1].data;
     data = protocol_path(spec, measured);
@@ -415,6 +419,13 @@ TEST_CASE("Native path and pair measurements preserve missing evidence", "[proto
     CHECK_FALSE(protocol_channel(serial.mask, pair).signed_skew_ps);
     pair.geometry_complete = pair.polarity_preserved = true;
     pair.delay_available = pair.impedance_available = true;
+    for (auto* pin : {&pair.intent.source_p, &pair.intent.load_p, &pair.intent.source_n})
+        pin->emplace().package_delay_ps = 0;
+    pair.intent.load_n.emplace().package_length_um = 100;
+    CHECK_FALSE(protocol_channel(serial.mask, pair).signed_skew_ps);
+    pair.intent.load_n->package_delay_ps = 1;
+    CHECK_FALSE(protocol_channel(serial.mask, pair).signed_skew_ps);
+    pair.delay_n.load_package_delay_ps = 1;
     serial.channels.push_back(protocol_channel(serial.mask, pair));
     CHECK(serial.channels[0].impedance_ohm == 76);
     CHECK(serial.channels[0].signed_skew_ps == -4);

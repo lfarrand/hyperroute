@@ -21,6 +21,7 @@ struct DragPair {
     double max_skew_ps;
     double max_delay_ps;
     std::vector<double> ps_per_mm;  // Indexed by board layer.
+    // The live path replaces these fixed delays and the layer rates when it is available.
     double fixed_p_ps = 0, fixed_n_ps = 0;
 };
 
@@ -53,7 +54,8 @@ public:
     // middle third of each selected span. Both ends remain fixed.
     bool preview(Vec2 delta);
     const Board& shown() const { return shown_; }
-    const XSignalAuditReport& timing() const { return timing_; }
+    XSignalAuditReport timing() const;
+    bool preview_current() const;
     Vec2 last_legal() const { return delta_; }
     // Accept the displayed position, even after a blocked cursor sample.
     bool finish();
