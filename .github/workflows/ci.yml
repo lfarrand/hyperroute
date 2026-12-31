@@ -702,6 +702,10 @@ jobs:
           run_bg test_item283_m1max_repeat_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item283_m1max_repeat_record.py || rc=1'
           run_bg test_m1max_19complex_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_m1max_19complex_record.py || rc=1'
           run_bg test_ub5_items_81_82_298_232_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ub5_items_81_82_298_232_record.py || rc=1'
+          run_bg test_item135_sealed_eval_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item135_sealed_eval_record.py || rc=1'
+          run_bg test_item225_sealed_eval_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item225_sealed_eval_record.py || rc=1'
+          run_bg test_item146_x86_64_record 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_item146_x86_64_record.py || rc=1'
+          run_bg test_scale_46k_study 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_scale_46k_study.py || rc=1'
           while [ "$active" -gt 0 ]; do
             wait -n || true
             active=$((active - 1))

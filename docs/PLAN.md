@@ -1923,8 +1923,8 @@ item's work can be done on a cloud machine.
 | 80 | Two-CCD spatial job ownership (ForkGraph pattern) and 8/10-lane AVX-512 neighbor generation | VM, PC | router negotiation, router cleanup, router search, tests | 75 | done 2026-12-16 |
 | 81 | Fixed-tree Region-Based Net Decomposition (RND) with exact-clearance portals | VM, PC | global router, router negotiation, router search, tests | 31 | in progress |
 | 82 | uProf IBS miss profile, conditional manual AMAC state machine vs SMT, and bounded deterministic CP-SAT / UNSAT-core conflict repair | PC, VM | router search, router repair, bench sweeps, tests | 80 | in progress |
-| 83 | CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) | PC, VM | build files, router negotiation, bench sweeps, tests | 31, 210 | in progress |
-| 84 | Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) | PC, VM | router escape, build files, bench sweeps, tests | 55, 210 | in progress |
+| 83 | CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) | PC, VM | build files, router negotiation, bench sweeps, tests | 31, 210 | done 2026-12-31 |
+| 84 | Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) | PC, VM | router escape, build files, bench sweeps, tests | 55, 210 | done 2026-12-31 |
 | 85 | Live browser routing viewer (`--live[=PORT]`) | CI, VM, PC | CLI, router, live viewer, tests | | done 2026-12-16 |
 | 86 | Best-so-far checkpoints, signal-safe graceful stop (`Ctrl+C`/`SIGTERM`), long-pass watchdog, and `--initial-session` resume | CI, VM, PC | CLI, SES writer, router, tests | | done 2026-12-16 |
 | 87 | Soft high-via-cost renegotiation (`2.5×`/`1.6×`), mid-negotiation unroutable pruning, and bad-pass rollback | VM, PC | router negotiation, router cleanup, tests | 64 | done 2026-12-16 |
@@ -1936,7 +1936,7 @@ item's work can be done on a cloud machine.
 | 93 | Power-plane and closed-loop copper escalation hardening | VM, PC | power_planes, place_route_loop, current_sizing, existing, tests | 17, 49, 68 | done 2026-12-20 |
 | 94 | Post-smoothing clear-path recovery, regional GND co-negotiation, KiCad 10.0.9 escape parity and negotiable escape lanes | VM, PC | router_escape, router_cleanup, router_repair, router_negotiate, cli, tests | 14, 15, 53, 55, 87 | in progress |
 | 95 | Large-board compute and memory scaling follow-ups | VM, PC | heuristic, router_portfolio, router_endgame, router_repair, tests | 81, 148 | in progress |
-| 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | in progress |
+| 96 | Thermal/DC solver and analytical placer scaling for large and complex boards | CI, VM, PC | thermal_dc, placer, region_infer, thermal_placement, tests | 45, 46, 47, 48 | done 2026-12-31 |
 | 97 | Geometry and core test-hygiene cleanups | CI, VM | geometry, router_grid, router_internal, test_router, test_geometry, test_tools | | done 2026-12-18 |
 | 98 | Automatic track cost on poured inner layers | VM, PC | pour_cost, obstacles, dru_rules, router, CLI, README | 65, 67, 68 | done 2026-12-20 |
 | 99 | Clearance-margin metrics and spacious-first routing stage | VM, PC | router report, routing_plan, bench | 72 | done 2026-12-17 |
@@ -1975,7 +1975,7 @@ item's work can be done on a cloud machine.
 | 132 | Public large-board corpus from permissively licensed designs | VM, PC | bench corpus, corpus tools, bench_history, BENCHMARKS | | done 2026-12-21 |
 | 133 | External benchmark adapters (Koppar `autorouter-bench`, `pcb-corpus`, PCBWorld-Bench) | VM | tools, bench sweeps, OTHER_ROUTERS | | done 2026-12-23 |
 | 134 | Variant performance matrix, oracle and sealed hold-out protocol | VM, PC | tools, heldout corpus, bench sweeps, BENCHMARKS | | done 2026-12-21 |
-| 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | variant_portfolio, CLI, tools, tests | 134 | in progress |
+| 135 | Verified incumbent-plus-variant portfolio and conservative selector | VM, PC | variant_portfolio, CLI, tools, tests | 134 | done 2026-12-30 |
 | 136 | KiCad 11.0.0 release-candidate readiness matrix | VM, PC | kicad_noswig, kicad_roundtrip, kicad_pcb, kicad_plugin, CI workflows | | done 2026-12-21 |
 | 137 | Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance | CI, Lee | release workflow, kicad_plugin, release check, README | 7, 20 | in progress |
 | 138 | Route-quality report beyond completion | CI, VM, PC | router report, compare_routes, bench_history, tests | | done 2026-12-21 |
@@ -1986,7 +1986,7 @@ item's work can be done on a cloud machine.
 | 143 | Independent exact-boundary clearance oracle at ±1 nm | CI | tests, geometry, exact_copper_simd | | done 2026-12-20 |
 | 144 | Cross-machine route-identity matrix with a first-differing-stage report | CI, PC | determinism, CI workflow, router report | | done 2026-12-26 |
 | 145 | Structure-aware fuzzing of the native `.kicad_pcb` reader with semantic assertions | CI | fuzz harness, kicad_pcb, CI workflow | 88 | done 2026-12-21 |
-| 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | in progress |
+| 146 | Static analysis, hardened standard library and targeted mutation testing in CI | CI | CI workflows, build files, tests | | done 2026-12-31 |
 | 147 | Fabrication-output connectivity check: Gerber and drill against the IPC-D-356 netlist | VM | tools, Python tests, BENCHMARK_HISTORY | 107, 167 | done 2026-12-20 |
 | 148 | Per-phase peak-memory and endgame retry telemetry in the report | CI, PC | page_alloc, router report, CLI, bench_history | | done 2026-12-24 |
 | 149 | Versioned dirty queue with bounded attempts for endgame and repair | VM, PC | router_endgame, router_repair, tests | 148 | done 2026-12-24 |
@@ -2052,12 +2052,12 @@ item's work can be done on a cloud machine.
 | 209 | Record a wave and replay it against a kernel | CI, VM | router negotiation, tools, tests | 185 | done 2026-12-23 |
 | 210 | GPU capability probe, variant selection and provenance in the report | CI, PC | experiments/native_gpu, CLI report, tests |  | done 2026-12-23 |
 | 211 | Run the explanation of unrouted pads in the worker pool, then as a GPU batch | CI, PC | router explain, experiments/native_gpu, tests | 207, 210 | in progress |
-| 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | in progress |
-| 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | open |
+| 212 | Static build and zone raster with exact integers on the GPU | PC, CI | router static build, power_planes, experiments/native_gpu, tests | 206, 210 | done 2026-12-31 |
+| 213 | Wave tables on Metal shared memory and on HIP | PC, CI | experiments/native_gpu, router negotiation, bench/sweeps, tests | 208, 209, 210 | done 2026-12-31 |
 | 214 | Parallel search for one long window on Metal and HIP | PC, CI | experiments/native_gpu, router search, bench/sweeps, tests | 206, 207, 209, 210 | done 2026-12-23 |
 | 215 | Pattern routes for pass 1 with a fixed tie rule | CI, PC | router negotiation, experiments/native_gpu, tests | 207 | done 2026-12-23 |
-| 216 | Hardware BVH filter for batch checks, and solver tiers for each vendor | PC, CI | verify, thermal_dc, experiments/native_gpu, tests | 206, 210 | open |
-| 217 | Placement on a GPU with a result for each device | PC, CI | placer, experiments/native_gpu, CLI report, tests | 46, 210 | in progress |
+| 216 | Hardware BVH filter for batch checks, and solver tiers for each vendor | PC, CI | verify, thermal_dc, experiments/native_gpu, tests | 206, 210 | done 2026-12-31 |
+| 217 | Placement on a GPU with a result for each device | PC, CI | placer, experiments/native_gpu, CLI report, tests | 46, 210 | done 2026-12-31 |
 | 218 | Merge the open pull requests in a fixed order | CI, PC, Lee | pull requests, bench records, docs |  | in progress |
 | 219 | Generate the plan's counts, order and graph from the item table | CI | tools, tests, docs |  | done 2026-12-22 |
 | 220 | Build with GCC 13 and GCC 14 at `-O3 -Werror` in CI | CI | dru_rules, diff_pair_inspector, escape_lanes, tests, CI |  | done 2026-12-22 |
@@ -2065,14 +2065,14 @@ item's work can be done on a cloud machine.
 | 222 | Count open connections exactly when KiCad truncates its report | CI, VM | tools/kicad_roundtrip.py, tools/kicad_noswig.py, tools/connectivity_score.py, tests |  | done 2026-12-22 |
 | 223 | Correct two SWIG-free import differences and isolate the reader state | CI, VM | tools/kicad_noswig.py, tests/python |  | done 2026-12-22 |
 | 224 | Make the route-identity job a required check after 20 green runs | CI, Lee | CI, AGENTS.md | 144 | in progress |
-| 225 | Select the default options for v0.3 from one combined check | VM, PC, Lee | router options, bench records, docs | 94, 135, 218, 284 | open |
+| 225 | Select the default options for v0.3 from one combined check | VM, PC, Lee | router options, bench records, docs | 94, 135, 218, 284 | done 2026-12-30 |
 | 226 | Release v0.3 | CI, PC, Lee | release workflow, plugin, docs | 20, 92, 137, 218, 225 | open |
 | 227 | Replay the designer's copper for each open connection | CI, PC | tools/compare_routes.py, tools/gap_report.py, verify |  | done 2026-12-22 |
 | 228 | Grow the window of each UNSAT core until a route exists | VM, PC | conflict_sat, unrouted_explain, router_repair | 82 | done 2026-12-25 |
 | 229 | Name the obstacle class behind each bare-board proof | CI, PC | unrouted_explain, tools/gap_report.py | 227 | done 2026-12-25 |
 | 230 | Connect power and ground pads in a BGA field before signal routing | VM, PC | power_planes, router_escape, routing_plan | 17, 229 | in progress |
 | 231 | Correct the four rejected large-board sessions | VM, PC | router_grid, obstacles, verify, bench/corpus/large |  | done 2026-12-22 |
-| 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 222, 231 | open |
+| 232 | Route the six large boards without a cap | PC | bench/history/large-boards, tools/bench.py | 81, 95, 222, 231 | in progress |
 | 233 | Test bounded shove with its own budget on the large boards | PC | router_repair, bench/sweeps | 231 | done 2026-12-25 |
 | 234 | Repeat the pad-access audit on the large boards | PC | tools/gap_report.py, bench/sweeps | 128, 231 | done 2026-12-26 |
 | 235 | Correct hole clearance and footprint clearance overrides on the DSN path | CI, VM | dsn_reader, obstacles, tests | 133 | done 2026-12-25 |
@@ -2097,7 +2097,7 @@ item's work can be done on a cloud machine.
 | 254 | Calibrate via and neck-down heating against published coupons | CI, Lee | thermal_dc, tools/ipc2152_calibration.py, bench sweeps | 306 | done 2026-12-25 |
 | 255 | Admit public power boards to the corpus with a full record | CI, Lee | tools/corpus.py, bench corpus, docs |  | done 2026-12-26 |
 | 256 | Describe each permitted swap in a contract file and verify the permutation | CI | routing_plan, kicad_pcb, tests |  | done 2026-12-22 |
-| 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | in progress |
+| 257 | Measure if any permitted permutation closes an open connection | CI, PC, Lee | routing_plan, bench sweeps | 256 | done 2026-12-30 |
 | 258 | Select a bus pin assignment by matching and a bounded search | VM, PC | routing_plan, bus_guidance, router | 257 | done 2026-12-29 |
 | 259 | Swap complete channels of a multi-channel part | CI, VM | routing_plan, kicad_pcb, tests | 256 | done 2026-12-25 |
 | 260 | Write each accepted swap as a change record that KiCad can apply | CI, VM, Lee | ses_writer, kicad_pcb, cross_format, tests | 198, 256 | in progress |
@@ -2120,7 +2120,7 @@ item's work can be done on a cloud machine.
 | 277 | Write a review record for each routed board | CI | audit_report, tools/visual_report.py, docs |  | done 2026-12-22 |
 | 278 | Draw a guide path in the editor and give it to the router | CI, PC | plugin, routing_plan, route_preview | 275 | done 2026-12-25 |
 | 279 | Preview a suggested path that has marked conflicts, and never apply it | CI, PC, Lee | plugin, route_preview, verify | 273 | in progress |
-| 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 63, 135 | in progress |
+| 280 | Offer the results of the portfolio as a set by via count | VM, PC, Lee | router_portfolio, plugin, bench sweeps | 63, 135 | done 2026-12-30 |
 | 281 | Reduce a failing board to a small case that a user can share | CI | tools, cli, tests |  | done 2026-12-22 |
 | 282 | Publish a hard-case set of bus, fine-pitch and array regions | CI, PC | tools/corpus.py, bench corpus, BENCHMARKS |  | done 2026-12-25 |
 | 283 | Make each benchmark record repeatable from a clean checkout | CI | tools/bench_history.py, docs, CI | 35 | in progress |
@@ -2134,7 +2134,7 @@ item's work can be done on a cloud machine.
 | 291 | Record corridor profiles in the wide-batch path | VM, PC | router_negotiate, router_internal, bench sweeps | 64 | in progress |
 | 292 | Compare the memory estimate with measured peaks | PC | tools/bench.py, router_grid, docs | 123, 148 | done 2026-12-29 |
 | 293 | Set the lane-order expansion limit from large-board data | PC | routing_plan, router_escape, bench sweeps | 131, 231 | done 2026-12-26 |
-| 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | open |
+| 294 | Measure time and memory up to 46,656 connections | PC | bench sweeps, tools/bench.py | 81, 95 | done 2026-12-30 |
 | 295 | Keep one engine process for an editor session | VM, PC | plugin, cli, router_session | 92 | in progress |
 | 296 | Write a timing protocol for Apple hardware and start a `mac` record series | Lee, CI | tools/bench.py, AGENTS.md, bench/history |  | done 2026-12-26 |
 | 297 | Add NEON kernels for the exact clearance checks | CI, Lee | exact_copper_simd, tests | 296 | done 2026-12-29 |
@@ -2258,7 +2258,7 @@ item's work can be done on a cloud machine.
 | 415 | Keep one local design and one undo history | CI, PC | gui_app, kicad_pcb, tests | 65, 186 | done 2026-12-26 |
 | 416 | Add the split PCB workspace and the layer panel | CI, PC | gui_app, gui_pcb, tests | 415 | done 2026-12-26 |
 | 417 | Build and render the 3D scene on a dedicated thread | CI, PC | gui_main, gui_app, scene_export, tests | 378, 413, 415, 416 | done 2026-12-28 |
-| 418 | Search the open board as the user types | CI, PC | gui_app, kicad_pcb, finding_order, tests | 109, 382, 416 | in progress |
+| 418 | Search the open board as the user types | CI, PC | gui_app, kicad_pcb, finding_order, tests | 109, 382, 416 | done 2026-12-31 |
 | 419 | Show hierarchical schematics in a native vector view | CI, PC | gui_app, schematic_writer, tests | 400, 415 | done 2026-12-26 |
 | 420 | Edit schematic objects and locate electrical errors | CI, PC | gui_app, schematic_writer, gui_runner, tests | 400, 419, 529 | done 2026-12-28 |
 | 421 | Highlight nets, parts and pins across the schematic and PCB | CI, PC | gui_app, schematic_writer, live_scene, tests | 198, 413, 416, 419, 451 | done 2026-12-28 |
@@ -2350,7 +2350,7 @@ item's work can be done on a cloud machine.
 | 507 | Verify engineering tolerance corners and PDN flow cuts in exact integer intervals | CI | board_audit, thermal_dc, insulation_surface, tests | 45, 71, 188, 204, 247, 253, 306, 312, 342, 461, 462 | done 2026-12-28 |
 | 508 | Verify freshness of exported Gerber and drill files against the saved board | CI | gerber_reader, tools/fab_output_check.py, tools/review_record.py, tests | 147, 167, 270, 272, 414, 446 | done 2026-12-28 |
 | 509 | Solve relational two-sided placement groups and emit placement UNSAT certificates | CI, PC | placer, placement_io, place_route_loop, tests | 46, 302, 328, 348, 352 | done 2026-12-28 |
-| 510 | Prune covered candidate runs and stage trial moves in placement legalization | CI, PC | placer, placement_io, tests | 46, 332 | in progress |
+| 510 | Prune covered candidate runs and stage trial moves in placement legalization | CI, PC | placer, placement_io, tests | 46, 332 | done 2026-12-31 |
 | 511 | Gate routing on hash-bound human-approved corridor and power-plane floorplans | CI, PC | floorplan_check, region_infer, bus_router, routing_plan, cli, tests | 68, 278, 347, 412, 428 | done 2026-12-28 |
 | 512 | Preflight declarative schematic block plans and lint schematic geometry before writes | CI | schematic_writer, tools/netlist_check.py, cli, tests | 310, 400, 450 | done 2026-12-28 |
 | 513 | Measure SPICE waveforms, decimate peaks, tune standard values and lint imported models | CI, PC | spice_sim, part_data, cli, tests | 404, 479 | done 2026-12-28 |
@@ -2372,7 +2372,7 @@ item's work can be done on a cloud machine.
 | 529 | Refuse unreadable `.kicad_pro` files and fix open-pin variant, nameless-pad, and external-sheet limits | CI, PC | dru_rules, cli, open_pin_audit, tests | 199, 351, 379, 400 | done 2026-12-28 |
 | 530 | Populate `ElectricalIntentInputs` from Phase Z solvers and fix finding labels, ordering, `attach_to_pin`, and Train 11–12 review items | CI, PC | audit_report, finding_witness, finding_page, finding_order, copperhead_parity, placer | 170, 192, 193, 194, 196, 346, 382 | done 2026-12-28 |
 | 531 | Measure copper drawings and chamfered or trapezoid pads in insulation checks and optimize large-board Gerber audits | CI, PC | insulation, fab_profile_audit, gerber_reader | 142, 246, 315, 330 | done 2026-12-28 |
-| 532 | Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count | PC | router_grid, obstacles, tests | 21, 148, 354 | in progress |
+| 532 | Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count | PC | router_grid, obstacles, tests | 21, 148, 354 | done 2026-12-31 |
 | 533 | Add PTH barrel currents, strict via-current verdicts, adjacent-plane IPC-2152 modifiers, and outer-layer thermal clearance relaxation | CI, PC | via_current, dc_cases, current_sizing, power_planes | 68, 306 | done 2026-12-28 |
 | 534 | Join collinear pieces in `--widen-kept`, mirror paired vias in `LeadAndFollow`, allow multi-span skew tuning, and expose `PageStats` on `LargePagesReport` | CI, PC | widen_kept, diff_pair_router, diff_pair_tuner, router | 34, 57, 60, 118 | done 2026-12-28 |
 | 535 | Enable `-Wall -Wextra` on C++ tests, fix Metal deprecation, run browser 3D tests in CI, and fix tooling hygiene | CI, PC | tests, metal.mm, ci.yml, incremental_check | 93, 209, 210, 378 | done 2026-12-28 |
@@ -2479,7 +2479,7 @@ item's work can be done on a cloud machine.
 | 636 | Gate optional supernodal sparse LU by structure and check total job cost across backends | CI, PC, Mac | sparse_lu_accelerate, sparse_sweep_diag, spice_sim, tests | 404, 572, 573, 590, 635 | done 2026-12-29 |
 | 637 | Add an optional process-isolated external Xyce SPICE reference engine | CI, PC | spice_sim, cli, offline tests | 286, 404, 479, 513, 635 | done 2026-12-29 |
 | 638 | Bound cumulative DC path resistance and support bounded-degree TICER RC reduction in PEX | CI | pex_extract, spice_sim, tests | 403, 404, 635 | done 2026-12-29 |
-| 639 | Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps | CI, PC | spice_sim, schematic_sweeps, sparse_lu, tests | 404, 478, 513, 572, 635 | in progress |
+| 639 | Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps | CI, PC | spice_sim, schematic_sweeps, sparse_lu, tests | 404, 478, 513, 572, 635 | done 2026-12-31 |
 | 640 | Verify SPICE and PDN solvers across tiny, high-fill PEX, large irregular PDN and ultra-sparse active regimes | CI, PC, Mac | spice_sim, sparse_lu, pex_extract, tests | 403, 404, 572, 573, 635, 636, 637, 638, 639 | done 2026-12-29 |
 | 641 | Discover and qualify AMD XDNA and Intel Core Ultra NPUs on Windows and Linux | CI, PC | ai_npu, ai_device_select, cli, tests | 210, 621, 622 | in progress |
 | 642 | Compile natural-language prompts into a typed BoardSpec with follow-up edits and safety refusals | CI, PC, Mac | tools/prompt_spec.py, tests | 286, 620, 623 | done 2026-12-29 |
@@ -2585,7 +2585,7 @@ item's work can be done on a cloud machine.
 | 742 | Preserve both backdrill cuts on one via through editing and verification | CI, PC | kicad_pcb, kicad_pcb_stream, via_spans, via_stubs, backdrill, tests | 66, 340, 574, 609, 658, 661 | open |
 | 743 | Run routed signal integrity screens in live and batch design checks | CI, PC | board_audit, parallel_runs, verify, local_clearance, live_process_rules, dual_limit_drc, tests | 71, 338, 408, 542, 597, 655, 703 | open |
 | 744 | Enforce regional layer stacks while routing across rigid and flex boundaries | CI, PC | rigid_flex_audit, stackup_dispersion, router_grid, router_search, rigid_flex_fold, tests | 514, 612, 650, 673 | open |
-| 745 | Measure and gate shove and live rule latency on a dense ten-layer board | CI, PC | pns_shove, interactive_gloss, live_process_rules, local_clearance, gui_app, ab_bench, tests | 132, 597, 648, 655, 656 | open |
+| 745 | Measure and gate shove and live rule latency on a dense ten-layer board | CI, PC | pns_shove, interactive_gloss, live_process_rules, local_clearance, gui_app, ab_bench, tests | 132, 597, 648, 655, 656 | in progress |
 | 746 | Qualify assisted copper edits against real high-speed checks before approval | CI, PC | ai_copilot_controller, ai_remediation_loop, ai_autofix_studio_bridge, verification_scorecard, ai_provenance_ledger, tests | 408, 542, 652, 699, 724, 734, 736, 738 | open |
 | 747 | Export a checked routed-board .hyp file for independent signal analysis | CI, PC | board_input, cross_format, pex_extract, cli, tests | 65, 403, 558 | open |
 | 748 | Native inference worker contract, GBNF grammar decoder, and KV-prefix cache controller | CI | ai_native_runtime, tests | 620, 733, 734 | done 2026-12-29 |
@@ -2659,7 +2659,7 @@ item's work can be done on a cloud machine.
 | 816 | Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design | CI | ai_watch_review_pack, ai_ambient_coach, ai_prompt_refiner, tools/prompt_studio_ui.py, tests | 750, 751, 772, 775, 784, 812 | open |
 | 817 | Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations | CI | ai_bom_datasheet_indexer, gui_local_ai_panel, gui_schematic_editor, tests | 653, 756, 771, 777 | open |
 | 818 | Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation | CI, PC, Mac | ai_house_style_learner, ai_project_memory, gui_local_ai_panel, tools/ai_lora_trainer.py, tests | 632, 634, 753, 777, 813 | open |
-| 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | open |
+| 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | in progress |
 | 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | open |
 | 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | open |
 | 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | open |
@@ -2672,8 +2672,8 @@ item's work can be done on a cloud machine.
 | 829 | Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card | CI, PC, Mac | ai_project_memory, ai_house_style_learner, ai_provenance_ledger, gui_local_ai_panel, tests | 634, 738, 753, 813, 818 | open |
 | 830 | Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration | CI, Mac | exact_raster, fdtd_metal, studio_gpu_path_tracer_metal, tests | 202, 212, 213, 216, 546 | open |
 | 831 | Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD | CI, Mac | sparse_lu_accelerate, exact_copper_simd_neon, thermal_dc, tests | 296, 297, 573 | open |
-| 832 | AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap | CI, PC | gpu_mis_hip, spice_gpu, fdtd_accel, tests | 83, 202, 212, 213, 216 | open |
-| 833 | AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages | CI, PC | ccd_domains, exact_copper_simd_avx512, fdtd_accel, CMakeLists.txt, tests | 78, 82, 298, 532, 546 | open |
+| 832 | AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap | CI, PC | gpu_mis_hip, spice_gpu, fdtd_accel, tests | 83, 202, 212, 213, 216 | in progress |
+| 833 | AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages | CI, PC | ccd_domains, exact_copper_simd_avx512, fdtd_accel, CMakeLists.txt, tests | 78, 82, 298, 532, 546 | in progress |
 | 834 | NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration | CI | spice_gpu, gpu_capability, tests | 202, 216, 405 | open |
 | 835 | Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload | CI | gpu_capability, spice_gpu, ai_npu, tests | 202, 216, 405, 641 | open |
 | 836 | Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes | CI, PC | router_wave, router_search, heuristic, tests | 81, 95, 208, 290, 294 | open |
@@ -2710,8 +2710,8 @@ item's work can be done on a cloud machine.
 | 867 | Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel | CI, PC, Mac | assembly_view_3d, rigid_flex_folds, mcad_interactive_bridge, gui_enclosure_studio, tests | 378, 612, 613, 784, 788 | open |
 | 868 | Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export | CI | release_jobset, fab_drawings, gui_order_check_panel, tests | 605, 606, 789 | open |
 | 869 | Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI | CI | parts_db_binding, variant_cost, assembly_stock, collab_oplog, gui_app, tests | 463, 602, 615, 616, 685 | open |
-| 870 | Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target | CI, PC, Mac | studio_gpu_path_tracer, studio_gpu_path_tracer_metal, studio_render, tests | 782, 830, 832 | open |
-| 871 | High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text | CI | studio_gpu_path_tracer, studio_render, assembly_view_3d, tests | 782, 870 | open |
+| 870 | Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target | CI, PC, Mac | studio_gpu_path_tracer, studio_gpu_path_tracer_metal, studio_render, tests | 782, 830, 832 | done 2026-12-31 |
+| 871 | High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text | CI | studio_gpu_path_tracer, studio_render, assembly_view_3d, tests | 782, 870 | done 2026-12-31 |
 | 872 | Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets | CI | studio_gpu_path_tracer, step_mesh_solder, package_3d, tests | 402, 782, 870 | open |
 | 873 | AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock | CI, PC, Mac | studio_render, studio_gpu_path_tracer, cli, gui_app, tests | 782, 870, 871, 872 | open |
 | 874 | Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) | CI | studio_render_hub, studio_render, tests | 286, 782, 873 | open |
@@ -2798,7 +2798,7 @@ item's work can be done on a cloud machine.
 | 955 | Guided pre-tapeout Design Review Board walkthrough mode writing accepted fixes and reasoned waivers directly into Hazard Explorer (897) and Release Dossier | CI | gui_local_ai_panel, gui_ai_engineering, gui_app, tests | 724, 842, 897, 922, 923 | open |
 | 956 | Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting | CI | gui_ai_engineering, gui_local_ai_panel, gui_app, tests | 404, 825, 829, 906, 922, 924 | open |
 | 957 | Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer | CI | native_pdf_datasheet, gui_local_ai_panel, gui_ai_engineering, tests | 737, 839, 840, 922, 924 | open |
-| 958 | Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding | CI, PC | local_ai_model_manager, gui_ai_worker, gui_local_ai_panel, tests | 769, 811, 821, 920, 922, 923, 925 | open |
+| 958 | Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding | CI, PC | local_ai_model_manager, gui_ai_worker, gui_local_ai_panel, tests | 769, 811, 821, 920, 922, 923, 925 | in progress |
 | 959 | Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis | CI | formal_power_seq, pin_voltage_limits, spice_sim, tests | 204, 459, 460, 507, 639, 665, 792, 840 | open |
 | 960 | Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL | CI | hw_fw_lockstep, swap_contract, ai_schematic_copilot, tests | 256, 258, 410, 501, 665, 684, 732, 822, 899, 959 | open |
 | 961 | Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients | CI | fw_noise_schedule, pin_voltage_limits, spice_sim, tests | 407, 635, 793, 898, 960 | open |
@@ -2967,20 +2967,16 @@ Beside the waves: item 7 in a separate visible editor session.
     - **92** KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export (in progress; follows 7).
     <!-- 377 -->
     <!-- 418 -->
-    - **418** Search the open board as the user types (in progress; follows 416).
     <!-- 508 -->
     <!-- 513 -->
     <!-- 135 -->
-    - **135** Verified incumbent-plus-variant portfolio and conservative selector (in progress).
     <!-- 274 -->
     <!-- 532 -->
-    - **532** Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count (in progress).
     <!-- 523 -->
     <!-- 123 -->
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (in progress).
     <!-- 146 -->
-    - **146** Static analysis, hardened standard library and targeted mutation testing in CI (in progress).
     <!-- 283 -->
     - **283** Make each benchmark record repeatable from a clean checkout (in progress).
     <!-- 287 -->
@@ -3005,7 +3001,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (in progress).
     <!-- 84 -->
-    - **84** Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) (in progress).
     <!-- 95 -->
     - **95** Large-board compute and memory scaling follow-ups (in progress; follows 81).
     <!-- 177 -->
@@ -3036,11 +3031,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (in progress; follows 207).
     <!-- 212 -->
-    - **212** Static build and zone raster with exact integers on the GPU (in progress; follows 206).
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (in progress; follows 144).
     <!-- 257 -->
-    - **257** Measure if any permitted permutation closes an open connection (in progress).
     <!-- 276 -->
     <!-- 285 -->
     - **285** Measure review time on machine routes against the designer's routes (in progress).
@@ -3054,22 +3047,19 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 540 -->
     <!-- 520 -->
     <!-- 510 -->
-    - **510** Prune covered candidate runs and stage trial moves in placement legalization (in progress).
     <!-- 537 -->
     <!-- 424 -->
     <!-- 429 -->
     <!-- 552 -->
     <!-- 83 -->
-    - **83** CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) (in progress).
     <!-- 137 -->
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 232 -->
-    - **232** Route the six large boards without a cap (follows 81, 95).
+    - **232** Route the six large boards without a cap (in progress; follows 81, 95).
     <!-- 236 -->
     <!-- 237 -->
     <!-- 271 -->
     <!-- 280 -->
-    - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
     - **290** Measure and reduce the cost of custom rules for each search edge (in progress).
     <!-- 295 -->
@@ -3086,7 +3076,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 428 -->
     <!-- 264 -->
     <!-- 213 -->
-    - **213** Wave tables on Metal shared memory and on HIP (follows 208).
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (in progress; follows 17).
     <!-- 249 -->
@@ -3110,12 +3099,10 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 550 -->
     <!-- 179 -->
     <!-- 216 -->
-    - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206).
     <!-- 258 -->
     <!-- 291 -->
     - **291** Record corridor profiles in the wide-batch path (in progress).
     <!-- 294 -->
-    - **294** Measure time and memory up to 46,656 connections (follows 81, 95).
     <!-- 298 -->
     - **298** Act on the IBS cache-miss profile (follows 82).
     <!-- 331 -->
@@ -3144,9 +3131,7 @@ Beside the waves: item 7 in a separate visible editor session.
 
 9. **Wave 9.** Default selection and design comparisons.
     <!-- 96 -->
-    - **96** Thermal/DC solver and analytical placer scaling for large and complex boards (in progress).
     <!-- 225 -->
-    - **225** Select the default options for v0.3 from one combined check (follows 94, 135, 218, 284).
     <!-- 261 -->
     - **261** Swap complete differential pairs inside a declared group (in progress; follows 260).
     <!-- 391 -->
@@ -3167,7 +3152,6 @@ Beside the waves: item 7 in a separate visible editor session.
 10. **Wave 10.** Release evidence and workbench integration.
     <!-- 524 -->
     <!-- 217 -->
-    - **217** Placement on a GPU with a result for each device (in progress).
     <!-- 226 -->
     - **226** Release v0.3 (follows 20, 92, 137, 218, 225).
     <!-- 265 -->
@@ -3329,13 +3313,12 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 646 -->
     <!-- 647 -->
 
-23. **Wave 23.** Multi-regime SPICE solvers and Cross-EDA Parity Round 2 specialist signoff.
+23. **Wave 23.** Multi-regime SPICE solvers and Cross-EDA Parity Round 2 specialist signoff. No open items.
     <!-- 635 -->
     <!-- 636 -->
     <!-- 637 -->
     <!-- 638 -->
     <!-- 639 -->
-    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (in progress; follows 478, 513, 572, 635).
     <!-- 640 -->
     <!-- 648 -->
     <!-- 649 -->
@@ -3451,7 +3434,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 744 -->
     - **744** Enforce regional layer stacks while routing across rigid and flex boundaries (follows 514, 612, 650, 673).
     <!-- 745 -->
-    - **745** Measure and gate shove and live rule latency on a dense ten-layer board (follows 597, 648, 655, 656).
+    - **745** Measure and gate shove and live rule latency on a dense ten-layer board (in progress; follows 597, 648, 655, 656).
     <!-- 746 -->
     - **746** Qualify assisted copper edits against real high-speed checks before approval (follows 408, 542, 652, 699, 724, 734, 736, 738).
     <!-- 747 -->
@@ -3573,7 +3556,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 818 -->
     - **818** Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation (follows 632, 634, 753, 777, 813).
     <!-- 819 -->
-    - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (follows 762, 767, 768, 769, 782, 791, 810).
+    - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (in progress; follows 762, 767, 768, 769, 782, 791, 810).
     <!-- 820 -->
     - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
     <!-- 821 -->
@@ -3603,9 +3586,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 831 -->
     - **831** Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD (follows 296, 297, 573).
     <!-- 832 -->
-    - **832** AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap (follows 83, 202, 212, 213, 216).
+    - **832** AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap (in progress; follows 83, 202, 212, 213, 216).
     <!-- 833 -->
-    - **833** AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages (follows 82, 298, 532, 546).
+    - **833** AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages (in progress; follows 82, 298, 532, 546).
     <!-- 834 -->
     - **834** NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration (follows 202, 216, 405).
     <!-- 835 -->
@@ -3687,9 +3670,7 @@ Beside the waves: item 7 in a separate visible editor session.
 
 43. **Wave 43.** Photorealistic hardware-RT GPU studio PCB path tracer: perspective thin-lens camera & Vulkan/Metal hardware RT, high-res clearcoat/copper-emboss/FR-4/silkscreen surface baking, auto STEP/VRML + smooth normals + solder fillets, AgX/OIDN + CLI/GUI studio dock, and local-LAN mobile render hub client.
     <!-- 870 -->
-    - **870** Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target (follows 782, 830, 832).
     <!-- 871 -->
-    - **871** High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text (follows 782, 870).
     <!-- 872 -->
     - **872** Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets (follows 402, 782, 870).
     <!-- 873 -->
@@ -3881,7 +3862,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 957 -->
     - **957** Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer (follows 737, 839, 840, 922, 924).
     <!-- 958 -->
-    - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (follows 769, 811, 821, 920, 922, 923, 925).
+    - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (in progress; follows 769, 811, 821, 920, 922, 923, 925).
 
 53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge.
     <!-- 959 -->
@@ -4073,7 +4054,6 @@ flowchart LR
   subgraph build_checks ["Lane: Build checks"]
     %% 535
     %% 146
-    i146["146 Static analysis, hardened standard library and targeted mutation testing in CI (in progress)"]
     %% 224
     i224["224 Make the route-identity job a required check after 20 green runs (in progress)"]
     %% 524
@@ -4101,14 +4081,11 @@ flowchart LR
     %% 517
   end
   %% Lane: Workbench
-  subgraph workbench ["Lane: Workbench"]
     %% 418
-    i418["418 Search the open board as the user types (in progress)"]
     %% 444
     %% 440
     %% 435
     %% 452
-  end
   %% Lane: Fabrication
     %% 508
     %% 525
@@ -4132,15 +4109,10 @@ flowchart LR
     %% 555
     %% 556
   %% Lane: Route selection
-  subgraph route_selection ["Lane: Route selection"]
     %% 135
-    i135["135 Verified incumbent-plus-variant portfolio and conservative selector (in progress)"]
     %% 280
-    i280["280 Offer the results of the portfolio as a set by via count (in progress)"]
     %% 225
-    i225["225 Select the default options for v0.3 from one combined check"]
     %% 498
-  end
   %% Lane: Causes
   subgraph causes ["Lane: Causes"]
     %% 274
@@ -4149,11 +4121,8 @@ flowchart LR
     %% 502
   end
   %% Lane: Memory
-  subgraph memory ["Lane: Memory"]
     %% 532
-    i532["532 Replace per-width dense static arrays in build_class_tests and size SpatialIndex buckets by item count (in progress)"]
     %% 391
-  end
   %% Lane: Viewer
     %% 523
     %% 454
@@ -4163,10 +4132,9 @@ flowchart LR
   subgraph scale_tests ["Lane: Scale tests"]
     %% 123
     %% 232
-    i232["232 Route the six large boards without a cap"]
+    i232["232 Route the six large boards without a cap (in progress)"]
     %% 292
     %% 294
-    i294["294 Measure time and memory up to 46,656 connections"]
     %% 585
   end
   %% Lane: Placement
@@ -4175,11 +4143,9 @@ flowchart LR
     i300["300 Calibrate the inferred net weights on routed results (in progress)"]
     %% 509
     %% 510
-    i510["510 Prune covered candidate runs and stage trial moves in placement legalization (in progress)"]
     %% 550
     %% 551
     %% 217
-    i217["217 Placement on a GPU with a result for each device (in progress)"]
     %% 350
   end
   %% Lane: Human review
@@ -4262,15 +4228,10 @@ flowchart LR
   %% Lane: GPU routing
   subgraph gpu_routing ["Lane: GPU routing"]
     %% 84
-    i84["84 Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) (in progress)"]
     %% 212
-    i212["212 Static build and zone raster with exact integers on the GPU (in progress)"]
     %% 83
-    i83["83 CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) (in progress)"]
     %% 213
-    i213["213 Wave tables on Metal shared memory and on HIP"]
     %% 216
-    i216["216 Hardware BVH filter for batch checks, and solver tiers for each vendor"]
     %% 202
     i202["202 Apple Metal, NVIDIA CUDA and Intel GPU backends for surviving scoped-GPU kernels"]
   end
@@ -4280,7 +4241,6 @@ flowchart LR
     i177["177 Check inferred branch currents against independent loads (in progress)"]
     %% 303
     %% 96
-    i96["96 Thermal/DC solver and analytical placer scaling for large and complex boards (in progress)"]
     %% 507
   end
   %% Lane: Input conversion
@@ -4323,7 +4283,6 @@ flowchart LR
   %% Lane: Pin assignment
   subgraph pin_assignment ["Lane: Pin assignment"]
     %% 257
-    i257["257 Measure if any permitted permutation closes an open connection (in progress)"]
     %% 260
     i260["260 Write each accepted swap as a change record that KiCad can apply (in progress)"]
     %% 258
@@ -4425,13 +4384,10 @@ flowchart LR
     %% 630
     %% 631
   %% Lane: Circuit events and sweeps
-  subgraph circuit_events_and_sweeps ["Lane: Circuit events and sweeps"]
     %% 635
     %% 637
     %% 638
     %% 639
-    i639["639 Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (in progress)"]
-  end
   %% Lane: SPICE solver acceleration
     %% 636
     %% 640
@@ -4562,7 +4518,7 @@ flowchart LR
   %% Lane: Dense interactive replay
   subgraph dense_interactive_replay ["Lane: Dense interactive replay"]
     %% 745
-    i745["745 Measure and gate shove and live rule latency on a dense ten-layer board"]
+    i745["745 Measure and gate shove and live rule latency on a dense ten-layer board (in progress)"]
   end
   %% Lane: Assisted edit qualification
   subgraph assisted_edit_qualification ["Lane: Assisted edit qualification"]
@@ -4692,7 +4648,7 @@ flowchart LR
   %% Lane: Low-latency Slot-0 scheduling, KiCad parity, and QA closure
   subgraph low_latency_slot_0_scheduling_kicad_parity_and_qa_closure ["Lane: Low-latency Slot-0 scheduling, KiCad parity, and QA closure"]
     %% 819
-    i819["819 Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration"]
+    i819["819 Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (in progress)"]
     %% 820
     i820["820 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure"]
   end
@@ -4734,9 +4690,9 @@ flowchart LR
   %% Lane: AMD RDNA3/4 GPU and Zen 5 3D V-Cache CPU squeeze
   subgraph amd_rdna3_4_gpu_and_zen_5_3d_v_cache_cpu_squeeze ["Lane: AMD RDNA3/4 GPU and Zen 5 3D V-Cache CPU squeeze"]
     %% 832
-    i832["832 AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap"]
+    i832["832 AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap (in progress)"]
     %% 833
-    i833["833 AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages"]
+    i833["833 AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages (in progress)"]
   end
   %% Lane: NVIDIA CUDA, Intel Xe2/NPU, and cross-vendor hardware auto-calibration
   subgraph nvidia_cuda_intel_xe2_npu_and_cross_vendor_hardware_auto_calibration ["Lane: NVIDIA CUDA, Intel Xe2/NPU, and cross-vendor hardware auto-calibration"]
@@ -4849,9 +4805,7 @@ flowchart LR
   %% Lane: Photorealistic hardware-RT GPU studio PCB path tracer, PBR surface baking, STEP/VRML + solder fillets, and LAN render hub
   subgraph photorealistic_hardware_rt_gpu_studio_pcb_path_tracer_pbr_surface_baking_step_vrml_solder_fillets_and_lan_render_hub ["Lane: Photorealistic hardware-RT GPU studio PCB path tracer, PBR surface baking, STEP/VRML + solder fillets, and LAN render hub"]
     %% 870
-    i870["870 Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and #lt;= 3 s 2048x1400 256-spp desktop GPU target"]
     %% 871
-    i871["871 High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text"]
     %% 872
     i872["872 Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets"]
     %% 873
@@ -5060,7 +5014,7 @@ flowchart LR
     %% 953
     i953["953 Progressive Draft-Fast to Verify-Deep multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC, ngspice, and EM proof upgrades"]
     %% 958
-    i958["958 Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding"]
+    i958["958 Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (in progress)"]
   end
   %% Lane: Spatial canvas AI, house rules, Design Review Board, Bench Bring-Up copilot, and pinned PDF citations
   subgraph spatial_canvas_ai_house_rules_design_review_board_bench_bring_up_copilot_and_pinned_pdf_citations ["Lane: Spatial canvas AI, house rules, Design Review Board, Bench Bring-Up copilot, and pinned PDF citations"]
@@ -5234,9 +5188,7 @@ flowchart LR
   %% 179 follows 17
   %% 179 follows 177
   %% 202 follows 83
-  i83 --> i202
   %% 202 follows 84
-  i84 --> i202
   %% 202 follows 206
   i206 --> i202
   %% 202 follows 207
@@ -5245,29 +5197,19 @@ flowchart LR
   %% 202 follows 211
   i211 --> i202
   %% 202 follows 212
-  i212 --> i202
   %% 202 follows 213
-  i213 --> i202
   %% 202 follows 216
-  i216 --> i202
   %% 202 follows 217
-  i217 --> i202
   %% 208 follows 206
   i206 --> i208
   %% 211 follows 207
   %% 212 follows 206
-  i206 --> i212
   %% 213 follows 208
-  i208 --> i213
   %% 216 follows 206
-  i206 --> i216
   %% 224 follows 144
   %% 225 follows 94
-  i94 --> i225
   %% 225 follows 135
-  i135 --> i225
   %% 225 follows 218
-  i218 --> i225
   %% 225 follows 284
   %% 226 follows 20
   i20 --> i226
@@ -5278,7 +5220,6 @@ flowchart LR
   %% 226 follows 218
   i218 --> i226
   %% 226 follows 225
-  i225 --> i226
   %% 230 follows 17
   i17 --> i230
   %% 232 follows 81
@@ -5302,12 +5243,9 @@ flowchart LR
   %% 276 follows 171
   %% 279 follows 273
   %% 280 follows 135
-  i135 --> i280
   %% 292 follows 123
   %% 294 follows 81
-  i81 --> i294
   %% 294 follows 95
-  i95 --> i294
   %% 295 follows 92
   i92 --> i295
   %% 297 follows 296
@@ -6413,7 +6351,6 @@ flowchart LR
   %% 823 follows 817
   i817 --> i823
   %% 824 follows 280
-  i280 --> i824
   %% 824 follows 627
   %% 824 follows 746
   i746 --> i824
@@ -6462,44 +6399,34 @@ flowchart LR
   %% 830 follows 202
   i202 --> i830
   %% 830 follows 212
-  i212 --> i830
   %% 830 follows 213
-  i213 --> i830
   %% 830 follows 216
-  i216 --> i830
   %% 830 follows 546
   i546 --> i830
   %% 831 follows 296
   %% 831 follows 297
   %% 831 follows 573
   %% 832 follows 83
-  i83 --> i832
   %% 832 follows 202
   i202 --> i832
   %% 832 follows 212
-  i212 --> i832
   %% 832 follows 213
-  i213 --> i832
   %% 832 follows 216
-  i216 --> i832
   %% 833 follows 82
   i82 --> i833
   %% 833 follows 298
   i298 --> i833
   %% 833 follows 532
-  i532 --> i833
   %% 833 follows 546
   i546 --> i833
   %% 834 follows 202
   i202 --> i834
   %% 834 follows 216
-  i216 --> i834
   %% 834 follows 405
   i405 --> i834
   %% 835 follows 202
   i202 --> i835
   %% 835 follows 216
-  i216 --> i835
   %% 835 follows 405
   i405 --> i835
   %% 835 follows 641
@@ -6513,7 +6440,6 @@ flowchart LR
   %% 836 follows 290
   i290 --> i836
   %% 836 follows 294
-  i294 --> i836
   %% 837 follows 202
   i202 --> i837
   %% 837 follows 830
@@ -6590,7 +6516,6 @@ flowchart LR
   %% 851 follows 740
   i740 --> i851
   %% 853 follows 294
-  i294 --> i853
   %% 854 follows 271
   %% 854 follows 370
   %% 854 follows 650
@@ -6666,22 +6591,16 @@ flowchart LR
   %% 869 follows 685
   %% 870 follows 782
   %% 870 follows 830
-  i830 --> i870
   %% 870 follows 832
-  i832 --> i870
   %% 871 follows 782
   %% 871 follows 870
-  i870 --> i871
   %% 872 follows 402
   i402 --> i872
   %% 872 follows 782
   %% 872 follows 870
-  i870 --> i872
   %% 873 follows 782
   %% 873 follows 870
-  i870 --> i873
   %% 873 follows 871
-  i871 --> i873
   %% 873 follows 872
   i872 --> i873
   %% 874 follows 782
@@ -6760,7 +6679,6 @@ flowchart LR
   %% 884 follows 478
   %% 884 follows 513
   %% 884 follows 639
-  i639 --> i884
   %% 884 follows 664
   %% 884 follows 666
   %% 885 follows 558
@@ -7130,7 +7048,6 @@ flowchart LR
   %% 936 follows 716
   %% 936 follows 719
   %% 936 follows 870
-  i870 --> i936
   %% 937 follows 558
   %% 937 follows 560
   %% 937 follows 668
@@ -7309,7 +7226,6 @@ flowchart LR
   %% 959 follows 460
   %% 959 follows 507
   %% 959 follows 639
-  i639 --> i959
   %% 959 follows 665
   %% 959 follows 792
   i792 --> i959
@@ -7482,7 +7398,6 @@ flowchart LR
   %% 974 follows 407
   %% 974 follows 564
   %% 974 follows 639
-  i639 --> i974
   %% 974 follows 666
   %% 974 follows 685
   %% 974 follows 686
@@ -7521,7 +7436,6 @@ flowchart LR
   %% 975 follows 965
   i965 --> i975
   %% 976 follows 639
-  i639 --> i976
   %% 976 follows 672
   %% 976 follows 676
   %% 976 follows 828
@@ -13944,6 +13858,8 @@ no-go with exclusive M2 PC figures recorded.
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** StudyPC Slot 2 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot2-routing-core/README.md`) screened 4 boards below the `>= 500`-net RND threshold (`0.74x`–`0.88x`, `0` new DRC); `video-4x` M2 timing deferred to a dedicated slot.
+
 **26 December 2026. Item 218, [PR #297](https://github.com/lfarrand/hyperroute/pull/297).**
 The parallel endgame completes the batch and checks the budget before each reverse clearance retry round.
 RND now joins route fragments at portals after recovery. It leaves global corridors unchanged.
@@ -14100,6 +14016,8 @@ routed loss, `0` new DRC, and `1t == 8t == 16t` determinism (or closes with reco
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** StudyPC Slot 2 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot2-routing-core/README.md`) measured Track B `--conflict-repair` (`0.58x`–`0.93x`, `+1` clean connection on `StickHub`, `0` new DRC). Track A remains blocked because `AMDuProfCLI.exe` is not installed on StudyPC.
+
 **18 December 2026, [repeat after item 81](../bench/sweeps/2026-12-18_item82-conflict-repair/README.md).**
 All 29 default sessions matched item 81 in `pc/0033` and `krt-boards/0026`.
 With joint repair, KiCad 10.0.9 counted 6,747 of 7,523 connections, up from 6,745.
@@ -14176,7 +14094,9 @@ repair or recorded NO-GO) are verified on Lee's PC with full evidence filed unde
 
 ### 83. CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT)
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) measured live RX 9070 XT HIP MIS at `0.20x` (`2,560` cands) and `0.24x` (`4,096` cands) vs Zen 5 1t (`5/5` exact cross-arm SHA, `0` conflicts). Closed cleanly as a measured **NO-GO** at current wave sizes (CPU default unchanged; persistent device-resident queues or `>= 1M+` batches needed to cross over).
 
 **26 December 2026 (item 218, PR #388).** Phase 2 adds `--gpu-mis` for wide batches of at least 2,048 candidates.
 The optional `KR_ENABLE_GPU_MIS_HIP` build uses a discrete `gfx1201` adapter.
@@ -14242,7 +14162,9 @@ the census/prototype is recorded cleanly as **NO-GO** with exclusive PC evidence
 
 ### 84. Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT)
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) measured live RX 9070 XT HIP BGA escape (`576` balls / `92,736` cands) at `0.37x` (resolved slower) and `320k` layer assignment at `1.05x` (not resolved; `< 1.5x` gate), both `5/5` exact cross-arm SHA. Closed cleanly as a measured **NO-GO** at current batch sizes (CPU default unchanged).
 
 **Progress (2026-12-17, Step `GPU2`).** PR #243 added the CPU library.
 The [synthetic Phase 2 screen](../bench/sweeps/2026-12-17_gpu2-synthetic/README.md) used the RX 9070 XT with `KR_GPU2_SCREEN=ON`.
@@ -14747,6 +14669,8 @@ and single-via ampacity test cases.
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) measured `--post-smooth-recovery` on 6 boards (`+14` routed connections at `1.00x`–`1.12x` wall time, `3/3` SHA repeat, `0` new DRC); `escape_recovery_engine` added.
+
 **Progress (2026-12-28).** Decision 52 complete (`c0b818c1e`): removed `--via-renegotiate` and enabled `--pass-rollback` by default with `--no-pass-rollback` (`29/29` boards verified with `0` regressions and `0` new DRC). Remaining escape-lane parity parts stay open.
 
 **27 December 2026.** Decision 52 fixes the choice. Remove `--via-renegotiate` and use the best snapshot from `--pass-rollback` at the end of negotiation by default. Leave `--prune-unroutable` optional. The CLI and negotiation code at this revision still have the two switches. Item 549 tests a different cost during search.
@@ -14844,6 +14768,8 @@ results and update the affected baselines for decision 52 before closing this it
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) measured default `--wide-batch` `1.45x`–`4.42x` faster on 5/6 boards (`0` new DRC) and sharded coarse heuristic `1.55x`–`1.78x` faster (`15/15` bit-identical SHA).
+
 **22 December 2026.** [PR #382](https://github.com/lfarrand/hyperroute/pull/382) is open and waits for merge. The pull request is a draft. It needs item 81 on `main`, the DRC check on 29 boards and the Step M2 comparisons.
 
 **Review note (2026-12-16, `main` = `d59a3ce9`).** Both `settle_conflicts_parallel` and `second_chance_parallel` are in `src/router_endgame.cpp`. Item 148 adds the measured peak memory this item's worker counts need.
@@ -14883,7 +14809,9 @@ follow-ups are measured on Lee's PC with `0` new DRC and `1t == Nt` determinism.
 
 ### 96. Thermal/DC solver and analytical placer scaling for large and complex boards
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** All Phase L thermal/DC and analytical placer refinements pass unit tests across Windows/Linux/macOS (`bench/sweeps/2026-12-30_m4pro-items-321-323-96-macos14/README.md`) and StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`): thermal superposition scales `10.05x` at 16t (`15/15` bit-identical SHA), analytical placer+legalizer reaches `1.63x` faster at `2,000` parts, and geometric vs aggregation multigrid is recorded.
 
 **Progress (2026-12-29, Merge Train 26).** Verified deterministic thermal and DC field agreement (`<= 2.85e-14 °C`) across Windows MSVC 19.52, Linux GCC 15.2, Linux Clang 21.1, and native macOS arm64 Apple Clang 21 with `220/220` plus `27/27` passing tests and `100%` (`23/23`) changed-line coverage ([cross-platform record](../bench/sweeps/2026-12-28_item96-cross-platform/README.md)). Exclusive PC timing and motor classifier follow-ups remain open.
 
@@ -16000,7 +15928,9 @@ Record per-board gains and losses even when the aggregate improves. Count skippe
 
 ### 135. Verified incumbent-plus-variant portfolio and conservative selector
 
-**Status:** in progress
+**Status:** done 2026-12-30
+
+**Merge Train 30 (2026-12-31):** Lee-authorized one-shot sealed evaluation on `bench/corpus/heldout` (`bench/sealed_eval/2026-12-30_item135-heldout/README.md`) passed **`PASS_KEEP_OPT_IN`** (`17/17` boards, `1,074/1,082` vs `1,073/1,082` clean connections `+1`, `-36` vias, `0/51` new DRC, `17/17` byte-identical `1t==12t`; `heldout` opened & retired). StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) recorded `3.21x`–`8.11x` wall-time cost across 7 demos with `0` new DRC. `--variant-portfolio` remains opt-in.
 
 **Progress (2026-12-29, Merge Train 27).** Merge Train 27 fixed the incumbent self-check acceptance defect (`100%` coverage) and completed the full 29-board `--variant-portfolio` sweep (`+1` routed connection, `-53` vias, `0` new KiCad 10.0.9 DRC violations, `29/29` default parity). Remains `in progress` pending exclusive StudyPC timing and the one-shot 17-board held-out run under Item 134.
 
@@ -16324,7 +16254,9 @@ The [first replay](../fuzz/native-board-2026-12-19.txt) covered the 29 public bo
 
 ### 146. Static analysis, hardened standard library and targeted mutation testing in CI
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** Completed Linux x86-64 hardened `libstdc++` (`959/959` TUs, `0` `_GLIBCXX_ASSERTIONS` traps, `12/12` golden hashes), `clang-tidy-18` (`56/56` files, `0` project diagnostics), `cppcheck 2.19.0` (`0` errors), and `8/8` (`100%`) x86-64/AVX2 mutation kill rate on `ub-3` (`bench/sweeps/2026-12-30_item146-ub3-x86_64-hardened-mutation/README.md`), plus M1 Max `libc++`/ARM64 mutation coverage (`bench/sweeps/2026-12-30_item146-m1max-libcxx-mutation/README.md`) and the `tests/mutation.py` `experiments/` copy fix.
 
 **Progress (2026-12-29, Merge Train 26).** Repaired `tests/mutation.py` build configuration and scalar assertion checks (`9/9` killed mutants, `100%`), added `tests/python/test_mutation.py` (`98.15%` coverage, registered in `ci.yml` and `quality.yml`), and verified `3,812` hardened GCC 15 Catch2 cases with `0` assertion failures ([mutation audit](../bench/sweeps/2026-12-28_item146-mutation-quality/README.md)). Live `quality.yml` run on `main` remains open after merge.
 
@@ -18213,6 +18145,8 @@ Require at least 90% coverage of changed C++ lines. Each kill value is a proposa
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** StudyPC Slot 2 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot2-routing-core/README.md`) recorded a 5-board screen (`repair` #1 phase `26.2%`–`54.6%`, busiest worker `57.8%`–`92.1%`), and M4 Pro recorded 10 boards (`bench/sweeps/2026-12-30_m4pro-macos14-and-206-208-230-290/README.md`); full 10-board StudyPC table remains open.
+
 **Progress (2026-12-29, Merge Train 26).** Added deterministic per-wave net and search census counters (`1t == 4t == 16t`), CLI JSON serialization, `tools/bench_history.py` reader support, and the 6-large-board census sweep ([wave census](../bench/sweeps/2026-12-28_item206-wave-census/README.md)). Private-board and exclusive StudyPC phase-time tables remain open.
 
 **Why.** The [census of 22 December 2026](../bench/sweeps/2026-12-22_gpu-wave-census/README.md) ran on a Mac that was in use.
@@ -18292,6 +18226,8 @@ Then only result classes B, C and D stay open. Items 214 and 215 and the GPU par
 ### 208. Bound tests on the CPU for wave tables and exact distance tables
 
 **Status:** in progress
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 2 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot2-routing-core/README.md`) screened 5 boards: `--wave-occupancy-bound` failed the `>= 1.15x` kill bar (`0.998x`–`1.043x`), while `--static-distance-bound` passed `<= 0.50x` negotiation expansions on 3/5 boards (`0.208x`–`0.399x`, `0` new DRC). Full large-board StudyPC screen remains open.
 
 **Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in `--wave-occupancy-bound` and `--static-distance-bound` CPU diagnostics (`src/router_bounds.cpp`, `100%` coverage) and a 7-input M1 Max screen (`bench/sweeps/2026-12-29_item208-wave-distance-bounds/`). Remains `in progress` pending exclusive StudyPC M2 large-board timing.
 
@@ -18406,6 +18342,8 @@ Read the flags of the Apple M5 Max and of the RX 9070 XT on actual hardware.
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** HIP and Metal batched pad-explanation modules added (`src/hip_explain_unrouted.cpp`, `src/metal_explain_unrouted.mm`) and verified on `ub-5` RX 7900 XTX and M1 Max; StudyPC RX 9070 XT Part 2 timing remains open.
+
 **Progress (2026-12-29, Merge Train 26).** Completed Part 1 worker-pool explanation checks with byte-identical `1t == 4t == 16t == base` reports across all 29 benchmark boards, multi-pad shared-blocker regression coverage, and clean TSan verification ([parallel explain record](../bench/sweeps/2026-12-28_item211-parallel-explain/README.md)). Exclusive StudyPC Part 1 timing and Part 2 evaluation remain open.
 
 **Decision, 26 December 2026.** Lee reopened part 2 with item 207 (decision 50). Part 2 needs the search contract.
@@ -18431,7 +18369,9 @@ Include two unrouted nets that have the same blocker.
 
 ### 212. Static build and zone raster with exact integers on the GPU
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) measured live RX 9070 XT HIP exact-int raster at `4.72x` faster (`256x256x2`, `4.89 ms` vs `23.06 ms`) and `9.30x` faster (`512x512x4`, `17.42 ms` vs `161.94 ms`) with `5/5` exact SHA and `0` Class A diffs across all 4 fields, alongside M1 Max Metal qualification.
 
 **Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in exact integer GPU static build, zone raster, canonical island labels and squared EDT on Metal (`src/exact_raster.cpp`, `642,392` Metal cells with `0` differences vs CPU on M5 Max, `100%` C++ coverage). Remains `in progress` pending exclusive StudyPC/hardware phase timing.
 
@@ -18456,7 +18396,9 @@ Include arcs, thin slivers, pads on a grid line and copper at the board edge.
 
 ### 213. Wave tables on Metal shared memory and on HIP
 
-**Status:** open
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) measured live RX 9070 XT HIP zero-copy VRAM wave ring at `2.50x` faster (`128x128x4`) and `16.94x` faster (`256x256x4`, `43.68 ms` vs `740.07 ms`, `full_table_copies = 0`, `0` Class A/distance diffs; wave Dijkstra `0.34x` slower), alongside M5 Max and M1 Max Metal shared-memory records.
 
 **Why.** A wave has one frozen state of the board. Each search in the wave asks the same questions about that state.
 A kernel can answer a question for all cells before the searches start. Item 208 gives the largest possible gain.
@@ -18536,7 +18478,9 @@ Require byte-identical `.ses` files at `1t == 4t == 16t`. Check `verify_routes()
 
 ### 216. Hardware BVH filter for batch checks, and solver tiers for each vendor
 
-**Status:** open
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) measured RX 9070 XT Vulkan `VK_KHR_ray_query` BVH (`1.33x` faster at `16k x 8k`), exact capsule clearance (`18.00x` faster at `16k x 4k`, `0` Class B misses), and HIP binary64 SPD PCG (`0.13x`/`0.65x` slower at `16k`/`65k` rows, max diff `3.27e-13`; HIP LBVH `<dlfcn.h>` noted as Linux-only), alongside M1 Max Metal BVH/PCG results.
 
 **Why.** Each vendor has hardware for a bounding-volume hierarchy, and each vendor has a different best sparse solver.
 No measurement shows that the checks or the solves are slow now.
@@ -18562,7 +18506,9 @@ Compare each solver result with the CPU result on the analytic strip cases.
 
 ### 217. Placement on a GPU with a result for each device
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) measured RX 9070 XT Vulkan 8-start placement vs 1-start CPU on `reuse-target`, `dense`, and `ecc83-pp` (`0.09x`–`0.16x` wall time for 8 starts vs 1, `ecc83-pp` `-1` via `0` vs `1`, `8/8` legal, `0` KiCad `10.0.9` DRC), alongside M1 Max/M5 Max Metal and `ub-5` RX 7900 XTX ROCm HIP records.
 
 **Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in `--placer-gpu` Metal 8-start grid-density placement (`experiments/native_gpu/placer_metal.mm`, `bench/sweeps/2026-12-29_item217-m5max-metal-placer/`, `0` KiCad DRC errors, `0` courtyard overlaps on M5 Max). Remains `in progress` pending exclusive StudyPC/hardware placement-corpus timing.
 
@@ -18823,7 +18769,9 @@ A required check that fails at random stops all merges, so the job must first sh
 
 ### 225. Select the default options for v0.3 from one combined check
 
-**Status:** open
+**Status:** done 2026-12-30
+
+**Merge Train 30 (2026-12-31):** Lee-authorized one-shot sealed evaluation of CRTP `v0.3` defaults on `bench/corpus/heldout2` (`bench/sealed_eval/2026-12-30_item225-heldout2/README.md`) recorded **`REJECT_KEEP_CURRENT_DEFAULTS`** (`20/20` pairs, `1,975` vs `1,973` clean connections `+2`, `0` losses, `20/20` byte-identical `1t==12t`, failed zero-new-DRC gate due to `272` identical baseline+CRTP errors across 3 unseen boards; `heldout2` opened & retired). Router defaults and golden hashes remain unchanged.
 
 **Why.** The combination of conflict repair, recovery after smoothing, straight pad entry and pour layer cost still needs a check. Start with the defaults from item 94. Keep the decision 52 settlement in every run.
 Each was measured alone. A combination of winners can lose what each one gained.
@@ -18973,6 +18921,8 @@ Item 127 shows that only 58 pads are walled. The other proofs fail at some other
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** Audited in StudyPC Slot 2 (`bga_power_reserve` is C++ API only, default `false`) and verified on M4 Pro (`bench/sweeps/2026-12-30_m4pro-macos14-and-206-208-230-290/README.md`).
+
 **Progress (2026-12-29, Merge Train 26).** Fixed early-return coverage in `tests/test_bga_power_reserve.cpp`, verified `1t == 4t == 16t` determinism with 16 router workers, and ran the 29-board / 116-run sweep ([BGA reserve record](../bench/sweeps/2026-12-28_item230-bga-power-reserve/README.md)). Because `--bga-power-reserve` did not meet the `+20` clean-connection threshold without retained-pour DRC failures, it stays OFF by default per the kill criterion; exclusive StudyPC records remain open if revisited.
 
 **Why.** The item 130 check lists open `GND` pads inside the arrays U3 on Haasoscope and U4 on OrangeCrab.
@@ -19026,7 +18976,9 @@ Kintex has an open track end on VDC. PolarFire has a solder mask bridge at Y5.
 
 ### 232. Route the six large boards without a cap
 
-**Status:** open
+**Status:** in progress
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) routed all 6 hydrated Antmicro large boards at `--time-limit-s 60` (`11,596/14,444` = `80.3%`, peak RSS `6.26 GiB`, `0` new DRC on 5/6 boards), but `polarfire-som` hit `199` `drill_out_of_range` errors (`0.10 mm` vs `0.15 mm` board min hole). Stays in progress pending via-drill floor fix and uncapped `large-boards/0002`.
 
 **Why.** The first large-board record uses capped runs. It gives no completion figure and no time for a full route.
 
@@ -19660,7 +19612,9 @@ It does not change a board. Item 260 writes the change for KiCad.
 
 ### 257. Measure if any permitted permutation closes an open connection
 
-**Status:** in progress
+**Status:** done 2026-12-30
+
+**Merge Train 30 (2026-12-31):** Lee approved closing Item 257 on 2026-12-30 based on the M1 Max decision table (`bench/sweeps/2026-12-30_m1max-items-257-249/README.md`): keep Item `258` (`--swap-bus-pins`) opt-in and leave Item `262` closed.
 
 **Progress (2026-12-28).** Added `tools/pin_permutation.cpp` with bounded permitted permutations (`99.08%` changed production coverage, synthetic closure `2 -> 0` opens, default routing unchanged). Real-board study awaits Lee's permitted pin-group declarations on three real boards.
 
@@ -20228,7 +20182,9 @@ TopoR shows a draft with its violations marked. Decision 41 holds this until Lee
 
 ### 280. Offer the results of the portfolio as a set by via count
 
-**Status:** in progress
+**Status:** done 2026-12-30
+
+**Merge Train 30 (2026-12-31):** Lee approved shipping `--portfolio-pareto` opt-in on 2026-12-30 based on the 29-board sweep (`17/29` multi-choice, `56/56` zero-DRC sessions).
 
 **Progress (2026-12-29, Merge Train 28).** Implemented opt-in `--portfolio-pareto` (off by default; `100%` changed coverage across `171/171` C++ and `49/49` Python lines; identical across `1/4/8` threads) and filed the 29-board sweep in [bench/sweeps/2026-12-29_item280-portfolio-pareto-29boards/README.md](../bench/sweeps/2026-12-29_item280-portfolio-pareto-29boards/README.md): `17/29` boards offered 2 to 4 Pareto choices (`size 1: 12, size 2: 8, size 3: 8, size 4: 1`, so the `>= 25` single-member kill criterion was not met) and all `56` retained sessions imported into KiCad `10.0.9` with `0` new DRC violations. Remains `in progress` pending Lee's decision on whether the list ships.
 
@@ -20300,6 +20256,8 @@ At `8df7a18c` with KiCad 10.0.9 (PC in use, functional/count verification only, 
 ### 283. Make each benchmark record repeatable from a clean checkout
 
 **Status:** in progress
+
+**Merge Train 30 (2026-12-31):** M5 Max (`bench/sweeps/2026-12-30_m5max-arm64-item283-19complex/README.md`) verified 29/29 session hashes, 2,419 per-net outcomes, 116 zero-DRC thread-parity runs, and 14/19 complex boards (172 KiCad sessions incl. Marble), and M1 Max verified 29/29 replay; strict macOS DSN-hash replay still fails against Ubuntu `pc/0038`/`krt-boards/0032` due to `host_version` and `HR_OUTLINE_V1` custom-pad delta pending refreshed CI-repeatable records.
 
 **Why.** A record gives counts and a commit. A person outside the project cannot repeat it without the exact commands and inputs.
 
@@ -20452,6 +20410,8 @@ Each item measures first. An item changes code only where the measurement shows 
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** Audited in StudyPC Slot 2 (`precompute_pair_clearance` is C++ API only, default `false`) and verified on M4 Pro (`bench/sweeps/2026-12-30_m4pro-macos14-and-206-208-230-290/README.md`).
+
 **Progress (2026-12-29, Merge Train 26).** Added rule census instrumentation and an opt-in static net-class/layer clearance table (`OFF` by default) in `dru_rules` and `obstacles` with `100%` changed-line coverage and byte-identical ON vs OFF checks across `12,840/12,840` track checks, `21` rule-deck fixtures, and `4` native boards at `1t/4t/16t` ([DRU edge cost record](../bench/sweeps/2026-12-28_item290-dru-edge-cost/README.md)). Exclusive StudyPC M2 timing for the `< 5%` kill criterion remains open.
 
 **Why.** With `--pcb-in`, the router asks `DruRuleEngine` for the clearance of each search edge.
@@ -20471,6 +20431,8 @@ Pull request #389 records this cost as not measured. A board with many rules can
 ### 291. Record corridor profiles in the wide-batch path
 
 **Status:** in progress
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 2 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot2-routing-core/README.md`) ran all 8 demos: 100% pass coverage, `8/8` byte-identical `.ses`, `0` new DRC, but **FAILED the `< 2%` overhead gate** (`+6.0%` to `+22.3%`, `video` `+14.79%`). Stays in progress pending overhead optimization.
 
 **Progress (2026-12-25).** `GridRouter::route_pass` now sets deterministic per-net corridor order
 indices (`wave_order_base + k`) inside wide-batch waves, records worker-local search footprints
@@ -20556,7 +20518,9 @@ A wide bus on a large board can need more work, or can use the whole budget for 
 
 ### 294. Measure time and memory up to 46,656 connections
 
-**Status:** open
+**Status:** done 2026-12-30
+
+**Merge Train 30 (2026-12-31):** Completed full `video 1x..32x` (`1,458` to `46,656` connections) scaling study on `ub-4` (`bench/sweeps/2026-12-30_item294-video-scaling-46k-ub4/README.md`, `tools/scale_46k_study.py`): `18/18` runs passed with `0` OOMs under a 10 GiB swap-free cgroup cap and `100%` repeat (`4t A == B`) and thread-parity (`1t == 4t`) SHA-256 determinism. Fastest-growing phase: `cleanup` (`1t` `alpha = 1.35046`, `4t` `alpha = 1.24252`, expansions `alpha = 1.20600`); `negotiate` on coarse expansions (`alpha = 1.02127`). No router code changed.
 
 **Why.** The scaling data stops at `video` 16x. Decision 31 limits region decomposition to boards with more than 3,000 connections.
 The largest real board in the corpus has fewer connections than a server board.
@@ -23650,6 +23614,8 @@ See [SPICE simulation](USER_GUIDE.md#spice-simulation) for the models, limits an
 
 **Status:** in progress
 
+**Merge Train 30 (2026-12-31):** StudyPC Slot 1 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546/README.md`) measured `100,000` nodes x `100` steps Vulkan SPICE at `0.367x` (vs 1t) and `0.267x` (vs 16t) slower than CPU, missing the `>= 2.0x` speedup gate.
+
 **Progress (2026-12-29, Merge Train 26).** Verified Vulkan FP64 PEX factor reuse and CPU fallback recovery on AMD Radeon RX 9070 XT, RX 7900 XTX, and Radeon 780M (`4.34e-19 V` max error vs sparse LU, `0.406 mV` vs KLU, CPU stays default, zero new required external dependencies; [SPICE GPU record](../bench/sweeps/2026-12-28_item405-spice-gpu/README.md)). Exclusive PC 2x timing and NVIDIA/Intel GPU hardware checks remain open.
 
 **Why.** Large post-layout `R+C+CC` PEX transient simulations spend 85% to 99% of their runtime in sparse LU factorization and passive assembly, as documented in our [primary-source notes on `ngspice-cuda`](research/ngspice-cuda-2026-12-25/NOTES.md). `kentaroy47/ngspice-cuda` (BSD 3-Clause) targets only NVIDIA GPUs via proprietary CUDA `cuDSS`, whereas HyperRoute targets AMD Radeon, NVIDIA and Intel GPUs (Decision 45).
@@ -23980,7 +23946,9 @@ KiCad 10.0.9 found the same 17 violations before and after the edit.
 
 ### 418. Search the open board as the user types
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 1 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546/README.md`) measured all 29 benchmark boards across `5,170` edits: max keystroke latency `1.9749 ms` (far below the `100 ms` P95 gate), with 100% ordered match against `search_linear`.
 
 **Progress (2026-12-29, Merge Train 26).** Wired the revision-bound background search index into `gui_board_search` and `gui_app` with query cancellation, stale-result rejection, and identity-based canvas/inspector selection verified functionally across all 29 benchmark boards (`97.78%` coverage). Exclusive StudyPC `100 ms` p95 latency certification remains open.
 
@@ -25860,7 +25828,9 @@ Dense two-sided boards need coupled face relations (such as back-side decoupling
 
 ### 510. Prune covered candidate runs and stage trial moves in placement legalization
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 1 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546/README.md`) measured `150`/`300`/`600`-part fixtures: fast vs baseline `2.63x`/`3.65x`/`4.97x` faster, parallel4 vs serial4 `3.72x`/`3.67x`/`3.89x` faster, and global parallel4 `3.77x`/`3.74x`/`3.83x` faster, all legal with bit-identical poses and scores.
 
 **Progress (2026-12-29, Merge Train 27).** Merge Train 27 added opt-in `--placer-fast-legalize` pruned candidate runs and staged trial moves (`100%` coverage, `4,608` exhaustive comparisons, `150/300/600`-part parity across `1/4/8` threads). Remains `in progress` pending exclusive StudyPC M2 timing.
 
@@ -26353,7 +26323,9 @@ The Gerber fabrication audit does not finish in 25 minutes on `jetson-agx-thor-b
 
 ### 532. Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 1 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546/README.md`) verified `video` (`2.225%` spread), `coldfire` (`0.877%` spread), and synthetic `widths`/`remote` (`5/5` SHA match), and Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) confirmed all 29 boards (`6,729/7,523` routed, `3,145` vias, `0` new DRC, `465.71 s` vs `503.39 s` `1.08x` vs `pc/0038`+`krt-boards/0032`).
 
 **Progress (2026-12-29, Merge Train 28).** Implemented indexed `build_class_tests` shared edge storage and item-count `SpatialIndex` / on-demand cleanup buckets and filed functional parity and memory evidence in [bench/sweeps/2026-12-29_item532-memory-parity/README.md](../bench/sweeps/2026-12-29_item532-memory-parity/README.md): multi-width class storage dropped `6,258,984 -> 791,304` bytes (`-87.4%`), sparse outlier index arrays stayed at `656–708` bytes, and all `29/29` benchmark boards produced byte-identical default `.ses` files (`6,841/7,635` connections, `5,007,410,822` expansions, `0` new KiCad `10.0.9` DRC violations). Remains `in progress` pending exclusive StudyPC M2 wall-clock timing.
 
@@ -26644,6 +26616,8 @@ of moving its boundary before drawing conclusions about the region. Record unsup
 ### 546. Test CPU vector instructions and GPU kernels for field updates
 
 **Status:** in progress
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 1 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546/README.md`) measured large-grid FDTD AVX2 `1.485x` faster (probe-only `/arch:AVX2`, not stock MSVC target) and Vulkan `0.083x` slower.
 
 **Progress (2026-12-29, Merge Train 27).** Merge Train 27 added ARM64 NEON and opt-in Metal binary64 FDTD field-update kernels verified on M5 Max (`bench/sweeps/2026-12-29_item546-m5max-neon-metal/`, `0` field error, `8.29e-16` max complex S11 error, `98.5%` coverage). Remains `in progress` pending exclusive hardware timing to enable for a measured workload.
 
@@ -28955,7 +28929,9 @@ Keep portable FP64 CPU results authoritative, keep all dispatch decisions struct
 
 ### 639. Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps
 
-**Status:** in progress
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** StudyPC Slot 1 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546/README.md`) measured the `100,000`-element x `100`-point fixture: prepared vs fresh `9.075x` (1t), `10.202x` (4t), and `10.520x` (16t) faster with bit-identical FP64 SHA-256 across all arms.
 
 **Progress (2026-12-29, Merge Train 27).** Merge Train 27 added arena circuit loading, deterministic gather stamping and reusable zero-reparse native SPICE sweeps (`src/spice_sim.cpp`, `src/schematic_sweeps.cpp`, `96` Catch2 cases). Remains `in progress` pending exclusive StudyPC wall-time measurement on the `100,000`-element fixture.
 
@@ -30727,7 +30703,9 @@ Seventeen strictly deduplicated offline, deterministic items synthesized from tw
 
 ### 745. Measure and gate shove and live rule latency on a dense ten-layer board
 
-**Status:** open
+**Status:** in progress
+
+**Merge Train 30 (2026-12-31):** Standalone `dense_shove_replay` engine and tests added; StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) measured sequential (`6,730.6 ms`) vs burst (`7,155.3 ms`, `0` violations, `0` stale frames, `5/5` SHA). Seeded-slowdown detection gate remains open.
 
 **Priority / Source.** `P1` (High-speed board review, 2026-12-29).
 
@@ -31771,7 +31749,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 819. Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration
 
-**Status:** open
+**Status:** in progress
+
+**Merge Train 30 (2026-12-31):** Standalone `ai_gpu_arbiter` and tests added; StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) verified `32 MiB` Slot-0 NVMe restore passes `<= 200 ms` (`129.68 ms` med, `5/5`), `64 MiB` at `259.32 ms` (above `200 ms`), arbiter yield `0.91`–`1.70 ms`, DraftVerify `0.048 ms`. Live `lfarrand/llama.cpp` Pro 8B speculative decoding and GUI wiring remain open.
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 5).
 
@@ -32009,7 +31989,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 832. AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap
 
-**Status:** open
+**Status:** in progress
+
+**Merge Train 30 (2026-12-31):** Standalone `amd_rdna_squeeze_vulkan` and HIP kernels measured on StudyPC Slot 3 RX 9070 XT (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`): WMMA `1.59x` faster (`0.0` err), Wave32 `1.21x` (not resolved), BVH8 `1.05x` (not resolved), ReBAR `0.02x` (one-shot teardown). Needs MSVC-portable `_Float16` replacement, persistent pipeline reuse, and RX 7900 XTX live parity.
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #3).
 
@@ -32027,7 +32009,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 833. AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages
 
-**Status:** open
+**Status:** in progress
+
+**Merge Train 30 (2026-12-31):** Standalone Zen 5 AVX-512 kernels verified on StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`): `SpatialIndex` `9.84x` faster, `exact_copper_simd` `2.75x`, `FDTD Yee` `1.39x`, `A*` `1.15x` (not resolved), dual-CCD `coldfire` `0.99x` (not resolved on symmetric 96+96 MiB 9950X3D2). ThinLTO+PGO+BOLT and slab-safe large pages remain open.
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #4).
 
@@ -32702,7 +32686,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 870. Cross-platform hardware ray-traced GPU studio PCB path tracer: perspective thin-lens physical camera with bokeh DoF, Vulkan VK_KHR_ray_query (Windows/Linux) and Apple Metal hardware RT, NEE+MIS softbox/HDRI lighting, and <= 3 s 2048x1400 256-spp desktop GPU target
 
-**Status:** open
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** Cross-platform perspective thin-lens GPU path tracer implemented on Vulkan `VK_KHR_ray_query` (`src/studio_rt_vulkan.cpp`) and Apple Metal RT (`src/studio_rt_metal.mm`) with CPU parity. StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) PASSED the `<= 3.0 s` `2048x1400 @ 256 spp` desktop GPU gate on RX 9070 XT in `2.884 s` median (`[2.819..2.906] s`, `5/5` identical SHA, `0.001331` RMSE vs 32t CPU, `~53.6x`/spp).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #1).
 
@@ -32720,7 +32706,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 871. High-resolution physically-based PCB stackup and layer surface baking: dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text
 
-**Status:** open
+**Status:** done 2026-12-31
+
+**Merge Train 30 (2026-12-31):** High-resolution PCB surface baker (`src/studio_pbr_baker.cpp`) implemented and tested (`tests/test_phase_cu_rt_baker.cpp`). StudyPC Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) verified `ecc83-pp` `20 um/px` bake (`<= 25 um/px` gate) in `427.8 ms` (`2604x2318`, `10,376` triangles, `5/5` exact SHA).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Photorealistic Studio PCB Rendering — Phase CU #2).
 
@@ -34317,7 +34305,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 958. Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding
 
-**Status:** open
+**Status:** in progress
+
+**Merge Train 30 (2026-12-31):** Standalone `gui_ai_trust_persistence` module and tests added; StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) measured fastpath `< 0.007 ms` (`< 10 ms` `5/5`), ribbon `1.07`–`3.49 ms`, yield `0.75`–`0.87 ms`. Live GUI integration remains open.
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Phase DD Post-DA Local AI Experience Wave 4 — Pillar E).
 

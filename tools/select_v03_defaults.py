@@ -102,7 +102,7 @@ def select(measure, replay):
 
 
 def check_tools(router):
-    import pcbnew
+    pcbnew = kr._pcbnew()
 
     version = subprocess.check_output(["kicad-cli", "version"], text=True).strip()
     pcb_version = pcbnew.GetBuildVersion().split("-")[0]

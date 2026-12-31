@@ -117,7 +117,7 @@ def main():
         shutil.copyfile(root / "CMakeLists.txt", source / "CMakeLists.txt")
         # CMake generates version and troubleshooting headers and also configures
         # fuzz and pin-permutation targets when building only kr_tests.
-        for folder in ("cmake", "docs/troubleshooting", "fuzz", "include", "src", "tests", "tools"):
+        for folder in ("cmake", "docs/troubleshooting", "experiments", "fuzz", "include", "src", "tests", "tools"):
             shutil.copytree(root / folder, source / folder)
         subprocess.run(["cmake", "-S", source, "-B", build, "-G", "Ninja",
                         "-DCMAKE_BUILD_TYPE=Release"], check=True)
