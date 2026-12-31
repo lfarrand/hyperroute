@@ -170,8 +170,10 @@ id<MTLBuffer> upload(id<MTLDevice> d, const auto& data) {
 void complete(id<MTLCommandBuffer> cmd) {
     [cmd commit];
     [cmd waitUntilCompleted];
-    if (cmd.status != MTLCommandBufferStatusCompleted)
-        throw std::runtime_error(cmd.error.localizedDescription.UTF8String ?: "Metal command failed");
+    if (cmd.status != MTLCommandBufferStatusCompleted) {
+        const char* reason = cmd.error.localizedDescription.UTF8String;
+        throw std::runtime_error(reason ? reason : "Metal command failed");
+    }
 }
 id<MTLAccelerationStructure> build(id<MTLDevice> d, id<MTLCommandBuffer> cmd,
                                    MTLAccelerationStructureDescriptor* desc) {
@@ -209,9 +211,10 @@ StudioAov studio_metal_rt(const StudioParts& parts, const Box3& box, const Studi
         auto library = [device newLibraryWithSource:[NSString stringWithUTF8String:source]
                                             options:options
                                               error:&error];
-        if (!library)
-            throw std::runtime_error(error.localizedDescription.UTF8String
-                                         ?: "Metal compilation failed");
+        if (!library) {
+            const char* reason = error.localizedDescription.UTF8String;
+            throw std::runtime_error(reason ? reason : "Metal compilation failed");
+        }
         auto pipeline =
             [device newComputePipelineStateWithFunction:[library newFunctionWithName:@"studio_rt"]
                                                   error:&error];
