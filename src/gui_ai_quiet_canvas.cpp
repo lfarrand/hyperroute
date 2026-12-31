@@ -68,7 +68,7 @@ bool QuietCanvas::request(CanvasSurface surface, bool user_gesture) {
 }
 
 bool QuietCanvas::key(std::string_view chord) {
-    if (chord == "Ctrl+K") return request(CanvasSurface::CommandBar, true);
+    if (chord == "Cmd+K" || chord == "Ctrl+K") return request(CanvasSurface::CommandBar, true);
     if (chord != "Esc" || (!popover_ && !command_bar_ && !drawer_)) return false;
     escape();
     return true;

@@ -54,6 +54,10 @@ TEST_CASE("Quiet Canvas permits only ambient badges and explicit surfaces", "[ph
     CHECK(shell.command_bar());
     shell.escape();
     CHECK_FALSE(shell.command_bar());
+    REQUIRE(shell.key("Cmd+K"));
+    CHECK(shell.command_bar());
+    shell.escape();
+    CHECK_FALSE(shell.command_bar());
     REQUIRE(shell.request(CanvasSurface::Drawer, true));
     CHECK(shell.drawer() == DrawerTab::Chat);
     unsigned offset = 0;
