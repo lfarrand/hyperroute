@@ -18,6 +18,7 @@
 #include <numeric>
 #include <queue>
 #include <set>
+#include <set>
 #include <sstream>
 #include <string>
 #include <utility>
@@ -1345,7 +1346,7 @@ DcNetSolveResult solve_dc_net_impl(
         }
     }
 
-    if (n_act == 0 || (pos_current == 0.0 && !any_fixed_voltage)) {
+    if (board.jumpers.empty() && (n_act == 0 || (pos_current == 0.0 && !any_fixed_voltage))) {
         res.ok = true;
         for (const auto& pl : pad_loads) {
             if (pl.pad_indices.size() == 1) {
@@ -1576,6 +1577,62 @@ DcNetSolveResult solve_dc_net_impl(
     const std::vector<SymEdge>& solve_edges = any_multi_pad ? var_edges : edges;
     const std::vector<std::size_t>& solve_grid_map = any_multi_pad ? var_to_grid : act_to_grid;
     auto var_of = [&](std::size_t a) -> std::size_t { return any_multi_pad ? act_to_var[a] : a; };
+
+    // Keep the package edges in the heat model and the electrical solve.
+    const auto copper_edges = edges.size();
+    if (!board.jumpers.empty()) {
+        ActiveCellDsu copper(n_vars);
+        for (const auto& e : solve_edges) copper.unite(e.u, e.v);
+        std::set<std::string> refs;
+        for (const auto& j : board.jumpers) {
+            if (j.ref.empty() || !refs.insert(j.ref).second || j.pin_a.empty() || j.pin_b.empty() ||
+                j.pin_a == j.pin_b || !(j.resistance_mohm >= 20 && j.resistance_mohm <= 50) ||
+                !(j.rated_a >= 0.5 && j.rated_a <= 2)) {
+                res.error = "Invalid zero-ohm jumper or package rating for " + j.ref;
+                return res;
+            }
+            std::optional<std::size_t> a, b;
+            for (std::size_t i = 0; i < board.pads.size(); ++i) {
+                const auto& pad = board.pads[i];
+                if (pad.ref != j.ref || !pad.fitted || (pad.pin != j.pin_a && pad.pin != j.pin_b)) continue;
+                auto& end = pad.pin == j.pin_a ? a : b;
+                if (end) {
+                    res.error = "More than one pad has the same jumper pin on " + j.ref;
+                    return res;
+                }
+                end = i;
+            }
+            if (!a || !b || board.pads[*a].net.empty() || board.pads[*a].net != board.pads[*b].net) {
+                res.error = "Put both fitted jumper pads on one analysis net for " + j.ref;
+                return res;
+            }
+            if (board.pads[*a].net != net_name) continue;
+            auto contact = [&](std::size_t index) -> int {
+                const auto& pad = board.pads[index];
+                if (!grid.domain_um.contains(pad.center_um) || pad.layer < 0 || pad.layer >= L) return -1;
+                const auto cell = grid.cell_index(pad.layer, grid.clamp_ix(pad.center_um.x),
+                                                  grid.clamp_iy(pad.center_um.y));
+                const auto& cells = rc.pad_cells[index];
+                return std::binary_search(cells.begin(), cells.end(), cell) ? grid_to_act[cell] : -1;
+            };
+            const int left = contact(*a);
+            const int right = contact(*b);
+            if (left < 0 || right < 0) {
+                res.error = "No active cell at the jumper contact for " + j.ref;
+                return res;
+            }
+            const auto u = static_cast<std::size_t>(left);
+            const auto w = static_cast<std::size_t>(right);
+            if (copper.find(var_of(u)) == copper.find(var_of(w))) {
+                res.error = "Copper bypasses the jumper on this grid for " + j.ref;
+                return res;
+            }
+            const double g = 1000.0 / j.resistance_mohm;
+            edges.push_back({u, w, g});
+            if (any_multi_pad) var_edges.push_back({var_of(u), var_of(w), g});
+            res.jumpers.push_back({j, res.net});
+        }
+    }
 
     // Connected components over solver variables (deterministic BFS).
     std::vector<std::vector<std::size_t>> adj_vars(n_vars);
@@ -1873,6 +1930,18 @@ DcNetSolveResult solve_dc_net_impl(
         total_joule += pe;
     }
     res.total_joule_w = total_joule;
+    for (std::size_t i = 0; i < res.jumpers.size(); ++i) {
+        const auto& edge = edges[copper_edges + i];
+        auto& row = res.jumpers[i];
+        row.drop_v = std::abs(v_act[edge.u] - v_act[edge.v]);
+        row.current_a = row.drop_v * edge.g;
+        row.loss_w = row.current_a * row.drop_v;
+        if (!std::isfinite(row.loss_w)) {
+            res.error = "Invalid jumper loss for " + row.part.ref;
+            return res;
+        }
+        row.over_current = row.current_a > row.part.rated_a;
+    }
 
     // Peak current density J (A/mm^2) across lateral copper cells and via barrels.
     double max_j = 0.0;
@@ -5516,6 +5585,19 @@ std::string SurfaceLossReport::to_json() const {
            ",\"top\":" + top_json + ",\"bottom\":" + bottom_json + "}";
 }
 
+std::string format_jumpers_json(const std::vector<JumperResult>& rows) {
+    std::string out = "[";
+    for (const auto& r : rows) {
+        if (out.size() > 1) out += ',';
+        out += "{\"ref\":" + json_escape(r.part.ref) + ",\"net\":" + json_escape(r.net) +
+               ",\"resistance_mohm\":" + json_num(r.part.resistance_mohm) +
+               ",\"rated_a\":" + json_num(r.part.rated_a) + ",\"drop_v\":" + json_num(r.drop_v) +
+               ",\"current_a\":" + json_num(r.current_a) + ",\"loss_w\":" + json_num(r.loss_w) +
+               ",\"over_current\":" + (r.over_current ? "true}" : "false}");
+    }
+    return out + "]";
+}
+
 std::string ThermalDcReport::to_json() const {
     std::ostringstream o;
     o.imbue(std::locale::classic());
@@ -5705,6 +5787,8 @@ std::string ThermalDcReport::to_json() const {
         o << "      \"max_j_y_um\": " << json_num(n.max_j_pos_um.y) << ",\n";
         o << "      \"voltage_drop_v\": " << json_num(n.voltage_drop_v) << ",\n";
         o << "      \"effective_resistance_ohm\": " << json_num(n.effective_resistance_ohm) << ",\n";
+        if (i < dc_results.size() && !dc_results[i].jumpers.empty())
+            o << "      \"jumpers\": " << format_jumpers_json(dc_results[i].jumpers) << ",\n";
         o << "      \"total_joule_w\": " << json_num(n.total_joule_w) << ",\n";
         o << "      \"hottest_point_c\": " << json_num(n.hottest_point_c) << ",\n";
         o << "      \"hottest_layer\": " << n.hottest_layer << ",\n";

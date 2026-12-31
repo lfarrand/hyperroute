@@ -2932,6 +2932,33 @@ sigma from the average successive moving range divided by 1.12838 for
 independent draws. Undefined indices are null, as are both indices for
 importance and corner samples.
 
+## Support circuits and bench captures (item 808)
+
+Use `audit_two_wire_bus` for one wire. Supply the I2C speed class and the
+worst simultaneous drive states for each I3C phase. A legacy target needs a
+filter of at least 50 ns. Keep the I3C clock high time below 50 ns.
+Use `audit_optocoupler` with the minimum current transfer ratio at the
+operating temperature. Give the LED loss as a fraction from 0.30 to 0.50.
+The check requires a positive saturation margin.
+
+Declare each fitted zero-ohm part in `ThermalDcBoard::jumpers`. Supply its
+two pin numbers, maximum resistance (20 to 50 mΩ) and current rating
+(0.5 to 2 A). Use one analysis net for the two separate copper islands.
+The DC solver connects the pad centre cells through the package resistance.
+It puts half the heat at each contact. It rejects a copper path that bypasses
+the part on the grid. The copper cross-section check covers copper only.
+The voltage check includes the supply and return jumpers. An overload on
+either path fails sign-off.
+
+Pass one local FIFO snapshot to `MixedSignalCoSimulator::compare_capture`.
+Use one `BenchCapture` per wire. Give the expected sample count separately.
+A run holds 1 to 2^N − 1 samples for an N-bit counter. A wrap word with
+count zero holds 2^N samples. Mark each known gap with an unknown word.
+A loss marker or more than 8192 words invalidates the full snapshot.
+The check subtracts the latency from the trigger marker index. It compares
+sample values only after it verifies the counts and the time range.
+An unknown input or an X or Z in the reference interval prevents a match.
+
 ## Mixed-signal transients (item 665)
 
 Call `MixedSignalCoSimulator::run` with a circuit, stop time and maximum

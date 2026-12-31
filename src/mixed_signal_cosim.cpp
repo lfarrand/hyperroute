@@ -761,7 +761,6 @@ MixedSignalCoSimulator::CaptureCheck MixedSignalCoSimulator::compare_capture(
 
     // Compare whole runs without expanding the counter. Reject an unknown
     // state even when it starts and ends between two samples.
-    check.first_fs = first;
     const Time last = first + (count - 1) * c.period_fs;
     std::size_t i = 0;
     Time sample = 0;
@@ -794,6 +793,7 @@ MixedSignalCoSimulator::CaptureCheck MixedSignalCoSimulator::compare_capture(
     }
     if (!binary(level)) return check;
     compare_until(count);
+    check.first_fs = first;
     check.status = mismatch ? Status::mismatch : Status::match;
     return check;
 }

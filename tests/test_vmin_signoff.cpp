@@ -4,6 +4,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
+#include <limits>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -968,4 +970,105 @@ TEST_CASE("vmin_signoff: multi-pad reference, v_min load, sense pin, and return 
     REQUIRE(res_rev.ok);
     CHECK(format_vmin_signoff_json(res_rev) == format_vmin_signoff_json(res_fwd));
     CHECK(render_vmin_signoff_html(res_rev) == render_vmin_signoff_html(res_fwd));
+}
+
+TEST_CASE("A zero-ohm jumper has a voltage drop, heat loss and current limit", "[vmin_signoff][item808]") {
+    ThermalDcBoard board;
+    board.stackup = ThermalDcStackup::make_uniform(2, 35, 1600);
+    board.domain_um = {0, 0, 6000, 4000};
+    board.pads = {make_rect_pad("VCC", "R1", "1", 0, {1250, 1250}, 500, 500),
+                  make_rect_pad("VCC", "R1", "2", 0, {4250, 1250}, 500, 500)};
+    board.jumpers = {{"R1", "1", "2", 50, 2}};
+    board.pad_currents = {{"VCC", "R1", "1", 2, 0}, {"VCC", "R1", "2", -2, std::nullopt}};
+    ThermalDcOptions opt;
+    opt.cell_size_um = 500;
+    opt.named_dc_case = true;
+    const auto dc = solve_dc_net(board, "VCC", opt);
+    INFO(dc.error);
+    REQUIRE(dc.ok);
+    REQUIRE(dc.jumpers.size() == 1);
+    CHECK(dc.delta_v_v == Approx(0.1));
+    CHECK(dc.effective_resistance_ohm == Approx(0.05));
+    CHECK(dc.total_joule_w == Approx(0.2));
+    CHECK(dc.jumpers.front().loss_w == Approx(0.2));
+    CHECK_FALSE(dc.jumpers.front().over_current);
+    CHECK(std::count_if(dc.cell_joule_w.begin(), dc.cell_joule_w.end(),
+                        [](double w) { return std::abs(w - 0.1) < 1e-10; }) == 2);
+
+    VminCaseSpec spec;
+    spec.net = "VCC";
+    spec.reference = {"R1", "1"};
+    spec.v_source_min_v = 3.3;
+    spec.grid_pitch_um = 500;
+    spec.coupled_thermal = false;
+    spec.terminals.push_back({"R1", "2", -2, 3.21, false, {}, {}, {}});
+    auto audit = [&] { return evaluate_vmin_signoff_case(board, spec); };
+    const auto low = audit();
+    INFO(low.error);
+    REQUIRE(low.ok);
+    CHECK_FALSE(low.passed);
+    CHECK(low.vmin_failures == 1);
+    CHECK(low.worst_pin_v == Approx(3.2));
+    CHECK(format_vmin_signoff_json(low) == format_vmin_signoff_json(audit()));
+    spec.terminals.front().v_min_v = 3;
+    CHECK(audit().passed);
+    spec.terminals.front().current_a = -2.5;
+    const auto hot = audit();
+    REQUIRE(hot.ok);
+    REQUIRE(hot.jumpers.size() == 1);
+    CHECK(hot.jumpers.front().drop_v == Approx(0.125));
+    CHECK(hot.jumpers.front().over_current);
+    CHECK(hot.vmin_failures == 0);
+    CHECK_FALSE(hot.passed);
+    CHECK_THAT(format_vmin_signoff_json(hot), ContainsSubstring("\"over_current\":true"));
+    CHECK(format_vmin_signoff_json(hot).find("<p>") == std::string::npos);
+    CHECK_THAT(render_vmin_signoff_html(hot), ContainsSubstring("W. FAIL"));
+
+    SECTION("The coupled solve includes the package loss") {
+        board.fixed_temps.push_back({1, board.domain_um, 25});
+        const auto report = solve_coupled_thermal_dc(board, opt);
+        INFO(report.error);
+        REQUIRE(report.ok);
+        CHECK_THAT(report.to_json(), ContainsSubstring("\"loss_w\":0.2"));
+        CHECK_FALSE(evaluate_vmin_signoff_case(board, spec, nullptr, &report).passed);
+    }
+    SECTION("A return jumper adds a separate drop") {
+        board.pads.push_back(make_rect_pad("GND", "R2", "1", 1, {1250, 2250}, 500, 500));
+        board.pads.push_back(make_rect_pad("GND", "R2", "2", 1, {4250, 2250}, 500, 500));
+        board.pads.push_back(make_rect_pad("GND", "R1", "3", 1, {4750, 2250}, 500, 500));
+        board.jumpers.push_back({"R2", "1", "2", 20, 0.5});
+        spec.include_return_drop = true;
+        spec.return_reference = PadRef{"R2", "1"};
+        spec.return_net = "GND";
+        spec.terminals.front().return_pin = "3";
+        spec.terminals.front().current_a = -1;
+        const auto ret = audit();
+        INFO(ret.error);
+        REQUIRE(ret.ok);
+        REQUIRE(ret.jumpers.size() == 2);
+        CHECK(ret.jumpers.back().drop_v == Approx(0.02));
+        CHECK(ret.return_drop_mv >= 20);
+        CHECK(ret.worst_pin_v == Approx(3.23).margin(0.001));
+        CHECK_THAT(format_vmin_signoff_json(ret), ContainsSubstring("\"ref\":\"R2\""));
+        CHECK_FALSE(ret.passed);
+    }
+    SECTION("Missing data and copper bypasses prevent sign-off") {
+        board.jumpers.front().resistance_mohm = 0;
+        CHECK_FALSE(audit().ok);
+        board.jumpers.front().resistance_mohm = 50;
+        board.jumpers.front().rated_a = std::numeric_limits<double>::infinity();
+        CHECK_FALSE(audit().ok);
+        board.jumpers.front().rated_a = 2;
+        board.pads.back().fitted = false;
+        CHECK_FALSE(audit().ok);
+        board.pads.back().fitted = true;
+        board.pads.push_back(board.pads.back());
+        CHECK_FALSE(audit().ok);
+        board.pads.pop_back();
+        board.pads.back().center_um.x = 7000;
+        CHECK_FALSE(audit().ok);
+        board.pads.back().center_um.x = 4250;
+        board.tracks.push_back({"VCC", 0, {1250, 1250}, {4250, 1250}, 500, "short"});
+        CHECK_FALSE(audit().ok);
+    }
 }
