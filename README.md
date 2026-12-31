@@ -332,9 +332,10 @@ archive to the version's `plugins` directory, for example
 
 For a source build, copy `kicad_plugin/hyperroute_ipc` to the plugins directory.
 Put the `hyperroute` binary in the `bin/` folder of the copy.
-Copy these six files into the `hyperroute_ipc` folder.
+Copy these seven files into the `hyperroute_ipc` folder.
 
 - `tools/kicad_roundtrip.py`
+- `tools/drc_physical_compare.py`
 - `tools/kicad_noswig.py`
 - `tools/session_copper.py`
 - `tools/connectivity_score.py`
@@ -391,7 +392,7 @@ leaves the board alone.
 plans to remove in version 11. It routes the whole board in one click and stays until KiCad 10
 support ends.
 Copy (or symlink) `kicad_plugin/hyperroute` into KiCad's scripting plugins folder, along
-with `tools/kicad_roundtrip.py` next to `action.py`, and put the `hyperroute` binary in the
+with `tools/kicad_roundtrip.py` and `tools/drc_physical_compare.py` next to `action.py`, and put the `hyperroute` binary in the
 plugin's `bin/` folder (or on the PATH, or set `HYPERROUTE` to its path). In the PCB
 editor, use **Tools > External Plugins > HyperRoute** or its toolbar button. The plugin:
 1. saves the board;

@@ -75,7 +75,7 @@ Extract `hyperroute-kicad-plugin-<tag>-<platform>.zip`. Copy the `hyperroute_ipc
 
 ### Install from source
 
-Copy `kicad_plugin/hyperroute_ipc/` to the same destination. Add six files from `tools/` to that folder beside `plugin.json`. They are `board_fact_verify.py`, `connectivity_diff.py`, `connectivity_score.py`, `kicad_noswig.py`, `kicad_roundtrip.py` and `session_copper.py`. Put the router in the plug-in’s `bin/` folder, add it to `PATH` or set `HYPERROUTE` to the executable. Section 12 covers the extra tools for Prompt Studio.
+Copy `kicad_plugin/hyperroute_ipc/` to the same destination. Add seven files from `tools/` to that folder beside `plugin.json`. They are `board_fact_verify.py`, `connectivity_diff.py`, `connectivity_score.py`, `drc_physical_compare.py`, `kicad_noswig.py`, `kicad_roundtrip.py` and `session_copper.py`. Put the router in the plug-in’s `bin/` folder, add it to `PATH` or set `HYPERROUTE` to the executable. Section 12 covers the extra tools for Prompt Studio.
 
 ---
 
@@ -371,7 +371,7 @@ The checker imports `kipy` in a separate process. It reports `live_editor` as `n
 Use this whole-board workflow only with a KiCad installation that provides the older `pcbnew` scripting interface. Keep a separate copy of the project before you begin.
 
 1. In the PCB Editor, choose **Tools → External Plugins → Open Plugin Directory**.
-2. Copy the `hyperroute` folder from the manual plug-in ZIP into that scripting directory. From source, copy `kicad_plugin/hyperroute/` and add `tools/kicad_roundtrip.py` beside `action.py`. Put the router in `bin/`, on `PATH` or set `HYPERROUTE`.
+2. Copy the `hyperroute` folder from the manual plug-in ZIP into that scripting directory. From source, copy `kicad_plugin/hyperroute/` and add `tools/kicad_roundtrip.py` and `tools/drc_physical_compare.py` beside `action.py`. Put the router in `bin/`, on `PATH` or set `HYPERROUTE`.
 3. Choose **Tools → External Plugins → Refresh Plugins** or restart KiCad.
 4. Open a saved board and choose **Tools → External Plugins → HyperRoute**. Confirm only when you are ready for the plug-in to save the board.
 

@@ -1155,9 +1155,10 @@ Install:
    `Documents\KiCad\10.0\plugins`, on macOS `~/Documents/KiCad/10.0/plugins`, on Linux
    `~/.local/share/kicad/10.0/plugins` (lower case). (This is not the "scripting/plugins" folder the older
    plugin uses.) From a source checkout: copy `kicad_plugin/hyperroute_ipc`, and put
-   `tools/kicad_roundtrip.py`, `tools/kicad_noswig.py`, `tools/session_copper.py`,
-   `tools/connectivity_score.py`, `tools/connectivity_diff.py` and `tools/board_fact_verify.py` into the copy.
-   The release archive contains all six files.
+   `tools/kicad_roundtrip.py`, `tools/drc_physical_compare.py`, `tools/kicad_noswig.py`,
+   `tools/session_copper.py`, `tools/connectivity_score.py`, `tools/connectivity_diff.py` and
+   `tools/board_fact_verify.py` into the copy.
+   The release archive contains all seven files.
    For **Routing settings > Describe Your Board**, set `HYPERROUTE_SOURCE` to the checkout
    before starting KiCad or install the six additional Prompt Studio files under
    `hyperroute_ipc/tools/` as described in README.md.
