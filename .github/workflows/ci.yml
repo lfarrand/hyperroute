@@ -348,6 +348,9 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
       - name: Install KiCad 10
         # The KiCad the baselines in tools/ci_regression.py were set with, from the package store
         # (lfarrand/kicad-packages: KiCad's .deb files as release assets, one release per KiCad

@@ -269,7 +269,10 @@ TEST_CASE("IPC staging preserves the original copy failure during rollback", "[o
         kr::detail::ipc_check(true, temp.dir, manifest, dest);
         FAIL("Registration must reject missing scripts");
     } catch (const fs::filesystem_error& error) {
-        CHECK(error.path1() == temp.dir / "tools" / "kicad_roundtrip.py");
+        // libc++ copy_file reports (&to, &from), whereas libstdc++ and MSVC report (&from, &to).
+        const auto missing = temp.dir / "tools" / "kicad_roundtrip.py";
+        CHECK(error.code() == std::errc::no_such_file_or_directory);
+        CHECK((error.path1() == missing || error.path2() == missing));
     }
     CHECK_FALSE(fs::exists(dest));
 #ifdef _WIN32

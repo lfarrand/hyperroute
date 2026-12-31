@@ -214,7 +214,10 @@ async function test(){
 }
 """
             source = harness.replace("PAIRING", json.dumps(server.pairing_url)) + script.replace(
-                "if(key)pair();", "test().catch(e=>{console.error(e);process.exitCode=1});")
+                "if(key)pair();",
+                "test().catch(e=>{console.error(e);console.error('diag:',JSON.stringify({node:process.version,"
+                "status:el('status').textContent,board:el('board').value,extended,pose:typeof pose,"
+                "poll:typeof poll}));process.exitCode=1});")
             output = subprocess.run(["node", "--input-type=commonjs"], input=source, text=True,
                                     capture_output=True, timeout=30)
             self.assertEqual(output.returncode, 0, output.stderr)
