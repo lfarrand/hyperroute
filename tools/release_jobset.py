@@ -425,6 +425,30 @@ def archive(entries):
     return stream.getvalue()
 
 
+def recipient_archive(files, job, trusted):
+    """Pack only the files that the local disclosure verifier approved."""
+    require(isinstance(files, dict) and isinstance(job, bytes) and job.strip(), "invalid recipient job")
+    entries = dict(files)
+    require(MANIFEST in entries and all(type(data) is bytes for data in entries.values()),
+            "missing disclosure certificate or invalid file")
+    raw = entries.pop(MANIFEST)
+    require(digest(raw) == trusted, "unapproved disclosure certificate")
+    proof = decode(raw)
+    fields(proof, "schema_version policy_sha256 input_sha256 job_sha256 files zero_leakage_verified",
+           "disclosure certificate")
+    require(type(proof["schema_version"]) is int and proof["schema_version"] == 1
+            and proof["zero_leakage_verified"] is True
+            and proof["job_sha256"] == digest(job), "failed or stale disclosure check")
+    for field in ("policy_sha256", "input_sha256"):
+        require(isinstance(proof[field], str) and re.fullmatch("[0-9a-f]{64}", proof[field]),
+                "missing disclosure digest")
+    allowed = {"outline.step", "outline.idx", "thermal.ecxml", "board.xml", "bom.csv", "metadata.json"}
+    require(entries and entries.keys() <= allowed
+            and proof["files"] == {name: digest(data) for name, data in entries.items()},
+            "recipient inventory changed")
+    return archive({**entries, MANIFEST: raw})
+
+
 def bundle(spec, jobs, outputs, versions):
     """The outer digest covers the ZIP. The manifest inside covers each job."""
     context = {"jobset": spec, "tools": versions}

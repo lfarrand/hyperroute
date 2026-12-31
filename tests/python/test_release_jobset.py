@@ -27,6 +27,34 @@ def snapshot(folder):
     return {p.name: p.read_bytes() for p in folder.iterdir()}
 
 
+class Recipient(unittest.TestCase):
+    def test_only_the_pinned_recipient_files_enter_the_archive(self):
+        job = b'{"schema_version":1,"outputs":[]}'
+        bom = b"reference,mpn\nR1,\n"
+        proof = dict(schema_version=1, policy_sha256="1" * 64, input_sha256="2" * 64,
+                     job_sha256=runner.digest(job), files={"bom.csv": runner.digest(bom)},
+                     zero_leakage_verified=True)
+        raw = runner.encode(proof)
+        files = {runner.MANIFEST: raw, "bom.csv": bom}
+        trusted = runner.digest(raw)
+        payload = runner.recipient_archive(files, job, trusted)
+        self.assertEqual(payload, runner.recipient_archive(files, job, trusted))
+        with zipfile.ZipFile(io.BytesIO(payload)) as z:
+            self.assertEqual({name: z.read(name) for name in z.namelist()}, files)
+        for changed in ({}, {**files, "bom.csv": bytearray(bom)}, {runner.MANIFEST: raw},
+                        {**files, "bom.csv": bom + b"secret"}, {**files, "private.txt": b"memo"},
+                        {**files, runner.MANIFEST: raw + b" "}):
+            with self.assertRaises(ValueError):
+                runner.recipient_archive(changed, job, trusted)
+        with self.assertRaises(ValueError):
+            runner.recipient_archive(files, job + b" ", trusted)
+        for change in (dict(zero_leakage_verified=False), dict(input_sha256=""), dict(files={}),
+                       dict(schema_version=True)):
+            bad = runner.encode({**proof, **change})
+            with self.assertRaises(ValueError):
+                runner.recipient_archive({**files, runner.MANIFEST: bad}, job, runner.digest(bad))
+
+
 class Project(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()

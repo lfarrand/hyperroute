@@ -102,3 +102,58 @@ and marks the manifest `non_hermetic: true`. The command has the caller's
 permissions. Use an isolated offline environment for trusted helpers.
 Verification never starts an external job. The offline CI job disables
 network access and traces the runner and its child processes for IP sockets.
+
+## Release a recipient package (item 893)
+
+Use the C++ API in [export_redaction.hpp](../include/kr/export_redaction.hpp).
+Supply the approved design, profile, disclosure manifest and exact private
+job bytes. Use the saved `.hrjob` or release jobset as the job input.
+The profile selects the recipient files. The job digest identifies the source.
+
+1. Select a profile with `kr::disclosure::profile`. Set the allowed layers
+   and formats. Mark secret groups and polygons. Use integer micrometres.
+   Supply a body polygon for each ungrouped part in a spatial BOM check.
+2. Call `release_jobset`. Keep the source, policy and alias ledger private.
+   A failed check throws before the function returns a package.
+3. Call `verify_jobset` with the returned files and the original inputs.
+   Stop if `zero_leakage_verified` is false. Keep failure reports private.
+4. Save the SHA-256 of the approved `jobset-manifest.json` in a trusted
+   location. Do not take this digest from the received package.
+5. Call `release_jobset.recipient_archive(files, job, trusted)` in Python.
+   Pass the file bytes, the original job bytes and the saved digest.
+   Send only the returned ZIP. The full fabrication archive contains private data.
+
+The certificate binds the normalized design records, policy, disclosure
+rules, job and each public file. SHA-256 detects changes against a trusted
+digest. It does not authenticate the sender. The check covers the supplied
+records. It cannot find a secret that the design owner did not identify.
+
+### Exchange limits
+
+Use normalized records in board coordinates. Use a positive X axis to
+the right and a positive Y axis down. Close each polygon implicitly.
+A protected area removes the entire feature on contact. The board edge
+can surround the area. The release fails if a public contour matches a
+secret polygon. The check includes reversed rings and extra points on
+straight edges. Treat a rejected package as private.
+
+STEP contains 3D wire outlines. IDX contains a baseline in nanometres.
+IPC-2581 contains a subset of revision C with layer contours. Use these
+files for design exchange. Keep the complete fabrication job separate.
+The writers do not copy arbitrary STEP or XML files.
+
+By default, the thermal file contains only the approved outline data.
+For native ECXML, supply the original board bytes and the matching
+ECXML in `Design::thermal`. Set `public_conductivity_mw_per_mk` to the
+approved bulk conductivity in milliwatts per metre kelvin. Use a
+rectangular board with its low corner at the origin. Match each public
+package to a part body and a `Body` feature with the same height.
+The writer keeps public package loads and the two thermal resistances.
+It removes the detailed stack, private names, branches, pads and sinks.
+The native reader requires at least one public package.
+
+The verifier compares plain ASCII output with case and space removed.
+It decodes percent escapes, numeric XML references, JSON Unicode escapes
+and STEP hex escapes in the private rules. It rejects escape sequences
+in the output. A short secret can match a file name, tag or digest.
+Review the policy if the check rejects a package.

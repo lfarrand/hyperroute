@@ -525,6 +525,7 @@ add_library(kr_core STATIC
   src/gui_hazard_explorer.cpp
   src/hdi_via_structures.cpp
   src/ip_export_redactor.cpp
+  src/export_redaction.cpp
   src/ipc4761_dfsc_altfit.cpp
   src/keymap_presets.cpp
   src/large_board_scaling.cpp
