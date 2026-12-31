@@ -6,7 +6,8 @@ The dashboard shows live project metrics, both dependency graphs, main CI jobs a
 
 This is a dated reference for `42e19c128`. Check the revision and publication
 time on the dashboard before comparing it with this snapshot. The plan has
-980 items, including [phases DE–DI](ROADMAP.md#hyperroute-2030). A green build
+1,020 items, including [phases DE–DI](ROADMAP.md#hyperroute-2030) and the
+[three planning horizons](ROADMAP.md#three-planning-horizons). A green build
 alone does not qualify a model, a GPU backend or a release.
 
 | Question | Record to open |
