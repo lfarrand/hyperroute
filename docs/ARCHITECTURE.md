@@ -633,8 +633,7 @@ mask has a separate normative source below. F is the upper test frequency in GHz
 lane. At F/2 the insertion loss ceiling is 65% of the value at F and the return
 loss floor is 2 dB higher. Losses are positive magnitudes. Between knots the
 mask is linear in dB. Measure every knot and retain interior samples to check
-resonances. The screen makes no claim about unsampled frequencies. Use the
-worst pairwise measurements within a C-PHY trio. COM requires an external
+resonances. The screen makes no claim about unsampled frequencies. COM requires an external
 result for the two listed backplane profiles.
 
 | Profile | F | Max IL dB | Min RL dB | Max skew ps | Differential Ω | Max stub mm | Max coupling dB | Min COM dB |
@@ -649,7 +648,28 @@ result for the two listed backplane profiles.
 | USB4 Gen3 | 10 | 7.5 | Table 3-9 | 3 | 85 ± 8.5 | 0.3 | -32 | — |
 | DisplayPort UHBR20 | 10 | 18 | 10 | 3 | 100 ± 10 | 0.3 | -32 | — |
 | MIPI D-PHY | 2.25 | 6 | 12 | 5 | 100 ± 10 | 0.5 | -30 | — |
-| MIPI C-PHY | 2.25 | 6 | 12 | 5 | 100 ± 10 | 0.5 | -30 | — |
+| MIPI C-PHY | 2.25 | 6 | 12 | 2 | 100 ± 10 | 0.5 | -30 | — |
+
+For MIPI C-PHY, supply a `trio` in each channel (item 806). Use the same
+A, B, C order for `wires` and both axes of the symmetric positive definite
+matrices `l_ph_mm` (pH/mm) and `c_pf_mm` (pF/mm). Supply the wire name,
+length in mm and package delay in ps. Use a field model that includes the
+common return. Set `continuous_return` from the return path audit. Give
+the minimum edge gaps in trace widths. Use at least 2.5 W within a trio
+and 5 W between trios.
+
+`extract_trio` solves Z C Z = L. It computes AB, BC and CA from the full Z
+matrix. It uses the first moment of the differential response to estimate
+crossing times for all six orders of the three drive levels. The largest
+spread in one state sets the skew. The pair farthest from 100 Ω sets the
+impedance. The kit ignores scalar skew and impedance for C-PHY. A missing
+wire, an isolated pair or an unknown return prevents a pass. Three isolated
+lines give calibration values only.
+
+For a combo connector, give `validate_combo` the device map and the board
+map in physical pin order. Use three trios A0/B0/C0 through A2/B2/C2.
+Use CK+/CK- and consecutive data pairs from D0+/D0-. Use GND or NC for
+other positions. The device map sets the order for nine or ten pins.
 
 For USB4 Gen3 use the [USB4 2.0 specification, November 2025](https://www.usb.org/document-library/usb4r-specification-v20).
 Section 3.1.1.1 recommends 7.5 dB at 10 GHz for the router assembly including

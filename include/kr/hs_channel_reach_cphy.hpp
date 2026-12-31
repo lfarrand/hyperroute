@@ -62,19 +62,6 @@ std::optional<double> passive_reach_mm(double budget_db, double fixed_db, double
 ReachReport audit_reach(const ReachModel&);
 ReachReport audit_reach(const XSignalMeasurement&, const ReachModel&);
 
-using TrioMatrix = std::array<std::array<double, 3>, 3>;
-struct TrioWire {
-    std::string name;
-    double length_mm, package_ps;
-};
-struct CphyTrio {
-    std::array<TrioWire, 3> wires;
-    // Full symmetric positive definite field extraction, including the
-    // return. A complete diagonal matrix is valid for isolated conductors.
-    TrioMatrix l_ph_mm, c_pf_mm;
-    double intra_gap_w, inter_gap_w;
-    std::optional<bool> continuous_return;
-};
 struct TrioReport {
     std::string status = "unassessed";
     std::array<double, 3> pair_ohm{}; // AB, BC, CA
@@ -84,7 +71,8 @@ struct TrioReport {
 };
 TrioReport extract_trio(const CphyTrio&);
 // Both PHY pin functions at each physical pin, in connector order.
-// Compare to the declared device pinout, including ground/unused positions.
+// Use CK+/CK- and D0+/D0- through the last data pair. Use A0/B0/C0
+// through A2/B2/C2 for the trios. Mark other pins GND or NC.
 struct ComboPin {
     std::string dphy, cphy;
     bool operator==(const ComboPin&) const = default;
