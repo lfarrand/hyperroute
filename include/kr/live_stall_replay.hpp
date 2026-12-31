@@ -51,7 +51,7 @@ public:
     const auto& counts(bool history) const { return history ? history_ : expansions_; }
     bool operator==(const HeatGrid&) const = default;
 private:
-    int columns_, rows_;
+    int columns_ = 0, rows_ = 0;
     std::vector<std::int64_t> expansions_, history_;
 };
 
