@@ -297,6 +297,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `smt_feeder_planner` | Item 681. Assign tape and tray stations, schedule height-ordered multi-head pickups and replay a neutral placement program. |
 | `assembly_placement_audit` | Read-only assembly heat, screw-access, and ceramic capacitor flex-stress placement audit (`include/kr/assembly_placement_audit.hpp`, `src/assembly_placement_audit.cpp`; plan items 124 and 334): checks `solder-heat-near`, `hole-covered` (strictly as an assembly-sequence note, never a refusal), `hole-head-clear`, and `capacitor-stress` (two-pad chip capacitors near panel break lines or board edges, screw holes, and connectors, with slot visibility and cutting-disc handling, reporting a stress risk and not a failure rate) with configurable limits, exact millimetre distances, deterministic sorting, and zero file mutation. |
 | `axi_xray_dose_audit` | Item 1030. `include/kr/axi_xray_dose_audit.hpp` and `src/axi_xray_dose_audit.cpp` check the dose for each installed memory on one serialized unit. The audit matches the inspection log to calibrated die doses in mGy(Si). It checks service dates and retention evidence for each family. It reports the dose and remaining budget before and after the proposed scan. See `tests/test_axi_xray_dose_audit.cpp`. |
+| `sensor_process_step_audit` | Item 1029. `include/kr/sensor_process_step_audit.hpp` and `src/sensor_process_step_audit.cpp` check the [sensor assembly traveller](#sensor-assembly-traveller-item-1029) for each board and variant. |
 | `msl_reflow_audit` | Item 676. `include/kr/msl_reflow_audit.hpp` and `src/msl_reflow_audit.cpp` match fitted references and exact ordering codes to lot evidence. Each oven pass checks cumulative floor time, supplier ratings and the J-STD-020F package classification independently. Local wave or selective cycles count only for declared exposures. The JSON report and traveler list J-STD-033D user bake options and glue dots. The inverted-side screen uses declared wettable area, warns within 10% of 0.0465 g/mm² and requires process validation. `tests/test_msl_reflow_audit.cpp` covers the tables and multi-pass fixtures. |
 | `copper_density.cpp`, `copper_density.hpp`, `copper_density_report.cpp` | Item 269. Use closed board contours and saved zone fills to estimate the copper fraction in each 5 mm cell. Scan each horizontal strip once for the union of the copper shapes. Compare opposite copper layers and dielectric gaps. Show the user limits and the layer maps in the audit. |
 | `src/copper_rings.cpp`, `src/copper_rings.hpp` | Item 445. The density audit uses the saved fill check and the KiCad layer flags. It checks track and arc contacts at the barrel and zone contacts at the land. Separate lists hold the drills, the rings that remain and the rings that KiCad removes. The audit compares both copper areas with the same drills. |
@@ -4381,6 +4382,42 @@ and height model. Hardware use requires a qualified postprocessor and machine
 validation. Both `json()` and `csv()` replay before emitting neutral feeder,
 placement, warning and audit records. Feeder IDs, heads, slots and panel indices
 start at zero. Cycles start at one. See `tests/test_smt_feeder_planner.cpp`.
+
+## Sensor assembly traveller (item 1029)
+
+Give `audit_sensor_process_steps()` one `AssemblyVariantReport`. Supply the part
+family and the package revision for each fitted reference. The audit takes the
+part number and the package from the selected variant. All four fields must
+match the local supplier rule exactly. Use an empty field for unknown data.
+The board revision cannot supply the package revision. The audit lists DNP
+references in `unfitted` and skips their process checks.
+
+Give each step a unique ID. Put the steps in process order. Each port starts
+open. Record factory vent tape, a coating cover or a manual seal before the
+first step that needs it. Each seal has a rating and a local proof ID. Removal
+affects only the specified seal on that reference. The audit rejects duplicate
+applications and removal of an absent seal.
+
+List all exposures in each process step. The audit checks aqueous wash, solvent
+wash, no-clean rinse, compressed air and ultrasonic cleaning separately. List
+the solvent carrier as well as the acrylic, silicone, urethane or parylene
+coating. A moisture sensitivity level (MSL) bake request adds a presolder bake
+check. It cannot cancel a bake ban.
+
+Each check keeps the active seals and the matching document IDs and clauses.
+A ban gives `Forbidden`. A conditional permission needs proof of the specified
+seal class. A missing seal or a different class gives `Forbidden`. A coating
+cover can protect against coating only. An unproved seal, missing evidence or
+conflicting clauses give `Incomplete`. An `Advisory` requires engineering review.
+The caller supplies the local evidence. The examples in
+`tests/test_sensor_process_step_audit.cpp` use test data.
+
+For the lot scheduler (item 1005), use `allowed_steps` with the board hash,
+variant and board revision. The list keeps traveller order. A step enters the
+list only if all its checks give `Allowed` or a satisfied `Conditional`.
+`first_conflict` maps each affected reference to its first blocked entry in
+`checks`. Hold the traveller if this map has entries. Check a revised sequence
+again before release. A change in step order can expose a port.
 
 ## Assembly placement audit (item 124)
 

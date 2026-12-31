@@ -265,6 +265,7 @@ add_executable(kr_tests
   test_signal_boundary_audit.cpp
   test_finding_order.cpp
   test_assembly_variant.cpp
+  test_sensor_process_step_audit.cpp
   test_variant_cost.cpp
   test_assembly_stock.cpp
   test_pick_and_place_audit.cpp
