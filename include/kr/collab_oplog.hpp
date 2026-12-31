@@ -117,7 +117,8 @@ public:
     const std::vector<collab::Operation>& operations() const { return accepted_; }
     std::size_t pending() const { return pending_.size(); }
     std::size_t rejected_pending() const { return rejected_; }
-    collab::BoardState replay() const;
+    // Keep the causal history intact when a reviewer rejects a layout change.
+    collab::BoardState replay(const std::set<std::string>& excluded = {}) const;
 
 private:
     friend class CollabSessionEngine;

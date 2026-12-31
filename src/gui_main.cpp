@@ -17,6 +17,7 @@
 #include "gui_icon.hpp"
 #include "gui_png.hpp"
 #include "imgui.h"
+#include "kr/gui_activebom_collab.hpp"
 #include "kr/gui_options.hpp"
 #include "kr/gui_theme.hpp"
 #include "kr/version.hpp"
@@ -669,6 +670,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
 
     kr::GuiApp app;
+    kr::workbench::ActiveBomWindow active_bom;
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
     app.initialize({}, {}, !args.automated_mode());
     if (args.no_onboarding) app.suppress_setup();
@@ -741,6 +743,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         ImGui::NewFrame();
 
         app.render_frame();
+        active_bom.draw();
 
         ImGui::Render();
         const auto& bg = app.tokens().canvas_bg;
@@ -895,6 +898,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     });
 
     kr::GuiApp app;
+    kr::workbench::ActiveBomWindow active_bom;
     app.initialize({}, {}, !args.automated_mode());
     if (args.no_onboarding) app.suppress_setup();
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
@@ -964,6 +968,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         ImGui::NewFrame();
 
         app.render_frame();
+        active_bom.draw();
 
         ImGui::Render();
         int fb_w = 0;

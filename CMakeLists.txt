@@ -451,6 +451,8 @@ add_library(kr_core STATIC
   src/editor_extension_api.cpp
   src/coedit_coordinator.cpp
   src/collab_oplog.cpp
+  src/workbench_activebom_dblib_collab.cpp
+  src/gui_activebom_collab.cpp
   src/native_shell.cpp
   src/native_menus.cpp
   src/native_dialogs.cpp
@@ -695,6 +697,28 @@ add_dependencies(kr_core kr_version_header)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
 target_link_libraries(kr_core PUBLIC Threads::Threads)
+
+# The local adapters use installed libraries only. CSV needs neither library.
+find_package(SQLite3 QUIET)
+find_path(KR_GIT2_INCLUDE_DIR git2.h)
+find_library(KR_GIT2_LIBRARY NAMES git2)
+set(kr_dblib_source src/workbench_activebom_dblib_collab.cpp)
+if(SQLite3_FOUND)
+  set_property(SOURCE ${kr_dblib_source} APPEND PROPERTY COMPILE_DEFINITIONS KR_DBLIB_SQLITE)
+  if(TARGET SQLite3::SQLite3)
+    target_link_libraries(kr_core PRIVATE SQLite3::SQLite3)
+  else()
+    target_link_libraries(kr_core PRIVATE SQLite::SQLite3)
+  endif()
+endif()
+if(KR_GIT2_INCLUDE_DIR AND KR_GIT2_LIBRARY)
+  set_property(SOURCE ${kr_dblib_source} APPEND PROPERTY COMPILE_DEFINITIONS KR_DBLIB_GIT)
+  set_property(SOURCE ${kr_dblib_source} APPEND PROPERTY INCLUDE_DIRECTORIES "${KR_GIT2_INCLUDE_DIR}")
+  target_link_libraries(kr_core PRIVATE "${KR_GIT2_LIBRARY}")
+  if(APPLE)
+    target_link_libraries(kr_core PRIVATE iconv)
+  endif()
+endif()
 
 if(APPLE)
   enable_language(OBJCXX)
@@ -1160,6 +1184,7 @@ if(KR_BUILD_GUI)
     src/gui_app.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
+    src/gui_activebom_collab_panel.cpp
     src/gui_multiboard_systems_page.cpp
     src/gui_onboarding_wizard.cpp
     src/gui_enclosure_studio.cpp
