@@ -179,6 +179,8 @@ class MobileHubTests(unittest.TestCase):
         with self.local(run) as server:
             script = self.request("/", token="")[2].decode().split("<script>")[1].split("</script>")[0]
             harness = r"""
+(() => {
+'use strict';
 const assert=require('node:assert/strict'), crypto=require('node:crypto').webcrypto;
 const location=new URL(PAIRING),history={replaceState(){}},Option=class{constructor(x){this.value=x}};
 const elements=new Map();
@@ -191,7 +193,10 @@ const document={getElementById(id){
 }};
 const fetch=(path,opts)=>{
   assert.match(path,/^\/api\/(render|boards|cancel)$/);
-  return globalThis.fetch(new URL(path,location),opts);
+  return globalThis.fetch(new URL(path,location),opts).catch(e=>{
+    console.error('fetch_err:',path,e.message,e.cause);
+    throw e;
+  });
 };
 let poll;
 const setTimeout=fn=>{poll=fn},clearTimeout=()=>{poll=null};
@@ -217,7 +222,7 @@ async function test(){
                 "if(key)pair();",
                 "test().catch(e=>{console.error(e);console.error('diag:',JSON.stringify({node:process.version,"
                 "status:el('status').textContent,board:el('board').value,extended,pose:typeof pose,"
-                "poll:typeof poll}));process.exitCode=1});")
+                "poll:typeof poll}));process.exitCode=1});") + "\n})();\n"
             output = subprocess.run(["node", "--input-type=commonjs"], input=source, text=True,
                                     capture_output=True, timeout=30)
             self.assertEqual(output.returncode, 0, output.stderr)
