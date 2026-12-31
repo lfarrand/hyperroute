@@ -1,0 +1,68 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" role="img" aria-labelledby="ct4 cd4">
+  <title id="ct4">Six groups of CLI operations</title>
+  <desc id="cd4">Examples of independent options for board checks, electrical analysis, fabrication and automation.</desc>
+  <defs>
+    <style>
+      .bg { fill: #0d1117; }
+      .card { fill: #161b22; stroke: #30363d; stroke-width: 1.5; rx: 10; }
+      .h1 { font: 700 23px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h2 { font: 700 15px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .sub { font: 400 13.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #bbc9d9; }
+      .mono { font: 600 12.5px "Cascadia Mono", "Consolas", monospace; fill: #79c0ff; }
+      .tag { font: 700 10.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; text-anchor: middle; dominant-baseline: central; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="460" rx="14"/>
+  <text class="h1" x="28" y="38">Choose a check or operation</text>
+  <text class="sub" x="28" y="58">These are examples of options for separate jobs. Supply the board and any required inputs for the selected mode.</text>
+
+  <!-- Row 1 -->
+  <rect class="card" x="28" y="80" width="340" height="168" rx="10"/>
+  <rect x="46" y="96" width="84" height="22" rx="11" fill="#132844" stroke="#388bfd"/><text class="tag" x="88" y="107" fill="#93c5fd">AUDIT</text>
+  <text class="h2" x="46" y="140">Electrical and fabrication checks</text>
+  <text class="sub" x="46" y="160">Review return vias, drill aspect, stubs,</text>
+  <text class="sub" x="46" y="176">open pins, decoupling and hygiene.</text>
+  <text class="mono" x="46" y="206">--audit-board --audit-json a.json</text>
+  <text class="mono" x="46" y="224">--report-html a.html</text>
+
+  <rect class="card" x="390" y="80" width="340" height="168" rx="10"/>
+  <rect x="408" y="96" width="84" height="22" rx="11" fill="#2d210f" stroke="#f59e0b"/><text class="tag" x="450" y="107" fill="#fde68a">EMC / SI</text>
+  <text class="h2" x="408" y="140">EMC and signal integrity</text>
+  <text class="sub" x="408" y="160">Screen geometry for risks. Check timing</text>
+  <text class="sub" x="408" y="176">and references on a declared pair.</text>
+  <text class="mono" x="408" y="206">--emc-profile fcc_part15_b</text>
+  <text class="mono" x="408" y="224">--inspect-diff-pair USB_D</text>
+
+  <rect class="card" x="752" y="80" width="340" height="168" rx="10"/>
+  <rect x="770" y="96" width="102" height="22" rx="11" fill="#2c1619" stroke="#f85149"/><text class="tag" x="821" y="107" fill="#ffa198">THERMAL / DC</text>
+  <text class="h2" x="770" y="140">Current and circuit analysis</text>
+  <text class="sub" x="770" y="160">Estimate loads from board data, size</text>
+  <text class="sub" x="770" y="176">copper or run a circuit simulation.</text>
+  <text class="mono" x="770" y="206">--infer-currents</text>
+  <text class="mono" x="770" y="224">--spice filter.cir</text>
+
+  <!-- Row 2 -->
+  <rect class="card" x="28" y="268" width="340" height="168" rx="10"/>
+  <rect x="46" y="284" width="96" height="22" rx="11" fill="#0f2829" stroke="#2dd4bf"/><text class="tag" x="94" y="295" fill="#5eead4">PLACEMENT</text>
+  <text class="h2" x="46" y="328">Floorplan and pin assignments</text>
+  <text class="sub" x="46" y="348">Check regions, place unlocked parts</text>
+  <text class="sub" x="46" y="364">or try a permitted bus swap.</text>
+  <text class="mono" x="46" y="394">--floorplan-svg fp.svg</text>
+  <text class="mono" x="46" y="412">--swap-bus-pins DATA</text>
+
+  <rect class="card" x="390" y="268" width="340" height="168" rx="10"/>
+  <rect x="408" y="284" width="112" height="22" rx="11" fill="#0f2419" stroke="#2ea043"/><text class="tag" x="464" y="295" fill="#7ee787">FABRICATION</text>
+  <text class="h2" x="408" y="328">Footprints and plot checks</text>
+  <text class="sub" x="408" y="348">Generate a footprint and its 3D files</text>
+  <text class="sub" x="408" y="364">or inspect a set of Gerber plots.</text>
+  <text class="mono" x="408" y="394">--gen-footprint QFN-24 --package-3d</text>
+  <text class="mono" x="408" y="412">--inspect-gerber plots/</text>
+
+  <rect class="card" x="752" y="268" width="340" height="168" rx="10"/>
+  <rect x="770" y="284" width="106" height="22" rx="11" fill="#241938" stroke="#a78bfa"/><text class="tag" x="823" y="295" fill="#ddd6fe">AUTOMATION</text>
+  <text class="h2" x="770" y="328">Jobs and board history</text>
+  <text class="sub" x="770" y="348">Submit a JSON job or compare board</text>
+  <text class="sub" x="770" y="364">summaries across Git revisions.</text>
+  <text class="mono" x="770" y="394">--job-file request.json</text>
+  <text class="mono" x="770" y="412">--board-facts b.kicad_pcb</text>
+</svg>

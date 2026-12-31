@@ -11,6 +11,7 @@ GUI screenshots, and crisp inline SVG illustrations.
 from __future__ import annotations
 
 import argparse
+from dataclasses import dataclass
 import html
 import os
 from pathlib import Path
@@ -264,8 +265,39 @@ def md_to_html_body(md_text: str, base_dir: Path) -> tuple[str, str, list[tuple[
     return title, "\n".join(out), toc
 
 
+@dataclass(frozen=True)
+class PrintEdition:
+    """Guide-specific cover copy and page breaks for the shared A4 template."""
+    badge: str
+    subtitle: str
+    hero_alt: str
+    cards: tuple[tuple[str, str], ...]
+    source: str
+    page_starts: str
+    extra_css: str = ""
+
+
+DESKTOP = PrintEdition(
+    badge="HYPERROUTE DESKTOP",
+    subtitle="Route a board, trace copper across layers and check your results before fabrication.",
+    hero_alt="HyperRoute Desktop Quick Start 2D and 3D workspace",
+    cards=(
+        ("Quick Start", "Open your design and run a local route."),
+        ("Inspection", "Compare revisions in X-Ray and follow nets through the stack."),
+        ("Board review", "Check the run log, review changes and prepare the order files."),
+    ),
+    source="docs/GUI_USER_GUIDE.md",
+    page_starts='main h2:not([id^="1-"], [id^="2-"], [id^="10-"], [id^="13-"]),\n'
+                '#inspect-the-layout-and-preview, #choose-a-preset, #find-an-option',
+)
+
+
 def build_html_document(title: str, body_html: str, toc: list[tuple[str, str]],
-                        version: str, hero_image: Path) -> str:
+                        version: str, hero_image: Path, *, edition: PrintEdition = DESKTOP) -> str:
+    cards = "\n".join(
+        f'      <div class="cover-pill"><strong>{html.escape(label)}</strong>'
+        f'<span>{html.escape(detail)}</span></div>' for label, detail in edition.cards
+    )
     # Keep the introductory links and first-run advice with the contents.
     intro, start, sections = body_html.partition('<h2 ')
     body_html = start + sections
@@ -305,7 +337,7 @@ def build_html_document(title: str, body_html: str, toc: list[tuple[str, str]],
   margin: 15mm 15mm 16mm;
   font: 8pt "Segoe UI", Arial, sans-serif;
   color: #53677d;
-  @top-left {{ content: "HyperRoute Desktop GUI User Guide"; }}
+  @top-left {{ content: "{html.escape(title)}"; }}
   @bottom-left {{ content: "HyperRoute   /   v{html.escape(version)}"; }}
   @bottom-right {{ content: counter(page) "   /   " counter(pages); }}
 }}
@@ -437,8 +469,7 @@ img, svg {{
 }}
 .toc-list a {{ color: var(--accent); text-decoration: none; font-weight: 600; }}
 a {{ color: var(--accent); }}
-main h2:not([id^="1-"], [id^="2-"], [id^="10-"], [id^="13-"]),
-#inspect-the-layout-and-preview, #choose-a-preset, #find-an-option {{
+{edition.page_starts} {{
   break-before: page;
   margin-block-start: 0;
 }}
@@ -569,27 +600,25 @@ th {{
 tbody tr:nth-child(even) {{
   background: oklch(98.7% 0 none);
 }}
-</style>
+{edition.extra_css}</style>
 </head>
 <body>
 <section class="cover">
   <div>
-    <span class="cover-badge">HYPERROUTE DESKTOP · v{html.escape(version)}</span>
+    <span class="cover-badge">{html.escape(edition.badge)} · v{html.escape(version)}</span>
     <h1>{html.escape(title)}</h1>
-    <p class="cover-sub">Route a board, trace copper across layers and check your results before fabrication.</p>
+    <p class="cover-sub">{html.escape(edition.subtitle)}</p>
     <div class="cover-hero">
-      <img src="{hero_image.as_uri()}" alt="HyperRoute Desktop Quick Start 2D and 3D workspace">
+      <img src="{hero_image.as_uri()}" alt="{html.escape(edition.hero_alt)}">
     </div>
   </div>
   <div>
     <div class="cover-grid">
-      <div class="cover-pill"><strong>Quick Start</strong><span>Open your design and run a local route.</span></div>
-      <div class="cover-pill"><strong>Inspection</strong><span>Compare revisions in X-Ray and follow nets through the stack.</span></div>
-      <div class="cover-pill"><strong>Board review</strong><span>Check the run log, review changes and prepare the order files.</span></div>
+{cards}
     </div>
     <div class="cover-footer">
       <span>Windows x86-64 · macOS arm64 · Linux x86-64</span>
-      <span>docs/GUI_USER_GUIDE.md · v{html.escape(version)}</span>
+      <span>{html.escape(edition.source)} · v{html.escape(version)}</span>
     </div>
   </div>
 </section>
