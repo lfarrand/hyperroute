@@ -9014,9 +9014,10 @@ library against the source definitions.
   reach, TDR correlation, RF/PoC feeds, specialty solderability, SSC/CDR, flux leakage,
   and open-drain/optocoupler/jumper audits.
 - **Inductor and probe checks (item 798).** `include/kr/inductor_stray_field_audit.hpp` and
-  `src/inductor_stray_field_audit.cpp` use the construction data and bead model in
-  `inductor_stray_nearfield.cpp`. The pickup check accepts a signed entry from the
-  PyPEEC cutout matrix. The spiral check uses a ground or supply plane and its windows.
+  `src/inductor_stray_field_audit.cpp` use the construction data in `inductor_stray_nearfield.cpp`.
+  The pickup check accepts a signed entry from the PyPEEC cutout matrix.
+  The bead check pairs impedance samples by frequency before it calculates the capacitor gain.
+  The spiral check uses a ground or supply plane and its windows.
   A partial overlap gives no estimate. The scan reader uses the stationary Bz grid from
   `em3d_field_slices.cpp`. It averages the grid magnitudes inside the circular probe aperture.
   The result compares magnitudes only. The grid has no phase data.
