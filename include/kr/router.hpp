@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "kr/board.hpp"
+#include "kr/copper_legalize.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/gpu_capability.hpp"
@@ -942,6 +943,7 @@ struct PhaseProfile {
         long long solo_searches = 0, solo_expansions = 0;
     };
     std::vector<std::vector<WaveNet>> waves;
+    std::optional<RelaxRescueTelemetry> relax_rescue;
 };
 
 // One expensive A* search (RouterOptions::profile_searches).

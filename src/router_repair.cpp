@@ -3,6 +3,9 @@
 // Rip-up repair, its undo log, and parallel wave evaluation (plan item 64, Step S6).
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
+#include "clear_path_recovery.hpp"
+#include "kr/bypass_reserve.hpp"
+#include "kr/copper_connected.hpp"
 #include "kr/conflict_sat.hpp"
 #include "kr/unrouted_explain.hpp"
 
@@ -5422,3 +5425,120 @@ void GridRouter::core_grow_pass(RouteResult& res) {
 }
 
 }  // namespace kr::grid_router
+
+namespace kr {
+namespace {
+// Compare pad groups. A count alone can hide a lost branch on a partial net.
+bool rescue_improves(const Board& b, const RouterOptions& opt, const RouteResult& live, RouteResult& trial) {
+    if (!verify_routes(b, trial, opt).empty()) return false;
+    auto before = detail::joined_pad_groups(b, live);
+    auto after = detail::joined_pad_groups(b, trial);
+    std::map<int, int> groups;
+    for (std::size_t i = 0; i < before.size(); ++i)
+        if (before[i] >= 0 && groups.emplace(before[i], after[i]).first->second != after[i]) return false;
+    int gained = 0;
+    for (std::size_t i = 0; i < trial.nets.size(); ++i) {
+        auto& net = trial.nets[i];
+        const auto& old = live.nets[i];
+        const int added = net.connections_routed - old.connections_routed;
+        if (!added) continue;
+        std::set<int> was, now;
+        for (int pad : b.nets[i].pads) {
+            if (before[pad] < 0) continue;
+            was.insert(before[pad]);
+            now.insert(after[pad]);
+        }
+        if (added < 0 || was.size() < now.size() + static_cast<std::size_t>(added)) return false;
+        if (net.complete()) {
+            if (!net.connections_off_board && !copper_connected(b, trial, static_cast<int>(i), true)) return false;
+            ++trial.nets_complete;
+            net.explain.clear();
+        }
+        gained += added;
+    }
+    trial.connections_routed = live.connections_routed + gained;
+    auto cost = [](const RouteResult& r) {
+        std::size_t vias = 0;
+        double length = 0;
+        for (auto& n : r.nets) {
+            vias += n.vias.size();
+            for (auto& w : n.wires)
+                for (std::size_t i = 1; i < w.pts.size(); ++i) length += norm(w.pts[i] - w.pts[i - 1]);
+        }
+        return std::pair{vias, length};
+    };
+    return gained > 0 || cost(trial) < cost(live);
+}
+} // namespace
+
+void relax_rescue(const Board& board, RouteResult& live, const RouterOptions& opt, const RelaxRescueOptions& options) {
+    PhaseProfile phase;
+    phase.name = "relax rescue";
+    auto& stats = phase.relax_rescue.emplace();
+    const auto start = detail::router_clock_now(opt);
+    const auto stop = [&] { return (opt.cancel && opt.cancel()) || detail::router_time_expired(opt); };
+    const auto original = live.connections_routed;
+    stats.relaxed_routed = stats.legal_kept = original;
+    std::vector<int> best;
+    for (const auto& net : live.nets) best.push_back(net.connections_routed);
+    // The slot search adds branches to the existing trees. It never rips up a live net.
+    if (!live.stopped_early && !opt.max_expansions && opt.protected_areas.empty() &&
+        live.connections_routed < live.connections && !stop()) {
+        for (int percent : {60, 80, 100}) {
+            if (stop() || live.connections_routed == live.connections) break;
+            Board search = board;
+            RouterOptions relaxed = opt;
+            const double scale = percent / 100.0;
+            search.default_clearance *= scale;
+            for (auto& net : search.nets) net.clearance *= scale;
+            relaxed.min_clearance_um *= scale;
+            RouteResult proposed = live;
+            proposed.clear_path_recovery = {};
+            detail::post_smooth_clear_path_recovery(search, proposed, detail::with_margin(relaxed),
+                                                    detail::RecoveryCopper::Original, stop);
+            phase.expansions += proposed.clear_path_recovery.expansions;
+            phase.searches += proposed.clear_path_recovery.attempts;
+            // Drop a failed addition by discarding its copy. The next pass starts
+            // with all accepted trees and retries the remaining open connections.
+            for (std::size_t i = 0; i < proposed.nets.size() && !stop(); ++i) {
+                const auto& src = proposed.nets[i];
+                const int added = src.connections_routed - live.nets[i].connections_routed;
+                if (added <= 0) continue;
+                if (percent < 100 && src.connections_routed > best[i]) {
+                    stats.relaxed_routed += src.connections_routed - best[i];
+                    best[i] = src.connections_routed;
+                }
+                const auto wires = live.nets[i].wires.size();
+                const auto vias = live.nets[i].vias.size();
+                auto attempt = [&](std::size_t first, std::size_t end, int count) {
+                    RouteResult trial = live;
+                    auto& dst = trial.nets[i];
+                    for (auto k = first; k < end; ++k) dst.wires.push_back(src.wires[k]);
+                    for (auto k = vias; k < src.vias.size(); ++k) dst.vias.push_back(src.vias[k]);
+                    dst.connections_routed += count;
+                    if (dst.complete()) dst.issues.clear();
+                    if (percent < 100 && !verify_routes(board, trial, opt).empty() &&
+                        !legalize_copper(board, trial, opt, stats, options)) return false;
+                    if (!rescue_improves(board, opt, live, trial) || stop()) return false;
+                    live = std::move(trial);
+                    return true;
+                };
+                if (attempt(wires, src.wires.size(), added)) continue;
+                // A branch with vias can have several wires. Keep that group intact.
+                // Retry separate single-layer branches after a group fails.
+                if (added > 1 && vias == src.vias.size() &&
+                    src.wires.size() - wires == static_cast<std::size_t>(added))
+                    for (auto k = wires; k < src.wires.size() && !stop(); ++k) attempt(k, k + 1, 1);
+            }
+            if (percent < 100) stats.legal_kept = live.connections_routed;
+        }
+    }
+    if (live.connections_routed != original) live.audit = detail::audit_copper(board, live, opt);
+    stats.final_routed = live.connections_routed;
+    phase.seconds = std::chrono::duration<double>(detail::router_clock_now(opt) - start).count();
+    live.seconds += phase.seconds;
+    live.expansions += phase.expansions;
+    live.searches += phase.searches;
+    live.phases.push_back(std::move(phase));
+}
+} // namespace kr
