@@ -169,10 +169,10 @@ std::vector<VariantCircuitRow> compare_variant_circuits(std::span<const Assembly
         VariantCircuitRow row;
         row.variant = assembly.variant;
         row.retained_copper.assign(copper.begin(), copper.end());
-        Names stops = terminals;
+        Names stops = terminals, identities;
         for (const auto& link : links) {
             const auto& part = *parts.at(link.reference);
-            require(!part.object_id.empty() && !part.dnp_source.empty() &&
+            require(!part.object_id.empty() && identities.insert(part.object_id).second && !part.dnp_source.empty() &&
                     part.object_id == base.at(link.reference)->object_id);
             if (part.dnp) continue;
             row.fitted_links.push_back(link);
@@ -271,7 +271,7 @@ Cases initial(const I2cStartup& bus, const I2cAddresses& strap) {
     Cases cases;
     for (const auto& reset : bus.resets) {
         State state;
-        state.channel = reset.mux_channel.value_or(0); // A mux always has an explicit state.
+        if (bus.mux_address) state.channel = reset.mux_channel.value();
         for (std::size_t i = 0; i < bus.targets.size(); ++i) {
             const auto& t = bus.targets[i];
             auto& d = state.devices[i];
@@ -305,6 +305,9 @@ bool apply(const I2cStartup& bus, const I2cAddresses& strap, State& state, const
         state.channel = step.value;
         return true;
     }
+    if (step.subject.empty()) return false;
+    if (step.operation != Op::write &&
+        (step.address != 0 || (step.value != 0 && step.value != 1))) return false;
     bool found = false;
     for (std::size_t i = 0; i < bus.targets.size(); ++i) {
         const auto& t = bus.targets[i];
@@ -316,7 +319,6 @@ bool apply(const I2cStartup& bus, const I2cAddresses& strap, State& state, const
             d.address = step.value;
             return true;
         }
-        if (step.subject.empty() || step.address != 0 || (step.value != 0 && step.value != 1)) continue;
         if (step.operation == Op::enable && step.subject == t.enable)
             d.enabled = step.value != 0;
         else if (step.operation == Op::reset && step.subject == t.reset)
