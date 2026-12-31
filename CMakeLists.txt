@@ -386,6 +386,7 @@ add_library(kr_core STATIC
   src/spice_sim.cpp
   src/monte_carlo_yield.cpp
   src/mixed_signal_cosim.cpp
+  src/support_circuit_audit.cpp
   src/external_spice_adapter.cpp
   src/spice_gpu.cpp
   src/sparse_lu.cpp
@@ -1646,7 +1647,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_fmeda_safety.cpp)
   target_sources(kr_tests PRIVATE tests/test_panel_packing_opt.cpp)
-  target_sources(kr_tests PRIVATE tests/test_mixed_signal_cosim.cpp)
+  target_sources(kr_tests PRIVATE tests/test_mixed_signal_cosim.cpp tests/test_support_circuit_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_legacy_ascii_pcb_import.cpp)
   target_sources(kr_tests PRIVATE tests/test_test_program_gen.cpp)
   target_sources(kr_tests PRIVATE tests/test_multi_unit_reannotate.cpp)
