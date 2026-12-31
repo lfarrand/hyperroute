@@ -33,8 +33,11 @@ def launch_studio():
         raise FileNotFoundError("Set HYPERROUTE_SOURCE to the absolute path of your HyperRoute checkout.")
     env = os.environ.copy()
     binary = plugin / "bin" / ("hyperroute.exe" if os.name == "nt" else "hyperroute")
-    if "HYPERROUTE" in env or binary.is_file():
-        env.setdefault("KR_ROUTER", env.get("HYPERROUTE", str(binary)))
+    router = env.get("HYPERROUTE", "")
+    if router.strip():
+        env.setdefault("KR_ROUTER", router)
+    elif binary.is_file():
+        env.setdefault("KR_ROUTER", str(binary))
     return subprocess.Popen([sys.executable, str(script), "--port", "0", "--browser"], cwd=root, env=env)
 
 
@@ -180,8 +183,14 @@ class PromptStudioController:
             result = {"status": "refused", "warnings": [reason]}
         else:
             source = Path(self._history[-1]["folder"]) if edits else None
-            if source and source.resolve() != source:
-                raise ValueError("Unsafe edit source")
+            if source:
+                # The root can have an alias. The revision must be its direct child.
+                resolved = source.resolve()
+                if (source.is_symlink() or resolved.parent != self.root.resolve()
+                        or resolved.name != self._history[-1]["id"]):
+                    folder.rmdir()
+                    raise ValueError("Unsafe edit source")
+                source = resolved
             result = self.runner(request, folder, edit_from=source, progress_cb=report)
         # Preserve diagnostic boards for review, but never publish a failed edit
         # or a request that stopped before it could produce a board.

@@ -4,12 +4,14 @@
 """Preview, check and publish one linked sheet and its layout in a new local project."""
 import argparse
 from base64 import b64decode, b64encode
+import errno
 import json
 import os
 from pathlib import Path
 import re
 import sys
 import tempfile
+import time
 from uuid import UUID, uuid5
 
 import library_snapshot as library
@@ -449,7 +451,18 @@ def publish(output, before, after):
         stage = Path(tmp) / "result"
         write_files(stage / "project", after)
         (stage / "undo.json").write_bytes(receipt)
-        os.rename(stage, output)
+        # Windows can hold the directory open for a short time after a write.
+        for attempt in range(5):
+            try:
+                os.rename(stage, output)
+                break
+            except PermissionError as exc:
+                winerror = getattr(exc, "winerror", None)
+                denied = winerror == 5 or (
+                    winerror is None and sys.platform == "win32" and exc.errno == errno.EACCES)
+                if not denied or attempt == 4:
+                    raise
+                time.sleep(0.025 * (attempt + 1))
     return digest(receipt)
 
 

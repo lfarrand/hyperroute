@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstdint>
+#include <cstdio>
 #include <cstdlib>
 #include <fstream>
 #include <memory>
@@ -379,7 +380,7 @@ struct JobFiles {
 #ifdef _WIN32
         check(MoveFileW(staged.c_str(), destination.c_str()), "Publish routed board");
 #else
-        fs::create_hard_link(staged, destination);
+        detail::publish_routed_board(staged, destination);
 #endif
     }
 
@@ -418,6 +419,42 @@ struct JobFiles {
 };
 
 }  // namespace
+
+#ifndef _WIN32
+void detail::publish_routed_board(const fs::path& staged, const fs::path& destination, LinkBoard& link) {
+    std::error_code ec;
+    link(staged, destination, ec);
+    if (!ec) return;
+    if (ec != std::errc::operation_not_permitted && ec != std::errc::operation_not_supported &&
+        ec != std::errc::not_supported && ec != std::errc::cross_device_link &&
+        ec != std::errc::function_not_supported)
+        throw fs::filesystem_error("Cannot link the routed board", staged, destination, ec);
+
+    // The x flag creates the destination exclusively. Readers can see the file during the copy.
+    std::unique_ptr<std::FILE, decltype(&std::fclose)> input(std::fopen(staged.c_str(), "rb"), std::fclose);
+    if (!input) throw fs::filesystem_error("Cannot open the staged board", staged, {errno, std::generic_category()});
+    auto* output = std::fopen(destination.c_str(), "wbx");
+    if (!output)
+        throw fs::filesystem_error("Cannot create the routed board", destination, {errno, std::generic_category()});
+
+    ec.clear();
+    char buffer[64 * 1024];
+    for (;;) {
+        const auto count = std::fread(buffer, 1, sizeof buffer, input.get());
+        if (std::ferror(input.get()) || std::fwrite(buffer, 1, count, output) != count || std::ferror(output)) {
+            ec = {errno ? errno : EIO, std::generic_category()};
+            break;
+        }
+        if (count < sizeof buffer) break;
+    }
+    if (std::fclose(output) != 0 && !ec) ec = {errno, std::generic_category()};
+    if (ec) {
+        std::error_code ignored;
+        fs::remove(destination, ignored);
+        throw fs::filesystem_error("Cannot copy the routed board", staged, destination, ec);
+    }
+}
+#endif
 
 fs::path gui_application_dir() { return current_executable().parent_path(); }
 

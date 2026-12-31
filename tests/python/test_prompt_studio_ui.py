@@ -179,6 +179,15 @@ class ControllerTest(unittest.TestCase):
             self.assertEqual(run.call_args.args[0][1], str(script))
             self.assertEqual(run.call_args.kwargs["env"]["KR_ROUTER"], str(binary))
 
+            for value in ("", "  \t", "custom router"):
+                with self.subTest(value=value), mock.patch.dict(os.environ, HYPERROUTE=value):
+                    bridge.launch_studio()
+                    expected = value if value.strip() else str(binary)
+                    self.assertEqual(run.call_args.kwargs["env"]["KR_ROUTER"], expected)
+            with mock.patch.dict(os.environ, KR_ROUTER="explicit", HYPERROUTE=""):
+                bridge.launch_studio()
+                self.assertEqual(run.call_args.kwargs["env"]["KR_ROUTER"], "explicit")
+
     def test_launcher_and_openers_use_argument_vectors(self):
         with mock.patch.dict(os.environ, HYPERROUTE_SOURCE=str(ROOT)), mock.patch.object(bridge.subprocess, "Popen") as run:
             bridge.launch_studio()
@@ -204,6 +213,35 @@ class ControllerTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Unsafe"):
             self.controller.open_generated_project()
         self.assertFalse(self.opened)
+
+    def test_edit_through_a_link_to_the_root(self):
+        root = self.root / "revisions"
+        root.mkdir()
+        alias = self.root / "alias"
+        try:
+            alias.symlink_to(root, target_is_directory=True)
+        except OSError as exc:
+            self.skipTest(f"Cannot create a directory link. {exc}")
+        c = bridge.PromptStudioController(alias, generate)
+        # Return the path with the same alias that the caller used.
+        revision = alias / "board-first"
+        revision.mkdir()
+        with mock.patch.object(tempfile, "mkdtemp", return_value=str(revision)):
+            c.submit_prompt("LED")
+        self.assertEqual(c.submit_edit("move left")["status"], "verified")
+        c.undo_last_edit()
+        revision.rename(self.root / "outside")
+        revision.symlink_to(self.root / "outside", target_is_directory=True)
+        with self.assertRaisesRegex(ValueError, "Unsafe edit source"):
+            c.submit_edit("move left")
+
+    def test_edit_rejects_a_resolved_folder_outside_the_root(self):
+        c = bridge.PromptStudioController(self.root / "revisions", generate)
+        folder = Path(c.submit_prompt("LED")["folder"])
+        outside = folder.rename(self.root / folder.name)
+        c._history[-1]["folder"] = str(outside)
+        with self.assertRaisesRegex(ValueError, "Unsafe edit source"):
+            c.submit_edit("move left")
 
     def test_replaced_edit_source(self):
         c = self.controller
