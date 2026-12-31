@@ -6,6 +6,7 @@ from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -347,6 +348,20 @@ class AdapterTests(unittest.TestCase):
     def test_probe_device_routing_and_worker_errors(self):
         self.assertFalse(tr.probe("reference")["qualified"])
         self.assertIn("backward", tr.probe("vulkan")["reason"])
+        created = []
+        real_mkdtemp = tr.tempfile.mkdtemp
+        def track_mkdtemp(*args, **kwargs):
+            path = real_mkdtemp(*args, **kwargs)
+            created.append(path)
+            return path
+        try:
+            with mock.patch.object(tr.tempfile, "mkdtemp", side_effect=track_mkdtemp), \
+                    mock.patch("os.rmdir", side_effect=PermissionError(32, "in use")) as rmdir:
+                self.assertIn("backward", tr.probe("vulkan")["reason"])
+            self.assertTrue(rmdir.called)
+        finally:
+            for path in created:
+                shutil.rmtree(path, ignore_errors=True)
         self.assertEqual(tr.probe("reference", seconds=0)["status"], "unavailable")
         for backend in ("mlx", "hip", "cuda", "directml", "torch-cpu"):
             with mock.patch.object(tr.subprocess, "Popen", side_effect=OSError("missing")) as launch:

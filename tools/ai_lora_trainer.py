@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -363,9 +364,12 @@ def _worker(backend):
 @contextmanager
 def _session(backend, check):
     _require(backend in BACKENDS, "Unknown backend")
-    with tempfile.TemporaryDirectory() as home:
+    home = tempfile.mkdtemp()
+    try:
         with _process(backend, check, home) as session:
             yield session
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
 
 
 @contextmanager

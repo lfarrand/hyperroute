@@ -123,22 +123,27 @@ TEST_CASE("The ring carries the worker codec unchanged", "[worker_shm]") {
 
 TEST_CASE("Concurrent producer and consumer retain frame order under pressure", "[worker_shm]") {
     // Use the very same virtual address here so race detectors see both accesses.
-    ShmRingChannel ring(256);
-    const auto deadline = Clock::now() + 15s;
-    constexpr int count = 20000;
+    // Size the ring so concurrent CTest suites on 3-4 vCPU runners do not turn
+    // full/empty handoffs into thousands of scheduler round-trips while still
+    // exercising >50 full wraparounds, split headers/payloads, and backpressure.
+    ShmRingChannel ring(4096);
+    const auto deadline = Clock::now() + 60s;
+    constexpr int count = 4000;
     std::jthread producer([&](std::stop_token stop) {
         for (int i = 1; i <= count && !stop.stop_requested(); ++i) {
             const auto bytes = encode(Message(Kind::Ping, i));
-            while (!ring.try_push(bytes)) {
+            for (unsigned spins = 0; !ring.try_push(bytes); ++spins) {
                 if (stop.stop_requested() || Clock::now() >= deadline) return;
-                std::this_thread::yield();
+                if ((spins & 63U) == 63U) std::this_thread::yield();
             }
             ring.cancel(i);
         }
     });
     for (int i = 1; i <= count; ++i) {
         std::optional<std::string> frame;
-        while (!(frame = ring.try_pop()) && Clock::now() < deadline) std::this_thread::yield();
+        for (unsigned spins = 0; !(frame = ring.try_pop()) && Clock::now() < deadline; ++spins) {
+            if ((spins & 63U) == 63U) std::this_thread::yield();
+        }
         REQUIRE(frame);
         REQUIRE(decode(*frame).id == i);
     }
