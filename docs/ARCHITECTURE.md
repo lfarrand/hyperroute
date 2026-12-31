@@ -9811,6 +9811,33 @@ for the current desktop workflow.
   A partial overlap gives no estimate. The scan reader uses the stationary Bz grid from
   `em3d_field_slices.cpp`. It averages the grid magnitudes inside the circular probe aperture.
   The result compares magnitudes only. The grid has no phase data.
+- **Fault event trace (item 1004).** `include/kr/fault_event_trace_audit.hpp` and
+  `src/fault_event_trace_audit.cpp` report three independent results. Supply a feature and an
+  operating state for each record. Use closed time bounds in picoseconds. Keep timestamps and
+  individual bounds within plus or minus 10^18 ps of a local origin. Use a separate origin for
+  each exchange or capture if necessary. An empty interval means that a bound is missing.
+  - **Site coverage.** Supply one test window per site and pulse class. Match the feature, state,
+    slew rate, rise time, repetition rate, polarity, temperature and humidity exactly. A positive
+    observation needs both inception and extinction voltages. Only one window can overlap its
+    time bounds. That window must contain both bounds. The report counts each resolved test
+    row once. Candidate indices start at zero. An unmeasured site or a different pulse class
+    stays unassessed. This audit cannot certify insulation safety.
+  - **One-way delay.** Supply a separate exchange for each Ethernet link and reset state.
+    Each path needs copper, PHY egress and PHY ingress bounds. Supply signed TSU errors for
+    each timestamp and both local clock offsets from one reference. The offset difference
+    must satisfy both directions for the full exchange. The audit intersects each physical
+    delay range with the corrected timestamp range. A round trip can reject a result.
+    It cannot supply either one-way delay.
+  - **Contact replay.** Group contacts on the same signal and clock in one capture. The signal
+    fails while any contact is open. A sample at the opening counts. A sample at restoration
+    or at the diagnostic deadline is too late. Measure the deadline from the start of the
+    interruption. The receiver tolerates a pulse up to the larger of the glitch and holdover
+    limits. If the time bounds permit both a gap and a continuous interruption, the audit
+    rejects the capture. A detection window must span a full sample period to cover all phases.
+    The report bounds the span of phases that miss each pulse. Supply the sample origin and
+    both receiver limits. The shortest silent upset includes only failures that the recorded phase
+    missed for all allowed edge times. The report gives the lower and upper bounds of that
+    minimum. A null result means that no capture confirmed a silent upset.
 - **Local AI assistants, streaming lifecycle, and review UX (Phases CO, CP, CR, DA, DD):**
   `ai_autopilot_setup.cpp`, `ai_tool_orchestrator.cpp`, `ai_dru_rule_author.cpp`,
   `ai_subcircuit_synth.cpp`, `ai_voice_lab_companion.cpp`, `ai_pack_lifecycle_guard.cpp`,
