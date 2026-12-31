@@ -593,6 +593,7 @@ add_library(kr_core STATIC
   src/hip_explain_unrouted.cpp
   src/hip_wave_tables.cpp
   src/hs_channel_reach_cphy.cpp
+  src/hs_reach_repeater_audit.cpp
   src/hw_auto_calibrator.cpp
   src/hyp_export.cpp
   src/inductor_stray_field_audit.cpp
@@ -1607,6 +1608,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_fpga_pin_exchange.cpp)
   target_sources(kr_tests PRIVATE tests/test_msl_reflow_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_serdes_com.cpp)
+  target_sources(kr_tests PRIVATE tests/test_hs_reach_repeater_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_protocol_compliance.cpp)
   target_sources(kr_tests PRIVATE tests/test_eco_reqif_governance.cpp)
   target_sources(kr_tests PRIVATE tests/test_sar_prescreen.cpp)
