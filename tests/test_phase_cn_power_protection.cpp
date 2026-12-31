@@ -3,6 +3,8 @@
 #include "kr/bootstrap_zvs_audit.hpp"
 #include "kr/mains_mov_fault_coord.hpp"
 #include "kr/power_domain_backpower.hpp"
+#include "kr/region_infer.hpp"
+#include "kr/switching_stress.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -614,6 +616,105 @@ TEST_CASE("797 no implicit constant Coss or extrapolation", "[zvs]") {
         s.current_a = -huge;
         s.overlap_s = 10;
     });
+}
+
+TEST_CASE("797 checks the driver and the switch node before it uses the capacitor", "[bootstrap][gate_loop]") {
+    const auto cap = capacitor();
+    kr::GateLoopSpec loop;
+    loop.name = "U1 to Q1";
+    loop.drive_net = "HO";
+    loop.return_net = "SW";
+    loop.driver_pad = {"U1", "1"};
+    loop.driver_return_pad = {"U1", "2"};
+    std::vector<kr::BootstrapRelation> links{{"C1", "U2", "BST", "SW"}, {"C1", "U1", "BST", "SW"}};
+    auto b = driver();
+    auto audit = [&] { return kr::audit_bootstrap_gate_loop(loop, links, "C1", b, &cap); };
+    const auto good = audit();
+    REQUIRE(good.balance.assessed);
+    CHECK_FALSE(good.hazard);
+    CHECK(good.balance == gd::bootstrap(b, &cap));
+    CHECK(good.balance.typical.gate_dip_v == reference(236. / 220));
+    CHECK(good.balance.maximum.gate_dip_v == reference(354. / 220));
+
+    b.skipped_refreshes = 1;
+    auto bad = audit();
+    REQUIRE(bad.hazard);
+    CHECK(bad.hazard->finding_code == "GateLoopHazard");
+    CHECK(bad.hazard->loop_name == loop.name);
+    CHECK(bad.hazard->reason == "bootstrap.uvlo");
+    b = driver();
+    b.off_min_s = 0;
+    b.leakage_a = .001;
+    bad = audit();
+    REQUIRE(bad.hazard);
+    CHECK(bad.hazard->reasons == std::vector<std::string>{"bootstrap.starvation", "bootstrap.uvlo"});
+    b.pump_a = .001;
+    CHECK_FALSE(audit().hazard);
+    b = driver();
+    SECTION("The gate charge curve is absent") { b.gate_charge.clear(); }
+    SECTION("The bias voltage exceeds the curve") { b.drive_v = 13; }
+    SECTION("The capacitor has a different reference") { links.back().cap_ref = "C2"; }
+    SECTION("The return belongs to another phase") { links.back().switch_net = "SW2"; }
+    SECTION("The return belongs to another driver") { loop.driver_return_pad.ref = "U2"; }
+    SECTION("The supply is ambiguous") { links.push_back({"C1", "U1", "BST2", "SW"}); }
+    SECTION("The return is ground") { links.back().switch_net = loop.return_net = "GND"; }
+    const auto missing = audit();
+    REQUIRE(missing.hazard);
+    unassessed(missing.balance, "bootstrap.unassessed");
+}
+
+TEST_CASE("797 requires charge balance and ZVS at every operating point", "[zvs][switching_stress]") {
+    const auto cap = capacitor();
+    auto b = driver();
+    std::array points{bridge(), bridge()};
+    auto sweep = [&] { return kr::audit_switching_boundaries(gd::bootstrap(b, &cap), points); };
+    points[1].inductance_h.reset();
+    points[1].current_a = 1.;
+    const auto good = sweep();
+    REQUIRE(good.verdict == "pass");
+    CHECK(good == sweep());
+    REQUIRE(good.corners.size() == 2);
+    const auto& soft = good.corners[0];
+    CHECK(soft.zvs.qoss_c == reference(16.7e-9));
+    CHECK(soft.zvs.eoss_j == reference(.325e-6));
+    CHECK(soft.zvs.turn_on_j == reference(.45e-6));
+    CHECK(soft.minimum_a == reference(1.27));
+    CHECK(soft.current_margin_a == reference(8.73));
+    CHECK(soft.dead_time_margin_s == reference(46.647e-9));
+    CHECK(good.corners[1].minimum_a == reference(.67));
+    CHECK(good.corners[1].dead_time_margin_s == reference(16.47e-9));
+
+    points[1].current_a = -10;
+    points[1].diode_v = .72;
+    const auto hard = sweep();
+    REQUIRE(hard.verdict == "fail");
+    CHECK(hard.corners[1].zvs.turn_on_j == reference(2.6e-6));
+    CHECK(hard.corners[1].zvs.residual_v == 48);
+    CHECK_FALSE(hard.corners[1].dead_time_margin_s);
+    points[1].current_a = .3353;
+    const auto partial = sweep();
+    CHECK(partial.verdict == "fail");
+    CHECK(partial.corners[1].zvs.residual_v == reference(24));
+    CHECK(partial.corners[1].dead_time_margin_s == reference(-50e-9));
+    points[1] = bridge();
+    points[1].current_a = 1.14;
+    const auto limited = sweep();
+    CHECK(limited.verdict == "fail");
+    CHECK(limited.corners[1].current_margin_a < 0);
+    CHECK(limited.corners[1].zvs.diode_j == 0);
+
+    points[1] = bridge();
+    b.skipped_refreshes = 1;
+    CHECK(sweep().verdict == "fail");
+    b.gate_charge.clear();
+    CHECK(sweep().verdict == "unresolved");
+    b = driver();
+    CHECK(kr::audit_switching_boundaries(gd::bootstrap(b, &cap), {}).verdict == "unresolved");
+    points[1].curve.clear();
+    const auto missing = sweep();
+    CHECK(missing.verdict == "unresolved");
+    unassessed(missing.corners[1].zvs, "zvs.unassessed");
+    CHECK_FALSE(missing.corners[1].dead_time_margin_s);
 }
 
 } // namespace
