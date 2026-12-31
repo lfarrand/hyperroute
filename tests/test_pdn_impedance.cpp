@@ -668,6 +668,9 @@ TEST_CASE("PDN keeps both line pads when the pad numbers repeat", "[pdn_impedanc
     const auto& missing = report.feedthroughs.at("C2");
     CHECK_FALSE(missing.assessed);
     CHECK_FALSE(missing.refusal.empty());
+    CHECK(missing.wiring == FeedthroughWiring::NonThroughShunt);
+    REQUIRE(missing.findings.size() == 1);
+    CHECK(missing.findings.front() == "pdn.three_term_non_through_plane");
     CHECK(missing.sweep.empty());
     const auto html = render_pdn_impedance_html(report);
     CHECK(html.find("Loss at 100 MHz") != std::string::npos);
@@ -726,6 +729,11 @@ TEST_CASE("PDN detects a bypass through two vias and a trace on the other face",
 
 TEST_CASE("PDN measures the width of each ground stub section", "[pdn_impedance][800]") {
     auto pcb = feedthrough_board();
+    // The via ring overlaps the pad. The via centre is outside the pad.
+    pcb.vias[0].position_um.y -= 400;
+    const auto contact = audit_pdn_impedance(pcb).feedthroughs.at("C1");
+    REQUIRE(contact.assessed);
+    CHECK(contact.stubs_mm[0].at(0) == 0);
     auto stub = pcb.segments.front();
     stub.net_name = "GND";
     stub.start_um = {10000, 9000};
@@ -791,6 +799,15 @@ TEST_CASE("PDN rejects incomplete feedthrough data without a shunt fallback", "[
     spec.stack.shared_h = std::numeric_limits<double>::max();
     CHECK_FALSE(audit().assessed);
     CHECK(audit().sweep.empty());
+    spec = feedthrough_spec();
+    spec.part.capacitance_f = std::numeric_limits<double>::max();
+    CHECK_FALSE(audit().assessed);
+    auto no_records = pcb;
+    no_records.root.items.clear();
+    const auto unknown = audit_pdn_impedance(no_records, opts);
+    CHECK_FALSE(unknown.feedthroughs.at("C1").assessed);
+    CHECK(unknown.feedthroughs.at("C1").wiring == FeedthroughWiring::Unknown);
+    CHECK(format_pdn_impedance_json(unknown).find(R"("wiring":"Unknown")") != std::string::npos);
     opts.feedthroughs.clear();
     auto& record = pcb.root.items.at(pcb.footprints.front().top_level_index);
     const auto field_it = std::find_if(record.items.begin(), record.items.end(), [](const auto& node) {
