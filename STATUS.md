@@ -1,5 +1,13 @@
 # HyperRoute: status
 
+**31 December 2026 · Phase DS, Local AI in installed hosts.** The
+[Local AI audit](docs/research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md) adds eight
+open items to the plan, now **1,028 items across Phases A–DS** with 738 done.
+Wave 67 (1021–1025) covers truthful readiness, model-free inspection, one
+worker, reversible edits and a 60-second walkthrough. Wave 68 (1026–1028)
+covers changed answers, RAM-only consultation and private regression cases.
+The walkthrough and latency checks are proposed. Round 5 qualified 0/4 models.
+
 **31 December 2026 · Merge Train 30 at `a8b163991`.** The [overnight
 StudyPC run](docs/BENCHMARKS.md#studypc-on-31-december-2026) at `42e19c128` connected
 6,729/7,523 on 29 boards in 465.71 s with ordinary pages. KiCad 10.0.9 found
@@ -17,25 +25,25 @@ qualified. [Next work](docs/ROADMAP.md#work-ahead) includes desktop integration,
 Round 6 and the [2030+ proposals](docs/ROADMAP.md#hyperroute-2030).
 
 **31 December 2026 · [Three planning horizons](docs/ROADMAP.md#three-planning-horizons).**
-The plan now covers **1,020 items across Phases A–DR**. Eight reviews added
-40 open items without changing the 738 completed items. Short-term work
-(DJ–DL, 981–996) covers routing choices, assembly and bring-up. Medium-term
-work (DM–DO, 997–1008) covers optimization, reliability and safety. Longer-term
-work (DP–DR, 1009–1020) covers new substrates, manufacturing and product life.
+Eight reviews added 40 open items without changing the 738 completed items.
+Short-term work (DJ–DL, 981–996) covers routing choices, assembly and
+bring-up. Medium-term work (DM–DO, 997–1008) covers optimization, reliability
+and safety. Longer-term work (DP–DR, 1009–1020) covers new substrates,
+manufacturing and product life.
 
 The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.py` writes them.
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1020.
+- Items in the plan: 1028.
 
 - Done: 738.
 
-- Not done: 282.
+- Not done: 290.
 
 - In progress: 46.
 
-- Open: 235.
+- Open: 243.
 
 - Blocked: 1.
 
@@ -3097,6 +3105,26 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1019** Verify reversible and transient assemblies through recovery and power loss (follows 615, 685, 805, 809, 943, 959, 960, 965, 974, 976).
     <!-- 1020 -->
     - **1020** Compile a product service guarantee into a multi-board design (follows 614, 691, 784, 809, 900, 903, 959, 960, 962, 963, 1019).
+
+67. **Wave 67.** Local AI in installed hosts.
+    <!-- 1021 -->
+    - **1021** Prove Local AI readiness, action scope and recovery in the installed GUI and KiCad 10 plugin (follows 736, 746, 754, 760, 761, 765, 766, 777, 780, 810, 815, 821, 845, 907).
+    <!-- 1022 -->
+    - **1022** Inspect a board without a model and stream interruptible answers (follows 757, 812, 817, 838, 840, 842, 920, 921, 952, 953, 1021).
+    <!-- 1023 -->
+    - **1023** Share one Local AI installation, worker and Privacy Lock inspector (follows 759, 810, 811, 819, 821, 843, 925, 958, 1021).
+    <!-- 1024 -->
+    - **1024** Connect Quiet Canvas, Ghost Diff, Quick-Fill and atomic Time Machine Undo (follows 815, 820, 907, 918, 922, 923, 924, 951, 958, 1022, 1023).
+    <!-- 1025 -->
+    - **1025** Gate live Phase DD workflows on a 60-second first-time Local AI walkthrough (follows 522, 524, 760, 766, 776, 780, 820, 897, 913, 954, 955, 956, 957, 1024).
+
+68. **Wave 68.** Local AI evidence replay and privacy.
+    <!-- 1026 -->
+    - **1026** Why did this answer change? Replay evidence across revisions (follows 840, 918, 953, 954, 1025).
+    <!-- 1027 -->
+    - **1027** Offer “Ask once, keep nothing” for confidential local consultations (follows 829, 893, 907, 958, 1025).
+    <!-- 1028 -->
+    - **1028** Make a private regression example from a wrong Local AI answer (follows 842, 849, 893, 903, 1025, 1027).
 
 <!-- plan_graph: end order -->
 

@@ -2861,6 +2861,14 @@ item's work can be done on a cloud machine.
 | 1018 | Plan a print-and-place cell with bounded recovery and process qualification | CI | assembly sequencing, process records, metrology | 201, 681, 784, 940, 944, 965, 966, 967, 975, 979 | open |
 | 1019 | Verify reversible and transient assemblies through recovery and power loss | CI | materials, disassembly, energy, optical records | 615, 685, 805, 809, 943, 959, 960, 965, 974, 976 | open |
 | 1020 | Compile a product service guarantee into a multi-board design | CI | system partition, harness, service verification | 614, 691, 784, 809, 900, 903, 959, 960, 962, 963, 1019 | open |
+| 1021 | Prove Local AI readiness, action scope and recovery in the installed GUI and KiCad 10 plugin | CI, PC, Mac | GUI, KiCad IPC manifest, worker health, hygiene checks | 736, 746, 754, 760, 761, 765, 766, 777, 780, 810, 815, 821, 845, 907 | open |
+| 1022 | Inspect a board without a model and stream interruptible answers | CI, PC, Mac | native worker, GUI worker, selection queries, evidence | 757, 812, 817, 838, 840, 842, 920, 921, 952, 953, 1021 | open |
+| 1023 | Share one Local AI installation, worker and Privacy Lock inspector | CI, PC, Mac | pack lifecycle, GPU arbitration, GUI and IPC | 759, 810, 811, 819, 821, 843, 925, 958, 1021 | open |
+| 1024 | Connect Quiet Canvas, Ghost Diff, Quick-Fill and atomic Time Machine Undo | CI, PC, Mac | canvas, editor history, IPC transactions, recovery | 815, 820, 907, 918, 922, 923, 924, 951, 958, 1022, 1023 | open |
+| 1025 | Gate live Phase DD workflows on a 60-second first-time Local AI walkthrough | CI, PC, Mac | review, bench, PDF, build lists, archive QA | 286, 522, 524, 760, 766, 776, 780, 820, 897, 913, 954, 955, 956, 957, 1024 | open |
+| 1026 | Why did this answer change? Replay evidence across revisions | CI, PC | evidence, Git, Time Machine, impact briefs | 840, 918, 953, 954, 1025 | open |
+| 1027 | Offer “Ask once, keep nothing” for confidential local consultations | CI, PC, Mac | worker isolation, vault, caches, session storage | 829, 893, 907, 958, 1025 | open |
+| 1028 | Make a private regression example from a wrong Local AI answer | CI, PC | synthetic cases, independent checks, export redaction | 842, 849, 893, 903, 1025, 1027 | open |
 
 ### Order of work
 
@@ -2948,6 +2956,8 @@ stays in the item table.
 | 64 | Patterned surfaces and package interfaces | 1009, 1010, 1011, 1012, 1013 | Phase DP (items 1009 to 1013, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Longer term (18 months to 5+ years). Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
 | 65 | Moving circuits and specialized devices | 1014, 1015, 1016, 1017 | Phase DQ (items 1014 to 1017, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Longer term (18 months to 5+ years). Model the path between operating states. Verify the delivered electrical or field response over the full sequence. |
 | 66 | Manufacture, recovery and product service | 1018, 1019, 1020 | Phase DR (items 1018 to 1020, [vision review](research/hyperroute-vision-2026-12-31/NOTES.md)). Longer term (18 months to 5+ years). Compile a product promise into manufacturing, operating and recovery steps that a second team can replay. |
+| 67 | Local AI in installed hosts | 1021, 1022, 1023, 1024, 1025 | Phase DS (items 1021 to 1025, [Local AI audit](research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md)). Repair live trust defects, connect the Phase DA and DD modules and test the first minute offline. |
+| 68 | Local AI evidence replay and privacy | 1026, 1027, 1028 | Phase DS (items 1026 to 1028). Explain a changed answer, keep confidential consultations in memory and reproduce mistakes with synthetic inputs. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4064,6 +4074,26 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1019** Verify reversible and transient assemblies through recovery and power loss (follows 615, 685, 805, 809, 943, 959, 960, 965, 974, 976).
     <!-- 1020 -->
     - **1020** Compile a product service guarantee into a multi-board design (follows 614, 691, 784, 809, 900, 903, 959, 960, 962, 963, 1019).
+
+67. **Wave 67.** Local AI in installed hosts.
+    <!-- 1021 -->
+    - **1021** Prove Local AI readiness, action scope and recovery in the installed GUI and KiCad 10 plugin (follows 736, 746, 754, 760, 761, 765, 766, 777, 780, 810, 815, 821, 845, 907).
+    <!-- 1022 -->
+    - **1022** Inspect a board without a model and stream interruptible answers (follows 757, 812, 817, 838, 840, 842, 920, 921, 952, 953, 1021).
+    <!-- 1023 -->
+    - **1023** Share one Local AI installation, worker and Privacy Lock inspector (follows 759, 810, 811, 819, 821, 843, 925, 958, 1021).
+    <!-- 1024 -->
+    - **1024** Connect Quiet Canvas, Ghost Diff, Quick-Fill and atomic Time Machine Undo (follows 815, 820, 907, 918, 922, 923, 924, 951, 958, 1022, 1023).
+    <!-- 1025 -->
+    - **1025** Gate live Phase DD workflows on a 60-second first-time Local AI walkthrough (follows 522, 524, 760, 766, 776, 780, 820, 897, 913, 954, 955, 956, 957, 1024).
+
+68. **Wave 68.** Local AI evidence replay and privacy.
+    <!-- 1026 -->
+    - **1026** Why did this answer change? Replay evidence across revisions (follows 840, 918, 953, 954, 1025).
+    <!-- 1027 -->
+    - **1027** Offer “Ask once, keep nothing” for confidential local consultations (follows 829, 893, 907, 958, 1025).
+    <!-- 1028 -->
+    - **1028** Make a private regression example from a wrong Local AI answer (follows 842, 849, 893, 903, 1025, 1027).
 
 <!-- plan_graph: end order -->
 
@@ -5347,6 +5377,34 @@ flowchart LR
     i1019["1019 Verify reversible and transient assemblies through recovery and power loss"]
     %% 1020
     i1020["1020 Compile a product service guarantee into a multi-board design"]
+  end
+  %% Lane: Local AI installed hosts and trust
+  subgraph local_ai_installed_hosts_and_trust ["Lane: Local AI installed hosts and trust"]
+    %% 1021
+    i1021["1021 Prove Local AI readiness, action scope and recovery in the installed GUI and KiCad 10 plugin"]
+  end
+  %% Lane: Local AI questions and setup
+  subgraph local_ai_questions_and_setup ["Lane: Local AI questions and setup"]
+    %% 1022
+    i1022["1022 Inspect a board without a model and stream interruptible answers"]
+    %% 1023
+    i1023["1023 Share one Local AI installation, worker and Privacy Lock inspector"]
+  end
+  %% Lane: Local AI canvas and release checks
+  subgraph local_ai_canvas_and_release_checks ["Lane: Local AI canvas and release checks"]
+    %% 1024
+    i1024["1024 Connect Quiet Canvas, Ghost Diff, Quick-Fill and atomic Time Machine Undo"]
+    %% 1025
+    i1025["1025 Gate live Phase DD workflows on a 60-second first-time Local AI walkthrough"]
+  end
+  %% Lane: Local AI evidence and privacy
+  subgraph local_ai_evidence_and_privacy ["Lane: Local AI evidence and privacy"]
+    %% 1026
+    i1026["1026 Why did this answer change? Replay evidence across revisions"]
+    %% 1027
+    i1027["1027 Offer “Ask once, keep nothing” for confidential local consultations"]
+    %% 1028
+    i1028["1028 Make a private regression example from a wrong Local AI answer"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -8141,6 +8199,140 @@ flowchart LR
   i963 --> i1020
   %% 1020 follows 1019
   i1019 --> i1020
+  %% 1021 follows 736
+  %% 1021 follows 746
+  i746 --> i1021
+  %% 1021 follows 754
+  %% 1021 follows 760
+  %% 1021 follows 761
+  %% 1021 follows 765
+  %% 1021 follows 766
+  %% 1021 follows 777
+  %% 1021 follows 780
+  %% 1021 follows 810
+  i810 --> i1021
+  %% 1021 follows 815
+  i815 --> i1021
+  %% 1021 follows 821
+  i821 --> i1021
+  %% 1021 follows 845
+  i845 --> i1021
+  %% 1021 follows 907
+  i907 --> i1021
+  %% 1022 follows 757
+  %% 1022 follows 812
+  i812 --> i1022
+  %% 1022 follows 817
+  i817 --> i1022
+  %% 1022 follows 838
+  i838 --> i1022
+  %% 1022 follows 840
+  i840 --> i1022
+  %% 1022 follows 842
+  i842 --> i1022
+  %% 1022 follows 920
+  i920 --> i1022
+  %% 1022 follows 921
+  i921 --> i1022
+  %% 1022 follows 952
+  i952 --> i1022
+  %% 1022 follows 953
+  i953 --> i1022
+  %% 1022 follows 1021
+  i1021 --> i1022
+  %% 1023 follows 759
+  %% 1023 follows 810
+  i810 --> i1023
+  %% 1023 follows 811
+  i811 --> i1023
+  %% 1023 follows 819
+  i819 --> i1023
+  %% 1023 follows 821
+  i821 --> i1023
+  %% 1023 follows 843
+  i843 --> i1023
+  %% 1023 follows 925
+  i925 --> i1023
+  %% 1023 follows 958
+  i958 --> i1023
+  %% 1023 follows 1021
+  i1021 --> i1023
+  %% 1024 follows 815
+  i815 --> i1024
+  %% 1024 follows 820
+  i820 --> i1024
+  %% 1024 follows 907
+  i907 --> i1024
+  %% 1024 follows 918
+  i918 --> i1024
+  %% 1024 follows 922
+  i922 --> i1024
+  %% 1024 follows 923
+  i923 --> i1024
+  %% 1024 follows 924
+  i924 --> i1024
+  %% 1024 follows 951
+  i951 --> i1024
+  %% 1024 follows 958
+  i958 --> i1024
+  %% 1024 follows 1022
+  i1022 --> i1024
+  %% 1024 follows 1023
+  i1023 --> i1024
+  %% 1025 follows 522
+  %% 1025 follows 524
+  %% 1025 follows 760
+  %% 1025 follows 766
+  %% 1025 follows 776
+  %% 1025 follows 780
+  %% 1025 follows 820
+  i820 --> i1025
+  %% 1025 follows 897
+  i897 --> i1025
+  %% 1025 follows 913
+  i913 --> i1025
+  %% 1025 follows 954
+  i954 --> i1025
+  %% 1025 follows 955
+  i955 --> i1025
+  %% 1025 follows 956
+  i956 --> i1025
+  %% 1025 follows 957
+  i957 --> i1025
+  %% 1025 follows 1024
+  i1024 --> i1025
+  %% 1026 follows 840
+  i840 --> i1026
+  %% 1026 follows 918
+  i918 --> i1026
+  %% 1026 follows 953
+  i953 --> i1026
+  %% 1026 follows 954
+  i954 --> i1026
+  %% 1026 follows 1025
+  i1025 --> i1026
+  %% 1027 follows 829
+  i829 --> i1027
+  %% 1027 follows 893
+  i893 --> i1027
+  %% 1027 follows 907
+  i907 --> i1027
+  %% 1027 follows 958
+  i958 --> i1027
+  %% 1027 follows 1025
+  i1025 --> i1027
+  %% 1028 follows 842
+  i842 --> i1028
+  %% 1028 follows 849
+  i849 --> i1028
+  %% 1028 follows 893
+  i893 --> i1028
+  %% 1028 follows 903
+  i903 --> i1028
+  %% 1028 follows 1025
+  i1025 --> i1028
+  %% 1028 follows 1027
+  i1027 --> i1028
 ```
 
 <!-- plan_graph: end graph -->
@@ -8617,6 +8809,10 @@ file before the next writer starts. File order does not add a technical prerequi
 | Patterned surfaces and package interfaces | `src/em3d_optimetrics.cpp`, `src/em3d_floquet_array.cpp`, `src/thermal_transient_nl.cpp`, `src/vibro_acoustic_piezo.cpp`, `src/package_codesign.cpp`, `src/tsv_rc_extract.cpp`, `src/hdi_lamination.cpp` | **1009**, **1010**, **1011**, **1012**, **1013** | Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
 | Moving circuits and specialized devices | `src/rigid_flex_folds.cpp`, `src/multiphysics_materials.cpp`, `src/em3d_flex_curved.cpp`, `src/inductive_sensor_synth.cpp`, `src/pex_extract.cpp`, `src/spice_sim.cpp`, `src/field_mesh.cpp` | **1014**, **1015**, **1016**, **1017** | Model the path between operating states. Verify the delivered electrical or field response over the full sequence. |
 | Manufacture, recovery and product service | `src/factory_process_dfm.cpp`, `src/assembly_placement_audit.cpp`, `src/physics_eval_harness.cpp`, `src/moisture_hygro_fem.cpp`, `src/multiboard_system_matcher.cpp`, `src/harness_3d_router.cpp`, `src/operating_power.cpp` | **1018**, **1019**, **1020** | Compile a product promise into manufacturing, operating and recovery steps that a second team can replay. |
+| Local AI installed hosts and trust | `kicad_plugin/hyperroute_ipc/plugin.json`, `tests/python/test_plugin_ai_copilot.py`, `tests/test_gui_local_ai_panel.cpp`, `tests/test_ai_native_worker.cpp`, `tests/test_ai_autofix_studio_bridge.cpp` | **1021** | Prove readiness, scope, verification and recovery from the installed entry points. |
+| Local AI questions and setup | `src/ai_fastpath_prefix_delta.cpp`, `src/ai_stream_speculative.cpp`, `src/ai_trusted_framing_compact.cpp`, `src/ai_progressive_verify.cpp`, `src/ai_pack_lifecycle_guard.cpp`, `src/ai_gpu_arbiter.cpp` | **1022**, **1023** | Answer direct questions first and share one verified worker lifecycle. |
+| Local AI canvas and release checks | `src/gui_ai_quiet_canvas.cpp`, `src/gui_ai_spatial_overlay.cpp`, `src/gui_ai_ghost_carousel.cpp`, `src/gui_ai_abstention_quickfill.cpp`, `src/gui_ai_trust_persistence.cpp`, `src/design_time_machine.cpp`, `src/ai_house_rules_brief.cpp`, `src/gui_ai_design_review_board.cpp`, `src/ai_bench_bringup_copilot.cpp`, `src/ai_pdf_citation_thumbs.cpp`, `src/ai_first_run_qa.cpp`, `CMakeLists.txt` | **1024**, **1025** | Verify one reversible edit and the first minute in each shipped host. |
+| Local AI evidence and privacy | `src/ai_answer_verifier.cpp`, `src/ai_design_intent_contract.cpp`, `src/ai_hrvault_memory.cpp`, `src/ai_glassbox_feedback.cpp`, `src/ip_export_redactor.cpp`, `tests/test_ai_project_memory.cpp` | **1026**, **1027**, **1028** | Explain a changed result, enforce temporary use and minimize a synthetic failure without disclosing the source. |
 
 ### Scope and dependency record
 
@@ -36154,6 +36350,186 @@ figure or safety assessment here is a shipped capability.
 **Done when.** A replayable manifest includes routed boards, fitted cables, enclosure, parts, recovery plan and schedule. Deliver all 720 distinct samples by the declared deadline within every physical budget.
 
 **Kill criterion.** Stop if composition hides a peak limit, missing harness, lost record or unsupported recovery assumption. Claim optimality only for the enumerated domain.
+
+### Phase DS — Local AI Live-Integration, Trust Hardening & First-Class UX Polish (Waves 67 and 68, items 1021 to 1028)
+
+The [31 December 2026 audit](research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md)
+maps 15 actions to this phase and the existing model work. Wave 67 connects
+the Phase DA and DD modules in the installed products. Wave 68 adds evidence
+replay and privacy controls. Each item below is open. The targets are proposed
+release checks. The audit measured no latency and ran no user study.
+
+Start read-only inspection and repairs to current paths independently of model
+availability. Dependencies govern completion of the full integrations. Keep
+board data local and retain the existing checks for each domain. Item 813 owns
+the Round 6 evaluation freeze (M1). Item 968 owns verifier-guided offline
+training experiments (M2). No Round 5
+candidate qualified. Neither a worker health check nor a walkthrough approves a model.
+
+### 1021. Prove Local AI readiness, action scope and recovery in the installed GUI and KiCad 10 plugin
+
+**Status:** open
+
+**Source.** Local AI audit, Q1, Q2, Q4 (Wave 67).
+
+**Depends on.** 736, 746, 754, 760, 761, 765, 766, 777, 780, 810, 815, 821, 845, 907.
+
+**Why.** A fixture can pass while the installed model cannot answer. A valid measurement on the wrong net can mislead a designer just as easily.
+
+**Scope.** Show isolation, runtime, pack load, a real known answer and a missing-fact refusal separately. Check the scorer and vision roles independently. Only a qualified model that passed its own probes can report chat ready. Remove raw scorer input from the primary controls. Name the actual repair and list every affected object before preview. Never record a cleanup as an accepted reroute. Bind measurements to the live selection, endpoints, layers, plane and rule source. Ask about ambiguous scope and require explicit consent for board-wide cleanup.
+
+Invalidate evidence, previews and pending work on close, failed open, switch or replacement. Publish the new context only after capture succeeds. Bind checks and commit to the same board, rules and candidate bytes. Replace empty “complete” hygiene reports with actual results or an unavailable state. Explain inapplicable checks. Require continuity, an exact CPU check and a complete before/after KiCad refill and DRC comparison by fault identity. Connect each enabled repair to Undo and recovery. Keep unsupported edits preview-only.
+
+Register a read-only Copilot launch action in the shipped KiCad 10 IPC manifest. Resolve the trusted installed worker from both the plugin and the GUI. Account for the three source/test gaps in item 1025 before advertising those features.
+
+**Verification.** Install clean archives offline on Windows, macOS and Linux without an SDK or environment overrides. Open the GUI and the menu in live KiCad 10.0.9. Test IPC off, a missing worker, a fixture, a scorer alone, no runtime, a corrupt pack and failed load. Switch boards during a reply, retry delayed capture at the same revision and select a net other than the first match. Inject a rules-only change, equal fault counts with different faults, lost connectivity and an unavailable CLI.
+
+**Done when.** Both installed entry points follow the selected object or give a precise remedy. No old evidence survives a switch. Every enabled change has a verified way back to its exact starting bytes. Fixture results remain separate from installed-host evidence.
+
+**Kill criterion.** Block Apply on stale input, incomplete checks, a new violation, changed scope, View Only or missing recovery. A false Ready, false installation success or unlabelled board-wide edit fails the host.
+
+### 1022. Inspect a board without a model and stream interruptible answers
+
+**Status:** open
+
+**Source.** Local AI audit, Q3, R2 (Wave 67).
+
+**Depends on.** 757, 812, 817, 838, 840, 842, 920, 921, 952, 953, 1021.
+
+**Why.** A pad already knows its net. The designer should be able to trace it while optional explanations are unavailable or still loading.
+
+**Scope.** Use item 952 in the editor before dispatch. Opening any supported board makes indexed selection facts available without a pack, network or worker. Prefer the selected object over search history. Show its reference, pin, net, layer, peers and source jump, or identify the missing information.
+
+Connect `ai_native_worker_main` and `gui_ai_worker` through one negotiated schema for grants, request and revision IDs, tokens, typed tool progress, citations and terminal events (920). Stream tokens and show live tool progress beside the evidence for each step. Separate trusted roles from literal user, board, PDF and tool text. Compact history with active constraints and sources pinned (921). Upgrade Draft to Verify asynchronously (953) using applicable KiCad, ngspice or field checks. Preserve completed verified facts on Esc. Discard late tokens and duplicate completions. Resume a missing-input check after confirmation without retyping.
+
+**Verification.** Count inference calls on an empty board, a disconnected pin, repeated pad labels and a 5,000-net design. Check a multi-hop query and a 25-turn history with conflicting data and literal role markers. Cancel during load, decode and tool execution, then ask again with a hung worker.
+
+**Done when.** Direct lookups take < 10 ms p95 with zero model calls. Paint the result and acknowledge Esc in < 50 ms p95 each. Accept the next query within 100 ms and drain or replace a stuck worker within 2 s off the UI thread. Cite each edge or stop at the missing input.
+
+**Kill criterion.** Reject a draft edit, a fabricated source, a lost constraint or verified fact, a stale token after cancellation or an inspection that waits for model approval.
+
+### 1023. Share one Local AI installation, worker and Privacy Lock inspector
+
+**Status:** open
+
+**Source.** Local AI audit, R1 (Wave 67).
+
+**Depends on.** 759, 810, 811, 819, 821, 843, 925, 958, 1021.
+
+**Why.** Starting a second host must not silently load another model or take memory from a foreground route.
+
+**Scope.** Give the GUI, KiCad 10 IPC and Prompt Studio one local registry and one worker owner. Isolate each client's document and grants. Connect item 925 to verified offline `.hrpack` import, activation, rollback and restart. Offer “Check My AI Setup” and safe automatic repair. Explain the problem and next action in plain English. Keep runtime names, paths and device jargon out of primary controls.
+
+Open the Privacy Lock inspector (958) to inspect actual sandbox permissions, file access, network limits and backend. Admit warm-up through `ai_gpu_arbiter`. Yield VRAM to foreground routing, 3D and ray tracing, throttle for battery and heat, then resume only after readmission.
+
+**Verification.** Start both hosts in either order. Trace app and child access offline. Interrupt import, corrupt a chunk, revoke a key, remove a runtime and exhaust disk space. Restart after rollback. Exercise low memory and thermal pressure separately from exclusive timing.
+
+**Done when.** Return a truthful self-test result or actionable limitation within 3 s. One action activates a staged approved pack. Recheck it on restart. Preserve the last valid installation on failure. Acknowledge pressure within 100 ms and retain identical route bytes.
+
+**Kill criterion.** Stop activation on an unverified component, leaked grant, unexpected egress, duplicate residency, unexplained technical prompt or unsafe fallback. Keep model-free inspection usable.
+
+### 1024. Connect Quiet Canvas, Ghost Diff, Quick-Fill and atomic Time Machine Undo
+
+**Status:** open
+
+**Source.** Local AI audit, R3, R4 (Wave 67).
+
+**Depends on.** 815, 820, 907, 918, 922, 923, 924, 951, 958, 1022, 1023.
+
+**Why.** A designer needs to know which objects will change, what is still uncertain and how to get back to the same view.
+
+**Scope.** Connect Quiet Canvas (922) to real pointer and keyboard events. Anchor inline popovers, lasso and Probe-to-Ask HUD chips (951) to the current transform and selection. Cross-probe the schematic, board, 3D view and document without stealing focus. Offer the same selection, evidence and cancel actions in live KiCad 10 IPC and applicable Studio controls.
+
+Compare multiple Ghost Diff candidates (923) with a blast-radius ribbon (958). Show untouched copper dimmed. Offer one-click Quick-Fill (924) for a missing input. After confirmation, save its value, units and source to `.hrintent.json` or `.hrvault` and rerun the check. Invalidate old approval on every tweak. Recheck the chosen candidate under 1021, then commit one approved batch to Time Machine and one host Undo group. Recover interrupted reviews read-only.
+
+**Verification.** Start with one hygiene repair. Test keyboard-only use, flipped views, zoom and hidden layers. Try rejection, cancellation, stale rules, denied writes, IPC disconnect, readback mismatch, failed rollback and crashes on both sides of commit. Compare bytes, history, focus and selection after Undo in each host.
+
+**Done when.** No hover forces a dialog or view jump. Only the approved changes reach the board. One Undo restores the exact prior bytes and focus. Rejected trials leave no edits. A recovered draft cannot replay a write. Demonstrate live KiCad readback, rollback and Undo before enabling writes.
+
+**Kill criterion.** Report uncertain state and require reconciliation if rollback cannot be proved. Block a partial, duplicate or unverified commit. Keep paired and enclosure edits disabled until they pass the same checks.
+
+### 1025. Gate live Phase DD workflows on a 60-second first-time Local AI walkthrough
+
+**Status:** open
+
+**Source.** Local AI audit, R5, R6 (Wave 67).
+
+**Depends on.** 286, 522, 524, 760, 766, 776, 780, 820, 897, 913, 954, 955, 956, 957, 1024.
+
+**Why.** A helper test cannot show that a new designer can find a source or undo an edit in the downloaded product.
+
+**Scope.** Connect `.hrstyle.json` house rules and the Git or Time Machine impact brief (954). Send accepted fixes and reasoned waivers from Design Review Board (955) to Hazard Explorer (897) and the release dossier. Tie Bench Bring-Up readings and ngspice fault trials to actual probe pads (956). Open pinned PDF thumbnails at the verified digest, page, box and variant (957). Register and run the missing feedback, vault and thumbnail source/test pairs listed in the [audit](research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md). Start build registration as each pair is needed. Resolve SQLite, OpenSSL, PDF rendering and platform file-access requirements before enabling the features.
+
+Script the first minute on a clean offline installation. Test separately without media and with approved local media, without coaching or a terminal.
+
+1. **0–10 s.** Open a board or choose the starter and skip setup.
+2. **10–25 s.** Select a pad and read its pin, net and layer.
+3. **25–40 s.** Trace the net and check the return path or identify the missing input.
+4. **40–60 s.** Follow the source, return and preview a sample issue. Distinguish a fact, an estimate and an unknown.
+
+**Verification.** Use 12 first-time PCB designers, four per OS, including keyboard-first users. Test the actual archives on Windows, macOS and Linux, low memory, conflicting inputs and a replaced PDF. On a working copy, have each person apply one verified edit, use Undo and distinguish the restored design from a recovered draft.
+
+Report end-to-end median, p95, worst case and misses by host, backend and configuration. Separate cold (at least 10 starts), warm (at least 100 observations per interaction), restored, model-free, fallback and contention runs. Include the starter, production-size copies and a 5,000-net case. Follow the [PC](BENCHMARKS.md#pc-timing-protocol) and [Apple](BENCHMARKS.md#apple-hardware-timing-protocol) timing protocols and keep PC and Mac samples separate. Record only consented, redacted local results.
+
+**Done when.** At least 11/12 find the right answer and its source within 60 s on the starter, with at least 3/4 per OS in each condition. All 12 tell whether the design changed and whether the suggestion was verified. All 12 successfully undo the test edit. Require zero new KiCad DRC violations and preserved connectivity. At p95 require < 10 ms for indexed facts, < 50 ms for paint and Esc, and < 200 ms for a scoped hover or lasso result after dwell and for the first visible model token in each warm and restored run.
+
+**Kill criterion.** Withhold release credit for skipped hosts, fixtures in place of live use, a spinner counted as a token, a missed threshold, a stale citation, a draft presented as verified or any unapproved write. Report each domain and platform separately.
+
+### 1026. Why did this answer change? Replay evidence across revisions
+
+**Status:** open
+
+**Source.** Local AI audit, N1 (Wave 68).
+
+**Depends on.** 840, 918, 953, 954, 1025.
+
+**Why.** A new explanation can sound like an engineering change even when only the model changed.
+
+**Scope.** With permission, retain the original question, normalized measurement, verifier version and exact evidence dependencies locally. On private copies, replay both Git or Time Machine revisions offline. Match board and schematic objects by stable identity through reannotation. Compare geometry, connectivity, stackup, rules and pinned datasheet cells. Substitute changed inputs one at a time, then test interacting sets where valid.
+
+**Verification.** Change a stackup, rename a reference and switch the model in the same example. Repeat with a rule threshold, a changed table cell, a geometry shift, two interacting inputs and a missing source. Check the original design and approvals remain untouched.
+
+**Done when.** Show the before and after verdicts, a source jump on each side and the smallest supported input set that flips the result. Demonstrate necessity by removing each member. If only wording changed, say “Same evidence, different explanation.”
+
+**Kill criterion.** Report the cause as unresolved if either proof cannot be reproduced, identity is ambiguous or substitution is invalid. Never guess from a text diff, fetch missing evidence remotely or renew approval.
+
+### 1027. Offer “Ask once, keep nothing” for confidential local consultations
+
+**Status:** open
+
+**Source.** Local AI audit, N2 (Wave 68).
+
+**Depends on.** 829, 893, 907, 958, 1025.
+
+**Why.** A question about an unreleased design can leave traces in several places even if the transcript is deleted.
+
+**Scope.** Offer “Ask once, keep nothing” before accepting a selection, question or PDF. Use an isolated RAM-only context for the app, worker and tools. Exclude unrelated memory reads, project copies, prompt and tool logs, scratch files, thumbnails, persistent model caches, feedback, memory updates, training, history, crash recovery and export. Decline any tool that needs disk storage. Explain the boundary for existing source files, OS swap, system crash dumps and backups.
+
+**Verification.** Use unique markers for the prompt, object names, PDF and tool output. Trace writes by the app and children throughout the session, including temporary files deleted before close. Compare application storage, recent lists, caches, logs and vaults before and after success, cancellation, forced termination and restart. Try a disk-only tool and reopen the same project in normal mode.
+
+**Done when.** A post-close audit reports zero application-level persistence of consultation data and no recoverable session or memory changes. Keep the audit free of consultation content. Normal sessions cannot retrieve any marker.
+
+**Kill criterion.** Refuse the confidential operation if any component cannot meet the boundary. A transient disk write, outbound data, a retained marker or a silent switch to normal mode fails the gate.
+
+### 1028. Make a private regression example from a wrong Local AI answer
+
+**Status:** open
+
+**Source.** Local AI audit, N3 (Wave 68).
+
+**Depends on.** 842, 849, 893, 903, 1025, 1027.
+
+**Why.** A useful bug report must preserve the error without revealing the customer's circuit.
+
+**Scope.** In a normal session let the user flag a wrong answer or declined safe edit and choose a testable failed assertion. Construct a new minimal KiCad board, SPICE circuit or JSON fixture from generic primitives offline. Regenerate geometry independently. Minimize while an independent verifier still detects the same discrepancy. Include expected and actual outcomes, a deterministic replay recipe and the failed assertion.
+
+Exclude original coordinates, recognizable layout and circuit structure, names, identifiers, paths, prompts, PDFs, metadata and source fingerprints. Show the complete proposed contents for disclosure review. Keep the result local. Separate explicit approval is required for sharing or admission to Round 6 development or item 968. Keep descendants out of sealed evaluation.
+
+**Verification.** Reproduce a topology error, a wrong table column and an inappropriate tool choice. Seed identifiers and geometry markers, inspect every output and replay on a clean offline host. Fix the cause and require the check to pass. Try an irreducible private example and a confidential session.
+
+**Done when.** At least one minimal synthetic case per class fails for the same verified reason and passes after correction, with zero retained source markers. The user can inspect and decline the whole export.
+
+**Kill criterion.** Produce no export if reproduction, anonymization, permission or review fails. Disable the action in confidential sessions (1027). Never send a case, grant training rights or modify a model automatically.
 
 ## 5. Findings for later stages, and left out on purpose
 
