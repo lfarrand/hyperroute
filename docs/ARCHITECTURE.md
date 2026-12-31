@@ -339,6 +339,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `gui_multiboard_systems_page` | Item 788. `include/kr/gui_multiboard_systems_page.hpp` and `src/gui_multiboard_systems_page.cpp` provide the Multi-Board Systems workspace (board manifest SHA-256 revision status, connector mate alignment and clearance audits, interactive 3D exploded/ghost/cutaway assembly frame, cross-board continuity matrix, and revision-bound ECO preview/apply/undo), hosted from `src/gui_app.cpp`. |
 | `gui_onboarding_wizard` | Item 790. `include/kr/gui_onboarding_wizard.hpp` and `src/gui_onboarding_wizard.cpp` provide the offline 3-step First-Run Onboarding Wizard (local toolchain/AI hardware probes, project open/import/starter selection, KiCad 10 IPC registration, and compact offline stdio MCP config snippet generation), re-openable anytime from `src/gui_app.cpp`. |
 | `enclosure_code_mode` | Item 784. `include/kr/enclosure_code_mode.hpp` and `src/enclosure_code_mode.cpp` provide the deterministic sandboxed Code-Mode parametric 3D solid CAD enclosure DSL (live PCB outline/mounting-hole/connector bindings, boolean operations, closed-manifold and wall-thickness verification, and STEP/STL/3MF solid export). |
+| `live_pcb_canvas` | Item 867. `include/kr/live_pcb_canvas.hpp` and `src/live_pcb_canvas.cpp` share one camera and selection across both projections. Enclosure Studio uses `include/kr/canvas_3d_collision.hpp` and `src/canvas_3d_collision.cpp` for local models, drag checks, folds and IDX review. See [Live PCB and MCAD](#live-pcb-and-mcad). |
 | `gui_enclosure_studio` | Item 784. `include/kr/gui_enclosure_studio.hpp` and `src/gui_enclosure_studio.cpp` render the embedded ImGui 3D Enclosure CAD Studio (script editor, presets, shaded/wireframe orbit preview, live board-revision rebuild, and manifold-gated export), hosted from `src/gui_app.cpp`. |
 | `gui_fast_placement_panel` | Item 786. `include/kr/gui_fast_placement_panel.hpp` and `src/gui_fast_placement_panel.cpp` implement the deterministic Pin Key Parts & Auto-Place Rest controller and ImGui panel (suggested pins, InteractiveFast/Balanced/HighQuality presets, before/after courtyard/HPWL/target/silkscreen metrics, preview/apply/undo/revert), hosted from `src/gui_app.cpp`. |
 | `easyeda_project_converter` | Item 783. `include/kr/easyeda_project_converter.hpp`, `src/easyeda_project_converter.cpp`, and `tools/easyeda_to_kicad.py` perform offline EasyEDA Standard and EasyEDA Pro (`.epro`) full-project conversion to KiCad 10 (multi-sheet `.kicad_sch`, `.kicad_pcb`, `.kicad_pro`, local `.kicad_sym`/`.pretty/` libraries, pin-net isomorphism verification, and post-import `kicad-cli` ERC/DRC cleanup checklist). |
@@ -9897,3 +9898,43 @@ It then tries adjacent values one coordinate at a time. This is a local search.
 The runner checks the continuous and snapped tuples again with ngspice.
 Inspect `violations` for each result. The snapped tuple passes only if both
 solvers meet every inclusive bound.
+
+## Live PCB and MCAD
+
+Open **Enclosure CAD Studio**. Select **Live PCB and MCAD**. Press **2** for
+the plan or **3** for the assembly. Both views use the same board focus in
+nm and scale in pixels per mm. Drag a part in the board plane. Use the XYZ
+control to change its height. The wheel changes the scale. The right mouse
+button turns the camera. Close the live view to discard this local session.
+A new board revision also clears the session.
+
+The top of the PCB is at Z = 0. The Y axis points down. The first view uses
+courtyard or pad envelopes. Missing dimensions default to 1 mm. Check these
+estimates before use. Enter a local file path and an instance name. Use a
+footprint reference to replace its envelope. A new instance starts at the
+camera focus. The reader accepts flat millimetre STEP solids with straight
+edges and GLB 2.0 files with a single indexed triangle mesh in metres.
+Supply closed convex pieces. Use separate pieces for enclosure walls and
+heat sink fins. The reader does not resolve external assets.
+
+The BVH stays fixed during a drag. The query skips the old instance and
+checks its new pose. Red faces show the contact witnesses. The signed gap
+is in mm. A negative gap gives the minimum translation out of interference.
+The volume in cubic mm applies to each piece pair. The checker clips each
+face to the other solid and sums signed tetrahedra. Do not add volumes
+for overlapping pieces.
+
+Load a version 2 rigid-flex sidecar after you fit the models. Name each
+convex rigid PCB section `region-N`, where N is the stackup zone index.
+Use the reference for an envelope and the imported body name for each
+model piece. Assign fixed enclosure pieces to `null`. The slider gives
+each step an equal part of the travel in sequence order. The full sweep
+also checks for contact between slider positions.
+
+The IDX dock uses the local bridge profile. Use a rectangular board outline,
+rectangular keepouts and quarter-turn component poses. Copy the baseline
+or a proposal from the editor for local exchange. Paste a trusted IDX
+document into the editor to preview it. Review each proposal before
+commit. The dock has no lock verifier. It rejects locked edits. A host
+that supplies a verifier must also obtain explicit acceptance. Commit
+and rollback apply to the local MCAD session. They do not write a PCB file.

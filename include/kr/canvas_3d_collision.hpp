@@ -34,6 +34,7 @@ struct CanvasContact {
     std::size_t first_piece, second_piece, first_face, second_face;
     double gap_mm; // Negative for penetration.
     MechPoint p_a, p_b;
+    double volume_mm3 = 0; // Volume common to these two convex pieces.
 };
 struct CanvasQuery {
     std::optional<CanvasContact> closest;
@@ -83,6 +84,7 @@ public:
     const auto& rows() const { return rows_; }
     const McadReview& diff(const std::string& id) const { return bridge_->review(id); }
     const McadReview& decide(const std::string& id, McadSide reviewer, IdxDecision decision);
+    std::string export_idx(const std::string& id) const;
     std::string commit();
     std::string rollback() { return bridge_->rollback(); }
 

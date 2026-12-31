@@ -12,6 +12,9 @@
 
 #ifdef KR_HAS_IMGUI
 #include "imgui.h"
+#include "misc/cpp/imgui_stdlib.h"
+#include <filesystem>
+#include <fstream>
 #endif
 
 namespace kr {
@@ -154,15 +157,269 @@ std::vector<EnclosurePreviewTriangle> GuiEnclosureStudio::preview(double w, doub
     return frame;
 }
 
+LiveCanvasDock::LiveCanvasDock(const KiCadPcb& pcb) : board(pcb) {
+    if (board.idx_error.empty()) {
+        panel = std::make_unique<McadReviewPanel>(board.host);
+        target = board.host.board.items.begin()->first;
+    }
+}
+
 #ifdef KR_HAS_IMGUI
+namespace {
+std::string local_bytes(const std::string& path) {
+    if (path.find("://") != path.npos || path.starts_with("//") || path.starts_with("\\\\"))
+        throw std::invalid_argument("Select a local file");
+    std::ifstream input(std::filesystem::path(std::u8string(path.begin(), path.end())),
+                        std::ios::binary | std::ios::ate);
+    const auto size = input.tellg();
+    if (size <= 0 || size > 64 * 1024 * 1024)
+        throw std::invalid_argument("Check the local file and the 64 MiB limit");
+    std::string bytes(size_t(size), '\0');
+    input.seekg(0);
+    if (!input.read(bytes.data(), size)) throw std::invalid_argument("Cannot read the file");
+    return bytes;
+}
+
+template <class Action> void attempt(std::string& error, Action action) {
+    try {
+        error.clear();
+        action();
+    } catch (const std::exception& e) {
+        error = e.what();
+    }
+}
+} // namespace
+
+void LiveCanvasDock::draw_review() {
+    ImGui::SeparatorText("MCAD CoDesigner / IDX");
+    if (!panel) {
+        ImGui::TextWrapped("%s", board.idx_error.c_str());
+        return;
+    }
+    const auto& base = board.host.board;
+    ImGui::TextWrapped("Commit changes to this local assembly only.");
+    if (ImGui::BeginCombo("Target", target.c_str())) {
+        for (const auto& [key, item] : base.items)
+            if (ImGui::Selectable(key.c_str(), target == key)) {
+                target = key;
+                counter.clear();
+            }
+        ImGui::EndCombo();
+    }
+    const auto& item = base.items.at(target);
+    const bool move = item.shape == IdxShape::Pose;
+    if (move)
+        ImGui::InputInt2("Offset (nm)", edit.data());
+    else
+        ImGui::InputInt4("Bounds (nm)", edit.data());
+    if (ImGui::Button(counter.empty() ? "Propose" : "Send counter"))
+        attempt(error, [&] {
+            McadDelta delta;
+            IdxPoint p{edit[0], edit[1]};
+            const McadRect rect{p, {edit[2], edit[3]}};
+            switch (item.kind) {
+            case IdxKind::Component:
+                delta = MoveComponent{p};
+                break;
+            case IdxKind::MountingHole:
+                delta = EditMountingHole{p};
+                break;
+            case IdxKind::Outline:
+                delta = EditBoardOutline{rect};
+                break;
+            case IdxKind::Keepout:
+                delta = EditKeepoutRegion{rect};
+                break;
+            default:
+                throw std::invalid_argument("Unsupported edit");
+            }
+            auto side = !counter.empty() && panel->diff(counter).request.author_side == McadSide::ECAD
+                            ? McadSide::MCAD
+                            : McadSide::ECAD;
+            panel->propose({"local-" + std::to_string(panel->rows().size()),
+                            side,
+                            base.board_sha256,
+                            "Local review",
+                            target,
+                            delta,
+                            {},
+                            counter});
+            counter.clear();
+        });
+    ImGui::InputTextMultiline("##IDX", &document, {-1, ImGui::GetTextLineHeight() * 4});
+    if (ImGui::Button("Copy baseline to editor")) document = idx_xml(base);
+    if (ImGui::Button("Trust and preview IDX"))
+        attempt(error, [&] {
+            panel->import_idx(document, [&](std::string_view data) { return data == document; });
+        });
+    constexpr std::array states{"Proposed",  "Accepted",    "Rejected", "Counter",
+                                "Committed", "Rolled back", "Stale"};
+    for (const auto& id : panel->rows()) {
+        const auto& row = panel->diff(id);
+        ImGui::PushID(id.c_str());
+        ImGui::TextWrapped("%s  %s  %s", row.request.target.c_str(), states.at(size_t(row.state)),
+                           row.reason.c_str());
+        for (size_t i = 0; i < row.before.points.size(); ++i) {
+            auto a = row.before.points[i], b = row.proposed.points[i];
+            ImGui::Text("%.4f, %.4f -> %.4f, %.4f mm", a.x / 1e6, a.y / 1e6, b.x / 1e6, b.y / 1e6);
+        }
+        ImGui::Text("Angle %.3f -> %.3f deg", row.before.angle / 1e3, row.proposed.angle / 1e3);
+        if (row.counter_offset_nm)
+            ImGui::Text("Add %.4f, %.4f mm", row.counter_offset_nm->x / 1e6, row.counter_offset_nm->y / 1e6);
+        if (row.state == McadState::PROPOSED || row.state == McadState::COUNTER_PROPOSED) {
+            auto reviewer = row.request.author_side == McadSide::MCAD ? McadSide::ECAD : McadSide::MCAD;
+            ImGui::Text("Review as %s", reviewer == McadSide::ECAD ? "ECAD" : "MCAD");
+            if (ImGui::Button("Accept"))
+                attempt(error, [&] { panel->decide(id, reviewer, IdxDecision::Accept); });
+            ImGui::SameLine();
+            if (ImGui::Button("Reject"))
+                attempt(error, [&] { panel->decide(id, reviewer, IdxDecision::Reject); });
+            ImGui::SameLine();
+            if (ImGui::Button("Counter")) {
+                target = row.request.target;
+                counter = id;
+            }
+            if (ImGui::Button("Export IDX to editor"))
+                attempt(error, [&] { document = panel->export_idx(id); });
+        }
+        ImGui::PopID();
+    }
+    if (ImGui::Button("Commit")) attempt(error, [&] { panel->commit(); });
+    ImGui::SameLine();
+    if (ImGui::Button("Roll back")) attempt(error, [&] { panel->rollback(); });
+}
+
+void LiveCanvasDock::draw() {
+    auto& c = board.canvas;
+    auto& io = ImGui::GetIO();
+    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_ChildWindows) && !io.WantTextInput) {
+        if (ImGui::IsKeyPressed(ImGuiKey_2, false)) c.view.hotkey('2');
+        if (ImGui::IsKeyPressed(ImGuiKey_3, false)) c.view.hotkey('3');
+    }
+    ImGui::BeginChild("##LiveControls", {std::min(365.f, ImGui::GetContentRegionAvail().x * .46f), 0});
+    if (ImGui::Button("2  Plan")) c.view.hotkey('2');
+    ImGui::SameLine();
+    if (ImGui::Button("3  Assembly")) c.view.hotkey('3');
+    ImGui::TextWrapped("Drag a part to move it. Use the wheel to zoom. Drag with the right button to orbit.");
+    ImGui::TextWrapped("Footprints use envelopes. Default height is 1 mm. Enter a reference to fit a model.");
+    if (!c.fold_report()) {
+        ImGui::InputText("Local path", &file);
+        ImGui::InputText("Instance", &instance);
+        ImGui::Combo("Model", &kind, "Heatsink\0Busbar\0Connector\0Enclosure\0");
+        if (ImGui::Button("Import STEP / GLB"))
+            attempt(error, [&] {
+                AssemblyTransform at;
+                at.origin = {c.view.focus_x_nm / 1e6, c.view.focus_y_nm / 1e6, 0};
+                c.import(local_bytes(file), instance,
+                         kind == 3   ? AssemblyGroup::Enclosure
+                         : kind == 2 ? AssemblyGroup::Connector
+                                     : AssemblyGroup::Fixture,
+                         at);
+            });
+        if (ImGui::Button("Load fold sidecar"))
+            attempt(error, [&] { c.folds(local_bytes(file), board.thickness_mm); });
+    }
+    if (c.fold_report()) {
+        float pct = float(c.fraction() * 100);
+        if (ImGui::SliderFloat("Fold", &pct, 0, 100, "%.1f%%", ImGuiSliderFlags_AlwaysClamp))
+            c.scrub(pct / 100.);
+        const auto& report = *c.fold_report();
+        ImGui::Text("Full sweep: %s", report.status == FoldStatus::Pass   ? "Clear"
+                                      : report.status == FoldStatus::Fail ? "Contact"
+                                                                          : "Unresolved");
+    }
+    if (ImGui::BeginCombo("Select", c.view.selection.empty() ? "" : c.view.selection.begin()->c_str())) {
+        for (const auto& part : c.instances())
+            if (ImGui::Selectable(part.instance_path.c_str())) c.select(part.instance_path);
+        ImGui::EndCombo();
+    }
+    if (!c.view.selection.empty() && !c.fold_report()) {
+        auto p = c.pose(*c.view.selection.begin()).origin;
+        float xyz[]{float(p.x), float(p.y), float(p.z)};
+        if (ImGui::DragFloat3("XYZ (mm)", xyz, .01f))
+            attempt(error, [&] { c.drag({xyz[0] - p.x, xyz[1] - p.y, xyz[2] - p.z}, 0); });
+        if (ImGui::Button("Rotate 15 deg")) c.drag({}, 15);
+    }
+    if (const auto& hit = c.query().closest)
+        ImGui::TextWrapped("%s / %s  %.5f mm", hit->first.c_str(), hit->second.c_str(), hit->gap_mm);
+    for (const auto& hit : c.query().contacts)
+        ImGui::TextWrapped("%s [%zu:%zu] / %s [%zu:%zu]  %.5f mm  %.5f mm^3", hit.first.c_str(),
+                           hit.first_piece, hit.first_face, hit.second.c_str(), hit.second_piece,
+                           hit.second_face, hit.gap_mm, hit.volume_mm3);
+    if (!error.empty()) ImGui::TextWrapped("%s", error.c_str());
+    draw_review();
+    ImGui::EndChild();
+    ImGui::SameLine();
+    ImGui::BeginChild("##LiveCanvas");
+    const auto start = ImGui::GetCursorScreenPos();
+    auto size = ImGui::GetContentRegionAvail();
+    ImGui::InvisibleButton("##Board", {std::max(size.x, 1.f), std::max(size.y, 1.f)},
+                           ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
+    const ImVec2 centre{start.x + size.x * .5f, start.y + size.y * .5f};
+    if (ImGui::IsItemHovered())
+        c.view.pixels_per_mm = std::clamp(c.view.pixels_per_mm * std::exp(io.MouseWheel * .12), .01, 10000.);
+    if (ImGui::IsItemActive() && ImGui::IsMouseDragging(1)) {
+        c.yaw_deg += io.MouseDelta.x;
+        c.elevation_deg = std::clamp(c.elevation_deg + io.MouseDelta.y, 5., 90.);
+    }
+    if (!c.fold_report() && ImGui::IsItemActive() && ImGui::IsMouseDragging(0) && !c.view.selection.empty()) {
+        auto d = c.board_delta({io.MouseDelta.x, io.MouseDelta.y});
+        c.drag({d.x, d.y, 0}, 0);
+    }
+    auto* draw = ImGui::GetWindowDrawList();
+    auto screen = [&](Vec2 p) { return ImVec2{centre.x + float(p.x), centre.y + float(p.y)}; };
+    if (!c.fold_report())
+        for (const auto& ring : board.outlines_mm) {
+            for (auto p : ring)
+                draw->PathLineTo(screen(c.project({p.x, p.y, 0})));
+            draw->PathStroke(IM_COL32(90, 200, 170, 255), ImDrawFlags_Closed, 2);
+        }
+    std::string picked;
+    for (const auto& f : c.faces()) {
+        std::vector<ImVec2> poly;
+        for (auto p : f.pixels)
+            poly.push_back(screen(p));
+        if (ImGui::IsItemClicked() &&
+            point_in_polygon({io.MousePos.x - centre.x, io.MousePos.y - centre.y}, f.pixels))
+            picked = f.path;
+        if (sizeof(ImDrawIdx) == 2 && !(draw->Flags & ImDrawListFlags_AllowVtxOffset) &&
+            size_t(draw->VtxBuffer.Size) + poly.size() * 8 > 64000)
+            break;
+        const auto color = f.warning                           ? IM_COL32(255, 68, 48, 240)
+                           : c.view.selection.contains(f.path) ? IM_COL32(255, 185, 65, 200)
+                                                               : IM_COL32(67, 143, 196, 155);
+        draw->AddConvexPolyFilled(poly.data(), int(poly.size()), color);
+        draw->AddPolyline(poly.data(), int(poly.size()), IM_COL32(27, 52, 70, 255), ImDrawFlags_Closed, 1);
+    }
+    if (!picked.empty()) c.select(picked);
+    if (const auto& hit = c.query().closest) {
+        const auto a = screen(c.project(hit->p_a)), b = screen(c.project(hit->p_b));
+        draw->AddLine(a, b, IM_COL32(255, 100, 80, 255), 3);
+        draw->AddText(a, IM_COL32_WHITE, (std::to_string(hit->gap_mm) + " mm").c_str());
+    }
+    ImGui::EndChild();
+}
+
 void GuiEnclosureStudio::draw(const KiCadPcb& board, const GuiThemeTokens& theme, const ExportHook& hook,
                               size_t revision) {
     if (!revision_ && script().empty())
         select(EnclosurePreset::BossesVents, board);
     else if (revision_ != revision)
         rebuild(board);
+    if (revision_ != revision) live_.reset();
     revision_ = revision;
     ImGui::PushID(this);
+    if (ImGui::Button(live_ ? "Close live assembly" : "Live PCB and MCAD")) {
+        if (live_)
+            live_.reset();
+        else
+            attempt(export_error_, [&] { live_ = std::make_unique<LiveCanvasDock>(board); });
+    }
+    if (live_) {
+        live_->draw();
+        ImGui::PopID();
+        return;
+    }
     const auto available = ImGui::GetContentRegionAvail();
     const bool wide = available.x >= 48 * ImGui::GetFontSize();
     // Keep a usable viewport even for boards with a long list of clashes.

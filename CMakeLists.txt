@@ -574,6 +574,7 @@ add_library(kr_core STATIC
   src/bvh_batch_filter.cpp
   src/cad_console_strokes.cpp
   src/canvas_3d_collision.cpp
+  src/live_pcb_canvas.cpp
   src/capacitor_eol_aging.cpp
   src/capacitor_aging_audit.cpp
   src/cascaded_tdr_correlator.cpp

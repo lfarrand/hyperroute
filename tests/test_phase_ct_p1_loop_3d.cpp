@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/canvas_3d_collision.hpp"
+#include "kr/live_pcb_canvas.hpp"
 #include "kr/interactive_loop_router.hpp"
 #include "kr/bus_router.hpp"
 #include "kr/input_sha256.hpp"
@@ -623,6 +624,8 @@ TEST_CASE("Docked review accepts only verified, explicitly approved geometry and
                               {},
                               "spin/part"});
     CHECK(row.state == McadState::COUNTER_PROPOSED);
+    CHECK(read_idx_xml(panel.export_idx("other")).items.at("part") == row.proposed);
+    CHECK_THROWS(panel.export_idx("spin/part"));
     CHECK(panel.diff("spin/part").state == McadState::REJECTED);
     CHECK(panel.decide("other", McadSide::MCAD, IdxDecision::Reject).state == McadState::REJECTED);
     CHECK_THROWS(panel.commit());
@@ -641,7 +644,7 @@ TEST_CASE("Cylindrical fold sweep finds an obstruction between two clear poses",
     CHECK(assembly.scrub(hinges, 0).query.contacts.empty());
     CHECK_FALSE(assembly.scrub(hinges, .5).query.contacts.empty());
     CHECK(assembly.scrub(hinges, 1).query.contacts.empty());
-    auto audit = assembly.sweep(R"({
+    const std::string sidecar = R"({
         "schema_version":2,"stiffeners":[],"coverlay_openings":[],
         "stackup_zones":[
           {"kind":"rigid","polygon_nm":[[-9000000,0],[-2000000,0],[-2000000,2000000],[-9000000,2000000]],
@@ -655,7 +658,31 @@ TEST_CASE("Cylindrical fold sweep finds an obstruction between two clear poses",
         "fold_sequence":{"root_region":0,"steps":[
             {"bend":0,"parent":0,"child":2,"radius_nm":1000000,"neutral_z_nm":0}],
             "bodies":{"root":0,"leaf":2,"post":null}}
-    })");
+    })";
+    auto audit = assembly.sweep(sidecar);
+    LivePcbCanvas live({post});
+    auto text = sidecar;
+    text.replace(text.rfind("root"), 4, "region-0");
+    text.replace(text.find("leaf"), 4, "region-2");
+    CHECK_THROWS(live.scrub(0));
+    CHECK_THROWS(live.folds(text, 0));
+    live.select("post");
+    live.drag({}, 0);
+    live.folds(text, .2);
+    REQUIRE(live.fold_report()->status == FoldStatus::Fail);
+    CHECK(live.query().contacts.empty());
+    live.scrub(.5);
+    REQUIRE_FALSE(live.query().contacts.empty());
+    CHECK(live.query().closest->second == "post");
+    CHECK(live.query().closest->volume_mm3 > 0);
+    live.select("region-2");
+    CHECK_THROWS(live.drag({}, 1));
+    CHECK_THROWS(live.import("", "other", AssemblyGroup::Fixture));
+    CHECK_THROWS(live.scrub(-.1));
+    live.scrub(1);
+    CHECK(live.query().contacts.empty());
+    live.scrub(0);
+    CHECK(live.pose("region-2").origin.z == Approx(0).margin(1e-9));
     INFO(audit.unknown);
     REQUIRE(audit.status == FoldStatus::Fail);
     REQUIRE(audit.first);
@@ -665,5 +692,115 @@ TEST_CASE("Cylindrical fold sweep finds an obstruction between two clear poses",
     REQUIRE(audit.poses.size() == 2);
     CHECK_FALSE(audit.poses[0]);
     CHECK_FALSE(audit.poses[1]);
+}
+} // namespace
+
+namespace {
+TEST_CASE("Live assembly keeps selection and camera while a drag crosses a wall", "[canvas][item867]") {
+    LivePcbCanvas c({part("J1", {}), part("edge", {2, 0, 0})});
+    c.view.focus_x_nm = 11234567;
+    c.view.focus_y_nm = -918273;
+    c.view.pixels_per_mm = 12.125;
+    CHECK_THROWS(c.select("absent"));
+    CHECK_THROWS(c.drag({}, 90));
+    c.select("J1");
+    const auto original = c.view;
+    for (char k : {'3', '2'}) {
+        REQUIRE(c.view.hotkey(k));
+        const auto delta = c.board_delta(c.project({2, 3, 0}) - c.project({0, 0, 0}));
+        CHECK(delta.x == Approx(2));
+        CHECK(delta.y == Approx(3));
+        c.drag({.75, 0, 0}, 0);
+    }
+    CHECK(c.view == original);
+    REQUIRE(c.query().contacts.size() == 1);
+    CHECK(c.query().closest->gap_mm == Approx(-.5));
+    CHECK(c.query().closest->volume_mm3 == Approx(.5));
+    const auto faces = c.faces();
+    CHECK(std::ranges::count(faces, true, &LiveFace::warning) == 2);
+    c.view.hotkey('3');
+    CHECK(c.faces().size() >= 6);
+    c.drag({1.5, 0, 0}, 90);
+    CHECK(c.query().closest->volume_mm3 == Approx(1));
+    c.select("edge");
+    c.drag({1.1, 0, 0}, 0);
+    CHECK(c.query().closest->gap_mm == Approx(.1));
+    CHECK(c.query().closest->volume_mm3 == 0);
+    const auto before = c.faces().size();
+    CHECK_THROWS(c.import("glTF", "J1", AssemblyGroup::Fixture));
+    CHECK(c.faces().size() == before);
+    CHECK(c.pose("edge").origin.x == Approx(3.1));
+    auto model = package();
+    for (const auto& bytes : {model.step, model.glb}) {
+        c.import(bytes, "J1", AssemblyGroup::Connector);
+        CHECK(c.pose("J1").origin.x == Approx(3));
+        CHECK(c.pose("edge").origin.x == Approx(3.1));
+    }
+    auto invalid = model.glb;
+    invalid.replace(invalid.find("2.0"), 3, "1.0");
+    CHECK_THROWS(c.import(invalid, "X", AssemblyGroup::Fixture));
+    CHECK_THROWS(c.import(model.step.substr(0, model.step.size() - 3), "X", AssemblyGroup::Fixture));
+    CHECK(c.instances().size() == 2);
+    for (auto& a : hardware()) {
+        c.import(mechanical_step(a.pieces), a.instance_path, a.group);
+        CHECK(c.view.selection.contains(a.instance_path));
+    }
+    CHECK(c.instances().size() == 5);
+    c.select("edge");
+    c.drag({-3.1, 0, 0}, 0);
+    CHECK(c.pose("edge").origin.x == Approx(0).margin(1e-9));
+}
+
+TEST_CASE("Exact volumes include containment and rotated corners", "[canvas][item867]") {
+    CanvasCollision nested({part("inside", {}), part("outside", {-2, -2, -2}, {5, 5, 5})});
+    CHECK(nested.drag({{"inside", {}}}).closest->volume_mm3 == Approx(1));
+    CanvasCollision boxes({part("a", {}), part("b", {})});
+    auto q = boxes.drag({{"a", turn({}, std::numbers::pi / 4)}});
+    REQUIRE(q.closest);
+    CHECK(q.closest->volume_mm3 == Approx(std::sqrt(2.) - 1));
+}
+
+TEST_CASE("Live incremental motion detects every planted STEP overlap", "[canvas][item867]") {
+    auto scene = hardware();
+    for (int i = 0; i < 1024; ++i)
+        scene.push_back(part("U" + std::to_string(i), {1.5 * (i % 32), 1.5 * (i / 32), 0}));
+    LivePcbCanvas live(std::move(scene));
+    live.select("U0");
+    std::vector<double> samples;
+    std::vector<double> first;
+    const std::array targets{"enclosure", "heatsink", "busbar"};
+    for (int repeat = 0; repeat < 4; ++repeat) {
+        for (int i = 0; i < 240; ++i) {
+            const double d = (i / 3) * .2;
+            const std::array<MechPoint, 3> centres{
+                {{-1.75, 5 + d, 2}, {5.25 + d, 12, 2.3}, {34, 10 + d, 1.9}}};
+            const auto centre = centres[i % 3];
+            const double t = i * .025;
+            const auto p = live.pose("U0").origin;
+            MechPoint delta{centre.x - p.x - .5 * (std::cos(t) - std::sin(t)),
+                            centre.y - p.y - .5 * (std::cos(t) + std::sin(t)), centre.z - p.z - .5};
+            live.view.hotkey(i % 2 ? '2' : '3');
+            const auto start = std::chrono::steady_clock::now();
+            live.drag(delta, (i ? .025 : repeat ? -239 * .025 : 0) * 180 / std::numbers::pi);
+            const double ms =
+                std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+            if (repeat) samples.push_back(ms);
+            const auto& q = live.query();
+            REQUIRE(q.closest);
+            REQUIRE(q.closest->second == targets[i % 3]);
+            REQUIRE(q.closest->gap_mm < 0);
+            REQUIRE(q.closest->volume_mm3 > 0);
+            REQUIRE(q.narrow_tests < 32);
+            if (!repeat)
+                first.push_back(q.closest->gap_mm);
+            else
+                CHECK(q.closest->gap_mm == Approx(first[i]).margin(1e-9));
+        }
+    }
+    std::sort(samples.begin(), samples.end());
+    const auto mid = samples.size() / 2;
+    std::cout << "1027 instances, 720 updates, ms min " << samples.front() << ", median "
+              << (samples[mid - 1] + samples[mid]) * .5 << ", max " << samples.back() << '\n';
+    if (std::getenv("KR_CHECK_DRAG_TIME")) CHECK(samples.back() < 16);
 }
 } // namespace
