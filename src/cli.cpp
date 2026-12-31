@@ -559,6 +559,9 @@ Options:
   --conflict-repair      try joint repair of 5 to 20 nets after cleanup (default off)
   --post-smooth-recovery try to connect open pads after pull-tight (default off)
   --gnd-conegotiate      move bottom-layer GND copper to connect open pads (default off)
+  --relax-rescue         try open connections at 60% and 80% clearance, then enforce all rules (default off)
+  --legalize-subdivide-um N
+                         set the span length for rescue bends in whole micrometres (0 disables bends)
   --core-grow            double the window of each bounded UNSAT core until a verified route exists,
                          the window limit is reached, or the bare board has no path (default off)
   --preview-conflicts NET  show one open connection and its conflicts in --report FILE.json
@@ -2800,6 +2803,7 @@ std::string phases_json(const Board& board, const RouteResult& res) {
             }
             o << "]";
         }
+        if (p.relax_rescue) o << ", \"relax_rescue\": " << p.relax_rescue->json();
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
@@ -4258,6 +4262,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
+    bool rescue = false;
+    RelaxRescueOptions rescue_options;
     bool ai_guide = false, guide_alpha_explicit = false;
     double guide_alpha = 0.35;
     std::vector<RuleFloor> floors;
@@ -5610,6 +5616,19 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         if (a == "--gnd-conegotiate") {
             opt.gnd_conegotiate = true;
+            continue;
+        }
+        if (a == "--relax-rescue") {
+            rescue = true;
+            continue;
+        }
+        if (a == "--legalize-subdivide-um") {
+            if (!need(v, 0, kMaxLength)) return kExitUsage;
+            if (v != std::floor(v)) {
+                err << "error: --legalize-subdivide-um requires a whole number.\n";
+                return kExitUsage;
+            }
+            rescue_options.subdivide_um = static_cast<cuts::Nm>(v);
             continue;
         }
         if (a == "--core-grow") {
@@ -10630,6 +10649,13 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             return fail("operation.failed", input, e.what());
         }
     }
+    if (rescue) {
+        if (plan_exec_report || conflict_path || fab_recommended) {
+            err << "error: --relax-rescue requires a standard routing run.\n";
+            return kExitUsage;
+        }
+        relax_rescue(board, res, route_opt, rescue_options);
+    }
     // A plan already has these counts. The report, the audit and the exit code use them.
     detail::PourCheck pour_check;
     const auto check_final_pours = [&](const std::string* edited) {
@@ -11314,6 +11340,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
               << ", \"gate_accepted\": " << s.gate_accepted << ", \"gate_rejected\": " << s.gate_rejected
               << ", \"expansions\": " << s.expansions << "}";
         }
+        if (rescue && !res.phases.empty() && res.phases.back().relax_rescue)
+            r << ",\n  \"relax_rescue\": " << res.phases.back().relax_rescue->json();
         if (opt.core_grow) {
             const auto& cg = res.core_grow;
             auto fmt_cg_um = [](double v) {
