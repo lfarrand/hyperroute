@@ -3,7 +3,6 @@
 // Independent closed-form solutions for the four small Item 637 circuits.
 #include <cmath>
 #include <complex>
-#include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <iomanip>
@@ -13,6 +12,7 @@
 
 #ifdef __linux__
 #include <sys/prctl.h>
+#include <sys/resource.h>
 #endif
 
 namespace {
@@ -27,17 +27,6 @@ double ramp(double time, double l, double c) {
     return .5e9*(time-std::real((q*integral(p)-p*integral(q))/(q-p)));
 }
 
-std::string mode() {
-#ifdef _WIN32
-    char value[64]{};
-    std::size_t n{};
-    getenv_s(&n, value, sizeof(value), "KR_XYCE_FIXTURE");
-    return value;
-#else
-    const auto* value = std::getenv("KR_XYCE_FIXTURE");
-    return value ? value : "";
-#endif
-}
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -46,6 +35,10 @@ int main(int argc, char** argv) {
         std::string(argv[3]) != "deck.cir" || !fs::current_path().filename().string().starts_with("kr-xyce-"))
         return 2;
 #ifdef __linux__
+    for (int resource : {RLIMIT_AS, RLIMIT_DATA}) {
+        rlimit limit{};
+        if (getrlimit(resource, &limit) || limit.rlim_max != (2ULL << 30)) return 3;
+    }
     if (prctl(PR_GET_SECCOMP) != 2 || prctl(PR_GET_NO_NEW_PRIVS, 0, 0, 0, 0) != 1) return 3;
 #endif
     std::ifstream input(argv[3]);
@@ -59,7 +52,7 @@ int main(int argc, char** argv) {
     std::ofstream("scratch/extra") << "remove this too";
     std::ofstream log(argv[2]), out("result.csv");
     out << std::setprecision(17);
-    const auto fault = mode();
+    const auto fault = fs::current_path().parent_path().filename().string();
     int count = 1;
     if (has(".OP\n.PRINT DC") && has("e5 n4 0 0 n3 100000") && has("FILE=result.csv V(N4)")) {
         out << "V(N4)\n" << -100000./100011 << '\n';

@@ -10,6 +10,15 @@
 // Compile this translation unit separately without sanitizers for the live
 // child. A distinct exit status proves that the child actually ran.
 int main() {
+#ifdef _WIN32
+    char value[16]{};
+    std::size_t size{};
+    if (getenv_s(&size, value, sizeof(value), "NGSPICE_NO_INIT") || std::string(value) != "1") return 12;
+    if (getenv_s(&size, nullptr, 0, "http_proxy") || size) return 13;
+#else
+    const auto* init = std::getenv("NGSPICE_NO_INIT");
+    if (!init || std::string(init) != "1" || std::getenv("http_proxy")) return 12;
+#endif
     std::ifstream deck("deck");
     std::string line;
     std::getline(deck, line);
@@ -239,10 +248,10 @@ const std::string circuit = "* buffered RC\nV1 in 0 DC 1\nR1 in mid 1k\nC1 mid 0
 TEST_CASE("Only safe SPICE cards reach the child", "[spice-sandbox]") {
     const std::string prefix = "V1 a 0 1\n";
     const auto good = sandbox::sanitize(prefix + "* note\r\nR1 a 0 ; comment\n+ 1k $ resistor\n"
-                                                 ".ConTrol\nrun\nprint v(a)\nquit\n.EnDc\n.end\n",
+                                                 ".op\n.end\n",
                                         {});
     CHECK(good.find("R1 a 0 1k\n") != good.npos);
-    for (auto op : {"shell", "SYSTEM", "cd", "wrdata", "write", "save", "source", "let x = 1",
+    for (auto op : {"run", "shell", "SYSTEM", "cd", "wrdata", "write", "save", "source", "let x = 1",
                     "let x = "
                     "\x60"
                     "cmd"
@@ -313,9 +322,15 @@ TEST_CASE("Model size and cumulative limits include repeated references and sour
     REQUIRE(fs::file_size(dir.path / "large") == sandbox::model_limit);
     std::string input = ".include large\n";
     CHECK(sandbox::sanitize(input + circuit, options).find("V1 in") != std::string::npos);
-    CHECK_THROWS(sandbox::sanitize(input + input + input + input + circuit, options));
+    const auto workspace = dir.path / "refused";
+    const auto repeated = input + input + input + input + circuit;
+    CHECK_THROWS(sandbox::sanitize(repeated, options));
+    CHECK_THROWS(sandbox::run(KR_SPICE_PROBE_PATH, workspace, repeated, options));
+    CHECK_FALSE(fs::exists(workspace));
     fs::resize_file(dir.path / "large", sandbox::model_limit + 1);
     CHECK_THROWS(sandbox::sanitize(input + circuit, options));
+    CHECK_THROWS(sandbox::run(KR_SPICE_PROBE_PATH, workspace, input + circuit, options));
+    CHECK_FALSE(fs::exists(workspace));
     CHECK_THROWS(sandbox::sanitize(std::string(sandbox::input_limit + 1, ' '), options));
 }
 
@@ -334,8 +349,7 @@ fs::path setting(const char* key) {
 }
 
 TEST_CASE("Live allocation denial and timeout are distinct from startup failure", "[spice-sandbox]") {
-    const auto probe = setting("KR_SPICE_LIMIT_PROBE_EXE");
-    if (probe.empty()) SKIP("Set KR_SPICE_LIMIT_PROBE_EXE to the separate allocation probe");
+    const fs::path probe(KR_SPICE_PROBE_PATH);
     Scratch dir;
     sandbox::Options options;
     CHECK_THROWS(sandbox::run(probe, dir.path / "unsafe", ".control\nshell\n.endc\n" + circuit, options));
@@ -354,6 +368,8 @@ TEST_CASE("Live allocation denial and timeout are distinct from startup failure"
     auto timeout = sandbox::run(probe, dir.path / "timeout", ".title wait\n" + circuit, options);
     CHECK(timeout.timed_out);
     CHECK_FALSE(timeout.success());
+    options.memory_bytes = sandbox::memory_limit + 1;
+    CHECK_THROWS(sandbox::run(probe, dir.path / "excess", circuit, options));
     options.memory_bytes = 0;
     CHECK_THROWS(sandbox::run(probe, dir.path / "none", circuit, options));
 }

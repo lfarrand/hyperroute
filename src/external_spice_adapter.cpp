@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/external_spice_adapter.hpp"
 #include "kr/board_input.hpp"
+#include "kr/milestone_tutorial_engine.hpp"
+#include "kr/spice_execution_sandbox.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -15,6 +17,8 @@
 #include <random>
 #include <sstream>
 #include <stdexcept>
+#include <thread>
+#include <utility>
 
 #ifdef _WIN32
 #ifndef NOMINMAX
@@ -26,6 +30,11 @@
 #include <userenv.h>
 #else
 #include <cerrno>
+#include <csignal>
+#include <sys/resource.h>
+#ifdef __APPLE__
+#include <libproc.h>
+#endif
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -42,6 +51,9 @@
 namespace kr::detail {
 namespace {
 namespace fs = std::filesystem;
+using spice_sandbox::Options;
+using spice_sandbox::Result;
+using namespace std::chrono_literals;
 using Words = std::vector<std::string>;
 
 void check(bool ok, const std::string& message) {
@@ -59,7 +71,7 @@ struct Workspace {
 #else
         const bool made = ::mkdir(dir.c_str(), 0700) == 0;
 #endif
-        check(made, "Cannot create the private Xyce directory");
+        check(made, "Cannot create the private SPICE directory");
     }
     ~Workspace() {
         std::error_code ec;
@@ -85,7 +97,7 @@ struct Container {
     }
 };
 
-bool launch(const fs::path& dir, bool ng) {
+fs::path simulator(bool ng) {
     const std::string missing = ng ? "Cannot start ngspice. Check PATH." : "Cannot start Xyce. Check PATH.";
     std::wstring path(32768, L'\0'), program(32768, L'\0');
     const DWORD n = GetEnvironmentVariableW(L"PATH", path.data(), static_cast<DWORD>(path.size()));
@@ -96,19 +108,30 @@ bool launch(const fs::path& dir, bool ng) {
     DWORD size = find(ng ? L"ngspice_con.exe" : L"Xyce.exe");
     if (ng && !size) size = find(L"ngspice.exe");
     check(size && size < program.size(), missing);
+    program.resize(size);
+    return program;
+}
+
+struct Handle {
+    HANDLE value;
+    explicit Handle(HANDLE h) : value(h) {}
+    Handle(Handle&& other) noexcept : value(std::exchange(other.value, nullptr)) {}
+    ~Handle() {
+        if (value && value != INVALID_HANDLE_VALUE) CloseHandle(value);
+    }
+};
+
+Result launch(const fs::path& program, const fs::path& dir, bool ng, const Options& options) {
     const std::string error = "Cannot isolate the SPICE process";
     SIZE_T bytes{};
     InitializeProcThreadAttributeList(nullptr, 1, 0, &bytes);
     std::vector<unsigned char> storage(bytes);
     Container app;
-    const auto profile = dir.filename().wstring();
+    std::random_device random;
+    const auto profile = L"kr-spice-" + std::to_wstring(random()) + L"-" + std::to_wstring(random());
     HRESULT hr = CreateAppContainerProfile(profile.c_str(), profile.c_str(), profile.c_str(),
                                            nullptr, 0, &app.sid);
-    if (hr == HRESULT_FROM_WIN32(ERROR_ALREADY_EXISTS)) {
-        hr = DeriveAppContainerSidFromAppContainerName(profile.c_str(), &app.sid);
-    } else if (SUCCEEDED(hr)) {
-        app.name = profile;
-    }
+    if (SUCCEEDED(hr)) app.name = profile;
     check(SUCCEEDED(hr) && ConvertSidToStringSidW(app.sid, &app.text), error);
     const auto acl = std::wstring(L"D:P(A;OICI;FA;;;OW)(A;OICI;FA;;;") + app.text + L")S:(ML;OICI;NW;;;LW)";
     auto directory = dir.wstring();
@@ -127,20 +150,50 @@ bool launch(const fs::path& dir, bool ng) {
     capabilities.AppContainerSid = app.sid;
     check(UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_SECURITY_CAPABILITIES,
                                     &capabilities, sizeof(capabilities), nullptr, nullptr) != 0, error);
+    Handle job(CreateJobObjectW(nullptr, nullptr));
+    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
+    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_JOB_MEMORY |
+                                              JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
+                                              JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
+    limits.BasicLimitInformation.ActiveProcessLimit = 1;
+    limits.ProcessMemoryLimit = limits.JobMemoryLimit = static_cast<SIZE_T>(options.memory_bytes);
+    check(job.value &&
+              SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof(limits)),
+          "Cannot set SPICE job limits");
+    wchar_t system[MAX_PATH]{};
+    const auto length = GetWindowsDirectoryW(system, MAX_PATH);
+    check(length && length < MAX_PATH, error);
+    std::wstring env = L"HOME=.";
+    env += L'\0';
+    env += L"NGSPICE_NO_INIT=1";
+    env += L'\0';
+    env += L"SystemRoot=";
+    env += system;
+    env += L'\0';
     STARTUPINFOEXW start{};
     start.StartupInfo.cb = sizeof(start);
     start.lpAttributeList = list;
     PROCESS_INFORMATION child{};
-    std::wstring args = ng ? L"ngspice -n -b -o log -r raw deck" : L"Xyce -l run.log deck.cir";
+    std::wstring args = L"\"" + program.wstring() + L"\"" +
+                        (ng ? L" -n -b -o log -r raw deck" : L" -l run.log deck.cir");
     check(CreateProcessW(program.c_str(), args.data(), nullptr, nullptr, FALSE,
-                         EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW, nullptr, dir.c_str(),
-                         &start.StartupInfo, &child) != 0, missing);
-    CloseHandle(child.hThread);
+                         EXTENDED_STARTUPINFO_PRESENT | CREATE_NO_WINDOW | CREATE_SUSPENDED |
+                             CREATE_UNICODE_ENVIRONMENT,
+                         env.data(), dir.c_str(), &start.StartupInfo, &child) != 0, error);
+    Handle process(child.hProcess), thread(child.hThread);
+    if (!AssignProcessToJobObject(job.value, process.value) || ResumeThread(thread.value) == DWORD(-1)) {
+        TerminateProcess(process.value, 126);
+        throw std::runtime_error("Cannot contain SPICE process");
+    }
+    const DWORD waited = WaitForSingleObject(process.value, static_cast<DWORD>(options.timeout.count()));
+    if (waited == WAIT_TIMEOUT) {
+        check(TerminateJobObject(job.value, 124) && WaitForSingleObject(process.value, INFINITE) == WAIT_OBJECT_0,
+              "Cannot stop timed out job");
+        return {124, true, false};
+    }
     DWORD code{};
-    const bool ok = WaitForSingleObject(child.hProcess, INFINITE) == WAIT_OBJECT_0 &&
-                    GetExitCodeProcess(child.hProcess, &code) && code == 0;
-    CloseHandle(child.hProcess);
-    return ok;
+    check(waited == WAIT_OBJECT_0 && GetExitCodeProcess(process.value, &code), "Cannot wait for SPICE job");
+    return {static_cast<int>(code), false, false};
 }
 #else
 #if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
@@ -171,14 +224,14 @@ bool offline() {
 }
 #endif
 
-bool launch(const fs::path& dir, bool ng) {
+fs::path simulator(bool ng) {
     const std::string missing = ng ? "Cannot start ngspice. Check PATH." : "Cannot start Xyce. Check PATH.";
     const auto* path = std::getenv("PATH");
     check(path != nullptr, missing);
     std::istringstream paths(path);
     fs::path program;
     for (std::string base; std::getline(paths, base, ':');) {
-        if (base.empty()) continue;
+        if (!fs::path(base).is_absolute()) continue;
         const auto candidate = fs::absolute(base)/(ng ? "ngspice" : "Xyce");
         if (::access(candidate.c_str(), X_OK) == 0 && fs::is_regular_file(candidate)) {
             program = candidate;
@@ -186,6 +239,10 @@ bool launch(const fs::path& dir, bool ng) {
         }
     }
     check(!program.empty(), missing);
+    return program;
+}
+
+Result launch(const fs::path& program, const fs::path& dir, bool ng, const Options& options) {
     Words args{program.string()};
     if (ng) args.insert(args.end(), {"-n", "-b", "-o", "log", "-r", "raw", "deck"});
     else args.insert(args.end(), {"-l", "run.log", "deck.cir"});
@@ -199,30 +256,79 @@ bool launch(const fs::path& dir, bool ng) {
     const auto max_fd = sysconf(_SC_OPEN_MAX);
     check(max_fd > 0, "Cannot isolate the SPICE process");
 #endif
+    char locale[] = "LC_ALL=C", home[] = "HOME=.", init[] = "NGSPICE_NO_INIT=1";
+    char* env[] = {locale, home, init, nullptr};
+    const auto deadline = std::chrono::steady_clock::now() + options.timeout;
     const auto pid = fork();
-    if (pid < 0) throw std::runtime_error(missing);
+    check(pid >= 0, "Cannot fork SPICE child");
     if (!pid) {
-        if (chdir(dir.c_str()) != 0) _exit(126);
+        if (setpgid(0, 0) || chdir(dir.c_str())) _exit(126);
         const int fd = open("/dev/null", O_RDWR);
         if (fd < 0 || dup2(fd, 0) < 0 || dup2(fd, 1) < 0 || dup2(fd, 2) < 0) _exit(126);
 #if defined(__linux__) && (defined(__x86_64__) || defined(__aarch64__))
-        if (!offline()) _exit(126);
+        const rlimit limit{options.memory_bytes, options.memory_bytes};
+        if (setrlimit(RLIMIT_DATA, &limit) || setrlimit(RLIMIT_AS, &limit) || !offline()) _exit(126);
 #elif defined(__APPLE__)
         for (int i = 3; i < max_fd; ++i) close(i);
 #else
         _exit(126);
 #endif
-        execv(argv[0], argv.data());
+        execve(argv[0], argv.data(), env);
         _exit(127);
     }
-    int status{};
-    while (waitpid(pid, &status, 0) < 0) check(errno == EINTR, "Cannot wait for the SPICE process");
-    if (!WIFEXITED(status)) return false;
-    check(WEXITSTATUS(status) != 126, "Cannot isolate the SPICE process");
-    check(WEXITSTATUS(status) != 127, missing);
-    return WEXITSTATUS(status) == 0;
+#ifdef __APPLE__
+    unsigned missed = 0;
+#endif
+    for (;;) {
+        int status{};
+        struct rusage usage{};
+        const auto done = wait4(pid, &status, WNOHANG, &usage);
+        if (done == pid) {
+#ifdef __APPLE__
+            // Darwin reports peak RSS in bytes. This check also covers short runs.
+            if (usage.ru_maxrss > static_cast<long>(options.memory_bytes)) return {124, false, true};
+#endif
+            check(!WIFEXITED(status) || (WEXITSTATUS(status) != 126 && WEXITSTATUS(status) != 127),
+                  "Cannot isolate or execute SPICE child");
+            return {WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), false, false};
+        }
+        if (done < 0 && errno == EINTR) continue;
+        check(done == 0, "Cannot wait for SPICE child");
+        bool exceeded = false, missing = false;
+#ifdef __APPLE__
+        struct proc_taskinfo info{};
+        if (proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, sizeof(info)) == sizeof(info)) {
+            exceeded = info.pti_resident_size > options.memory_bytes;
+        } else {
+            rusage_info_v2 sample{};
+            missing = proc_pid_rusage(pid, RUSAGE_INFO_V2, reinterpret_cast<rusage_info_t*>(&sample)) != 0;
+            exceeded = sample.ri_resident_size > options.memory_bytes;
+        }
+        // Darwin can withhold both samples during exec or exit. Retry after one poll.
+        missed = missing ? missed + 1 : 0;
+        missing = missed > 1;
+#endif
+        const bool expired = std::chrono::steady_clock::now() >= deadline;
+        if (expired || exceeded || missing) {
+            kill(-pid, SIGKILL);
+            kill(pid, SIGKILL);
+            while (waitpid(pid, &status, 0) < 0)
+                check(errno == EINTR, "Cannot reap SPICE child");
+            check(!missing, "Cannot monitor SPICE memory");
+            return {124, expired, exceeded};
+        }
+        std::this_thread::sleep_for(2ms);
+    }
 }
 #endif
+
+void write_deck(const fs::path& path, const std::string& deck) {
+    std::ofstream out;
+    out.exceptions(std::ios::badbit | std::ios::failbit);
+    out.open(path, std::ios::binary);
+    out << deck;
+    out.close();
+}
 
 std::string upper(std::string s) {
     for (auto& c : s)
@@ -246,9 +352,14 @@ Words columns(const ExternalSpiceDeck& d) {
 }
 
 std::string netlist(const ExternalSpiceDeck& d, const Words& names) {
+    if (d.mode == "dc")
+        check(d.source.size() > 1 && (d.source.front() == 'v' || d.source.front() == 'i') &&
+              d.source.find_first_not_of("0123456789", 1) == d.source.npos, "Invalid Xyce source");
+    if (d.mode == "ac")
+        check(d.sweep == "dec" || d.sweep == "lin" || d.sweep == "oct", "Invalid Xyce sweep");
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::setprecision(17) << "* HyperRoute\n" << d.elements
+    out << std::setprecision(17) << "* HyperRoute\n" << spice_sandbox::sanitize_elements(d.elements, d.roots)
         << ".OPTIONS DEVICE TEMP=27\n.OPTIONS NONLIN RELTOL=1e-6 ABSTOL=1e-12\n";
     if (d.mode == "op") out << ".OP";
     else if (d.mode == "dc") out << ".DC " << d.source << ' ' << d.start << ' ' << d.stop << ' ' << d.step;
@@ -410,12 +521,10 @@ void check_xyce_syntax(std::string_view input) {
 ExternalSpiceReport run_xyce(const ExternalSpiceDeck& d, SpiceResult& result) {
     const auto names = columns(d);
     const auto text = netlist(d, names);
+    check(text.size() <= spice_sandbox::input_limit, "Xyce deck too large");
     Workspace temp;
-    std::ofstream deck(temp.dir/"deck.cir", std::ios::binary);
-    deck << text;
-    deck.close();
-    check(deck.good(), "Cannot write the Xyce deck");
-    const bool ok = launch(temp.dir, false);
+    write_deck(temp.dir/"deck.cir", text);
+    const bool ok = launch(simulator(false), temp.dir, false, {}).success();
     std::ifstream log(temp.dir/"run.log");
     check(ok || log.good(), "Xyce exited unsuccessfully");
     const auto s = summary(log);
@@ -430,8 +539,36 @@ ExternalSpiceReport run_xyce(const ExternalSpiceDeck& d, SpiceResult& result) {
             R"(,"nonlinear_convergence_failures":)" + std::to_string(s.nonlinear)};
 }
 
+bool run_compiled_ngspice(const fs::path& directory, std::string_view cards,
+                          bool sparse, const std::vector<std::size_t>& probes) {
+    auto deck = spice_sandbox::sanitize(cards, {});
+    std::string header = sparse ? ".option sparse" : ".option klu";
+    header += " reltol=1e-6 abstol=1e-12 vntol=1e-9 method=gear maxord=1 temp=27 filetype=ascii\n"
+              ".control\nversion\n.endc\n";
+    if (!probes.empty()) {
+        header += ".save";
+        for (const auto id : probes) header += id ? " v(n" + std::to_string(id) + ")" : " v(0)";
+        header += '\n';
+    }
+    check(header.size() <= spice_sandbox::input_limit - deck.size(), "SPICE deck too large");
+    deck.insert(deck.find('\n') + 1, header);
+    write_deck(directory/"deck", deck);
+    return launch(simulator(true), directory, true, {}).success();
+}
+
 bool run_isolated_ngspice(const fs::path& directory) {
-    return launch(directory, true);
+    const auto root = fs::absolute(directory);
+    const auto input = spice_sandbox::read_deck(root);
+    // Only the fixed tutorial can request its two trace files.
+    const auto tutorial = kr::tutorial::rc_netlist();
+    const auto deck = input == tutorial ? tutorial : spice_sandbox::sanitize(input, {{root}});
+    Workspace temp;
+    write_deck(temp.dir/"deck", deck);
+    const auto result = launch(simulator(true), temp.dir, true, {});
+    for (const auto* name : {"log", "raw", "ac.dat", "tran.dat"}) {
+        if (fs::exists(temp.dir/name)) fs::copy_file(temp.dir/name, directory/name);
+    }
+    return result.success();
 }
 
 std::string xyce_comparisons(const std::function<std::string(const std::string&)>& compare) {
@@ -479,3 +616,26 @@ std::string transient_deltas(const TransientRecord& reference, const TransientRe
 }
 
 }  // namespace kr::detail
+
+namespace kr::spice_sandbox {
+Result run(const std::filesystem::path& executable, const std::filesystem::path& directory,
+           std::string_view cards, const Options& options) {
+    namespace fs = std::filesystem;
+    using namespace std::chrono_literals;
+    using detail::check;
+    check(options.memory_bytes && options.memory_bytes <= memory_limit && options.timeout > 0ms &&
+              options.timeout <= 24h,
+          "Invalid process limits");
+    check(executable.is_absolute() && fs::is_regular_file(executable) && directory.is_absolute(),
+          "Expected absolute SPICE paths");
+    const auto deck = sanitize(cards, options);
+#ifdef _WIN32
+    const bool made = fs::create_directory(directory);
+#else
+    const bool made = ::mkdir(directory.c_str(), 0700) == 0;
+#endif
+    check(made, "SPICE workspace must be fresh");
+    detail::write_deck(directory / "deck", deck);
+    return detail::launch(executable, directory, true, options);
+}
+} // namespace kr::spice_sandbox

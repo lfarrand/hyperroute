@@ -475,16 +475,29 @@ if(APPLE)
   target_compile_definitions(kr_test_items_213_216_metal_gpu PRIVATE KR_METAL_TABLES=1)
 endif()
 add_executable(kr_mock_xyce mock_xyce.cpp)
+add_executable(kr_spice_limit_probe test_phase_cv_cx_ext_spice_sandbox.cpp)
+target_compile_definitions(kr_spice_limit_probe PRIVATE KR_SPICE_LIMIT_PROBE)
+set_property(SOURCE test_phase_cv_cx_ext_spice_sandbox.cpp APPEND PROPERTY COMPILE_DEFINITIONS
+  "KR_SPICE_PROBE_PATH=\"$<TARGET_FILE:kr_spice_limit_probe>\"")
+# Sanitizers reserve more address space than the child can use.
+if(NOT MSVC AND CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+  foreach(child kr_mock_xyce kr_spice_limit_probe)
+    target_compile_options(${child} PRIVATE -fno-sanitize=all)
+    target_link_options(${child} PRIVATE -fno-sanitize=all)
+  endforeach()
+endif()
 set_target_properties(kr_mock_xyce PROPERTIES OUTPUT_NAME Xyce
   RUNTIME_OUTPUT_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/mock-xyce")
 set_property(SOURCE test_external_spice_adapter.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_MOCK_XYCE_DIR=\"$<TARGET_FILE_DIR:kr_mock_xyce>\"")
 if(WIN32)
   # The capability-free AppContainer must be able to read the test binary.
+  add_custom_command(TARGET kr_spice_limit_probe POST_BUILD
+    COMMAND icacls "$<TARGET_FILE:kr_spice_limit_probe>" /grant "*S-1-15-2-1:RX" VERBATIM)
   add_custom_command(TARGET kr_mock_xyce POST_BUILD
     COMMAND icacls "$<TARGET_FILE:kr_mock_xyce>" /grant "*S-1-15-2-1:RX" VERBATIM)
 endif()
-add_dependencies(kr_tests kr_mock_xyce)
+add_dependencies(kr_tests kr_mock_xyce kr_spice_limit_probe)
 add_executable(kr_scene_cli scene_cli_fixture.cpp)
 add_executable(kr_scene_decoy scene_cli_fixture.cpp)
 target_compile_definitions(kr_scene_decoy PRIVATE KR_SCENE_DECOY)

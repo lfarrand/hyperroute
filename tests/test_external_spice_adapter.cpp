@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/spice_sim.hpp"
+#include "kr/external_spice_adapter.hpp"
 #include "strict_json.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -155,16 +156,16 @@ TEST_CASE("External SPICE rejects failed jobs and malformed tables and removes a
     CHECK_THROWS_WITH(kr::simulate_spice(amp, settings), ContainsSubstring("Cannot start Xyce"));
     CHECK(fs::is_empty(root.path));
     path.set(KR_MOCK_XYCE_DIR);
-    for (const auto* fault : {"exit", "warning", "extra", "truncated", "nan", "wrong_probe", "missing", "bad_log"}) {
+    for (const auto* fault : {"exit", "warning", "extra", "truncated", "nan", "wrong_probe", "missing",
+                              "bad_log", "empty_field", "wrong_axis"}) {
         CAPTURE(fault);
-        Environment mode("KR_XYCE_FIXTURE", fault);
-        CHECK_THROWS_AS(kr::simulate_spice(amp, settings), std::runtime_error);
-        CHECK(fs::is_empty(root.path));
-    }
-    for (const auto* fault : {"empty_field", "wrong_axis"}) {
-        Environment mode("KR_XYCE_FIXTURE", fault);
-        CHECK_THROWS_AS(kr::simulate_spice(fixture("pdn.cir"), settings), std::runtime_error);
-        CHECK(fs::is_empty(root.path));
+        const auto directory = root.path/fault;
+        REQUIRE(fs::create_directory(directory));
+        temp.set(directory.string());
+        tmp.set(directory.string());
+        const bool dc = std::string_view(fault) == "empty_field" || std::string_view(fault) == "wrong_axis";
+        CHECK_THROWS_AS(kr::simulate_spice(dc ? fixture("pdn.cir") : amp, settings), std::runtime_error);
+        CHECK(fs::is_empty(directory));
     }
 }
 
@@ -188,5 +189,83 @@ TEST_CASE("External SPICE refuses unsupported syntax before launch", "[spice_sim
 
 TEST_CASE("External SPICE checks the installed serial solver when enabled", "[spice_sim][item637]") {
     if (!variable("KR_TEST_XYCE").empty()) round_trip(true, !variable("KR_TEST_NGSPICE").empty());
+}
+
+TEST_CASE("Both SPICE adapters check every model before simulator lookup", "[spice-sandbox][item906]") {
+    // An empty search path prevents a process launch even if a check fails.
+    Environment path("PATH", "");
+    TemporaryRoot root;
+    const auto project = fs::canonical(root.path)/"project";
+    REQUIRE(fs::create_directory(project));
+    const auto save = [&](const fs::path& file, const std::string& text) {
+        std::ofstream out(file, std::ios::binary);
+        out << text;
+        out.close();
+        REQUIRE(out.good());
+    };
+    kr::detail::ExternalSpiceDeck xy;
+    xy.mode = "op";
+    xy.roots = {project};
+    kr::SpiceResult result;
+    const std::string elements = "V1 in 0 1\nR1 in 0 1k\n";
+    const std::string end = ".op\n.end\n";
+    auto reject = [&](const std::string& card) {
+        xy.elements = elements + card + "\n";
+        save(project/"deck", xy.elements + end);
+        CHECK_THROWS_WITH(kr::detail::run_isolated_ngspice(project), !ContainsSubstring("Cannot start"));
+        CHECK_THROWS_WITH(kr::detail::run_xyce(xy, result), !ContainsSubstring("Cannot start"));
+    };
+    save(project/"vendor", ".LIB 'parts' tt\n");
+    for (const auto* card : {".cOnTrOl\n+ ShElL", ".control\nsystem", ".control\nwrdata out v(in)",
+                             ".control\nwrite log", ".control\nsource x", ".control\necho x > out",
+                             ".control\nset x", ".control\ncd x", ".control\nsave all", ".cs x",
+                             ".func x()", ".osdi x", "R2 in 0 `value`", "V2 b 0 1 | cmd",
+                             ".print dc file=out v(in)", "+ .control", ".con\n+ trol", "cd folder"}) {
+        CAPTURE(card);
+        reject(card);
+        save(project/"parts", ".lib TT\nR3 in 0 1k\n" + std::string(card) + "\n.endl\n");
+        reject(".include vendor");
+    }
+    save(root.path/"outside", ".model private d\n");
+    save(project/".secret", ".model private d\n");
+    fs::create_hard_link(root.path/"outside", project/"hard");
+    fs::create_symlink(root.path/"outside", project/"link");
+    fs::create_directory_symlink(root.path, project/"alias");
+    for (const std::string file : {"/etc/passwd", "../outside", ".secret", "link", "hard",
+                                   "alias/outside", "./.secret", "models/./part"}) {
+        CAPTURE(file);
+        for (const auto& card : {".include " + file, ".lib " + file + " tt",
+                                 ".model m FiLeSoUrCe (file=\"" + file + "\")"}) {
+            save(project/"parts", ".lib tt\n" + card + "\n.endl tt\n");
+            reject(".include vendor");
+        }
+    }
+    save(project/"vendor", ".model good d\n");
+    xy.elements = ".include ./vendor\n" + elements;
+    save(project/"deck", xy.elements + end);
+    CHECK_THROWS_WITH(kr::detail::run_isolated_ngspice(project), ContainsSubstring("Cannot start ngspice"));
+    CHECK_THROWS_WITH(kr::detail::run_xyce(xy, result), ContainsSubstring("Cannot start Xyce"));
+    xy.mode = "dc";
+    xy.source = "v1\n.control";
+    CHECK_THROWS_WITH(kr::detail::run_xyce(xy, result), ContainsSubstring("Invalid Xyce source"));
+    xy.mode = "ac";
+    xy.sweep = "lin\n.control";
+    CHECK_THROWS_WITH(kr::detail::run_xyce(xy, result), ContainsSubstring("Invalid Xyce sweep"));
+    fs::create_hard_link(project/"deck", project/"second");
+    CHECK_THROWS_WITH(kr::detail::run_isolated_ngspice(project), ContainsSubstring("model file"));
+}
+
+TEST_CASE("ngspice runs a local vendor divider in a private directory", "[spice-sandbox][item906]") {
+    if (variable("KR_TEST_NGSPICE").empty()) return;
+    TemporaryRoot root;
+    const auto project = fs::canonical(root.path);
+    std::ofstream(project/"deck") << "* test\n.include vendor\nV1 in 0 2\nX1 in out divider\n.op\n.end\n";
+    std::ofstream(project/"vendor") << ".lib parts tt\n";
+    std::ofstream(project/"parts") << ".lib TT\n.subckt divider a b\nR1 a b 1k\nR2 b 0\n"
+                                      "+ 1k ; equal values\n.ends divider\n.endl TT\n";
+    REQUIRE(kr::detail::run_isolated_ngspice(project));
+    CHECK(fs::file_size(project/"raw") > 0);
+    CHECK(fs::file_size(project/"log") > 0);
+    CHECK_FALSE(fs::exists(project/"scratch"));
 }
 }  // namespace

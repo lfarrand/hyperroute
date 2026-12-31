@@ -4,10 +4,8 @@
 
 #include <algorithm>
 #include <cerrno>
-#include <fstream>
 #include <optional>
 #include <stdexcept>
-#include <thread>
 #include <utility>
 
 #ifdef _WIN32
@@ -16,31 +14,21 @@
 #endif
 #include <windows.h>
 #else
-#include <csignal>
 #include <fcntl.h>
-#include <sys/resource.h>
 #include <sys/stat.h>
-#include <sys/wait.h>
 #include <unistd.h>
-#ifdef __linux__
-#include <sys/prctl.h>
-#include <sys/syscall.h>
-#elif defined(__APPLE__)
-#include <libproc.h>
-#endif
 #endif
 
 namespace kr::spice_sandbox {
 namespace {
 namespace fs = std::filesystem;
-using namespace std::chrono_literals;
 
 void check(bool ok, const char* error) {
     if (!ok) throw std::runtime_error(error);
 }
 
-void charge(std::uint64_t bytes, std::uint64_t& remaining) {
-    check(bytes <= model_limit && bytes <= remaining, "SPICE model or total input too large");
+void charge(std::uint64_t bytes, std::uint64_t& remaining, std::uint64_t limit) {
+    check(bytes <= limit && bytes <= remaining, "SPICE model or total input too large");
     remaining -= bytes;
 }
 
@@ -61,7 +49,8 @@ struct Handle {
     }
 };
 
-std::optional<std::string> read_model(const fs::path& path, std::uint64_t& remaining) {
+std::optional<std::string> read_model(const fs::path& path, std::uint64_t& remaining,
+                                      std::uint64_t limit = model_limit) {
     auto current = path.root_path();
     check(path.root_name().native().size() == 2 && path.root_name().native()[1] == L':',
           "Expected a local model root");
@@ -87,7 +76,7 @@ std::optional<std::string> read_model(const fs::path& path, std::uint64_t& remai
         parents.push_back(std::move(file)); // deny rename until the read completes
     }
     check(!parents.empty() && info.nNumberOfLinks == 1, "Linked model file");
-    charge((std::uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow, remaining);
+    charge((std::uint64_t(info.nFileSizeHigh) << 32) | info.nFileSizeLow, remaining, limit);
     std::string data(info.nFileSizeLow, '\0');
     DWORD count{};
     check(ReadFile(parents.back().value, data.data(), info.nFileSizeLow, &count, nullptr) &&
@@ -103,9 +92,18 @@ struct Fd {
     }
 };
 
-std::optional<std::string> read_model(const fs::path& path, std::uint64_t& remaining) {
+std::optional<std::string> read_model(const fs::path& path, std::uint64_t& remaining,
+                                      std::uint64_t limit = model_limit) {
     Fd file{open(path.root_path().c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC)};
     check(file.value >= 0, "Cannot open model root");
+#ifdef __APPLE__
+    // Use the physical macOS temporary roots. Never resolve a project link.
+    if (path.native().starts_with("/var/") || path.native().starts_with("/tmp/")) {
+        const int next = openat(file.value, "private", O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        check(next >= 0, "Cannot open the macOS temporary root");
+        close(std::exchange(file.value, next));
+    }
+#endif
     for (const auto& part : path.relative_path()) {
         component(part);
         const int next = openat(file.value, part.c_str(), O_RDONLY | O_NOFOLLOW | O_CLOEXEC | O_NONBLOCK);
@@ -115,7 +113,7 @@ std::optional<std::string> read_model(const fs::path& path, std::uint64_t& remai
     }
     struct stat st{};
     check(!fstat(file.value, &st) && S_ISREG(st.st_mode) && st.st_nlink == 1, "Unsafe model file");
-    charge(static_cast<std::uint64_t>(st.st_size), remaining);
+    charge(static_cast<std::uint64_t>(st.st_size), remaining, limit);
     std::string data(static_cast<std::size_t>(st.st_size), '\0');
     for (std::size_t pos = 0; pos < data.size();) {
         auto count = read(file.value, data.data() + pos, data.size() - pos);
@@ -155,19 +153,20 @@ bool one_of(std::string_view token, std::initializer_list<std::string_view> word
 class Parser {
 public:
     explicit Parser(const Options& o) : options(o) {}
-    std::string parse(std::string_view cards) {
+    std::string parse(std::string_view cards, bool fragment = false) {
         check(cards.size() <= input_limit, "SPICE input too large");
         remaining -= cards.size();
-        file(cards, {}, {}, 0);
-        check(elements && ended, "Incomplete SPICE deck");
+        if (!fragment) output = "* Checked circuit\n";
+        file(cards, {}, {}, fragment ? 1 : 0);
+        check(elements && (fragment || ended), "Incomplete SPICE deck");
         return std::move(output);
     }
 
 private:
     const Options& options;
     std::uint64_t remaining = input_limit;
-    std::string output = "Checked circuit\n";
-    bool control = false, ended = false, elements = false;
+    std::string output;
+    bool ended = false, elements = false;
     unsigned references = 0;
 
     void include(std::string_view args, bool library, const fs::path& parent, unsigned depth) {
@@ -185,8 +184,10 @@ private:
                   args.find_first_of(" \t") == args.npos,
               "Unsafe model path or section");
         fs::path relative(name);
-        for (const auto& part : relative)
-            component(part);
+        for (auto it = relative.begin(); it != relative.end(); ++it) {
+            component(*it);
+            check(*it != "." || it == relative.begin(), "Invalid model path");
+        }
         auto load = [&](const fs::path& root) {
             check(root.is_absolute(), "Model roots must be absolute");
             for (const auto& part : root.relative_path())
@@ -207,30 +208,24 @@ private:
         auto args = line;
         const auto op = lower(word(args));
         check(!ended && !op.empty(), "Unexpected card after end");
-        if (!control && (op == ".include" || op == ".lib")) {
+        if (op == ".include" || op == ".lib") {
             check(emit, "Include in unselected section");
             include(args, op == ".lib", parent, depth);
             return;
         }
         constexpr auto safe = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_.,()+-= \t";
-        check(line.find_first_not_of(safe) == line.npos && lower(line).find("filesource") == line.npos,
+        const auto text = lower(line);
+        check(line.find_first_not_of(safe) == line.npos && text.find("file") == text.npos,
               "Unsafe SPICE card");
-        if (control) {
-            if (op == ".endc" && args.empty())
-                control = false;
-            else
-                check((one_of(op, {"run", "op", "quit"}) && args.empty()) ||
-                          (op == "print" && !args.empty() && args.find_first_of("=+-") == args.npos),
-                      "Forbidden SPICE control command");
-        } else if (op == ".control") {
-            check(!depth && args.empty(), "Invalid control block");
-            control = true;
-        } else if (op == ".end") {
+        check(!one_of(op, {"shell", "system", "cd", "wrdata", "write", "save", "source", "set", "echo", "osdi"}),
+              "Forbidden SPICE command");
+        if (op == ".end") {
             check(!depth && args.empty(), "Invalid end");
             ended = true;
         } else if (op.front() == '.') {
             const bool model = one_of(op, {".model", ".subckt", ".ends", ".param", ".global"});
-            check(model || (!depth && one_of(op, {".op", ".tran", ".dc", ".ac", ".print", ".temp", ".title"})),
+            check(model || (!depth && one_of(op, {".op", ".tran", ".dc", ".ac", ".temp", ".title",
+                                                  ".noise", ".pz", ".sp", ".disto"})),
                   "Forbidden SPICE directive");
         } else {
             check(std::string_view("rclviegfhqmdxjk").find(op.front()) != op.npos && !args.empty(),
@@ -275,17 +270,15 @@ private:
                   "Invalid SPICE text");
             line = trim(line);
             if (line.empty() || line.front() == '*') continue;
-            // Separators in control mode can start another command. Reject
-            // them before discarding ordinary netlist comments.
-            if (control || lower(std::string_view(pending).substr(0, 8)) == ".control" ||
-                lower(line.substr(0, 8)) == ".control")
-                check(line.find_first_of(";$") == line.npos, "Unsafe control separator");
             line = trim(line.substr(0, line.find_first_of(";$")));
             if (line.empty()) continue;
             if (line.front() == '+') {
                 check(!pending.empty(), "Orphan continuation");
                 pending += ' ';
-                pending += trim(line.substr(1));
+                const auto tail = trim(line.substr(1));
+                check(!tail.starts_with('.') || (tail.size() > 1 && tail[1] >= '0' && tail[1] <= '9'),
+                      "Directive in SPICE continuation");
+                pending += tail;
                 check(pending.size() <= 65536, "Card too long");
             } else {
                 flush();
@@ -293,137 +286,26 @@ private:
             }
         }
         flush();
-        check(!control && active.empty() && (section.empty() || found), "Unclosed block or missing section");
+        check(active.empty() && (section.empty() || found), "Unclosed block or missing section");
     }
 };
 
-#ifdef _WIN32
-Result launch(const fs::path& exe, const fs::path& dir, const Options& options) {
-    Handle job(CreateJobObjectW(nullptr, nullptr));
-    JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
-    limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_PROCESS_MEMORY | JOB_OBJECT_LIMIT_JOB_MEMORY |
-                                              JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE |
-                                              JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
-    limits.BasicLimitInformation.ActiveProcessLimit = 1;
-    limits.ProcessMemoryLimit = limits.JobMemoryLimit = static_cast<SIZE_T>(options.memory_bytes);
-    check(job.value &&
-              SetInformationJobObject(job.value, JobObjectExtendedLimitInformation, &limits, sizeof(limits)),
-          "Cannot set SPICE job limits");
-    STARTUPINFOW start{};
-    start.cb = sizeof(start);
-    PROCESS_INFORMATION process{};
-    std::wstring args = L"\"" + exe.wstring() + L"\" -n -b -o log -r raw deck";
-    check(CreateProcessW(exe.c_str(), args.data(), nullptr, nullptr, FALSE, CREATE_SUSPENDED | CREATE_NO_WINDOW,
-                         nullptr, dir.c_str(), &start, &process) != 0,
-          "Cannot start SPICE process");
-    Handle child(process.hProcess), thread(process.hThread);
-    if (!AssignProcessToJobObject(job.value, child.value) || ResumeThread(thread.value) == DWORD(-1)) {
-        TerminateProcess(child.value, 126);
-        throw std::runtime_error("Cannot contain SPICE process");
-    }
-    const DWORD waited = WaitForSingleObject(child.value, static_cast<DWORD>(options.timeout.count()));
-    if (waited == WAIT_TIMEOUT) {
-        check(TerminateJobObject(job.value, 124) && WaitForSingleObject(child.value, INFINITE) == WAIT_OBJECT_0,
-              "Cannot stop timed out job");
-        return {124, true, false};
-    }
-    DWORD code{};
-    check(waited == WAIT_OBJECT_0 && GetExitCodeProcess(child.value, &code), "Cannot wait for SPICE job");
-    return {static_cast<int>(code), false, false};
-}
-#else
-Result launch(const fs::path& exe, const fs::path& dir, const Options& options) {
-    const auto deadline = std::chrono::steady_clock::now() + options.timeout;
-#ifdef __APPLE__
-    const auto max_fd = sysconf(_SC_OPEN_MAX);
-    check(max_fd > 0, "Cannot determine descriptor limit");
-#endif
-    const auto pid = fork();
-    check(pid >= 0, "Cannot fork SPICE child");
-    if (pid == 0) {
-        if (setpgid(0, 0) || chdir(dir.c_str())) _exit(126);
-        const int null_fd = open("/dev/null", O_RDWR);
-        if (null_fd < 0 || dup2(null_fd, 0) < 0 || dup2(null_fd, 1) < 0 || dup2(null_fd, 2) < 0) _exit(126);
-#ifdef __linux__
-        const rlimit limit{options.memory_bytes, options.memory_bytes};
-        if (setrlimit(RLIMIT_DATA, &limit) || setrlimit(RLIMIT_AS, &limit) ||
-            prctl(PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) || syscall(SYS_close_range, 3U, ~0U, 0U))
-            _exit(126);
-#elif defined(__APPLE__)
-        for (int fd = 3; fd < max_fd; ++fd)
-            close(fd);
-#else
-        _exit(126);
-#endif
-        char locale[] = "LC_ALL=C", home[] = "HOME=.";
-        char* env[] = {locale, home, nullptr};
-        execle(exe.c_str(), exe.c_str(), "-n", "-b", "-o", "log", "-r", "raw", "deck",
-               static_cast<char*>(nullptr), env);
-        _exit(127);
-    }
-#ifdef __APPLE__
-    bool missed_sample = false;
-#endif
-    for (;;) {
-        int status{};
-        const auto done = waitpid(pid, &status, WNOHANG);
-        if (done == pid) {
-            check(!WIFEXITED(status) || (WEXITSTATUS(status) != 126 && WEXITSTATUS(status) != 127),
-                  "Cannot isolate or execute SPICE child");
-            return {WIFEXITED(status) ? WEXITSTATUS(status) : 128 + WTERMSIG(status), false, false};
-        }
-        if (done < 0 && errno == EINTR) continue;
-        check(done == 0, "Cannot wait for SPICE child");
-        bool exceeded = false, missing = false;
-#ifdef __APPLE__
-        struct proc_taskinfo info{};
-        missing = proc_pidinfo(pid, PROC_PIDTASKINFO, 0, &info, sizeof(info)) != sizeof(info);
-        exceeded = info.pti_resident_size > options.memory_bytes;
-        // A child may exit between waitpid and the RSS query. Check for
-        // exit again before treating a missing sample as a monitor failure.
-        if (missing && !missed_sample) {
-            missed_sample = true;
-            continue;
-        }
-        missed_sample = false;
-#endif
-        const bool expired = std::chrono::steady_clock::now() >= deadline;
-        if (expired || exceeded || missing) {
-            kill(-pid, SIGKILL);
-            kill(pid, SIGKILL);
-            while (waitpid(pid, &status, 0) < 0)
-                check(errno == EINTR, "Cannot reap SPICE child");
-            check(!missing, "Cannot monitor SPICE memory");
-            return {124, expired, exceeded};
-        }
-        std::this_thread::sleep_for(2ms);
-    }
-}
-#endif
 } // namespace
 
 std::string sanitize(std::string_view cards, const Options& options) {
     return Parser(options).parse(cards);
 }
 
-Result run(const fs::path& executable, const fs::path& directory, std::string_view cards,
-           const Options& options) {
-    check(options.memory_bytes && options.memory_bytes <= memory_limit && options.timeout > 0ms &&
-              options.timeout <= 24h,
-          "Invalid process limits");
-    check(executable.is_absolute() && fs::is_regular_file(executable) && directory.is_absolute(),
-          "Expected absolute SPICE paths");
-    const auto deck = sanitize(cards, options);
-    check(fs::create_directory(directory), "SPICE workspace must be fresh");
-#ifndef _WIN32
-    fs::permissions(directory, fs::perms::owner_all);
-#endif
-    std::ofstream out;
-    out.exceptions(std::ios::badbit | std::ios::failbit);
-    out.open(directory / "deck", std::ios::binary);
-    out.write(deck.data(), static_cast<std::streamsize>(deck.size()));
-    out.close();
-    return launch(executable, directory, options);
+std::string sanitize_elements(std::string_view cards, const std::vector<fs::path>& roots) {
+    const Options options{roots};
+    return Parser(options).parse(cards, true);
+}
+
+std::string read_deck(const fs::path& directory) {
+    std::uint64_t remaining = input_limit;
+    auto data = read_model(directory / "deck", remaining, input_limit);
+    check(data.has_value(), "Missing SPICE deck");
+    return std::move(*data);
 }
 
 } // namespace kr::spice_sandbox
