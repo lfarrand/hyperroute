@@ -27,24 +27,27 @@ inline std::string routed(bool dense) {
         if (i < 9) s << "(layer \"In" << i << ".Cu\" (type \"copper\")(thickness 0.035))";
     }
     s << R"((layer "B.Cu"(type "copper")(thickness 0.035))))
-(gr_rect (start 0 0)(end 50 65)(layer "Edge.Cuts"))
+(gr_rect (start 0 0)(end 50 65)(stroke(width 0.05)(type default))(fill no)(layer "Edge.Cuts"))
 (zone (net "GND")(layer "In1.Cu")
 (polygon (pts (xy 1 1)(xy 49 1)(xy 49 64)(xy 1 64)))
 (filled_polygon (layer "In1.Cu")(pts (xy 1 1)(xy 49 1)(xy 49 64)(xy 1 64))))
 (footprint "IC"(layer "F.Cu")(at 5 5)(property "Reference" "U1")
+(pad "3" smd rect(at 1 1.5)(size 0.4 0.4)(layers "F.Cu")(net "CLK"))
 (pad "1" smd rect(at 0 0)(size 0.3 0.2)(layers "F.Cu")(net "TX_P")(die_delay 2))
 (pad "2" smd rect(at 0 0.4)(size 0.3 0.2)(layers "F.Cu")(net "TX_N")(die_delay 1)))
 (footprint "IC"(layer "F.Cu")(at 35 5)(property "Reference" "U2")
+(pad "3" smd rect(at -1 1.5)(size 0.4 0.4)(layers "F.Cu")(net "CLK"))
 (pad "1" smd rect(at 0 0)(size 0.3 0.2)(layers "F.Cu")(net "TX_P"))
 (pad "2" smd rect(at 0 0.4)(size 0.3 0.2)(layers "F.Cu")(net "TX_N")))
 (segment (start 5 5)(end 35 5)(width 0.2)(layer "F.Cu")(net "TX_P"))
 (segment (start 5 5.4)(end 35 5.4)(width 0.2)(layer "F.Cu")(net "TX_N"))
-(segment (start 6 8)(end 34 8)(width 0.15)(layer "F.Cu")(net "CLK"))
-(via (at 41 7)(size 0.5)(drill 0.2)(layers "F.Cu" "B.Cu")(net "GND"))
+(segment (start 6 6.5)(end 34 6.5)(width 0.21)(layer "F.Cu")(net "CLK"))
+(via (at 41 7)(size 0.6)(drill 0.3)(layers "F.Cu" "B.Cu")(net "GND"))
 (footprint "Cap"(layer "F.Cu")(at 38 9)(property "Reference" "C1")
 (fp_rect (start -0.5 -0.5)(end 0.5 0.5)(layer "F.CrtYd")(width 0.05))
 (pad "1" smd rect(at 0 0)(size 0.4 0.4)(layers "F.Cu")(net "VDD")))
 (footprint "Cap"(layer "F.Cu")(at 42 9)(property "Reference" "C2")
+(pad "3" smd rect(at -1 -2)(size 0.4 0.4)(layers "F.Cu")(net "GND"))
 (pad "1" smd rect(at 0 0)(size 0.4 0.4)(layers "F.Cu")(net "VDD")))
 (footprint "Load"(layer "F.Cu")(at 18 10)(property "Reference" "U3")
 (pad "1" smd rect(at 0 0)(size 1 1)(layers "F.Cu")(net "LOAD")))
@@ -58,7 +61,7 @@ inline std::string routed(bool dense) {
               << "(pad \"1\" smd circle(at 0 0)(size 0.35 0.35)(layers \"F.Cu\")(net \"D" << row << "\")))\n";
         }
         s << "(segment(start 4 " << y << ")(end 43 " << y
-          << ")(width 0.15)(layer \"F.Cu\")(net \"D" << row << "\"))\n";
+          << ")(width 0.2)(layer \"F.Cu\")(net \"D" << row << "\"))\n";
     }
     return s.str() + ")";
 }
@@ -89,7 +92,8 @@ inline std::string sheet(bool pullup) {
 }
 
 inline GhostProject project() {
-    return {R"({"board":{"design_settings":{"rules":{"min_clearance":0.1}}}})", {},
+    return {R"({"board":{"design_settings":{"rules":{"min_clearance":0.1}}},)"
+            R"("net_settings":{"classes":[{"name":"Default","clearance":0.1}]}})", {},
             {{"TX_P", "TX_N", 200, 200, 25, 100, 25, 1.1, .16}}, 2, .45, .12, "out", 0, 4, 2000,
             [](const GhostDesign& d) {
                 const bool pullup = d.schematic.find("RESET") != std::string::npos;
@@ -110,8 +114,16 @@ inline ai_provenance::ReviewTurn turn(const GhostDesign& live) {
 
 inline GhostDesign design(bool dense = false) { return {routed(dense), sheet(false), {}}; }
 
+// Move only the middle span. Keep both clock pads connected.
+inline std::string move_clock(const std::string& pcb) {
+    return replace(pcb, "(start 6 6.5)(end 34 6.5)",
+        R"((start 6 6.5)(end 7 5.8)(width 0.21)(layer "F.Cu")(net "CLK"))
+(segment(start 7 5.8)(end 33 5.8)(width 0.21)(layer "F.Cu")(net "CLK"))
+(segment(start 33 5.8)(end 34 6.5))");
+}
+
 inline GhostEdit widen(const GhostDesign& live) {
-    return {GhostDomain::Copper, live.sha256(), replace(live.pcb, "(width 0.15)", "(width 0.18)")};
+    return {GhostDomain::Copper, live.sha256(), replace(live.pcb, "(width 0.21)", "(width 0.24)")};
 }
 
 } // namespace kr::assisted_fixture

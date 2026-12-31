@@ -61,13 +61,20 @@ auto key(const Finding& f) { return std::tie(f.discipline, f.finding_id); }
 
 bool earlier(const Finding& a, const Finding& b) { return key(a) < key(b); }
 
-// Use the host diff for each read. Never use object names to exempt a board edit.
-std::optional<CopperInputs> read_inputs(const Callbacks& host, const Preview& preview) {
-    if (!host.copper_inputs) return {};
+// Rebuild one ledger entry from the host snapshots. Its digest binds the
+// measurements, project, solver inputs, model pack and prompt to the review.
+std::string qualify_copper(const Callbacks& host, const Preview& preview,
+                           std::optional<VerificationDelta>* evidence = nullptr) {
     auto inputs = host.copper_inputs();
     if (!inputs || input_sha256(inputs->base.pcb) != preview.base_sha256 ||
         input_sha256(inputs->replacement_pcb) != preview.board_sha256) return {};
-    return inputs;
+
+    ai_provenance::ReviewLedger ledger;
+    GhostEdit edit{GhostDomain::Copper, inputs->base.sha256(), std::move(inputs->replacement_pcb)};
+    auto review = AutoFix::preview_edit(inputs->base, edit, inputs->project, std::move(inputs->turn), ledger);
+    if (evidence) *evidence = review.delta();
+    if (!review.can_accept()) return {};
+    return ledger.checkpoint().head_sha256;
 }
 
 // Removing one finding cannot offset a new finding in any discipline.
@@ -130,14 +137,8 @@ Status AutoFix::evaluate(Attempt& attempt) {
         !checks.contains(Discipline::SI)) return Status::VerificationFailed;
     // Keep a digest-only host in the review dialog. It cannot publish this attempt.
     if (!host_.copper_inputs) return verdict;
-    auto inputs = read_inputs(host_, preview);
-    if (!inputs) return Status::VerificationFailed;
-
-    ai_provenance::ReviewLedger ledger;
-    GhostEdit edit{GhostDomain::Copper, inputs->base.sha256(), std::move(inputs->replacement_pcb)};
-    auto review = preview_edit(inputs->base, edit, inputs->project, std::move(inputs->turn), ledger);
-    attempt.copper = review.delta();
-    attempt.verified = review.can_accept();
+    attempt.review_sha256 = qualify_copper(host_, preview, &attempt.copper);
+    attempt.verified = !attempt.review_sha256.empty();
     return attempt.verified ? verdict : Status::VerificationFailed;
 }
 
@@ -216,11 +217,10 @@ bool AutoFix::approve_and_commit(const std::string& live_sha256) {
             discard(Status::StaleBoard);
             return false;
         }
-        auto inputs = read_inputs(host_, attempt.preview);
-        if (!inputs || !attempt.copper || inputs->turn.runtime.board_sha256 != record.before_sha256 ||
-            !GhostDiffPreview::replay(inputs->base,
-                {inputs->replacement_pcb, inputs->base.schematic, inputs->base.enclosure},
-                inputs->project, attempt.copper->json())) {
+        std::vector<Finding> before, after;
+        if (!attempt.verified || !verify(record.before_sha256, before) || before != audit_.before ||
+            !verify(record.after_sha256, after) || after != attempt.after ||
+            qualify_copper(host_, attempt.preview) != attempt.review_sha256) {
             discard(Status::VerificationFailed);
             return false;
         }
@@ -656,7 +656,8 @@ std::string to_json(const Audit& audit) {
         out << "},\"preview\":{\"base_sha256\":" << quote(a.preview.base_sha256)
             << ",\"board_sha256\":" << quote(a.preview.board_sha256) << ",\"touched\":";
         j.strings(a.preview.touched);
-        out << "},\"copper\":" << (a.copper ? a.copper->json() : "null") << ",\"after\":";
+        out << "},\"review_sha256\":" << quote(a.review_sha256)
+            << ",\"copper\":" << (a.copper ? a.copper->json() : "null") << ",\"after\":";
         j.findings(a.after);
         out << ",\"introduced\":";
         j.findings(a.introduced);

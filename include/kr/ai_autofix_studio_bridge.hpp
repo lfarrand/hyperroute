@@ -71,6 +71,7 @@ struct Attempt {
     bool verified = false, resolved = false;
     std::optional<std::string> rollback_sha256;
     std::optional<VerificationDelta> copper{};
+    std::string review_sha256{};
 };
 
 struct UndoRecord {
@@ -111,6 +112,7 @@ struct Callbacks {
     VerifyBoardCallback verify;
     RollbackCallback rollback;
     ExchangeCallback exchange;
+    // Without these inputs the host can show the proposal for review only.
     std::function<std::optional<CopperInputs>()> copper_inputs{};
 };
 
