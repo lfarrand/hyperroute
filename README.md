@@ -31,6 +31,8 @@ editor before fabrication.
   No Round 5 export qualified for release. Routing needs no model or cloud service.
   The spatial overlays, guided design review and privacy controls have standalone
   implementations and unit tests. Live integration of those features is pending.
+  See `docs/AI_USER_GUIDE.md` for the illustrated Local AI guide and
+  `docs/AI_USER_GUIDE.pdf` for the printable edition.
 
 ## StudyPC results
 

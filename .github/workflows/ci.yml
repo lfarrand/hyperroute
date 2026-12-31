@@ -550,6 +550,7 @@ jobs:
           run_bg test_build_gui_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_gui_guide_pdf.py || rc=1'
           run_bg test_build_cli_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_cli_guide_pdf.py || rc=1'
           run_bg test_build_kicad_plugin_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_kicad_plugin_guide_pdf.py || rc=1'
+          run_bg test_build_ai_guide_pdf 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_build_ai_guide_pdf.py || rc=1'
           run_bg test_ipc_plugin 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_ipc_plugin.py || rc=1'
           run_bg test_open_connection_locator 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_open_connection_locator.py || rc=1'
           run_bg test_guide_path 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_guide_path.py || rc=1'

@@ -1,0 +1,58 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 490" width="1120" height="490" role="img" aria-labelledby="title desc">
+  <title id="title">Local board review and public concept research</title>
+  <desc id="desc">A local board, isolated worker and rule checks stay on the workstation. A separate approved public question can go to a hosted frontier model without attaching the design.</desc>
+  <defs>
+    <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+      <circle cx="2" cy="2" r="1.15" fill="#6de9b7" opacity=".32"/>
+    </pattern>
+    <g id="chip" stroke="#91e7c5" stroke-width="3" fill="none">
+      <path d="M-13 8H0m-13 12H0m-13 12H0m-13 12H0M58 8H71M58 20H71M58 32H71M58 44H71"/>
+      <rect width="58" height="52" rx="6" fill="#0b2230"/>
+      <circle cx="11" cy="11" r="3" fill="#91e7c5" stroke="none"/>
+    </g>
+    <style>
+      text { font-family: 'Segoe UI', Arial, sans-serif; fill: #ebf5ff; }
+      .label { font-size: 18px; font-weight: 700; letter-spacing: 2px; }
+      .head { font-size: 29px; font-weight: 700; }
+      .line { font-size: 21px; fill: #d1deed; }
+      .green { fill: #82ecc9; }
+      .blue { fill: #89caff; }
+    </style>
+  </defs>
+  <rect width="1120" height="490" rx="16" fill="#0d1a2b"/>
+  <rect x="20" y="20" width="530" height="450" rx="16" fill="#103032" stroke="#337565" stroke-width="2"/>
+  <rect x="570" y="20" width="530" height="450" rx="16" fill="#132940" stroke="#345b80" stroke-width="2"/>
+  <text x="50" y="64" class="label green">LOCAL  /  PRIVATE DESIGN</text>
+  <text x="600" y="64" class="label blue">HOSTED  /  PUBLIC CONTEXT</text>
+  <g transform="translate(132 94)">
+    <rect width="306" height="160" rx="13" fill="#0d4441" stroke="#5ccaa8" stroke-width="3"/>
+    <rect width="306" height="160" rx="13" fill="url(#grid)"/>
+    <g fill="none" stroke="#58b69c" stroke-width="4" stroke-linejoin="round">
+      <path d="M48 48H24V96L48 120H78V139H155L185 109H190M116 72H139L173 38H235V16"/>
+      <path d="M48 60H33V91L52 110H89V128H150L181 97H190M116 84H144L178 50H248V16"/>
+      <path d="M258 85H282V127M258 97H270V139"/>
+    </g>
+    <path d="M116 60H134L151 77H190" stroke="#ffe184" stroke-width="5" fill="none"/>
+    <use href="#chip" x="55" y="40"/>
+    <use href="#chip" x="193" y="65"/>
+    <g stroke="#80d7bd" stroke-width="3" fill="#112b34">
+      <circle cx="17" cy="17" r="6"/><circle cx="289" cy="17" r="6"/>
+      <circle cx="17" cy="143" r="6"/><circle cx="289" cy="143" r="6"/>
+    </g>
+  </g>
+  <g fill="none" stroke="#82bff7" stroke-width="5" stroke-linejoin="round" stroke-linecap="round">
+    <path d="M770 208a45 45 0 1 1 4-90 71 71 0 0 1 133 22 35 35 0 1 1 2 68Z" fill="#193e61"/>
+    <path d="M794 152h83m-83 21h49" stroke-width="6"/>
+    <path d="M716 238h109l18 17h64m-187-23-7 6 7 6m182 5 7 6-7 6" stroke-width="4"/>
+  </g>
+  <text x="50" y="308" class="head">Does this trace fit?</text>
+  <text x="600" y="308" class="head">Which topology should I study?</text>
+  <g class="line">
+    <text x="50" y="351">Read the saved pads, nets and rules.</text>
+    <text x="50" y="383">Check the proposed copper on that revision.</text>
+    <text x="600" y="351">Send an approved, generic question.</text>
+    <text x="600" y="383">Compare options and check original sources.</text>
+  </g>
+  <text x="50" y="437" class="line green">Keep board evidence on the workstation.</text>
+  <text x="600" y="437" class="line blue">Leave design files and identifiers out.</text>
+</svg>
