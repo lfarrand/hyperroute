@@ -192,7 +192,7 @@ std::optional<FeedthroughSpec> board_feedthrough(const KiCadPcb& pcb, const KiCa
     if (fp.top_level_index >= pcb.root.size()) return {};
     const KiCadSExpr* field = nullptr;
     for (const auto* prop : pcb.root.items[fp.top_level_index].find_all("property")) {
-        if (prop->size() < 2 || prop->atom_at(1) != "HR_Feedthrough") continue;
+        if (prop->size() < 2 || prop->items[1].atom != "HR_Feedthrough") continue;
         if (field || prop->size() < 3) return FeedthroughSpec{};
         field = prop;
     }
@@ -200,7 +200,7 @@ std::optional<FeedthroughSpec> board_feedthrough(const KiCadPcb& pcb, const KiCa
     using Kind = detail::JsonValue::Kind;
     detail::JsonValue root;
     std::string error;
-    if (!detail::StrictJsonParser(field->atom_at(2)).parse(root, error)) return FeedthroughSpec{};
+    if (!detail::StrictJsonParser(field->items[2].atom).parse(root, error)) return FeedthroughSpec{};
     FeedthroughSpec spec;
     auto& p = spec.part;
     auto& s = spec.stack;
@@ -225,6 +225,7 @@ std::optional<FeedthroughSpec> board_feedthrough(const KiCadPcb& pcb, const KiCa
 }
 
 bool feedthrough_candidate(const KiCadFootprint& fp, const PartQueryKey& part, bool capacitor) {
+    if (fp.pads.size() != 4 && !capacitor) return false;
     const auto name = ascii_lower(part.footprint_name + " " + part.mpn + " " + part.value);
     if (name.find("nfm") != std::string::npos || name.find("x2y") != std::string::npos ||
         name.find("feedthrough") != std::string::npos) return true;
@@ -1793,10 +1794,17 @@ PdnImpedanceReport audit_pdn_impedance(const KiCadPcb& pcb, const PdnImpedanceOp
             ? board_feedthrough(pcb, fp) : std::optional{declared->second};
         if (spec || feedthrough_candidate(fp, q, capacitor)) {
             auto& result = report.feedthroughs[ref];
-            if (!spec || spec->ground.empty())
-                result.refusal = "Supply a complete HR_Feedthrough specification.";
-            else
+            if (spec && !spec->ground.empty()) {
                 result = audit_feedthrough(pcb, fp.reference, spec->ground, spec->part, spec->stack, spec->dc_a);
+            } else {
+                // The copper can show a bypass without an electrical model.
+                const auto ground = std::find_if(fp.pads.begin(), fp.pads.end(), [](const KiCadPad& pad) {
+                    return is_canonical_ground_net(pad.net_name);
+                });
+                if (ground != fp.pads.end())
+                    result = audit_feedthrough(pcb, fp.reference, ground->net_name, {}, {}, 0);
+                result.refusal = "Supply a complete HR_Feedthrough specification.";
+            }
             if (!options.include_sweep_points) result.sweep.clear();
             continue;
         }

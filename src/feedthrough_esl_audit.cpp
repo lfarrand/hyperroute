@@ -7,9 +7,10 @@
 #include <algorithm>
 #include <cmath>
 #include <complex>
-#include <optional>
+#include <limits>
 #include <map>
 #include <numbers>
+#include <optional>
 #include <queue>
 
 namespace kr {
@@ -38,6 +39,8 @@ std::optional<FeedthroughWiring> wiring(const KiCadPcb& pcb, const KiCadFootprin
                 z.filled_polygons.empty())
                 return {};
     }
+    for (const auto& part : pcb.footprints)
+        if (part.top_level_index >= pcb.root.size()) return {};
     const auto graph = detail::build_copper_graph(pcb);
     std::vector<bool> blocked(graph.nodes.size());
     int start = -1, end = -1;
@@ -99,6 +102,9 @@ struct Tracks {
 
 // Equal 50 ohm ports. The T's ABCD matrix is [1+ZY, 2Z+Z^2 Y; Y, 1+ZY].
 double loss(Complex arm, Complex shunt) {
+    // An infinite shunt can give a finite result after division.
+    if (!std::isfinite(arm.imag()) || !std::isfinite(shunt.imag()))
+        return std::numeric_limits<double>::quiet_NaN();
     const Complex a = 1. + arm / shunt;
     return 20 * std::log10(std::abs(a + (arm * (1. + a) / 50. + 50. / shunt) / 2.));
 }
@@ -154,9 +160,10 @@ FeedthroughAudit audit_feedthrough(const KiCadPcb& pcb, std::string_view ref, st
         if (via.net_name != ground || !via.spans_layer(fp->layer) || !via.spans_layer(s.return_layer))
             continue;
         const auto pos = key(via.position_um);
+        const auto ring = Shape::circle(via.position_um, via.size_um / 2);
         for (int k = 0; k < 2; ++k) {
             Tracks::Cost cost{};
-            if (dist_point_shape(via.position_um, pads[k]) > kZeroGap) {
+            if (!shapes_connect(ring, pads[k])) {
                 const auto it = paths[k].find(pos);
                 if (it == paths[k].end()) continue;
                 cost = it->second;
@@ -185,7 +192,9 @@ FeedthroughAudit audit_feedthrough(const KiCadPcb& pcb, std::string_view ref, st
     for (int mhz = 10; mhz <= 1000; mhz += 10) {
         const double hz = mhz * 1e6, w = 2 * std::numbers::pi * hz;
         const Complex arm(p.arm_ohm, w * p.arm_h);
-        const double xc = -1 / (w * p.capacitance_f);
+        const double susceptance = w * p.capacitance_f;
+        if (!positive(susceptance)) return r;
+        const double xc = -1 / susceptance;
         Complex shunt(p.esr_ohm, xc + w * (p.ground_h + r.side_h));
         if (!cut) shunt += arm / 2.; // tied ends put both arms in parallel in the ground leg
         const Complex series = cut ? arm : Complex{};
