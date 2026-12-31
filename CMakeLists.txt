@@ -724,7 +724,7 @@ if(APPLE)
     src/gpu_bvh_solver_metal.mm
     src/gpu_wave_tables_metal_impl.mm
     PROPERTIES COMPILE_DEFINITIONS KR_METAL_TABLES=1)
-  target_link_libraries(kr_core PRIVATE "-framework Metal" "-framework Foundation")
+  target_link_libraries(kr_core PRIVATE "-framework Accelerate" "-framework Metal" "-framework Foundation")
 else()
   target_sources(kr_core PRIVATE src/gpu_bvh_solver_metal.mm)
   set_source_files_properties(src/gpu_bvh_solver_metal.mm PROPERTIES LANGUAGE CXX)
