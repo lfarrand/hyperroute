@@ -445,6 +445,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("gnd_conegotiate", "--gnd-conegotiate", "Reroute Bottom-Layer GND", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv().def_bool(false)
             .desc("Move local GND copper to connect open pads. Keep all GND connections."));
+    add(SpecBuilder("relax_rescue", "--relax-rescue", "Rescue Open Connections", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
+            .adv().def_bool(false)
+            .desc("Try open connections at 60% and 80% clearance. Check the original rules before acceptance."));
+    add(SpecBuilder("legalize_subdivide_um", "--legalize-subdivide-um", "Rescue Span Length", C::RoutingSearch, "Repair, Recovery & Cleanup", T::Int)
+            .adv().unit("um").def_int(0, 0.0, kMaxLengthUm)
+            .desc("Split tracks near a clearance conflict during rescue. Set zero to keep each span intact."));
     add(SpecBuilder("core_grow", "--core-grow", "Grow UNSAT Core Windows", C::RoutingSearch, "Repair, Recovery & Cleanup", T::BoolFlag)
             .adv()
             .desc("Double the window of each bounded UNSAT core until a verified route exists, the window limit is reached, or the bare board has no path."));
