@@ -161,6 +161,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `sparse_solver_dispatch` | Offline sparse LU selection (item 636, `src/sparse_solver_dispatch.hpp`, `src/sparse_solver_dispatch.cpp`). The [complete job comparison](#sparse-job-comparison) checks the dimension, requested reuse and estimated fill before a trial. |
 | `sparse_lu_accelerate` | Optional comparison for item 573 (`src/sparse_lu_accelerate.hpp`, `src/sparse_lu_accelerate.cpp`). `KR_SPICE_ACCELERATE` defaults to `OFF`. The trial requires the macOS 15.5 SDK and runtime for LU with threshold partial pivots. It accepts the library order, AMD or METIS. MT-METIS and both Hungarian options require 26.0. The combined Hungarian option repeats symbolic analysis for each change of coefficients. The report gives phase times and peak minimum factor and workspace sizes in bytes. The fill count is unavailable. The comparison checks each column against the original equations and discards all trial data on failure. It always returns the portable solution. The normal simulator uses only the portable solver for sparse circuits. The [Apple comparison tests](../bench/sweeps/2026-12-29_item573-apple-accelerate/README.md) run the same sample loop with independent transient histories and check the probe assertions. No timing enters a simulator report or selects a solver. |
 | `ibis` | Local IBIS models (`src/ibis.hpp`, `src/ibis.cpp`, item 480). The reader checks each pin and corner. The native transient solver adds the package and die capacitance at each selected PEX port. It solves the piecewise linear I/V equations at each step and checks the residual with the actual currents. |
+| `hs_reach_repeater_audit` | Item 801. The functions in `include/kr/hs_reach_repeater_audit.hpp` and `src/hs_reach_repeater_audit.cpp` measure one xSignal from the source to the port. See `tests/test_hs_reach_repeater_audit.cpp`. |
 | `serdes_com` | [Offline SerDes channel simulation](#offline-serdes-channel-simulation-item-651) (`include/kr/serdes_com.hpp`, `src/serdes_com.cpp`, `tests/test_serdes_com.cpp`). Touchstone channel qualification, AMI reference equalizers, statistical and PRBS eyes, and Annex 93A channel operating margin. |
 | `routing_plan` | Declarative versioned JSON routing plan schema and headless multi-stage pipeline orchestrator (`include/kr/routing_plan.hpp`, `src/routing_plan.cpp`; plan item 72): strict RFC 8259 JSON parser with unknown-key rejection, canonical deterministic serializer, step-level improvement gate with automatic pre-stage `RouteResult` rollback, single consolidated verdict/JSON report, and built-in/injectable stage adapters. |
 | `bus_guidance` | Deterministic endpoint-clustered bus corridors, user-layer guide polylines, and allow-listed Hungarian pin/target swapping (`include/kr/bus_guidance.hpp`, `src/bus_guidance.cpp`; plan item 70 PR 1): co-located signal-bus clustering with middle-out routing order, parallel offset corridor lanes, neighbour-attraction cost scoring, pre-route stub layer-swap crossing elimination, KiCad `User.*` (`gr_line`/`gr_poly`/`gr_arc`/`gr_text`) guide parsing with soft/hard corridor scoring, exact integer Kuhn–Munkres pin/channel/diff-pair-polarity swapping with strict allow-list enforcement, deterministic `schema_version: 1` ECO JSON reporting, and lossless `.kicad_pcb` pad-net byte-span rewriting. Plan item 131 adds `BusLaneOrder` and `compute_bus_lane_order()` for opt-in `--bus-lane-orders` candidate evaluation in `router.cpp` and `router_negotiate.cpp`. |
@@ -2816,6 +2817,31 @@ DC policy, RMS and maximum errors, minimum sampled passivity margin, port map an
 `tests/test_em3d_macromodel.cpp` compares a two-port step with the direct RLC circuit,
 checks a three-port transmission and rejects active, unstable and incorrectly mapped models.
 Set `KR_TEST_NGSPICE=1` to repeat the transient test with ngspice.
+
+## High-speed channel reach (item 801)
+
+Call `audit_hs_reach` with the board, the xSignal and the channel limits.
+Use `redriver`, `retimer` or `common_mode_choke` for the applicable series part.
+Give the input and output pins for each part. Supply the layer loss at Nyquist
+in dB per inch. To use a stackup estimate, add the conductor and dielectric
+losses in dB per metre. Multiply the sum by 0.0254.
+
+The audit puts each trace and via before the receiver on its net.
+The reach calculator checks each repeater input. A redriver keeps the
+incoming jitter and adds its own jitter. A retimer starts a new clock
+segment after the input check. A failed input stays in the report.
+The port and the far end of the cable have separate limits. The locations
+give the clock source and receiver for each eye. USB4 permits at most
+two retimers. The last active part cannot be a redriver.
+
+Supply a capacitance curve for each extra fitted data pin. The audit treats
+each such pin as a shunt load. It cannot infer the load from a part name.
+Supply the minimum hold voltage and maximum rail voltage for each power
+clamp. The rail list comes from the caller. The audit checks the differential
+choke loss at three times the Nyquist frequency. It checks both S_cd21 and
+S_cd21/S_dd21 from Nyquist through the third harmonic. Missing data gives
+`unassessed`. Only `pass` meets the limits. This is a loss and jitter budget.
+Use the SerDes simulation for a waveform analysis.
 
 ## Offline SerDes channel simulation (item 651)
 
