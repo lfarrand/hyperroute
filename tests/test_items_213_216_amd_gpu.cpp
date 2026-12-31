@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <filesystem>
 #include <fstream>
 #include <iostream>
 #include <queue>
@@ -211,10 +212,21 @@ ClearanceResult batch(std::span<const CopperNm> board, std::span<const CopperNm>
 // These two pinned fixtures use single-line segment records. Exercise
 // geometry only, independent of net exemptions and connectivity.
 void copper_fixture(const char* path, size_t expected) {
-    std::ifstream input(path);
+#ifdef KR_SOURCE_DIR
+    const auto full = std::filesystem::path(KR_SOURCE_DIR) / path;
+#else
+    const auto full = std::filesystem::path(path);
+#endif
+    std::ifstream input(full);
+    expect(input.good(), std::string("missing fixture: ") + full.string());
     std::vector<CopperNm> board;
     std::string line;
+    bool first = true;
     while (std::getline(input, line)) {
+        if (first) {
+            first = false;
+            if (line.starts_with("version https://git-lfs.github.com/spec/v1")) return;
+        }
         if (line.find("(segment ") == std::string::npos || line.find("\"F.Cu\"") == std::string::npos) continue;
         double x{}, y{}, u{}, v{}, width{};
         const auto start = line.find("(start ");

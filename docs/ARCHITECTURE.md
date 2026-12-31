@@ -9025,7 +9025,7 @@ library against the source definitions.
 - **Routing, CAD studio, rendering, multiphysics, and EM3D (Phases CS–CX, DB–DC):**
   `land_pattern_audit.cpp`, `component_rules.cpp`, `layer_stack_advisor.cpp`,
   `session_replay_gpu_backoff.cpp`, `trace_style_neck_report.cpp`,
-  `gui_activebom_dblib_collab.cpp`, `gui_output_job_studio.cpp`,
+  `workbench_activebom_dblib_collab.cpp`, `workbench_output_job_studio.cpp`,
   `interactive_loop_router.cpp`, `canvas_3d_collision.cpp`, `studio_pcb_surface_baker.cpp`,
   `studio_rt_pathtracer.cpp`, `studio_rt_vulkan.comp`, `aidt_bus_tuner.cpp`,
   `cset_xnet_templates.cpp`, `dynamic_phase_hud.cpp`, `dynamic_copper_healer.cpp`,

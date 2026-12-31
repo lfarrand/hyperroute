@@ -1184,9 +1184,8 @@ class ReleaseZips(unittest.TestCase):
             self._tree(d)
             path = os.path.join(d, "hyperroute-v1.2.3-linux-x86_64.zip")
             with zipfile.ZipFile(path, "w") as zf:
-                for m in ("README.md", "LICENSE", "NOTICE"):
-                    zf.writestr(m, "x")
-                zf.writestr("hyperroute", "#!/bin/sh\necho hyperroute 1.2.3\n")
+                for m in cz.expected("cli", "linux-x86_64", self.SOURCES):
+                    zf.writestr(m, "#!/bin/sh\necho hyperroute 1.2.3\n" if m == "hyperroute" else "x")
             self.assertEqual(cz.zip_problems(path, "1.2.3", self.SOURCES, run=True), [])
             self.assertEqual(cz.zip_problems(path, "1.2.4", self.SOURCES, run=True)[-1],
                              "hyperroute --version printed 'hyperroute 1.2.3', not hyperroute 1.2.4")

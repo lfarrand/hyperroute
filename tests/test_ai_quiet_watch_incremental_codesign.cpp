@@ -58,8 +58,14 @@ TEST_CASE("Watch caps the strongest distinct actionable hazards independent of s
         REQUIRE(watch.edit(1, 0, board));
         auto pass = watch.begin_pass(250);
         REQUIRE(pass);
-        WatchAdvisory a{"decoupling", "C0", "VDD", "Shorten loop", {}, false,
-                        WatchEvidence::SolverVerified, 1, {}, {}, "Top"};
+        WatchAdvisory a{};
+        a.rule = "decoupling";
+        a.object = "C0";
+        a.net = "VDD";
+        a.note = "Shorten loop";
+        a.evidence = WatchEvidence::SolverVerified;
+        a.confidence = 1;
+        a.layer = "Top";
         for (int i = 0; i < 64; ++i) {
             const int id = reverse ? 63 - i : i;
             a.object = "C" + std::to_string(id);

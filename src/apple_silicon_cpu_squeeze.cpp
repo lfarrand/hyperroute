@@ -56,15 +56,18 @@ std::vector<std::uint8_t> clearance_mask(Box q, std::span<const Box> boxes,
         for (; i + 4 <= boxes.size(); i += 4) {
             const auto* b = boxes.data() + i;
             auto gather = [b](std::int32_t Box::*field) -> int32x4_t {
-                return {b[0].*field, b[1].*field, b[2].*field, b[3].*field};
+                const std::int32_t lanes[4] = {b[0].*field, b[1].*field, b[2].*field, b[3].*field};
+                return vld1q_s32(lanes);
             };
             auto hit = vceqq_s32(gather(&Box::layer), vdupq_n_s32(q.layer));
             hit = vandq_u32(hit, vcleq_s32(gather(&Box::left), vdupq_n_s32(q.right)));
             hit = vandq_u32(hit, vcgeq_s32(gather(&Box::right), vdupq_n_s32(q.left)));
             hit = vandq_u32(hit, vcleq_s32(gather(&Box::bottom), vdupq_n_s32(q.top)));
             hit = vandq_u32(hit, vcgeq_s32(gather(&Box::top), vdupq_n_s32(q.bottom)));
+            std::uint32_t hit_lanes[4]{};
+            vst1q_u32(hit_lanes, hit);
             for (unsigned lane = 0; lane < 4; ++lane)
-                out[i + lane] = hit[lane] != 0;
+                out[i + lane] = hit_lanes[lane] != 0;
         }
     }
 #endif

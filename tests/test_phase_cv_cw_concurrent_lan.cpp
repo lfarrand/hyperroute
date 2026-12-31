@@ -240,7 +240,7 @@ TEST_CASE("Malformed revisions cannot mutate the visible snapshot", "[offline]")
 
 } // namespace
 
-TEST_CASE("Encrypted host authenticates session, genesis and unique seat", "[lan]") {
+TEST_CASE("Encrypted host authenticates session, genesis and unique seat", "[lan][live_view]") {
     LanSession host("base");
     auto key = random_secret();
     auto port = host.listen(local, key);
@@ -271,7 +271,7 @@ TEST_CASE("Encrypted host authenticates session, genesis and unique seat", "[lan
     CHECK(reconnect.get());
 }
 
-TEST_CASE("Four live editor threads broadcast, arbitrate and replay on reconnect", "[lan]") {
+TEST_CASE("Four live editor threads broadcast, arbitrate and replay on reconnect", "[lan][live_view]") {
     LanSession host("board", 4);
     auto token = random_secret();
     auto port = host.listen(local, token);

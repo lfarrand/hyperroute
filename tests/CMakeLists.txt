@@ -434,6 +434,7 @@ add_executable(kr_tests
   test_phase_cy_cx_timemachine_viewonly.cpp
   test_phase_db_sbr_fieldcalc_comp.cpp
   test_phase_dc_thermal_mqs_vibro.cpp
+  test_gui_ai_design_review_board.cpp
 )
 if(KR_HAS_CONCURRENT_LAN)
   target_sources(kr_tests PRIVATE test_phase_cv_cw_concurrent_lan.cpp)
@@ -458,12 +459,13 @@ foreach(_standalone_test IN ITEMS
   add_executable(kr_test_${_standalone_test} test_${_standalone_test}.cpp)
   kr_link_core(kr_test_${_standalone_test})
   target_include_directories(kr_test_${_standalone_test} PRIVATE ${CMAKE_SOURCE_DIR}/src ${CMAKE_CURRENT_SOURCE_DIR})
+  target_compile_definitions(kr_test_${_standalone_test} PRIVATE KR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
   if(MSVC)
     target_compile_options(kr_test_${_standalone_test} PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
   else()
     target_compile_options(kr_test_${_standalone_test} PRIVATE -Wall -Wextra $<$<BOOL:${KR_WERROR}>:-Werror>)
   endif()
-  add_test(NAME ${_standalone_test} COMMAND kr_test_${_standalone_test})
+  add_test(NAME ${_standalone_test} COMMAND kr_test_${_standalone_test} WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endforeach()
 if(APPLE)
   target_compile_definitions(kr_test_items_213_216_metal_gpu PRIVATE KR_METAL_TABLES=1)

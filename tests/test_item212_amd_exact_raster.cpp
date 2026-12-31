@@ -6,6 +6,7 @@
 
 #include <climits>
 #include <cstdlib>
+#include <filesystem>
 #include <stdexcept>
 #include <fstream>
 #include <random>
@@ -148,7 +149,12 @@ struct Layer {
 // Read the actual copper outlines and every straight track on each side.
 // The fixture is in mm, Y down. Convert its decimal coordinates to integer nm.
 std::vector<Layer> board() {
-    std::ifstream file("tests/fixtures/protection_switch/usb_c.kicad_pcb");
+#ifdef KR_SOURCE_DIR
+    const auto fixture = std::filesystem::path(KR_SOURCE_DIR) / "tests/fixtures/protection_switch/usb_c.kicad_pcb";
+#else
+    const auto fixture = std::filesystem::path("tests/fixtures/protection_switch/usb_c.kicad_pcb");
+#endif
+    std::ifstream file(fixture);
     REQUIRE(file.good());
     std::ostringstream text;
     text << file.rdbuf();
