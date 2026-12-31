@@ -265,6 +265,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `regulator_feedback` | Item 461 adds a separate check in `include/kr/regulator_feedback.hpp` and `src/regulator_feedback.cpp`. The check joins the selected assembly to the board by footprint index. It traces the fitted pins and uses the resistance parser from `current_infer`. The check uses explicit data sheet limits. The nominal rail estimate and the router do not participate. |
 | `eco_reqif_governance` | Item 687. `include/kr/eco_reqif_governance.hpp` and `src/eco_reqif_governance.cpp` check signed change approvals and ReqIF coverage for each assembly. `tests/test_eco_reqif_governance.cpp` exercises both offline. |
 | `assembly_variant` | The read-only check in `include/kr/assembly_variant.hpp` and `src/assembly_variant.cpp` makes one list for each selected assembly (item 199). The key is the footprint UUID and instance path. The list keeps fit, BOM and position decisions separate. Items 200 and 201 use `AssemblyVariantReport::parts`. The board audit adds the list and the item 170 witnesses only on request. |
+| `variant_i2c_startup_audit` | Item 986. `include/kr/variant_i2c_startup_audit.hpp` and `src/variant_i2c_startup_audit.cpp` compare fitted circuits and check single-master I²C and SMBus startup. See [Variant circuits and bus startup](#variant-circuits-and-bus-startup). |
 | `compliance_audit` | Item 685. `include/kr/compliance_audit.hpp` and `src/compliance_audit.cpp` screen dated declarations for fitted parts and compare alternate ratings. See `tests/test_compliance_audit.cpp` for XML and JSON examples. |
 | `plm_bom_reconcile` | Item 688. `include/kr/plm_bom_reconcile.hpp` and `src/plm_bom_reconcile.cpp` compare the approved BOM, released export and engineering candidate offline. A persistent line ID survives part renames. The JSON change order records all three input hashes, production conflicts and reviewer decisions. The CSV lists only changes against the released BOM and unresolved holds. Neither output writes to a product system. |
 | `variant_cost` | `include/kr/variant_cost.hpp` and `src/variant_cost.cpp` calculate the cost of fitted parts from local offers (item 463). The caller selects one channel (JLCPCB assembly, LCSC component supply or another source), one currency and an inclusive range of stock dates. The calculation groups fitted parts by exact `Manufacturer`, MPN (order code) and footprint, independent of the export flags. It applies the minimum order and pack size to the quantity for all boards before it selects the price break. Each subtotal identifies one public offer and gives the amount in millionths of a currency unit. If a part has no valid quote, the report gives the reason and omits the total. |
@@ -1117,6 +1118,55 @@ index into `purchases`. Each purchase gives the stock date as [year, month, day]
 The allocator applies the minimum order and rounds up to full packs once for all
 units assigned to an offer. The purchase cannot exceed the stock. A shortage
 report retains the maximum number of units that the order can fit.
+
+## Variant circuits and bus startup
+
+Call `compare_variant_circuits` with the baseline assembly first. Use one
+`AssemblyVariantReport` for each build of the same board. Supply one link per
+part in the circuit model. Split copper at pads and junctions. Give each segment
+its length in whole micrometres. Use the same node name only for the same point.
+
+Each row retains all copper. Only fitted parts add electrical links. BOM and
+position file filters have no effect on fit. Each cell gives the function,
+its condition and the fit decisions for its members. The `changed` flag compares
+the condition with the first row. Each decision gives the part ID, the source
+of its DNP flag and the stubs at its pads. A stub starts at a free pad. It ends
+at the first branch, fitted pad or declared terminal. The length is the sum of
+the intervening segments. A through pad or a loose track with two free ends
+does not give a stub.
+
+Declare the member references and the ordered terminals of each required path.
+A feedback divider needs the output, sense and return terminals. Each leg must
+have a path through fitted members without a detour through another terminal.
+A copper short fails this check. A jumper group permits at most one fitted link.
+For a pass FET, give the minimum gate voltage, maximum source voltage and maximum
+threshold in millivolts. The minimum gate-to-source voltage must exceed the
+threshold. Give the gate path if its bias depends on fitted parts. A missing
+bias path leaves the bias unknown. This check does not predict on-resistance.
+
+Call `solve_i2c_startup` with one to eight targets and an expansion budget.
+Use unshifted addresses from `0x08` through `0x77`. Each strap map gives one
+permitted assembly choice. The default map leaves all reset addresses unchanged.
+For each reset case, list the active enables and asserted resets. A common GPIO
+name controls all targets on that line. A missing pin name means that the
+target has no such control. A disable, reset or brownout clears a volatile
+address. Use `prior_addresses` and `brownout` to describe a partial power loss.
+
+The model permits one mux. Channel zero on a target means the main bus.
+Channel zero on the mux disconnects the branches. Declare the mux channel for
+each reset case. An unknown channel gives an inconclusive result. A command
+must have exactly one listener on the selected bus. This includes the mux.
+The final state must let the master reach each target at its required address
+on its own channel. Different branches can reuse an address.
+
+The breadth-first search counts one expansion for one strap and its full set
+of reset cases. It uses the input order for targets and straps. It tries mux
+channels in numeric order. A brownout is an external event, never a command
+that the solver can use to reach the goal. `replay_i2c_startup` checks each
+candidate sequence from every reset case. Only a successful replay gives
+`feasible`. A rejected replay does not prove that all sequences fail. Only an
+empty search queue gives `infeasible`. If the budget stops the search, the
+result is `inconclusive` with `budget_exhausted`.
 
 ## Offline BOM change orders (item 688)
 

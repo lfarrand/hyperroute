@@ -227,6 +227,7 @@ add_library(kr_core STATIC
   src/finding_order.cpp
   src/finding_page.cpp
   src/assembly_variant.cpp
+  src/variant_i2c_startup_audit.cpp
   src/compliance_audit.cpp
   src/eco_reqif_governance.cpp
   src/plm_bom_reconcile.cpp
@@ -1518,6 +1519,7 @@ if(KR_BUILD_TESTS)
   add_subdirectory(tests)
   target_sources(kr_tests PRIVATE tests/test_cut_capacity.cpp)
   target_sources(kr_tests PRIVATE tests/test_solder_thermal_jumper_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_variant_i2c_startup_audit.cpp)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
       src/gui_local_ai_panel.cpp
