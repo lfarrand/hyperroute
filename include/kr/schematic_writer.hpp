@@ -90,6 +90,11 @@ std::string import_pin_table(std::string_view name, std::string_view csv,
 // power:PWR_FLAG, and power:<RAIL> (GND, +3V3, +5V, +12V, VCC, VDD, or any named rail).
 std::optional<SchematicLibSymbol> builtin_schematic_lib_symbol(std::string_view lib_id);
 
+// The editor and the offline library use the same parts.
+const std::map<std::string, SchematicLibSymbol>& builtin_schematic_symbols();
+const std::string& companion_symbol_library();
+std::string use_companion_symbols(std::string_view sheet);
+
 SchematicLibSymbol read_schematic_library_symbol(const KiCadSExpr& node, std::string_view source);
 
 namespace detail {
@@ -261,6 +266,7 @@ struct SchematicProjectSpec {
     SchematicSheetSpec root_sheet;
     std::vector<SchematicSheetSpec> child_sheets;
     std::vector<SchematicLibSymbol> shared_lib_symbols;
+    bool register_symbol_library = false;
 };
 
 struct GeneratedSchematicFile {
@@ -280,7 +286,8 @@ SchematicProjectSpec parse_schematic_spec_json(std::string_view json_text);
 
 // Write generated schematic files into output_dir (creates parent directories as needed).
 void write_schematic_project_files(const std::string& output_dir,
-                                   const std::vector<GeneratedSchematicFile>& files);
+                                   const std::vector<GeneratedSchematicFile>& files,
+                                   bool register_symbol_library = false);
 
 // Serialize a project creation summary as deterministic JSON.
 std::string schematic_create_report_json(const std::string& project_name,
@@ -382,6 +389,7 @@ struct SchematicEditSpec {
 
 struct SchematicEditBatch {
     std::vector<SchematicEditSpec> sheet_edits;
+    bool register_symbol_library = false;
 };
 
 struct SchematicEditResult {

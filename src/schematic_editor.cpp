@@ -3,6 +3,7 @@
 #include "kr/schematic_editor.hpp"
 
 #include "gui_runner.hpp"
+#include "file_set.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
@@ -269,15 +270,27 @@ void SchematicEditor::bind_erc(std::uint64_t checked_revision, std::string_view 
     selection_.reset();
 }
 
-void SchematicEditor::run_erc(const std::string& cli) {
+void SchematicEditor::use_companion_library() {
+    Files converted;
+    for (const auto& [name, sheet] : files_) converted.emplace(name, use_companion_symbols(sheet));
+    if (files_ == converted) return;
+    files_.swap(converted);
+    invalidate();
+}
+
+void SchematicEditor::run_erc(const std::string& cli, bool register_symbol_library) {
     const auto checked = revision_;
     TemporaryProject project;
     std::vector<GeneratedSchematicFile> copies;
-    for (const auto& [file, sheets] : instances_) copies.push_back({file, files_.at(file), {}});
+    for (const auto& [file, sheets] : instances_) {
+        const auto& text = files_.at(file);
+        copies.push_back({file, register_symbol_library ? use_companion_symbols(text) : text, {}});
+    }
     if (!settings_.empty()) {
         copies.push_back({gui_path_text(gui_path(root_).replace_extension(".kicad_pro")), settings_, {}});
     }
     write_schematic_project_files(gui_path_text(project.dir), copies);
+    if (register_symbol_library) detail::publish_with_symbol_library(project.dir / gui_path(root_), {});
     GuiProcessRunner process;
     if (process.start(cli, {"sch", "erc", "--format", "json", "--units", "mm", "--output",
                             gui_path_text(project.dir / "report.json"), gui_path_text(project.dir / gui_path(root_))},

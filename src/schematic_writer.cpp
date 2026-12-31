@@ -24,6 +24,7 @@
 #include "kr/board_input.hpp"
 #include "assembly_csv.hpp"
 #include "strict_json.hpp"
+#include "file_set.hpp"
 
 namespace fs = std::filesystem;
 
@@ -1951,6 +1952,141 @@ std::optional<SchematicLibSymbol> builtin_schematic_lib_symbol(std::string_view 
     return std::nullopt;
 }
 
+const std::map<std::string, SchematicLibSymbol>& builtin_schematic_symbols() {
+    static const auto parts = [] {
+        std::map<std::string, SchematicLibSymbol> result;
+        auto add = [&](const std::string& id) {
+            auto part = builtin_schematic_lib_symbol(id).value();
+            part.lib_id = id;
+            result.emplace(id, std::move(part));
+        };
+        for (auto id : {"Device:R", "Device:C", "Device:C_Polarized", "Device:L", "Device:D", "Device:LED",
+                        "Device:Q_NMOS_GSD", "Device:Q_PMOS_GSD", "Device:Q_NPN_BCE", "Device:Q_PNP_BCE",
+                        "Device:Fuse", "Device:Crystal", "Switch:SW_Push", "Amplifier_Operational:OpAmp",
+                        "Regulator_Linear:LDO", "Connector:TestPoint", "power:GND", "power:+3V3",
+                        "power:+5V", "power:+12V", "power:VCC", "power:VDD", "power:PWR_FLAG"}) add(id);
+        for (int i = 2; i <= 8; ++i) add("Connector_Generic:Conn_01x0" + std::to_string(i));
+        return result;
+    }();
+    return parts;
+}
+
+const std::string& companion_symbol_library() {
+    static const auto library = [] {
+        std::string text = "(kicad_symbol_lib (version 20251024) (generator hyperroute)\n";
+        for (const auto& [id, part] : builtin_schematic_symbols()) {
+            auto local = part;
+            local.lib_id = symbol_short_name(id);
+            text += format_lib_symbol_sexpr(local);
+        }
+        return text + ")\n";
+    }();
+    return library;
+}
+
+namespace {
+bool same_symbol(const KiCadSExpr& a, const KiCadSExpr& b) {
+    return a.is_list == b.is_list && a.atom == b.atom &&
+           std::equal(a.items.begin(), a.items.end(), b.items.begin(), b.items.end(), same_symbol);
+}
+
+std::string register_companion(const std::optional<std::string>& original) {
+    std::string table = original.value_or("(sym_lib_table\n\t(version 7)\n)\n");
+    const auto root = parse_kicad_sexpr(table);
+    if (root.head() != "sym_lib_table") throw std::invalid_argument("Expected a symbol library table.");
+    constexpr std::string_view uri = "${KIPRJMOD}/HyperRoute.kicad_sym";
+    bool found = false;
+    for (const auto* lib : root.find_all("lib")) {
+        const auto field = [&](std::string_view key) -> const std::string& {
+            const auto nodes = lib->find_all(key);
+            if (nodes.size() != 1 || nodes.front()->size() != 2)
+                throw std::invalid_argument("Invalid symbol library field " + std::string(key));
+            return nodes.front()->atom_at(1);
+        };
+        if (field("name") != "HyperRoute") continue;
+        if (found || field("type") != "KiCad" || field("uri") != uri || lib->find("disabled"))
+            throw std::invalid_argument("Check the existing HyperRoute entry in sym-lib-table.");
+        found = true;
+    }
+    if (!found) {
+        const auto pos = root.byte_end - 1;
+        table.insert(pos, std::string(table[pos - 1] == '\n' ? "" : "\n") +
+            "\t(lib (name \"HyperRoute\") (type \"KiCad\") (uri " + quote_kicad_string(uri) +
+            ") (options \"\") (descr \"HyperRoute built-in symbols\"))\n");
+    }
+    return table;
+}
+}  // namespace
+
+std::string use_companion_symbols(std::string_view sheet) {
+    const auto root = parse_kicad_sexpr(sheet);
+    const auto* libs = root.find("lib_symbols");
+    if (!libs) return std::string(sheet);
+    std::map<std::string, const KiCadSExpr*> entries;
+    for (const auto* sym : libs->find_all("symbol")) {
+        if (!entries.emplace(sym->atom_at(1), sym).second)
+            throw std::invalid_argument("Duplicate embedded symbol " + sym->atom_at(1));
+    }
+    std::map<std::string, std::string> replacements;
+    std::vector<ByteSpanPatch> patches;
+    for (const auto& [id, part] : builtin_schematic_symbols()) {
+        const auto target = "HyperRoute:" + symbol_short_name(id);
+        const auto existing = entries.find(target);
+        const auto source = entries.find(id);
+        if (existing == entries.end() && source == entries.end()) continue;
+
+        // A user library can have the same name as a built-in part.
+        auto expected = parse_kicad_sexpr(format_lib_symbol_sexpr(part));
+        if (existing != entries.end()) {
+            expected.items[1].atom = target;
+            if (!same_symbol(*existing->second, expected))
+                throw std::invalid_argument("Different embedded symbol " + target);
+            expected.items[1].atom = id;
+        }
+        if (source == entries.end() || !same_symbol(*source->second, expected)) continue;
+        const auto& node = *source->second;
+        replacements[id] = quote_kicad_string(target);
+        if (existing != entries.end()) {
+            const auto [start, end] = line_trim_span(sheet, node.byte_start, node.byte_end);
+            patches.push_back({start, end, {}});
+        } else {
+            patches.push_back({node.items[1].byte_start, node.items[1].byte_end, replacements.at(id)});
+        }
+    }
+    for (const auto* placed : root.find_all("symbol")) {
+        const auto* lib = placed->find("lib_id");
+        if (!lib || !replacements.contains(lib->atom_at(1))) continue;
+        const auto& id = lib->items[1];
+        patches.push_back({id.byte_start, id.byte_end, replacements.at(id.atom)});
+    }
+    return apply_byte_patches(sheet, patches);
+}
+
+void detail::publish_with_symbol_library(const fs::path& root, std::vector<FileUpdate> files) {
+    const auto project = fs::absolute(root).parent_path();
+    std::set<fs::path> sheets;
+    for (const auto& file : files) {
+        if (file.path.extension() != ".kicad_sch" || !sheets.insert(file.path.lexically_normal()).second)
+            throw std::invalid_argument("Each sheet needs a distinct .kicad_sch file.");
+    }
+    // KiCad loads the project table only when the root has a project file.
+    const std::string empty_project = "{}\n";
+    FileUpdate settings(fs::path(root).replace_extension(".kicad_pro"));
+    if (!settings.original) {
+        settings.candidate = &empty_project;
+        files.push_back(std::move(settings));
+    }
+    auto& library = files.emplace_back(project / "HyperRoute.kicad_sym");
+    library.candidate = &companion_symbol_library();
+    if (library.original && *library.original != *library.candidate)
+        throw std::invalid_argument("The project has a different HyperRoute.kicad_sym file.");
+    auto& table = files.emplace_back(project / "sym-lib-table");
+    const auto updated = register_companion(table.original);
+    table.candidate = &updated;
+    for (const auto& file : files) fs::create_directories(file.path.parent_path());
+    publish_files(files, {});
+}
+
 std::vector<GeneratedSchematicFile> generate_schematic_project(const SchematicProjectSpec& spec) {
     const std::string root_file = normalize_rel_path(spec.root_sheet.file_name);
     if (!is_safe_relative_sheet_path(root_file)) {
@@ -2080,7 +2216,7 @@ std::vector<GeneratedSchematicFile> generate_schematic_project(const SchematicPr
 
         GeneratedSchematicFile gen;
         gen.relative_path = rel;
-        gen.content = o.str();
+        gen.content = spec.register_symbol_library ? use_companion_symbols(o.str()) : o.str();
         gen.sha256 = input_sha256(gen.content);
         return gen;
     };
@@ -2120,7 +2256,7 @@ SchematicProjectSpec parse_schematic_spec_json(std::string_view json_text) {
         throw std::invalid_argument("schematic JSON specification must be an object");
     }
     reject_unknown_keys(
-        root, {"schema_version", "project_name", "lib_symbols", "root_sheet", "child_sheets"},
+        root, {"schema_version", "project_name", "lib_symbols", "root_sheet", "child_sheets", "register_symbol_library"},
         "schematic_spec");
 
     const int sv = static_cast<int>(std::llround(get_num(root, "schema_version", 0.0, true)));
@@ -2130,6 +2266,7 @@ SchematicProjectSpec parse_schematic_spec_json(std::string_view json_text) {
 
     SchematicProjectSpec spec;
     spec.project_name = get_str(root, "project_name", "project");
+    spec.register_symbol_library = get_bool(root, "register_symbol_library");
 
     if (auto it = root.obj_val.find("lib_symbols"); it != root.obj_val.end()) {
         if (it->second.kind != JsonValue::Kind::Array) {
@@ -2158,15 +2295,21 @@ SchematicProjectSpec parse_schematic_spec_json(std::string_view json_text) {
 }
 
 void write_schematic_project_files(const std::string& output_dir,
-                                   const std::vector<GeneratedSchematicFile>& files) {
+                                   const std::vector<GeneratedSchematicFile>& files,
+                                   bool register_symbol_library) {
     const fs::path base(output_dir);
+    std::vector<detail::FileUpdate> writes;
     fs::create_directories(base);
     for (const auto& f : files) {
         if (!is_safe_relative_sheet_path(f.relative_path)) {
             throw std::invalid_argument("unsafe output path: " + f.relative_path);
         }
-        write_text_file((base / fs::path(f.relative_path)).string(), f.content);
+        const auto target = base / fs::path(f.relative_path);
+        if (register_symbol_library) writes.emplace_back(target).candidate = &f.content;
+        else write_text_file(target.string(), f.content);
     }
+    if (register_symbol_library)
+        detail::publish_with_symbol_library(base / fs::path(files.at(0).relative_path), std::move(writes));
 }
 
 std::string schematic_create_report_json(const std::string& project_name,
@@ -2943,6 +3086,8 @@ SchematicEditBatch parse_schematic_edit_json(std::string_view json_text) {
     }
 
     SchematicEditBatch batch;
+    batch.register_symbol_library = get_bool(root, "register_symbol_library");
+    root.obj_val.erase("register_symbol_library");
     if (auto it = root.obj_val.find("sheets"); it != root.obj_val.end()) {
         reject_unknown_keys(root, {"schema_version", "sheets"}, "schematic_edit_batch");
         if (it->second.kind != JsonValue::Kind::Array) {
@@ -2972,6 +3117,8 @@ std::vector<SchematicEditResult> apply_schematic_project_edits(
          output_path.substr(output_path.size() - 10) == ".kicad_sch");
 
     std::vector<SchematicEditResult> results;
+    results.reserve(batch.sheet_edits.size());
+    std::vector<detail::FileUpdate> writes;
     for (const auto& es : batch.sheet_edits) {
         const std::string rel = es.target_sheet.empty() ? root_name : normalize_rel_path(es.target_sheet);
         if (!is_safe_relative_sheet_path(rel)) {
@@ -2995,8 +3142,23 @@ std::vector<SchematicEditResult> apply_schematic_project_edits(
                 dst_file = fs::path(output_path) / fs::path(rel);
             }
         }
-        write_text_file(dst_file.string(), r.updated_text);
-        results.push_back(std::move(r));
+        if (batch.register_symbol_library) {
+            r.updated_text = use_companion_symbols(r.updated_text);
+            r.output_sha256 = input_sha256(r.updated_text);
+            r.modified = r.input_sha256 != r.output_sha256;
+            auto& update = writes.emplace_back(dst_file);
+            if (src_file == dst_file && update.original != raw)
+                throw std::runtime_error("The schematic changed during the edit.");
+            update.candidate = &results.emplace_back(std::move(r)).updated_text;
+        } else {
+            write_text_file(dst_file.string(), r.updated_text);
+            results.push_back(std::move(r));
+        }
+    }
+    if (batch.register_symbol_library) {
+        const fs::path out(output_path);
+        const auto root = output_path.empty() ? root_p : (out_is_single_file ? out : out / root_name);
+        detail::publish_with_symbol_library(root, std::move(writes));
     }
     return results;
 }

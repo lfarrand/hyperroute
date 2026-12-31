@@ -394,3 +394,24 @@ TEST_CASE("KiCad checks the open pin and reads both saved sheets", "[item420][li
 }
 
 }  // namespace
+
+TEST_CASE("KiCad checks all built-in symbols with the project library", "[item420][item1044][live420]") {
+    if (!std::getenv("KR_ITEM420_LIVE_DIR")) SKIP("Set KR_ITEM420_LIVE_DIR for live ERC.");
+    SchematicProjectSpec spec;
+    spec.project_name = "all";
+    spec.root_sheet.file_name = "all.kicad_sch";
+    int i = 0;
+    for (const auto& [id, lib] : builtin_schematic_symbols()) {
+        const double x = 25.4 + 38.1 * (i % 6);
+        const double y = 25.4 + 31.75 * (i / 6);
+        spec.root_sheet.symbols.push_back(part(id, lib.ref_prefix + std::to_string(++i), lib.default_value, x, y));
+        for (const auto& pin : lib.pins)
+            spec.root_sheet.no_connects.push_back({x + pin.at_x_mm, y - pin.at_y_mm, {}});
+    }
+    REQUIRE(i == 30);
+    const auto file = generate_schematic_project(spec).front();
+    SchematicEditor editor(file.relative_path, {{file.relative_path, file.content}});
+    editor.run_erc("kicad-cli", true);
+    for (const auto& marker : editor.markers()) FAIL_CHECK(marker.description);
+    CHECK(editor.markers().empty());
+}

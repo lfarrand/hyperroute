@@ -432,6 +432,44 @@ def _build_placed_routed_pcb(sch_dir):
 
 
 class SchematicWriterLiveTests(unittest.TestCase):
+    def test_project_symbol_library(self):
+        router = _find_router()
+        cli = shutil.which("kicad-cli")
+        if not router or not cli:
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("Install KiCad and set KR_ROUTER.")
+            self.skipTest("This test needs KiCad and HyperRoute.")
+
+        with tempfile.TemporaryDirectory(prefix="hr-symbols-") as directory:
+            spec = _two_sheet_spec()
+            spec["register_symbol_library"] = True
+            # This fixture does not need a footprint library.
+            for sheet in [spec["root_sheet"], *spec["child_sheets"]]:
+                for symbol in sheet["symbols"]:
+                    symbol.pop("footprint", None)
+            source = os.path.join(directory, "spec.json")
+            with open(source, "w", encoding="utf-8") as stream:
+                json.dump(spec, stream)
+            result = _run([router, "--sch-create", source, "--sch-out", directory])
+            self.assertEqual(result.returncode, 0, result.stderr)
+            root = os.path.join(directory, "item400_filter.kicad_sch")
+            report = os.path.join(directory, "erc.json")
+
+            def check():
+                result = _run([cli, "sch", "erc", "--format", "json", "--severity-all",
+                               "--output", report, root])
+                self.assertEqual(result.returncode, 0, result.stderr)
+                data = _read_json(report)
+                self.assertEqual(data["kicad_version"], "10.0.9")
+                self.assertEqual(len(data["sheets"]), 2)
+                return [v for sheet in data["sheets"] for v in sheet["violations"]]
+
+            self.assertEqual(check(), [])
+            # Check that ERC detects a missing library on this host.
+            os.rename(os.path.join(directory, "HyperRoute.kicad_sym"),
+                      os.path.join(directory, "hidden.kicad_sym"))
+            self.assertIn("lib_symbol_issues", {v["type"] for v in check()})
+
     def test_deterministic_two_sheet_create_edit_sync_and_live_kicad_gates(self):
         require_live = os.environ.get("KR_REQUIRE_LIVE") == "1"
         router = _find_router()
