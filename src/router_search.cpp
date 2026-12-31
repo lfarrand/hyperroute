@@ -2093,6 +2093,17 @@ struct alignas(detail::wave_line) FheurShardWork {
 #pragma warning(pop)
 #endif
 static_assert(alignof(FheurShardWork) == detail::wave_line);
+
+int parallel_search_threads(int requested) {
+    int count;
+    if (requested > 0) {
+        const auto available = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
+        count = std::min(requested, available);
+    } else {
+        count = detail::default_wave_threads();
+    }
+    return std::clamp(count, 1, detail::SingleCcdPool::kMaxThreads);
+}
 }  // namespace
 
 template <bool Paged>
@@ -2424,9 +2435,7 @@ bool GridRouter::activate_coarse_heuristic_impl(Ctx& cx, int net, const std::vec
             detail::SingleCcdPool* use_pool = par_pool;
             int local_want = 1;
             if (!use_pool) {
-                const int hw_t = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-                const int req_t = opt_.threads > 0 ? opt_.threads : detail::default_wave_threads();
-                local_want = std::clamp(std::min(req_t, hw_t), 1, detail::SingleCcdPool::kMaxThreads);
+                local_want = parallel_search_threads(opt_.threads);
                 if (local_want > 1) {
                     if (!par_pool_ || par_pool_->max_threads() < local_want) {
                         par_pool_ = std::make_unique<detail::SingleCcdPool>(local_want);
@@ -4453,9 +4462,7 @@ bool GridRouter::search_window_parallel_impl(Ctx& cx, int net, const std::vector
     }
     if (global_min_key == UINT64_MAX) return false;
 
-    const int hw_threads = static_cast<int>(std::max(1u, std::thread::hardware_concurrency()));
-    const int req_t = opt_.threads > 0 ? opt_.threads : detail::default_wave_threads();
-    const int want_t = std::clamp(std::min(req_t, hw_threads), 1, detail::SingleCcdPool::kMaxThreads);
+    const int want_t = parallel_search_threads(opt_.threads);
     detail::SingleCcdPool* pool = nullptr;
     if (want_t > 1) {
         if (!par_pool_ || par_pool_->max_threads() < want_t) {

@@ -81,11 +81,15 @@ void circle_mask(const Params& p, Point centre, Test test, Mask& out) {
     for (unsigned y = 0; y < p.ny; ++y) {
         const auto dy = static_cast<std::int64_t>(y * p.pitch) - centre.y;
         const auto dy2 = static_cast<std::uint64_t>(dy * dy);
-        if (dy2 > r2) continue;
+        auto* row = out.data() + static_cast<std::size_t>(y) * p.nx;
+        if (dy2 > r2) {
+            // A failed Metal command can leave data in the output buffer.
+            std::fill_n(row, p.nx, 0);
+            continue;
+        }
         // Convert the closed test to a strict test on integer squares.
         const auto limit = r2 - dy2 + closed;
         const auto bound = vdupq_n_u64(limit);
-        auto* row = out.data() + static_cast<std::size_t>(y) * p.nx;
         unsigned x = 0;
         for (; x + 4 <= p.nx; x += 4) {
             const auto dx = vmlaq_n_s32(vdupq_n_s32(static_cast<int>(x * p.pitch) - centre.x),
