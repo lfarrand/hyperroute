@@ -99,6 +99,7 @@ add_executable(kr_tests
   test_pdn_cavity.cpp
   test_mlcc_charge.cpp
   test_sense_tap.cpp
+  test_shunt_spreading_audit.cpp
   test_bypass_reserve.cpp
   test_xsignal.cpp
   test_length_match.cpp
