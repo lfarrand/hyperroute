@@ -68,6 +68,9 @@ TEST_CASE("An aged optocoupler must saturate and release in time", "[item808]") 
     CHECK(high.passed);
     CHECK(high.rise_ns == Approx(1098.61229));
     CHECK(high.margin_a == audit_optocoupler(p).margin_a);
+    p.led_a = 4 * high.required_a;
+    CHECK_FALSE(audit_optocoupler(p).saturated);
+    p.led_a = 0.005;
     p.max_rise_ns = 1000;
     CHECK_FALSE(audit_optocoupler(p).passed);
     p.aging_loss = 0.30;

@@ -411,6 +411,12 @@ TEST_CASE("A bench capture preserves counter wraps and corrects trigger latency"
     CHECK_FALSE(check().passed());
     capture.counter_bits = 4;
     REQUIRE(check().passed());
+    capture.words[1].value = Z;
+    CHECK(check().status == Status::unknown);
+    capture.words[1].value = zero;
+    capture.period_fs = std::numeric_limits<Time>::max();
+    CHECK_FALSE(check().passed());
+    capture.period_fs = ns;
     auto ambiguous = trace;
     ambiguous.digital.insert(ambiguous.digital.begin() + 1, {ns + 1, 0, "bus", X});
     ambiguous.digital.insert(ambiguous.digital.begin() + 2, {ns + 2, 0, "bus", zero});
