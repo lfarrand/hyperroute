@@ -10,12 +10,12 @@
 namespace kr::physics {
 
 enum class Reference { A, B, C };  // Analytic/NAFEMS, published measurement, solver.
-enum class Support { point, radius, ring, volume };
+enum class Support { point, radius, ring, volume, nodal_max };
 enum class Scale { linear, amplitude_db, power_db };
 
 struct Probe {
     Support support = Support::point;
-    double extent = 0;  // m (radius/ring), m^3 (volume), zero for point
+    double extent = 0;  // m (radius/ring), m^3 (volume), zero for point or nodal_max
     std::string location, excitation;
     Reference reference = Reference::A;
     double low_hz = 0, high_hz = 0;
@@ -65,6 +65,7 @@ struct Score {
     std::optional<Convergence> convergence;
     std::vector<std::string> diagnostics;
     bool passed = false;
+    std::complex<double> residual{};  // Observed minus reference at the original sample, in linear units.
 };
 
 int grade(double relative_error);
