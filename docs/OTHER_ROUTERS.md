@@ -13,8 +13,39 @@ brought back into KiCad and judged by KiCad:
   KiCad export, import and DRC excluded).
 - **vias** and **track (mm)**: counted on the routed board.
 
-The latest results are in [BENCHMARKS.md](BENCHMARKS.md#comparison-with-other-autorouters)
-and, per version, in [BENCHMARK_HISTORY.md](BENCHMARK_HISTORY.md).
+## Published comparison on 31 December 2026
+
+[Run 369](https://github.com/lfarrand/hyperroute/actions/runs/50852922166)
+used HyperRoute `2cbd4fd4`. The [archived table](https://github.com/lfarrand/hyperroute/blob/ec9e9e96c2420deafe06baaff888d4b85dd76aa5/README.md)
+gives the exact versions, timeouts, vias and track counts. The [live
+comparison](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)
+moves when the next publication succeeds.
+
+![Archived comparison of eight routers on the demo and KRT suites, run 369](https://github.com/lfarrand/hyperroute/blob/ec9e9e96c2420deafe06baaff888d4b85dd76aa5/summary.svg?raw=true)
+
+| Router | Demos scored | Connected / 2,835 | New DRC | KRT scored | Connected / 4,688 | New DRC |
+|---|---:|---:|---:|---:|---:|---:|
+| HyperRoute | 8/8 | 2,805 | 0 | 21/21 | 3,940 | 0 |
+| Freerouting | 5/8 | 683 | 39 | 13/21 | 1,062 | 33 |
+| fastroute | 2/8 | 179 | 31 | 13/21 | 1,242 | 623 |
+| AutoRoute | 8/8 | 2,473 | 978 | 20/21 | 2,585 | 2,031 |
+| KiCad Routing Tools | 7/8 | 1,377 | 2,579 | 21/21 | 4,674 | 10,182 |
+| pcb-routing | 6/8 | 843 | 0 | 17/21 | 1,645 | 9 |
+| tscircuit | 8/8 | 991 | 1,753 | 18/21 | 1,391 | 4,323 |
+| TraceMaker | 5/8 | 679 | 0 | 14/21 | 1,577 | 0 |
+
+An unscored board contributes no connections or DRC count. A timeout can
+still score if the router saved a usable result. HyperRoute finished five
+demos and ten KRT boards with all connections and no new errors. KiCad
+Routing Tools connected more on KRT but added 10,182 errors. Other adapters,
+including Kelvin and KouRoute, have separate records below. They did not
+participate in this published run.
+
+The [StudyPC default pass](BENCHMARKS.md#studypc-on-31-december-2026)
+used `42e19c128` and connected 3,924 on KRT. The two results have different
+revisions and run conditions. The Actions jobs run on separate shared
+machines. Do not compare their seconds with one another or with StudyPC.
+See [benchmark history](BENCHMARK_HISTORY.md) for earlier versions.
 
 ## PCBench and the 29 development boards (item 289)
 

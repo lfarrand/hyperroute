@@ -4,6 +4,12 @@ HyperRoute (`hyperroute`) routes KiCad boards through the Specctra round trip: K
 router writes a session (SES), KiCad imports it. HyperRoute checks the copper with its internal
 geometry verifier. KiCad checks the result against the original project rules after import.
 
+Use the [standalone desktop app](#standalone-desktop-archives), the
+[KiCad 10 IPC plugin](#install-the-ipc-package-with-kicad-10) or the
+[command line](#route-by-hand-command-line). The [format matrix](CROSS_FORMAT.md)
+lists supported native files and inspection limits. GPU acceleration is
+experimental. The CPU router needs no model pack.
+
 For a first run with three example projects, follow the [first-run tutorial](TUTORIAL.md).
 
 ## Windows x64 runtime prerequisite
@@ -428,9 +434,35 @@ ctest --test-dir build --parallel 8   # optional: the test suite
 
 The binary is `build/hyperroute` (`build/Release/hyperroute.exe` with Visual Studio).
 
+### Standalone desktop archives
+
+The release workflow builds the following artifacts separately from the nine
+CLI, manual plugin and PCM archives. When available, open the release workflow
+run and select the artifact for your machine. The combined `release-files`
+artifact keeps these ZIPs in `gui/`. At `42e19c128` the tag publisher uploads
+only `dist/`. Check the workflow run if the GitHub release lacks a desktop ZIP.
+
+| Platform | Actions artifact | Archive | Start after extraction |
+|---|---|---|---|
+| Apple Silicon | `gui-macos-arm64` | `hyperroute-gui-<tag>-macos-arm64.zip` | Open `hyperroute-gui.app` |
+| Windows x86-64 | `gui-windows-x86_64` | `hyperroute-gui-<tag>-windows-x86_64.zip` | Run `hyperroute-gui.exe` |
+| Linux x86-64 | `gui-linux-x86_64` | `hyperroute-gui-<tag>-linux-x86_64.zip` | Run `./hyperroute-gui` |
+
+Extract the whole archive. Keep the router, local worker and `setup/` resources
+together. The macOS app carries them inside the bundle. The worker alone
+does not supply a qualified model. See [Desktop GUI](#desktop-gui-hyperroute-gui)
+to build from source and [Local AI](#local-ai-quick-start) for setup.
+
+The December [Windows](../bench/sweeps/2026-12-30_item137-studypc-windows-x86_64-release-dryrun/README.md),
+[Linux](../bench/sweeps/2026-12-30_item137-ub1-linux-release-dryrun/README.md)
+and [M4 Pro](../bench/sweeps/2026-12-30_item137-m4pro-macos-arm64-release-dryrun/README.md)
+dry runs found that standalone `--prompt` needed the Python helpers. Use
+[Prompt Studio](#prompt-studio) from a checkout or keep the matching `tools/`
+directory beside the router. The dry runs predate these GUI packages.
+
 ### Check a release archive
 
-Each ZIP has a CycloneDX 1.5 software bill of materials (`.sbom.json`) and an in-toto statement
+Each CLI, manual plugin and PCM ZIP has a CycloneDX 1.5 software bill of materials (`.sbom.json`) and an in-toto statement
 (`.provenance.json`). The statement uses SLSA build provenance v1. The records have no digital
 signature. The digest alone cannot identify the publisher.
 
@@ -599,33 +631,52 @@ in your home directory unless you set `--output`.
 
 ## Local AI Quick Start
 
+### What works in the desktop app
+
+The desktop app connects the Local AI panel to a local worker for setup,
+board questions and review. It can show evidence and export a review pack.
+Routing works with AI disabled. The Studio hardware ray tracer, spatial
+review overlays, guided design review and privacy inspector have separate
+library tests. Their timings do not mean the desktop app exposes those tools.
+
+**Model status on 31 December 2026.** None of the four [Round 5 exports](../bench/sweeps/2026-12-30_v8-optionb-r5-m5max/README.md)
+passed every check. No Round 5 pack was signed, installed or activated. The
+tiers below describe hardware targets. The catalog in an installed build can
+offer a different set. Round 6 and verifier-guided training are planned.
+
 ### Run with zero cloud access
 
-1. Install a trusted model pack and a build of `hyperroute-ai-worker` with the
-   matching runtime. Run the local self-test. Look for **100% LOCAL · ZERO NETWORK**
-   in the KiCad 10 copilot. The OS sandbox blocks network access. Inference has
-   zero telemetry and sends no board data to a cloud service. If the worker cannot
-   confirm isolation, keep AI off and check your installation.
-2. For native text generation, set `HYPERROUTE_AI_PACK_PATH` to the verified
-   local GGUF file and `HYPERROUTE_AI_PACK_SHA256` to that file's SHA-256.
-   In [Prompt Studio](#prompt-studio), set `KR_AI_WORKER` to the worker executable
-   before launch. Check **Local AI Translator (Offline GBNF)** and try
-   “5 V LED with a 330 ohm resistor”. The grammar limits what the model may change.
-   **Local AI (GBNF)** identifies a translation. **Deterministic Fallback** means
-   the rule parser ran. Read the status note and check the parts and proof separately.
-3. In the copilot, use Ctrl+K or Command+K to focus the question, Enter to ask
-   and Esc to stop a stream. **Regenerate** repeats the last request on the current
-   selection. Open a citation to check its source. **Watch** counts solver findings
-   quietly. Snooze it for ten minutes or dismiss the current findings. When the host
-   supplies a placement preview, check the wire length, crossing and loop inductance
-   changes before applying the group. **Undo Placement** reverses that group.
+1. Open **Local AI: Setup**. Check **Native worker** for **Sandbox verified**.
+   If the sandbox is unavailable or the worker reports a fixture-only build,
+   leave AI disabled. A protocol check alone cannot confirm live inference.
+2. Select the trusted public key from your administrator. Leave **Allow
+   experimental packs** off. Use **Import .hrpack...** for a local file or
+   **Install and activate** for a verified, release-approved catalog entry.
+   If no approved pack is available, continue with the CPU router.
+3. Select **Run 2-Second Self-Test**. Check Health, Grounding and Refusal.
+   Stop if any result fails. Choose **Open copilot**. Press Ctrl+K or
+   Command+K to toggle the panel. Select **Ask** to submit a board question
+   or **Stop** (Esc) to cancel. Open the citations and check the board revision
+   before acting. Use **Export Review Pack...** to save the local evidence.
+4. For the separate [Prompt Studio](#prompt-studio) translator, set
+   `HYPERROUTE_AI_PACK_PATH` to a verified local GGUF file and
+   `HYPERROUTE_AI_PACK_SHA256` to that file's digest. Set `KR_AI_WORKER` to the
+   matching worker executable. **Local AI (GBNF)** identifies a translation.
+   **Deterministic Fallback** means the rule parser ran. Inspect the parts,
+   assumptions and proof before accepting either result.
+
+### Review evidence in the KiCad IPC copilot
+
+The plugin has separate controls. **Watch** counts solver findings. Inspect
+a placement preview before applying a group. Use **Undo Placement** to reverse
+that group. The desktop exporter prompts for a folder. The plugin uses its own
+review directory.
 
 Read each claim's evidence badge. **Solver-Verified** means a local check supports
 it. **Datasheet-Cited** points to a specific page. **Board-Read** reports a fact
 from the current board. Treat estimates and unresolved references as unverified.
 Keep the hash-chained review ledger with its entry count and final digest stored
-separately so reviewers can detect changes or missing entries. **Export Design
-Review Pack** saves a local HTML, Markdown and JSON snapshot under
+separately so reviewers can detect changes or missing entries. **Export Design Review Pack** saves a local HTML, Markdown and JSON snapshot under
 `HyperRoute/Reviews` in your home directory by default. Keep the displayed
 SHA-256 of `SHA256SUMS` separately to check the exported files.
 
@@ -635,7 +686,7 @@ Allow extra memory for the board, other applications and longer conversations.
 
 | Tier | Suggested hardware | Good first use |
 | --- | --- | --- |
-| Lite | CPU with 6–8 GB RAM | Short questions on small selections |
+| Lite 1.7B | CPU with 6–8 GB RAM | Short questions on small selections |
 | Fast 4B | GPU with 8–16 GB VRAM or Apple Silicon with 16 GB unified memory | Interactive board review |
 | Pro 8B | GPU with 16–24 GB VRAM or Apple Silicon with 32+ GB unified memory | Longer reviews with more context |
 | Sparse MoE Expert (~30B-A3B) | GPU with 12–16 GB VRAM and 32–128 GB system RAM | Use `--n-cpu-moe` on a compatible backend to keep some expert layers in RAM |
@@ -707,9 +758,11 @@ At high zoom, scroll the board toolbar for more actions. Choose **All Options** 
 
 1. **Choose a theme.** Switch between **Dark**, **Light**, and **Auto** (OS system theme) in the lower-left Appearance control. The GUI saves your theme preference and recent paths in your local OS user configuration directory (never inside the repository).
 2. **Select a preset or section.** Pick one of the six **Quick Presets** (Default Route, Board Audit & Sign-Off, Placement + Route, Diff Pairs & Length Match, Thermal & DC Analysis, or Live 3D Viewer) or browse Local Board and the ten option categories in the left rail. Modified counts appear as badges beside each section.
-3. **Search and filter all 327 controls.** The CLI has 335 flag spellings, including aliases and paired switches. Press `Ctrl+K` or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
+3. **Search and filter controls.** Press `Ctrl+F` (Command+F on macOS) or type in the top search bar to fuzzy-search across option labels, CLI flags, descriptions, groups, and units. Use **Basic / Advanced** to focus on common settings or expand every expert flag, and click **Modified** to review every changed option.
 4. **Import, save, and load settings.** Click **Import CLI** to paste an existing `hyperroute` command line directly into the GUI controls. Click **Save** or **Load** to store versioned JSON GUI presets.
 5. **Validate and run.** Review the inline validation banner for missing paths, out-of-range numbers, or conflicting flags. Copy the live command preview for PowerShell, POSIX, or cmd, or click **Run HyperRoute** to run the `hyperroute` executable asynchronously with live log streaming, **Stop HyperRoute** cancellation, **Open HTML** report launching, and **Live 3D** viewer integration.
+
+<a name="view-a-schematic"></a>
 
 ### Edit a schematic
 
@@ -1836,6 +1889,24 @@ the recommended operating limit. Do not use it as an operating target.
 Check the revision of the PDF. The reader does not verify revisions.
 Check the file name, page, header and row in each rating's `conditions`.
 For a family table, also check the cited order row.
+
+### Try an optional routing strategy
+
+Keep a default result for comparison. Use a separate output and report per
+trial. Check opens, lengths and vias, import the result into a copy of the
+project and run KiCad DRC. Each of these choices is off by default.
+
+| Goal | Option | How to interpret the result |
+|---|---|---|
+| Try five alternatives to the normal route | `--variant-portfolio` | The normal route goes first. All attempts share the time budget. Inspect `variant_portfolio` in the report. A better selected route can take more total work. |
+| Review the trade-off between opens, vias and length | `--portfolio 4 --portfolio-pareto` | Use a direct route with `--input`, `--output` and `--report`. Review `portfolio_pareto.frontier`. The automatic winner still goes to the output file. |
+| Exchange permitted bus pins | `--swap-contract contract.json --swap-bus-pins data` | Use an unrouted native copy and one declared group. Review the [pin assignment](#select-a-bus-pin-assignment) and apply the matching schematic changes. |
+| Try remaining open pads after smoothing | `--post-smooth-recovery` | Check `clear_path_recovery`. In the December six-board screen this recovered 14 connections on four boards. Results depend on geometry. |
+
+The [default routing results](BENCHMARKS.md#studypc-on-31-december-2026)
+cover 29 development boards. A separate [large-board test](PERFORMANCE.md#slot-4-large-boards-and-interactive-work)
+found undersized via drills. Check the project minimum hole size against
+the routed vias before fabrication.
 
 ### Select routing options
 

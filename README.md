@@ -1,17 +1,80 @@
 # HyperRoute
 
-HyperRoute routes printed circuit boards in KiCad. Run it in the PCB editor, exchange
-Specctra design and session files, or work directly with a native `.hr` or `.kicad_pcb` for
-placement, tuning and inspection. Version 0.1 uses the CPU for production routing.
-The GPU kernels are experimental.
+HyperRoute is a deterministic, multi-core PCB autorouter. It runs locally on the
+CPU. Route from the KiCad 10 PCB editor, open a board in the standalone desktop
+app, or use the command line for repeatable jobs. The CPU verifier checks copper
+clearance. Check connectivity and run design rule checks (DRC) in the target
+editor before fabrication.
 
 [Try a board](#route-a-sample-board) · [Use the plugins](#from-the-pcb-editor-two-plugins) ·
-[Routing examples](#routing-examples) · [Placement and signal checks](#placement-and-signal-checks) ·
-[All options](#command-line-reference) · [Run the benchmarks](#benchmarks)
+[Routing examples](#routing-examples) · [All options](#command-line-reference) ·
+[Benchmarks](#benchmarks) · [Planned work](#planned-work)
+
+## Current capabilities
+
+- **Route and inspect.** Exchange Specctra DSN and SES files or use native
+  `.hr` and KiCad projects. The IPC plugin can route selected nets and reroute
+  moved parts. The desktop app offers a 2D and 3D preview, schematic editing,
+  interactive option checks and a run log. The release workflow builds separate
+  GUI ZIPs for Windows and Linux x86-64 and macOS arm64.
+- **Work across editors.** Read supported Altium Designer and Cadence Allegro
+  boards and check a session for the destination editor. Live import in those
+  licensed editors remains unverified. EAGLE XML and EasyEDA Standard need
+  sufficient geometry and rules. Raw Gerber without design data is for inspection.
+  See `docs/CROSS_FORMAT.md` for the limits.
+- **Use Local AI optionally.** The desktop setup panel and copilot connect to a
+  local worker. The four model tiers are Lite, Fast, Pro and Sparse MoE Expert.
+  No Round 5 export qualified for release. Routing needs no model or cloud service.
+  The spatial overlays, guided design review and privacy controls have standalone
+  implementations and unit tests. Live integration of those features is pending.
+
+## StudyPC results
+
+On **31 December 2026**, KiCad 10.0.9 confirmed **6,729 of 7,523 connections**
+and **zero new DRC violations** on the 29 development boards at `42e19c128`.
+Fifteen boards had no opens. The eight demos took 156.08 s and the 21 KRT boards
+took 309.63 s, for **465.71 s** in one ordinary-page run. All 29 sessions matched
+the earlier PC records byte for byte. This run establishes counts and elapsed
+time for one build. It cannot establish a speed improvement.
+
+![StudyPC default route. Demos 2,805 of 2,835. KRT 3,924 of 4,688. There were 794 opens in total.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/studypc-baseline.svg?raw=true)
+
+### Hardware qualification
+
+The GPU paths are experimental. On the Ryzen 9 9950X3D2, AVX-512 compacted
+spatial queries **9.84×** faster than scalar code. Against the CPU, the RX 9070 XT
+reached **18.00×** for Vulkan capsule clearance, **16.94×** for a HIP zero-copy
+wave ring and **9.30×** for HIP rasterization. These ratios describe individual
+operations. Some operations, including GPU placement on the tested inputs,
+took longer. The standalone Studio hardware ray tracer rendered 2048 × 1400 at
+256 samples per pixel in a median **2.884 s**. This is a rendering test, separate
+from the live desktop preview.
+
+![Selected StudyPC comparisons, including a profiling slowdown, 10.52× for prepared SPICE and 10.05× for 16-thread thermal placement.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/studypc-workloads.svg?raw=true)
+
+On the M1 Max, M4 Pro and M5 Max, Metal reproduced the scalar fields in the
+large-grid tests. NEON finished first on each Mac. See [the field and scaling
+charts](#benchmarks) for the tested grids and the Linux memory study.
+
+## Planned work
+
+- **Routing and checks.** Address the via drill floor on `polarfire-som`.
+  In a separate six-board test KiCad reported 199 new drill violations on that
+  board. Investigate clean-up work on large boards and reduce profiling overhead.
+  Keep the current routing defaults while testing recovery and portfolio options.
+- **Desktop and Local AI.** Connect the tested modules to the editor, including
+  streamed progress, cancellation, change previews, review and rollback. Round 6
+  needs fresh evaluation, no losses on previously correct answers and safe
+  handling of missing facts. Item 968 proposes offline distillation and
+  reinforcement learning with verifiable rewards (RLVR).
+- **HyperRoute 2030+.** Phases DE–DI (items 959–980) cover formal hardware
+  checks, lab calibration, curved routing, manufacturing test and repair,
+  chiplets and photonics. These are proposals. See `docs/ROADMAP.md` for context
+  and `docs/PLAN.md` for order and dependencies.
 
 ## Autorouter comparison
 
-[![KiCad demos and KRT boards. HyperRoute is highlighted against seven other routers. The linked table gives connections, clean boards, new design rule errors, timeouts and elapsed seconds.](https://github.com/lfarrand/hyperroute/blob/benchmark-results/summary.svg?raw=true)](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)
+[![KiCad demos and KRT boards. HyperRoute is highlighted against the other scored routers. The linked table gives connections, clean boards, new design rule errors, timeouts and elapsed seconds.](https://github.com/lfarrand/hyperroute/blob/benchmark-results/summary.svg?raw=true)](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)
 
 **[Read the results as a table](https://github.com/lfarrand/hyperroute/blob/benchmark-results/README.md)**
 for versions, track and via counts, and the source run. Every merge to `main` queues
@@ -29,13 +92,14 @@ The chart and table show the last published revision until the next comparison s
   score saved copper at the 1,200-second cap. A dash means incomplete timing.
   A short run with few scored boards tells you little about speed.
 
-For example, in [run 304 at `4ff74d3e`](https://github.com/lfarrand/hyperroute/actions/runs/50317265179)
-HyperRoute connected **2,805 of 2,835** on the eight KiCad demos and **3,940 of 4,688**
-on the 21 KiCad Routing Tools boards. That left 30 and 748 open respectively. It had
-the highest connected count on both suites, completed 15 boards and added no DRC errors.
-The run summary lists individual board results, timeouts and failures.
+The [published table for run 369](https://github.com/lfarrand/hyperroute/blob/ec9e9e96c2420deafe06baaff888d4b85dd76aa5/README.md)
+compares eight routers at [`2cbd4fd4`](https://github.com/lfarrand/hyperroute/actions/runs/50852922166).
+HyperRoute connected **2,805/2,835** on the demos and **3,940/4,688** on KRT
+with zero new DRC errors. KiCad Routing Tools connected 4,674 on KRT and added
+10,182 errors. The live chart can advance independently. The StudyPC run above
+used a different revision and a separate scoring record.
 
-See the [user guide](docs/USER_GUIDE.md) for installation and project rules.
+See `docs/USER_GUIDE.md` for installation and project rules.
 For troubleshooting, select a code in the first table of findings in the HTML report.
 The report includes the advice. To start with a symptom, see Troubleshooting in `docs/USER_GUIDE.md`.
 For a first run with three example projects, read `docs/TUTORIAL.md` and use the files in
@@ -287,7 +351,7 @@ live check of the move, reroute and undo sequence.
 Set `HYPERROUTE` to select a binary or `HYPERROUTE_ARGS` to pass extra options
 such as `--time-limit-s 600` (plugin default 300 seconds). If no window appears,
 check `hyperroute-ipc.log` in the temporary directory. Without a graphical UI,
-routing normally applies directly. See the [plugin setup guide](docs/USER_GUIDE.md#route-from-inside-kicad-plugins).
+routing normally applies directly. See the plugin setup instructions in `docs/USER_GUIDE.md`.
 
 To compare verified sessions in the IPC preview, set
 `HYPERROUTE_ARGS="--portfolio 4 --portfolio-pareto --time-limit-s 0"`.
@@ -314,7 +378,7 @@ editor, use **Tools > External Plugins > HyperRoute** or its toolbar button. The
 
 The project's design rules go with the board: its board-wide minimums, and its custom rules
 (`.kicad_dru`) for clearance and track width by net class or net, which KiCad's DSN export
-drops (see the [user guide](docs/USER_GUIDE.md#custom-design-rules)).
+drops (see Custom design rules in `docs/USER_GUIDE.md`).
 
 The saved file keeps the unrouted version until you save again.
 
@@ -387,7 +451,7 @@ rename fails, any existing output is left untouched. Numeric options must be fin
 
 The C++ function `kr::move_with_topology_lock` in `include/kr/topology_lock.hpp` accepts two segment UUIDs and a target point on a native KiCad board.
 It keeps the two outer ends fixed. A refusal returns the original board bytes.
-See the limits in the [user guide](docs/USER_GUIDE.md#move-one-bend-with-a-topology-lock).
+See the limits in `docs/USER_GUIDE.md` under Move one bend with a topology lock.
 The router does not call this function automatically.
 
 ## Routing examples
@@ -1630,6 +1694,28 @@ No device has an exclusive speed result for this command. The command does not s
 
 ## Benchmarks
 
+### Apple Silicon and large boards
+
+Each Mac ratio divides that Mac's scalar time by the time for the same grid on
+NEON or Metal. The M1 Max and M4 Pro used 128 × 128 × 64. The M5 Max used
+129 × 129 × 65. Each result is the median of five rounds after warm-up.
+
+![Apple fields. Metal ratios were 1.11× on M1 Max, 1.09× on M4 Pro and 1.10× on M5 Max, each relative to its own scalar CPU.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/apple-fields.svg?raw=true)
+
+The Linux `ub-4` study tiled `video` from 1× to 32×. At 32× the router made
+44,996 of 46,656 connections. Peak resident memory reached 9,124.14 MiB with
+four threads. The grid pitch increased under the cell limit. This study checks
+scaling and determinism only.
+
+![Input connections and peak memory for six tile counts on Linux x86-64. All one-thread and four-thread sessions matched at each size.](https://github.com/lfarrand/hyperroute/blob/main/docs/graphs/video-scaling.svg?raw=true)
+
+### Reproduce the measurements
+
+The graphs above load from the repository when online. The source checkout
+includes offline copies and the measurement details in `docs/BENCHMARKS.md`.
+Verify them with `python3 tools/qualification_graphs.py --check`. To run the
+default suites from a checkout, use the following commands.
+
 ```bash
 python3 tools/bench.py --router build/hyperroute --demos --route-timeout 1200 --out demos-out --json demos.json
 python3 tools/bench.py --router build/hyperroute --boards bench/corpus/krt --route-timeout 1200 --out krt-out --json krt.json
@@ -1644,9 +1730,9 @@ vias with the original board. To check one saved pair, run
 `python3 tools/compare_routes.py survey ORIGINAL.kicad_pcb ROUTED.kicad_pcb`.
 Use two copies of the same board. See `docs/BENCHMARKS.md` for the definitions.
 
-For local comparisons, see [the build prerequisites](docs/OTHER_ROUTERS.md)
+For local comparisons, see the build prerequisites in `docs/OTHER_ROUTERS.md`
 for Freerouting, fastroute, AutoRoute, KiCad Routing Tools, pcb-routing,
-tscircuit and TraceMaker. Fetch their latest versions outside the repository,
+tscircuit, TraceMaker, gpuroute, Topola, GridLess and Kelvin. Fetch their latest versions outside the repository,
 then pass the generated manifest to the benchmark.
 
 ```bash
@@ -1674,7 +1760,7 @@ python3 tools/bench_history.py record run.json --series my-boards --label "first
 ```
 
 A corpus is recorded in a series of its own, apart from the demos; see
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md#a-corpus-of-your-own-boards). The `synthetic-hv` and
+A corpus of your own boards in `docs/BENCHMARKS.md`. The `synthetic-hv` and
 `rule-corpus` series use synthetic boards derived from KiCad's demos. Keep
 their results separate from real designs.
 
@@ -1686,17 +1772,17 @@ boards and two copies carrying POWER-width and high-voltage custom rules through
 The gate checks for new DRC violations and lost connections, limits extra A*
 expansions to 5%, applies a loose wall-time guard and compares repeated runs
 across thread counts. See
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md#the-regression-gate).
+The regression gate in `docs/BENCHMARKS.md`.
 
-See [docs/OTHER_ROUTERS.md](docs/OTHER_ROUTERS.md) for the alternatives and how each is run,
-[docs/BENCHMARKS.md](docs/BENCHMARKS.md) for the latest results, and
-[docs/BENCHMARK_HISTORY.md](docs/BENCHMARK_HISTORY.md) for every version's results, newest first.
+See `docs/OTHER_ROUTERS.md` for the alternatives and how each is run,
+`docs/BENCHMARKS.md` for the latest results, and
+`docs/BENCHMARK_HISTORY.md` for every version's results, newest first.
 
 ## Repository layout
 
 | Path | What |
 |---|---|
-| `include/kr/`, `src/` | Router library and CLI ([docs/ARCHITECTURE.md](docs/ARCHITECTURE.md)) |
+| `include/kr/`, `src/` | Router library and CLI (`docs/ARCHITECTURE.md`) |
 | `src/router*.cpp` | The grid router: one class, `GridRouter`, declared in `src/router_internal.hpp` with its threading rules and split by stage (grid, search, negotiate, endgame, repair, escape, clean-up, incremental) |
 | `AGENTS.md`, `CLAUDE.md` | The brief for agents working on the repository: gates, how work is done, environment, traps. `CLAUDE.md` points to it |
 | `STATUS.md` | What is merged, what is open and who it waits for, and the latest measurements, each dated. The repository's state wins where they disagree |
@@ -1726,5 +1812,5 @@ network (for example as a web service), must make their source available under t
 
 Third-party material under `docs/research/` and `bench/corpus/` retains its own
 licensing terms. The reconstructed KiCad snippets remain under GPL-3.0.
-See the [research notices](docs/research/README.md) and each corpus's notices
+See the research notices in `docs/research/README.md` and each corpus's notices
 before redistributing those files.

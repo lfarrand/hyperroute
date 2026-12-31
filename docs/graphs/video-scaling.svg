@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="648" viewBox="0 0 1040 648" role="img" aria-labelledby="title desc">
+<title id="title">Tiled video   /   Connections and peak memory</title><desc id="desc">ub-4   ·   Linux x86-64   ·   Item 294   ·   Repeat and thread parity   ·   Functional scaling only</desc>
+<rect width="100%" height="100%" fill="#ffffff"/>
+<g font-family="DejaVu Sans, Arial, sans-serif">
+<rect x="0" y="0" width="1040.00" height="94" fill="#102d46"/>
+<text x="28" y="40" text-anchor="start" font-size="26" font-weight="700" fill="#ffffff">Tiled video   /   Connections and peak memory</text>
+<text x="28" y="73" text-anchor="start" font-size="17" font-weight="400" fill="#ddecfa">ub-4   ·   Linux x86-64   ·   Item 294   ·   Repeat and thread parity   ·   Functional scaling only</text>
+<text x="28" y="142" text-anchor="start" font-size="19" font-weight="700" fill="#102d46">Input connections</text>
+<text x="99" y="337" text-anchor="end" font-size="15" font-weight="400" fill="#405b71">0</text>
+<rect x="114" y="332" width="890.00" height="1" fill="#dce7ee"/>
+<text x="99" y="267" text-anchor="end" font-size="15" font-weight="400" fill="#405b71">25,000</text>
+<rect x="114" y="262" width="16.00" height="1" fill="#dce7ee"/>
+<text x="99" y="197" text-anchor="end" font-size="15" font-weight="400" fill="#405b71">50,000</text>
+<rect x="114" y="192" width="16.00" height="1" fill="#dce7ee"/>
+<polyline points="154,327.92 314,323.84 474,315.67 634,299.34 794,266.68 954,201.36" stroke="#00796b" stroke-width="3" fill="none"/>
+<circle cx="154" cy="327.92" r="6" fill="#00796b"/>
+<text x="154" y="305" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">1,458</text>
+<text x="154" y="358" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">1×</text>
+<circle cx="314" cy="323.84" r="6" fill="#00796b"/>
+<text x="314" y="301" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">2,916</text>
+<text x="314" y="358" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">2×</text>
+<circle cx="474" cy="315.67" r="6" fill="#00796b"/>
+<text x="474" y="293" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">5,832</text>
+<text x="474" y="358" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">4×</text>
+<circle cx="634" cy="299.34" r="6" fill="#00796b"/>
+<text x="634" y="276" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">11,664</text>
+<text x="634" y="358" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">8×</text>
+<circle cx="794" cy="266.68" r="6" fill="#00796b"/>
+<text x="794" y="244" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">23,328</text>
+<text x="794" y="358" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">16×</text>
+<circle cx="954" cy="201.36" r="6" fill="#00796b"/>
+<text x="954" y="178" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">46,656</text>
+<text x="954" y="358" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">32×</text>
+<text x="28" y="389" text-anchor="start" font-size="19" font-weight="700" fill="#102d46">Peak RSS in MiB · higher of two 4-thread runs</text>
+<text x="99" y="584" text-anchor="end" font-size="15" font-weight="400" fill="#405b71">0</text>
+<rect x="114" y="579" width="890.00" height="1" fill="#dce7ee"/>
+<text x="99" y="514" text-anchor="end" font-size="15" font-weight="400" fill="#405b71">5,000</text>
+<rect x="114" y="509" width="16.00" height="1" fill="#dce7ee"/>
+<text x="99" y="444" text-anchor="end" font-size="15" font-weight="400" fill="#405b71">10,000</text>
+<rect x="114" y="439" width="16.00" height="1" fill="#dce7ee"/>
+<polyline points="154,525.48 314,505.84 474,480.23 634,461.19 794,451.91 954,451.26" stroke="#2460ab" stroke-width="3" fill="none"/>
+<circle cx="154" cy="525.48" r="6" fill="#2460ab"/>
+<text x="154" y="502" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">3,823.10</text>
+<text x="154" y="605" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">1×</text>
+<circle cx="314" cy="505.84" r="6" fill="#2460ab"/>
+<text x="314" y="483" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">5,226.04</text>
+<text x="314" y="605" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">2×</text>
+<circle cx="474" cy="480.23" r="6" fill="#2460ab"/>
+<text x="474" y="457" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">7,055.02</text>
+<text x="474" y="605" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">4×</text>
+<circle cx="634" cy="461.19" r="6" fill="#2460ab"/>
+<text x="634" y="438" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">8,414.98</text>
+<text x="634" y="605" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">8×</text>
+<circle cx="794" cy="451.91" r="6" fill="#2460ab"/>
+<text x="794" y="429" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">9,077.97</text>
+<text x="794" y="605" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">16×</text>
+<circle cx="954" cy="451.26" r="6" fill="#2460ab"/>
+<text x="954" y="428" text-anchor="middle" font-size="17" font-weight="700" fill="#102d46">9,124.14</text>
+<text x="954" y="605" text-anchor="middle" font-size="16" font-weight="400" fill="#405b71">32×</text>
+<text x="28" y="635" text-anchor="start" font-size="17" font-weight="400" fill="#405b71">Each step doubles the tile count. The cell limit coarsens the grid as the board grows.</text>
+</g>
+</svg>
