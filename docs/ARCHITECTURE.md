@@ -9013,6 +9013,36 @@ library against the source definitions.
   spreading, bootstrap/ZVS, stray near-field, capacitor aging, feedthrough ESL, USB4/C-PHY
   reach, TDR correlation, RF/PoC feeds, specialty solderability, SSC/CDR, flux leakage,
   and open-drain/optocoupler/jumper audits.
+- **Photoelectric faults in WLCSP and bare die (item 1034).**
+  `include/kr/photoelectric_wlcsp_audit.hpp` and `src/photoelectric_wlcsp_audit.cpp`
+  provide `kr::photoelectric::audit()`. Supply one pulse, one die region and one calibrated
+  observable per call. Match the source, bands, pulse timing, package and silicon revisions,
+  die region and operating state exactly. Use printable ASCII identifiers without spaces.
+  Supply measured bounds for each integer wavelength in each band. A visible measurement
+  cannot establish opacity at 700 to 1100 nm.
+  - Supply a complete set of additive ray bundles. Use separate bundles for separate
+    contributions to the same pulse. Include source position and angle tolerances.
+    Unfold a reflected path into straight segments in one coordinate frame. Bound the
+    reflected fraction into the outgoing bundle at each specular or diffuse stop.
+    Leave the path set unbounded if any stray path lacks evidence.
+  - Give each plane in front-to-back order. For a board, include both masks and each
+    copper layer with FR-4 between layers. Reverse travel starts at the back plane.
+    Use closed rectangular openings in nm and an independent alignment tolerance for
+    each plane. A solid plane has no openings. The upper bound requires one ray that
+    crosses every plane. The lower bound requires the full bundle to fit inside one
+    opening per plane at every offset. The tracer accepts up to 128 planes, 100000
+    opening checks per path, 1 m depth and coordinates within 1 m of the origin.
+    Missing evidence, arithmetic overflow or a limit violation gives `Incomplete`.
+  - The audit rounds each interval outwards. It adds the spectral contributions and
+    integrates over the pulse. It compares photocharge in aC with the calibrated trip
+    point. `Possible` means only the upper bound reaches the trip point. `Predicted`
+    means both bounds reach it. Neither result establishes a measured fault.
+  - Supply matched blinded readings over equal observation times to test attribution.
+    Record current, resets, packets, clock glitches and temperature with the light on,
+    off and behind an opaque baffle. Specify the measurement noise and the temperature
+    limit from the thermal control. A failed control or intervention gives `GeometryOnly`.
+    The JSON retains the optical exposure and trial readings and omits electrical claims.
+    `tests/test_photoelectric_wlcsp_audit.cpp` uses synthetic measurements.
 - **Local AI assistants, streaming lifecycle, and review UX (Phases CO, CP, CR, DA, DD):**
   `ai_autopilot_setup.cpp`, `ai_tool_orchestrator.cpp`, `ai_dru_rule_author.cpp`,
   `ai_subcircuit_synth.cpp`, `ai_voice_lab_companion.cpp`, `ai_pack_lifecycle_guard.cpp`,
