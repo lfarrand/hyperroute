@@ -17,6 +17,8 @@ editor before fabrication.
   moved parts. The desktop app offers a 2D and 3D preview, schematic editing,
   interactive option checks and a run log. The release workflow builds separate
   GUI ZIPs for Windows and Linux x86-64 and macOS arm64.
+  See the illustrated desktop guide in `docs/GUI_USER_GUIDE.md` or its
+  printable edition in `docs/GUI_USER_GUIDE.pdf`.
 - **Work across editors.** Read supported Altium Designer and Cadence Allegro
   boards and check a session for the destination editor. Live import in those
   licensed editors remains unverified. EAGLE XML and EasyEDA Standard need

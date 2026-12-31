@@ -1,0 +1,88 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 460" role="img" aria-labelledby="t3 d3">
+  <title id="t3">Local AI and board review</title>
+  <desc id="d3">Review board evidence, check the optional worker and pack, and inspect a cleanup before applying it.</desc>
+  <defs>
+    <marker id="a1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#a78bfa"/>
+    </marker>
+    <marker id="a2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#3fb950"/>
+    </marker>
+    <style>
+      .bg { fill: #0d1117; }
+      .zone { fill: #121822; stroke: #388bfd; stroke-width: 1.75; stroke-dasharray: 8 5; rx: 12; }
+      .blocked { fill: #241216; stroke: #f85149; stroke-width: 1.75; rx: 12; }
+      .box { fill: #161b22; stroke: #30363d; stroke-width: 1.5; rx: 9; }
+      .box-ai { fill: #201633; stroke: #a78bfa; stroke-width: 1.5; rx: 9; }
+      .box-ok { fill: #0f2419; stroke: #2ea043; stroke-width: 1.5; rx: 9; }
+      .h1 { font: 700 20px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .h2 { font: 700 13.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #f0f6fc; }
+      .sub { font: 400 11.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #8b949e; }
+      .lbl { font: 700 11.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #79c0ff; }
+      .red { font: 700 12.5px "Segoe UI", -apple-system, BlinkMacSystemFont, sans-serif; fill: #ff7b72; }
+      .ok { font: 700 11.5px "Cascadia Mono", "Consolas", monospace; fill: #7ee787; }
+    </style>
+  </defs>
+  <rect class="bg" width="1120" height="460" rx="14"/>
+  <text class="h1" x="28" y="38">Local AI and the board review process</text>
+  <text class="sub" x="28" y="58">The desktop can inspect a board without model inference. A compatible local worker and an active pack are needed for model answers.</text>
+
+  <!-- Local Workstation Boundary -->
+  <rect class="zone" x="28" y="76" width="846" height="356" rx="12"/>
+  <text class="lbl" x="46" y="99">LOCAL WORKSPACE</text>
+
+  <!-- Box 1: GUI Inputs -->
+  <rect class="box" x="48" y="118" width="232" height="134" rx="9"/>
+  <text class="h2" x="64" y="143">1. Choose the evidence</text>
+  <text class="sub" x="64" y="166">• Open a .kicad_pcb or .hr file.</text>
+  <text class="sub" x="64" y="185">• Select a part or net.</text>
+  <text class="sub" x="64" y="204">• Attach a local datasheet or</text>
+  <text class="sub" x="64" y="220">  index the project PDFs.</text>
+  <text class="sub" x="64" y="239">• Check the selected revision.</text>
+
+  <!-- Arrow 1 -> 2 -->
+  <line x1="280" y1="185" x2="322" y2="185" stroke="#a78bfa" stroke-width="2.2" marker-end="url(#a1)"/>
+
+  <!-- Box 2: Native AI Worker -->
+  <rect class="box-ai" x="328" y="118" width="248" height="134" rx="9"/>
+  <text class="h2" x="344" y="143" fill="#ddd6fe">2. Optional local model</text>
+  <text class="sub" x="344" y="166" fill="#c4b5fd">• Check for Sandbox verified.</text>
+  <text class="sub" x="344" y="185" fill="#c4b5fd">• Trust the signing key.</text>
+  <text class="sub" x="344" y="204" fill="#c4b5fd">• Install a signed .hrpack.</text>
+  <text class="sub" x="344" y="223" fill="#c4b5fd">• Run the worker self-test.</text>
+  <text class="sub" x="344" y="239" fill="#c4b5fd">• Check all three results.</text>
+
+  <!-- Arrow 2 -> 3 -->
+  <line x1="576" y1="185" x2="618" y2="185" stroke="#3fb950" stroke-width="2.2" marker-end="url(#a2)"/>
+
+  <!-- Box 3: Deterministic Gate -->
+  <rect class="box-ok" x="624" y="118" width="230" height="134" rx="9"/>
+  <text class="h2" x="640" y="143" fill="#7ee787">3. Inspect a finding</text>
+  <text class="sub" x="640" y="166" fill="#a7f3d0">• Use ? Explain for details.</text>
+  <text class="sub" x="640" y="185" fill="#a7f3d0">• Check the cited evidence.</text>
+  <text class="sub" x="640" y="204" fill="#a7f3d0">• Fix with Local AI can preview</text>
+  <text class="sub" x="640" y="220" fill="#a7f3d0">  a supported cleanup.</text>
+  <text class="ok" x="640" y="241">Review the scope first.</text>
+
+  <!-- Bottom Row inside Workstation: User Review & Apply -->
+  <path d="M 739 252 L 739 286" fill="none" stroke="#3fb950" stroke-width="2.2" marker-end="url(#a2)"/>
+  <rect class="box" x="48" y="292" width="806" height="120" rx="9"/>
+  <text class="h2" x="66" y="318">4. Decide whether to apply the preview</text>
+  <text class="sub" x="66" y="342">• A cleanup can remove unlocked orphan stubs or dangling vias across the board. Check the full list.</text>
+  <text class="sub" x="66" y="362">• Choose Discard or Apply. Undo patch requires the same applied revision. Other rules need manual review.</text>
+  <text class="sub" x="66" y="382">• Save the board and run KiCad DRC. Export Review Pack... saves review evidence.</text>
+  <text class="ok" x="66" y="402">Ctrl+K toggles Copilot. On macOS you can also use Cmd+K.</text>
+
+  <!-- Model status -->
+  <rect class="blocked" x="896" y="76" width="196" height="356" rx="12"/>
+  <text class="red" x="994" y="110" text-anchor="middle">MODEL STATUS</text>
+  <circle cx="994" cy="186" r="38" fill="none" stroke="#f85149" stroke-width="4"/>
+  <line x1="967" y1="159" x2="1021" y2="213" stroke="#f85149" stroke-width="4"/>
+  <text class="h2" x="994" y="256" text-anchor="middle" fill="#ffa198">No Round 5 export</text>
+  <text class="sub" x="994" y="282" text-anchor="middle" fill="#f8b4b4">qualified for release.</text>
+  <text class="sub" x="994" y="302" text-anchor="middle" fill="#f8b4b4">If no approved pack</text>
+  <text class="sub" x="994" y="322" text-anchor="middle" fill="#f8b4b4">is available, leave</text>
+  <text class="sub" x="994" y="342" text-anchor="middle" fill="#f8b4b4">inference off.</text>
+  <text class="sub" x="994" y="374" text-anchor="middle" fill="#ff7b72">Routing needs no</text>
+  <text class="sub" x="994" y="392" text-anchor="middle" fill="#ff7b72">model or cloud service.</text>
+</svg>

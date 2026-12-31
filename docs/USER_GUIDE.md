@@ -728,6 +728,9 @@ The standalone router has no command-line switch for it yet.
 
 ## Desktop GUI (`hyperroute-gui`)
 
+For a walkthrough with screenshots, see the [Desktop GUI User Guide](GUI_USER_GUIDE.md)
+or its [printable PDF edition](GUI_USER_GUIDE.pdf).
+
 HyperRoute includes an optional native C++20 desktop GUI that exposes the CLI options with live validation, a command preview and a log.
 Run HyperRoute and Route Board use private job files for structured results. The GUI removes its temporary files after the process exits.
 To run your own request, select **Job Request** in the advanced options and leave the other options at their defaults.
