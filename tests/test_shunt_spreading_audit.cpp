@@ -170,12 +170,23 @@ TEST_CASE("KiCad uses the first edge on the trace instead of the pad centre", "[
         CHECK(outer.taps.front().positive.xy.x == 1000);
         CHECK(outer.taps.front().pickup_ohm > tap.pickup_ohm);
     }
+    SECTION("A vertical trace can miss the pad and enter the power trace") {
+        pcb.segments[0].start_um = {400, -300};
+        pcb.segments[0].end_um = {400, 500};
+        const auto outer = run();
+        REQUIRE_FALSE(outer.unassessed());
+        CHECK(outer.taps.front().positive.xy.x == 400);
+        CHECK(outer.taps.front().positive.xy.y == 0);
+    }
     SECTION("A trace crosses two separate copper regions") {
         f.positive.pours.push_back({-80, 0, -50, 1000});
         CHECK(run().issue == ShuntIssue::invalid_entry);
     }
     SECTION("The contact does not have a unique supported entry") {
         auto& pad = pcb.footprints.front().pads.front();
+        pad.size_um.x = 0;
+        CHECK(run().issue == ShuntIssue::invalid_entry);
+        pad.size_um.x = 1000;
         pad.pad_shape = "roundrect";
         CHECK(run().issue == ShuntIssue::invalid_entry);
         pad.pad_shape = "rect";

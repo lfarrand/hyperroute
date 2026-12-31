@@ -46,7 +46,8 @@ ShuntSpreadingAudit audit_shunt_spreading(const ShuntFixture& fixture, const Sen
 
 struct ShuntBoardTap {
     std::string pad;  // REF:PIN
-    std::size_t segment;  // Index of the last straight sense trace in KiCadPcb::segments.
+    // Index of the last straight sense trace in KiCadPcb::segments.
+    std::size_t segment = static_cast<std::size_t>(-1);
 };
 
 // Use KiCad board coordinates in um. Supply the foil weight, power copper
