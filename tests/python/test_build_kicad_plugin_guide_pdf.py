@@ -59,9 +59,10 @@ class PublishedGuideTests(unittest.TestCase):
         rows = re.findall(r"^\| \*\*(HyperRoute: [^*]+)\*\* \| (Yes|No) \|", self.source, re.M)
         self.assertCountEqual(rows, [(a["name"], "Yes" if a["show-button"] else "No")
                                      for a in manifest["actions"] if "pcb" in a["scopes"]])
-        self.assertEqual(len(rows), 6)
+        self.assertEqual(len(rows), 7)
         self.assertIn("HYPERROUTE_PREVIEW=1", self.source.split("## Contents")[0])
-        self.assertIn("no Copilot toolbar action", self.source)
+        self.assertIn("HyperRoute: Open Copilot", self.source)
+        self.assertIn("hidden by default", self.source)
 
     def test_inline_figures_match_the_local_assets(self):
         figures = re.findall(r'<img src="([^"]+)" alt="([^"]+)">', self.body)

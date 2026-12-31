@@ -226,6 +226,12 @@ TEST_CASE_METHOD(Files, "HR desktop save, reload, edit and conflict detection", 
     CHECK(gui_build_cli_args(state) == std::vector<std::string>{"--pcb-in", board.string(), "--save-hr", binary.string()});
     state.set_string("inspect_hr", binary.string());
     CHECK_FALSE(gui_validate_state(state).empty());
+    GuiOptionState hyp_state;
+    hyp_state.set_string("pcb_in", board.string());
+    hyp_state.set_string("export_hyp", (dir / "sample.hyp").string());
+    CHECK(gui_validate_state(hyp_state).empty());
+    CHECK(gui_build_cli_args(hyp_state) ==
+          std::vector<std::string>{"--pcb-in", board.string(), "--export-hyp", (dir / "sample.hyp").string()});
     GuiDocument doc;
     doc.open(board);
     doc.save_as(binary);

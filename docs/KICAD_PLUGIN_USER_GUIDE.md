@@ -11,7 +11,7 @@ Use the KiCad 10 PCB Editor to route open connections, check the proposed copper
 1. [Choose the IPC or SWIG plug-in](#1-choose-the-ipc-or-swig-plug-in)
 2. [Install the KiCad 10 IPC plug-in](#2-install-the-kicad-10-ipc-plug-in)
 3. [Enable the KiCad API and toolbar buttons](#3-enable-the-kicad-api-and-toolbar-buttons)
-4. [The six PCB Editor actions](#4-the-six-pcb-editor-actions)
+4. [The seven PCB Editor actions](#4-the-seven-pcb-editor-actions)
 5. [Review a route, check DRC and use Undo](#5-review-a-route-check-drc-and-use-undo)
 6. [Routing settings and reproducible plans](#6-routing-settings-and-reproducible-plans)
 7. [Route selected nets and re-route moved parts](#7-route-selected-nets-and-re-route-moved-parts)
@@ -69,7 +69,7 @@ Extract `hyperroute-kicad-plugin-<tag>-<platform>.zip`. Copy the `hyperroute_ipc
 | macOS | `~/Documents/KiCad/10.0/plugins/hyperroute_ipc` |
 | Linux | `~/.local/share/kicad/10.0/plugins/hyperroute_ipc` |
 
-![KiCad 10 installation paths and six IPC actions](images/kicad-plugin-guide/ill-02-install-and-toolbar.svg)
+![KiCad 10 installation paths and seven IPC actions](images/kicad-plugin-guide/ill-02-install-and-toolbar.svg)
 
 *Figure 2. Install one copy, enable the API and choose the actions to show on the toolbar.*
 
@@ -90,7 +90,7 @@ Copy `kicad_plugin/hyperroute_ipc/` to the same destination. Add six files from 
 
 ---
 
-## 4. The six PCB Editor actions
+## 4. The seven PCB Editor actions
 
 The manifest `kicad_plugin/hyperroute_ipc/plugin.json` registers these actions for the PCB Editor. The middle column shows which buttons appear by default.
 
@@ -102,6 +102,7 @@ The manifest `kicad_plugin/hyperroute_ipc/plugin.json` registers these actions f
 | **HyperRoute: Routing settings** | No | Configure a preview, run a plan, compare routes, inspect a pair or launch Prompt Studio. |
 | **HyperRoute: Explain unrouted** | No | Try a route on a copy and locate the connections that would remain open. |
 | **HyperRoute: Route guided net** | No | Preview a corridor and route one net along a drawing on a user layer. |
+| **HyperRoute: Open Copilot** | No | Inspect the selected board objects and Watch findings locally. Chat requires a qualified model. |
 
 ### Which selection do I need?
 
@@ -319,7 +320,7 @@ The launcher needs `tools/prompt_studio_ui.py`. Set `HYPERROUTE_SOURCE` to the a
 
 ### Local AI Copilot
 
-**There is no Copilot toolbar action yet.** Phase DS item 1021 tracks a read-only launcher and installed worker discovery. As of 31 December 2026, none of the four Round 5 exports qualified. No Round 5 pack was signed, installed or activated. Routing, explanations, guided routes and pair inspection work without a model.
+**HyperRoute: Open Copilot** is registered in `plugin.json` with its toolbar button hidden by default. Enable **Show Button** in **Preferences → PCB Editor → Plugins** to open offline selection facts and Watch findings without a model. Chat requires a host-supplied qualified pack and a sandboxed worker whose loaded model answers a known question and refuses a missing fact. Installed worker packaging (item 1021) and real-tier qualification (item 813) remain open; as of 31 December 2026, none of the four Round 5 exports qualified. Routing, explanations, guided routes and pair inspection work without a model.
 
 ![Local AI Copilot dialog showing an example advisory](images/kicad-plugin-guide/06-local-ai-copilot-dialog.png)
 

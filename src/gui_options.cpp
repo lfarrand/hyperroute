@@ -204,6 +204,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("save_hr", "--save-hr", "Save as .hr", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("HyperRoute (*.hr)").hint("board.hr")
             .desc("Convert --pcb-in to a HyperRoute board without routing."));
+    add(SpecBuilder("export_hyp", "--export-hyp", "Export to HyperLynx", C::QuickStart, "Board conversion", T::FilePath)
+            .out_path().filter("HyperLynx (*.hyp)").hint("board.hyp")
+            .desc("Export a checked .hyp file from a routed --pcb-in board without routing."));
     add(SpecBuilder("export_kicad", "--export-kicad", "Export to KiCad", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("KiCad PCB (*.kicad_pcb)").hint("board.kicad_pcb")
             .desc("Export a HyperRoute board from --pcb-in without routing."));
@@ -1854,7 +1857,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     }
 
     const bool inspect_hr = !state.value("inspect_hr").str_val.empty();
-    const bool convert_hr = !state.value("save_hr").str_val.empty() || !state.value("export_kicad").str_val.empty();
+    const bool convert_hr = !state.value("save_hr").str_val.empty() || !state.value("export_hyp").str_val.empty() ||
+                            !state.value("export_kicad").str_val.empty();
     if (inspect_hr && state.modified_count() != 1) add_err("inspect_hr", "Use --inspect-hr alone.");
     if (convert_hr && (pcb_in.empty() || state.modified_count() != 2))
         add_err("pcb_in", "Select --pcb-in and one conversion destination.");

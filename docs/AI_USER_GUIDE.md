@@ -175,18 +175,18 @@ Open the tutorial PCB from section 2 in `hyperroute-gui`. Toggle **Copilot** wit
 
 1. Open **Local AI: Setup**. Under **Native worker**, check for **Sandbox verified**. Leave inference disabled if the worker is missing, unconfirmed or fixture-only.
 2. Select **Trust public key...** and open the administrator’s `.pub` file. Leave **Allow experimental packs** off. Use **Import .hrpack...** for a local file or **Install and activate** for an approved catalog entry. If none is available, continue with board tools.
-3. Choose **Run 2-Second Self-Test**. Stop on any failed Health, Grounding or Refusal check. The last two use fixtures. A pass cannot demonstrate live answers from your weights.
+3. Choose **Run 2-Second Self-Test**. Stop on any failed Health, Grounding or Refusal check. Chat requires a qualified pack and a sandboxed worker whose loaded model answers a known question and refuses a missing fact.
 4. Choose **Open copilot**. Recheck the selection, citations and board revision. Use **Export Review Pack...** and select a private destination.
 
 ### Before applying a repair
 
-**Fix with Local AI** can propose a board-wide cleanup even when one object is selected. Inspect every removal. Use **Discard** if the scope differs from your intent. Save a recoverable copy before **Apply**. **Undo patch** needs the same applied revision. Rerun the relevant independent checks, including KiCad DRC, before accepting the change.
+**Fix with Local AI** can propose a board-wide cleanup even when one object is selected. Incomplete DRC, ERC or SI checks keep the proposal preview-only and block publication. Inspect every removal and use **Discard** if the scope differs from your intent. Save a recoverable copy before applying any verified repair and rerun KiCad DRC.
 
 ---
 
 ## 7. Review the KiCad IPC Copilot
 
-> **Availability on 31 December 2026.** The installed KiCad 10 IPC manifest lists six actions. None launches Copilot. The setup copy also omits the sibling worker the dialog expects. Item 1021 tracks both gaps. Use the desktop or section 2 if you have the standard installation.
+> **Availability on 31 December 2026.** The KiCad 10 IPC manifest registers **HyperRoute: Open Copilot** with its toolbar button hidden by default. Enable it in **Preferences → PCB Editor → Plugins** to inspect selection facts and Watch offline. Chat requires a host-supplied qualified pack and a sandboxed worker; installed worker bundling stays open under item 1021.
 
 ![Development capture of the wxPython Copilot dialog with selection, Watch and placement controls](images/ai-guide/01-kicad-ipc-copilot.png)
 
@@ -302,7 +302,7 @@ The [31 December source audit](research/hyperroute-local-ai-ux-audit-2026-12-31/
 | Standalone | 44 | Listed for build, with no primary user path found. |
 | Missing from build lists | 3 | Glassbox feedback, vault memory and PDF thumbnails. |
 
-**Five gaps.** Grounding and refusal use fixtures. A selection can hide a wider repair or different measurement. The manufacturing audit can mark empty DRC, electrical and signal integrity results complete. IPC setup lacks a Copilot action and worker. Repair Undo, history and recovery lack a common proven transaction.
+**Audit gaps.** The 31 December audit found five gaps: fixture-only grounding/refusal, board-wide repair scope, empty DRC/ERC/SI passes, missing IPC Copilot launch and worker packaging, and split repair Undo. The hosts now verify live grounding/refusal before chat, block incomplete copper edits, and register **HyperRoute: Open Copilot**. Installed worker bundling (1021) and unified repair Undo (1024) remain open.
 
 ### Option B Round 5 qualified 0 of 4
 
