@@ -633,6 +633,9 @@ in your home directory unless you set `--output`.
 
 ## Local AI Quick Start
 
+See the [Local AI User Guide](AI_USER_GUIDE.md) or its [printable PDF](AI_USER_GUIDE.pdf)
+for a worked board query, model selection, evidence checks and deployment.
+
 ### What works in the desktop app
 
 The desktop app connects the Local AI panel to a local worker for setup,
@@ -656,20 +659,22 @@ offer a different set. Round 6 and verifier-guided training are planned.
    **Install and activate** for a verified, release-approved catalog entry.
    If no approved pack is available, continue with the CPU router.
 3. Select **Run 2-Second Self-Test**. Check Health, Grounding and Refusal.
-   Stop if any result fails. Choose **Open copilot**. Press Ctrl+K or
+   Stop if any result fails. Grounding and Refusal use fixtures, so a pass
+   cannot establish model quality. Choose **Open copilot**. Press Ctrl+K or
    Command+K to toggle the panel. Select **Ask** to submit a board question
    or **Stop** (Esc) to cancel. Open the citations and check the board revision
    before acting. Use **Export Review Pack...** to save the local evidence.
 4. For the separate [Prompt Studio](#prompt-studio) translator, set
    `HYPERROUTE_AI_PACK_PATH` to a verified local GGUF file and
    `HYPERROUTE_AI_PACK_SHA256` to that file's digest. Set `KR_AI_WORKER` to the
-   matching worker executable. **Local AI (GBNF)** identifies a translation.
+   matching worker executable. **Local AI (offline)** identifies a translation.
    **Deterministic Fallback** means the rule parser ran. Inspect the parts,
    assumptions and proof before accepting either result.
 
 ### Review evidence in the KiCad IPC copilot
 
-The plugin has separate controls. **Watch** counts solver findings. Inspect
+The installed plugin has no Copilot launch action yet. In a development host
+that supplies the dialog and worker, **Watch** counts solver findings. Inspect
 a placement preview before applying a group. Use **Undo Placement** to reverse
 that group. The desktop exporter prompts for a folder. The plugin uses its own
 review directory.
@@ -724,9 +729,9 @@ Opening the copilot leaves the route unchanged. The optional Tier-2 GNN supplies
 fixed scores (priors) for net order and search costs. It cannot relax clearance or
 open a forbidden cell. To reproduce a guided run, keep the exact FP32 or INT8
 priors, their order, the model digest and the guidance weight with the job.
-A zero weight restores baseline order and costs. In this release, `--ai-guide`
-names the [offline guidance contract](ARCHITECTURE.md#routing-guidance-and-ghost-moves).
-The standalone router has no command-line switch for it yet.
+The CLI uses `--ai-guide` to blend short-net order with demand estimated from
+extra pads, without loading a model. `--ai-guide-alpha` defaults to 0.35 with
+that switch. Zero bypasses the override. See the [guidance contract](ARCHITECTURE.md#routing-guidance-and-ghost-moves).
 
 ## Desktop GUI (`hyperroute-gui`)
 
