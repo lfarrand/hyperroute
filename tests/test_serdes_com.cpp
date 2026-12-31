@@ -10,6 +10,7 @@
 #include <cmath>
 #include <fstream>
 #include <iomanip>
+#include <limits>
 #include <locale>
 #include <numbers>
 #include <sstream>
@@ -531,4 +532,89 @@ TEST_CASE("SerDes PAM4 bounds and BER include all Gray decision boundaries", "[s
     const auto jittered = IbisAmiEngine::simulate(c,s);
     CHECK(jittered.statistical.ber[p] > r.statistical.ber[p]);
     CHECK(jittered.statistical.ber.front() > jittered.statistical.ber[p]);
+}
+
+namespace {
+
+std::vector<kr::DataTransition> downspread() {
+    std::vector<kr::DataTransition> edges;
+    double t = 0;
+    // Use two periods of the 33 kHz sweep. Omit every fifth crossing.
+    for (std::size_t i = 0; t < 2. / 33000; ++i) {
+        if (i % 5 != 4) edges.push_back({i, t});
+        const double triangle = 2 * std::abs(std::remainder(t * 33000, 1.));
+        t += 1 / (5e9 * (1 - .005 * triangle));
+    }
+    return edges;
+}
+
+}  // namespace
+
+TEST_CASE("A 4.9 MHz tracking clock keeps the 5 Gb/s downspread eye open", "[serdes][replay807]") {
+    const auto edges = downspread();
+    const kr::RecoveryConfig s{kr::RecoveryLoop::GoldenPllV1, 5e9, 4.9e6, .006, 2e-6, 6};
+    const auto r = IbisAmiEngine::replay_clock(s, edges).value();
+    CHECK(r.evidence == "finite-record timing");
+    CHECK(r.eye.config.loop == kr::RecoveryLoop::GoldenPllV1);
+    CHECK(r.eye.config.bandwidth_hz == 4.9e6);
+    CHECK(r.eye.config.acquisition_s == 2e-6);
+    CHECK(r.eye.excluded > 0);
+    CHECK(r.eye.phase_error_s.size() + r.eye.excluded + 1 == edges.size());
+    CHECK(r.gaps > 0);
+    CHECK(r.eye.longest_gap_ui == 2);
+    CHECK(r.eye.fixed_pp_ui == Approx(95).margin(1));
+    CHECK(r.eye.fixed_eye_ui == 0);
+    CHECK(r.nominal_eye_ui == 0);
+    CHECK(r.nominal_pp_ui > 700);
+    CHECK(r.eye.locked);
+    CHECK(r.eye.cycle_slips == 0);
+    CHECK(r.minimum_slips == 0);
+    CHECK(r.eye.tracking_eye_ui > .98);
+    CHECK(r.eye.tracking_pp_s <= 2e-12);
+    CHECK(r.peak_error_s <= 2e-12);
+    const auto repeat = IbisAmiEngine::replay_clock(s, edges).value();
+    const bool identical = r.eye.phase_error_s == repeat.eye.phase_error_s;
+    CHECK(identical);
+}
+
+TEST_CASE("A clock holds its rate across missing transitions", "[serdes][replay807]") {
+    kr::RecoveryConfig s{kr::RecoveryLoop::GoldenPllV1, 10e9, 5e6, .001, 500e-9, 80};
+    std::vector<kr::DataTransition> edges;
+    for (unsigned i = 0; i < 12000; ++i)
+        if (i < 9000 || i >= 9066)
+            edges.push_back({i, i / (s.bit_rate_hz * 1.0006)});
+    const auto tracking = IbisAmiEngine::replay_clock(s, edges).value();
+    CHECK(tracking.gaps == 1);
+    CHECK(tracking.eye.longest_gap_ui == 67);
+    CHECK(tracking.eye.locked);
+    CHECK(tracking.peak_error_s < 0.01e-12);
+    CHECK(tracking.nominal_eye_ui == 0);
+    CHECK(tracking.eye.fixed_eye_ui == Approx(1));
+    s.loop = kr::RecoveryLoop::FirstOrderV1;
+    const auto first = IbisAmiEngine::replay_clock(s, edges).value();
+    CHECK(first.eye.locked);
+    CHECK(first.peak_error_s > 15e-12);
+    CHECK(first.eye.tracking_eye_ui < tracking.eye.tracking_eye_ui);
+
+    // A 100 ppm correction cannot remove 600 ppm of drift.
+    s.capture_fraction = .0001;
+    const auto lost = IbisAmiEngine::replay_clock(s, edges).value();
+    CHECK_FALSE(lost.eye.locked);
+    CHECK(lost.minimum_slips == 6);
+    CHECK(lost.eye.tracking_eye_ui == 0);
+}
+
+TEST_CASE("Clock replay counts slips and rejects invalid records", "[serdes][replay807]") {
+    const kr::RecoveryConfig s{kr::RecoveryLoop::FirstOrderV1, 1e9, 1e7, .001, 0, 2};
+    kr::DataTransition edges[] = {{3, 0}, {4, 1e-9}, {5, 6e-9}};
+    const auto r = IbisAmiEngine::replay_clock(s, edges).value();
+    CHECK_FALSE(r.eye.locked);
+    CHECK(r.eye.cycle_slips == 4);
+    CHECK(r.minimum_slips == 4);
+    CHECK(r.peak_error_s == Approx(4e-9));
+    CHECK_FALSE(IbisAmiEngine::replay_clock(s, {}));
+    edges[2].time_s = 1e7;
+    CHECK_FALSE(IbisAmiEngine::replay_clock(s, edges));
+    edges[2].time_s = std::numeric_limits<double>::quiet_NaN();
+    CHECK_FALSE(IbisAmiEngine::replay_clock(s, edges));
 }

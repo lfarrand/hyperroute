@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <numbers>
 
 namespace kr {
@@ -325,71 +326,41 @@ std::vector<EmcReceiverResult> EmcSystemReceiverModel::spectrum(
     return results;
 }
 
-namespace {
-
-// Four equal RC sections. Each impulse excites all later sections through
-// exp(-x) times a cubic polynomial. Advance directly between events.
-struct ReplayFilter {
-    Complex a{}, b{}, c{}, d{};
-    double time_s{};
-
-    void advance(double time, double pole) {
-        const double x = (time - time_s) * pole;
-        const double decay = std::exp(-x);
-        d = decay * (d + x * (c + x / 2 * (b + x / 3 * a)));
-        c = decay * (c + x * (b + x / 2 * a));
-        b = decay * (b + x * a);
-        a *= decay;
-        time_s = time;
-    }
-};
-
-}  // namespace
-
 std::optional<EmcReplayResult> EmcSystemReceiverModel::replay(
-        const EmcReplaySettings& s, std::span<const EmcPulse> pulses) {
+        const EmcReplaySettings& s, ReplayInput input, std::span<const IfSample> samples) {
     const double hz = s.tuned_hz;
     const double width = bandwidth(s.rbw, hz);
-    if (!(hz >= 9e3 && hz <= 1e9) || !width || !positive(s.dwell_s) ||
-        !passive(s.max_pwm_period_s) || !calibrated(s.detector, hz - width/2, hz + width/2))
+    if (!(hz >= 9e3 && hz <= 1e9) || !width || !passive(s.max_pwm_period_s) ||
+        !calibrated(s.detector, hz - width / 2, hz + width / 2))
         return {};
-    // The full IF width spans the two half-amplitude points.
-    const double pole = pi * width / std::sqrt(std::numbers::sqrt2 - 1);
-    const double steps = std::ceil(32 * width * s.dwell_s);
-    if (!(steps >= 1 && steps <= 100000000)) return {};
-    const double dt = s.dwell_s / steps;
-    const double gain = std::numbers::sqrt2 * pole * std::pow(10., s.detector.correction_db / 20);
-    if (!positive(gain) || !positive(dt)) return {};
+    const bool impulses = input == ReplayInput::RfImpulses;
+    if (!impulses && s.max_pwm_period_s > 0) return {};
 
+    // Keep the Band B detector for a 9 kHz scan across the 30 MHz boundary.
     const bool band_b = hz < 30e6 || width == 9e3;
-    const double charge = -std::expm1(-dt / (hz < 150e3 ? 0.045 : 0.001));
-    const double discharge = -std::expm1(-dt / (hz < 150e3 ? 0.5 : band_b ? 0.16 : 0.55));
-    EmcReplayResult out{hz, s.dwell_s, width};
-    ReplayFilter filter;
-    double last = 0, qp = 0;
-    auto pulse = pulses.begin();
-    for (int i = 1; i <= static_cast<int>(steps); ++i) {
-        const double time = i == steps ? s.dwell_s : i * dt;
-        while (pulse != pulses.end() && pulse->time_s <= time) {
-            if (pulse->time_s < last || !std::isfinite(pulse->area_vs)) return {};
-            out.longest_gap_s = std::max(out.longest_gap_s, pulse->time_s - last);
-            last = pulse->time_s;
-            filter.advance(last, pole);
-            // Mix before detection. All sidebands share the same complex state.
-            filter.a += gain * pulse->area_vs * std::polar(1., -2 * pi * std::remainder(hz * last, 1.));
-            ++pulse;
+    const double charge = hz < 150e3 ? 0.045 : 0.001;
+    const double discharge = hz < 150e3 ? 0.5 : band_b ? 0.16 : 0.55;
+    // A real RF tone has half its amplitude at positive frequency.
+    // The caller supplies the complex baseband envelope in RMS volts.
+    const double gain = std::pow(10., s.detector.correction_db / 20) *
+                        (impulses ? std::numbers::sqrt2 : 1.);
+    const IfCalibration filter{hz, width, s.dwell_s, charge, discharge, gain};
+    const auto reading = replay_if(filter, input, samples);
+    if (!reading) return {};
+
+    EmcReplayResult out{filter, *reading};
+    if (s.max_pwm_period_s > 0) {
+        double last = 0;
+        for (const auto& sample : samples) {
+            if (sample.value == Complex{}) continue;
+            out.longest_gap_s = std::max(out.longest_gap_s, sample.time_s - last);
+            last = sample.time_s;
         }
-        filter.advance(time, pole);
-        const double envelope = std::abs(filter.d);
-        if (!std::isfinite(envelope)) return {};
-        out.peak_v = std::max(out.peak_v, envelope);
-        out.average_v += (envelope - out.average_v) / i;
-        qp += (envelope - qp) * (envelope > qp ? charge : discharge);
-        out.quasi_peak_v = std::max(out.quasi_peak_v, qp);
+        out.longest_gap_s = std::max(out.longest_gap_s, s.dwell_s - last);
+        // Subtraction of two timestamps can round a gap up at the limit.
+        const double tolerance = 4 * std::numeric_limits<double>::epsilon() * s.dwell_s;
+        out.pwm_dropout = out.longest_gap_s - s.max_pwm_period_s > tolerance;
     }
-    if (pulse != pulses.end()) return {};
-    out.longest_gap_s = std::max(out.longest_gap_s, s.dwell_s - last);
-    out.pwm_dropout = s.max_pwm_period_s > 0 && out.longest_gap_s > s.max_pwm_period_s;
     return out;
 }
 
