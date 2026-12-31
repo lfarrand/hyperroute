@@ -50,6 +50,7 @@
 #include "kr/bus_router.hpp"
 #include "kr/checkpoint.hpp"
 #include "kr/cross_format.hpp"
+#include "kr/hyp_export.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
@@ -302,6 +303,7 @@ Options:
   --obstacle-zones       treat pre-existing foreign copper pour zones as explicit hard copper
                          obstacles so signal tracks never slice through kept zones (default off)
   --save-hr FILE         convert --pcb-in to FILE.hr without routing
+  --export-hyp FILE      Export a checked .hyp file from a routed --pcb-in board. Review losses on stderr.
   --export-kicad FILE    export --pcb-in FILE.hr as a .kicad_pcb without routing
   --studio-render FILE   render a KiCad board to --output FILE.png
   --camera NAME          Studio (default), Iso, Top or Bottom
@@ -3997,6 +3999,31 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     auto cli_job_start = std::chrono::steady_clock::now();
     // Check all arguments first. Even an earlier help or file option must not start work.
     for (const auto& a : args) {
+        if (a == "--export-hyp") {
+            const auto src = args.front() == a ? 2u : 0u;
+            const auto dst = 2u - src;
+            if (args.size() != 4 || args[src] != "--pcb-in" || args[dst] != a ||
+                !native_extension(args[src + 1]) || lower_extension(args[dst + 1]) != ".hyp" ||
+                same_file(args[src + 1], args[dst + 1])) {
+                err << "error: use --pcb-in BOARD --export-hyp FILE.hyp with distinct files\n";
+                return kExitUsage;
+            }
+            try {
+                const auto& path = args[src + 1];
+                const auto report = write_hyp_checked(read_kicad_pcb_file(path), args[dst + 1]);
+                for (const auto& loss : report.losses) {
+                    const auto kind = loss.disposition == HypDisposition::Refused ? "refused" :
+                                      loss.disposition == HypDisposition::Omitted ? "omitted" : "approximated";
+                    err << "hyp: " << kind << ' ' << loss.object_id << ": " << loss.reason << '\n';
+                }
+                if (!report.ok()) return kExitError;
+                if (job) job->artifacts["hyp"] = args[dst + 1];
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --export-hyp: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
         if (a == "--inspect-hr" || a == "--save-hr" || a == "--export-kicad") {
             try {
                 if (a == "--inspect-hr") {
