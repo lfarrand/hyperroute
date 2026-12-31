@@ -28,7 +28,7 @@ Pad grid(int id) {
             if (std::abs(d) == w && n / plane != m / plane) continue;
             p.neighbours.push_back(m);
         }
-        p.offsets.push_back(p.neighbours.size());
+        p.offsets.push_back(static_cast<unsigned>(p.neighbours.size()));
     }
     if (id % 4) {
         p.occupied.resize(321);
@@ -73,7 +73,7 @@ TEST_CASE("211 validates sparse steps and recovers from unavailable or failed di
     CHECK_FALSE(batch({grid(0)}).pads.front().reachable);
     CHECK_THROWS_AS(batch({p, p}), std::invalid_argument);
     SECTION("offset") { p.offsets.clear(); }
-    SECTION("neighbour") { p.neighbours.back() = p.flags.size(); }
+    SECTION("neighbour") { p.neighbours.back() = static_cast<unsigned>(p.flags.size()); }
     SECTION("mask") { p.occupied.front() = 2; }
     SECTION("hit") { p.hits.front().vertex = 0; }
     CHECK_THROWS_AS(batch({p}), std::invalid_argument);
@@ -140,7 +140,7 @@ void reduce(const Board& board, std::vector<std::vector<Capture>>& captures,
             by_pad[p.id] = &reports.at(i)->at(c.index);
             std::unordered_map<int, unsigned> ids;
             auto index = [&](int node) {
-                auto [it, added] = ids.try_emplace(node, ids.size());
+                auto [it, added] = ids.try_emplace(node, static_cast<unsigned>(ids.size()));
                 if (added) p.flags.push_back(0);
                 return it->second;
             };
@@ -166,7 +166,7 @@ void reduce(const Board& board, std::vector<std::vector<Capture>>& captures,
     }
     if (pads.empty()) return;
     ++calls;
-    searches += pads.size();
+    searches += static_cast<unsigned>(pads.size());
     const auto r = batch(pads, hip_batch, 1);
     REQUIRE(r.fallback == Fallback::none);
     // Repeat with a poisoned arena outside the timed protocol.
