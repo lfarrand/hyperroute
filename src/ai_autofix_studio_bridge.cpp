@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_autofix_studio_bridge.hpp"
+#include "kr/input_sha256.hpp"
 
 #include <algorithm>
 #include <locale>
@@ -60,6 +61,15 @@ auto key(const Finding& f) { return std::tie(f.discipline, f.finding_id); }
 
 bool earlier(const Finding& a, const Finding& b) { return key(a) < key(b); }
 
+// Use the host diff for each read. Never use object names to exempt a board edit.
+std::optional<CopperInputs> read_inputs(const Callbacks& host, const Preview& preview) {
+    if (!host.copper_inputs) return {};
+    auto inputs = host.copper_inputs();
+    if (!inputs || input_sha256(inputs->base.pcb) != preview.base_sha256 ||
+        input_sha256(inputs->replacement_pcb) != preview.board_sha256) return {};
+    return inputs;
+}
+
 // Removing one finding cannot offset a new finding in any discipline.
 Status compare(const Audit& audit, Attempt& attempt) {
     const auto& target = audit.request.target;
@@ -110,11 +120,25 @@ Status AutoFix::evaluate(Attempt& attempt) {
         preview.board_sha256 == preview.base_sha256)
         return Status::StaleBoard;
     if (!verify(preview.board_sha256, attempt.after)) return Status::VerificationFailed;
-    attempt.verified = true;
     const auto verdict = compare(audit_, attempt);
     if (verdict == Status::RejectedRegression) return verdict;
     if (preview.touched != attempt.patch.objects) return Status::RejectedScope;
-    return verdict;
+    if (verdict != Status::ReadyForHumanApproval) return verdict;
+
+    const auto& checks = audit_.request.active;
+    if (!checks.contains(Discipline::DRC) || !checks.contains(Discipline::ERC) ||
+        !checks.contains(Discipline::SI)) return Status::VerificationFailed;
+    // Keep a digest-only host in the review dialog. It cannot publish this attempt.
+    if (!host_.copper_inputs) return verdict;
+    auto inputs = read_inputs(host_, preview);
+    if (!inputs) return Status::VerificationFailed;
+
+    ai_provenance::ReviewLedger ledger;
+    GhostEdit edit{GhostDomain::Copper, inputs->base.sha256(), std::move(inputs->replacement_pcb)};
+    auto review = preview_edit(inputs->base, edit, inputs->project, std::move(inputs->turn), ledger);
+    attempt.copper = review.delta();
+    attempt.verified = review.can_accept();
+    return attempt.verified ? verdict : Status::VerificationFailed;
 }
 
 bool AutoFix::discard(Status reason) {
@@ -185,16 +209,22 @@ bool AutoFix::reject_and_rollback() {
 
 bool AutoFix::approve_and_commit(const std::string& live_sha256) {
     if (audit_.status != Status::ReadyForHumanApproval) return false;
-    // A partial review may be displayed, but it cannot publish copper.
-    const auto& checks = audit_.request.active;
-    if (!checks.contains(Discipline::DRC) || !checks.contains(Discipline::ERC) ||
-        !checks.contains(Discipline::SI)) {
-        discard(Status::VerificationFailed);
-        return false;
-    }
-    UndoRecord record{audit_.request.board_sha256, audit_.attempts.back().preview.board_sha256};
+    const auto& attempt = audit_.attempts.back();
+    UndoRecord record{audit_.request.board_sha256, attempt.preview.board_sha256};
     try {
-        if (live_sha256 == record.before_sha256 && host_.exchange(record.before_sha256, record.after_sha256)) {
+        if (live_sha256 != record.before_sha256) {
+            discard(Status::StaleBoard);
+            return false;
+        }
+        auto inputs = read_inputs(host_, attempt.preview);
+        if (!inputs || !attempt.copper || inputs->turn.runtime.board_sha256 != record.before_sha256 ||
+            !GhostDiffPreview::replay(inputs->base,
+                {inputs->replacement_pcb, inputs->base.schematic, inputs->base.enclosure},
+                inputs->project, attempt.copper->json())) {
+            discard(Status::VerificationFailed);
+            return false;
+        }
+        if (host_.exchange(record.before_sha256, record.after_sha256)) {
             audit_.undo = std::move(record);
             audit_.status = Status::Committed;
             return true;
@@ -580,7 +610,10 @@ std::string diff_summary(const Audit& audit) {
     for (const auto& a : audit.attempts) {
         summary += " | ";
         summary += name(a.status);
-        if (!a.verified) continue;
+        if (!a.verified) {
+            if (a.status == Status::ReadyForHumanApproval) summary += " (review only, no copper evidence)";
+            continue;
+        }
         summary += " " + std::to_string(audit.before.size()) +
                    " -> " + std::to_string(a.after.size()) + " findings, " +
                    std::to_string(a.introduced.size()) + " new, " + std::to_string(a.worsened.size()) + " worse";
@@ -623,7 +656,7 @@ std::string to_json(const Audit& audit) {
         out << "},\"preview\":{\"base_sha256\":" << quote(a.preview.base_sha256)
             << ",\"board_sha256\":" << quote(a.preview.board_sha256) << ",\"touched\":";
         j.strings(a.preview.touched);
-        out << "},\"after\":";
+        out << "},\"copper\":" << (a.copper ? a.copper->json() : "null") << ",\"after\":";
         j.findings(a.after);
         out << ",\"introduced\":";
         j.findings(a.introduced);

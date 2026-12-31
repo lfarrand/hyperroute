@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_autofix_studio_bridge.hpp"
 
+#include "assisted_fixture.hpp"
 #include "strict_json.hpp"
 #include <catch2/catch_test_macros.hpp>
 
@@ -20,7 +21,13 @@ kr::detail::JsonValue parse(const std::string& text) {
     return root;
 }
 
-const std::string base(64, 'a'), candidate(64, 'b'), other(64, 'c');
+namespace fixture = kr::assisted_fixture;
+const auto source_pcb = fixture::routed(false);
+const auto first_pcb = fixture::replace(source_pcb, "(width 0.15)", "(width 0.18)");
+const auto retry_pcb = fixture::replace(source_pcb, "(width 0.15)", "(width 0.17)");
+const auto base = kr::input_sha256(source_pcb);
+const auto candidate = kr::input_sha256(first_pcb);
+const auto other = kr::input_sha256(retry_pcb);
 const Finding clearance{"gap-1", Discipline::DRC, Severity::Error, "R2", "DATA", 420, 125,
                         "clearance \"low\"\n\\", 70};
 const Finding noise{"noise-1", Discipline::EMC, Severity::Warning, "L2", "SW", 21, 22, "emission", 4};
@@ -60,6 +67,11 @@ struct Host {
             scratch = sha;
             return scratch;
         };
+        callbacks.copper_inputs = [&] {
+            auto live_design = fixture::design();
+            return CopperInputs{live_design, scratch == candidate ? first_pcb : retry_pcb,
+                                fixture::project(), fixture::turn(live_design)};
+        };
         callbacks.exchange = [&](const std::string& expected, const std::string& replacement) {
             ++exchanges;
             if (live != expected) return false;
@@ -82,6 +94,8 @@ TEST_CASE("A scoped preview verifies every discipline and needs approval before 
         for (auto d : h.request.active)
             REQUIRE(std::count(h.verified.begin(), h.verified.end(), std::pair{sha, d}) == 1);
     REQUIRE(audit.attempts.front().resolved);
+    REQUIRE(audit.attempts.front().verified);
+    REQUIRE(audit.attempts.front().copper->complete);
     REQUIRE_FALSE(fix.undo());
     REQUIRE(fix.approve_and_commit(h.live));
     REQUIRE(h.live == candidate);
@@ -89,6 +103,9 @@ TEST_CASE("A scoped preview verifies every discipline and needs approval before 
     REQUIRE_FALSE(fix.approve_and_commit(base));
     REQUIRE_FALSE(fix.reject_and_rollback());
     const auto root = parse(to_json(audit));
+    const auto& evidence = root.obj_val.at("attempts").arr_val.at(0).obj_val.at("copper").obj_val;
+    CHECK(evidence.at("after").obj_val.contains("4:TX_P/TX_N/reflection"));
+    CHECK(evidence.at("before").obj_val.contains("4:TX_P/TX_N/skew_ps"));
     REQUIRE(root.obj_val.at("undo").obj_val.at("before_sha256").str_val == base);
     REQUIRE(root.obj_val.at("target").obj_val.at("message").str_val == clearance.message);
     h.live = other;
@@ -100,6 +117,76 @@ TEST_CASE("A scoped preview verifies every discipline and needs approval before 
     REQUIRE(h.live == base);
     REQUIRE_FALSE(fix.undo());
     REQUIRE(h.rollbacks == 0);
+}
+
+TEST_CASE("Studio keeps incomplete copper proposals available for review", "[ai_autofix_studio_bridge]") {
+    Host h;
+    SECTION("All discipline callbacks report success without measurements") {
+        h.callbacks.copper_inputs = {};
+    }
+    SECTION("The host has no private revision") {
+        h.callbacks.copper_inputs = [] { return std::nullopt; };
+    }
+    SECTION("The host supplies a different candidate") {
+        auto inputs = *h.callbacks.copper_inputs();
+        inputs.replacement_pcb += " ";
+        h.callbacks.copper_inputs = [inputs] { return inputs; };
+    }
+    SECTION("Only a neighbour moves") {
+        const auto moved = fixture::replace(source_pcb, "(start 6 8)(end 34 8)", "(start 6 5.8)(end 34 5.8)");
+        h.callbacks.apply = [&](const Patch& patch) {
+            h.scratch = kr::input_sha256(moved);
+            return Preview{base, h.scratch, patch.objects};
+        };
+        h.callbacks.copper_inputs = [moved] {
+            auto board = fixture::design();
+            return CopperInputs{board, moved, fixture::project(), fixture::turn(board)};
+        };
+        AutoFix fix(h.request, h.callbacks);
+        const auto& attempt = fix.audit().attempts.at(0);
+        REQUIRE(attempt.copper);
+        CHECK(attempt.copper->drc_after == 0);
+        CHECK(attempt.copper->hs_checks_after > 0);
+        CHECK_FALSE(fix.approve_and_commit(base));
+        CHECK(h.exchanges == 0);
+        CHECK(h.scratch == base);
+        return;
+    }
+    AutoFix fix(h.request, h.callbacks);
+    const auto& attempt = fix.audit().attempts.at(0);
+    CHECK_FALSE(attempt.verified);
+    CHECK(attempt.patch.operations == "move R2");
+    if (!h.callbacks.copper_inputs) CHECK(diff_summary(fix.audit()).find("review only") != std::string::npos);
+    CHECK_FALSE(fix.approve_and_commit(base));
+    CHECK(fix.audit().status == Status::VerificationFailed);
+    CHECK(h.exchanges == 0);
+    CHECK(h.rollbacks == 1);
+    CHECK(h.live == base);
+}
+
+TEST_CASE("Studio must reproduce the reviewed measurements at publication", "[ai_autofix_studio_bridge]") {
+    Host h;
+    auto current = CopperInputs{fixture::design(), first_pcb, fixture::project(), fixture::turn(fixture::design())};
+    h.callbacks.copper_inputs = [&] { return current; };
+    AutoFix fix(h.request, h.callbacks);
+    REQUIRE(fix.audit().attempts.at(0).verified);
+    SECTION("The board changes") { current.base.pcb += " "; }
+    SECTION("The project changes") { current.project.project_json += " "; }
+    SECTION("The model changes but its output stays the same") {
+        current.project.models = [make = current.project.models](const auto& board) {
+            auto model = make(board);
+            model.spice_deck += "\n";
+            return model;
+        };
+    }
+    SECTION("The host drops the solver") { current.project.models = {}; }
+    SECTION("The host drops a path") { current.project.paths.clear(); }
+    SECTION("The attestation expires") { current.turn.runtime.board_sha256 = other; }
+    CHECK_FALSE(fix.approve_and_commit(base));
+    CHECK(fix.audit().status == Status::VerificationFailed);
+    CHECK(h.exchanges == 0);
+    CHECK(h.rollbacks == 1);
+    CHECK(h.live == base);
 }
 
 TEST_CASE("Regression evidence survives rollback and feeds only a fresh retry", "[ai_autofix_studio_bridge]") {

@@ -241,12 +241,14 @@ TEST_CASE("Citations resolve during streaming and only against approved targets"
     CHECK(c.to_json() == replay.to_json());
 }
 
-constexpr std::string_view edits = R"([
+constexpr std::string_view physical_edits = R"([
     {"op":"set_net_width","target":"VBUS_5V","value_mm":0.5},
     {"op":"set_clearance","target":"GND","value_mm":0.25},
     {"op":"move_component","target":"U3","x_mm":-1.5,"y_mm":4},
     {"op":"add_decoupling_note","target":"U3","text":"fit 100 nF"},
     {"op":"update_rule","target":"gap","text":"0.25 mm"}])";
+
+constexpr std::string_view edits = R"([{"op":"add_decoupling_note","target":"U3","text":"fit 100 nF"}])";
 
 std::string proposal(const Board& base, const std::string& key, std::string_view ops = edits) {
     return "{\"card_id\":\"" + key + "\",\"board_sha256\":\"" + base->board_sha256 +
@@ -258,7 +260,7 @@ bool propose(Controller& c, const std::string& json) {
 }
 
 bool verified(const Board& b, const CopilotPatchCard& card) {
-    return b->board_sha256 == card.board_sha256 && card.operations.size() == 5;
+    return b->board_sha256 == card.board_sha256 && card.operations.size() == 1;
 }
 
 struct Canvas {
@@ -271,8 +273,7 @@ struct Canvas {
                 ++preparations;
                 if (fail_prepare) return {};
                 auto candidate = std::make_shared<BoardSnapshot>(*base);
-                candidate->board_sha256 = kr::input_sha256(base->board_sha256 + card.card_id);
-                candidate->components.at("U3").focus = card.operations.at(2).position;
+                candidate->summary += card.card_id + card.operations.front().text;
                 return candidate;
             },
             [this](const Board& expected, const Board& replacement) {
@@ -283,16 +284,12 @@ struct Canvas {
     }
 };
 
-TEST_CASE("Patch preview is inert and host approval gates one atomic frame", "[copilot]") {
+TEST_CASE("A summary cannot authorize copper or placement changes", "[copilot]") {
     Canvas canvas;
-    auto base = canvas.current;
-    Controller c(base, canvas.editor());
-    CHECK(c.apply_patch("missing") == PatchResult::Missing);
-    CHECK_FALSE(c.preview_patch("missing"));
-    CHECK_FALSE(c.verify_patch("missing", verified));
-    CHECK_FALSE(c.undo_last_patch());
-    CHECK_FALSE(c.redo_last_patch());
-    REQUIRE(propose(c, proposal(base, "A")));
+    auto editor = canvas.editor();
+    editor.require_verifier_pass = false;
+    Controller c(canvas.current, editor);
+    REQUIRE(propose(c, proposal(canvas.current, "A", physical_edits)));
     const auto pending = c.to_json();
     auto preview = c.preview_patch("A");
     REQUIRE(preview);
@@ -308,6 +305,30 @@ TEST_CASE("Patch preview is inert and host approval gates one atomic frame", "[c
     CHECK(preview->operations[4].kind == Edit::UpdateRule);
     CHECK_FALSE(preview->verifier_passed);
     CHECK(c.to_json() == pending);
+    CHECK_FALSE(c.verify_patch("A", [](auto&, auto&) { return true; }));
+    CHECK(c.apply_patch("A") == PatchResult::Unverified);
+    CHECK(canvas.preparations == 0);
+    editor.prepare = [](const Board& base, const CopilotPatchCard&) {
+        auto next = std::make_shared<BoardSnapshot>(*base);
+        next->board_sha256 = kr::input_sha256("hidden copper edit");
+        return next;
+    };
+    Controller hidden(canvas.current, editor);
+    REQUIRE(propose(hidden, proposal(canvas.current, "note")));
+    CHECK(hidden.apply_patch("note") == PatchResult::Rejected);
+    CHECK(hidden.undo_depth() == 0);
+}
+
+TEST_CASE("Patch preview is inert and host approval gates one atomic frame", "[copilot]") {
+    Canvas canvas;
+    auto base = canvas.current;
+    Controller c(base, canvas.editor());
+    CHECK(c.apply_patch("missing") == PatchResult::Missing);
+    CHECK_FALSE(c.preview_patch("missing"));
+    CHECK_FALSE(c.verify_patch("missing", verified));
+    CHECK_FALSE(c.undo_last_patch());
+    CHECK_FALSE(c.redo_last_patch());
+    REQUIRE(propose(c, proposal(base, "A")));
     CHECK(c.apply_patch("A") == PatchResult::Unverified);
     CHECK_FALSE(c.verify_patch("A", {}));
     CHECK_FALSE(c.verify_patch("A", [](auto&, auto&) { return false; }));
@@ -321,8 +342,8 @@ TEST_CASE("Patch preview is inert and host approval gates one atomic frame", "[c
     CHECK(before.obj_val.at("applied_cards").arr_val.empty());
     REQUIRE(c.apply_patch("A") == PatchResult::Applied);
     const auto edited = canvas.current;
-    CHECK(edited->board_sha256 != base->board_sha256);
-    CHECK(edited->components.at("U3").focus->x_mm == -1.5);
+    CHECK(edited->board_sha256 == base->board_sha256);
+    CHECK(edited->summary == base->summary + "Afit 100 nF");
     CHECK(c.undo_depth() == 1);
     CHECK(c.apply_patch("A") == PatchResult::AlreadyApplied);
     CHECK_FALSE(c.verify_patch("A", verified));
