@@ -66,8 +66,8 @@ Stack read_stack(const KiCadPcb& pcb) {
     return result;
 }
 
-// Check both orders of the drill endpoints. Reject an internal cut that
-// leaves two disconnected pieces or a second cut that the reader did not apply.
+// Check both orders of the drill endpoints, including two-face backdrill and
+// tertiary_drill cuts. Reject an internal cut or a drill record that disagrees with span_layers.
 bool valid_barrels(const KiCadPcb& pcb) {
     const auto layers = pcb.copper_layer_names();
     const auto index = [&](const auto& name) {
@@ -80,16 +80,30 @@ bool valid_barrels(const KiCadPcb& pcb) {
         if (last == layers.end() || first == last) return false;
         const auto& root = pcb.root;
         if (via.top_level_index && via.top_level_index < root.size()) {
-            const auto drills = root.items[via.top_level_index].find_all("backdrill");
-            if (drills.size() > 1 || (!drills.empty() && via.backdrill_start_layer.empty())) return false;
+            const auto& node = root.items[via.top_level_index];
+            const auto drills = node.find_all("backdrill");
+            const auto tertiary = node.find_all("tertiary_drill");
+            if (drills.size() > 1 || (!drills.empty() && via.backdrill_start_layer.empty()) ||
+                tertiary.size() > 1 || (!tertiary.empty() && !via.has_tertiary_drill()))
+                return false;
         }
-        if (!via.backdrill_start_layer.empty() || !via.backdrill_end_layer.empty()) {
-            auto lo = index(via.backdrill_start_layer), hi = index(via.backdrill_end_layer);
+        auto trim = [&](const std::string& start, const std::string& end) {
+            if (start.empty() && end.empty()) return true;
+            auto lo = index(start), hi = index(end);
             if (lo > hi) std::swap(lo, hi);
-            if (lo == first && hi < last) first = hi + 1;
-            else if (hi == last && lo > first) last = lo - 1;
-            else return false;
-        }
+            if (lo == first && hi < last) {
+                first = hi + 1;
+                return true;
+            }
+            if (hi == last && lo > first) {
+                last = lo - 1;
+                return true;
+            }
+            return false;
+        };
+        if (!trim(via.backdrill_start_layer, via.backdrill_end_layer) ||
+            !trim(via.tertiary_drill_start_layer, via.tertiary_drill_end_layer) || first >= last)
+            return false;
         if (!std::equal(first, last + 1, via.span_layers.begin(), via.span_layers.end())) return false;
     }
     return true;

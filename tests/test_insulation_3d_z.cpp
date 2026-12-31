@@ -263,11 +263,18 @@ TEST_CASE("Invalid via depths cannot give a Z pass", "[insulation_3d_z]") {
     const auto via = [](const std::string& cut) {
         return board("(via (at 11 10)(size 0.6)(drill 0.2)(layers B.Cu F.Cu)(net 1)" + cut + ")" + plane);
     };
-    for (const auto& cut : {"(backdrill (layers In1.Cu In2.Cu))", "(backdrill (layers B.Cu missing))",
-                            "(backdrill (size 0.4))", "(backdrill (layers B.Cu In2.Cu))(backdrill (layers F.Cu In1.Cu))"})
+    for (const auto& cut : {"(backdrill (layers In1.Cu In2.Cu))", "(backdrill (layers B.Cu missing))"})
         CHECK(last(via(cut)).result == InsulationResult::Unknown);
+    for (const auto& cut : {"(backdrill (size 0.4))", "(backdrill (layers B.Cu In2.Cu))(backdrill (layers F.Cu In1.Cu))",
+                            "(backdrill (size 0.4)(layers B.Cu In2.Cu))(tertiary_drill (size 0.4)(layers F.Cu In1.Cu))"})
+        CHECK_THROWS_AS(via(cut), std::invalid_argument);
     auto pcb = via("(backdrill (layers In2.Cu B.Cu))");
     REQUIRE(last(pcb).result == InsulationResult::Fail);
+    pcb.vias[0].tertiary_drill_start_layer = "F.Cu";
+    pcb.vias[0].tertiary_drill_end_layer = "In1.Cu";
+    CHECK(last(pcb).result == InsulationResult::Unknown);
+    pcb.vias[0].tertiary_drill_start_layer.clear();
+    pcb.vias[0].tertiary_drill_end_layer.clear();
     pcb.vias[0].span_layers.pop_back();
     CHECK(last(pcb).result == InsulationResult::Unknown);
 }

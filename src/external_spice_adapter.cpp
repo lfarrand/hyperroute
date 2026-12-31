@@ -165,10 +165,13 @@ Result launch(const fs::path& program, const fs::path& dir, bool ng, const Optio
     check(length && length < MAX_PATH, error);
     std::wstring env = L"HOME=.";
     env += L'\0';
+    env += L"LOCALAPPDATA=.";
+    env += L'\0';
     env += L"NGSPICE_NO_INIT=1";
     env += L'\0';
     env += L"SystemRoot=";
     env += system;
+    env += L'\0';
     env += L'\0';
     STARTUPINFOEXW start{};
     start.StartupInfo.cb = sizeof(start);

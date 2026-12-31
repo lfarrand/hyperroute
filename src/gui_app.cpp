@@ -2997,8 +2997,8 @@ void GuiApp::render_fast_placement_window() {
                 }
             }
             ImGui::EndDisabled();
-            if (!pcb_.board().segments.empty() || !pcb_.board().arcs.empty())
-                ImGui::TextWrapped("Moving parts leaves existing tracks in place. Check connections and reroute before fabrication.");
+            if (!pcb_.board().segments.empty() || !pcb_.board().arcs.empty() || !pcb_.board().vias.empty())
+                ImGui::TextWrapped("Applying a preview rips up tracks, arcs and vias on moved nets. Check connections and route affected nets again before fabrication.");
             if (document_.dirty()) ImGui::TextWrapped("Unsaved changes. Use Save board in Local Board to keep them.");
         }
     }
