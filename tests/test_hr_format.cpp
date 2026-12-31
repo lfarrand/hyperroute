@@ -240,6 +240,12 @@ TEST_CASE_METHOD(Files, "HR desktop save, reload, edit and conflict detection", 
     CHECK(gui_validate_state(cuts_state).empty());
     cuts_state.set_bool("estimate", true);
     CHECK_FALSE(gui_validate_state(cuts_state).empty());
+    GuiOptionState aging_state;
+    aging_state.set_int("aging_years", 10);
+    aging_state.set_string("pcb_in", board.string());
+    CHECK(gui_validate_state(aging_state).empty());
+    CHECK(gui_build_cli_args(aging_state) ==
+          std::vector<std::string>{"--pcb-in", board.string(), "--aging-years", "10"});
     GuiDocument doc;
     doc.open(board);
     doc.save_as(binary);

@@ -1131,6 +1131,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("passive_ind_margin", "--passive-ind-margin", "Inductor Current Margin", C::AuditsSignoff, "Passive Ratings", T::Double)
             .def_dbl(2.0, 1.0, 1000.0)
             .desc("Rated-to-operating current margin factor for inductors (assumed default 2.0, >= 1.0; implies --passive-ratings)."));
+    add(SpecBuilder("aging_years", "--aging-years", "Capacitor Aging Horizon", C::AuditsSignoff, "PDN Impedance", T::Int)
+            .unit("years").def_int(0, 0.0, 1000.0)
+            .desc("Check ripple, load-step droop and impedance at nominal values, Day 1 and year N (positive integer; implies --pdn-impedance)."));
     add(SpecBuilder("pdn_cavity", "--pdn-cavity", "PDN Cavity and Load Step", C::AuditsSignoff, "PDN Impedance", T::String)
             .hint("+3V3=U1.1:U2.1:1500:10:50:3.135:3.465")
             .desc("Specify NET=LOAD:VRM[:FMAX_MHZ[:RISE_NS:HOLD_NS:VMIN:VMAX]]. Supply the rail data in the plan."));
@@ -1911,6 +1914,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     }
 
     const bool audit_implied = state.value("audit_board").bool_val ||
+                               state.value("aging_years").int_val > 0 ||
                                !state.value("audit_json").str_val.empty() ||
                                !state.value("report_html").str_val.empty() ||
                                !state.value("commutation_loops").str_val.empty() ||
@@ -1972,6 +1976,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  !state.value("without_parts").list_val.empty() ||
                                  state.value("without_dnp").bool_val;
 
+    if (state.is_modified("aging_years") && state.value("aging_years").int_val <= 0)
+        add_err("aging_years", "--aging-years requires a positive integer");
     const bool estimate_mode = state.value("estimate").bool_val;
     const bool audit_cuts_mode = state.value("audit_cuts").bool_val;
     const bool cuts_only = audit_cuts_mode && output.empty() && pcb_out.empty();
