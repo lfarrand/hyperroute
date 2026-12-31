@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/bus_opto_capture_audit.hpp"
+#include "kr/shunt_spreading_audit.hpp"
 #include "kr/shunt_spreading_sense.hpp"
 #include "kr/surface_flux_leakage_2d.hpp"
 #include "kr/vmin_signoff.hpp"
@@ -50,6 +51,23 @@ TEST_CASE("2512 tap positions, foil weight and hot copper converge independently
         } else
             CHECK(std::abs(a.ambient[3].indicated_a - 17.6) < .10);
     }
+}
+
+TEST_CASE("A 2512 span calibration cannot remove hot copper drift at the remote vias", "[cn][793]") {
+    const SenseChain chain{0., 0., 0., {0., 0., 0., 0.}, 0., 0., 0., 0., 10., 22., .5};
+    const LowSidePwm pwm{30000, .8, 48, 0., 1.5e-6, 0.};
+    const auto audit = audit_shunt_spreading(shunt(), chain, pwm);
+    REQUIRE_FALSE(audit.unassessed());
+    REQUIRE(audit.taps.size() == 4);
+    CHECK(audit.taps.front().calibrated_trip_ok);
+    const auto& remote = audit.taps.back();
+    CHECK(remote.non_equipotential);
+    CHECK(remote.ambient_budget.calibrated_trip_ok);
+    CHECK_FALSE(remote.hot_budget.calibrated_trip_ok);
+    CHECK_FALSE(remote.calibrated_trip_ok);
+    CHECK(std::abs(remote.ambient_budget.raw_a.worst - 4.1) < .10);
+    CHECK(std::abs(remote.hot_budget.raw_a.worst - 5.1) < .10);
+    CHECK(std::abs(remote.hot_budget.calibrated_a.worst - 1.) < .10);
 }
 
 TEST_CASE("Separate Kelvin contacts exclude the power path and a loaded tap does not", "[cn][793]") {

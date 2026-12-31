@@ -1685,30 +1685,29 @@ std::optional<Vec2> foil_entry(const ShuntSide& side, Vec2 a, Vec2 b) {
     const Vec2 d = b - a;
     if (!std::isfinite(d.x) || !std::isfinite(d.y)) return std::nullopt;
     std::vector<std::pair<double, double>> spans;
-    double earliest = 2;
+    double earliest = std::numeric_limits<double>::infinity();
     Vec2 entry;
     auto clip = [&](Box box) {
-        double first = 0, last = 1;
+        if (!conduction_detail::valid(box)) return;
+        double last = 1;
         auto slab = [&](double lo, double hi, double start, double delta) {
-            if (delta == 0) return lo <= start && start <= hi;
-            double t0 = (lo - start) / delta, t1 = (hi - start) / delta;
-            if (t0 > t1) std::swap(t0, t1);
-            first = std::max(first, t0);
-            last = std::min(last, t1);
-            return first <= last;
+            if (delta == 0)
+                return lo <= start && start <= hi ? 0.0 : std::numeric_limits<double>::infinity();
+            if (delta < 0) std::swap(lo, hi);
+            last = std::min(last, (hi - start) / delta);
+            return (lo - start) / delta;
         };
-        if (!conduction_detail::valid(box) || !slab(box.x0, box.x1, a.x, d.x) ||
-            !slab(box.y0, box.y1, a.y, d.y))
-            return;
+        const double tx = slab(box.x0, box.x1, a.x, d.x);
+        const double ty = slab(box.y0, box.y1, a.y, d.y);
+        const double first = std::max({0., tx, ty});
+        if (first > last) return;
         spans.emplace_back(first, last);
         if (first < earliest) {
             earliest = first;
             entry = a + d * first;
-            // Keep the coordinate on the exact face after division and multiplication.
-            if (d.x != 0 && first == ((d.x > 0 ? box.x0 : box.x1) - a.x) / d.x)
-                entry.x = d.x > 0 ? box.x0 : box.x1;
-            if (d.y != 0 && first == ((d.y > 0 ? box.y0 : box.y1) - a.y) / d.y)
-                entry.y = d.y > 0 ? box.y0 : box.y1;
+            // Use the exact face coordinate to avoid a thin mesh cell from roundoff.
+            if (tx == first && d.x != 0) entry.x = d.x > 0 ? box.x0 : box.x1;
+            if (ty == first && d.y != 0) entry.y = d.y > 0 ? box.y0 : box.y1;
         }
     };
     clip(side.pads.front());
@@ -1737,6 +1736,7 @@ bool bind_shunt_side(const KiCadPcb& pcb, const ShuntBoardTap& tap, ShuntSide& s
         }
     }
     if (!land || land->pad_type != "smd" || land->pad_shape != "rect" ||
+        !(land->size_um.x > 0 && land->size_um.y > 0) ||
         std::fmod(land->rotation_deg, 90.0) != 0 || !land->on_layer(trace.layer) ||
         trace.net_name.empty() || trace.net_name != land->net_name ||
         !(trace.width_um > 0) || !std::isfinite(trace.width_um))
