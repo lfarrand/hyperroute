@@ -3446,6 +3446,44 @@ ESR, ESL, current rating and voltage range for each part. The screen checks
 the end of the rising edge and the end of the pulse. It selects the lowest
 drop that meets the current rating and voltage floor for each duration.
 
+## Fuse clearing and footprint limits (item 987)
+
+Use `include/kr/fuse_copper_footprint_audit.hpp` for these two library checks.
+`src/fuse_copper_footprint_audit.cpp` uses the item 730 preflight report.
+Use `to_json` or `to_html` to show the results. The checks do not change the board.
+
+Give `audit_fuse_path` one complete series path. Supply a total clearing curve
+for the fuse. Supply a damage curve for each trace, via barrel and pad escape
+neck at its actual cross section. Use a separate curve source for each limit
+that has different test conditions. The caller must establish the path and
+the limits. The check does not calculate the current split in parallel paths.
+
+Each curve has increasing current and temperature edges. Each cell gives
+the lower and upper I²t limits in A²s, including tolerance, for the full cell.
+The check takes the lowest and highest limits from all cells that touch
+the specified current and temperature ranges. It does not extrapolate.
+The fuse clears first only if its upper limit is below every damage band.
+Copper fails first if a damage band is below the fuse band and all other
+bands give a definite result. Contact, overlap or missing coverage at any
+feature withholds the path order. The first row names the first unresolved
+feature or the feature with the lowest damage limit. Path order breaks ties.
+
+Call `audit_package_pad` for each QFN, DFN, BGA or other pad and each escape
+gap. Specify the exposed pad function from the part data. An empty board net
+means a known open pad. An absent net means an unknown connection.
+Only `not_exposed` omits this check. The electrical result stays separate
+from the assembly results.
+
+Supply the total paste aperture area on the pad and the permitted percentage
+range. List each via in the pad. Specify the fabrication process.
+The check also needs an explicit order for fill and cap to give credit
+for VIPPO. The escape gap must contain the trace and two clearances.
+Select the exact mask color in the fabricator profile.
+The minimum dam width equals the smallest gap between mask openings
+minus twice the registration tolerance per edge. Each assembly check
+uses the full tolerance band. The report marks the first assembly check
+that fails or lacks data. The tests in `tests/test_fuse_copper_footprint_audit.cpp`
+use synthetic limits.
 ## Switching stress (item 564)
 
 `sweep_switching_stress` in `include/kr/switching_stress.hpp` and

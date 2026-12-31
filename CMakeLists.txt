@@ -184,6 +184,7 @@ add_library(kr_core STATIC
   src/pin_voltage_limits.cpp
   src/passive_ratings.cpp
   src/component_derating.cpp
+  src/fuse_copper_footprint_audit.cpp
   src/pdn_impedance.cpp
   src/decap_optimizer.cpp
   src/mlcc_impedance.cpp
@@ -1647,6 +1648,7 @@ if(KR_BUILD_TESTS)
     set_property(SOURCE tests/test_factory_process_dfm.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
   endif()
   target_sources(kr_tests PRIVATE tests/test_component_derating.cpp tests/test_capacitor_aging_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_fuse_copper_footprint_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_where_used_eol.cpp)
   target_sources(kr_tests PRIVATE tests/test_em3d_radiation.cpp)
   find_package(Python3 COMPONENTS Interpreter QUIET)
