@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/dru_rules.hpp"
+#include "kr/stackup_dispersion.hpp"
 
 #include <compare>
 #include <map>
@@ -80,6 +81,12 @@ public:
     // The formula name is independent of row order. E.g. class.Bus.width.
     static std::string reference(WorkbookCell cell);
     Preview preview(const std::vector<WorkbookEdit>& edits) const;
+    Preview preview_profile(const RoutingProfile& profile) const;
+    // Revalidate against the current material library before handing geometry
+    // to a router or delay to a tuner. A stale selection throws invalid_argument.
+    ProfileGeometry profile(std::string_view net, std::string_view layer, const StackupModel& current) const;
+    SignalTraceProfiles bind_profile(std::string_view net, std::string_view layer, const StackupModel& current,
+                                     DiffPairIntent* pair = nullptr) const;
     // Header and row labels address any rectangular subset. The corner is
     // "class" or "clearance". A blank skips the cell, "-" clears it.
     Preview paste(std::string_view table, char delimiter = ',', std::string layer = {}, std::string region = {}) const;
@@ -105,8 +112,9 @@ private:
     Snapshot live_;
     std::vector<Snapshot> undo_, redo_;
 
-    Snapshot compile(const Sheet& sheet) const;
-    Preview stage(const std::vector<WorkbookEdit>& edits, bool replace) const;
+    using Profiles = std::map<std::pair<std::string, std::string>, RoutingProfile>;
+    Snapshot compile(const Sheet& sheet, const Profiles& profiles = {}) const;
+    Preview stage(const std::vector<WorkbookEdit>& edits, bool replace, const Profiles* profiles = nullptr) const;
     void compare(Preview& result) const;
 };
 

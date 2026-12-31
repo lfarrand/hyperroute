@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -35,8 +36,12 @@ struct TempDir {
     fs::path path;
     TempDir() {
         static std::atomic<uint64_t> seq{0};
+        static const uint64_t nonce = [] {
+            std::random_device rd;
+            return (static_cast<uint64_t>(rd()) << 32) ^ static_cast<uint64_t>(rd());
+        }();
         path = fs::temp_directory_path() /
-               ("kr_nckpt_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)) + "_" +
+               ("kr_nckpt_" + std::to_string(nonce) + "_" +
                 std::to_string(seq.fetch_add(1, std::memory_order_relaxed)));
         fs::create_directories(path);
     }

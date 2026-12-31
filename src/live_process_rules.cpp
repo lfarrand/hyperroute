@@ -17,6 +17,15 @@
 namespace kr {
 namespace {
 
+// Refresh every constrained path, including old neighbours after a deletion
+// and unchanged traces over a refilled plane. Never inherit electrical markers.
+std::optional<SiReport> electrical_review(const LiveProcessBoard& board) {
+    if (!board.routed) return {};
+    if (board.routed->rules.revision != board.revision)
+        throw std::invalid_argument("stale routed snapshot");
+    return screen_routed_si(board.routed->copper, board.routed->rules);
+}
+
 using Kind = ProcessKind;
 using Rule = ProcessRule;
 using Severity = ProcessSeverity;
@@ -424,6 +433,7 @@ struct Evaluation {
 LiveProcessReport complete_process_rules(const LiveProcessBoard& board) {
     LiveProcessReport report;
     report.revision = board.revision;
+    report.si = electrical_review(board);
     const Scene scene(board);
     Evaluation(scene, report).full();
     std::ranges::sort(report.findings);
@@ -446,6 +456,7 @@ struct LiveProcessChecker::Cache {
     Cache(const LiveProcessBoard& board, const Cache* prior, ProcessFallback cause, bool preview)
         : scene(board, cause == ProcessFallback::none ? &prior->scene : nullptr, preview) {
         report.revision = board.revision;
+        report.si = electrical_review(board);
         report.fallback = cause;
         scene.build_index();
         report.indexed_items = scene.order.size();
@@ -484,6 +495,8 @@ const LiveProcessReport* LiveProcessChecker::current() const {
 }
 
 LiveProcessReport LiveProcessChecker::preview(const LiveProcessBoard& draft) const {
+    if (draft.routed && requested_ && draft.revision < *requested_)
+        throw std::invalid_argument("superseded SI preview");
     const auto cause = Cache::fallback(draft, previous_.get(), force_full_);
     return Cache(draft, previous_.get(), cause, true).report;
 }

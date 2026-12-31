@@ -1,0 +1,229 @@
+{
+  "date": "2026-12-30",
+  "commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "tag_for_filenames": "v0.1.0",
+  "platform": "macos-arm64",
+  "signed": false,
+  "notarized": false,
+  "host": {
+    "cpu": "Apple M1 Max",
+    "macos": "27.3.1",
+    "macos_build": "26C91",
+    "cmake": "cmake version 4.5.2",
+    "ninja": "1.13.2",
+    "packaging_python": "Python 3.12.14",
+    "glfw": "glfw 3.5.1",
+    "catch2": "v3.7.1"
+  },
+  "configuration": {
+    "SOURCE_DATE_EPOCH": 1798626354,
+    "ZERO_AR_DATE": 1,
+    "CMAKE_BUILD_TYPE": "Release",
+    "KR_REPRODUCIBLE_BUILD": true,
+    "KR_BUILD_GUI": true,
+    "KR_WERROR": true,
+    "router_flags": [
+      "-O3",
+      "-ffp-contract=off",
+      "-arch arm64",
+      "-Werror"
+    ]
+  },
+  "verification": {
+    "sbom": "CycloneDX 1.5",
+    "provenance": "in-toto Statement v1, SLSA Provenance v1",
+    "scope": "macos-arm64 only, build_release_attestation.process(verify=True)",
+    "builder_id_in_generated_provenance": "https://github.com/actions/runner",
+    "actual_builder": "local, one host with separate checkouts and build trees",
+    "check_reproducible_files": 11
+  },
+  "reproducible": true,
+  "reference": {
+    "record": "bench/history/pc/0038_2026-12-26_item-296-repeatable-pc-results-for-kicad-demos_7684f17.json",
+    "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+  },
+  "builds": [
+    {
+      "attempt": "a",
+      "source": "src-a",
+      "build": "hr137-build-1",
+      "compiler": "AppleClang 17.0.0.17000603",
+      "signature": "unsigned",
+      "mach_o_signature": "adhoc",
+      "team_identifier": null,
+      "ctest_total": 5517,
+      "ctest_passed": 5485,
+      "ctest_skipped": 32,
+      "ctest_failed": 0,
+      "installed_gui_and_icon": "pass",
+      "router_sha256": "ab183ecf40e344960808710c6e2377a71d3b60a9f158e089888597aacd816e5b",
+      "extracted_sha256": "ab183ecf40e344960808710c6e2377a71d3b60a9f158e089888597aacd816e5b",
+      "sha256": {
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.metadata.json": "ff8f253234ce4bce6d80bca55695d405f2f9db5eaa8215adfdc3f117fd378dd3",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.provenance.json": "bfa3e8de3378b691895a6477ded7cdf507e6f98532105ee6e8a12ca9dd07177c",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.sbom.json": "7b9a3545a56815e5d709d6839b115b7eef8cbcb1c8f20e0d03b18b19e7ccdeab",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip": "17713471121e1c142ca89eb9eb90b18b9b37acc92a16032348a52bc7c529a2a0",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.provenance.json": "ffc0d58ff1db1e036fb7fb2d50d568dcf789a776a1ec3e9ef9b19d29bba3f54b",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.sbom.json": "d2461984b9a4dab1ee453074e14e988ace4f5cf628c8d06763df97b693bc958b",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip": "8340417f36131897e10c9444c510e72c77bdcf49fe3706632142b6fb4592fb3d",
+        "hyperroute-v0.1.0-macos-arm64.provenance.json": "4328538c5a6a1244cf972f4831088a329d20a06446f90c3ad7234556d3e39a88",
+        "hyperroute-v0.1.0-macos-arm64.sbom.json": "dca001f30b1b0c9981ea31701b651a0d8d0733f28c67d25993d92f856ff6ad46",
+        "hyperroute-v0.1.0-macos-arm64.zip": "7fe42e26c660aef808c36ca8774cb275b2a15b820246fc316b549f55b6fed343",
+        "macos-arm64.manifest.json": "8e7342acb68ba69ea46436d20b07d0ac548addb6b47bfce9c02526a3c6ce7392"
+      },
+      "checks": {
+        "check_release_zip": {
+          "exit_code": 0,
+          "stdout": "ok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip\nok: hyperroute-v0.1.0-macos-arm64.zip\n",
+          "stderr": "",
+          "verdict": "pass"
+        },
+        "build_pcm_package": {
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "",
+          "verdict": "pass"
+        },
+        "build_release_attestation": {
+          "exit_code": 0,
+          "stdout": "macos-arm64 router: unsigned\n",
+          "stderr": "",
+          "verdict": "pass"
+        },
+        "verify_release_zip": {
+          "exit_code": 0,
+          "stdout": "ok: hyperroute-v0.1.0-macos-arm64.zip\nok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip\n",
+          "stderr": ""
+        },
+        "verify_attestation": {
+          "exit_code": 0,
+          "stdout": "macos-arm64 router: unsigned\n",
+          "stderr": ""
+        },
+        "final_release_zip": {
+          "exit_code": 0,
+          "stdout": "ok: hyperroute-v0.1.0-macos-arm64.zip\nok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip\n",
+          "stderr": ""
+        },
+        "verify_pcm_package": {
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      },
+      "live": {
+        "board": "ecc83-pp",
+        "archive": "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip",
+        "member": "plugins/bin/hyperroute",
+        "inputs_sha256": {
+          "ecc83-pp.kicad_pcb": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+          "ecc83-pp.kicad_pro": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+          "ecc83-pp.dsn": "2928dff62cca9e1b8e440abb0c4bfe010e2659140c84269869e1085f7c11c212"
+        },
+        "kicad_cli": "10.0.9",
+        "pcbnew": "10.0.9",
+        "dsn_host_version": "10.0.9",
+        "threads": 16,
+        "diagnostic": "create wxApp before calling this",
+        "router_exit": 0,
+        "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "connections": 20,
+        "routed": 20,
+        "baseline_violations": 0,
+        "routed_violations": 0,
+        "live_kicad_new_drc": 0
+      }
+    },
+    {
+      "attempt": "b",
+      "source": "src-b/nested",
+      "build": "hr137-build-2",
+      "compiler": "AppleClang 17.0.0.17000603",
+      "signature": "unsigned",
+      "mach_o_signature": "adhoc",
+      "team_identifier": null,
+      "ctest_total": 5517,
+      "ctest_passed": 5485,
+      "ctest_skipped": 32,
+      "ctest_failed": 0,
+      "installed_gui_and_icon": "pass",
+      "router_sha256": "ab183ecf40e344960808710c6e2377a71d3b60a9f158e089888597aacd816e5b",
+      "extracted_sha256": "ab183ecf40e344960808710c6e2377a71d3b60a9f158e089888597aacd816e5b",
+      "sha256": {
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.metadata.json": "ff8f253234ce4bce6d80bca55695d405f2f9db5eaa8215adfdc3f117fd378dd3",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.provenance.json": "bfa3e8de3378b691895a6477ded7cdf507e6f98532105ee6e8a12ca9dd07177c",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.sbom.json": "7b9a3545a56815e5d709d6839b115b7eef8cbcb1c8f20e0d03b18b19e7ccdeab",
+        "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip": "17713471121e1c142ca89eb9eb90b18b9b37acc92a16032348a52bc7c529a2a0",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.provenance.json": "ffc0d58ff1db1e036fb7fb2d50d568dcf789a776a1ec3e9ef9b19d29bba3f54b",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.sbom.json": "d2461984b9a4dab1ee453074e14e988ace4f5cf628c8d06763df97b693bc958b",
+        "hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip": "8340417f36131897e10c9444c510e72c77bdcf49fe3706632142b6fb4592fb3d",
+        "hyperroute-v0.1.0-macos-arm64.provenance.json": "4328538c5a6a1244cf972f4831088a329d20a06446f90c3ad7234556d3e39a88",
+        "hyperroute-v0.1.0-macos-arm64.sbom.json": "dca001f30b1b0c9981ea31701b651a0d8d0733f28c67d25993d92f856ff6ad46",
+        "hyperroute-v0.1.0-macos-arm64.zip": "7fe42e26c660aef808c36ca8774cb275b2a15b820246fc316b549f55b6fed343",
+        "macos-arm64.manifest.json": "8e7342acb68ba69ea46436d20b07d0ac548addb6b47bfce9c02526a3c6ce7392"
+      },
+      "checks": {
+        "check_release_zip": {
+          "exit_code": 0,
+          "stdout": "ok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip\nok: hyperroute-v0.1.0-macos-arm64.zip\n",
+          "stderr": "",
+          "verdict": "pass"
+        },
+        "build_pcm_package": {
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": "",
+          "verdict": "pass"
+        },
+        "build_release_attestation": {
+          "exit_code": 0,
+          "stdout": "macos-arm64 router: unsigned\n",
+          "stderr": "",
+          "verdict": "pass"
+        },
+        "verify_release_zip": {
+          "exit_code": 0,
+          "stdout": "ok: hyperroute-v0.1.0-macos-arm64.zip\nok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip\n",
+          "stderr": ""
+        },
+        "verify_attestation": {
+          "exit_code": 0,
+          "stdout": "macos-arm64 router: unsigned\n",
+          "stderr": ""
+        },
+        "final_release_zip": {
+          "exit_code": 0,
+          "stdout": "ok: hyperroute-v0.1.0-macos-arm64.zip\nok: hyperroute-kicad-plugin-v0.1.0-macos-arm64.zip\n",
+          "stderr": ""
+        },
+        "verify_pcm_package": {
+          "exit_code": 0,
+          "stdout": "",
+          "stderr": ""
+        }
+      },
+      "live": {
+        "board": "ecc83-pp",
+        "archive": "hyperroute-kicad-pcm-v0.1.0-macos-arm64.zip",
+        "member": "plugins/bin/hyperroute",
+        "inputs_sha256": {
+          "ecc83-pp.kicad_pcb": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+          "ecc83-pp.kicad_pro": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+          "ecc83-pp.dsn": "2928dff62cca9e1b8e440abb0c4bfe010e2659140c84269869e1085f7c11c212"
+        },
+        "kicad_cli": "10.0.9",
+        "pcbnew": "10.0.9",
+        "dsn_host_version": "10.0.9",
+        "threads": 16,
+        "diagnostic": "create wxApp before calling this",
+        "router_exit": 0,
+        "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+        "connections": 20,
+        "routed": 20,
+        "baseline_violations": 0,
+        "routed_violations": 0,
+        "live_kicad_new_drc": 0
+      }
+    }
+  ]
+}

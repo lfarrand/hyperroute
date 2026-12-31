@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <iomanip>
 #include <limits>
@@ -166,7 +167,7 @@ bool has_number(const KiCadSExpr* field, std::size_t index) {
     if (!field || field->size() <= index || field->items[index].is_list) return false;
     const auto& text = field->items[index].atom;
     double value = 0.0;
-    const auto [end, error] = std::from_chars(text.data(), text.data() + text.size(), value);
+    const auto [end, error] = kr::from_chars_double(text.data(), text.data() + text.size(), value);
     return error == std::errc{} && end == text.data() + text.size() && std::isfinite(value);
 }
 

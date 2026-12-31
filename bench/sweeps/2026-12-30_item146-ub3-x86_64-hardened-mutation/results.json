@@ -1,0 +1,614 @@
+{
+  "schema_version": 1,
+  "item": 146,
+  "date": "2026-12-30",
+  "completed_utc": "2026-12-31T03:28:36Z",
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "network_isolated": true,
+  "speed_claim": null,
+  "environment": {
+    "host": "ub-3",
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "Linux 7.0.0-56-generic x86_64",
+    "arch": "x86_64",
+    "processor": "Intel(R) N100",
+    "logical_cpus": 4,
+    "simd_features": {
+      "avx": true,
+      "avx2": true,
+      "avx_vnni": true,
+      "avx512": false
+    },
+    "compiler": "g++-14 (Ubuntu 14.3.0-14ubuntu1.1) 14.3.0",
+    "cmake": "4.2.3",
+    "ninja": "1.13.2",
+    "python": "3.14.4",
+    "catch2": "3.7.1",
+    "clang_tidy": "18.1.8",
+    "cppcheck": "2.19.0",
+    "kicad_cli": "10.0.9 (Ubuntu 10.0.9-10.0.9~ubuntu26.04.1)"
+  },
+  "builds": {
+    "hardened": {
+      "configuration": "Release",
+      "compiler": "g++-14",
+      "generator": "Ninja",
+      "werror": true,
+      "flags": [
+        "-O3",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-ffp-contract=off",
+        "-D_GLIBCXX_ASSERTIONS",
+        "-D_FORTIFY_SOURCE=2"
+      ],
+      "cxx_commands": 959,
+      "flag_counts": {
+        "-O3": 959,
+        "-Wall": 959,
+        "-Wextra": 959,
+        "-Werror": 959,
+        "-ffp-contract=off": 959,
+        "-D_GLIBCXX_ASSERTIONS": 959,
+        "-D_FORTIFY_SOURCE=2": 959
+      },
+      "forbidden_overrides": 0,
+      "configure_seconds": 1.03,
+      "configure_exit_code": 0,
+      "build_jobs": 4,
+      "build_seconds": 3134.08,
+      "build_exit_code": 0
+    },
+    "release_baseline": {
+      "configuration": "Release",
+      "compiler": "g++-14",
+      "generator": "Ninja",
+      "werror": true,
+      "flags": [
+        "-O3",
+        "-Wall",
+        "-Wextra",
+        "-Werror",
+        "-ffp-contract=off"
+      ],
+      "cxx_commands": 959,
+      "flag_counts": {
+        "-O3": 959,
+        "-Wall": 959,
+        "-Wextra": 959,
+        "-Werror": 959,
+        "-ffp-contract=off": 959,
+        "-D_GLIBCXX_ASSERTIONS": 0,
+        "-D_FORTIFY_SOURCE=2": 0
+      },
+      "forbidden_overrides": 0,
+      "configure_seconds": 1.73,
+      "configure_exit_code": 0,
+      "build_jobs": 4,
+      "build_seconds": 6981.2,
+      "build_exit_code": 0
+    }
+  },
+  "ci_cost_estimate": {
+    "label": "Linux ub-3 shared-host CI-cost estimate (no StudyPC speed claim)",
+    "shared_host_load_caveat": "Concurrent background jobs on this 4-core host drove load averages above 20 during the unhardened Release build, so wall-time deltas reflect shared-host CI conditions rather than isolated hardening overhead.",
+    "build_delta_seconds": -3847.12,
+    "ctest_initial_delta_seconds": 1872.9,
+    "ctest_initial_delta_percent": 37.4,
+    "ctest_total_delta_seconds": 1876.23,
+    "golden_delta_seconds": 2.39,
+    "golden_delta_percent": 41.0
+  },
+  "golden": {
+    "hardened": {
+      "seconds": 8.22,
+      "exit_code": 0,
+      "tag_cases": 29,
+      "assertions": 1762,
+      "failures": 0,
+      "skips": 0,
+      "test_golden_cpp_cases": 3,
+      "test_golden_cpp_assertions": 164,
+      "hash_checks": 12,
+      "hash_mismatches": 0,
+      "observed_hashes": [
+        "0x654bfb51ba711c29",
+        "0x26d319b74fa4269b",
+        "0xd1f50581d2f7b657",
+        "0x654bfb51ba711c29",
+        "0x654bfb51ba711c29",
+        "0x654bfb51ba711c29",
+        "0x99773c42681b04a5",
+        "0x99773c42681b04a5",
+        "0x99773c42681b04a5",
+        "0xe59ed9d83da54697",
+        "0xe59ed9d83da54697",
+        "0xe59ed9d83da54697"
+      ]
+    },
+    "release_baseline": {
+      "seconds": 5.83,
+      "exit_code": 0,
+      "tag_cases": 29,
+      "assertions": 1762,
+      "failures": 0,
+      "skips": 0,
+      "test_golden_cpp_cases": 3,
+      "test_golden_cpp_assertions": 164,
+      "hash_checks": 12,
+      "hash_mismatches": 0,
+      "observed_hashes": [
+        "0x654bfb51ba711c29",
+        "0x26d319b74fa4269b",
+        "0xd1f50581d2f7b657",
+        "0x654bfb51ba711c29",
+        "0x654bfb51ba711c29",
+        "0x654bfb51ba711c29",
+        "0x99773c42681b04a5",
+        "0x99773c42681b04a5",
+        "0x99773c42681b04a5",
+        "0xe59ed9d83da54697",
+        "0xe59ed9d83da54697",
+        "0xe59ed9d83da54697"
+      ]
+    },
+    "hardened_matches_release_hashes": true
+  },
+  "ctest": {
+    "total_targets": 5660,
+    "breakdown": {
+      "catch2_cases": 5429,
+      "browser_tests": 1,
+      "python_suites": 230
+    },
+    "libstdcxx_assertion_traps": 0,
+    "hardened": {
+      "jobs": 2,
+      "segments": [
+        {
+          "completed": 5527,
+          "seconds": 2763.47
+        },
+        {
+          "completed": 133,
+          "seconds": 4117.84
+        }
+      ],
+      "seconds": 6881.31,
+      "initial_passed": 5625,
+      "initial_skipped": 26,
+      "initial_failed": 9,
+      "initial_failed_ids": [
+        4284,
+        5031,
+        5126,
+        5127,
+        5128,
+        5129,
+        5130,
+        5317,
+        5480
+      ],
+      "serial_rerun": {
+        "jobs": 1,
+        "seconds": 3.83,
+        "exit_code": 8,
+        "passed_ids": [
+          5031,
+          5126,
+          5127,
+          5128,
+          5129,
+          5130,
+          5480
+        ],
+        "failed_ids": [
+          4284,
+          5317
+        ],
+        "skipped_ids": []
+      },
+      "distinct_passed": 5632,
+      "distinct_skipped": 26,
+      "distinct_failed": 2,
+      "unittest_internal_skips": 127,
+      "skipped_ids": [
+        368,
+        387,
+        409,
+        460,
+        461,
+        776,
+        2468,
+        2487,
+        3741,
+        3912,
+        3913,
+        3914,
+        3915,
+        3916,
+        3917,
+        3918,
+        3919,
+        4126,
+        4191,
+        4295,
+        4304,
+        4312,
+        4323,
+        4421,
+        4517,
+        4784
+      ],
+      "direct_probe_5317": {
+        "attempts": 5,
+        "passed": 3,
+        "failed": 2,
+        "failure_signature": "Catch::OutputRedirect::activate(): Assertion `!m_redirectActive && \"redirect is already active\"' failed."
+      }
+    },
+    "release_baseline": {
+      "jobs": 2,
+      "seconds": 5008.41,
+      "exit_code": 8,
+      "initial_passed": 5633,
+      "initial_skipped": 26,
+      "initial_failed": 1,
+      "initial_failed_ids": [
+        4284
+      ],
+      "serial_rerun": {
+        "jobs": 1,
+        "seconds": 0.5,
+        "exit_code": 8,
+        "passed_ids": [],
+        "failed_ids": [
+          4284
+        ],
+        "skipped_ids": []
+      },
+      "distinct_passed": 5633,
+      "distinct_skipped": 26,
+      "distinct_failed": 1,
+      "unittest_internal_skips": 123,
+      "skipped_ids": [
+        368,
+        387,
+        409,
+        460,
+        461,
+        776,
+        2468,
+        2487,
+        3741,
+        3912,
+        3913,
+        3914,
+        3915,
+        3916,
+        3917,
+        3918,
+        3919,
+        4126,
+        4191,
+        4295,
+        4304,
+        4312,
+        4323,
+        4421,
+        4517,
+        4784
+      ]
+    },
+    "failure_analysis": [
+      {
+        "ctest_id": 4284,
+        "name": "KiCad plots rotated artwork and detects changes on a partly covered back stencil",
+        "source": "tests/test_non_pad_aperture_verify.cpp",
+        "reproduced_in_hardened": true,
+        "reproduced_in_release_baseline": true,
+        "is_libstdcxx_assertion": false,
+        "cause": "Ubuntu 26.04 kicad-cli emits %TF.GenerationSoftware,KiCad,Pcbnew,10.0.9-10.0.9~ubuntu26.04.1*% instead of exact substring KiCad,Pcbnew,10.0.9*, causing SKIP() inside CHECK(check(original).empty()) to fail as an unexpected exception."
+      },
+      {
+        "ctest_id": 5317,
+        "name": "Parallel native workers initialize sandbox and offload cleanly",
+        "source": "tests/test_ai_native_worker.cpp",
+        "reproduced_in_hardened": true,
+        "reproduced_in_release_baseline": false,
+        "is_libstdcxx_assertion": false,
+        "cause": "Intermittent Catch2 OutputRedirect::activate() assertion race (!m_redirectActive, SIGABRT) when 4 std::async threads execute concurrently; passed in release_baseline and passed 3/5 direct serial probes on the hardened binary."
+      }
+    ]
+  },
+  "static_analysis": {
+    "clang_tidy": {
+      "version": "18.1.8",
+      "config_verified": true,
+      "config_output": "No config errors detected.",
+      "checks": [
+        "bugprone-branch-clone",
+        "bugprone-integer-division",
+        "bugprone-sizeof-expression",
+        "performance-for-range-copy"
+      ],
+      "header_filter_regex": "(^|/)(include/kr/|src/[^/]+\\.hpp$|tests/[^/]+\\.hpp$)",
+      "changed_cpp_files_in_base_commit": [],
+      "gui": {
+        "warnings_as_errors": true,
+        "file_count": 33,
+        "files": [
+          "src/gui_ai_engineering.cpp",
+          "src/gui_ai_worker.cpp",
+          "src/gui_app.cpp",
+          "src/gui_board_search.cpp",
+          "src/gui_dialogs.cpp",
+          "src/gui_document.cpp",
+          "src/gui_enclosure_studio.cpp",
+          "src/gui_fast_placement_panel.cpp",
+          "src/gui_hud_presets.cpp",
+          "src/gui_icon.cpp",
+          "src/gui_layer_grid.cpp",
+          "src/gui_layer_grid_canvas.cpp",
+          "src/gui_local_ai_panel.cpp",
+          "src/gui_main.cpp",
+          "src/gui_multiboard_systems_page.cpp",
+          "src/gui_onboarding_wizard.cpp",
+          "src/gui_options.cpp",
+          "src/gui_order_check_panel.cpp",
+          "src/gui_pcb.cpp",
+          "src/gui_png.cpp",
+          "src/gui_quick_canvas.cpp",
+          "src/gui_quick_view.cpp",
+          "src/gui_runner.cpp",
+          "src/gui_schematic.cpp",
+          "src/gui_schematic_editor.cpp",
+          "src/gui_schematic_subsheet_nav.cpp",
+          "src/gui_schematic_view.cpp",
+          "src/gui_telemetry_tokens.cpp",
+          "src/gui_theme.cpp",
+          "src/gui_theme_custom.cpp",
+          "src/gui_thermal_overlay.cpp",
+          "src/gui_xray_canvas.cpp",
+          "src/gui_xray_view.cpp"
+        ],
+        "seconds": 141.54,
+        "exit_code": 0,
+        "project_diagnostics": 0,
+        "non_user_warnings_suppressed": 907
+      },
+      "core": {
+        "warnings_as_errors": false,
+        "file_count": 23,
+        "files": [
+          "src/router.cpp",
+          "src/router_bounds.cpp",
+          "src/router_cleanup.cpp",
+          "src/router_endgame.cpp",
+          "src/router_escape.cpp",
+          "src/router_grid.cpp",
+          "src/router_incremental.cpp",
+          "src/router_negotiate.cpp",
+          "src/router_portfolio.cpp",
+          "src/router_repair.cpp",
+          "src/router_search.cpp",
+          "src/router_session_daemon.cpp",
+          "src/router_speculate.cpp",
+          "src/router_surface.cpp",
+          "src/router_wave.cpp",
+          "src/geometry.cpp",
+          "src/verify.cpp",
+          "src/exact_copper_simd.cpp",
+          "src/exact_copper_simd_avx2.cpp",
+          "src/exact_copper_simd_avx512.cpp",
+          "src/sparse_lu.cpp",
+          "src/sparse_solver_dispatch.cpp",
+          "src/spice_sim.cpp"
+        ],
+        "seconds": 170.98,
+        "exit_code": 0,
+        "project_diagnostics": 0,
+        "non_user_warnings_suppressed": 1134
+      },
+      "total_files": 56,
+      "total_project_diagnostics": 0,
+      "total_non_user_warnings_suppressed": 2041
+    },
+    "cppcheck": {
+      "version": "2.19.0",
+      "std": "c++20",
+      "enable": [
+        "warning",
+        "performance",
+        "portability"
+      ],
+      "defines": [
+        "KR_EXACT_SIMD_X86_64=1",
+        "NDEBUG"
+      ],
+      "target_file_count": 23,
+      "seconds": 195.95,
+      "exit_code": 0,
+      "errors": 0,
+      "warnings": 40,
+      "by_id": {
+        "danglingTempReference": 16,
+        "invalidPointerCast": 12,
+        "oppositeInnerCondition": 2,
+        "accessMoved": 2,
+        "duplInheritedMember": 1,
+        "returnByReference": 1,
+        "passedByValueCallback": 1,
+        "nullPointer": 1,
+        "arrayIndexThenCheck": 1,
+        "iterateByValue": 1,
+        "passedByValue": 1,
+        "useInitializationList": 1
+      },
+      "by_file": {
+        "src/heuristic.hpp": 12,
+        "src/exact_copper_simd.hpp": 12,
+        "src/router_negotiate.cpp": 4,
+        "src/router_search.cpp": 3,
+        "src/geometry.cpp": 3,
+        "src/spice_sim.cpp": 3,
+        "include/kr/kicad_pcb.hpp": 2,
+        "include/kr/semantic_silkscreen.hpp": 1
+      }
+    }
+  },
+  "mutation": {
+    "reporter_tests": {
+      "suite": "tests/python/test_mutation.py",
+      "passed": 13,
+      "failed": 0,
+      "offline_seconds": 1.407
+    },
+    "standalone_entry_point": {
+      "command": "python3 -u tests/mutation.py",
+      "status": "failed_before_baseline",
+      "exit_code": 1,
+      "seconds": 3798.71,
+      "build_step": "761/956",
+      "failing_target": "tests/test_gpu_bga_escape.cpp",
+      "cause": "tests/mutation.py copies (cmake, docs/troubleshooting, fuzz, include, src, tests, tools) and omits experiments/, which tests/test_gpu_bga_escape.cpp includes via ../experiments/gpu_bga/connections.hpp.",
+      "scored": false
+    },
+    "hardened_measure": {
+      "entry": "tests/mutation.py:measure(source, build)",
+      "build_mode": "hardened",
+      "seconds": 650.23,
+      "exit_code": 0,
+      "defined": 9,
+      "tested": 8,
+      "killed": 8,
+      "survived": 0,
+      "not_tested": 1,
+      "kill_rate_percent": 100.0,
+      "avx2_tested": true,
+      "avx2_killed": true,
+      "avx512_tested": false,
+      "avx512_reason": "avx512 unavailable on Intel(R) N100",
+      "restored_baseline_cases_passed": 6,
+      "source_hashes_matched": 5
+    },
+    "release_measure": {
+      "entry": "tests/mutation.py:measure(source, build)",
+      "build_mode": "release_baseline",
+      "seconds": 692.36,
+      "exit_code": 0,
+      "defined": 9,
+      "tested": 8,
+      "killed": 8,
+      "survived": 0,
+      "not_tested": 1,
+      "kill_rate_percent": 100.0,
+      "avx2_tested": true,
+      "avx2_killed": true,
+      "avx512_tested": false,
+      "avx512_reason": "avx512 unavailable on Intel(R) N100",
+      "restored_baseline_cases_passed": 6,
+      "source_hashes_matched": 5
+    },
+    "mutants": [
+      {
+        "id": 1,
+        "source": "src/geometry.cpp",
+        "original": "return norm(p - (a + ab * t));",
+        "replacement": "return norm(p - (a - ab * t));",
+        "test": "point and segment distances",
+        "section": null,
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 2,
+        "source": "src/geometry.cpp",
+        "original": "if (o1 != o2 && o3 != o4) return true;",
+        "replacement": "if (o1 != o2 || o3 != o4) return true;",
+        "test": "segments_intersect agrees in all eight orders and rejects disjoint boxes",
+        "section": null,
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 3,
+        "source": "src/geometry.cpp",
+        "original": "if (p.x < x) inside = !inside;",
+        "replacement": "if (p.x < x) inside = true;",
+        "test": "polygon containment",
+        "section": null,
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 4,
+        "source": "src/verify.cpp",
+        "original": "d < need - tol || d <= kZeroGap",
+        "replacement": "d > need - tol || d <= kZeroGap",
+        "test": "routed copper keeps the routed margin from routed copper, the full margin from pads",
+        "section": null,
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 5,
+        "source": "src/verify.cpp",
+        "original": "d < need - tol || d <= kZeroGap",
+        "replacement": "(static_cast<void>(tol), d < need) || d <= kZeroGap",
+        "test": "routed copper keeps the routed margin from routed copper, the full margin from pads",
+        "section": null,
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 6,
+        "source": "src/verify.cpp",
+        "original": "d < need - tol || d <= kZeroGap",
+        "replacement": "d < need - tol",
+        "test": "verifier rejects touching copper even at zero clearance",
+        "section": null,
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 7,
+        "source": "src/exact_copper_simd.cpp",
+        "original": "qy0 - ay) : 0);\n            box_d2 = gx * gx + gy * gy;\n            if (box_d2 > q.hi_box_d2)",
+        "replacement": "qy0 - ay) : 0);\n            box_d2 = gx * gx + gy * gy;\n            if (box_d2 >= q.hi_box_d2)",
+        "test": "Via scans include the squared distance limit",
+        "section": "reference",
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 8,
+        "source": "src/exact_copper_simd_avx2.cpp",
+        "original": "_mm256_cmpgt_epi32(d2, _mm256_set1_epi32(q.hi_box_d2_32))",
+        "replacement": "_mm256_cmpgt_epi32(d2, _mm256_set1_epi32(q.hi_box_d2_32 - 1))",
+        "test": "Via scans include the squared distance limit",
+        "section": "avx2",
+        "hardened_result": "killed",
+        "release_result": "killed"
+      },
+      {
+        "id": 9,
+        "source": "src/exact_copper_simd_avx512.cpp",
+        "original": "T::cmp_le(m, d2, T::set1(q.hi_box_d2_32))",
+        "replacement": "T::cmp_le(m, d2, T::set1(q.hi_box_d2_32 - 1))",
+        "test": "Via scans include the squared distance limit",
+        "section": "avx512",
+        "hardened_result": "unavailable",
+        "release_result": "unavailable"
+      }
+    ],
+    "source_sha256": {
+      "src/geometry.cpp": "ca6df035db99640d3c0ee9079c07cb4e1725050545afa4f10c185e342495737e",
+      "src/verify.cpp": "f91f8349d3c019353bbe75b93871ce611025cc6152915a59807613f2c717bf49",
+      "src/exact_copper_simd.cpp": "064b9d589e927dde9e0fb4a5e86e06e0f51c7d4f6abdb34aae5ccd83a495b9c6",
+      "src/exact_copper_simd_avx2.cpp": "ba46a06115f12fdc2af424cd2db1460618bee60d3b17f46d75e82225432159d0",
+      "src/exact_copper_simd_avx512.cpp": "13a4205bc93e34d72a47cf6bc8de7e9509121e3aedd9ca9b3b83e4c09e568802"
+    }
+  }
+}

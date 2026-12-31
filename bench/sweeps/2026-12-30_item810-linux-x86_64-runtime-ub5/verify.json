@@ -1,0 +1,377 @@
+{
+  "archive_bytes": 23319955,
+  "archive_sha256": "78cbcf4ee9ebad316973c85021c50690d0e3f53d13bf18a8362b65b2d31114f0",
+  "byte_identical": true,
+  "forbidden_paths": 0,
+  "fresh_extract": {
+    "device": "Vulkan0 (AMD Radeon RX 7900 XTX (RADV NAVI31))",
+    "gpu_layers": 37,
+    "ld_library_path": "",
+    "model_sha256": {
+      "gguf": "2cb2f08fd68f2d2820ec2b5b3401cb182be554dfc8ccee49228ae83464b16152",
+      "onnx": "8a265bca4c8a33919425881d5192a508e6ea68515ae680e45276d7b466c49688",
+      "vectors": "a2dc79b032723ca7d8e505b197c2110aad61a349136159f54e63f4d7498ad02b"
+    },
+    "network_syscalls": 0,
+    "replies": [
+      {
+        "cpu_expert_bytes": 0,
+        "devices": [
+          "vulkan",
+          "cpu"
+        ],
+        "event": "capabilities",
+        "fixture": false,
+        "flash_attn_mode": "auto",
+        "fp16_bytes": 0,
+        "id": "probe_capabilities",
+        "kv_bytes": 0,
+        "kv_quant_supported": true,
+        "kv_type": "f16",
+        "llamacpp": true,
+        "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+        "moe_offload_supported": true,
+        "mtmd": true,
+        "n_cpu_moe": 0,
+        "npu_detected": false,
+        "npu_ep": "",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_staged_path": "",
+        "npu_vendor": "",
+        "onnxruntime": true,
+        "protocol_version": 1,
+        "recommended_tier": "ProMoe30B_A3B",
+        "sandbox_enforced": true
+      },
+      {
+        "event": "self_test",
+        "fixture": false,
+        "grounded_json": true,
+        "id": "self_test",
+        "locality": "100% LOCAL \u00b7 ZERO NETWORK",
+        "missing_input_refused": true,
+        "protocol_version": 1,
+        "runtime_ok": true,
+        "sandbox_enforced": true
+      },
+      {
+        "event": "score",
+        "id": "onnx_score",
+        "npu_detected": false,
+        "npu_ep": "",
+        "npu_fallback_reason": "int8_qdq_model_required",
+        "npu_precision_mode": "FP32_CPU",
+        "npu_staged_path": "",
+        "npu_vendor": "",
+        "protocol_version": 1,
+        "score": 5.296875,
+        "scores": [
+          5.296875,
+          -6.375,
+          -4.6875,
+          -3.875,
+          -4.8203125,
+          -6.9140625,
+          1.1484375,
+          1.1484375,
+          1.1484375,
+          1.1484375,
+          1.1484375,
+          1.1484375,
+          1.1484375,
+          1.1484375,
+          1.1484375
+        ]
+      },
+      {
+        "backend": "vulkan",
+        "cpu_expert_bytes": 0,
+        "event": "loaded",
+        "flash_attn_mode": "auto",
+        "fp16_bytes": 94371840,
+        "id": "load_model",
+        "kv_bytes": 94371840,
+        "kv_type": "f16",
+        "n_cpu_moe": 0,
+        "protocol_version": 1
+      },
+      {
+        "event": "token",
+        "id": "infer_stream",
+        "protocol_version": 1,
+        "token": "4"
+      },
+      {
+        "cancelled": false,
+        "event": "done",
+        "generated_tokens": 1,
+        "id": "infer_stream",
+        "kv_cache_hit": false,
+        "prewarm_cancelled": false,
+        "prewarmed": false,
+        "protocol_version": 1,
+        "reused_tokens": 0,
+        "speculative_acceptance_rate": 0,
+        "speculative_accepted_tokens": 0,
+        "speculative_draft_tokens": 0,
+        "speculative_enabled": false,
+        "tokens_per_sec": 1.1043250215832043
+      },
+      {
+        "event": "shutdown",
+        "id": "shutdown",
+        "protocol_version": 1
+      }
+    ],
+    "total_layers": 37,
+    "vulkan_index": 1
+  },
+  "host": "ub-5",
+  "kernel": "7.0.0-56-generic",
+  "ldd": {
+    "hyperroute-ai-worker": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libdl.so.2": "system",
+      "libgcc_s.so.1": "system",
+      "libggml-base.so.1": "$ORIGIN",
+      "libggml-cpu.so.1": "$ORIGIN",
+      "libggml-vulkan.so.1": "$ORIGIN",
+      "libggml.so.1": "$ORIGIN",
+      "libgomp.so.1": "system",
+      "libllama.so.1": "$ORIGIN",
+      "libm.so.6": "system",
+      "libmtmd.so.1": "$ORIGIN",
+      "libonnxruntime.so.1": "$ORIGIN",
+      "libpthread.so.0": "system",
+      "librt.so.1": "system",
+      "libstdc++.so.6": "system",
+      "libvulkan.so.1": "system"
+    },
+    "libggml-base.so.1": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libgcc_s.so.1": "system",
+      "libgomp.so.1": "system",
+      "libm.so.6": "system",
+      "libstdc++.so.6": "system"
+    },
+    "libggml-cpu.so.1": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libgcc_s.so.1": "system",
+      "libggml-base.so.1": "$ORIGIN",
+      "libgomp.so.1": "system",
+      "libm.so.6": "system",
+      "libstdc++.so.6": "system"
+    },
+    "libggml-vulkan.so.1": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libgcc_s.so.1": "system",
+      "libggml-base.so.1": "$ORIGIN",
+      "libgomp.so.1": "system",
+      "libm.so.6": "system",
+      "libstdc++.so.6": "system",
+      "libvulkan.so.1": "system"
+    },
+    "libggml.so.1": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libgcc_s.so.1": "system",
+      "libggml-base.so.1": "$ORIGIN",
+      "libggml-cpu.so.1": "$ORIGIN",
+      "libggml-vulkan.so.1": "$ORIGIN",
+      "libgomp.so.1": "system",
+      "libm.so.6": "system",
+      "libstdc++.so.6": "system",
+      "libvulkan.so.1": "system"
+    },
+    "libllama.so.1": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libgcc_s.so.1": "system",
+      "libggml-base.so.1": "$ORIGIN",
+      "libggml-cpu.so.1": "$ORIGIN",
+      "libggml-vulkan.so.1": "$ORIGIN",
+      "libggml.so.1": "$ORIGIN",
+      "libgomp.so.1": "system",
+      "libm.so.6": "system",
+      "libstdc++.so.6": "system",
+      "libvulkan.so.1": "system"
+    },
+    "libmtmd.so.1": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libgcc_s.so.1": "system",
+      "libggml-base.so.1": "$ORIGIN",
+      "libggml-cpu.so.1": "$ORIGIN",
+      "libggml-vulkan.so.1": "$ORIGIN",
+      "libggml.so.1": "$ORIGIN",
+      "libgomp.so.1": "system",
+      "libllama.so.1": "$ORIGIN",
+      "libm.so.6": "system",
+      "libstdc++.so.6": "system",
+      "libvulkan.so.1": "system"
+    },
+    "libonnxruntime.so.1": {
+      "ld-linux-x86-64.so.2": "system",
+      "libc.so.6": "system",
+      "libdl.so.2": "system",
+      "libgcc_s.so.1": "system",
+      "libm.so.6": "system",
+      "libpthread.so.0": "system",
+      "librt.so.1": "system",
+      "libstdc++.so.6": "system"
+    }
+  },
+  "machine": "x86_64",
+  "manifest": {
+    "architecture": "x86_64",
+    "files": {
+      "hyperroute-ai-worker": {
+        "needed": [
+          "libllama.so.1",
+          "libggml.so.1",
+          "libggml-base.so.1",
+          "libmtmd.so.1",
+          "libonnxruntime.so.1",
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "f076ac86bb9fd902f8683d2064925c3d132ba6d14b6087bed1df8a6a80ca8178",
+        "soname": null
+      },
+      "libggml-base.so.1": {
+        "needed": [
+          "libgomp.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "dee291436d547a44d16cb05553f921f4c0b1861f82cbab50a96640661c6ccb89",
+        "soname": "libggml-base.so.1"
+      },
+      "libggml-cpu.so.1": {
+        "needed": [
+          "libggml-base.so.1",
+          "libgomp.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-x86-64.so.2"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "cfb1a05678e2eec0bdfe7b3590809beb928f0439fd1bf19a06c2792acd9e15f8",
+        "soname": "libggml-cpu.so.1"
+      },
+      "libggml-vulkan.so.1": {
+        "needed": [
+          "libggml-base.so.1",
+          "libvulkan.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-x86-64.so.2"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "b27272767e075b416b17b6575b032ebae42975cacde4be5c6709dd7ec62250be",
+        "soname": "libggml-vulkan.so.1"
+      },
+      "libggml.so.1": {
+        "needed": [
+          "libggml-cpu.so.1",
+          "libggml-vulkan.so.1",
+          "libggml-base.so.1",
+          "libstdc++.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "ee3eaa96a688026f3bca8919b28a24bc36819271164b3e5df70658a4a125f72e",
+        "soname": "libggml.so.1"
+      },
+      "libllama.so.1": {
+        "needed": [
+          "libggml.so.1",
+          "libggml-base.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-x86-64.so.2"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "a95a8c3799cea990dc95889face660fc5312abf5534ed7b0e8070d6217075ece",
+        "soname": "libllama.so.1"
+      },
+      "libmtmd.so.1": {
+        "needed": [
+          "libllama.so.1",
+          "libggml.so.1",
+          "libggml-base.so.1",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-x86-64.so.2"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "0856d0a2c972c300056d6199616fc6c4fcdc2de3eda8046e619c2585800f5808",
+        "soname": "libmtmd.so.1"
+      },
+      "libonnxruntime.so.1": {
+        "needed": [
+          "libdl.so.2",
+          "librt.so.1",
+          "libpthread.so.0",
+          "libstdc++.so.6",
+          "libm.so.6",
+          "libgcc_s.so.1",
+          "libc.so.6",
+          "ld-linux-x86-64.so.2"
+        ],
+        "rpath": "$ORIGIN",
+        "runpath": null,
+        "sha256": "c7b2f08cdac02cb4c86a9ddeb0ee67e575479487ba9bdece984b9b76a2511f1e",
+        "soname": "libonnxruntime.so.1"
+      }
+    },
+    "llama_cpp": {
+      "commit": "379017bc3909573e259db5376c52aac66bc9072b",
+      "version": "1.2.0-dev"
+    },
+    "runtime": {
+      "libraries": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1"
+      ],
+      "llama_cpp": true,
+      "mtmd": true,
+      "onnxruntime": true,
+      "platform": "Linux",
+      "rpath": "$ORIGIN"
+    },
+    "schema": 1
+  },
+  "second_archive_sha256": "78cbcf4ee9ebad316973c85021c50690d0e3f53d13bf18a8362b65b2d31114f0"
+}

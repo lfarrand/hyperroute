@@ -16,6 +16,7 @@ import os
 from pathlib import Path
 import platform
 import random
+import shutil
 import sqlite3
 import subprocess
 import sys
@@ -27,6 +28,7 @@ import zipfile
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent))
 
+import ai_model_qualify as qualification
 import circuit_memory as cm
 from circuit_memory import _digest, _require, canonical_json
 import local_circuit_eval as ev
@@ -362,9 +364,12 @@ def _worker(backend):
 @contextmanager
 def _session(backend, check):
     _require(backend in BACKENDS, "Unknown backend")
-    with tempfile.TemporaryDirectory() as home:
+    home = tempfile.mkdtemp()
+    try:
         with _process(backend, check, home) as session:
             yield session
+    finally:
+        shutil.rmtree(home, ignore_errors=True)
 
 
 @contextmanager
@@ -634,6 +639,73 @@ def verify(memory, job, digest):
     scores = _evaluate([weights, words, labels, adapter, job.alpha / job.rank])
     _require(ev._hash(scores) == manifest["cpu_sha256"], "Invalid CPU result")
     return manifest, adapter
+
+
+@dataclass(frozen=True)
+class AdapterChecks:
+    """Independent, digest-bound checks in addition to the sealed evaluation."""
+    sha256: str
+    lost: int
+    unsupported_displayed: int
+    safety_passed: bool
+
+    def passed(self, digest):
+        return (self.sha256 == digest and self.safety_passed is True and
+                all(type(n) is int and n == 0 for n in (self.lost, self.unsupported_displayed)))
+
+
+class IdleAdapterController:
+    """One Item 634 ledger per project and base. Read through gate.read().
+
+    The owner supplies grants.json, fresh idle readings and a trusted checker
+    returning (per-case Item 634 results, AdapterChecks). Training leaves the
+    artifact inactive. Only an explicit approval for this digest can promote it.
+    """
+
+    def __init__(self, memory, base):
+        self.memory = memory
+        self.base = base
+        binding = ev._hash([str(memory.project), base.sha256])
+        self.gate = qualification.Gate(_local(memory.library / ("idle-lora-" + binding)))
+
+    def activate(self, job, digest, sample, cases, checker, *, retrieval, markers,
+                 opt_in=False, approved_digest=None):
+        if opt_in is not True or approved_digest != digest or job.base != self.base:
+            return dict(action="rejected", reason="Missing workspace approval")
+        budget = _Budget(job, job.grant(self.memory), sample)
+
+        def evaluate(plan, candidate, current):
+            results, checks = checker(plan, candidate, current)
+            _require(type(checks) is AdapterChecks and checks.passed(digest),
+                     "Adapter regression")
+            return results
+
+        try:
+            budget.check()
+            verify(self.memory, job, digest)
+            report = self.gate.evaluate(_path(self.memory, job), digest, cases, evaluate,
+                                        base=self.base.sha256, retrieval=retrieval, markers=markers)
+            if report["action"] != "qualified":
+                return report
+            # The checker may have taken a long time. Revalidate both the
+            # training inputs and the live grant before changing the pointer.
+            verify(self.memory, job, digest)
+            budget.check()
+            return self.gate.promote(report["generation"], approved=True)
+        except _Pause:
+            return dict(action="paused")
+
+    def monitor(self, generation, checks):
+        """Invalidate a regressed generation even after restart. A late
+        observation for an older generation cannot demote its successor.
+        """
+        for event in reversed(self.gate.history()):
+            if event["action"] == "qualified" and event["generation"] == generation:
+                if type(checks) is AdapterChecks and checks.passed(event["sha256"]):
+                    return self.gate.read()
+                self.gate.fail(generation)
+                return self.gate.read()
+        raise ValueError("Unknown adapter generation")
 
 
 def model_pack(memory, job, digest, *, license):

@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -142,7 +143,7 @@ std::optional<T> number(View token) {
     if (token.empty()) return {};
     T n{};
     const auto end = token.data() + token.size();
-    const auto r = std::from_chars(token.data(), end, n);
+    const auto r = kr::from_chars_portable(token.data(), end, n);
     if (r.ec != std::errc{} || r.ptr != end || !std::isfinite(n)) return {};
     return n;
 }
@@ -355,6 +356,19 @@ struct CMap {
     std::size_t min_width = 4, max_width = 1;
 };
 
+// Horizontal font metrics in thousandths of an em. A missing width makes the
+// rest of the line unpositionable. Never substitute a character-count estimate.
+struct Metrics {
+    double ascent = 0, descent = 0, fallback = 0;
+    bool identity = false;
+    std::map<unsigned, double> widths;
+
+    double width(unsigned code) const {
+        const auto it = widths.find(code);
+        return it == widths.end() ? fallback : it->second;
+    }
+};
+
 struct Document {
     Limits limits;
     Extraction& result;
@@ -362,6 +376,9 @@ struct Document {
     View source;
     std::map<Id, Object> objects;
     std::map<Id, CMap> cmaps;
+    std::map<const Value*, std::optional<Metrics>> metrics_cache;
+    std::size_t width_count = 0;
+    const Metrics* metrics(const Value* resources, View name);
     std::set<Id> visited;
     std::size_t tokens = 0, decoded = 0, streams = 0, mappings = 0, text_bytes = 0;
     unsigned blocks = 0;
@@ -827,10 +844,99 @@ const CMap* Document::font(const Value* resources, View name) {
     return &map;
 }
 
+const Metrics* Document::metrics(const Value* resources, View name) {
+    if (!resources || !resources->find("Font")) return nullptr;
+    const auto* ref = deref(resources->get("Font")).find(name);
+    if (!ref) return nullptr;
+    const auto& font = deref(*ref);
+    auto [it, fresh] = metrics_cache.try_emplace(&font);
+    if (!fresh) return it->second ? &*it->second : nullptr;
+    Metrics m;
+    try {
+        // Standard PDF fonts can omit their descriptor and widths. Use
+        // the published ASCII advance cells for the regular faces.
+        if (!font.find("Widths") && !font.find("DescendantFonts")) {
+            const auto& face = font.get("BaseFont");
+            if (face.name("Helvetica")) {
+                static constexpr unsigned widths[] = {
+                    278,278,355,556,556,889,667,191,333,333,389,584,278,333,278,278,
+                    556,556,556,556,556,556,556,556,556,556,278,278,584,584,584,556,
+                    1015,667,667,722,722,667,611,778,722,278,500,667,556,833,722,778,
+                    667,778,722,667,611,722,667,944,667,667,611,278,278,278,469,556,
+                    333,556,556,500,556,556,278,556,556,222,222,500,222,833,556,556,
+                    556,556,333,500,278,556,500,722,500,500,500,334,260,334,584};
+                width_count += std::size(widths) + 2;
+                budget(width_count <= 1000000);
+                for (unsigned i = 0; i < std::size(widths); ++i) m.widths[i + 32] = widths[i];
+                if (const auto* encoding = font.find("Encoding")) {
+                    if (!deref(*encoding).name("WinAnsiEncoding")) return nullptr;
+                } else {
+                    m.widths[39] = 222; // StandardEncoding quoteright
+                    m.widths[96] = 222; // quoteleft
+                }
+                m.widths[176] = 400; // degree
+                m.widths[177] = 584;
+                m.ascent = 718;
+                m.descent = -207;
+            } else if (face.name("Courier")) {
+                m.fallback = 600;
+                m.ascent = 629;
+                m.descent = -157;
+            } else return nullptr;
+        } else {
+            const Value* base = &font;
+            if (font.find("DescendantFonts")) {
+                if (!font.get("Encoding").name("Identity-H")) return nullptr;
+                const auto& fonts = deref(font.get("DescendantFonts")).items;
+                check(fonts.size() == 1);
+                base = &deref(fonts.front());
+                m.identity = true;
+                m.fallback = base->find("DW") ? deref(base->get("DW")).real() : 1000;
+            }
+            const auto& descriptor = deref(base->get("FontDescriptor"));
+            m.ascent = deref(descriptor.get("Ascent")).real();
+            m.descent = deref(descriptor.get("Descent")).real();
+            auto add = [&](unsigned code, double width) {
+                budget(++width_count <= 1000000);
+                check(code <= 65535);
+                m.widths[code] = width;
+            };
+            if (!m.identity) {
+                unsigned code = deref(font.get("FirstChar")).integer();
+                for (const auto& value : deref(font.get("Widths")).items)
+                    add(code++, deref(value).real());
+            } else if (base->find("W")) {
+                const auto& widths = deref(base->get("W")).items;
+                for (std::size_t i = 0; i < widths.size();) {
+                    auto code = widths[i++].integer();
+                    check(i < widths.size());
+                    const auto& next = deref(widths[i++]);
+                    if (next.kind == Kind::Array) {
+                        for (const auto& w : next.items) add(code++, deref(w).real());
+                    } else {
+                        const auto end = next.integer();
+                        check(i < widths.size() && end >= code && end <= 65535);
+                        const auto width = deref(widths[i++]).real();
+                        for (; code <= end; ++code) add(code, width);
+                    }
+                }
+            }
+        }
+        check(m.ascent > m.descent);
+    } catch (Status status) {
+        if (status == Status::LimitExceeded) throw;
+        return nullptr; // Keep baseline extraction available for malformed fonts.
+    }
+    return &it->second.emplace(std::move(m));
+}
+
 void Document::text(View content, const Value* resources) {
     struct State {
         Matrix ctm;
         const CMap* cmap = nullptr;
+        const Metrics* metrics = nullptr;
+        double char_spacing = 0, word_spacing = 0;
+        unsigned render = 0;
         double leading = 0, rise = 0, font_size = 0, horizontal_scale = 1;
     } state;
     // Page operands are transient. Give them a larger aggregate work budget
@@ -842,7 +948,52 @@ void Document::text(View content, const Value* resources) {
     Matrix line;
     double start_offset = 0;
     std::string run;
+    double advance = 0;
+    bool positioned = true;
+    std::optional<Box> bounds;
+    auto reset = [&] {
+        advance = start_offset = 0;
+        positioned = true;
+    };
+    auto measure = [&](View bytes) {
+        const auto* m = state.metrics;
+        const auto transform = state.ctm.compose(line);
+        if (!m || !state.font_size || !state.horizontal_scale ||
+            transform.a * transform.d == transform.b * transform.c) positioned = false;
+        while (positioned && !bytes.empty()) {
+            unsigned code = static_cast<unsigned char>(bytes.front());
+            bytes.remove_prefix(1);
+            if (m->identity) {
+                if (bytes.empty()) {
+                    positioned = false;
+                    break;
+                }
+                code = code * 256 + static_cast<unsigned char>(bytes.front());
+                bytes.remove_prefix(1);
+            }
+            const double width = m->width(code) * state.font_size * state.horizontal_scale / 1000;
+            if (!width || state.render == 3 || state.render >= 7) {
+                positioned = false;
+                break;
+            }
+            for (double x : {advance, advance + width}) {
+                for (double metric : {m->descent, m->ascent}) {
+                    const double y = metric * state.font_size / 1000 + state.rise;
+                    const auto p = transform.compose({1,0,0,1,x,y});
+                    if (!bounds) bounds = Box{p.x, p.y, p.x, p.y};
+                    auto& b = *bounds;
+                    b[0] = std::min(b[0], p.x);
+                    b[1] = std::min(b[1], p.y);
+                    b[2] = std::max(b[2], p.x);
+                    b[3] = std::max(b[3], p.y);
+                }
+            }
+            const double word = !m->identity && code == 32 ? state.word_spacing : 0;
+            advance += width + (state.char_spacing + word) * state.horizontal_scale;
+        }
+    };
     const auto show = [&](View bytes) {
+        measure(bytes);
         auto append = [&](View chunk) {
             budget(chunk.size() <= 65536 - run.size() && chunk.size() <= limits.max_total_bytes - text_bytes);
             text_bytes += chunk.size();
@@ -870,12 +1021,15 @@ void Document::text(View content, const Value* resources) {
         if (run.empty()) return;
         budget(result.spans.size() < 250000 && run.size() <= 65536);
         const auto origin = state.ctm.compose(line).compose({1,0,0,1,start_offset,state.rise});
-        result.spans.push_back({{result.media_boxes.size(), origin.x, origin.y}, std::move(run)});
+        result.spans.push_back({{result.media_boxes.size(), origin.x, origin.y},
+                                std::move(run), positioned ? bounds : std::nullopt});
+        bounds.reset();
+        start_offset = advance;
         run.clear();
     };
     const auto move = [&](double x, double y) {
         flush();
-        start_offset = 0;
+        reset();
         line = line.compose({1,0,0,1,x,y});
     };
     for (;;) {
@@ -898,7 +1052,7 @@ void Document::text(View content, const Value* resources) {
             check(!active);
             active = true;
             line = {};
-            start_offset = 0;
+            reset();
         } else if (op == "ET") {
             check(active);
             flush();
@@ -919,11 +1073,17 @@ void Document::text(View content, const Value* resources) {
             if (op == "Tm") {
                 flush();
                 line = matrix();
-                start_offset = 0;
+                reset();
             } else if (op == "Tf") {
                 check(args.size() == 2 && args.front().kind == Kind::Name);
                 state.cmap = font(resources, args.front().text);
+                state.metrics = metrics(resources, args.front().text);
                 state.font_size = args[1].real();
+            } else if (op == "Tc" || op == "Tw" || op == "Tr") {
+                check(args.size() == 1);
+                if (op == "Tc") state.char_spacing = args[0].real();
+                else if (op == "Tw") state.word_spacing = args[0].real();
+                else state.render = args[0].integer();
             } else if (op == "Tz") {
                 check(args.size() == 1);
                 state.horizontal_scale = args[0].real() / 100;
@@ -944,15 +1104,22 @@ void Document::text(View content, const Value* resources) {
                 check(args.size() == 1 && args[0].kind == Kind::Array);
                 for (auto& part : args[0].items) {
                     if (part.kind == Kind::String) show(part.text);
-                    else if (run.empty()) start_offset -= part.real() * state.font_size * state.horizontal_scale / 1000;
-                    else if (part.real() <= -150) {
-                        budget(run.size() < 65536);
-                        run += ' ';
+                    else {
+                        advance -= part.real() * state.font_size * state.horizontal_scale / 1000;
+                        if (run.empty()) start_offset = advance;
+                        else if (part.real() <= -150) {
+                            budget(run.size() < 65536);
+                            run += ' ';
+                        }
                     }
                 }
             } else if (op == "Tj" || op == "'" || op == "\"") {
                 check(args.size() == (op == "\"" ? 3u : 1u) && args.back().kind == Kind::String);
                 if (op != "Tj") move(0, -state.leading);
+                if (args.size() == 3) {
+                    state.word_spacing = args[0].real();
+                    state.char_spacing = args[1].real();
+                }
                 show(args.back().text);
             }
         }
@@ -1147,10 +1314,14 @@ void rating(Extraction& out, const TextSpan& row, Section section, Table& table,
     if (unit == "C/W" || unit == "K/W") {
         if (values.size() != 1 || !values[0]) return;
         const ThermalValue t{row, *values[0]};
-        if (contains(key, {"THETA_JA", "THETAJA", "THETA JA", "JUNCTION-TO-AMBIENT", "θJA", "ΘJA"}))
+        if (contains(key, {"THETA_JA", "THETAJA", "THETA JA", "JUNCTION-TO-AMBIENT", "θJA", "ΘJA"})) {
             out.theta_ja_c_per_w = t;
-        if (contains(key, {"THETA_JC", "THETAJC", "THETA JC", "JUNCTION-TO-CASE", "θJC", "ΘJC"}))
+            out.theta_ja_rows.push_back(t);
+        }
+        if (contains(key, {"THETA_JC", "THETAJC", "THETA JC", "JUNCTION-TO-CASE", "θJC", "ΘJC"})) {
             out.theta_jc_c_per_w = t;
+            out.theta_jc_rows.push_back(t);
+        }
         return;
     }
     ElectricalLimit limit{row, parameter, unit, {}, {}, {}};
@@ -1229,7 +1400,7 @@ void facts(Extraction& out) {
         const auto key = upper(row.text);
         identity(out, row.text, key);
         Section heading = Section::None;
-        if (contains(key, {"PIN CONFIGURATION", "PIN FUNCTIONS", "PIN DESCRIPTION", "PINOUT", "PIN ASSIGNMENT"}))
+        if (contains(key, {"PIN CONFIGURATION", "PIN FUNCTIONS", "PIN DESCRIPTION", "PINOUT", "PIN ASSIGNMENT", "PIN TABLE"}))
             heading = Section::Pins;
         else if (contains(key, {"ABSOLUTE MAXIMUM RATINGS", "ABSOLUTE MAX RATINGS"})) heading = Section::Absolute;
         else if (key.find("RECOMMENDED OPERATING CONDITIONS") != key.npos) heading = Section::Operating;
@@ -1242,8 +1413,15 @@ void facts(Extraction& out) {
             section = heading;
             table = {};
         } else if (key == "ELECTRICAL CHARACTERISTICS" || key == "TYPICAL CHARACTERISTICS" ||
-                   key == "FUNCTIONAL DESCRIPTION" || key == "PACKAGE INFORMATION") {
+                   key == "FUNCTIONAL DESCRIPTION" || key == "PACKAGE INFORMATION" ||
+                   key.starts_with("LAND PATTERN") || key.starts_with("RECOMMENDED LAND PATTERN") ||
+                   key.starts_with("FOOTPRINT") || key.starts_with("RECOMMENDED FOOTPRINT") ||
+                   key.starts_with("LAYOUT") || key.starts_with("PCB LAYOUT")) {
             section = Section::None;
+        } else if (contains(key, {"THETA", "θ", "Θ", "JUNCTION-TO-"}) &&
+                   (key.ends_with("C/W") || key.ends_with("K/W"))) {
+            Table thermal;
+            rating(out, row, Section::Thermal, thermal, {});
         } else if (section == Section::Pins) pin(out, row);
         else if (section == Section::Notes || contains(key, {"DECOUPL", "BYPASS CAPACITOR"}))
             out.application_notes.push_back(row);

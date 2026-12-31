@@ -4,6 +4,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <atomic>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -11,6 +12,7 @@
 #include <fstream>
 #include <iomanip>
 #include <limits>
+#include <random>
 #include <sstream>
 #include <string>
 
@@ -1022,7 +1024,10 @@ TEST_CASE("Hand-routed pair inspection: pads, tracks, vias, reference gap, byte-
         /*crlf=*/false, /*add_stub_branch=*/true);
 
     // Write fixture to a temp file and verify read-only inspection leaves it byte-identical on disk.
-    const auto tmp_dir = std::filesystem::temp_directory_path() / "hr_test_kicad_pcb";
+    static std::atomic<std::uint64_t> kicad_pcb_seq{0};
+    const auto tmp_dir = std::filesystem::temp_directory_path() /
+        ("hr_test_kicad_pcb_" + std::to_string(std::random_device{}()) + "_" +
+         std::to_string(kicad_pcb_seq.fetch_add(1, std::memory_order_relaxed)));
     std::filesystem::create_directories(tmp_dir);
     const std::string pcb_path = (tmp_dir / "hand_routed_gap.kicad_pcb").string();
     {
@@ -1572,7 +1577,10 @@ TEST_CASE("Discovery, endpoint errors, property decode errors, file I/O, stripli
 
     // write_kicad_pcb_file + inspect_routed_diff_pair_file with companion .kicad_pro and .kicad_dru +
     // blind/micro via serialization + duplicate upsert_properties deduplication + replace_top_level_raw
-    const auto tmp_dir = std::filesystem::temp_directory_path() / "hr_test_kicad_pcb_io";
+    static std::atomic<std::uint64_t> kicad_pcb_io_seq{0};
+    const auto tmp_dir = std::filesystem::temp_directory_path() /
+        ("hr_test_kicad_pcb_io_" + std::to_string(std::random_device{}()) + "_" +
+         std::to_string(kicad_pcb_io_seq.fetch_add(1, std::memory_order_relaxed)));
     std::filesystem::create_directories(tmp_dir);
     const std::string p_path = (tmp_dir / "board.kicad_pcb").string();
     const std::string pro_path = (tmp_dir / "board.kicad_pro").string();

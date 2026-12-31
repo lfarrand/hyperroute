@@ -28,8 +28,13 @@ struct Location {
     double x_pt, y_pt;
 };
 
+using Box = std::array<double, 4>; // x0, y0, x1, y1 in unrotated PDF user space
+
 struct TextSpan : Location {
     std::string text;
+    // Union of transformed glyph advance cells (descent to ascent), not ink outlines.
+    // Absent for unsupported metrics, invisible text and baseline-only OCR.
+    std::optional<Box> box = std::nullopt;
 };
 
 enum class PinRole { Power, Ground, Input, Output, Bidirectional, Passive, NC, Unknown };
@@ -73,6 +78,8 @@ struct Extraction {
     std::size_t sanitized_spans = 0;
     std::vector<std::string> missing_sections;
     std::vector<PageExtraction> pages; // in media_boxes order
+    // Keep repeated package/board variants as well as the legacy scalar fields.
+    std::vector<ThermalValue> theta_ja_rows = {}, theta_jc_rows = {};
 };
 
 struct Citation : Location {

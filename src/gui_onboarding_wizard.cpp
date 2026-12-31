@@ -54,11 +54,12 @@ std::size_t separator(std::string_view path) {
 bool project_path(std::string_view path) {
     if (!local_path(path)) return false;
     const auto name = path.substr(separator(path) + 1);
-    if (name.size() <= 10) return false;
-    std::string ext(name.substr(name.size() - 10));
+    const auto dot = name.rfind('.');
+    if (!dot || dot == name.npos) return false;
+    std::string ext(name.substr(dot));
     for (char& c : ext)
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
-    return ext == ".kicad_pcb" || ext == ".kicad_pro";
+    return ext == ".kicad_pcb" || ext == ".kicad_pro" || ext == ".hr" || ext == ".dsn";
 }
 
 // Only validated text (no control characters) or the empty selection.
@@ -111,22 +112,30 @@ void GuiOnboardingWizard::reopen_from_help() {
     checks_ = {};
 }
 
-void GuiOnboardingWizard::probe(const Host& host) {
-    if (!visible() || probed_) return;
-    probed_ = true;
+void GuiOnboardingWizard::probe_versions(const Host& host) {
     checks_.kicad = inspect(host.kicad_version, "Check that kicad-cli is on PATH.", [](std::string v) {
-        const bool ready = v.starts_with("10.") && v.size() > 3 && v[3] >= '0' && v[3] <= '9';
+        if (v == "checking") return Check{Status::Neutral, "Checking KiCad..."};
+        const auto prefix = std::to_string(kKiCadMajor) + ".";
+        const bool ready = v.starts_with(prefix) && v.size() > prefix.size() &&
+                           v[prefix.size()] >= '0' && v[prefix.size()] <= '9';
         if (ready) return Check{Status::Ready, "kicad-cli " + v};
         return Check{Status::Attention, (v.empty() ? "" : "Found " + v + ". ") + "Add KiCad 10 to PATH."};
     });
     checks_.ngspice = inspect(host.ngspice_version, "Optional for circuit simulation.", [](std::string v) {
+        if (v == "checking") return Check{Status::Neutral, "Checking ngspice..."};
         if (v.empty()) return Check{Status::Neutral, "Add ngspice to PATH to simulate circuits."};
         return Check{Status::Ready, "Version " + v + " for circuit simulation"};
     });
+}
+
+void GuiOnboardingWizard::probe(const Host& host) {
+    if (!visible() || probed_) return;
+    probed_ = true;
+    probe_versions(host);
     checks_.devices = inspect(host.devices, "Check local hardware in Local AI.", [](const Devices& d) {
         const auto rec = ai::recommend(d.hardware);
         const auto gpu = d.hardware.gpu_vendor.empty() ? "GPU unknown" : "GPU " + d.hardware.gpu_vendor;
-        const auto npu = d.npu.empty() ? "NPU unknown" : "NPU " + d.npu;
+        const auto npu = d.npu.empty() ? "NPU unknown" : d.npu.starts_with("NPU") ? d.npu : "NPU " + d.npu;
         constexpr const char* tiers[] = {"AI off", "Micro ONNX", "Fast 4B", "Pro 8B", "Pro 14B+"};
         return Check{rec.tier == ai::Tier::Tier0_Disabled ? Status::Neutral : Status::Ready,
                      gpu + "  /  " + npu + "  /  Recommended: " + tiers[static_cast<unsigned>(rec.tier)]};
@@ -171,7 +180,7 @@ bool GuiOnboardingWizard::choose(const Host& host, Entry entry, std::string_view
         auto path = host.choose_project(entry, entry == Entry::Recent ? recent : std::string_view{});
         if (!path) return false;
         if (!project_path(*path)) {
-            project_error_ = "Select a local .kicad_pcb or .kicad_pro file.";
+            project_error_ = "Select a local .kicad_pcb, .kicad_pro, .hr or .dsn file.";
             return false;
         }
         project_ = std::move(*path);
@@ -224,22 +233,22 @@ bool GuiOnboardingWizard::load_state_json(std::string_view json, std::string& er
 }
 
 std::string GuiOnboardingWizard::mcp_config_json(const Host& host) const {
-    if (project_.empty() || !local_path(host.server_script) ||
+    const auto root = project_.empty() ? host.workspace : project_.substr(0, separator(project_));
+    if (!local_path(root) || !local_path(host.server_script) ||
         host.server_script.substr(separator(host.server_script) + 1) != "hyperroute_mcp_server.py" ||
         !valid_text(host.python) ||
         (host.python.find_first_of("/\\") != std::string::npos && !local_path(host.python))) return {};
     // The compact, read-only catalogue is the server default. Scope it to the
     // selected project directory and pass separate argv entries, never a shell.
-    const auto pos = separator(project_);
     // Never offer a drive or filesystem root as the agent workspace.
-    const auto root = project_.substr(0, pos);
-    const auto first = project_.front() == '/' ? 1u : 3u;
-    const auto delimiters = project_.front() == '/' ? "/" : "/\\";
+    const auto first = root.front() == '/' ? 1u : 3u;
+    const auto delimiters = root.front() == '/' ? "/" : "/\\";
     if (root.find_first_not_of(delimiters, first) == std::string::npos) return {};
-    for (auto start = static_cast<std::size_t>(first); start < pos;) {
-        const auto end = project_.find_first_of(delimiters, start);
-        const auto part = std::string_view(project_).substr(start, end - start);
+    for (auto start = static_cast<std::size_t>(first); start < root.size();) {
+        const auto end = root.find_first_of(delimiters, start);
+        const auto part = std::string_view(root).substr(start, end - start);
         if (part == "." || part == "..") return {};
+        if (end == root.npos) break;
         start = end + 1;
     }
     return "{\"mcpServers\":{\"hyperroute\":{\"command\":" + quote(host.python) +
@@ -318,9 +327,9 @@ bool project_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, 
         note(detail, t.text_secondary);
     };
     ImGui::BeginDisabled(!host.choose_project);
-    option(Entry::Open, "Open existing", "Choose a .kicad_pcb board or .kicad_pro project.");
-    option(Entry::Import, "Import project", "Convert an external design to a local project.");
-    option(Entry::Starter, "Start a design", "Use Prompt Studio or explore a demo board.");
+    option(Entry::Open, "Open existing", "Choose a KiCad board or project, .hr or .dsn.");
+    option(Entry::Import, "Import project", "Convert a local EasyEDA design. Check conversion_report.json for missing parts and rules.");
+    option(Entry::Starter, "Start a design", "Open a new working copy of the demo board.");
     ImGui::EndDisabled();
     ImGui::Separator();
     label("Recent projects", bold);
@@ -358,6 +367,7 @@ void agents_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, I
     note("Compact discovery  /  Read-only  /  Local stdio", t.text_secondary);
     const auto config = w.mcp_config_json(host);
     if (!config.empty()) {
+        if (w.project().empty()) note("Read-only workspace: " + host.workspace, t.text_secondary);
         note(config, t.text_code);
         if (ImGui::Button("Copy configuration")) ImGui::SetClipboardText(config.c_str());
     } else {
@@ -411,7 +421,7 @@ void draw_onboarding_wizard(Wizard& w, const Wizard::Host& host, const GuiThemeT
         const int index = static_cast<int>(step) - 1;
         const bool last = step == Step::Agents;
         const bool narrow = width < 28 * em;
-        const char* primary = !last ? "Next" : narrow ? "Finish" : "Finish & Start Routing";
+        const char* primary = !last ? "Next" : narrow ? "Finish" : "Open workspace";
         const float full = ImGui::GetContentRegionAvail().x;
         ImGui::TextColored(color(t.accent_subtle_fg), "HYPERROUTE    /    STEP %d OF 3", index + 1);
         const auto p = ImGui::GetCursorScreenPos();

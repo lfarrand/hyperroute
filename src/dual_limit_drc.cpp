@@ -155,6 +155,7 @@ DualLimitDrcReport reconcile_dual_limit_drc(const KiCadPcb& pcb, const DualLimit
         };
         return order(a) < order(b);
     });
+    if (project.si) report.si = screen_routed_si(pcb, *project.si);
     return report;
 }
 
@@ -399,7 +400,9 @@ std::string format_dual_limit_drc_json(const DualLimitDrcReport& report, const s
             << R"(,"track_exits":)" << p.track_exits << R"(,"resolved_spokes":)" << p.resolved_spokes
             << R"(,"min_resolved_spokes":)" << p.min_resolved_spokes << R"(,"status":)" << plot_json_string(p.status) << '}';
     }
-    out << "]}";
+    out << ']';
+    if (report.si) out << R"(,"si":)" << format_si_json(*report.si);
+    out << '}';
     return out.str();
 }
 

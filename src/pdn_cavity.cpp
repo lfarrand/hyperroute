@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <iomanip>
 #include <locale>
@@ -514,7 +515,7 @@ PdnCavityRequest parse_pdn_cavity(std::string_view spec) {
     auto number = [&](int i, double scale) {
         double value = 0;
         const auto end = parts[i].data()+parts[i].size();
-        const auto [ptr, ec] = std::from_chars(parts[i].data(), end, value);
+        const auto [ptr, ec] = kr::from_chars_double(parts[i].data(), end, value);
         if (ec != std::errc{} || ptr != end || !std::isfinite(value*scale) || value*scale <= 0) throw bad;
         return value*scale;
     };

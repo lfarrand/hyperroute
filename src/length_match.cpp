@@ -1557,6 +1557,7 @@ struct StraightRun {
 constexpr std::string_view pattern_prefix = "hyperroute.length_pattern.";
 
 struct PatternRecord : LengthPattern {
+    std::string timing_model;
     std::size_t group_index = 0;
     double width_um = 0, lead_um = 0, gap_um = 0;
     double miter_um = 0, spacer_um = 0, side = 1;
@@ -1569,7 +1570,7 @@ std::string pattern_name(const PatternRecord& r) {
     std::ostringstream os;
     os.imbue(std::locale::classic());
     os << std::setprecision(std::numeric_limits<double>::max_digits10)
-       << "1 " << std::quoted(r.net_name) << ' ' << std::quoted(r.layer)
+       << (r.xsignal_name.empty() ? "1 " : "2 ") << std::quoted(r.net_name) << ' ' << std::quoted(r.layer)
        << ' ' << r.base_start_um.x << ' ' << r.base_start_um.y << ' ' << r.base_end_um.x << ' ' << r.base_end_um.y
        << ' ' << r.target_um << ' ' << r.tolerance_um << ' ' << r.begin_um << ' ' << r.end_um
        << ' ' << r.amplitude_um << ' ' << r.min_amplitude_um << ' ' << r.max_amplitude_um << ' ' << r.bumps
@@ -1577,16 +1578,32 @@ std::string pattern_name(const PatternRecord& r) {
        << ' ' << r.side << ' ' << r.static_margin_um << ' ' << r.routed_margin_um << ' ' << r.clearance_um
        << ' ' << r.alternate << ' ' << r.locked << ' ' << r.paired << ' ' << r.keepouts.size();
     for (const auto& box : r.keepouts) os << ' ' << box.x0 << ' ' << box.y0 << ' ' << box.x1 << ' ' << box.y1;
+    if (!r.xsignal_name.empty()) os << ' ' << std::quoted(r.xsignal_name) << ' ' << r.timing_model;
     for (const auto& uuid : r.member_uuids) os << ' ' << uuid;
     const auto payload = os.str();
     return std::string(pattern_prefix) + payload + " " + input_sha256(payload);
 }
 
+// Persist the identity of external timing inputs, never the measured time.
+// Reopening without a matching profile must not silently use nominal FR4.
+std::string timing_identity(const XSignalAuditOptions& options) {
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << std::setprecision(std::numeric_limits<double>::max_digits10) << options.include_via_barrel;
+    if (options.calibration) out << std::quoted(encode_layer_delay_calibration_property(*options.calibration).value);
+    for (const auto& [scope, p] : options.profiles)
+        out << ' ' << std::quoted(scope.first) << ' ' << std::quoted(scope.second) << ' ' << p.width_um
+            << ' ' << p.ps_per_mm << ' ' << p.effective_er << ' ' << std::quoted(p.mate) << ' ' << p.gap_um;
+    return input_sha256(out.str());
+}
+
 std::string record_pattern(const StraightRun& run, const TromboneSpec& spec,
                            const GeneratedTrombone& gp, const LengthMatchOptions& options,
                            double clearance_um, double tolerance_um,
-                           const std::vector<KiCadSegment>& segments) {
+                           const std::vector<KiCadSegment>& segments, std::string name = {}, std::string model = {}) {
     PatternRecord r;
+    r.xsignal_name = std::move(name);
+    r.timing_model = std::move(model);
     r.net_name = run.seg->net_name;
     r.layer = run.seg->layer;
     r.base_start_um = run.start_um;
@@ -1649,7 +1666,7 @@ PatternRecord decode_pattern(const KiCadSExpr& group) {
        >> r.width_um >> r.lead_um >> r.gap_um >> r.miter_um >> r.spacer_um
        >> r.side >> r.static_margin_um >> r.routed_margin_um >> r.clearance_um
        >> r.alternate >> r.locked >> r.paired >> boxes;
-    if (!in || version != 1 || r.bumps < 1 || r.bumps > 32 || std::abs(r.side) != 1 ||
+    if (!in || (version != 1 && version != 2) || r.bumps < 1 || r.bumps > 32 || std::abs(r.side) != 1 ||
         r.target_um <= 0 || r.tolerance_um < 0 || r.width_um <= 0 || r.min_amplitude_um <= 0 ||
         r.lead_um < r.width_um || r.gap_um < 0 || r.spacer_um < r.width_um || r.miter_um <= 0 ||
         r.clearance_um < 0 || r.static_margin_um < 0 || r.routed_margin_um < 0 || boxes > payload.size() / 8)
@@ -1660,6 +1677,9 @@ PatternRecord decode_pattern(const KiCadSExpr& group) {
             throw std::invalid_argument("Invalid length pattern keepout.");
         r.keepouts.push_back(b);
     }
+    if (version == 2 && (!(in >> std::quoted(r.xsignal_name) >> r.timing_model) ||
+                         r.xsignal_name.empty() || r.timing_model.size() != 64))
+        throw std::invalid_argument("Invalid length pattern timing binding.");
     for (std::string id; in >> id;) r.member_uuids.push_back(id);
     if (r.member_uuids.empty() || deterministic_uuid(std::string(pattern_prefix) + r.member_uuids.front()) != r.id)
         throw std::invalid_argument("Invalid length pattern identity " + r.id);
@@ -2632,32 +2652,16 @@ SeriesChainBreakdown measure_driver_to_receiver_path(const BranchCopperGraph& g,
         br.layer_contributions.push_back({lname, ld.first, ld.second});
     }
 
-    bool used_die_delay = false;
-    bool used_die_length_est = false;
-    for (std::size_t pnode : {driver_node, receiver_node}) {
-        const KiCadPad* p = g.pads[pnode].pad;
-        const bool has_len = p->package_length_um.has_value() && *p->package_length_um > 0.0;
-        const bool has_del = p->package_delay_ps.has_value() && *p->package_delay_ps > 0.0;
-        if (!has_len && !has_del) continue;
-        if (has_len) br.die_length_um += *p->package_length_um;
-        if (has_del) {
-            br.die_delay_ps += *p->package_delay_ps;
-            used_die_delay = true;
-        } else if (has_len) {
-            int pad_layer = g.pads[pnode].layer_indices.empty() ? 0 : g.pads[pnode].layer_indices.front();
-            const double p_rate = pin_delay.track_ps_per_um(pad_layer, 200.0);
-            br.die_delay_ps += (*p->package_length_um) * p_rate;
-            used_die_length_est = true;
-            push_unique(assumptions,
-                        "pad die_length without explicit die_delay converted to delay using connected "
-                        "pad-layer propagation velocity");
-        }
+    br.start_package = resolve_endpoint_delay(*g.pads[driver_node].pad);
+    br.end_package = resolve_endpoint_delay(*g.pads[receiver_node].pad);
+    for (const auto* endpoint : {&br.start_package, &br.end_package}) {
+        br.die_length_um += endpoint->length_um.value_or(0);
+        br.die_delay_ps += endpoint->ps.value_or(0);
+        if (!endpoint->ps) continue;
+        if (!endpoint->declared()) push_unique(assumptions, "die_length converted at nominal Er=4 (149.896229 um/ps)");
+        if (br.die_delay_source == "none") br.die_delay_source = endpoint->source;
+        else if (br.die_delay_source != endpoint->source) br.die_delay_source = "mixed";
     }
-
-    if (used_die_delay && used_die_length_est) br.die_delay_source = "mixed";
-    else if (used_die_delay) br.die_delay_source = "die_delay";
-    else if (used_die_length_est) br.die_delay_source = "estimated_from_die_length";
-    else br.die_delay_source = "none";
 
     br.total_length_um = br.copper_length_um + (options.include_via_barrel ? br.via_barrel_length_um : 0.0) +
                          br.die_length_um;
@@ -3625,14 +3629,27 @@ std::vector<ProtectedLengthNetMetadata> read_protected_nets_from_pcb(
 // Main length & delay matching engine
 // ---------------------------------------------------------------------------
 
-std::vector<LengthPattern> read_length_patterns(const KiCadPcb& pcb) {
+std::vector<LengthPattern> read_length_patterns(const KiCadPcb& pcb, const XSignalAuditOptions& timing) {
     SegmentIndex segments;
-    const auto records = checked_patterns(pcb, segments);
+    auto records = checked_patterns(pcb, segments);
+    if (std::ranges::any_of(records, [](const auto& r) { return !r.xsignal_name.empty(); })) {
+        const auto report = audit_xsignals(pcb, {}, {}, timing);
+        const auto key = timing_identity(timing);
+        for (auto& r : records) {
+            if (r.xsignal_name.empty()) continue;
+            const auto it = std::ranges::find(report.xsignals, r.xsignal_name, &XSignalMeasurement::name);
+            if (it == report.xsignals.end() || r.timing_model != key ||
+                std::find(it->net_names.begin(), it->net_names.end(), r.net_name) == it->net_names.end())
+                throw std::invalid_argument("Missing or stale length pattern timing binding.");
+            r.measured_path = *it;
+            if (report.status == "unassessed") r.measured_path->status = "unassessed";
+        }
+    }
     return {records.begin(), records.end()};
 }
 
 GuiCommand preview_length_pattern(const GuiSnapshot& source, std::string_view id,
-                                  const LengthPatternEdit& edit) {
+                                  const LengthPatternEdit& edit, const XSignalAuditOptions& timing) {
     if (!source.design) throw std::invalid_argument("Open a board first.");
     const auto& design = *source.design;
     const auto pcb = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
@@ -3715,6 +3732,12 @@ GuiCommand preview_length_pattern(const GuiSnapshot& source, std::string_view id
     if (auto broken = find_broken_connectivity_pair(extract_connectivity_partition(pcb),
                                                     extract_connectivity_partition(after)))
         throw std::invalid_argument("The edit disconnects " + *broken);
+    if (!r.xsignal_name.empty()) {
+        const auto checked = read_length_patterns(after, timing);
+        const auto bound = std::ranges::find(checked, r.id, &LengthPattern::id);
+        if (bound == checked.end() || !bound->measured_path || bound->measured_path->status != "pass")
+            throw std::invalid_argument("The edit violates the signal path timing or skew budget.");
+    }
     return command;
 }
 
@@ -3737,6 +3760,8 @@ LengthMatchResult match_board_lengths(const KiCadPcb& original, const KiCadDesig
     // 1b. First-class xSignal tuning dispatch when xsignal_config is supplied and no legacy groups are requested.
     if (options.xsignal_config && !options.xsignal_config->empty() && options.groups.empty()) {
         XSignalTuneOptions xopt;
+        xopt.profiles = options.xsignal_profiles;
+        xopt.persist_xsignal_properties = options.persist_xsignal_properties;
         xopt.time_matching = (options.mode == LengthMatchMode::Time);
         xopt.include_via_barrel = options.include_via_barrel;
         xopt.lock_tuned_segments = options.lock_tuned_segments;
@@ -3792,7 +3817,11 @@ LengthMatchResult match_board_lengths(const KiCadPcb& original, const KiCadDesig
             mr.chain.via_barrel_delay_ps = m.via_barrel_delay_ps;
             mr.chain.die_length_um = m.die_length_mm * 1000.0;
             mr.chain.die_delay_ps = m.start_package_delay_ps + m.end_package_delay_ps;
-            if (mr.chain.die_delay_ps > 0.0) mr.chain.die_delay_source = "die_delay";
+            mr.chain.start_package = m.start_package;
+            mr.chain.end_package = m.end_package;
+            mr.chain.series_delay_ps = m.series_delay_ps;
+            mr.chain.delay_margin_ps = m.delay_margin_ps;
+            mr.chain.die_delay_source = m.start_package.source == m.end_package.source ? m.start_package.source : "mixed";
             mr.chain.total_length_um = m.total_length_mm * 1000.0;
             mr.chain.total_delay_ps = m.total_delay_ps;
             mr.notes = m.notes;
@@ -5057,6 +5086,10 @@ std::string format_chain_json(const SeriesChainBreakdown& c, const std::string& 
     o << ind << "  \"via_barrel_delay_ps\": " << json_num(c.via_barrel_delay_ps, 4) << ",\n";
     o << ind << "  \"die_length_mm\": " << json_num(c.die_length_um / 1000.0, 4) << ",\n";
     o << ind << "  \"die_delay_ps\": " << json_num(c.die_delay_ps, 4) << ",\n";
+    o << ind << "  \"series_delay_ps\": " << json_num(c.series_delay_ps, 4) << ",\n";
+    o << ind << "  \"start_package_source\": " << json_escape(c.start_package.source) << ",\n";
+    o << ind << "  \"end_package_source\": " << json_escape(c.end_package.source) << ",\n";
+    o << ind << "  \"delay_margin_ps\": " << (c.delay_margin_ps ? json_num(*c.delay_margin_ps, 4) : "null") << ",\n";
     o << ind << "  \"die_delay_source\": " << json_escape(c.die_delay_source) << ",\n";
     o << ind << "  \"total_length_mm\": " << json_num(c.total_length_um / 1000.0, 4) << ",\n";
     o << ind << "  \"total_delay_ps\": " << json_num(c.total_delay_ps, 4) << ",\n";
@@ -5261,6 +5294,7 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
     for (const auto& [_, grp] : merged_groups) effective_groups.push_back(grp);
 
     XSignalAuditOptions audit_opt;
+    audit_opt.profiles = options.profiles;
     audit_opt.include_via_barrel = options.include_via_barrel;
     audit_opt.read_board_properties = false;
     audit_opt.calibration = options.calibration;
@@ -5489,6 +5523,8 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
             sr.end_um = e.end_um;
             sr.length_um = len;
             sr.ps_per_um = delay_model.track_ps_per_um(e.layer_idx, e.width_um);
+            const auto profile = options.profiles.find({e.orig_seg->net_name, e.orig_seg->layer});
+            if (profile != options.profiles.end()) sr.ps_per_um = profile->second.ps_per_mm / 1000;
             sr.tangent = (e.end_um - e.start_um) * (1.0 / len);
             sr.preferred_normal = Vec2{-sr.tangent.y, sr.tangent.x};
             sr.has_mate = false;
@@ -5560,7 +5596,7 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
             if (options.record_protected_metadata) {
                 const double tolerance = time_mode ? tol_ps / hr.sr.ps_per_um : tol_um;
                 prec.pattern = record_pattern(hr.sr, spec, gp, lm_opt, clr.clearance_um, tolerance,
-                                              prec.replacement_segments);
+                                              prec.replacement_segments, lx.spec.name, timing_identity(audit_opt));
             }
             const double added_ps = gp.added_length_um * hr.sr.ps_per_um;
             lx.current_len_um += gp.added_length_um;
@@ -5691,7 +5727,12 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
     for (auto& lx : live_xs) {
         if (!lx.connected) continue;
         if (lx.spec.budget.min_delay_ps && lx.current_delay_ps + 1e-4 < *lx.spec.budget.min_delay_ps) {
-            const double need_ps = *lx.spec.budget.min_delay_ps - lx.current_delay_ps;
+            // Aim just inside the legal interval. Rounding the emitted vertices
+            // can otherwise put the reloaded path a fraction of a ps below its floor.
+            const double room = lx.spec.budget.max_delay_ps.value_or(*lx.spec.budget.min_delay_ps + 1) -
+                                *lx.spec.budget.min_delay_ps;
+            const double need_ps = *lx.spec.budget.min_delay_ps - lx.current_delay_ps +
+                                   std::clamp(room / 2, 0.0, 0.005);
             const double max_over = lx.spec.budget.max_delay_ps
                 ? std::max(50.0, (*lx.spec.budget.max_delay_ps - *lx.spec.budget.min_delay_ps) * 150.0)
                 : 250.0;
@@ -5713,7 +5754,7 @@ XSignalTuneResult tune_xsignals(const KiCadPcb& pcb,
         }
     }
 
-    if (options.persist_xsignal_properties) {
+    if (options.persist_xsignal_properties || (options.record_protected_metadata && out.total_meanders > 0)) {
         for (const auto& xs : effective_xs) out.edits.upsert_properties.push_back(encode_xsignal_property(xs));
         for (const auto& grp : effective_groups) {
             out.edits.upsert_properties.push_back(encode_xsignal_group_property(grp));

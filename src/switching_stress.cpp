@@ -7,6 +7,7 @@
 #include <array>
 #include <cerrno>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -79,7 +80,7 @@ bool name(const std::string& s) {
 double value(std::string_view word) {
     double x = 0;
     const auto end = word.data() + word.size();
-    const auto parsed = std::from_chars(word.data(), end, x);
+    const auto parsed = kr::from_chars_double(word.data(), end, x);
     check(parsed.ec == std::errc{}, "Expected a numeric SPICE value");
     const auto suffix = word.substr(static_cast<std::size_t>(parsed.ptr - word.data()));
     if (!suffix.empty()) {

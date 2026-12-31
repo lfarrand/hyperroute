@@ -70,6 +70,15 @@ for line in sys.stdin:
         prefix = req["prefix_text"]
         emit("done", cancelled=False, prewarmed=True, generated_tokens=0, kv_cache_hit=False,
              reused_tokens=0)
+    elif op == "load_vision":
+        assert mode == "vision" and loaded and req["expected_sha256"] == "a" * 64
+        assert req["mmproj_path"] == "local"
+        emit("loaded", backend="fixture")
+    elif op == "infer_vision":
+        assert req["temperature"] == req["seed"] == 0 and "image_path" not in req
+        assert req["rgba_hex"] == "00" * 4 and req["geometry_context"] == "U1"
+        emit("token", token="[]")
+        emit("done", cancelled=False, generated_tokens=1, kv_cache_hit=False, reused_tokens=0)
     elif op == "infer_stream":
         assert loaded and req["temperature"] == req["seed"] == 0 and req["grammar"] == ""
         assert req["board_sha256"] == "a" * 64
@@ -206,6 +215,60 @@ class BridgeTests(unittest.TestCase):
         with self.assertRaisesRegex(ai.WorkerError, "too large"):
             worker.prewarm_board(SHA, "x" * (1 << 20))
         self.assertIsNotNone(child.returncode)
+
+    def test_vision_protocol_stream_and_projector_digest(self):
+        worker = self.worker("vision")
+        request = dict(REQUEST, roi_bounds_mm=[0, 0, 4, 4], rgba_hex="00" * 4,
+                       image_width=1, image_height=1, geometry_context="U1")
+        with self.assertRaisesRegex(ValueError, "digest"):
+            worker.infer_vision(request, self.fail, projector=("local", ""))
+        tokens = []
+        done = worker.infer_vision(request, tokens.append, projector=("local", SHA))
+        self.assertFalse(done["cancelled"])
+        self.assertEqual(tokens, ["[]"])
+
+    def test_appcontainer_launch_contract_and_resource_ownership(self):
+        # Exercise the Windows launcher with real pipes and a Win32 API double.
+        # The native test above separately checks OS enforcement on Windows.
+        import ctypes
+        api = mock.Mock()
+        api.CreateAppContainerProfile.return_value = 0x800700b7
+        api.DeriveAppContainerSidFromAppContainerName.return_value = 0
+        api.GetAppContainerFolderPath.return_value = 0
+        api.CreateJobObjectW.return_value = 123
+        api.WaitForSingleObject.side_effect = [258, 258, 0, 0]
+        handles = mock.Mock()
+        with (mock.patch.object(ctypes, "WinDLL", return_value=api, create=True),
+              mock.patch.object(ctypes, "WinError", OSError, create=True),
+              mock.patch.object(ctypes, "get_last_error", return_value=5, create=True),
+              mock.patch.dict(sys.modules, msvcrt=types.SimpleNamespace(get_osfhandle=int)),
+              mock.patch.object(os, "set_handle_inheritable", handles, create=True),
+              mock.patch.object(ai.subprocess, "STARTF_USESTDHANDLES", 256, create=True),
+              mock.patch.object(ai.subprocess, "CREATE_NO_WINDOW", 0x8000000, create=True)):
+            child = ai._WindowsWorker([sys.executable, "--sandbox"])
+            try:
+                self.assertIsNone(child.poll())
+                child.kill()
+                api.TerminateJobObject.assert_called_once_with(child._job, 1)
+                self.assertEqual(child.wait(), 0)
+                self.assertEqual(handles.call_count, 2)
+                updates = api.UpdateProcThreadAttribute.call_args_list
+                self.assertEqual([c.args[2] for c in updates], [0x20002, 0x2000d, 0x20009])
+                self.assertEqual(list(updates[0].args[3]._obj), [c.args[0] for c in handles.call_args_list])
+                self.assertEqual(updates[-1].args[3]._obj.count, 0)
+                limits = api.SetInformationJobObject.call_args.args[2]._obj.basic
+                self.assertEqual(limits.active, 1)
+                self.assertEqual(limits.flags & 0x2008, 0x2008)
+                api.CreateProcessW.assert_called_once()
+                api.DeleteProcThreadAttributeList.assert_called_once()
+            finally:
+                child.close()
+            self.assertTrue(child.stdin.closed and child.stdout.closed)
+            api.CloseHandle.assert_any_call(child._job)
+            api.UpdateProcThreadAttribute.return_value = False
+            with self.assertRaises(OSError):
+                ai._WindowsWorker([sys.executable, "--sandbox"])
+            api.CreateProcessW.assert_called_once()
 
     def test_invalid_frames(self):
         for raw in (b'', b'[]', b'{"a":1,"a":2}', b'{"v":NaN}', b'{"protocol_version":true,"id":"x"}',
@@ -556,6 +619,16 @@ class ControllerTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Preview"):
             self.ctrl.apply_patch()
 
+    def test_pending_user_approval_is_bound_to_one_exact_host_preview(self):
+        self.ctrl.preview_patch()
+        token = self.ctrl.approve_patch(user_approved=True)
+        with self.assertRaisesRegex(ValueError, "approval"):
+            self.ctrl.apply_patch()
+        self.ctrl.preview_patch()
+        with self.assertRaisesRegex(ValueError, "approval"):
+            self.ctrl.apply_patch(token)
+        self.assertEqual(self.live.board.undo, [])
+
     def test_partial_write_drops_entire_commit(self):
         self.ctrl.preview_patch()
         self.live.board.partial = True
@@ -734,6 +807,42 @@ class DialogTests(unittest.TestCase):
         self.live.digest = "b" * 64
         d._jump("[ref:U3]")
         self.assertIn("Stale", d.state.SetLabelText.call_args.args[0])
+
+    def test_approved_ghost_diff_and_host_review_buttons(self):
+        d, c = self.dialog, self.controller
+        host = mock.Mock(document="board")
+        state = {"width": 1}
+        host.snapshot.side_effect = lambda: state.copy()
+        host.simulate.side_effect = lambda base, edit: dict(base, **edit)
+        host.drc.return_value = []
+
+        def stage(edit):
+            state.update(edit)
+            return True
+
+        host.write.side_effect = stage
+        c.edit = self.module.GhostDiff(host)
+        c.proposal = dict(document="board", edit=dict(width=2))
+        d._preview(None)
+        self.drain()
+        self.assertIn("Ghost Diff", d.answer.ChangeValue.call_args.args[0])
+        host.write.assert_not_called()
+        d.apply.Enable.assert_called_with(True)
+        d.apply.Bind.call_args.args[1](None)
+        self.drain()
+        host.editor.push_commit.assert_called_once()
+        self.assertEqual(state["width"], 2)
+        for control, action in ((d.review, "review_selection"), (d.lasso, "inspect_selection")):
+            with mock.patch.object(c, action, return_value=("host result", ai.UNKNOWN)) as check:
+                control.Bind.call_args.args[1](None)
+                self.drain()
+                check.assert_called_once()
+                d.answer.ChangeValue.assert_called_with("host result")
+        with tempfile.TemporaryDirectory() as folder:
+            c.bom = dict(entries=[dict(ref="U3", mpn="M1")], folder=folder, index={})
+            d.bom.Bind.call_args.args[1](None)
+            self.drain()
+            self.assertIn("unassessed", d.answer.ChangeValue.call_args.args[0])
 
     def test_watch_ghost_and_export_buttons(self):
         d, c = self.dialog, self.controller

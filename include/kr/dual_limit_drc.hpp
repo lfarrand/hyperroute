@@ -11,6 +11,7 @@
 
 #include "kr/fab_profile_audit.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/regional_stack_si.hpp"
 
 namespace kr {
 
@@ -19,6 +20,7 @@ struct DualLimitProject {
     KiCadBoardRules rules;
     std::map<std::string, std::string> rule_severities;
     int min_resolved_spokes = 2;
+    std::optional<SiRules> si{};
 };
 
 DualLimitProject parse_dual_limit_project(std::string_view project_json);
@@ -47,6 +49,7 @@ struct DualLimitDrcReport {
     FabProfileAuditReport production;  // The sole authority for the production verdict.
     std::vector<DrcLimitComparison> limit_comparison;
     std::vector<DualLimitFinding> findings;
+    std::optional<SiReport> si{};
 };
 
 // Project errors below the tolerance band are project_violation. Inside the

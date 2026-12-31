@@ -1,0 +1,380 @@
+{
+  "schema_version": 1,
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "device": "Apple M1 Max",
+  "model": "MacBookPro18,2",
+  "gpu_cores": 32,
+  "memory_gib": 64,
+  "driver": "Version 27.3.1 (Build 26C91)",
+  "compiler": "Apple clang version 17.0.0 (clang-1700.6.3.2)",
+  "kicad": "10.0.9",
+  "machine_state": "in use",
+  "unstripped_demo_refused": true,
+  "settings": {
+    "place": "all",
+    "place_rounds": 1,
+    "seed": 1,
+    "threads": 1,
+    "starts": 8
+  },
+  "m5_reference": {
+    "base": "2aabd609fec1310cdcc5c96ef9829025c93110ea",
+    "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+    "kicad": "10.0.9"
+  },
+  "boards": {
+    "reuse-target": {
+      "input_sha256": "64ee4a4afc0cc18e47bfb367932d6b741545c7003bdd661fb647b43bdf72a073",
+      "project_sha256": null,
+      "portable_default": {
+        "placement_sha256": "8145dd0f625f01b1ae826bc21420e8711ea248e56884e40718bd3f361c02472f",
+        "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+        "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439"
+      },
+      "cpu_default": {
+        "parts": 5,
+        "placement_sha256": "8145dd0f625f01b1ae826bc21420e8711ea248e56884e40718bd3f361c02472f",
+        "courtyard_overlaps": 0,
+        "out_of_bounds": 0,
+        "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+        "report_sha256": "167bf1c6c6930f537b28113f6d92e63f469988cc659e6b60aefc3a332954d439",
+        "placement_legal": true,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "hpwl_mm": 4.8375,
+        "connections_routed": 3,
+        "connections": 3,
+        "vias": 0,
+        "total_length_mm": 31.576,
+        "expansions": 21123,
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "courtyard_overhangs": []
+      },
+      "metal": {
+        "parts": 5,
+        "placement_sha256": "a8ee380cd60f989a815ae795d3cb6944e698740055db7d27d03c06128c804850",
+        "courtyard_overlaps": 0,
+        "out_of_bounds": 0,
+        "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+        "report_sha256": "fc543806f803af8c274fcccdb829752c0239de8f9dccd3039c2ae1852675fdea",
+        "placement_legal": true,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "hpwl_mm": 6.825,
+        "connections_routed": 3,
+        "connections": 3,
+        "vias": 0,
+        "total_length_mm": 40.5012,
+        "expansions": 1878,
+        "gpu_placement": {
+          "device": "Apple M1 Max",
+          "driver": "Version 27.3.1 (Build 26C91)",
+          "variant": "metal-grid-lse",
+          "fallback_reason": "",
+          "starts": 8,
+          "scored": 8,
+          "selected_start": 7,
+          "routed_connections": 3,
+          "total_connections": 3,
+          "vias": 0,
+          "wirelength_um": 40501.21933088198,
+          "error": ""
+        },
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "courtyard_overhangs": []
+      },
+      "hpwl_delta_mm": 1.9875,
+      "metal_runs": [
+        {
+          "placement_sha256": "a8ee380cd60f989a815ae795d3cb6944e698740055db7d27d03c06128c804850",
+          "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+          "report_sha256": "fc543806f803af8c274fcccdb829752c0239de8f9dccd3039c2ae1852675fdea"
+        },
+        {
+          "placement_sha256": "a8ee380cd60f989a815ae795d3cb6944e698740055db7d27d03c06128c804850",
+          "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+          "report_sha256": "fc543806f803af8c274fcccdb829752c0239de8f9dccd3039c2ae1852675fdea"
+        },
+        {
+          "placement_sha256": "a8ee380cd60f989a815ae795d3cb6944e698740055db7d27d03c06128c804850",
+          "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+          "report_sha256": "fc543806f803af8c274fcccdb829752c0239de8f9dccd3039c2ae1852675fdea"
+        },
+        {
+          "placement_sha256": "a8ee380cd60f989a815ae795d3cb6944e698740055db7d27d03c06128c804850",
+          "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+          "report_sha256": "fc543806f803af8c274fcccdb829752c0239de8f9dccd3039c2ae1852675fdea"
+        },
+        {
+          "placement_sha256": "a8ee380cd60f989a815ae795d3cb6944e698740055db7d27d03c06128c804850",
+          "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+          "report_sha256": "fc543806f803af8c274fcccdb829752c0239de8f9dccd3039c2ae1852675fdea"
+        }
+      ],
+      "metal_four_threads": {
+        "placement_sha256": "a8ee380cd60f989a815ae795d3cb6944e698740055db7d27d03c06128c804850",
+        "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+        "report_sha256": "fc543806f803af8c274fcccdb829752c0239de8f9dccd3039c2ae1852675fdea"
+      },
+      "m5_metal": {
+        "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+        "report_sha256": "1b780f9329553c5b10715391ff3e6134250303885ca92801746c7ed4a36a1e19",
+        "gpu_placement": {
+          "device": "Apple M5 Max",
+          "driver": "Version 27.3 (Build 26C62)",
+          "variant": "metal-grid-lse",
+          "fallback_reason": "",
+          "starts": 8,
+          "scored": 8,
+          "selected_start": 7,
+          "routed_connections": 3,
+          "total_connections": 3,
+          "vias": 0,
+          "wirelength_um": 40501.21933088198,
+          "error": ""
+        },
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "connections_routed": 3,
+        "connections": 3,
+        "vias": 0,
+        "total_length_mm": 40.5012,
+        "expansions": 1878,
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0
+      }
+    },
+    "ecc83-pp": {
+      "input_sha256": "b265ccde5067df023f198150e9b25dc96eea8dd7d092bc0e27dcfec9d24bee8e",
+      "project_sha256": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+      "portable_default": {
+        "placement_sha256": "8ff8dcc1d185dda1a3d19135529006ed728c63f9a79f907e0f13b0097c7a3dd3",
+        "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+        "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a"
+      },
+      "cpu_default": {
+        "parts": 15,
+        "placement_sha256": "8ff8dcc1d185dda1a3d19135529006ed728c63f9a79f907e0f13b0097c7a3dd3",
+        "courtyard_overlaps": 0,
+        "out_of_bounds": 0,
+        "pcb_sha256": "38ed5b7b8e005533fae0bd3e8020933722f5dbb321a87dbe1e0472c86f54207d",
+        "report_sha256": "ca8877c50c41554984d5eb777fc1588992d7ffb6d6348bfa6b569a6c6c567e6a",
+        "placement_legal": true,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "hpwl_mm": 237.9658,
+        "connections_routed": 20,
+        "connections": 20,
+        "vias": 1,
+        "total_length_mm": 276.0231,
+        "expansions": 224752,
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "courtyard_overhangs": [
+          "P1",
+          "P2",
+          "P3",
+          "P4"
+        ]
+      },
+      "metal": {
+        "parts": 15,
+        "placement_sha256": "4dff0d5dc0e0422bc2a81632e4d56544f740022d27f11bba3016752e7541f397",
+        "courtyard_overlaps": 0,
+        "out_of_bounds": 0,
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "804508a664ffd25a8220118ac3b2e8bed852f74640a94f7a7dee38a7f3303604",
+        "placement_legal": true,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "hpwl_mm": 268.9755,
+        "connections_routed": 20,
+        "connections": 20,
+        "vias": 0,
+        "total_length_mm": 285.57,
+        "expansions": 100801,
+        "gpu_placement": {
+          "device": "Apple M1 Max",
+          "driver": "Version 27.3.1 (Build 26C91)",
+          "variant": "metal-grid-lse",
+          "fallback_reason": "",
+          "starts": 8,
+          "scored": 8,
+          "selected_start": 4,
+          "routed_connections": 20,
+          "total_connections": 20,
+          "vias": 0,
+          "wirelength_um": 285569.95833955414,
+          "error": ""
+        },
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "courtyard_overhangs": [
+          "P1",
+          "P2",
+          "P3",
+          "P4"
+        ]
+      },
+      "hpwl_delta_mm": 31.0097,
+      "metal_runs": [
+        {
+          "placement_sha256": "4dff0d5dc0e0422bc2a81632e4d56544f740022d27f11bba3016752e7541f397",
+          "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+          "report_sha256": "804508a664ffd25a8220118ac3b2e8bed852f74640a94f7a7dee38a7f3303604"
+        },
+        {
+          "placement_sha256": "4dff0d5dc0e0422bc2a81632e4d56544f740022d27f11bba3016752e7541f397",
+          "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+          "report_sha256": "804508a664ffd25a8220118ac3b2e8bed852f74640a94f7a7dee38a7f3303604"
+        },
+        {
+          "placement_sha256": "4dff0d5dc0e0422bc2a81632e4d56544f740022d27f11bba3016752e7541f397",
+          "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+          "report_sha256": "804508a664ffd25a8220118ac3b2e8bed852f74640a94f7a7dee38a7f3303604"
+        },
+        {
+          "placement_sha256": "4dff0d5dc0e0422bc2a81632e4d56544f740022d27f11bba3016752e7541f397",
+          "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+          "report_sha256": "804508a664ffd25a8220118ac3b2e8bed852f74640a94f7a7dee38a7f3303604"
+        },
+        {
+          "placement_sha256": "4dff0d5dc0e0422bc2a81632e4d56544f740022d27f11bba3016752e7541f397",
+          "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+          "report_sha256": "804508a664ffd25a8220118ac3b2e8bed852f74640a94f7a7dee38a7f3303604"
+        }
+      ],
+      "metal_four_threads": {
+        "placement_sha256": "4dff0d5dc0e0422bc2a81632e4d56544f740022d27f11bba3016752e7541f397",
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "804508a664ffd25a8220118ac3b2e8bed852f74640a94f7a7dee38a7f3303604"
+      },
+      "m5_metal": {
+        "pcb_sha256": "dc74816063298a2b3950fedf158e44021cdd22d5665ebaf083bf83dc75409232",
+        "report_sha256": "b0e1af90d35a2d317dd591dde595b58e80af1138297f47a5183088c0c9d3f4ce",
+        "gpu_placement": {
+          "device": "Apple M5 Max",
+          "driver": "Version 27.3 (Build 26C62)",
+          "variant": "metal-grid-lse",
+          "fallback_reason": "",
+          "starts": 8,
+          "scored": 8,
+          "selected_start": 4,
+          "routed_connections": 20,
+          "total_connections": 20,
+          "vias": 0,
+          "wirelength_um": 285569.95833955414,
+          "error": ""
+        },
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "connections_routed": 20,
+        "connections": 20,
+        "vias": 0,
+        "total_length_mm": 285.57,
+        "expansions": 100801,
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0
+      }
+    },
+    "dense": {
+      "input_sha256": "4b56ff8ae871a3af97cfffc75b72f36e6698e61cccde920143e92a1f7e6d3884",
+      "project_sha256": null,
+      "portable_default": {
+        "placement_sha256": "08d527ab787176ed72bbd1490bbd4449fba9c8dd9442634b24dd5654946b0867",
+        "pcb_sha256": "1dc47228bebd4bb77c47d1a1db2b0de61115908169e9c77efff59cd1be9e9be4",
+        "report_sha256": "7ad8927be21cd356f585dcbde7332da02c4b9ae8698a860b12da37cee8f391a3"
+      },
+      "cpu_default": {
+        "parts": 20,
+        "placement_sha256": "08d527ab787176ed72bbd1490bbd4449fba9c8dd9442634b24dd5654946b0867",
+        "courtyard_overlaps": 0,
+        "out_of_bounds": 0,
+        "pcb_sha256": "1dc47228bebd4bb77c47d1a1db2b0de61115908169e9c77efff59cd1be9e9be4",
+        "report_sha256": "7ad8927be21cd356f585dcbde7332da02c4b9ae8698a860b12da37cee8f391a3",
+        "placement_legal": true,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "hpwl_mm": 4.1325,
+        "connections_routed": 18,
+        "connections": 18,
+        "vias": 0,
+        "total_length_mm": 30.4953,
+        "expansions": 31274,
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "courtyard_overhangs": []
+      },
+      "metal": {
+        "parts": 20,
+        "placement_sha256": "a7a83959311e06688ee56b8f2a52003d85684cc74f44a6bb879d65f4478d195c",
+        "courtyard_overlaps": 0,
+        "out_of_bounds": 0,
+        "pcb_sha256": "c5d56f701fcdad38e129d58037355aeaadcd7ccb36d8891fb044604361cb2e7f",
+        "report_sha256": "0c6918b2d78fb97648d04803bf6366972ccf9fbaa14c6cc3676b2ffc19dea264",
+        "placement_legal": true,
+        "placement_violations": 0,
+        "verifier_violations": 0,
+        "hpwl_mm": 4.95,
+        "connections_routed": 18,
+        "connections": 18,
+        "vias": 0,
+        "total_length_mm": 37.4752,
+        "expansions": 120798,
+        "gpu_placement": {
+          "device": "Apple M1 Max",
+          "driver": "Version 27.3.1 (Build 26C91)",
+          "variant": "metal-grid-lse",
+          "fallback_reason": "",
+          "starts": 8,
+          "scored": 8,
+          "selected_start": 2,
+          "routed_connections": 18,
+          "total_connections": 18,
+          "vias": 0,
+          "wirelength_um": 37475.230867899736,
+          "error": ""
+        },
+        "kicad_violations": 0,
+        "kicad_unconnected_items": 0,
+        "courtyard_overhangs": []
+      },
+      "hpwl_delta_mm": 0.8175,
+      "metal_runs": [
+        {
+          "placement_sha256": "a7a83959311e06688ee56b8f2a52003d85684cc74f44a6bb879d65f4478d195c",
+          "pcb_sha256": "c5d56f701fcdad38e129d58037355aeaadcd7ccb36d8891fb044604361cb2e7f",
+          "report_sha256": "0c6918b2d78fb97648d04803bf6366972ccf9fbaa14c6cc3676b2ffc19dea264"
+        },
+        {
+          "placement_sha256": "a7a83959311e06688ee56b8f2a52003d85684cc74f44a6bb879d65f4478d195c",
+          "pcb_sha256": "c5d56f701fcdad38e129d58037355aeaadcd7ccb36d8891fb044604361cb2e7f",
+          "report_sha256": "0c6918b2d78fb97648d04803bf6366972ccf9fbaa14c6cc3676b2ffc19dea264"
+        },
+        {
+          "placement_sha256": "a7a83959311e06688ee56b8f2a52003d85684cc74f44a6bb879d65f4478d195c",
+          "pcb_sha256": "c5d56f701fcdad38e129d58037355aeaadcd7ccb36d8891fb044604361cb2e7f",
+          "report_sha256": "0c6918b2d78fb97648d04803bf6366972ccf9fbaa14c6cc3676b2ffc19dea264"
+        },
+        {
+          "placement_sha256": "a7a83959311e06688ee56b8f2a52003d85684cc74f44a6bb879d65f4478d195c",
+          "pcb_sha256": "c5d56f701fcdad38e129d58037355aeaadcd7ccb36d8891fb044604361cb2e7f",
+          "report_sha256": "0c6918b2d78fb97648d04803bf6366972ccf9fbaa14c6cc3676b2ffc19dea264"
+        },
+        {
+          "placement_sha256": "a7a83959311e06688ee56b8f2a52003d85684cc74f44a6bb879d65f4478d195c",
+          "pcb_sha256": "c5d56f701fcdad38e129d58037355aeaadcd7ccb36d8891fb044604361cb2e7f",
+          "report_sha256": "0c6918b2d78fb97648d04803bf6366972ccf9fbaa14c6cc3676b2ffc19dea264"
+        }
+      ],
+      "metal_four_threads": {
+        "placement_sha256": "a7a83959311e06688ee56b8f2a52003d85684cc74f44a6bb879d65f4478d195c",
+        "pcb_sha256": "c5d56f701fcdad38e129d58037355aeaadcd7ccb36d8891fb044604361cb2e7f",
+        "report_sha256": "0c6918b2d78fb97648d04803bf6366972ccf9fbaa14c6cc3676b2ffc19dea264"
+      },
+      "m5_metal": null
+    }
+  }
+}

@@ -99,7 +99,7 @@ const auto& builtins() {
         std::map<std::string, SchematicLibSymbol> result;
         auto add = [&](const std::string& id) {
             auto part = builtin_schematic_lib_symbol(id).value();
-            part.lib_id = "HyperRoute:" + id.substr(id.find(':') + 1);
+            part.lib_id = id;
             result.emplace(id, std::move(part));
         };
         for (auto id : {"Device:R", "Device:C", "Device:C_Polarized", "Device:L", "Device:D", "Device:LED",

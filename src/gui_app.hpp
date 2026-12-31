@@ -24,6 +24,11 @@
 
 namespace kr {
 
+namespace detail {
+GuiOnboardingWizard::Check ipc_check(bool install, const std::filesystem::path& resources,
+                                     const std::filesystem::path& command, const std::filesystem::path& dest);
+}
+
 enum class GuiAppMode {
     QuickStart = 0,
     AllOptions = 1,
@@ -95,6 +100,7 @@ public:
     bool order_check_open() const { return show_order_check_; }
     void open_systems_page(const std::filesystem::path& folder = {});
     bool systems_page_open() const { return show_systems_page_; }
+    void suppress_setup() { onboarding_wizard_.skip(); }
     void open_setup_wizard() { onboarding_wizard_.reopen_from_help(); }
     bool setup_wizard_open() const { return onboarding_wizard_.visible(); }
     void open_enclosure_studio() { show_enclosure_studio_ = true; }
@@ -117,6 +123,7 @@ private:
     void render_quick_header_bar(float width, float header_h, int rows);
     void render_header_bar(float width, float header_h, float sidebar_w, bool two_row);
     void render_sidebar(float width, float height);
+    void sync_document_view(bool reset);
     void render_document();
     void render_board_search();
     void focus_board_hit(const BoardSearchIndex& index);
@@ -130,6 +137,11 @@ private:
     void render_execution_dock(float width, float height);
     void render_option_row(const GuiOptionSpec& spec, bool has_error, const std::string& error_text);
     void render_import_cli_modal();
+    struct StudioWindow {
+        ImVec2 position{}, size{};
+        bool begin(const char* title, bool& visible, ImVec2 initial, ImVec2 fraction);
+    };
+    StudioWindow order_window_, systems_window_, enclosure_window_, placement_window_;
     void render_order_check_window();
     void render_systems_window();
     void render_onboarding_wizard();
@@ -145,6 +157,8 @@ private:
     std::string layer_error_;
     GuiOptionState state_;
     GuiDocument document_;
+    bool sync_quick_document(const std::string& path);
+    bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;
     std::unique_ptr<GuiOrderCheckPanel> order_check_;
     bool show_order_check_ = false;
@@ -153,10 +167,14 @@ private:
     bool show_systems_page_ = false;
     std::string systems_page_error_;
     GuiOnboardingWizard onboarding_wizard_;
+    GuiProcessRunner kicad_probe_, ngspice_probe_;
+    double probe_deadline_ = 0;
+    bool probing_tools_ = false;
     GuiEnclosureStudio enclosure_studio_;
     bool show_enclosure_studio_ = false;
     GuiFastPlacementController fast_placement_;
     FastPlacementPanelState fast_placement_state_;
+    std::uint64_t placement_revision_ = 0;
     bool show_fast_placement_ = false;
     std::string fast_placement_error_;
     GuiBoardSearch board_search_;

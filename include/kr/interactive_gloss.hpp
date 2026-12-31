@@ -56,6 +56,8 @@ struct GlossPreview {
     int via_delta = 0;
     std::vector<Violation> blockers;
     std::vector<std::string> notes;
+    // Count changed source polylines (including consumed joins) and vias.
+    std::size_t adjustments() const;
 };
 
 // Own a board revision. The native document is read only at construction.

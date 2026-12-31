@@ -1,0 +1,6218 @@
+{
+  "label": "ub-1 Linux — deterministic connectivity, expansion, memory, SHA-256, --explain-unrouted, and KiCad 10.0.9 DRC verification (no wall-clock speed claim; exclusive StudyPC timing to follow)",
+  "commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "boards": {
+    "jetson-agx-thor-baseboard": {
+      "open": 743,
+      "causes": {
+        "no terminal": 743
+      },
+      "pad_explanations": {
+        "no terminal": 1035
+      },
+      "connections": [
+        {
+          "net": "+1V15",
+          "anchor": "C100-2",
+          "pad": "U21-18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V15",
+          "anchor": "C100-2",
+          "pad": "U21-33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V15",
+          "anchor": "C100-2",
+          "pad": "U21-39",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V15",
+          "anchor": "C100-2",
+          "pad": "U21-78",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V15",
+          "anchor": "C100-2",
+          "pad": "U21-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V15",
+          "anchor": "C100-2",
+          "pad": "U21-93",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "C117-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "R116-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "R203-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "R220-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "R66-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U21-42",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U21-79",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U21-88",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U33-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U33-20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U33-28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U33-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U56-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI2_CLK+",
+          "anchor": "J1-B43",
+          "pad": "J11-11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI2_CLK-",
+          "anchor": "J1-B42",
+          "pad": "J11-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI2_D0+",
+          "anchor": "J1-A41",
+          "pad": "J11-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI2_D0-",
+          "anchor": "J1-A42",
+          "pad": "J11-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI2_D1+",
+          "anchor": "J1-C42",
+          "pad": "J11-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI2_D1-",
+          "anchor": "J1-C41",
+          "pad": "J11-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI3_D0+",
+          "anchor": "J1-E45",
+          "pad": "J11-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI3_D0-",
+          "anchor": "J1-E44",
+          "pad": "J11-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI3_D1+",
+          "anchor": "J1-G44",
+          "pad": "J11-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM0.CSI3_D1-",
+          "anchor": "J1-G45",
+          "pad": "J11-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI0_CLK+",
+          "anchor": "J1-F43",
+          "pad": "J11-29",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI0_CLK-",
+          "anchor": "J1-F42",
+          "pad": "J11-28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI0_D0+",
+          "anchor": "J1-E42",
+          "pad": "J11-26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI0_D0-",
+          "anchor": "J1-E41",
+          "pad": "J11-25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI0_D1+",
+          "anchor": "J1-E39",
+          "pad": "J11-24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI0_D1-",
+          "anchor": "J1-E38",
+          "pad": "J11-23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI1_D0+",
+          "anchor": "J1-G41",
+          "pad": "J11-22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI1_D0-",
+          "anchor": "J1-G42",
+          "pad": "J11-21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI1_D1+",
+          "anchor": "J1-J41",
+          "pad": "J11-20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM1.CSI1_D1-",
+          "anchor": "J1-J42",
+          "pad": "J11-19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI4_CLK+",
+          "anchor": "J1-F48",
+          "pad": "J10-11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI4_CLK-",
+          "anchor": "J1-F49",
+          "pad": "J10-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI4_D0+",
+          "anchor": "J1-G48",
+          "pad": "J10-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI4_D0-",
+          "anchor": "J1-G47",
+          "pad": "J10-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI4_D1+",
+          "anchor": "J1-E47",
+          "pad": "J10-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI4_D1-",
+          "anchor": "J1-E48",
+          "pad": "J10-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI5_D0+",
+          "anchor": "J1-D42",
+          "pad": "J10-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI5_D0-",
+          "anchor": "J1-D43",
+          "pad": "J10-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI5_D1+",
+          "anchor": "J1-D46",
+          "pad": "J10-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM2.CSI5_D1-",
+          "anchor": "J1-D45",
+          "pad": "J10-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI6_CLK+",
+          "anchor": "J1-J44",
+          "pad": "J10-29",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI6_CLK-",
+          "anchor": "J1-J45",
+          "pad": "J10-28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI6_D0+",
+          "anchor": "J1-K44",
+          "pad": "J10-26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI6_D0-",
+          "anchor": "J1-K43",
+          "pad": "J10-25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI6_D1+",
+          "anchor": "J1-H46",
+          "pad": "J10-24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI6_D1-",
+          "anchor": "J1-H45",
+          "pad": "J10-23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI7_D0+",
+          "anchor": "J1-A44",
+          "pad": "J10-22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI7_D0-",
+          "anchor": "J1-A45",
+          "pad": "J10-21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI7_D1+",
+          "anchor": "J1-C47",
+          "pad": "J10-20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/CSI/CAM3.CSI7_D1-",
+          "anchor": "J1-C48",
+          "pad": "J10-19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.AUX+",
+          "anchor": "C332-2",
+          "pad": "J18-Y10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.AUX-",
+          "anchor": "C333-2",
+          "pad": "J18-Y11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.HPD",
+          "anchor": "J1-C18",
+          "pad": "J18-C18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX0+",
+          "anchor": "C324-1",
+          "pad": "J18-Y14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX0-",
+          "anchor": "C328-1",
+          "pad": "J18-Y15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX1+",
+          "anchor": "C325-1",
+          "pad": "J18-Y18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX1-",
+          "anchor": "C329-1",
+          "pad": "J18-Y19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX2+",
+          "anchor": "C326-1",
+          "pad": "J18-Z12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX2-",
+          "anchor": "C330-1",
+          "pad": "J18-Z13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX3+",
+          "anchor": "C327-1",
+          "pad": "J18-Z16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP1.TX3-",
+          "anchor": "C331-1",
+          "pad": "J18-Z17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.AUX+",
+          "anchor": "C342-2",
+          "pad": "J18-A03",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.AUX-",
+          "anchor": "C343-2",
+          "pad": "J18-A02",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.HPD",
+          "anchor": "J1-A19",
+          "pad": "J18-C19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX0+",
+          "anchor": "C334-1",
+          "pad": "J18-A07",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX0-",
+          "anchor": "C338-1",
+          "pad": "J18-A06",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX1+",
+          "anchor": "C335-1",
+          "pad": "J18-A11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX1-",
+          "anchor": "C339-1",
+          "pad": "J18-A10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX2+",
+          "anchor": "C336-1",
+          "pad": "J18-A15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX2-",
+          "anchor": "C340-1",
+          "pad": "J18-A14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX3+",
+          "anchor": "C337-1",
+          "pad": "J18-A19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP2.TX3-",
+          "anchor": "C341-1",
+          "pad": "J18-A18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.AUX+",
+          "anchor": "C352-2",
+          "pad": "J18-B20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.AUX-",
+          "anchor": "C353-2",
+          "pad": "J18-B21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.HPD",
+          "anchor": "J1-C19",
+          "pad": "J18-C22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX0+",
+          "anchor": "C344-1",
+          "pad": "J18-B16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX0-",
+          "anchor": "C348-1",
+          "pad": "J18-B17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX1+",
+          "anchor": "C345-1",
+          "pad": "J18-B12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX1-",
+          "anchor": "C349-1",
+          "pad": "J18-B13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX2+",
+          "anchor": "C346-1",
+          "pad": "J18-B08",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX2-",
+          "anchor": "C350-1",
+          "pad": "J18-B09",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX3+",
+          "anchor": "C347-1",
+          "pad": "J18-B04",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/DP3.TX3-",
+          "anchor": "C351-1",
+          "pad": "J18-B05",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C2x1}.CLK+",
+          "anchor": "J18-Z33",
+          "pad": "R201-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C2x1}.CLK-",
+          "anchor": "J18-Z32",
+          "pad": "R202-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C2x1}.RX0+",
+          "anchor": "J1-B21",
+          "pad": "R351-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C2x1}.RX0-",
+          "anchor": "J1-B20",
+          "pad": "R49-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C2x1}.TX0+",
+          "anchor": "C213-1",
+          "pad": "J1-K21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C2x1}.TX0-",
+          "anchor": "C214-1",
+          "pad": "J1-K20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.CLK+",
+          "anchor": "J1-E23",
+          "pad": "J18-Y23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.CLK-",
+          "anchor": "J1-E22",
+          "pad": "J18-Y22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.RX0+",
+          "anchor": "J1-B12",
+          "pad": "J18-Y26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.RX0-",
+          "anchor": "J1-B13",
+          "pad": "J18-Y27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.RX1+",
+          "anchor": "J1-D12",
+          "pad": "J18-Y30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.RX1-",
+          "anchor": "J1-D13",
+          "pad": "J18-Y31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.TX0+",
+          "anchor": "C211-1",
+          "pad": "J1-K13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.TX0-",
+          "anchor": "C219-1",
+          "pad": "J1-K12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.TX1+",
+          "anchor": "C220-1",
+          "pad": "J1-H12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PCIe_{C3x2}.TX1-",
+          "anchor": "C212-1",
+          "pad": "J1-H13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PER0_C2_N",
+          "anchor": "J18-Z29",
+          "pad": "R351-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PER0_C2_P",
+          "anchor": "J18-Z28",
+          "pad": "R49-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PET0_C2_N",
+          "anchor": "C214-2",
+          "pad": "J18-Z36",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PET0_C2_P",
+          "anchor": "C213-2",
+          "pad": "J18-Z37",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PET0_C3_N",
+          "anchor": "C219-2",
+          "pad": "J18-Y34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PET0_C3_P",
+          "anchor": "C211-2",
+          "pad": "J18-Y35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PET1_C3_N",
+          "anchor": "C220-2",
+          "pad": "J18-Y39",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Expansion connector/PET1_C3_P",
+          "anchor": "C212-2",
+          "pad": "J18-Y38",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_E.W_DIS_2",
+          "anchor": "U5-18",
+          "pad": "R226-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_E_PET0_N",
+          "anchor": "C196-2",
+          "pad": "J14-35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_E_PET0_P",
+          "anchor": "C194-2",
+          "pad": "J14-37",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET0_N",
+          "anchor": "C185-2",
+          "pad": "J13-47",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET0_P",
+          "anchor": "C181-2",
+          "pad": "J13-49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET1_N",
+          "anchor": "C186-2",
+          "pad": "J13-37",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET1_P",
+          "anchor": "C182-2",
+          "pad": "J13-35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET2_N",
+          "anchor": "C187-2",
+          "pad": "J13-25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET2_P",
+          "anchor": "C183-2",
+          "pad": "J13-23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET3_N",
+          "anchor": "C188-2",
+          "pad": "J13-11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/M2_M_PET3_P",
+          "anchor": "C184-2",
+          "pad": "J13-13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.CLK+",
+          "anchor": "J1-D49",
+          "pad": "J14-49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.CLK-",
+          "anchor": "J1-D48",
+          "pad": "J14-47",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.RX0+",
+          "anchor": "J1-B33",
+          "pad": "J14-41",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.RX0-",
+          "anchor": "J1-B32",
+          "pad": "J14-43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.TX0+",
+          "anchor": "C194-1",
+          "pad": "J1-G35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.TX0-",
+          "anchor": "C196-1",
+          "pad": "J1-G34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.~{CLKREQ}",
+          "anchor": "J1-B37",
+          "pad": "R215-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C1x1}.~{RST}",
+          "anchor": "J1-B36",
+          "pad": "R214-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.CLK+",
+          "anchor": "J1-F32",
+          "pad": "J13-53",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.CLK-",
+          "anchor": "J1-F33",
+          "pad": "J13-55",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX0+",
+          "anchor": "J1-D24",
+          "pad": "J13-43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX0-",
+          "anchor": "J1-D25",
+          "pad": "J13-41",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX1+",
+          "anchor": "J1-B25",
+          "pad": "J13-29",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX1-",
+          "anchor": "J1-B24",
+          "pad": "J13-31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX2+",
+          "anchor": "J1-C27",
+          "pad": "J13-17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX2-",
+          "anchor": "J1-C26",
+          "pad": "J13-19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX3+",
+          "anchor": "J1-A26",
+          "pad": "J13-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.RX3-",
+          "anchor": "J1-A27",
+          "pad": "J13-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX0+",
+          "anchor": "C181-1",
+          "pad": "J1-H24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX0-",
+          "anchor": "C185-1",
+          "pad": "J1-H25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX1+",
+          "anchor": "C182-1",
+          "pad": "J1-K25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX1-",
+          "anchor": "C186-1",
+          "pad": "J1-K24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX2+",
+          "anchor": "C183-1",
+          "pad": "J1-G27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX2-",
+          "anchor": "C187-1",
+          "pad": "J1-G26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX3+",
+          "anchor": "C184-1",
+          "pad": "J1-J26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/PCIe_{C5x4}.TX3-",
+          "anchor": "C188-1",
+          "pad": "J1-J27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/USB3.D+",
+          "anchor": "J1-G11",
+          "pad": "R218-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/USB3.D-",
+          "anchor": "J1-G10",
+          "pad": "R219-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/WIFI_BT_USB_D_N",
+          "anchor": "J14-5",
+          "pad": "R219-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/WIFI_BT_USB_D_P",
+          "anchor": "J14-3",
+          "pad": "R218-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/~{CLKREQ_E}",
+          "anchor": "R220-1",
+          "pad": "J14-53",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/~{CLKREQ_E}",
+          "anchor": "R220-1",
+          "pad": "R215-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/~{PERST_E}",
+          "anchor": "J14-52",
+          "pad": "R214-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/M.2/~{PEWAKE}",
+          "anchor": "J1-A8",
+          "pad": "R216-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D+",
+          "anchor": "J1-F12",
+          "pad": "J3-A6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D+",
+          "anchor": "J1-F12",
+          "pad": "J3-B6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D+",
+          "anchor": "J1-F12",
+          "pad": "U58-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D+",
+          "anchor": "J1-F12",
+          "pad": "U58-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D-",
+          "anchor": "J1-F13",
+          "pad": "J3-A7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D-",
+          "anchor": "J1-F13",
+          "pad": "J3-B7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D-",
+          "anchor": "J1-F13",
+          "pad": "U58-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USB0.D-",
+          "anchor": "J1-F13",
+          "pad": "U58-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_ADDR",
+          "anchor": "R252-1",
+          "pad": "U56-22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CC1",
+          "anchor": "U56-2",
+          "pad": "J3-A5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CC2",
+          "anchor": "U56-1",
+          "pad": "J3-B5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CC2",
+          "anchor": "U56-1",
+          "pad": "U58-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CC2",
+          "anchor": "U56-1",
+          "pad": "U58-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX1_N",
+          "anchor": "C107-1",
+          "pad": "J3-A2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX1_N",
+          "anchor": "C107-1",
+          "pad": "U57-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX1_N",
+          "anchor": "C107-1",
+          "pad": "U57-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX1_P",
+          "anchor": "C109-1",
+          "pad": "J3-A3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX1_P",
+          "anchor": "C109-1",
+          "pad": "U57-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX1_P",
+          "anchor": "C109-1",
+          "pad": "U57-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX2_N",
+          "anchor": "C108-1",
+          "pad": "J3-B3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX2_N",
+          "anchor": "C108-1",
+          "pad": "U26-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX2_N",
+          "anchor": "C108-1",
+          "pad": "U26-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX2_P",
+          "anchor": "C110-1",
+          "pad": "J3-B2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX2_P",
+          "anchor": "C110-1",
+          "pad": "U26-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_CONN_TX2_P",
+          "anchor": "C110-1",
+          "pad": "U26-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_DIR",
+          "anchor": "R255-1",
+          "pad": "U56-11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_PORT",
+          "anchor": "R254-2",
+          "pad": "U56-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX1_N",
+          "anchor": "J3-B10",
+          "pad": "U56-14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX1_N",
+          "anchor": "J3-B10",
+          "pad": "U57-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX1_N",
+          "anchor": "J3-B10",
+          "pad": "U57-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX1_P",
+          "anchor": "J3-B11",
+          "pad": "U56-15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX1_P",
+          "anchor": "J3-B11",
+          "pad": "U57-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX1_P",
+          "anchor": "J3-B11",
+          "pad": "U57-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX2_N",
+          "anchor": "J3-A11",
+          "pad": "U26-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX2_N",
+          "anchor": "J3-A11",
+          "pad": "U26-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX2_N",
+          "anchor": "J3-A11",
+          "pad": "U56-18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX2_P",
+          "anchor": "J3-A10",
+          "pad": "U26-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX2_P",
+          "anchor": "J3-A10",
+          "pad": "U26-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_RX2_P",
+          "anchor": "J3-A10",
+          "pad": "U56-19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_TX1_N",
+          "anchor": "C107-2",
+          "pad": "U56-16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_TX1_P",
+          "anchor": "C109-2",
+          "pad": "U56-17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_TX2_N",
+          "anchor": "C108-2",
+          "pad": "U56-20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_TX2_P",
+          "anchor": "C110-2",
+          "pad": "U56-21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_VBUS",
+          "anchor": "C115-1",
+          "pad": "J3-A4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_VBUS",
+          "anchor": "C115-1",
+          "pad": "J3-A9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_VBUS",
+          "anchor": "C115-1",
+          "pad": "J3-B4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_VBUS",
+          "anchor": "C115-1",
+          "pad": "J3-B9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBC2_VBUS_DET_MUX",
+          "anchor": "R267-1",
+          "pad": "U56-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS0.RX+",
+          "anchor": "C154-1",
+          "pad": "J1-C34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS0.RX-",
+          "anchor": "C201-1",
+          "pad": "J1-C35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS0.TX+",
+          "anchor": "C200-1",
+          "pad": "J1-K32",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS0.TX-",
+          "anchor": "C252-1",
+          "pad": "J1-K33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS_RX_N",
+          "anchor": "C154-2",
+          "pad": "U56-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS_RX_P",
+          "anchor": "C201-2",
+          "pad": "U56-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS_TX_N",
+          "anchor": "C200-2",
+          "pad": "U56-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/USBSS_TX_P",
+          "anchor": "C252-2",
+          "pad": "U56-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/~{USBC2_EN_MUX}",
+          "anchor": "R276-2",
+          "pad": "U56-12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Recovery USB/~{USBC2_INT_R}",
+          "anchor": "R283-2",
+          "pad": "U56-23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI.RX+",
+          "anchor": "C61-2",
+          "pad": "J1-D28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI.RX-",
+          "anchor": "C65-2",
+          "pad": "J1-D29",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI.TX+",
+          "anchor": "C57-2",
+          "pad": "J1-H28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI.TX-",
+          "anchor": "C58-2",
+          "pad": "J1-H29",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI_CONN_RX_N",
+          "anchor": "C65-1",
+          "pad": "J12-12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI_CONN_RX_P",
+          "anchor": "C61-1",
+          "pad": "J12-13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI_CONN_TX_N",
+          "anchor": "C58-1",
+          "pad": "J12-19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SFP/SFI_CONN_TX_P",
+          "anchor": "C57-1",
+          "pad": "J12-18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO/SFP_LEDY_1V8",
+          "anchor": "U78-2",
+          "pad": "J1-A18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/C2_CLK+",
+          "anchor": "Y1-4",
+          "pad": "R8-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/C2_CLK-",
+          "anchor": "Y1-5",
+          "pad": "R190-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/C2_REFCLK+",
+          "anchor": "R193-2",
+          "pad": "R196-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/C2_REFCLK+",
+          "anchor": "R193-2",
+          "pad": "R8-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/C2_REFCLK-",
+          "anchor": "R190-2",
+          "pad": "R191-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/C2_REFCLK-",
+          "anchor": "R190-2",
+          "pad": "R195-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.AUX+",
+          "anchor": "C322-2",
+          "pad": "R117-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.AUX+",
+          "anchor": "C322-2",
+          "pad": "U33-24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.AUX-",
+          "anchor": "C323-2",
+          "pad": "R116-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.AUX-",
+          "anchor": "C323-2",
+          "pad": "U33-25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.AUX_C+",
+          "anchor": "C322-1",
+          "pad": "J1-G53",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.AUX_C-",
+          "anchor": "C323-1",
+          "pad": "J1-G54",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.HPD",
+          "anchor": "J1-K50",
+          "pad": "R118-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX0+",
+          "anchor": "C314-1",
+          "pad": "U33-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX0-",
+          "anchor": "C315-1",
+          "pad": "U33-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX0_C+",
+          "anchor": "C314-2",
+          "pad": "J1-D51",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX0_C-",
+          "anchor": "C315-2",
+          "pad": "J1-D52",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX1+",
+          "anchor": "C316-1",
+          "pad": "U33-12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX1-",
+          "anchor": "C317-1",
+          "pad": "U33-13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX1_C+",
+          "anchor": "C316-2",
+          "pad": "J1-B51",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX1_C-",
+          "anchor": "C317-2",
+          "pad": "J1-B52",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX2+",
+          "anchor": "C318-1",
+          "pad": "U33-15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX2-",
+          "anchor": "C319-1",
+          "pad": "U33-16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX2_C+",
+          "anchor": "C318-2",
+          "pad": "J1-A51",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX2_C-",
+          "anchor": "C319-2",
+          "pad": "J1-A50",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX3+",
+          "anchor": "C320-1",
+          "pad": "U33-18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX3-",
+          "anchor": "C321-1",
+          "pad": "U33-19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX3_C+",
+          "anchor": "C320-2",
+          "pad": "J1-C51",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP0.TX3_C-",
+          "anchor": "C321-2",
+          "pad": "J1-C50",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.AUX_C+",
+          "anchor": "C332-1",
+          "pad": "J1-D16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.AUX_C-",
+          "anchor": "C333-1",
+          "pad": "J1-D17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX0_C+",
+          "anchor": "C324-2",
+          "pad": "J1-H49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX0_C-",
+          "anchor": "C328-2",
+          "pad": "J1-H48",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX1_C+",
+          "anchor": "C325-2",
+          "pad": "J1-G51",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX1_C-",
+          "anchor": "C329-2",
+          "pad": "J1-G50",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX2_C+",
+          "anchor": "C326-2",
+          "pad": "J1-J47",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX2_C-",
+          "anchor": "C330-2",
+          "pad": "J1-J48",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX3_C+",
+          "anchor": "C327-2",
+          "pad": "J1-K46",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP1.TX3_C-",
+          "anchor": "C331-2",
+          "pad": "J1-K47",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.AUX_C+",
+          "anchor": "C342-1",
+          "pad": "J1-E19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.AUX_C-",
+          "anchor": "C343-1",
+          "pad": "J1-E18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX0_C+",
+          "anchor": "C334-2",
+          "pad": "J1-A15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX0_C-",
+          "anchor": "C338-2",
+          "pad": "J1-A14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX1_C+",
+          "anchor": "C335-2",
+          "pad": "J1-J14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX1_C-",
+          "anchor": "C339-2",
+          "pad": "J1-J15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX2_C+",
+          "anchor": "C336-2",
+          "pad": "J1-C15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX2_C-",
+          "anchor": "C340-2",
+          "pad": "J1-C14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX3_C+",
+          "anchor": "C337-2",
+          "pad": "J1-G15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP2.TX3_C-",
+          "anchor": "C341-2",
+          "pad": "J1-G14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.AUX_C+",
+          "anchor": "C352-1",
+          "pad": "J1-F20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.AUX_C-",
+          "anchor": "C353-1",
+          "pad": "J1-F21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX0_C+",
+          "anchor": "C344-2",
+          "pad": "J1-D33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX0_C-",
+          "anchor": "C348-2",
+          "pad": "J1-D32",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX1_C+",
+          "anchor": "C345-2",
+          "pad": "J1-J35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX1_C-",
+          "anchor": "C349-2",
+          "pad": "J1-J34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX2_C+",
+          "anchor": "C346-2",
+          "pad": "J1-A34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX2_C-",
+          "anchor": "C350-2",
+          "pad": "J1-A35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX3_C+",
+          "anchor": "C347-2",
+          "pad": "J1-H32",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/DP3.TX3_C-",
+          "anchor": "C351-2",
+          "pad": "J1-H33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/PCIe_{C2x1}R_CLK+",
+          "anchor": "J1-E15",
+          "pad": "R196-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/PCIe_{C2x1}R_CLK+",
+          "anchor": "J1-E15",
+          "pad": "R201-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/PCIe_{C2x1}R_CLK-",
+          "anchor": "J1-E14",
+          "pad": "R195-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/PCIe_{C2x1}R_CLK-",
+          "anchor": "J1-E14",
+          "pad": "R202-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/SFI_CLK+",
+          "anchor": "Y5-4",
+          "pad": "R2-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/SFI_CLK-",
+          "anchor": "R3-1",
+          "pad": "Y5-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/SFI_REFCLK+",
+          "anchor": "J1-F29",
+          "pad": "R2-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/SFI_REFCLK+",
+          "anchor": "J1-F29",
+          "pad": "R5-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/SFI_REFCLK-",
+          "anchor": "J1-F28",
+          "pad": "R3-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/SFI_REFCLK-",
+          "anchor": "J1-F28",
+          "pad": "R4-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D+",
+          "anchor": "J1-C11",
+          "pad": "J9-A6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D+",
+          "anchor": "J1-C11",
+          "pad": "J9-B6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D+",
+          "anchor": "J1-C11",
+          "pad": "U38-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D+",
+          "anchor": "J1-C11",
+          "pad": "U38-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D-",
+          "anchor": "J1-C10",
+          "pad": "J9-A7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D-",
+          "anchor": "J1-C10",
+          "pad": "J9-B7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D-",
+          "anchor": "J1-C10",
+          "pad": "U38-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB1.D-",
+          "anchor": "J1-C10",
+          "pad": "U38-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB2.D+",
+          "anchor": "J1-A10",
+          "pad": "U21-89",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USB2.D-",
+          "anchor": "J1-A11",
+          "pad": "U21-90",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS1.RX+",
+          "anchor": "C127-1",
+          "pad": "J1-A22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS1.RX-",
+          "anchor": "C129-1",
+          "pad": "J1-A23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS1.TX+",
+          "anchor": "C130-1",
+          "pad": "J1-J22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS1.TX-",
+          "anchor": "C128-1",
+          "pad": "J1-J23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS2.RX+",
+          "anchor": "C253-1",
+          "pad": "J1-C23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS2.RX-",
+          "anchor": "C255-1",
+          "pad": "J1-C22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS2.TX+",
+          "anchor": "C254-1",
+          "pad": "J1-G23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SoM_IO2/USBSS2.TX-",
+          "anchor": "C256-1",
+          "pad": "J1-G22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/HPDIN",
+          "anchor": "Q34-1",
+          "pad": "R227-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/HPDIN",
+          "anchor": "Q34-1",
+          "pad": "U33-32",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CC1",
+          "anchor": "U30-45",
+          "pad": "J9-A5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CC2",
+          "anchor": "U30-47",
+          "pad": "J9-B5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CC2",
+          "anchor": "U30-47",
+          "pad": "U38-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CC2",
+          "anchor": "U30-47",
+          "pad": "U38-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX1_N",
+          "anchor": "C144-2",
+          "pad": "J9-A3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX1_N",
+          "anchor": "C144-2",
+          "pad": "U41-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX1_N",
+          "anchor": "C144-2",
+          "pad": "U41-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX1_P",
+          "anchor": "C141-2",
+          "pad": "J9-A2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX1_P",
+          "anchor": "C141-2",
+          "pad": "U41-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX1_P",
+          "anchor": "C141-2",
+          "pad": "U41-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX2_N",
+          "anchor": "C145-2",
+          "pad": "J9-B3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX2_N",
+          "anchor": "C145-2",
+          "pad": "U37-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX2_N",
+          "anchor": "C145-2",
+          "pad": "U37-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX2_P",
+          "anchor": "C142-2",
+          "pad": "J9-B2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX2_P",
+          "anchor": "C142-2",
+          "pad": "U37-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CONN_TX2_P",
+          "anchor": "C142-2",
+          "pad": "U37-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CTL0",
+          "anchor": "R121-1",
+          "pad": "U33-22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_CTL1",
+          "anchor": "U30-18",
+          "pad": "U33-23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_DPEQ0",
+          "anchor": "R134-1",
+          "pad": "U33-14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_DPEQ1",
+          "anchor": "R136-1",
+          "pad": "U33-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_EQ0",
+          "anchor": "R138-1",
+          "pad": "U33-38",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_EQ1",
+          "anchor": "R140-1",
+          "pad": "U33-35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_I2C_EN",
+          "anchor": "R128-1",
+          "pad": "U33-17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX1_N",
+          "anchor": "J9-B10",
+          "pad": "U33-31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX1_N",
+          "anchor": "J9-B10",
+          "pad": "U41-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX1_N",
+          "anchor": "J9-B10",
+          "pad": "U41-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX1_P",
+          "anchor": "J9-B11",
+          "pad": "U33-30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX1_P",
+          "anchor": "J9-B11",
+          "pad": "U41-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX1_P",
+          "anchor": "J9-B11",
+          "pad": "U41-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX2_N",
+          "anchor": "J9-A10",
+          "pad": "U33-39",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX2_N",
+          "anchor": "J9-A10",
+          "pad": "U37-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX2_N",
+          "anchor": "J9-A10",
+          "pad": "U37-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX2_P",
+          "anchor": "J9-A11",
+          "pad": "U33-40",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX2_P",
+          "anchor": "J9-A11",
+          "pad": "U37-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_RX2_P",
+          "anchor": "J9-A11",
+          "pad": "U37-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_N",
+          "anchor": "J9-A8",
+          "pad": "R154-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_N",
+          "anchor": "J9-A8",
+          "pad": "U33-27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_N",
+          "anchor": "J9-A8",
+          "pad": "U36-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_N",
+          "anchor": "J9-A8",
+          "pad": "U36-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_P",
+          "anchor": "J9-B8",
+          "pad": "R155-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_P",
+          "anchor": "J9-B8",
+          "pad": "U33-26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_P",
+          "anchor": "J9-B8",
+          "pad": "U36-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SBU_P",
+          "anchor": "J9-B8",
+          "pad": "U36-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SSEQ0",
+          "anchor": "R130-1",
+          "pad": "U33-11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_SSEQ1",
+          "anchor": "R132-1",
+          "pad": "U33-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_TX1_N",
+          "anchor": "C144-1",
+          "pad": "U33-34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_TX1_P",
+          "anchor": "C141-1",
+          "pad": "U33-33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_TX2_N",
+          "anchor": "C145-1",
+          "pad": "U33-36",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_TX2_P",
+          "anchor": "C142-1",
+          "pad": "U33-37",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_VBUS",
+          "anchor": "C153-1",
+          "pad": "J9-A4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_VBUS",
+          "anchor": "C153-1",
+          "pad": "J9-A9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_VBUS",
+          "anchor": "C153-1",
+          "pad": "J9-B4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBC1_VBUS",
+          "anchor": "C153-1",
+          "pad": "J9-B9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBSS1_RX_C_N",
+          "anchor": "C129-2",
+          "pad": "U33-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBSS1_RX_C_P",
+          "anchor": "C127-2",
+          "pad": "U33-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBSS1_TX_C_N",
+          "anchor": "C130-2",
+          "pad": "U33-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB DP Alt mode/USBSS1_TX_C_P",
+          "anchor": "C128-2",
+          "pad": "U33-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/FTDI_3V3",
+          "anchor": "C133-1",
+          "pad": "C134-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/FTDI_3V3",
+          "anchor": "C133-1",
+          "pad": "U34-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/FTDI_LED_TX",
+          "anchor": "D20-1",
+          "pad": "U34-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_CC1",
+          "anchor": "U30-24",
+          "pad": "J7-A5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_CC1",
+          "anchor": "U30-24",
+          "pad": "U42-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_CC1",
+          "anchor": "U30-24",
+          "pad": "U42-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_CC2",
+          "anchor": "U30-26",
+          "pad": "J7-B5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_CC2",
+          "anchor": "U30-26",
+          "pad": "U42-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_CC2",
+          "anchor": "U30-26",
+          "pad": "U42-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_N",
+          "anchor": "C149-2",
+          "pad": "J7-A7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_N",
+          "anchor": "C149-2",
+          "pad": "J7-B7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_N",
+          "anchor": "C149-2",
+          "pad": "R148-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_N",
+          "anchor": "C149-2",
+          "pad": "U42-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_N",
+          "anchor": "C149-2",
+          "pad": "U42-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_P",
+          "anchor": "C150-1",
+          "pad": "J7-A6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_P",
+          "anchor": "C150-1",
+          "pad": "J7-B6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_P",
+          "anchor": "C150-1",
+          "pad": "R147-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_P",
+          "anchor": "C150-1",
+          "pad": "U42-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_D_P",
+          "anchor": "C150-1",
+          "pad": "U42-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_VBUS",
+          "anchor": "C123-1",
+          "pad": "J7-A4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_VBUS",
+          "anchor": "C123-1",
+          "pad": "J7-A9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_VBUS",
+          "anchor": "C123-1",
+          "pad": "J7-B4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USBC0_VBUS",
+          "anchor": "C123-1",
+          "pad": "J7-B9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USB_FTDI_N",
+          "anchor": "R148-1",
+          "pad": "U34-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Debug, PD/USB_FTDI_P",
+          "anchor": "R147-1",
+          "pad": "U34-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/CFG_STRAP1",
+          "anchor": "R78-2",
+          "pad": "U21-21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/CFG_STRAP2",
+          "anchor": "R80-2",
+          "pad": "U21-22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/DP1_VCONN1",
+          "anchor": "Q27-2",
+          "pad": "U21-43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CC_{1}",
+          "anchor": "R330-2",
+          "pad": "J6-A5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CC_{1}",
+          "anchor": "R330-2",
+          "pad": "U21-27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CC_{2}",
+          "anchor": "R331-2",
+          "pad": "J6-B5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CC_{2}",
+          "anchor": "R331-2",
+          "pad": "U21-28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CC_{2}",
+          "anchor": "R331-2",
+          "pad": "U28-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CC_{2}",
+          "anchor": "R331-2",
+          "pad": "U28-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX1_N",
+          "anchor": "C101-1",
+          "pad": "J6-A3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX1_N",
+          "anchor": "C101-1",
+          "pad": "U24-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX1_N",
+          "anchor": "C101-1",
+          "pad": "U24-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX1_P",
+          "anchor": "C112-1",
+          "pad": "J6-A2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX1_P",
+          "anchor": "C112-1",
+          "pad": "U24-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX1_P",
+          "anchor": "C112-1",
+          "pad": "U24-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX2_N",
+          "anchor": "C102-1",
+          "pad": "J6-B2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX2_N",
+          "anchor": "C102-1",
+          "pad": "U27-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX2_N",
+          "anchor": "C102-1",
+          "pad": "U27-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX2_P",
+          "anchor": "C113-1",
+          "pad": "J6-B3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX2_P",
+          "anchor": "C113-1",
+          "pad": "U27-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_CONN_TX2_P",
+          "anchor": "C113-1",
+          "pad": "U27-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D+",
+          "anchor": "J6-A6",
+          "pad": "J6-B6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D+",
+          "anchor": "J6-A6",
+          "pad": "U21-29",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D+",
+          "anchor": "J6-A6",
+          "pad": "U28-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D+",
+          "anchor": "J6-A6",
+          "pad": "U28-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D-",
+          "anchor": "J6-A7",
+          "pad": "J6-B7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D-",
+          "anchor": "J6-A7",
+          "pad": "U21-30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D-",
+          "anchor": "J6-A7",
+          "pad": "U28-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_D-",
+          "anchor": "J6-A7",
+          "pad": "U28-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{1}+",
+          "anchor": "J6-B10",
+          "pad": "U21-34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{1}+",
+          "anchor": "J6-B10",
+          "pad": "U24-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{1}+",
+          "anchor": "J6-B10",
+          "pad": "U24-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{1}-",
+          "anchor": "J6-B11",
+          "pad": "U21-35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{1}-",
+          "anchor": "J6-B11",
+          "pad": "U24-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{1}-",
+          "anchor": "J6-B11",
+          "pad": "U24-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{2}+",
+          "anchor": "J6-A10",
+          "pad": "U21-40",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{2}+",
+          "anchor": "J6-A10",
+          "pad": "U27-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{2}+",
+          "anchor": "J6-A10",
+          "pad": "U27-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{2}-",
+          "anchor": "J6-A11",
+          "pad": "U21-41",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{2}-",
+          "anchor": "J6-A11",
+          "pad": "U27-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_RX_{2}-",
+          "anchor": "J6-A11",
+          "pad": "U27-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_TX_{1}+",
+          "anchor": "C101-2",
+          "pad": "U21-31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_TX_{1}-",
+          "anchor": "C112-2",
+          "pad": "U21-32",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_TX_{2}+",
+          "anchor": "C102-2",
+          "pad": "U21-37",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_TX_{2}-",
+          "anchor": "C113-2",
+          "pad": "U21-38",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_VBUS",
+          "anchor": "C78-1",
+          "pad": "J6-A4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_VBUS",
+          "anchor": "C78-1",
+          "pad": "J6-A9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_VBUS",
+          "anchor": "C78-1",
+          "pad": "J6-B4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_VBUS",
+          "anchor": "C78-1",
+          "pad": "J6-B9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC3_VBUS_MON",
+          "anchor": "R262-2",
+          "pad": "U21-36",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CC_{1}",
+          "anchor": "R336-2",
+          "pad": "J5-A5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CC_{1}",
+          "anchor": "R336-2",
+          "pad": "U21-12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CC_{2}",
+          "anchor": "R337-2",
+          "pad": "J5-B5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CC_{2}",
+          "anchor": "R337-2",
+          "pad": "U21-13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CC_{2}",
+          "anchor": "R337-2",
+          "pad": "U25-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CC_{2}",
+          "anchor": "R337-2",
+          "pad": "U25-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX1_N",
+          "anchor": "C83-1",
+          "pad": "J5-A3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX1_N",
+          "anchor": "C83-1",
+          "pad": "U19-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX1_N",
+          "anchor": "C83-1",
+          "pad": "U19-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX1_P",
+          "anchor": "C81-1",
+          "pad": "J5-A2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX1_P",
+          "anchor": "C81-1",
+          "pad": "U19-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX1_P",
+          "anchor": "C81-1",
+          "pad": "U19-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX2_N",
+          "anchor": "C103-1",
+          "pad": "J5-B3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX2_N",
+          "anchor": "C103-1",
+          "pad": "U17-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX2_N",
+          "anchor": "C103-1",
+          "pad": "U17-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX2_P",
+          "anchor": "C82-1",
+          "pad": "J5-B2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX2_P",
+          "anchor": "C82-1",
+          "pad": "U17-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_CONN_TX2_P",
+          "anchor": "C82-1",
+          "pad": "U17-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D+",
+          "anchor": "J5-A6",
+          "pad": "J5-B6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D+",
+          "anchor": "J5-A6",
+          "pad": "U21-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D+",
+          "anchor": "J5-A6",
+          "pad": "U25-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D+",
+          "anchor": "J5-A6",
+          "pad": "U25-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D-",
+          "anchor": "J5-A7",
+          "pad": "J5-B7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D-",
+          "anchor": "J5-A7",
+          "pad": "U21-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D-",
+          "anchor": "J5-A7",
+          "pad": "U25-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_D-",
+          "anchor": "J5-A7",
+          "pad": "U25-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{1}+",
+          "anchor": "J5-B10",
+          "pad": "U19-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{1}+",
+          "anchor": "J5-B10",
+          "pad": "U19-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{1}+",
+          "anchor": "J5-B10",
+          "pad": "U21-10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{1}-",
+          "anchor": "J5-B11",
+          "pad": "U19-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{1}-",
+          "anchor": "J5-B11",
+          "pad": "U19-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{1}-",
+          "anchor": "J5-B11",
+          "pad": "U21-11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{2}+",
+          "anchor": "J5-A10",
+          "pad": "U17-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{2}+",
+          "anchor": "J5-A10",
+          "pad": "U17-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{2}+",
+          "anchor": "J5-A10",
+          "pad": "U21-19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{2}-",
+          "anchor": "J5-A11",
+          "pad": "U17-5",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{2}-",
+          "anchor": "J5-A11",
+          "pad": "U17-6",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_RX_{2}-",
+          "anchor": "J5-A11",
+          "pad": "U21-20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_TX_{1}+",
+          "anchor": "C81-2",
+          "pad": "U21-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_TX_{1}-",
+          "anchor": "C83-2",
+          "pad": "U21-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_TX_{2}+",
+          "anchor": "C82-2",
+          "pad": "U21-16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_TX_{2}-",
+          "anchor": "C103-2",
+          "pad": "U21-17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_VBUS",
+          "anchor": "C105-1",
+          "pad": "J5-A4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_VBUS",
+          "anchor": "C105-1",
+          "pad": "J5-A9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_VBUS",
+          "anchor": "C105-1",
+          "pad": "J5-B4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_VBUS",
+          "anchor": "C105-1",
+          "pad": "J5-B9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBC4_VBUS_MON",
+          "anchor": "R261-1",
+          "pad": "U21-4",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBSS_RX_N",
+          "anchor": "C256-2",
+          "pad": "U21-95",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBSS_RX_P",
+          "anchor": "C254-2",
+          "pad": "U21-94",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBSS_TX_N",
+          "anchor": "C255-2",
+          "pad": "U21-92",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/USBSS_TX_P",
+          "anchor": "C253-2",
+          "pad": "U21-91",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/VBUS_MON_UP",
+          "anchor": "R66-1",
+          "pad": "R82-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB Hub/VBUS_MON_UP",
+          "anchor": "R66-1",
+          "pad": "U21-80",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "C117-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "C134-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "C149-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "C150-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A36",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A40",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A46",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A52",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-A9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B35",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B38",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B41",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B44",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B50",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-B53",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C36",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C40",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C46",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C52",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-C9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D41",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D44",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D47",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D50",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-D53",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E37",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E40",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E46",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-E49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F41",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F44",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F47",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-F50",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G36",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G40",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G46",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G52",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-G9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H44",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H47",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-H50",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J24",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J25",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J28",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J36",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J40",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J43",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J46",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-J49",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K22",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K23",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K26",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K31",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K34",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K42",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K45",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J1-K48",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J10-12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J10-18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J10-27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J10-30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J10-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J11-12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J11-18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J11-27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J11-30",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J11-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J12-11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J12-14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J12-17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J12-20",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-21",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-27",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-39",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-45",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-51",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-57",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J13-9",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J14-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J14-33",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J14-39",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J14-45",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J14-51",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J14-7",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-A12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-A13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-A16",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-A17",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-B18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-B19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-Z10",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-Z11",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-Z14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-Z15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-Z18",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J18-Z19",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J3-A1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J3-A12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J3-B1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J3-B12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J5-A1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J5-A12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J5-B1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J5-B12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J6-A1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J6-A12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J6-B1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J6-B12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J9-A1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J9-A12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J9-B1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "J9-B12",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R117-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R154-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R155-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R191-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R193-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R4-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R5-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "R82-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U17-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U17-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U19-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U19-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U24-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U24-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U25-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U25-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U26-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U26-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U27-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U27-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U28-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U28-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U36-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U36-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U37-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U37-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U38-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U38-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U41-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U41-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U42-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U42-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U56-13",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U57-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U57-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U58-3",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "BT1-2",
+          "pad": "U58-8",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(Q35-D)",
+          "anchor": "Q35-3",
+          "pad": "R118-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(U21-USB2DN_DM3)",
+          "anchor": "R46-1",
+          "pad": "U21-82",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(U21-USB2DN_DM4)",
+          "anchor": "R57-1",
+          "pad": "U21-15",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(U21-USB2DN_DP3)",
+          "anchor": "R21-1",
+          "pad": "U21-81",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(U21-USB2DN_DP4)",
+          "anchor": "R48-1",
+          "pad": "U21-14",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(U21-USB3DN_RXDM3)",
+          "anchor": "R62-1",
+          "pad": "U21-87",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(U33-CAD_SNK/RSVD1)",
+          "anchor": "TP18-1",
+          "pad": "U33-29",
+          "cause": "no terminal"
+        }
+      ],
+      "ses_sha256": "f64f95dee423c874e85df18185dd9788f4b9c975ddd6901a37924e4d819b71ff"
+    },
+    "kintex-410t-devboard": {
+      "open": 122,
+      "causes": {
+        "no terminal": 77,
+        "blocked by other nets": 45
+      },
+      "pad_explanations": {
+        "no terminal": 78,
+        "blocked by other nets": 45
+      },
+      "connections": [
+        {
+          "net": "+1V0_MGTAVCC",
+          "anchor": "C103-1",
+          "pad": "NT33-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V2",
+          "anchor": "C277-2",
+          "pad": "NT38-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V35",
+          "anchor": "C102-2",
+          "pad": "NT28-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V35",
+          "anchor": "C102-2",
+          "pad": "R340-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "+1V8",
+          "anchor": "C100-2",
+          "pad": "NT36-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "NT31-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "NT32-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U1-AC23",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C10-2",
+          "pad": "U1-AH28",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "+5V",
+          "anchor": "C213-2",
+          "pad": "NT26-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/PB_CTRL.~{PB_CTRL_CLR}",
+          "anchor": "R365-2",
+          "pad": "NT39-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V0_N",
+          "anchor": "R297-1",
+          "pad": "NT34-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V0_P",
+          "anchor": "R304-2",
+          "pad": "NT33-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V2_N",
+          "anchor": "R310-1",
+          "pad": "NT37-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V2_P",
+          "anchor": "R317-2",
+          "pad": "NT38-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V35_N",
+          "anchor": "R316-1",
+          "pad": "NT27-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V35_P",
+          "anchor": "R320-2",
+          "pad": "NT28-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V8_N",
+          "anchor": "R299-1",
+          "pad": "NT35-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_1V8_P",
+          "anchor": "R305-2",
+          "pad": "NT36-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_3V3_1_N",
+          "anchor": "R301-1",
+          "pad": "NT29-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_3V3_1_P",
+          "anchor": "R306-2",
+          "pad": "NT31-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_3V3_2_N",
+          "anchor": "R303-1",
+          "pad": "NT30-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_3V3_2_P",
+          "anchor": "R307-2",
+          "pad": "NT32-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_5V_N",
+          "anchor": "R314-1",
+          "pad": "NT25-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DC-DC Converters/SENSE_5V_P",
+          "anchor": "R319-2",
+          "pad": "NT26-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DRAM + SRAM/DDR.A3",
+          "anchor": "U1-AF1",
+          "pad": "R14-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/DDR.A6",
+          "anchor": "U1-AF3",
+          "pad": "R16-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/DDR.BA0",
+          "anchor": "U1-AF5",
+          "pad": "R14-4",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/DDR.~{CS}",
+          "anchor": "U1-AH1",
+          "pad": "R12-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.A16",
+          "anchor": "U1-W23",
+          "pad": "U4-E4",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.A17",
+          "anchor": "U1-W24",
+          "pad": "U4-D3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.A19",
+          "anchor": "U1-W26",
+          "pad": "U4-H6",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.A2",
+          "anchor": "U1-T25",
+          "pad": "U4-A5",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.A3",
+          "anchor": "U1-T26",
+          "pad": "U4-B3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.DQ3",
+          "anchor": "U1-P29",
+          "pad": "U4-F1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.DQ4",
+          "anchor": "U1-U20",
+          "pad": "U4-C6",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.~{CE}",
+          "anchor": "U1-V27",
+          "pad": "R36-3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.~{WE}",
+          "anchor": "U1-W22",
+          "pad": "R36-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DRAM + SRAM/SRAM.~{WE}",
+          "anchor": "U1-W22",
+          "pad": "U4-G5",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FMC+ HSPC/FMC.IO1_N",
+          "anchor": "J18-G22",
+          "pad": "U1-K16",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FMC+ HSPC/GTX116.TX1_N",
+          "anchor": "C303-1",
+          "pad": "U1-N3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/CW_HEADER.IO2",
+          "anchor": "U1-AH22",
+          "pad": "R145-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/CW_HEADER.IO3",
+          "anchor": "U1-AH20",
+          "pad": "R146-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/CW_HEADER.TPDID",
+          "anchor": "U1-AG20",
+          "pad": "R139-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/PMOD_B.IO2",
+          "anchor": "U1-AB29",
+          "pad": "R125-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/PMOD_B.IO3",
+          "anchor": "U1-AC29",
+          "pad": "R126-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/PMOD_B.IO4",
+          "anchor": "U1-W28",
+          "pad": "R127-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/PMOD_B.IO7",
+          "anchor": "U1-AD28",
+          "pad": "R116-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/PMOD_B.IO8",
+          "anchor": "U1-AA27",
+          "pad": "R117-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/UART0.RX",
+          "anchor": "R161-2",
+          "pad": "NT16-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/UART0.TX",
+          "anchor": "R162-2",
+          "pad": "NT18-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/UART1.RX",
+          "anchor": "R163-2",
+          "pad": "NT15-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/UART1.TX",
+          "anchor": "R164-2",
+          "pad": "NT17-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/USB_HOST.MOSI",
+          "anchor": "U19-16",
+          "pad": "U1-C17",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 12 & 13/USB_USER.VP",
+          "anchor": "U25-3",
+          "pad": "U1-AA15",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 14 & 15/SYSTEM_FLASH.CLK",
+          "anchor": "R70-1",
+          "pad": "NT19-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 14 & 15/SYSTEM_FLASH.DQ0",
+          "anchor": "R76-1",
+          "pad": "NT13-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 14 & 15/SYSTEM_FLASH.DQ1",
+          "anchor": "R77-1",
+          "pad": "NT14-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 14 & 15/SYSTEM_FLASH.~{CS}",
+          "anchor": "R68-1",
+          "pad": "NT20-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Bank 14 & 15/SYSTEM_FLASH.~{CS}",
+          "anchor": "R68-1",
+          "pad": "U1-U19",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 16 & 17/GBE_RGMII.REFCLK",
+          "anchor": "R208-1",
+          "pad": "U1-G18",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 18 & 32/ETH_RMII.MDC",
+          "anchor": "U26-13",
+          "pad": "U1-AB18",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Bank 33 & 34/SD_CARD.DAT1",
+          "anchor": "R63-4",
+          "pad": "U1-AF11",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Config/DONE",
+          "anchor": "Q1-1",
+          "pad": "NT6-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Config/INIT_B",
+          "anchor": "Q2-1",
+          "pad": "NT7-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Config/JTAG.TDI",
+          "anchor": "J1-10",
+          "pad": "U1-H10",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Config/MODE0",
+          "anchor": "R4-1",
+          "pad": "NT3-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Config/MODE1",
+          "anchor": "R3-2",
+          "pad": "NT4-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Config/MODE2",
+          "anchor": "R2-1",
+          "pad": "NT5-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Config/PROGRAM_B",
+          "anchor": "R7-1",
+          "pad": "NT8-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Config/TEMP_~{ALERT}",
+          "anchor": "R11-1",
+          "pad": "NT21-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/I2C.SCL",
+          "anchor": "R188-2",
+          "pad": "NT23-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/I2C.SDA",
+          "anchor": "R189-1",
+          "pad": "NT22-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/PLL.CLK2",
+          "anchor": "R336-2",
+          "pad": "U1-AB27",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/SUP_MCU.A16",
+          "anchor": "U1-Y20",
+          "pad": "R21-3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/SUP_MCU.A19",
+          "anchor": "U1-AJ24",
+          "pad": "R25-7",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/SUP_MCU.CCLK",
+          "anchor": "R22-2",
+          "pad": "NT19-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.CFG_CS",
+          "anchor": "R44-7",
+          "pad": "NT20-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.D6",
+          "anchor": "U1-AC20",
+          "pad": "R29-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/SUP_MCU.DONE",
+          "anchor": "R30-1",
+          "pad": "NT6-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.FPGA_M0",
+          "anchor": "R42-7",
+          "pad": "NT3-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.FPGA_M1",
+          "anchor": "R44-8",
+          "pad": "NT4-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.FPGA_M2",
+          "anchor": "R31-2",
+          "pad": "NT5-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.FPGA_MISO",
+          "anchor": "R30-3",
+          "pad": "NT13-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.FPGA_MOSI",
+          "anchor": "R281-6",
+          "pad": "NT14-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.INITB",
+          "anchor": "R29-4",
+          "pad": "NT7-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.MISO",
+          "anchor": "R33-1",
+          "pad": "NT9-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.MOSI",
+          "anchor": "R31-4",
+          "pad": "NT10-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.PROGRAMB",
+          "anchor": "R30-2",
+          "pad": "NT8-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.RX0",
+          "anchor": "R27-6",
+          "pad": "NT18-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.RX1",
+          "anchor": "R20-3",
+          "pad": "NT17-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.SCL",
+          "anchor": "R41-5",
+          "pad": "NT23-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.SCLK0",
+          "anchor": "R33-3",
+          "pad": "NT11-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.SDA",
+          "anchor": "R23-3",
+          "pad": "NT22-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.SPARE0",
+          "anchor": "U1-AK30",
+          "pad": "R30-4",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/SUP_MCU.SW_STATE",
+          "anchor": "R22-1",
+          "pad": "NT39-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.TEMP_ALERT_N",
+          "anchor": "R42-8",
+          "pad": "NT21-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.TX0",
+          "anchor": "R27-8",
+          "pad": "NT16-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.TX1",
+          "anchor": "R27-7",
+          "pad": "NT15-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/SUP_MCU.~{SCS}",
+          "anchor": "R33-2",
+          "pad": "NT12-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB PHY/FTDI_EECS",
+          "anchor": "U20-1",
+          "pad": "U18-12",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/USB_SPI.MISO",
+          "anchor": "R185-2",
+          "pad": "NT9-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB_SPI.MOSI",
+          "anchor": "R183-2",
+          "pad": "NT10-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB_SPI.MOSI",
+          "anchor": "R183-2",
+          "pad": "U1-T21",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/USB_SPI.SCK",
+          "anchor": "R182-2",
+          "pad": "NT11-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USB_SPI.~{CS}",
+          "anchor": "R184-2",
+          "pad": "NT12-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/USER_IO.A7",
+          "anchor": "U1-K30",
+          "pad": "J9-7",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/USER_IO.B16",
+          "anchor": "U1-B24",
+          "pad": "J11-16",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/USER_IO.B17",
+          "anchor": "U1-G29",
+          "pad": "J11-17",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/USER_IO.B26",
+          "anchor": "U1-B25",
+          "pad": "J11-26",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT2-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT25-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT27-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT29-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT30-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT34-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT35-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "NT37-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "Net-(NT1-Pad1)",
+          "anchor": "R329-1",
+          "pad": "NT1-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "VREFN",
+          "anchor": "C266-1",
+          "pad": "NT2-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "VREFN",
+          "anchor": "C266-1",
+          "pad": "NT24-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "VREFP",
+          "anchor": "C266-2",
+          "pad": "NT1-2",
+          "cause": "no terminal"
+        }
+      ],
+      "ses_sha256": "eab4f3ad40e21dc092c72e2adcc5aa919392924837602f67d35469215162146e"
+    },
+    "lpddr4-test-board": {
+      "open": 3,
+      "causes": {
+        "blocked by other nets": 3
+      },
+      "pad_explanations": {
+        "blocked by other nets": 3
+      },
+      "connections": [
+        {
+          "net": "CFGBVS",
+          "anchor": "R69-2",
+          "pad": "U3-M7",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "HR_DQ3",
+          "anchor": "U1-D4",
+          "pad": "U3-W14",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "USR_LED1",
+          "anchor": "U3-F8",
+          "pad": "Q1-1",
+          "cause": "blocked by other nets"
+        }
+      ],
+      "ses_sha256": "68405876de356e263ef8807bc0cef6d7b202c4d1a4927c730580bc8fb5a2c8c4"
+    },
+    "polarfire-som": {
+      "open": 70,
+      "causes": {
+        "blocked by other nets": 69,
+        "static": 1
+      },
+      "pad_explanations": {
+        "blocked by other nets": 70,
+        "static": 1
+      },
+      "connections": [
+        {
+          "net": "+1V8",
+          "anchor": "C118-2",
+          "pad": "U1-P16",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Bottom Connector/CAM0.D0_N",
+          "anchor": "U1-C12",
+          "pad": "J4-28",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Bottom Connector/CAM1.D3_P",
+          "anchor": "U16-B10",
+          "pad": "J4-41",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Bottom Connector/PCIE.RXD2_P",
+          "anchor": "U1-M22",
+          "pad": "J4-59",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Bottom Connector/PCIE.TXD1_P",
+          "anchor": "J4-46",
+          "pad": "C171-3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Ethernet/ETH.TXRX_A_P",
+          "anchor": "U11-1",
+          "pad": "J1-12",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Ethernet/SGMII.TX0_N",
+          "anchor": "U1-N7",
+          "pad": "C261-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Config/Flash.CLK",
+          "anchor": "U1-E6",
+          "pad": "U3-6",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Config/Flash.MISO",
+          "anchor": "U1-H10",
+          "pad": "U3-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA GPIO/Crosslink.CS",
+          "anchor": "U16-H1",
+          "pad": "U1-B9",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA GPIO/Crosslink.MISO",
+          "anchor": "U16-K1",
+          "pad": "U1-F10",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA GPIO/HDMI_FPGA.CLK_P",
+          "anchor": "R108-4",
+          "pad": "U1-D13",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA GPIO/ULPI.DATA4",
+          "anchor": "U1-D1",
+          "pad": "U13-11",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA HSIO/Crosslink_B1.D3",
+          "anchor": "U16-J3",
+          "pad": "U1-U17",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA HSIO/Crosslink_B1.HSYNC",
+          "anchor": "U16-F2",
+          "pad": "U1-V22",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA HSIO/Crosslink_B2.D4",
+          "anchor": "U16-D9",
+          "pad": "U1-AB19",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSS/LPDDR4.CA3_A",
+          "anchor": "U12-H10",
+          "pad": "U1-V6",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSS/LPDDR4.CA3_A",
+          "anchor": "U12-H10",
+          "pad": "U12-R10",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSS/LPDDR4.DQ10",
+          "anchor": "U12-E11",
+          "pad": "U1-AB5",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSS/LPDDR4.DQ29",
+          "anchor": "U12-V9",
+          "pad": "U1-R10",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSS/LPDDR4.DQS2_P",
+          "anchor": "U12-W3",
+          "pad": "U1-AA11",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/EMMC.CMD",
+          "anchor": "R29-1",
+          "pad": "R24-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/EMMC.DAT4",
+          "anchor": "U2-B3",
+          "pad": "R23-4",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/EMMC.DAT4",
+          "anchor": "U2-B3",
+          "pad": "R34-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/EMMC.DAT6",
+          "anchor": "R23-3",
+          "pad": "U2-B5",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/ID.SDA",
+          "anchor": "R57-2",
+          "pad": "J1-36",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/MEM.DAT0",
+          "anchor": "R25-7",
+          "pad": "R22-7",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/MEM.DAT0",
+          "anchor": "R25-7",
+          "pad": "U1-H1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/MEM.DAT6",
+          "anchor": "R26-6",
+          "pad": "R23-6",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/MEM.DAT7",
+          "anchor": "R25-5",
+          "pad": "R22-5",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/PF_BT.TX",
+          "anchor": "U26-10",
+          "pad": "U30-8",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/SD.CMD",
+          "anchor": "R27-3",
+          "pad": "J1-62",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/SD.DAT1",
+          "anchor": "R26-1",
+          "pad": "J1-67",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/SD.DAT4",
+          "anchor": "R26-4",
+          "pad": "J1-68",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/SD.DAT5",
+          "anchor": "R25-3",
+          "pad": "J1-64",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA MSSIO/SD.DAT6",
+          "anchor": "R26-3",
+          "pad": "J1-72",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/USB/REF_CLK",
+          "anchor": "U13-23",
+          "pad": "U28-22",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/USB/USB_UP_N",
+          "anchor": "U23-4",
+          "pad": "U28-19",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-1",
+          "pad": "U25-2",
+          "cause": "static"
+        },
+        {
+          "net": "GPIO10",
+          "anchor": "U1-E19",
+          "pad": "J1-44",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "GPIO11",
+          "anchor": "U1-C10",
+          "pad": "J1-38",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "GPIO17",
+          "anchor": "R13-1",
+          "pad": "U1-H17",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "GPIO7",
+          "anchor": "U1-H13",
+          "pad": "J1-37",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "JTAG_RESET_n",
+          "anchor": "J2-8",
+          "pad": "U1-G8",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "MSS_REFCLK_N",
+          "anchor": "C256-1",
+          "pad": "U1-L8",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(J1-Pad50)",
+          "anchor": "R13-2",
+          "pad": "J1-50",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(U1C-MSSIO36B2)",
+          "anchor": "U1-E3",
+          "pad": "R130-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(U1D-IO_CFG_INTF)",
+          "anchor": "U1-H9",
+          "pad": "R40-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(U6-ADDRSEL)",
+          "anchor": "U6-C2",
+          "pad": "R4-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(U6-SENSE2+)",
+          "anchor": "U6-A1",
+          "pad": "R94-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(U6-SENSE3+)",
+          "anchor": "U6-D1",
+          "pad": "R97-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(U6-~{PWRDN})",
+          "anchor": "U6-B3",
+          "pad": "R6-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "SD_VDD_AUX",
+          "anchor": "U1-M10",
+          "pad": "R56-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "SPI6_CEO_N/RPI_GPIO18",
+          "anchor": "U1-G15",
+          "pad": "J1-49",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "SPI6_MOSI/RPI_GPIO20",
+          "anchor": "U1-C17",
+          "pad": "J1-27",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "UART0_TX/RPI_GPIO14",
+          "anchor": "U1-A7",
+          "pad": "J1-55",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDD",
+          "anchor": "C123-1",
+          "pad": "U27-3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDD",
+          "anchor": "C123-1",
+          "pad": "U29-3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDD",
+          "anchor": "C123-1",
+          "pad": "U29-6",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "C232-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "C233-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "C234-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "C262-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "C58-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "R9-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "U1-J9",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "U1-K10",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "U1-K8",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDAUX",
+          "anchor": "C63-2",
+          "pad": "U1-L9",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "WL_BT_TDO",
+          "anchor": "U11-23",
+          "pad": "U26-65",
+          "cause": "blocked by other nets"
+        }
+      ],
+      "ses_sha256": "57a38efcd74843b330988fad0014cc5e3be05912f6deb392fd63bf91f0fc5b23"
+    },
+    "rdimm-ddr4-tester": {
+      "open": 21,
+      "causes": {
+        "no terminal": 16,
+        "blocked by other nets": 5
+      },
+      "pad_explanations": {
+        "blocked by other nets": 5,
+        "no terminal": 32
+      },
+      "connections": [
+        {
+          "net": "/Supply/1V0_SEN_+",
+          "anchor": "U20-10",
+          "pad": "NT10-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/1V0_SEN_-",
+          "anchor": "U20-9",
+          "pad": "NT14-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/1V8_SEN_+",
+          "anchor": "U20-8",
+          "pad": "NT9-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/1V8_SEN_-",
+          "anchor": "U20-7",
+          "pad": "NT13-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/3V3_SEN_+",
+          "anchor": "U20-13",
+          "pad": "NT8-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/3V3_SEN_-",
+          "anchor": "U20-14",
+          "pad": "NT12-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/5V0_SEN_+",
+          "anchor": "U20-11",
+          "pad": "NT7-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/5V0_SEN_-",
+          "anchor": "U20-12",
+          "pad": "NT11-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VCC1V2_SEN_+",
+          "anchor": "U19-10",
+          "pad": "NT15-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VCC1V2_SEN_-",
+          "anchor": "U19-9",
+          "pad": "NT16-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VDDQ_SEN_+",
+          "anchor": "U19-11",
+          "pad": "NT2-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VDDQ_SEN_-",
+          "anchor": "U19-12",
+          "pad": "NT4-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VPP_SEN_+",
+          "anchor": "U19-13",
+          "pad": "NT1-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VPP_SEN_-",
+          "anchor": "U19-14",
+          "pad": "NT5-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VTT_SEN_+",
+          "anchor": "U19-8",
+          "pad": "NT3-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/VTT_SEN_-",
+          "anchor": "U19-7",
+          "pad": "NT6-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "DQ39",
+          "anchor": "U15-AE18",
+          "pad": "U14-247",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "DQS17_P",
+          "anchor": "U15-R16",
+          "pad": "U14-51",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "DQS7_P",
+          "anchor": "U15-V16",
+          "pad": "U14-278",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "GTX_RX4_N",
+          "anchor": "U15-J3",
+          "pad": "J5-A15",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "VDDQ",
+          "anchor": "C106-1",
+          "pad": "U15-AB18",
+          "cause": "blocked by other nets"
+        }
+      ],
+      "ses_sha256": "0e7bf19a5997e7c2b9119e9a0877f7cc64897504ff12c68067c0c391251b51d4"
+    },
+    "rdimm-ddr5-tester": {
+      "open": 62,
+      "causes": {
+        "no terminal": 36,
+        "blocked by other nets": 26
+      },
+      "pad_explanations": {
+        "no terminal": 40,
+        "blocked by other nets": 26
+      },
+      "connections": [
+        {
+          "net": "+0V85",
+          "anchor": "C12-1",
+          "pad": "TP24-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V2",
+          "anchor": "C139-1",
+          "pad": "NT16-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V8",
+          "anchor": "C1-1",
+          "pad": "C73-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "+1V8",
+          "anchor": "C1-1",
+          "pad": "NT9-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+1V8",
+          "anchor": "C1-1",
+          "pad": "U34-G18",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "+1V8_MGTVCCAUX",
+          "anchor": "C31-1",
+          "pad": "NT12-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+3V3",
+          "anchor": "C129-1",
+          "pad": "NT13-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "+5V",
+          "anchor": "C198-2",
+          "pad": "NT14-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/DDR5 RDIMM/A.DQ13",
+          "anchor": "J2-27",
+          "pad": "U34-AD16",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/A.DQ22",
+          "anchor": "J2-181",
+          "pad": "U34-AB21",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/B.CB3",
+          "anchor": "J2-243",
+          "pad": "U34-N19",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/B.CB6",
+          "anchor": "J2-234",
+          "pad": "U34-R20",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/B.DQ1",
+          "anchor": "J2-102",
+          "pad": "U34-M20",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/B.DQ23",
+          "anchor": "J2-276",
+          "pad": "U34-H21",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/B.DQ3",
+          "anchor": "J2-247",
+          "pad": "U34-J20",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/B.DQS0_N",
+          "anchor": "J2-105",
+          "pad": "U34-K18",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/DDR5 RDIMM/B.DQS0_P",
+          "anchor": "J2-104",
+          "pad": "U34-L18",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Debug FTDI + VNA/UART0.RX",
+          "anchor": "R53-2",
+          "pad": "U34-G10",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Config/MODE0",
+          "anchor": "U34-AA10",
+          "pad": "R17-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Config/PROGRAM_B",
+          "anchor": "D9-1",
+          "pad": "U34-AB9",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA Config/VREFN",
+          "anchor": "C69-1",
+          "pad": "TP4-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA Config/VREFP",
+          "anchor": "C69-2",
+          "pad": "TP3-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/FPGA MGT Interface/HDMI_IN_CLK_C_P",
+          "anchor": "U34-M7",
+          "pad": "C289-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HD/HDMI_IN_I2C.SDA",
+          "anchor": "U34-J12",
+          "pad": "U44-2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HD/USR_LED1",
+          "anchor": "U34-J9",
+          "pad": "Q8-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HD/USR_LED4",
+          "anchor": "U34-K9",
+          "pad": "Q5-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HP/HyperRAM.CK_P",
+          "anchor": "U34-E16",
+          "pad": "U1-B2",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HP/HyperRAM.DQ0",
+          "anchor": "U34-H16",
+          "pad": "U1-D3",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HP/HyperRAM.DQ4",
+          "anchor": "U34-G16",
+          "pad": "U1-D5",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HP/HyperRAM.DQ7",
+          "anchor": "U34-G17",
+          "pad": "U1-E1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HP/SD.CMD",
+          "anchor": "U34-H19",
+          "pad": "U40-16",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/FPGA banks HP/SD.DAT2",
+          "anchor": "U34-F19",
+          "pad": "U40-1",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/1V8_SEN_+",
+          "anchor": "U3-1",
+          "pad": "NT1-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/1V8_SEN_-",
+          "anchor": "U3-2",
+          "pad": "NT9-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/1V8_local",
+          "anchor": "C183-2",
+          "pad": "NT1-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/MGTAVCCAUX_SEN_+",
+          "anchor": "U3-3",
+          "pad": "NT4-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/MGTAVCCAUX_SEN_-",
+          "anchor": "U3-4",
+          "pad": "NT12-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/MGTAVCCAUX_local",
+          "anchor": "C260-2",
+          "pad": "NT4-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/MGTAVCC_SEN_+",
+          "anchor": "U25-1",
+          "pad": "NT3-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/MGTAVCC_SEN_-",
+          "anchor": "U25-2",
+          "pad": "NT11-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/MGTAVTT_SEN_+",
+          "anchor": "U25-3",
+          "pad": "NT2-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC AUX, MGT/MGTAVTT_SEN_-",
+          "anchor": "U25-4",
+          "pad": "NT10-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/1V2_SEN_+",
+          "anchor": "R214-2",
+          "pad": "NT8-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/1V2_SEN_-",
+          "anchor": "U28-9",
+          "pad": "NT16-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/1V2_local",
+          "anchor": "C193-2",
+          "pad": "NT8-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/3V3_SEN_+",
+          "anchor": "R209-2",
+          "pad": "NT5-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/3V3_SEN_-",
+          "anchor": "U28-12",
+          "pad": "NT13-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/3V3_local",
+          "anchor": "C184-2",
+          "pad": "NT5-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/5V_SEN_+",
+          "anchor": "R212-2",
+          "pad": "NT6-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/5V_SEN_-",
+          "anchor": "U28-14",
+          "pad": "NT14-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/5V_local",
+          "anchor": "C185-2",
+          "pad": "NT6-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/VDDQ_SEN_+",
+          "anchor": "R213-2",
+          "pad": "NT7-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/VDDQ_SEN_-",
+          "anchor": "U28-7",
+          "pad": "NT15-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC IO/VDDQ_local",
+          "anchor": "C192-2",
+          "pad": "NT7-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC VCCINT/VREF+",
+          "anchor": "R200-1",
+          "pad": "TP24-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC VCCINT/VREF-",
+          "anchor": "R202-1",
+          "pad": "TP23-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "/Supply/DC-DC VCCINT/V_{0SNS+}",
+          "anchor": "C264-1",
+          "pad": "U4-22",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "TP23-2",
+          "cause": "no terminal"
+        },
+        {
+          "net": "GND",
+          "anchor": "C1-2",
+          "pad": "TP4-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "HDMI_OUT_HPD",
+          "anchor": "U34-C13",
+          "pad": "U38-4",
+          "cause": "blocked by other nets"
+        },
+        {
+          "net": "Net-(U30-OUT)",
+          "anchor": "C205-2",
+          "pad": "TP3-1",
+          "cause": "no terminal"
+        },
+        {
+          "net": "VDDQ",
+          "anchor": "C10-2",
+          "pad": "NT15-2",
+          "cause": "no terminal"
+        }
+      ],
+      "ses_sha256": "14f42f1dae1a50a28cad5a022787de843c2b3c10d5f9b9b07b099f2f93da7316"
+    }
+  },
+  "open": 1021,
+  "causes": {
+    "no terminal": 872,
+    "blocked by other nets": 148,
+    "static": 1
+  }
+}

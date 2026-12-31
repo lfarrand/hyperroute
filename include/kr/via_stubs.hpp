@@ -18,6 +18,8 @@ struct ViaStubOptions {
     std::map<std::string, double> net_limits_um;
     std::map<std::string, double> class_limits_um;
     std::optional<double> depth_tolerance_um;
+    std::optional<double> top_tolerance_um, bottom_tolerance_um;
+    bool retain_all = false;  // Manufacturing readback needs every end.
 };
 
 struct ViaStub {

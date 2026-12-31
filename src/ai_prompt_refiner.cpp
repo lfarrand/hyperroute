@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <limits>
 #include <locale>
@@ -184,7 +185,7 @@ struct Command {
         space();
         double value = 0;
         auto end = rest.data() + rest.size();
-        auto parsed = std::from_chars(rest.data(), end, value, std::chars_format::fixed);
+        auto parsed = kr::from_chars_double(rest.data(), end, value, std::chars_format::fixed);
         require(parsed.ec == std::errc{} && std::isfinite(value) && value > 0, "Enter a positive decimal value with units.");
         rest.remove_prefix(parsed.ptr - rest.data());
         return value;
@@ -559,6 +560,292 @@ std::string RefinementEngine::to_html() const {
     out << "</table><details><summary>Designs, deltas and proof (JSON)</summary><pre>";
     out << html_text(to_json()) << "</pre></details></html>";
     return out.str();
+}
+
+namespace {
+
+std::string pointer_token(std::string_view id) {
+    std::string token;
+    for (char c : id) {
+        if (c == '/') token += "~1";
+        else if (c == '~') token += "~0";
+        else token += c;
+    }
+    return token;
+}
+
+bool protects(const std::set<std::string>& paths, std::string_view path) {
+    for (auto end = path.find('/'); ; end = path.find('/', end + 1)) {
+        if (paths.contains(std::string(path.substr(0, end)))) return true;
+        if (end == path.npos) return false;
+    }
+}
+
+std::string value_json(const CoDesignValue& value) {
+    if (const auto* text = std::get_if<std::string>(&value)) {
+        require(label(*text), "Use a printable ID or value.");
+        return quote(*text);
+    }
+    if (const auto* mm = std::get_if<double>(&value)) {
+        require(std::isfinite(*mm), "Supply a finite parameter.");
+        return number(*mm);
+    }
+    return std::to_string(std::get<int>(value));
+}
+
+std::string fields_json(const auto& fields) {
+    std::string result = "{";
+    for (const auto& [id, value] : fields) {
+        require(label(id), "Supply a printable field ID.");
+        if (result.size() > 1) result += ',';
+        result += quote(id) + ":" + value_json(value);
+    }
+    return result + "}";
+}
+
+std::string protection_json(const std::set<std::string>& paths) {
+    for (const auto& path : paths) {
+        require(path.empty() || (label(path) && path.front() == '/'), "Use absolute JSON Pointers.");
+        for (auto pos = path.find('~'); pos != path.npos; pos = path.find('~', pos + 2))
+            require(pos + 1 < path.size() && (path[pos + 1] == '0' || path[pos + 1] == '1'),
+                    "Escape ~ and / in JSON Pointer tokens.");
+    }
+    return ids_json({paths.begin(), paths.end()});
+}
+
+// Resolve the entire intent against a private candidate. Only replace existing
+// leaves. A missing dependent model, ambiguous ID or trailing clause fails the
+// whole turn, even if earlier operations have already been staged.
+CoDesignTurn prepare(std::string_view prompt, CoDesignState& candidate, RevisionId base_revision) {
+    require(label(prompt), "Supply one printable refinement.");
+    CoDesignTurn turn;
+    turn.base_revision = base_revision;
+    turn.prompt = prompt;
+    turn.base_digest = input_sha256(candidate.to_json());
+    auto replace = [&](std::string path, auto& field, const auto& value, std::string identity = {}) {
+        if (field == value) return;
+        auto locked = [&](const auto& paths) {
+            return protects(paths, path) || (!identity.empty() && protects(paths, identity));
+        };
+        if (locked(candidate.user_locked) || locked(candidate.manually_edited))
+            turn.conflicts.push_back(path);
+        turn.operations.push_back({std::move(path), field, value});
+        field = value;
+    };
+    auto lookup = [](auto& fields, const std::string& id) -> auto& {
+        auto it = fields.find(id);
+        require(it != fields.end(), "Unknown co-design target " + id);
+        return it->second;
+    };
+
+    std::string lower(prompt);
+    for (char& c : lower)
+        if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
+    Command cmd{lower};
+    auto word = [&] {
+        cmd.space();
+        const auto length = std::min(cmd.rest.size(), cmd.rest.find(' '));
+        require(length != 0, "Specify a target or part ID.");
+        std::string id(prompt.substr(prompt.size() - cmd.rest.size(), length));
+        cmd.rest.remove_prefix(length);
+        return id;
+    };
+    auto target = [&](const auto& fields) {
+        if (!cmd.take("to ")) {
+            auto id = word();
+            cmd.expect("to ");
+            return id;
+        }
+        require(fields.size() == 1, "Specify an unambiguous target ID.");
+        return fields.begin()->first;
+    };
+    if (cmd.take("move ")) {
+        cmd.take("the ");
+        cmd.take("connector ");
+        const auto ref = target(candidate.connector_edges);
+        cmd.take("the ");
+        const auto edge = cmd.rest.substr(0, cmd.rest.find(' '));
+        require(edge == "left" || edge == "right" || edge == "top" || edge == "bottom",
+                "Choose the left, right, top or bottom edge.");
+        cmd.rest.remove_prefix(edge.size());
+        cmd.expect("edge");
+        const auto token = pointer_token(ref);
+        replace("/pcb_constraints/connector_edges/" + token, lookup(candidate.connector_edges, ref),
+                std::string(edge), "/components/" + token);
+    } else if (cmd.take("swap ")) {
+        cmd.take("the ");
+        cmd.expect("buck ");
+        cmd.take("regulator ");
+        const auto ref = target(candidate.spice_models);
+        const auto part = word();
+        const auto token = pointer_token(ref);
+        const auto identity = "/components/" + token;
+        replace("/schematic/components/" + token, lookup(candidate.components, ref), part, identity);
+        replace("/bom/parts/" + token, lookup(candidate.bom_parts, ref), part, identity);
+        replace("/ngspice_checks/models/" + token, lookup(candidate.spice_models, ref), part, identity);
+    } else {
+        const bool shrink = cmd.take("shrink ");
+        const bool tighten = !shrink && cmd.take("tighten ");
+        if (!shrink && !tighten) cmd.expect("set ");
+        cmd.take("the ");
+        if (!shrink && cmd.take("clearance ")) {
+            cmd.take("for ");
+            const auto net = target(candidate.clearance_mm);
+            const auto token = pointer_token(net);
+            const auto clearance = cmd.quantity();
+            cmd.expect("mm");
+            auto& field = lookup(candidate.clearance_mm, net);
+            require(!tighten || clearance >= field, "Use set to reduce minimum clearance.");
+            replace("/pcb_constraints/clearance_mm/" + token, field, clearance, "/nets/" + token);
+        } else if (!shrink && cmd.take("bom ")) {
+            cmd.expect("budget to ");
+            const auto budget = integral(cmd.quantity());
+            cmd.expect("cents");
+            require(!tighten || candidate.max_cost_cents == 0 || budget <= candidate.max_cost_cents,
+                    "Use set to raise the BOM budget.");
+            replace("/bom/max_cost_cents", candidate.max_cost_cents, budget);
+        } else {
+            cmd.take("code-mode ");
+            cmd.take("3d ");
+            cmd.expect("enclosure height to ");
+            const auto height = cmd.quantity();
+            cmd.expect("mm");
+            auto& field = lookup(candidate.enclosure_parameters, "height_mm");
+            require((!tighten && !shrink) || height <= field, "Use set to increase enclosure height.");
+            replace("/enclosure_code_mode/parameters/height_mm", field, height);
+        }
+    }
+    cmd.finish();
+    std::sort(turn.operations.begin(), turn.operations.end(),
+              [](const auto& a, const auto& b) { return a.path < b.path; });
+    std::sort(turn.conflicts.begin(), turn.conflicts.end());
+    turn.candidate_digest = input_sha256(candidate.to_json());
+    return turn;
+}
+
+}  // namespace
+
+std::string CoDesignState::to_json() const {
+    auto out = output();
+    out << R"({"bom":{"max_cost_cents":)" << max_cost_cents << R"(,"parts":)" << fields_json(bom_parts)
+        << R"(},"enclosure_code_mode":{"parameters":)" << fields_json(enclosure_parameters)
+        << R"(},"manually_edited":)" << protection_json(manually_edited)
+        << R"(,"ngspice_checks":{"models":)" << fields_json(spice_models)
+        << R"(},"pcb_constraints":{"clearance_mm":)" << fields_json(clearance_mm)
+        << R"(,"connector_edges":)" << fields_json(connector_edges)
+        << R"(},"schematic":{"components":)" << fields_json(components)
+        << R"(,"nets":)" << fields_json(nets) << R"(},"user_locked":)" << protection_json(user_locked) << '}';
+    return out.str();
+}
+
+std::string CoDesignTurn::to_json() const {
+    auto out = output();
+    out << R"({"base_revision":)" << base_revision << R"(,"base_digest":)" << quote(base_digest)
+        << R"(,"candidate_digest":)" << quote(candidate_digest)
+        << R"(,"conflicts":)" << ids_json(conflicts) << R"(,"operations":[)";
+    bool comma = false;
+    for (const auto& op : operations) {
+        if (comma) out << ',';
+        comma = true;
+        // RFC 6902 replace. The extra before member is the review preimage.
+        out << R"({"op":"replace","path":)" << quote(op.path) << R"(,"before":)" << value_json(op.before)
+            << R"(,"value":)" << value_json(op.after) << '}';
+    }
+    out << "]}";
+    return out.str();
+}
+
+std::string CoDesignTurn::diff_digest() const {
+    return input_sha256(to_json());
+}
+
+CoDesignEngine::CoDesignEngine(CoDesignState initial) : current_(std::move(initial)) {
+    current_.to_json();  // Validate labels and protection paths before accepting a baseline.
+}
+
+namespace {
+
+// Resolve an exact pointer, including escaped hierarchical net names. Undo
+// and editor-originated replacements use the same typed leaf bindings.
+void write_leaf(CoDesignState& state, std::string_view path, const CoDesignValue& value) {
+    auto assign = [&](auto& field) {
+        using T = std::decay_t<decltype(field)>;
+        require(std::holds_alternative<T>(value), "Replacement type does not match the field.");
+        field = std::get<T>(value);
+    };
+    if (path == "/bom/max_cost_cents") return assign(state.max_cost_cents);
+    auto match = [&](std::string_view prefix, auto& fields) {
+        if (!path.starts_with(prefix)) return false;
+        const auto token = path.substr(prefix.size());
+        for (auto& [id, field] : fields) {
+            if (pointer_token(id) != token) continue;
+            assign(field);
+            return true;
+        }
+        return false;
+    };
+    require(match("/schematic/components/", state.components) ||
+            match("/schematic/nets/", state.nets) ||
+            match("/bom/parts/", state.bom_parts) ||
+            match("/ngspice_checks/models/", state.spice_models) ||
+            match("/pcb_constraints/connector_edges/", state.connector_edges) ||
+            match("/pcb_constraints/clearance_mm/", state.clearance_mm) ||
+            match("/enclosure_code_mode/parameters/", state.enclosure_parameters),
+            "Select an existing co-design leaf.");
+}
+
+}  // namespace
+
+void CoDesignEngine::record_manual(std::string path, CoDesignValue value) {
+    CallbackScope scope(in_callback_);
+    value_json(value);
+    auto candidate = current_;
+    write_leaf(candidate, path, value);
+    candidate.manually_edited.insert(path);
+    // Conversational undo must never rewind a later editor-originated change.
+    for (auto& entry : history_)
+        std::erase_if(entry.changes, [&](const auto& op) { return op.path == path; });
+    current_ = std::move(candidate);
+}
+
+CoDesignTurn CoDesignEngine::preview(std::string_view prompt) const {
+    auto candidate = current();
+    return prepare(prompt, candidate, history_.size());
+}
+
+TurnResult CoDesignEngine::apply(const CoDesignTurn& turn, const CoDesignVerifier& verify,
+                                 const DiffConfirmation& confirmation) {
+    CallbackScope scope(in_callback_);
+    const auto digest = turn.diff_digest();
+    for (const auto& entry : history_)
+        if (entry.diff_digest == digest) return TurnResult::NoChange;
+    if (turn.base_digest != input_sha256(current().to_json())) return TurnResult::StaleDiff;
+    auto candidate = current();
+    auto expected = prepare(turn.prompt, candidate, history_.size());
+    if (expected.diff_digest() != digest) return TurnResult::StaleDiff;
+    if (expected.operations.empty()) return TurnResult::NoChange;
+    if (!expected.conflicts.empty() &&
+        (!confirmation.allow_override_manual || confirmation.diff_digest != digest))
+        return TurnResult::ManualConflict;
+    if (!verify) return TurnResult::VerificationFailed;
+    const auto id = history_.size() + 1;
+    const auto proof = verify(candidate, id, expected.candidate_digest);
+    if (proof.revision != id || proof.state_digest != expected.candidate_digest ||
+        proof.erc_errors || proof.drc_errors || !proof.spice_passed)
+        return TurnResult::VerificationFailed;
+    history_.push_back({std::move(expected.operations), digest});
+    current_ = std::move(candidate);
+    return TurnResult::Applied;
+}
+
+bool CoDesignEngine::undo() {
+    CallbackScope scope(in_callback_);
+    if (history_.empty()) return false;
+    auto candidate = current_;
+    for (const auto& op : history_.back().changes) write_leaf(candidate, op.path, op.before);
+    current_ = std::move(candidate);
+    history_.pop_back();
+    return true;
 }
 
 }  // namespace kr::ai_refiner

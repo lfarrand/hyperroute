@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/dfa_solder_audit.hpp"
+#include "kr/regional_stack_si.hpp"
 
 #include <array>
 #include <compare>
@@ -59,6 +60,7 @@ struct LiveProcessBoard {
     LiveProcessRules rules;
     Shape outline;  // Board polygon in um. Polygonal cutouts are allowed.
     std::map<std::string, LiveProcessItem> items;
+    std::shared_ptr<const SiDraft> routed{};
 };
 
 enum class ProcessRule {
@@ -87,6 +89,7 @@ struct LiveProcessReport {
     std::size_t candidate_pairs = 0, passive_checks = 0, indexed_items = 0;
     std::vector<ProcessFinding> findings;  // Complete sorted markers for this revision.
     std::vector<ProcessFinding> added, removed;  // Relative to the last settled revision.
+    std::optional<SiReport> si{};
 };
 
 // Exhaustive reference. Invalid geometry, settings or references throw invalid_argument.

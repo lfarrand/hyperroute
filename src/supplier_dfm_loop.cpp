@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <set>
 #include <stdexcept>
@@ -52,7 +53,7 @@ void check_column(const std::string& name) {
 std::int64_t coordinate(const std::string& text, double scale) {
     double value = 0;
     const auto end = text.data() + text.size();
-    const auto parsed = std::from_chars(text.data(), end, value);
+    const auto parsed = kr::from_chars_double(text.data(), end, value);
     require(parsed.ec == std::errc{} && parsed.ptr == end && std::abs(value * scale) <= 1e13,
             "Invalid DFM coordinate");
     return std::llround(value * scale);

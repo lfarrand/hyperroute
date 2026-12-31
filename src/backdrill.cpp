@@ -170,7 +170,8 @@ void render(BackdrillPlan& plan, const BackdrillProcess& process) {
         auto& file = plan.files[name];
         file = drill_header(group);
         for (const auto& hit : group.hits) {
-            const double worst = hit.contact_um - group.depth_um + process.point_height_um + process.depth_tol_um;
+            const double worst = hit.worst_stub_um.value_or(
+                hit.contact_um - group.depth_um + process.point_height_um + process.depth_tol_um);
             table << name << ',' << group.face << ',' << group.diameter_nm << ',' << hit.x_nm << ',' << hit.y_nm
                   << ',' << hit.contact_layer << ',' << hit.contact_um << ',' << group.min_um << ',' << group.max_um
                   << ',' << group.depth_um << ',' << worst << '\n';
@@ -252,6 +253,135 @@ std::string suppress_unused_pads(const KiCadPcb& pcb, const PadRetention& keep) 
             throw std::runtime_error("Suppression changed pad connectivity");
     }
     return output;
+}
+
+CheckedBackdrills check_native_backdrills(KiCadPcb pcb, const CutLimits& limits) {
+    for (double n : {limits.top_tolerance_um, limits.bottom_tolerance_um, limits.registration_um, limits.clearance_um})
+        if (!std::isfinite(n) || n < 0) risk("invalid tolerance");
+    const auto layers = pcb.copper_layer_names();
+    const int count = static_cast<int>(layers.size());
+    auto layer = [&](const std::string& name) {
+        return static_cast<int>(std::find(layers.begin(), layers.end(), name) - layers.begin());
+    };
+    std::vector<CheckedBarrel> barrels(pcb.vias.size());
+    bool drilled = false;
+    for (std::size_t i = 0; i < barrels.size(); ++i) {
+        auto& v = pcb.vias[i];
+        auto& b = barrels[i];
+        b.cuts = read_via_cuts(pcb, i);
+        b.conductive = surviving_via_span(normalize_span(layer(v.start_layer), layer(v.end_layer)), count, b.cuts);
+        v.span_layers.assign(layers.begin() + b.conductive.from, layers.begin() + b.conductive.to + 1);
+        drilled |= b.cuts.any();
+    }
+    BackdrillPlan plan;
+    const auto centres = copper_centres_um(pcb);
+    if (centres.empty()) risk("incomplete stack");
+    const double thickness = centres.back() + *pcb.stackup.copper_layers.back().thickness_um / 2;
+    ViaStubOptions options;
+    options.top_tolerance_um = limits.top_tolerance_um;
+    options.bottom_tolerance_um = limits.bottom_tolerance_um;
+    options.retain_all = true;
+    const auto report = audit_via_stubs(pcb, nullptr, options);
+    for (const auto& u : report.unknown)
+        if (barrels[u.via_index].cuts.any()) risk(u.reason);
+    for (const auto& stub : report.longest) {
+        auto& b = barrels[stub.via_index];
+        const bool bottom = stub.side == "bottom";
+        (bottom ? b.bottom : b.top) = stub;
+        (bottom ? b.bottom_residual_stub_mm : b.top_residual_stub_mm) = stub.length_um / 1000;
+    }
+    if (!drilled) return {std::move(pcb), std::move(barrels), {}};
+    const Copper copper(pcb);
+    for (std::size_t i = 0; i < barrels.size(); ++i) {
+        const auto& b = barrels[i];
+        const auto& v = pcb.vias[i];
+        for (bool bottom : {false, true}) {
+            const int stop = bottom ? b.cuts.bottom_cut_end_layer : b.cuts.top_cut_end_layer;
+            if (stop < 0) continue;
+            const auto& stub = bottom ? b.bottom : b.top;
+            const double tool = (bottom ? b.cuts.bottom_drill_mm : b.cuts.top_drill_mm) * 1000;
+            const double tolerance = bottom ? limits.bottom_tolerance_um : limits.top_tolerance_um;
+            const int next = bottom ? stop - 1 : stop + 1;
+            const double depth = bottom ? thickness - centres[stop] : centres[stop];
+            if (!stub || !stub->backdrilled || !stub->max_um || stub->contact_at_risk ||
+                tool <= v.drill_um + 2 * limits.registration_um || depth <= tolerance ||
+                tolerance + *pcb.stackup.copper_layers[next].thickness_um / 2 >= std::abs(centres[next] - centres[stop]))
+                risk("unsafe tool or depth window");
+            const auto depth_nm = nm(depth);
+            if (depth_nm % 1000) risk("sub-micron depth in integer drill schedule");
+            const int command = static_cast<int>(depth_nm / 1000);
+            const double radius = tool / 2 + limits.registration_um + limits.clearance_um;
+            const auto swept = Shape::circle(v.position_um, radius);
+            for (int j = bottom ? count - 1 : 0; bottom ? j >= stop : j <= stop; j += bottom ? -1 : 1) {
+                if (copper.check(swept, layers[j], v.byte_start, {}).other) risk("cut clearance on " + layers[j]);
+                // A second hole remains a keepout even where its ring has been removed.
+                for (std::size_t k = 0; k < barrels.size(); ++k) {
+                    if (k == i || barrels[k].conductive.contains(j)) continue;
+                    const auto& other = barrels[k].cuts;
+                    const double d = j <= other.top_cut_end_layer ? other.top_drill_mm : other.bottom_drill_mm;
+                    if (d > 0 && norm(v.position_um - pcb.vias[k].position_um) <= radius + d * 500 + limits.registration_um)
+                        risk("overlapping tools");
+                }
+            }
+            const double contact = centres[layer(stub->contact_layer)];
+            plan.groups.push_back({bottom ? "bottom" : "top", nm(tool), command, command, command,
+                                   {{nm(v.position_um.x), -nm(v.position_um.y), stub->contact_layer,
+                                     bottom ? thickness - contact : contact, command, command, stub->max_um}}});
+        }
+    }
+    render(plan, {0, 0, 0, 0, 0});
+    verify_backdrills(plan, plan.files);
+    return {std::move(pcb), std::move(barrels), std::move(plan)};
+}
+
+CheckedBackdrills edit_native_backdrill(const KiCadPcb& pcb, std::size_t index, Vec2 pos, double size,
+                                       double drill, const ViaCuts& cuts, const CutLimits& limits) {
+    const auto& v = pcb.vias.at(index);
+    const auto& node = pcb.root.items.at(v.top_level_index);
+    const auto old = read_via_cuts(pcb, index);
+    if (v.locked || v.via_type != "through" || !(size > drill && drill > 0) ||
+        (old.top_cut_end_layer >= 0 && cuts.top_cut_end_layer < 0) ||
+        (old.bottom_cut_end_layer >= 0 && cuts.bottom_cut_end_layer < 0)) risk("invalid edit or missing face");
+    const auto layers = pcb.copper_layer_names();
+    const int n = static_cast<int>(layers.size());
+    surviving_via_span({0, n - 1}, n, cuts);
+    std::string text = pcb.raw_text;
+    std::map<std::size_t, std::pair<std::size_t, std::string>, std::greater<>> edits;
+    auto replace = [&](const char* key, const std::string& value) {
+        const auto nodes = node.find_all(key);
+        if (nodes.size() != 1) risk("missing or ambiguous via field");
+        const auto& field = *nodes.front();
+        edits[field.byte_start] = {field.byte_end - field.byte_start, "(" + std::string(key) + " " + value + ")"};
+    };
+    replace("at", mm(nm(pos.x)) + " " + mm(nm(pos.y)));
+    replace("size", mm(nm(size)));
+    replace("drill", mm(nm(drill)));
+    std::string added;
+    for (bool bottom : {false, true}) {
+        const int stop = bottom ? cuts.bottom_cut_end_layer : cuts.top_cut_end_layer;
+        if (stop < 0) continue;
+        const auto& face = bottom ? layers.back() : layers.front();
+        const auto* primary = node.find("backdrill");
+        const auto* pair = primary ? primary->find("layers") : nullptr;
+        const bool existing = (bottom ? old.bottom_cut_end_layer : old.top_cut_end_layer) >= 0;
+        const bool first = existing ? pair && (pair->atom_at(1) == face || pair->atom_at(2) == face)
+                                    : !primary && added.empty();
+        const char* key = first ? "backdrill" : "tertiary_drill";
+        const auto tool = bottom ? cuts.bottom_drill_mm : cuts.top_drill_mm;
+        const auto value = "(size " + mm(nm(tool * 1000)) + ") (layers " + quote_kicad_string(face) +
+                           " " + quote_kicad_string(layers[stop]) + ")";
+        if (existing) replace(key, value);
+        else added += " (" + std::string(key) + " " + value + ")";
+    }
+    edits[node.byte_end - 1] = {0, added};
+    for (const auto& [offset, replacement] : edits) text.replace(offset, replacement.first, replacement.second);
+    auto result = check_native_backdrills(read_kicad_pcb(text), limits);
+    if (result.barrels.at(index).cuts != cuts) risk("cut changed on reload");
+    // A move can detach a contact even when the new tool sweep is clear.
+    if (find_broken_connectivity_pair(extract_connectivity_partition(pcb),
+                                      extract_connectivity_partition(result.pcb)))
+        risk("edit disconnects pins");
+    return result;
 }
 
 BackdrillPlan plan_backdrills(const KiCadPcb& pcb, const BackdrillProcess& process) {

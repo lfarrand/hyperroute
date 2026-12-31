@@ -1237,6 +1237,16 @@ ParallelRunReport audit_parallel_runs(const KiCadPcb& pcb,
     }
 
     if (segs.empty()) return report;
+    // Draft and saved snapshots may enumerate copper in different orders.
+    // Canonicalize the sweep before summation and witness tie-breaking.
+    if (options.geometry_only) {
+        std::ranges::sort(segs, [](const TrackSeg& a, const TrackSeg& b) {
+            return std::tie(a.net, a.layer, a.a.x, a.a.y, a.b.x, a.b.y, a.width_um) <
+                   std::tie(b.net, b.layer, b.a.x, b.a.y, b.b.x, b.b.y, b.width_um);
+        });
+        for (auto& indices : segs_by_layer) indices.clear();
+        for (std::size_t i = 0; i < segs.size(); ++i) segs_by_layer[segs[i].layer_idx].push_back(i);
+    }
 
     // 3. Determine scan thresholds so every declared rule limit is fully covered.
     double scan_same_gap_um = options.same_layer_max_gap_um.value_or(kDefaultScanMaxGapUm);
@@ -1470,6 +1480,7 @@ ParallelRunReport audit_parallel_runs(const KiCadPcb& pcb,
     std::map<CouplingCacheKey, BackwardCouplingEstimate> coupling_cache;
     auto cached_coupling = [&](const LayerStackContext& sctx, double wa, double wb,
                                double xy_gap_um) -> BackwardCouplingEstimate {
+        if (options.geometry_only) return {false, 0, 0, 0, {}, "geometry only"};
         if (!sctx.coupling_ready) {
             BackwardCouplingEstimate e;
             e.topology = sctx.topology;

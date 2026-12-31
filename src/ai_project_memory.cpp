@@ -229,6 +229,16 @@ void validate_note(const Note& n) {
 
 } // namespace
 
+WorkspaceProfile workspace_profile(const fs::path& project_root, const std::string& workspace_id) {
+    const auto root = fs::canonical(project_root);
+    require(fs::is_directory(root) && !workspace_id.empty() && workspace_id.size() <= 256,
+            "expected project directory and workspace ID");
+    const auto path = root.generic_u8string();
+    const std::string bytes(path.begin(), path.end());
+    const auto binding = input_sha256(bytes + '\0' + workspace_id);
+    return {root / (".hyperroute-house-style-" + binding + ".json"), binding};
+}
+
 ProjectMemoryStore::ProjectMemoryStore(const fs::path& project_root) : root_(fs::canonical(project_root)) {
     require(fs::is_directory(root_), "expected project directory");
 }

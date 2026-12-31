@@ -34,6 +34,7 @@
 #include <cmath>
 #include <fstream>
 #include <mutex>
+#include <iomanip>
 #include <sstream>
 #include <thread>
 
@@ -158,7 +159,7 @@ struct Repair {
         af::Request request;
         request.board_sha256 = base;
         request.target = review.rows.at(i);
-        request.active = {af::Discipline::DFM};
+        request.active = {af::Discipline::DRC, af::Discipline::ERC, af::Discipline::SI, af::Discipline::DFM};
         request.max_attempts = 1;
         std::ostringstream details;
         details << "Board-wide cleanup of unlocked copper";
@@ -186,11 +187,12 @@ struct Repair {
             for (auto index : command.edits.remove_top_level_indices) p.touched.insert("record-" + to_string(index));
             return p;
         };
-        cb.verify = [this](const string& sha, af::Discipline) {
+        cb.verify = [this](const string& sha, af::Discipline discipline) {
             auto source = read_kicad_pcb(doc.snapshot().design->board);
             if (sha == candidate) source = read_kicad_pcb(source.write_with_edits(command.edits));
             if (input_sha256(source.raw_text) != sha) return af::Verification{};
-            return af::Verification{sha, audit(source, sha).rows, true};
+            auto rows = discipline == af::Discipline::DFM ? audit(source, sha).rows : std::vector<af::Finding>{};
+            return af::Verification{sha, std::move(rows), true};
         };
         cb.rollback = [this](const string&) { command.edits = {}; return base; };
         cb.exchange = [this](const string& expected, const string& replacement) {
@@ -348,7 +350,8 @@ void GuiPackPlan::calculate(ai_moe::Hardware hw, bool parity) {
 }
 
 namespace {
-ai_moe::Hardware planning_host(const packs::Hardware& h) {
+ai_moe::Hardware planning_host(const packs::Hardware& h, std::string& display) {
+    display = h.gpu_vendor;
     ai_moe::Hardware out{static_cast<double>(h.ram_gb), static_cast<double>(h.vram_gb), h.unified_memory};
 #ifdef _WIN32
     // Do not grant a pack a runtime backend on the strength of a display adapter.
@@ -357,8 +360,12 @@ ai_moe::Hardware planning_host(const packs::Hardware& h) {
         Microsoft::WRL::ComPtr<IDXGIAdapter1> adapter;
         for (UINT i = 0; SUCCEEDED(factory->EnumAdapters1(i, adapter.ReleaseAndGetAddressOf())); ++i) {
             DXGI_ADAPTER_DESC1 desc{};
-            if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE))
-                out.vram_total_gb = std::max(out.vram_total_gb, std::floor(static_cast<double>(desc.DedicatedVideoMemory) / 1e9));
+            if (SUCCEEDED(adapter->GetDesc1(&desc)) && !(desc.Flags & DXGI_ADAPTER_FLAG_SOFTWARE)) {
+                const auto gb = std::floor(static_cast<double>(desc.DedicatedVideoMemory) / 1e9);
+                if (display.empty() || gb > out.vram_total_gb)
+                    display = gui_path_text(std::filesystem::path(desc.Description));
+                out.vram_total_gb = std::max(out.vram_total_gb, gb);
+            }
         }
     }
 #endif
@@ -491,6 +498,25 @@ void GuiLocalAiPanel::initialize(const fs::path& preferences, const fs::path& wo
         try { s.host.verify = gui_ai::TrustedKeyStore::load(s.host.trusted_key); }
         catch (const std::exception& e) { s.pack_message = e.what(); }
     }
+}
+std::string GuiLocalAiPanel::active_pack() const {
+    const auto& s = *state_;
+    if (!s.active || !s.native || s.host.fixture_mode || !s.native->caps.sandbox_enforced ||
+        !(s.native->caps.llamacpp || s.native->caps.onnxruntime)) return {};
+    return s.pack_id + " " + s.pack_version;
+}
+local_ai_manager::Hardware GuiLocalAiPanel::detected_hardware() const {
+    auto hw = packs::probe_host(state_->registry.parent_path());
+    std::string adapter;
+    const auto budget = planning_host(hw, adapter);
+    hw.gpu_vendor = adapter;
+    if (!adapter.empty() && budget.vram_total_gb > 0)
+        hw.gpu_vendor += " " + std::to_string(static_cast<unsigned>(budget.vram_total_gb)) + " GB VRAM";
+    return hw;
+}
+
+std::string GuiLocalAiPanel::npu_summary() const {
+    return state_->native ? gui_ai::format_npu_summary(state_->native->caps) : "not probed";
 }
 bool GuiLocalAiPanel::verified() const { return state_->native != nullptr; }
 packs::SelfTestReport GuiLocalAiPanel::self_test() { return state_->test(); }
@@ -1339,7 +1365,8 @@ packs::Manifest bundle_manifest(const ai_hrpack::Inspection& info) {
 void GuiLocalAiPanel::State::refresh_packs() {
     fs::create_directories(registry);
     hardware = packs::probe_host(registry);
-    budgets = planning_host(hardware);
+    std::string adapter;
+    budgets = planning_host(hardware, adapter);
     memory_summary = to_string(static_cast<unsigned>(budgets.vram_total_gb)) + " GB VRAM · " +
                      to_string(static_cast<unsigned>(budgets.ram_total_gb)) + " GB RAM available";
 #ifdef _WIN32
@@ -1488,8 +1515,8 @@ void GuiLocalAiPanel::State::show_plan() {
         ImGui::SameLine();
         ImGui::Checkbox("FlashAttention", &plan.flash);
         plan.calculate(budgets, parity);
-        ImGui::TextWrapped("Item 634  /  %s", !parity ? "Q4_0 locked until parity passes" :
-                           plan.flash ? "Q4_0 parity verified" : "Q4_0 needs FlashAttention");
+        ImGui::TextWrapped("%s", !parity ? "Q4_0 unavailable until this runtime passes compatibility checks" :
+                           plan.flash ? "Q4_0 compatibility verified" : "Q4_0 needs FlashAttention");
         ImGui::TextWrapped("4096 tokens · GQA estimate %.1f MiB%s", static_cast<double>(plan.cache->bytes) / 1048576.,
                            plan.flash ? "" : " · FP16 values");
     }
@@ -1535,10 +1562,10 @@ void GuiLocalAiPanel::State::show_setup() {
     ImGui::SeparatorText("Native worker");
     if (native) {
         ImGui::TextWrapped("%s  /  %s", native->caps.locality.c_str(),
-                           host.fixture_mode ? "Fixture mode" : "Sandbox verified");
+                           host.fixture_mode ? "Fixture mode" : native->caps.sandbox_enforced ? "Sandbox verified" : "Sandbox unavailable");
         if (ImGui::Button("Run 2-Second Self-Test")) test();
     } else ImGui::TextWrapped("%s", worker_error.c_str());
-    if (probes && native && !native->caps.llamacpp && !native->caps.onnxruntime) {
+    if (native && !native->caps.llamacpp && !native->caps.onnxruntime) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram));
         ImGui::TextWrapped("UNAVAILABLE (no inference runtime compiled · fixture protocol check only)");
         ImGui::PopStyleColor();
@@ -1624,9 +1651,9 @@ void GuiLocalAiPanel::State::show_setup() {
 }
 
 float GuiLocalAiPanel::header_width() const {
-    const char* pill = verified() ? "100% LOCAL · ZERO NETWORK" : "Local AI: Setup";
-    return ImGui::CalcTextSize(pill).x + ImGui::CalcTextSize("Copilot").x + ImGui::CalcTextSize("View").x +
-           6 * ImGui::GetStyle().FramePadding.x + 2 * ImGui::GetStyle().ItemInnerSpacing.x;
+    const char* pill = "Local AI: Setup";
+    return ImGui::CalcTextSize(pill).x + ImGui::CalcTextSize("Copilot").x +
+           4 * ImGui::GetStyle().FramePadding.x + ImGui::GetStyle().ItemInnerSpacing.x;
 }
 void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
     auto& s = *state_;
@@ -1634,15 +1661,16 @@ void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
     ImGui::SetCursorPos({x, y});
     auto setup = [&] { s.setup = !s.setup; s.drawer = false; s.stop(); };
     if (!compact) {
-        if (ImGui::Button(verified() ? "100% LOCAL · ZERO NETWORK" : "Local AI: Setup")) setup();
+        if (ImGui::Button("Local AI: Setup")) setup();
         ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
         if (ImGui::Button("Copilot")) toggle();
-        ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
+        if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+K" : "Ctrl+K");
+        return;
     }
     if (ImGui::Button("View")) ImGui::OpenPopup("Local AI view");
     if (ImGui::BeginPopup("Local AI view")) {
         if (ImGui::MenuItem("Local AI setup", nullptr, s.setup)) setup();
-        if (ImGui::MenuItem("Copilot", "Ctrl/Cmd+K", s.drawer)) toggle();
+        if (ImGui::MenuItem("Copilot", ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+K" : "Ctrl+K", s.drawer)) toggle();
         ImGui::EndPopup();
     }
 }
@@ -1719,8 +1747,10 @@ void GuiLocalAiPanel::State::critique(const GuiPcb& pcb, Box roi) {
     const GroundTruth ground{hash, truth, parts_in_view, &routes};
     const Critique checked(view, box, ground, question.empty() ? "Review visible copper" : question,
         [&](const Tile& tile, const Manifest& manifest, std::string_view prompt) {
-            visual = "ROI " + to_string(box.x0) + ", " + to_string(box.y0) + " to " + to_string(box.x1) + ", " +
-                     to_string(box.y1) + " mm · " + to_string(manifest.entities.size()) + " visible shapes";
+            std::ostringstream label;
+            label << std::fixed << std::setprecision(2) << "ROI " << box.x0 << ", " << box.y0 << " to "
+                  << box.x1 << ", " << box.y1 << " mm · " << manifest.entities.size() << " visible shapes";
+            visual = label.str();
             if (active && host.critique) return host.critique(tile, manifest, prompt);
             visual += "\nUNKNOWN · No verified local vision model.";
             return std::vector<VisualFinding>{};

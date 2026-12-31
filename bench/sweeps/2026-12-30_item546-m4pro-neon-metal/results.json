@@ -1,0 +1,300 @@
+{
+  "item": 546,
+  "date": "2026-12-30",
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "status": "in use",
+  "speed_claim": false,
+  "automatic_selection": false,
+  "host": {
+    "model": "Mac16,11",
+    "processor": "Apple M4 Pro",
+    "arch": "arm64",
+    "physical_cores": 12,
+    "performance_cores": 8,
+    "efficiency_cores": 4,
+    "memory_bytes": 25769803776,
+    "os": "macOS 27.3.1 (26C91)",
+    "compiler": "Apple Clang 21.0.0 (clang-2100.5.3.3)",
+    "cmake": "4.5.2",
+    "build": "Release -O3 -DNDEBUG -ffp-contract=off -Werror",
+    "KR_FDTD_METAL": true,
+    "KR_BUILD_GUI": false,
+    "field_workers": 1
+  },
+  "cpu": {
+    "precision": "binary64",
+    "neon_pair_width": 2,
+    "default_backend": "reference"
+  },
+  "metal": {
+    "device": "Apple M4 Pro",
+    "driver": "macOS Version 27.3.1 (Build 26C91)",
+    "unified_memory": true,
+    "int64": true,
+    "float64": false,
+    "precision": "binary64 (software)",
+    "lanes": 64,
+    "max_buffer_bytes": 14302248960
+  },
+  "workload_columns": [
+    "nx",
+    "ny",
+    "nz",
+    "steps"
+  ],
+  "workloads": {
+    "coupon": [
+      9,
+      5,
+      9,
+      16
+    ],
+    "dense": [
+      25,
+      13,
+      9,
+      16
+    ],
+    "large": [
+      129,
+      65,
+      9,
+      16
+    ],
+    "line": [
+      25,
+      2,
+      2,
+      800
+    ]
+  },
+  "valid_hz": [
+    64000000000,
+    80000000000,
+    96000000000
+  ],
+  "line": {
+    "reference_ohms": 50,
+    "load_ohms": 100,
+    "plane": 12,
+    "s11_real_imag": {
+      "scalar": [
+        [
+          0.13443309881917856,
+          -0.00045483269360331385
+        ],
+        [
+          0.13501254530600823,
+          0.0002503413950438488
+        ],
+        [
+          0.13721329745433555,
+          0.0005629367114806271
+        ]
+      ],
+      "neon": [
+        [
+          0.13443309881917795,
+          -0.0004548326936027531
+        ],
+        [
+          0.13501254530600817,
+          0.00025034139504456423
+        ],
+        [
+          0.13721329745433627,
+          0.0005629367114807944
+        ]
+      ],
+      "metal": [
+        [
+          0.13443309881917795,
+          -0.0004548326936027531
+        ],
+        [
+          0.13501254530600817,
+          0.00025034139504456423
+        ],
+        [
+          0.13721329745433627,
+          0.0005629367114807944
+        ]
+      ]
+    }
+  },
+  "physical_verdict_changes": 0,
+  "arithmetic": {
+    "seed": 546,
+    "pairs": 1048576,
+    "operations": [
+      "add",
+      "multiply",
+      "divide_by_positive_spacing"
+    ],
+    "mismatches": 0,
+    "nan_comparison": "classification"
+  },
+  "comparison": {
+    "reference": "bench/sweeps/2026-12-29_item546-m5max-neon-metal/results.json",
+    "reference_implementation": "616a28da27ba2b45e08935b4bfa4664237357d95",
+    "matching_non_timing_rows": 48,
+    "m4_pro": {
+      "scalar": {
+        "max_abs_field_error": 0.0,
+        "max_abs_energy_error_j": 0.0,
+        "max_abs_power_error_w": 0.0,
+        "max_complex_s11_error": 0.0
+      },
+      "neon": {
+        "max_abs_field_error": 0.0,
+        "max_abs_energy_error_j": 0.0,
+        "max_abs_power_error_w": 3.3881317890172014e-21,
+        "max_complex_s11_error": 8.290355155370796e-16
+      },
+      "metal": {
+        "max_abs_field_error": 0.0,
+        "max_abs_energy_error_j": 0.0,
+        "max_abs_power_error_w": 3.3881317890172014e-21,
+        "max_complex_s11_error": 8.290355155370796e-16
+      }
+    },
+    "m5_max": {
+      "scalar": {
+        "max_abs_field_error": 0.0,
+        "max_abs_energy_error_j": 0.0,
+        "max_abs_power_error_w": 0.0,
+        "max_complex_s11_error": 0.0
+      },
+      "neon": {
+        "max_abs_field_error": 0.0,
+        "max_abs_energy_error_j": 0.0,
+        "max_abs_power_error_w": 3.3881317890172014e-21,
+        "max_complex_s11_error": 8.290355155370796e-16
+      },
+      "metal": {
+        "max_abs_field_error": 0.0,
+        "max_abs_energy_error_j": 0.0,
+        "max_abs_power_error_w": 3.3881317890172014e-21,
+        "max_complex_s11_error": 8.290355155370796e-16
+      }
+    }
+  },
+  "repeatability": {
+    "consecutive_runs": 5,
+    "profiles_per_run": 48,
+    "output_bytes": 45386496,
+    "output_sha256": [
+      "60a70a47a816dc9a8c586877aa4a5a5ac7b5f15aae41a0a48369122551f3547b",
+      "60a70a47a816dc9a8c586877aa4a5a5ac7b5f15aae41a0a48369122551f3547b",
+      "60a70a47a816dc9a8c586877aa4a5a5ac7b5f15aae41a0a48369122551f3547b",
+      "60a70a47a816dc9a8c586877aa4a5a5ac7b5f15aae41a0a48369122551f3547b",
+      "60a70a47a816dc9a8c586877aa4a5a5ac7b5f15aae41a0a48369122551f3547b"
+    ],
+    "profiles_sha256": [
+      "0c0ea8c2e8e20458c7bebd561856bc66f3c6c816ef3f257fb4f4d9dfa1e661fb",
+      "0c0ea8c2e8e20458c7bebd561856bc66f3c6c816ef3f257fb4f4d9dfa1e661fb",
+      "0c0ea8c2e8e20458c7bebd561856bc66f3c6c816ef3f257fb4f4d9dfa1e661fb",
+      "0c0ea8c2e8e20458c7bebd561856bc66f3c6c816ef3f257fb4f4d9dfa1e661fb",
+      "0c0ea8c2e8e20458c7bebd561856bc66f3c6c816ef3f257fb4f4d9dfa1e661fb"
+    ]
+  },
+  "tests": {
+    "fdtd_passed": 78,
+    "fdtd_assertions": 6940,
+    "groups": {
+      "core": {
+        "filters": "[fdtd_accel],[fdtd_cpu],[fdtd_port]",
+        "passed": 21,
+        "assertions": 1135
+      },
+      "related": {
+        "filters": "[fdtd_checkpoint],[fdtd_extract],[fdtd_matching],[fdtd_multiport_tdr],[fdtd_radiation],[fdtd_uncertainty]",
+        "passed": 50,
+        "assertions": 4975
+      },
+      "hardware": {
+        "filters": "[fdtd_metal],[fdtd_metal_long]",
+        "passed": 5,
+        "assertions": 383
+      },
+      "record": {
+        "filters": "[fdtd_record_cpu],[fdtd_record_metal]",
+        "passed": 2,
+        "assertions": 447
+      },
+      "additional": {
+        "filters": "[field_mesh],[golden],[rf_record],[em3d_radiation],*NEON*,Metal can run*,Pro routing respects discrete budgets*",
+        "passed": 54,
+        "assertions": 4552
+      }
+    }
+  },
+  "columns": [
+    "backend",
+    "case",
+    "separate_cpml",
+    "compact_coefficients",
+    "steps",
+    "peak_host_bytes",
+    "peak_device_bytes",
+    "uploaded_bytes",
+    "downloaded_bytes",
+    "spans",
+    "coefficients",
+    "vector_pairs",
+    "max_abs_field_error",
+    "max_abs_energy_error_j",
+    "max_abs_power_error_w",
+    "max_complex_s11_error"
+  ],
+  "rows": [
+    ["scalar", "coupon", false, true, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "coupon", false, false, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "coupon", true, true, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "coupon", true, false, 16, 40392, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "dense", false, true, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "dense", false, false, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "dense", true, true, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "dense", true, false, 16, 260232, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "large", false, true, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "large", false, false, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "large", true, true, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "large", true, false, 16, 6331752, 0, 0, 0, 0, 0, 0, 0.0, 0.0, null, null],
+    ["scalar", "line", false, true, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0],
+    ["scalar", "line", false, false, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0],
+    ["scalar", "line", true, true, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0],
+    ["scalar", "line", true, false, 800, 8608, 0, 0, 0, 0, 0, 0, null, null, 0.0, 0.0],
+    ["neon", "coupon", false, true, 16, 106424, 0, 0, 0, 471, 71, 3504, 0.0, 0.0, null, null],
+    ["neon", "coupon", false, false, 16, 140216, 0, 0, 0, 471, 471, 3504, 0.0, 0.0, null, null],
+    ["neon", "coupon", true, true, 16, 106424, 0, 0, 0, 471, 71, 3504, 0.0, 0.0, null, null],
+    ["neon", "coupon", true, false, 16, 140216, 0, 0, 0, 471, 471, 3504, 0.0, 0.0, null, null],
+    ["neon", "dense", false, true, 16, 549352, 0, 0, 0, 1644, 71, 54784, 0.0, 0.0, null, null],
+    ["neon", "dense", false, false, 16, 718312, 0, 0, 0, 1644, 1644, 54784, 0.0, 0.0, null, null],
+    ["neon", "dense", true, true, 16, 557544, 0, 0, 0, 1644, 71, 54784, 0.0, 0.0, null, null],
+    ["neon", "dense", true, false, 16, 726504, 0, 0, 0, 1644, 1644, 54784, 0.0, 0.0, null, null],
+    ["neon", "large", false, true, 16, 12028184, 0, 0, 0, 8571, 71, 2070384, 0.0, 0.0, null, null],
+    ["neon", "large", false, false, 16, 13458712, 0, 0, 0, 8571, 8571, 2070384, 0.0, 0.0, null, null],
+    ["neon", "large", true, true, 16, 12126488, 0, 0, 0, 8571, 71, 2070384, 0.0, 0.0, null, null],
+    ["neon", "large", true, false, 16, 13557016, 0, 0, 0, 8571, 8571, 2070384, 0.0, 0.0, null, null],
+    ["neon", "line", false, true, 800, 19552, 0, 0, 0, 49, 20, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16],
+    ["neon", "line", false, false, 800, 22368, 0, 0, 0, 49, 49, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16],
+    ["neon", "line", true, true, 800, 19744, 0, 0, 0, 49, 20, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16],
+    ["neon", "line", true, false, 800, 22560, 0, 0, 0, 49, 49, 18400, null, null, 3.3881317890172014e-21, 8.290355155370796e-16],
+    ["metal", "coupon", false, true, 16, 127744, 51512, 186560, 311040, 471, 71, 0, 0.0, 0.0, null, null],
+    ["metal", "coupon", false, false, 16, 196736, 86712, 221760, 311040, 471, 471, 0, 0.0, 0.0, null, null],
+    ["metal", "coupon", true, true, 16, 127744, 51512, 186560, 311040, 471, 71, 0, 0.0, 0.0, null, null],
+    ["metal", "coupon", true, false, 16, 196736, 86712, 221760, 311040, 471, 471, 0, 0.0, 0.0, null, null],
+    ["metal", "dense", false, true, 16, 608208, 271176, 1252256, 2246400, 1644, 71, 0, 0.0, 0.0, null, null],
+    ["metal", "dense", false, false, 16, 915592, 409600, 1390680, 2246400, 1644, 1644, 0, 0.0, 0.0, null, null],
+    ["metal", "dense", true, true, 16, 616400, 271176, 1252256, 2246400, 1644, 71, 0, 0.0, 0.0, null, null],
+    ["metal", "dense", true, false, 16, 923784, 409600, 1390680, 2246400, 1644, 1644, 0, 0.0, 0.0, null, null],
+    ["metal", "large", false, true, 16, 12308704, 5572472, 31070240, 57957120, 8571, 71, 0, 0.0, 0.0, null, null],
+    ["metal", "large", false, false, 16, 14487232, 6320472, 31818240, 57957120, 8571, 8571, 0, 0.0, 0.0, null, null],
+    ["metal", "large", true, true, 16, 12407008, 5572472, 31070240, 57957120, 8571, 71, 0, 0.0, 0.0, null, null],
+    ["metal", "large", true, false, 16, 14585536, 6320472, 31818240, 57957120, 8571, 8571, 0, 0.0, 0.0, null, null],
+    ["metal", "line", false, true, 800, 22880, 9408, 2079328, 3993600, 49, 20, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16],
+    ["metal", "line", false, false, 800, 28248, 11960, 2081880, 3993600, 49, 49, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16],
+    ["metal", "line", true, true, 800, 23072, 9408, 2079328, 3993600, 49, 20, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16],
+    ["metal", "line", true, false, 800, 28440, 11960, 2081880, 3993600, 49, 49, 0, null, null, 3.3881317890172014e-21, 8.290355155370796e-16]
+  ]
+}

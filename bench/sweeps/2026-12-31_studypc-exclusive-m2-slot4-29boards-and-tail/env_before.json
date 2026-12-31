@@ -1,0 +1,133 @@
+{
+  "label": "before",
+  "utc": "2026-12-31T03:27:37.949987+00:00",
+  "commit": "42e19c1289a8b89e789c64ddaf40f9186fc13993",
+  "page_mode": "ordinary",
+  "hyperroute_sha256": "1e5ccb750224ec6998d6fedf2110705790736a139c6717e61302252081aa9026",
+  "probe_slot4_sha256": "eb0a0d144b19ec9f17357d7ad98f2530eac118432804399110b3d4b4035e3be6",
+  "power": {
+    "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+    "ac": true
+  },
+  "power_checks": {
+    "high_performance": true,
+    "ac_power": true,
+    "standby_idle_zero": true,
+    "hibernate_idle_zero": true
+  },
+  "memory": {
+    "uptime_s": 158623.046,
+    "commit_total_bytes": 50600534016,
+    "total_phys_bytes": 134877642752,
+    "commit_fraction": 0.3751587956577754
+  },
+  "kicad_cli": "10.0.9",
+  "kicad_pcbnew": "10.0.9",
+  "rx9070xt_vulkan": {
+    "deviceName": "AMD Radeon RX 9070 XT",
+    "driverID": "DRIVER_ID_AMD_PROPRIETARY",
+    "driverName": "AMD proprietary driver",
+    "driverInfo": "26.30.02 (LLPC)",
+    "conformanceVersion": "1.4.3.3"
+  },
+  "cpu": {
+    "interval_s": 2.1375,
+    "logical_cpus": 32,
+    "wmiprvse_host_pct": 2.844351,
+    "msmpeng_host_pct": 0.022755,
+    "forbidden_processes": [],
+    "top": [
+      {
+        "name": "WmiPrvSE.exe",
+        "pid": 26592,
+        "one_core_pct": 87.37845,
+        "host_pct": 2.730577
+      },
+      {
+        "name": "System.exe",
+        "pid": 4,
+        "one_core_pct": 14.56308,
+        "host_pct": 0.455096
+      },
+      {
+        "name": "svchost.exe",
+        "pid": 80880,
+        "one_core_pct": 11.65046,
+        "host_pct": 0.364077
+      },
+      {
+        "name": "pwsh.exe",
+        "pid": 41652,
+        "one_core_pct": 8.73785,
+        "host_pct": 0.273058
+      },
+      {
+        "name": "firefox.exe",
+        "pid": 20924,
+        "one_core_pct": 5.09708,
+        "host_pct": 0.159284
+      },
+      {
+        "name": "firefox.exe",
+        "pid": 9912,
+        "one_core_pct": 5.09708,
+        "host_pct": 0.159284
+      },
+      {
+        "name": "WmiPrvSE.exe",
+        "pid": 65800,
+        "one_core_pct": 3.64077,
+        "host_pct": 0.113774
+      },
+      {
+        "name": "Taskmgr.exe",
+        "pid": 58212,
+        "one_core_pct": 2.91262,
+        "host_pct": 0.091019
+      },
+      {
+        "name": "audiodg.exe",
+        "pid": 6388,
+        "one_core_pct": 2.91262,
+        "host_pct": 0.091019
+      },
+      {
+        "name": "dwm.exe",
+        "pid": 4024,
+        "one_core_pct": 2.91262,
+        "host_pct": 0.091019
+      },
+      {
+        "name": "T3 Code (Nightly).exe",
+        "pid": 86280,
+        "one_core_pct": 2.18446,
+        "host_pct": 0.068264
+      },
+      {
+        "name": "Yealink USB Connect.exe",
+        "pid": 34660,
+        "one_core_pct": 2.18446,
+        "host_pct": 0.068264
+      },
+      {
+        "name": "bun.exe",
+        "pid": 62572,
+        "one_core_pct": 1.45631,
+        "host_pct": 0.04551
+      },
+      {
+        "name": "MEGAsync.exe",
+        "pid": 45484,
+        "one_core_pct": 1.45631,
+        "host_pct": 0.04551
+      },
+      {
+        "name": "explorer.exe",
+        "pid": 15368,
+        "one_core_pct": 1.45631,
+        "host_pct": 0.04551
+      }
+    ]
+  }
+}

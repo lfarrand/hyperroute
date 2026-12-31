@@ -43,6 +43,8 @@ struct Hardware {
     double gpu_bandwidth_gbps = 0;
     double ram_bandwidth_gbps = 0;
     double pcie_bandwidth_gbps = 0;
+    // Additional hard ceiling from ai_gpu::Admission after foreground claims.
+    std::uint64_t gpu_budget_bytes = UINT64_MAX;
 };
 
 enum class Status { Ok, InvalidSpec, InvalidHardware, InsufficientSystemMemory, InsufficientVram };

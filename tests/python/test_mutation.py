@@ -51,8 +51,9 @@ class MutationRunnerTest(unittest.TestCase):
     def test_main_prepares_real_build_inputs_and_reports_a_survivor(self, configure):
         def inspect_copy(source, build):
             self.assertEqual(configure.call_args.args[0][:5], ["cmake", "-S", source, "-B", build])
-            for required in ("cmake/build_commit.cmake", "tools/pin_permutation.cpp",
-                             "fuzz/fuzz_dsn.cpp", "include/kr/version.hpp.in", "tests/CMakeLists.txt"):
+            for required in ("cmake/build_commit.cmake", "experiments/gpu_bga/connections.hpp",
+                             "tools/pin_permutation.cpp", "fuzz/fuzz_dsn.cpp",
+                             "include/kr/version.hpp.in", "tests/CMakeLists.txt"):
                 self.assertTrue((source / required).is_file(), required)
             self.assertTrue(any((source / "docs/troubleshooting").glob("*.md")))
             for name, old, *_ in mutation.MUTATIONS:

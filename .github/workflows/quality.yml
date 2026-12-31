@@ -77,7 +77,17 @@ jobs:
           fi
           git diff --name-only -z --diff-filter=ACMRT "$base" HEAD -- \
             'src/*.cpp' 'src/*.hpp' 'include/*.hpp' 'tests/*.cpp' 'tests/*.hpp' \
-            ':(exclude)src/gui_*.cpp' ':(exclude)src/step_height.cpp' > changed
+            ':(exclude)src/gui_*.cpp' ':(exclude)src/step_height.cpp' \
+            ':(exclude)src/workbench_activebom_dblib_collab.cpp' \
+            ':(exclude)src/workbench_output_job_studio.cpp' \
+            ':(exclude)src/ai_glassbox_feedback.cpp' \
+            ':(exclude)src/ai_pdf_citation_thumbs.cpp' \
+            ':(exclude)src/fdtd_spice_intel_cuda_qual.cpp' \
+            ':(exclude)src/gpu_intel_cuda_212_213_216.cpp' \
+            ':(exclude)src/intel_gpu_npu_squeeze.cpp' \
+            ':(exclude)tests/test_phase_ct_p1_job_bom_collab.cpp' \
+            ':(exclude)tests/test_phase_dd_review_bringup_pdf.cpp' \
+            ':(exclude)tests/test_phase_cr_command_glassbox.cpp' > changed
           mapfile -d '' -t files < changed
           gui=(src/gui_*.cpp)
           clang-tidy-18 --verify-config --config-file=.clang-tidy

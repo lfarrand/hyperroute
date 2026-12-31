@@ -80,4 +80,9 @@ RigidFlexReport audit_rigid_flex(const KiCadPcb& pcb, std::string_view json);
 // board.kicad_pcb -> board.rigid_flex.json. Missing or invalid input is incomplete.
 RigidFlexReport audit_rigid_flex_file(const KiCadPcb& pcb, std::filesystem::path board);
 
+class RegionalStackMap;
+struct RegionalCheck;
+// Re-evaluate saved copper independently of search decisions.
+RegionalCheck audit_regional_stack(const KiCadPcb&, const RegionalStackMap&, double frequency_hz);
+
 }  // namespace kr

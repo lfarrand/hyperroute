@@ -19,6 +19,11 @@
 
 namespace kr {
 
+bool ChannelStateAuditReport::declared_delays() const {
+    return complete && !has_unmodeled_package_delay && source_p.declared() && source_n.declared() &&
+           load_p.declared() && load_n.declared();
+}
+
 const char* channel_finding_kind_name(ChannelFindingKind kind) {
     switch (kind) {
         case ChannelFindingKind::ChannelBarrelSkewExceeded: return "channel_barrel_skew_exceeded";
@@ -732,37 +737,6 @@ CheckStatus combine_statuses(const std::vector<CheckStatus>& statuses) {
     return any_unavail ? CheckStatus::Unavailable : CheckStatus::Pass;
 }
 
-// Resolve endpoint pad package delay from explicit spec overrides or KiCad die_delay / die_length.
-bool resolve_endpoint_package_delay(const KiCadPad* pad_p,
-                                    const KiCadPad* pad_n,
-                                    const std::optional<double>& spec_p_ps,
-                                    const std::optional<double>& spec_n_ps,
-                                    double& out_p_ps,
-                                    double& out_n_ps) {
-    if (spec_p_ps && spec_n_ps) {
-        out_p_ps = *spec_p_ps;
-        out_n_ps = *spec_n_ps;
-        return true;
-    }
-    if (!pad_p || !pad_n) return false;
-    auto pad_delay = [](const KiCadPad& pad) -> std::optional<double> {
-        if (pad.package_delay_ps) return *pad.package_delay_ps;
-        if (pad.package_length_um && *pad.package_length_um > 0.0) {
-            // Nominal FR4 package trace estimate (~150 um/ps, i.e. er ~ 4.0) only when die_length is present.
-            return (*pad.package_length_um) / 149.896229;
-        }
-        return std::nullopt;
-    };
-    const auto dp = pad_delay(*pad_p);
-    const auto dn = pad_delay(*pad_n);
-    if (dp && dn) {
-        out_p_ps = *dp;
-        out_n_ps = *dn;
-        return true;
-    }
-    return false;
-}
-
 ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                                                const DiffChannelSpec& spec,
                                                const DiffChannelMuxStateSpec& state_spec,
@@ -873,12 +847,13 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                 ParsedPin out_n = direct_in ? mn_out : mp_out;
                 if (mm.polarity_inverted) std::swap(out_p, out_n);
                 apply_transition(out_p, out_n, "mux_swap");
-
-                if (mm.package_delay_p_ps && mm.package_delay_n_ps) {
-                    modeled_pkg_delay_p_sum += *mm.package_delay_p_ps;
-                    modeled_pkg_delay_n_sum += *mm.package_delay_n_ps;
-                    any_modeled_pkg = true;
-                } else {
+                const bool reversed = crossed_in;
+                const auto dp = reversed ? mm.package_delay_n_ps : mm.package_delay_p_ps;
+                const auto dn = reversed ? mm.package_delay_p_ps : mm.package_delay_n_ps;
+                modeled_pkg_delay_p_sum += dp.value_or(0);
+                modeled_pkg_delay_n_sum += dn.value_or(0);
+                any_modeled_pkg |= dp || dn;
+                if (!dp || !dn) {
                     ChannelUnmodeledPackageDelay u;
                     u.component = incoming_transition_name;
                     u.role = "mux";
@@ -927,12 +902,13 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
                     incoming_transition_kind = sc.kind.empty() ? "series_passive" : sc.kind;
 
                     apply_transition(out_p, out_n, "series_component_swap");
-
-                    if (sc.package_delay_p_ps && sc.package_delay_n_ps) {
-                        modeled_pkg_delay_p_sum += *sc.package_delay_p_ps;
-                        modeled_pkg_delay_n_sum += *sc.package_delay_n_ps;
-                        any_modeled_pkg = true;
-                    } else {
+                    const bool reversed = current_p_pin == sn_in || current_p_pin == sn_out;
+                    const auto dp = reversed ? sc.package_delay_n_ps : sc.package_delay_p_ps;
+                    const auto dn = reversed ? sc.package_delay_p_ps : sc.package_delay_n_ps;
+                    modeled_pkg_delay_p_sum += dp.value_or(0);
+                    modeled_pkg_delay_n_sum += dn.value_or(0);
+                    any_modeled_pkg |= dp || dn;
+                    if (!dp || !dn) {
                         ChannelUnmodeledPackageDelay u;
                         u.component = incoming_transition_name;
                         u.role = incoming_transition_kind;
@@ -1294,45 +1270,29 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         st.legs.push_back(std::move(lr));
     }
 
-    // Check start and end IC/connector internal package delays.
-    if (first_src_p && first_src_n) {
-        double sp = 0.0, sn = 0.0;
-        if (resolve_endpoint_package_delay(first_src_p, first_src_n,
-                                           spec.source_package_delay_p_ps, spec.source_package_delay_n_ps,
-                                           sp, sn)) {
-            modeled_pkg_delay_p_sum += sp;
-            modeled_pkg_delay_n_sum += sn;
-            any_modeled_pkg = true;
-        } else {
-            ChannelUnmodeledPackageDelay u;
-            u.component = first_comp;
-            u.role = "source_ic";
-            u.state = state_spec.state;
-            u.pins_p = {first_src_p->footprint_ref + "." + first_src_p->pad_number};
-            u.pins_n = {first_src_n->footprint_ref + "." + first_src_n->pad_number};
-            u.reason = "internal package delay for source component " + first_comp + " is not modeled";
-            st.unmodeled_package_delays.push_back(std::move(u));
-        }
-    }
-    if (last_dst_p && last_dst_n) {
-        double lp = 0.0, ln = 0.0;
-        if (resolve_endpoint_package_delay(last_dst_p, last_dst_n,
-                                           spec.load_package_delay_p_ps, spec.load_package_delay_n_ps,
-                                           lp, ln)) {
-            modeled_pkg_delay_p_sum += lp;
-            modeled_pkg_delay_n_sum += ln;
-            any_modeled_pkg = true;
-        } else {
-            ChannelUnmodeledPackageDelay u;
-            u.component = last_comp;
-            u.role = "load_connector";
-            u.state = state_spec.state;
-            u.pins_p = {last_dst_p->footprint_ref + "." + last_dst_p->pad_number};
-            u.pins_n = {last_dst_n->footprint_ref + "." + last_dst_n->pad_number};
-            u.reason = "internal package delay for load component " + last_comp + " is not modeled";
-            st.unmodeled_package_delays.push_back(std::move(u));
-        }
-    }
+    // Resolve each leg independently. An override on P must not mask N's pad table.
+    auto endpoint = [&](const KiCadPad* p, const KiCadPad* n, auto ps_p, auto ps_n,
+                        EndpointDelay& dp, EndpointDelay& dn, const std::string& component, const char* role) {
+        if (!p || !n) return;
+        dp = resolve_endpoint_delay(*p, ps_p);
+        dn = resolve_endpoint_delay(*n, ps_n);
+        modeled_pkg_delay_p_sum += dp.ps.value_or(0);
+        modeled_pkg_delay_n_sum += dn.ps.value_or(0);
+        any_modeled_pkg |= dp.ps || dn.ps;
+        if (dp.ps && dn.ps) return;
+        ChannelUnmodeledPackageDelay u;
+        u.component = component;
+        u.role = role;
+        u.state = state_spec.state;
+        u.pins_p = {p->footprint_ref + "." + p->pad_number};
+        u.pins_n = {n->footprint_ref + "." + n->pad_number};
+        u.reason = "internal package delay for " + component + " is not modeled";
+        st.unmodeled_package_delays.push_back(std::move(u));
+    };
+    endpoint(first_src_p, first_src_n, spec.source_package_delay_p_ps, spec.source_package_delay_n_ps,
+             st.source_p, st.source_n, first_comp, "source_ic");
+    endpoint(last_dst_p, last_dst_n, spec.load_package_delay_p_ps, spec.load_package_delay_n_ps,
+             st.load_p, st.load_n, last_comp, "load_connector");
 
     // Aggregate end-to-end planar, via-barrel-included, via-balance, and delay totals.
     st.end_to_end_planar_mismatch_um = st.total_planar_p_um - st.total_planar_n_um;
@@ -1349,7 +1309,8 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
     }
 
     st.has_unmodeled_package_delay = !st.unmodeled_package_delays.empty();
-    st.package_delay_status = st.has_unmodeled_package_delay ? "unmodeled_package_delay" : "complete";
+    st.package_delay_status = st.has_unmodeled_package_delay ? "unmodeled_package_delay" :
+                              st.declared_delays() ? "complete" : "estimated";
     for (const auto& u : st.unmodeled_package_delays) {
         ChannelFinding f;
         f.kind = channel_finding_kind_name(ChannelFindingKind::UnmodeledPackageDelay);
@@ -1365,6 +1326,8 @@ ChannelStateAuditReport evaluate_channel_state(const KiCadPcb& pcb,
         st.total_delay_p_ps = pcb_delay_p_sum + modeled_pkg_delay_p_sum;
         st.total_delay_n_ps = pcb_delay_n_sum + modeled_pkg_delay_n_sum;
         st.cumulative_signed_delay_skew_ps = *st.total_delay_p_ps - *st.total_delay_n_ps;
+        if (spec.skew_budget_ps)
+            st.skew_margin_ps = *spec.skew_budget_ps - std::abs(*st.cumulative_signed_delay_skew_ps);
         if (!st.has_unmodeled_package_delay) {
             st.delay_scope = "pcb_plus_full_package";
         } else if (any_modeled_pkg) {
@@ -1695,6 +1658,15 @@ void write_channel_report_body(std::ostringstream& o, const DiffChannelAuditRepo
 
         o << i3 << "\"delay_available\": " << (st.delay_available ? "true" : "false") << ",\n";
         o << i3 << "\"delay_scope\": " << json_escape(st.delay_scope) << ",\n";
+        auto endpoint_json = [&](const char* key, const EndpointDelay& d) {
+            o << i3 << "\"" << key << "\": {\"source\":" << json_escape(d.source)
+              << ",\"ps\":" << json_opt_num(d.ps, 1.0, 4) << "},\n";
+        };
+        endpoint_json("source_package_p", st.source_p);
+        endpoint_json("source_package_n", st.source_n);
+        endpoint_json("load_package_p", st.load_p);
+        endpoint_json("load_package_n", st.load_n);
+        o << i3 << "\"skew_margin_ps\": " << json_opt_num(st.skew_margin_ps, 1.0, 4) << ",\n";
         o << i3 << "\"package_delay_status\": " << json_escape(st.package_delay_status) << ",\n";
         o << i3 << "\"has_unmodeled_package_delay\": " << (st.has_unmodeled_package_delay ? "true" : "false") << ",\n";
         o << i3 << "\"total_delay_p_ps\": " << json_opt_num(st.total_delay_p_ps, 1.0, 3) << ",\n";

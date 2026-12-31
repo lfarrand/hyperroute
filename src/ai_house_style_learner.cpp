@@ -2,10 +2,12 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_house_style_learner.hpp"
 
+#include "kr/ai_project_memory.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
 #include <array>
+#include <charconv>
 #include <fstream>
 #include <limits>
 #include <stdexcept>
@@ -16,6 +18,7 @@ namespace fs = std::filesystem;
 using Json = detail::JsonValue;
 using Kind = Json::Kind;
 
+constexpr std::array record_names{"preference", "observed", "notes", "feedback", "approved_part", "erratum", "auto_fix"};
 constexpr int max_count = 64;
 constexpr std::size_t max_bytes = 32768;
 constexpr std::array strategies{"clean-reroute", "footprint-move", "stitching-via", "clearance-waiver"};
@@ -179,10 +182,32 @@ bool valid_key(FixStrategyKind strategy, Discipline discipline) {
            static_cast<std::size_t>(discipline) < disciplines.size();
 }
 
+bool can_promote(const FixCandidate& fix) {
+    return fix.verification == Verification::Verified && valid_key(fix.strategy, fix.discipline);
+}
+
+int feedback_score(const Counts& c) {
+    // Modified is neutral. Two prior observations temper small samples.
+    return 1000 * (c.accepted - c.rejected) / (c.total() + 2);
+}
+
+void sort_fixes(std::vector<RankedFix>& ranked) {
+    std::stable_sort(ranked.begin(), ranked.end(), [](const RankedFix& a, const RankedFix& b) {
+        if (a.eligible != b.eligible) return a.eligible;
+        return a.score > b.score;
+    });
+}
+
 }  // namespace
 
 Learner::Learner(const fs::path& workspace)
     : file_(fs::absolute(workspace) / ".hyperroute-house-style.json") {}
+
+Learner::Learner(const fs::path& workspace, const std::string& workspace_id) {
+    auto profile = ai_memory::workspace_profile(workspace, workspace_id);
+    file_ = std::move(profile.file);
+    binding_ = std::move(profile.binding);
+}
 
 bool Learner::set_preferences(const Preferences& preferences, std::string_view local_notes) {
     if (!learning_opt_in_ || !valid(preferences) || !valid_notes(local_notes)) return false;
@@ -245,16 +270,12 @@ std::vector<RankedFix> Learner::rank_fix_candidates(const std::vector<FixCandida
     std::vector<RankedFix> ranked;
     for (std::size_t i = 0; i < candidates.size(); ++i) {
         const auto& fix = candidates[i];
-        const bool eligible = fix.verification == Verification::Verified && valid_key(fix.strategy, fix.discipline);
+        const bool eligible = can_promote(fix);
         const auto c = eligible ? counts(fix.strategy, fix.discipline) : Counts{};
-        // Modified is neutral. Two prior observations temper small samples.
-        const int score = 1000 * (c.accepted - c.rejected) / (c.total() + 2);
+        const int score = feedback_score(c);
         ranked.push_back({i, eligible, score, {}});
     }
-    std::stable_sort(ranked.begin(), ranked.end(), [](const RankedFix& a, const RankedFix& b) {
-        if (a.eligible != b.eligible) return a.eligible;
-        return a.score > b.score;
-    });
+    sort_fixes(ranked);
 
     auto evidence = [](const FixCandidate& fix, const Counts& c, bool omit_subject) {
         const bool negative = c.rejected > c.accepted;
@@ -296,6 +317,135 @@ std::vector<RankedFix> Learner::rank_fix_candidates(const std::vector<FixCandida
     return ranked;
 }
 
+namespace {
+
+std::string feedback_key(FixStrategyKind strategy, Discipline discipline) {
+    return std::string(strategies[static_cast<int>(strategy)]) + "/" + disciplines[static_cast<int>(discipline)];
+}
+
+bool valid_record(EntryKind kind, const std::string& key, const std::string& value) {
+    // Pattern IDs must be distinguishable in a single-line inspector.
+    if (key.empty() || key.size() > 128 || key.front() == ' ' || key.back() == ' ' ||
+        !std::all_of(key.begin(), key.end(), [](unsigned char c) { return c >= 32 && c < 127; }) ||
+        value.empty() || value.find('\0') != value.npos || !valid_notes(value))
+        return false;
+    if (kind == EntryKind::AutoFix)
+        return value == "accepted" || value == "tweaked" || value == "rejected";
+    return kind == EntryKind::ApprovedPart || kind == EntryKind::Erratum;
+}
+
+} // namespace
+
+std::vector<MemoryEntry> Learner::list_entries() const {
+    std::vector<MemoryEntry> rows;
+    if (!learning_opt_in_) return rows;
+    auto append = [&](EntryKind kind, const Preferences& p) {
+        for (auto field : codes)
+            if (!(p.*field.member).empty()) rows.push_back({kind, field.name, p.*field.member});
+        for (auto field : dimensions)
+            if (p.*field.member) rows.push_back({kind, field.name, std::to_string(p.*field.member)});
+    };
+    append(EntryKind::Preference, explicit_);
+    append(EntryKind::Observed, observed_);
+    if (!notes_.empty()) rows.push_back({EntryKind::Notes, "notes", notes_});
+    for (const auto& [key, c] : feedback_)
+        rows.push_back({EntryKind::Feedback, feedback_key(key.first, key.second), {}, c});
+    for (const auto& [key, value] : records_) rows.push_back({key.first, key.second, value});
+    return rows;
+}
+
+bool Learner::edit(const MemoryEntry& row, bool erase) {
+    if (row.kind == EntryKind::Feedback) {
+        const auto& c = row.counts;
+        if (!erase && (c.accepted < 0 || c.accepted > max_count || c.rejected < 0 || c.rejected > max_count ||
+            c.modified < 0 || c.modified > max_count || !c.total() || c.total() > max_count ||
+            static_cast<std::size_t>(c.last_reason) >= reasons.size())) return false;
+        for (std::size_t i = 0; i < strategies.size(); ++i) {
+            for (std::size_t j = 0; j < disciplines.size(); ++j) {
+                const auto key = std::pair{static_cast<FixStrategyKind>(i), static_cast<Discipline>(j)};
+                if (feedback_key(key.first, key.second) != row.key) continue;
+                if (erase) return feedback_.erase(key) != 0;
+                feedback_[key] = c;
+                return true;
+            }
+        }
+        return false;
+    }
+    if (row.kind == EntryKind::Notes) {
+        if (row.key != "notes" || !valid_notes(row.value) || (erase ? notes_.empty() : row.value.empty()))
+            return false;
+        notes_ = row.value;
+        return true;
+    }
+    if (row.kind == EntryKind::Preference || row.kind == EntryKind::Observed) {
+        auto& p = row.kind == EntryKind::Preference ? explicit_ : observed_;
+        for (auto field : codes) {
+            if (row.key != field.name) continue;
+            if (erase ? (p.*field.member).empty() : row.value.empty()) return false;
+            p.*field.member = row.value;
+            return valid(p);
+        }
+        for (auto field : dimensions) {
+            if (row.key != field.name) continue;
+            int n = 0;
+            if (erase) {
+                if (!(p.*field.member)) return false;
+            } else {
+                const auto end = row.value.data() + row.value.size();
+                const auto parsed = std::from_chars(row.value.data(), end, n);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || n <= 0) return false;
+            }
+            p.*field.member = n;
+            return true;
+        }
+        return false;
+    }
+    const auto key = std::pair{row.kind, row.key};
+    if (erase) return records_.erase(key) != 0;
+    if (!valid_record(row.kind, row.key, row.value)) return false;
+    records_[key] = row.value;
+    return true;
+}
+
+bool Learner::persist_edit(const MemoryEntry& row, bool erase) {
+    if (!learning_opt_in_ || binding_.empty()) return false;
+    auto next = *this;
+    if (!next.edit(row, erase) || !next.save()) return false;
+    *this = std::move(next);
+    return true;
+}
+
+bool Learner::upsert_entry(const MemoryEntry& row) {
+    return persist_edit(row, false);
+}
+
+bool Learner::delete_entry(EntryKind kind, std::string_view key) {
+    return persist_edit({kind, std::string(key), {}}, true);
+}
+
+std::vector<RankedFix> Learner::rerank_autofix_candidates(const std::vector<AutoFixCandidate>& candidates) const {
+    std::vector<RankedFix> ranked;
+    for (std::size_t i = 0; i < candidates.size(); ++i) {
+        const auto& [fix, pattern] = candidates[i];
+        const bool eligible = can_promote(fix);
+        const auto c = counts(fix.strategy, fix.discipline);
+        const auto record = records_.find({EntryKind::AutoFix, pattern});
+        RankedFix row{i, eligible, 0, "No preference"};
+        if (!eligible) row.explanation = "Verification did not pass";
+        else if (learning_opt_in_ && record != records_.end()) {
+            // Explicit decisions outrank any aggregate, even after many old votes.
+            row.score = record->second == "accepted" ? 2000 : record->second == "tweaked" ? 1000 : -1000;
+            row.explanation = "Last choice for this pattern was " + record->second;
+        } else if (c.total()) {
+            row.score = feedback_score(c);
+            row.explanation = "Workspace feedback for " + feedback_key(fix.strategy, fix.discipline);
+        }
+        ranked.push_back(std::move(row));
+    }
+    sort_fixes(ranked);
+    return ranked;
+}
+
 std::string Learner::audit_json() const {
     if (!learning_opt_in_) return {};
     std::string out = R"({"schema_version":1,"preferences":)" + style_json(explicit_) +
@@ -310,6 +460,14 @@ std::string Learner::audit_json() const {
                R"(,"modified":)" + std::to_string(c.modified) +
                R"(,"decayed":)" + (c.decayed ? "true" : "false") +
                R"(,"last_reason":)" + quote(reasons[static_cast<std::size_t>(c.last_reason)]) + "}";
+    }
+    if (!binding_.empty()) {
+        out += R"(],"workspace_sha256":)" + quote(binding_) + R"(,"entries":[)";
+        for (const auto& [key, value] : records_) {
+            if (out.back() != '[') out += ',';
+            out += R"({"kind":)" + quote(record_names[static_cast<int>(key.first)]) +
+                   R"(,"key":)" + quote(key.second) + R"(,"value":)" + quote(value) + "}";
+        }
     }
     return out + "]}\n";
 }
@@ -331,6 +489,12 @@ bool Learner::import_profile(std::string_view json) {
 
 bool Learner::save() const {
     if (!learning_opt_in_) return false;
+    if (!binding_.empty() && !profile_seen_) {
+        std::error_code error;
+        if (fs::symlink_status(file_, error).type() != fs::file_type::not_found) return false;
+    }
+    const auto text = audit_json();
+    if (text.size() > max_bytes) return false;
     // An exclusive staging directory on the same filesystem prevents
     // concurrent writers from sharing a temporary file or following a link.
     auto staging = file_;
@@ -339,12 +503,13 @@ bool Learner::save() const {
     if (!fs::create_directory(staging, ec)) return false;
     const auto temp = staging / "profile";
     std::ofstream out(temp, std::ios::binary);
-    out << audit_json();
+    out << text;
     out.close();
     if (out) fs::rename(temp, file_, ec);
     const bool saved = out && !ec;
     if (!saved) fs::remove(temp, ec);
     fs::remove(staging, ec);
+    if (saved && !binding_.empty()) profile_seen_ = true;
     return saved;
 }
 
@@ -358,7 +523,18 @@ bool Learner::load() {
     if (!in.eof() || in.bad()) return false;
     text.resize(static_cast<std::size_t>(in.gcount()));
     try {
-        const auto root = parse(text, 5);
+        const auto root = parse(text, binding_.empty() ? 5 : 7);
+        decltype(records_) records;
+        if (!binding_.empty()) {
+            require(field(root, "workspace_sha256", Kind::String).str_val == binding_);
+            for (const auto& row : field(root, "entries", Kind::Array).arr_val) {
+                require(row.obj_val.size() == 3);
+                const auto kind = read_enum<EntryKind>(row, "kind", record_names);
+                const auto& key = field(row, "key", Kind::String).str_val;
+                const auto& value = field(row, "value", Kind::String).str_val;
+                require(valid_record(kind, key, value) && records.emplace(std::pair{kind, key}, value).second);
+            }
+        }
         auto preferences = read_style(root, "preferences");
         auto observed = read_style(root, "observed");
         const auto& notes = field(root, "notes", Kind::String).str_val;
@@ -379,6 +555,8 @@ bool Learner::load() {
         explicit_ = std::move(preferences);
         observed_ = std::move(observed);
         feedback_ = std::move(feedback);
+        records_ = std::move(records);
+        profile_seen_ = true;
         return true;
     } catch (const std::invalid_argument&) {
         return false;
@@ -395,6 +573,8 @@ bool Learner::reset_all() {
     observed_ = {};
     notes_.clear();
     feedback_.clear();
+    records_.clear();
+    profile_seen_ = false;
     return true;
 }
 

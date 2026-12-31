@@ -10,6 +10,13 @@
 
 namespace kr::bom_datasheet {
 
+// Shared with the folder index so a BOM lookup and a citation use the same key.
+std::string normalize_mpn(std::string_view mpn);
+
+// Reject network spellings and traversal before asking the filesystem, then
+// inspect every existing component for symlinks and Windows reparse points.
+bool local_path(const std::filesystem::path& path);
+
 struct Component {
     std::string refdes, mpn, value;
     std::vector<std::string> connected_rails;

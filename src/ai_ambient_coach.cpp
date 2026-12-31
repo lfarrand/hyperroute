@@ -128,6 +128,55 @@ std::string measurement(const Finding& f) {
 
 }  // namespace
 
+void submit_watch_findings(AiWatchController::Pass& pass, const View& view,
+                           std::span<const Finding> findings) {
+    if (!view.max_visible_hints || !digest(view.board_sha256) || !valid(view.viewport_mm)) return;
+    for (const auto& f : findings) {
+        if (pass.cancelled()) return;
+        const auto& t = f.target;
+        if (t.board_sha256 != view.board_sha256 || !valid(t) || !valid(f) ||
+            (t.ref.empty() && t.net_name.empty()) || !relevance(view, t)) continue;
+        std::string kind, action;
+        switch (f.kind) {
+        case Kind::clearance:
+            kind = "clearance";
+            action = "Increase copper clearance.";
+            break;
+        case Kind::split_plane_crossing:
+            kind = "return-path";
+            action = "Route the signal over a continuous plane.";
+            break;
+        case Kind::narrow_trace:
+            kind = "narrow-trace";
+            action = "Widen the trace.";
+            break;
+        case Kind::thermal_hotspot:
+            kind = "thermal";
+            action = "Increase spacing from the heat source.";
+            break;
+        case Kind::missing_decoupling:
+            kind = "decoupling";
+            action = "Place a bypass capacitor near the supply pin.";
+            break;
+        case Kind::unverified_datasheet:
+            if (t.ref.empty()) continue;
+            kind = "unindexed-datasheet";
+            action = "Index the part datasheet to verify ratings.";
+            break;
+        case Kind::missing_return_via:
+            kind = "return-via";
+            action = "Add a return via.";
+            break;
+        default: continue;  // No grounded action.
+        }
+        const auto& r = t.region_mm;
+        Box bounds{r.left * 1000, r.top * 1000, r.right * 1000, r.bottom * 1000};
+        pass.submit(bounds, {kind, t.ref.empty() ? t.net_name : t.ref, t.net_name, action,
+                             {bounds.x0, bounds.y0}, f.severity == Severity::error,
+                             WatchEvidence::SolverVerified, 1, {}, {}, t.layer, t.geometry_fingerprint});
+    }
+}
+
 Coach::Coach(std::set<std::string> dismissed_keys) : dismissed_(std::move(dismissed_keys)) {}
 
 void Coach::dismiss_hint(std::string hint_key) {

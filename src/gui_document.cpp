@@ -12,9 +12,11 @@
 #include <algorithm>
 #include <array>
 #include <cerrno>
+#include <chrono>
 #include <fstream>
 #include <iostream>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 #ifdef _WIN32
@@ -30,6 +32,25 @@
 namespace kr {
 namespace {
 namespace fs = std::filesystem;
+
+void rename_retry(const fs::path& src, const fs::path& dst, std::error_code& ec) {
+    fs::rename(src, dst, ec);
+#ifdef _WIN32
+    for (int attempt = 0; attempt < 10 && ec; ++attempt) {
+        if (ec != std::errc::permission_denied && ec.value() != ERROR_ACCESS_DENIED &&
+            ec.value() != ERROR_SHARING_VIOLATION) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ec.clear();
+        fs::rename(src, dst, ec);
+    }
+#endif
+}
+
+void rename_retry(const fs::path& src, const fs::path& dst) {
+    std::error_code ec;
+    rename_retry(src, dst, ec);
+    if (ec) throw fs::filesystem_error("rename", src, dst, ec);
+}
 
 fs::path board_path(const fs::path& path) {
     if (path.extension() != ".kicad_pcb" && path.extension() != ".hr")
@@ -241,7 +262,7 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
                 }
                 if (file.after) {
                     fs::permissions(file.replacement, perms);
-                    fs::rename(file.replacement, file.path);
+                    rename_retry(file.replacement, file.path);
                 } else {
                     fs::remove(file.path);
                 }
@@ -256,7 +277,7 @@ void publish(std::span<Target> files, GuiDocument::LinkFile& link_file, const st
         for (auto it = files.rbegin(); it != files.rend(); ++it) {
             if (!it->published) continue;
             std::error_code ec;
-            if (it->before) fs::rename(it->backup, it->path, ec);
+            if (it->before) rename_retry(it->backup, it->path, ec);
             else fs::remove(it->path, ec);
             if (ec) failures += " " + gui_path_text(it->path) + " " + ec.message();
         }
@@ -288,6 +309,16 @@ void detail::publish_files(std::span<const FileUpdate> files, const std::functio
         updates.push_back({file.path, file.original ? &*file.original : nullptr, file.candidate, {}, {}});
     }
     publish(updates, fs::create_hard_link, cancel);
+}
+
+void GuiDocument::close() {
+    if (dirty() || preview_) throw std::logic_error("Save or discard the current edits first.");
+    path_.clear();
+    history_.clear();
+    saved_.reset();
+    saved_hr_.clear();
+    cursor_ = 0;
+    ++revision_;
 }
 
 void GuiDocument::open(const fs::path& board) {
@@ -349,6 +380,20 @@ void GuiDocument::stage(const GuiCommand& command) {
     preview_ = make_design({pcb.write_with_edits(edits),
                             command.project ? command.project : current.project,
                             command.rules ? command.rules : current.rules, {}});
+}
+
+void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision) {
+    if (revision_ != base_revision || history_.empty()) throw std::logic_error("Reopen Fast Placement for this revision.");
+    if (preview_) throw std::logic_error("Accept or cancel the preview first.");
+    const auto& current = *history_[cursor_];
+    if (pcb.raw_text == current.board) return;
+    preview_ = make_design({pcb.raw_text, current.project, current.rules, {}});
+    try {
+        accept();
+    } catch (...) {
+        cancel();
+        throw;
+    }
 }
 
 void GuiDocument::accept() {
@@ -425,14 +470,14 @@ std::string field(const KiCadSExpr& node, std::string_view name) {
 }
 }  // namespace
 
-void GuiCrossProbe::open(const fs::path& schematic) {
+void GuiCrossProbe::open(const fs::path& schematic, const GuiDocument* active) {
     GuiCrossProbe next;
     KiCadSExpr netlist;
     const auto board = fs::path(schematic).replace_extension(".kicad_pcb");
-    if (fs::exists(board)) {
+    if (active || fs::exists(board)) {
         GuiDocument doc;
-        doc.open(board);
-        next.pcb_.load(doc.snapshot(), true);
+        if (!active) doc.open(board);
+        next.pcb_.load(active ? active->snapshot() : doc.snapshot(), true);
         const auto bytes = read_file(fs::path(schematic).replace_extension(".net"));
         netlist = bytes ? parse_kicad_sexpr(*bytes) : KiCadSExpr{};
         if (bytes && (netlist.head() != "export" || !netlist.find("components") || !netlist.find("nets")))
@@ -443,6 +488,15 @@ void GuiCrossProbe::open(const fs::path& schematic) {
     viewer_.open(schematic);
     next.viewer_ = std::move(viewer_);
     next.index(netlist);
+    *this = std::move(next);
+}
+
+void GuiCrossProbe::open(const schematic::Viewer& viewer, const GuiDocument& board) {
+    GuiCrossProbe next;
+    next.viewer_ = viewer;
+    next.pcb_.load(board.snapshot(), true);
+    // An unsaved schematic has no reliable companion netlist.
+    next.index({});
     *this = std::move(next);
 }
 

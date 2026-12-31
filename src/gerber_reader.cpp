@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
@@ -164,7 +165,7 @@ bool parse_double_strict(std::string_view sv, double& out) {
     if (*beg == '+') ++beg;
     const char* end = t.data() + t.size();
     double v = 0.0;
-    const auto res = std::from_chars(beg, end, v);
+    const auto res = kr::from_chars_double(beg, end, v);
     if (res.ec != std::errc{} || res.ptr != end || !std::isfinite(v)) return false;
     out = v == 0.0 ? 0.0 : v;
     return true;

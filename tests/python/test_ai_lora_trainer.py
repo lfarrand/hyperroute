@@ -6,6 +6,7 @@ from io import BytesIO, StringIO
 import json
 import os
 from pathlib import Path
+import shutil
 import sqlite3
 import sys
 import tempfile
@@ -56,6 +57,80 @@ class AdapterTests(unittest.TestCase):
     def fit(self, job=None, **params):
         job = job or self.job
         return tr.run(self.memory, job, self.slot(job), **params)
+
+    def test_idle_item634_activation_and_single_regression_rollback(self):
+        import ai_model_qualify as q
+        from test_ai_model_qualify import identity, suite
+
+        controller = tr.IdleAdapterController(self.memory, self.job.base)
+        gate = controller.gate
+        source = q._hash("local source")
+        grants = dict(licenses=["MIT"], artifacts={}, sources={
+            source: dict(identity=identity("lab"), license="MIT", allow=["train"])})
+        cycle = 0
+
+        def train(name):
+            job = replace(self.job, name=name, limits=tr.Limits(steps=2))
+            result = self.fit(job)
+            digest = result["sha256"]
+            grants["artifacts"][digest] = dict(kind="lora", license="MIT", route=False,
+                                                parents=[], uses={source: ["train"]})
+            gate.registry.write_bytes(cm.canonical_json(grants))
+            return job, tr.AdapterChecks(digest, 0, 0, True), result["path"].read_bytes()
+
+        def activate(job, checks, *, regression=False, **options):
+            nonlocal cycle
+            cycle += 1
+            cases = suite(cycle)
+
+            def checker(plan, candidate, current):
+                rows = {}
+                for key, case in cases.items():
+                    arms = {}
+                    for arm in (*plan["controls"], "candidate"):
+                        win = arm == "candidate" and not case["unknown"]
+                        arms[arm] = dict(text="ok", correct=win, citation=True,
+                                         abstained=not win, connected=int(win), unsupported=0,
+                                         verifier=True, drc=0, steps=1,
+                                         retrieval=None if arm == "base" else plan["retrieval"])
+                    rows[key] = arms
+                if regression:
+                    rows[q._hash("validation")]["candidate"]["citation"] = False
+                return dict(plan=q._hash(plan), cases=rows, boards={}), checks
+
+            params = dict(opt_in=True, approved_digest=checks.sha256, sample=self.slot(job))
+            params.update(options)
+            return controller.activate(job, checks.sha256, cases=cases, checker=checker,
+                                       markers=["privateCanary"], retrieval=q._hash("fixed"), **params)
+
+        first, ok, original = train("first")
+        for options in (dict(opt_in=False), dict(opt_in=1), dict(approved_digest="wrong")):
+            self.assertEqual(activate(first, ok, **options)["action"], "rejected")
+        self.assertEqual(activate(first, ok, sample=self.slot(first, idle=False))["action"], "paused")
+        busy = iter([self.slot(first)(None), self.slot(first, idle=False)(None)])
+        self.assertEqual(activate(first, ok, sample=lambda _: next(busy))["action"], "paused")
+        self.assertIsNone(gate.read())
+        report = activate(first, ok)
+        self.assertEqual(report["action"], "promote", report)
+        self.assertEqual(gate.read(), original)
+        second, clean, _ = train("candidate")
+        self.assertEqual(activate(second, clean, regression=True)["action"], "rejected")
+        for fields in (dict(lost=1), dict(unsupported_displayed=1), dict(safety_passed=False),
+                       dict(lost=False), dict(unsupported_displayed=-1)):
+            self.assertEqual(activate(second, replace(clean, **fields))["action"], "rejected")
+            self.assertEqual(gate.read(), original)
+        for i, fields in enumerate((dict(lost=1), dict(unsupported_displayed=1), dict(safety_passed=False))):
+            job, clean, data = train("update-" + str(i))
+            update = activate(job, clean)
+            self.assertEqual(update["action"], "promote", update)
+            restarted = tr.IdleAdapterController(self.memory, self.job.base)
+            version = update["generation"]
+            self.assertEqual(restarted.monitor(version, clean), data)
+            self.assertEqual(restarted.monitor(version, replace(clean, **fields)), original)
+            self.assertEqual(gate.read(), original)
+            self.assertEqual(gate.history()[-1]["action"], "restore")
+        with self.assertRaisesRegex(ValueError, "Unknown adapter"):
+            controller.monitor(99999, ok)
 
     def test_exact_simultaneous_gradient(self):
         head = [[1, 0], [0, 1]]
@@ -273,6 +348,20 @@ class AdapterTests(unittest.TestCase):
     def test_probe_device_routing_and_worker_errors(self):
         self.assertFalse(tr.probe("reference")["qualified"])
         self.assertIn("backward", tr.probe("vulkan")["reason"])
+        created = []
+        real_mkdtemp = tr.tempfile.mkdtemp
+        def track_mkdtemp(*args, **kwargs):
+            path = real_mkdtemp(*args, **kwargs)
+            created.append(path)
+            return path
+        try:
+            with mock.patch.object(tr.tempfile, "mkdtemp", side_effect=track_mkdtemp), \
+                    mock.patch("os.rmdir", side_effect=PermissionError(32, "in use")) as rmdir:
+                self.assertIn("backward", tr.probe("vulkan")["reason"])
+            self.assertTrue(rmdir.called)
+        finally:
+            for path in created:
+                shutil.rmtree(path, ignore_errors=True)
         self.assertEqual(tr.probe("reference", seconds=0)["status"], "unavailable")
         for backend in ("mlx", "hip", "cuda", "directml", "torch-cpu"):
             with mock.patch.object(tr.subprocess, "Popen", side_effect=OSError("missing")) as launch:

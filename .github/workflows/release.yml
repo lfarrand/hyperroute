@@ -26,6 +26,19 @@ on:
       - tests/python/test_reproducible_release.py
       - tools/check_version.py
       - tools/package_release.py
+      - tools/package_gui_release.py
+      - tests/python/test_package_gui_release.py
+      - tools/release_prompt_bundle.py
+      - tools/kicad_noswig.py
+      - tools/kicad_roundtrip.py
+      - tools/session_copper.py
+      - tools/visual_report.py
+      - tools/prompt_*.py
+      - docs/TUTORIAL.md
+      - examples/tutorial/**
+      - cmake/HyperRouteAiRuntime.cmake
+      - tools/package_ai_runtime.py
+      - tests/python/test_package_ai_runtime.py
       - tools/build_pcm_package.py
       - tools/pcm-v1.schema.json
       - tools/build_release_attestation.py
@@ -91,13 +104,13 @@ jobs:
         uses: ilammy/msvc-dev-cmd@v1
         with:
           arch: x64
-      - name: Ensure Ninja
+      - name: Ensure Ninja and GUI system libraries
         shell: bash
         run: |
-          if ! command -v ninja >/dev/null 2>&1; then
-            if [ "${{ runner.os }}" = "Linux" ]; then
-              sudo apt-get update && sudo apt-get install -y ninja-build
-            elif [ "${{ runner.os }}" = "macOS" ]; then
+          if [ "${{ runner.os }}" = "Linux" ]; then
+            sudo apt-get update && sudo apt-get install -y ninja-build libglfw3-dev libgl-dev
+          elif ! command -v ninja >/dev/null 2>&1; then
+            if [ "${{ runner.os }}" = "macOS" ]; then
               brew install ninja
             else
               choco install -y ninja
@@ -119,33 +132,83 @@ jobs:
           echo "tag=$TAG" >> "$GITHUB_OUTPUT"
           echo "epoch=$EPOCH" >> "$GITHUB_OUTPUT"
           echo "commit=$COMMIT" >> "$GITHUB_OUTPUT"
+      # Supply both installed SDK prefixes per OS (e.g. KR_LLAMA_CPP_ROOT_Windows
+      # and KR_ONNXRUNTIME_ROOT_Windows). Build https://github.com/lfarrand/llama.cpp
+      # with CPU, Vulkan or Metal, mtmd and CLI. Install LICENSE and the pinned
+      # .kr_llama_provenance.json in the prefix, or set KR_LLAMA_CPP_COMMIT.
+      - name: Select prepared runtime SDKs
+        shell: bash
+        env:
+          LLAMA: ${{ vars[format('KR_LLAMA_CPP_ROOT_{0}', runner.os)] }}
+          ORT: ${{ vars[format('KR_ONNXRUNTIME_ROOT_{0}', runner.os)] }}
+        run: |
+          echo "KR_LLAMA_CPP_ROOT=$LLAMA" >> "$GITHUB_ENV"
+          echo "KR_ONNXRUNTIME_ROOT=$ORT" >> "$GITHUB_ENV"
       - name: Build and test
         shell: bash
         env:
           ZERO_AR_DATE: "1"
+          KR_LLAMA_CPP_COMMIT: ${{ vars.KR_LLAMA_CPP_COMMIT }}
           SOURCE_DATE_EPOCH: ${{ steps.meta.outputs.epoch }}
         run: |
+          ai=()
+          if [[ -n "$KR_LLAMA_CPP_ROOT" || -n "$KR_ONNXRUNTIME_ROOT" ]]; then
+            : "${KR_LLAMA_CPP_ROOT:?missing llama.cpp SDK}" "${KR_ONNXRUNTIME_ROOT:?missing ONNX SDK}"
+            ai=(-DKR_AI_RUNTIME_AUTO_DETECT=ON -DKR_ENABLE_LLAMACPP=ON -DKR_ENABLE_ONNXRUNTIME=ON
+                "-DKR_LLAMA_CPP_ROOT=$KR_LLAMA_CPP_ROOT" "-DKR_MTMD_ROOT=$KR_LLAMA_CPP_ROOT"
+                "-DKR_LLAMA_CPP_COMMIT=$KR_LLAMA_CPP_COMMIT" "-DKR_ONNXRUNTIME_ROOT=$KR_ONNXRUNTIME_ROOT"
+                -DKR_AI_CLI_TOOLS=llama-cli)
+          fi
           if [ "${{ matrix.attempt }}" = "b" ]; then
             sleep 2
           fi
           if [ "${{ runner.os }}" = "Windows" ]; then
             cmake -S "${{ matrix.src_dir }}" -B "${{ matrix.build_dir }}" -G Ninja \
-              -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON \
+              -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON -DKR_BUILD_GUI=ON \
               -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}" \
-              -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl
+              -DCMAKE_C_COMPILER=cl -DCMAKE_CXX_COMPILER=cl "${ai[@]}"
           else
-            gui=OFF
+            gui=ON
             if [ "${{ runner.os }}" = "macOS" ]; then
               brew list --versions glfw >/dev/null || brew install glfw
-              gui=ON
             fi
             cmake -S "${{ matrix.src_dir }}" -B "${{ matrix.build_dir }}" -G Ninja \
               -DCMAKE_BUILD_TYPE=Release -DKR_REPRODUCIBLE_BUILD=ON -DKR_BUILD_GUI="$gui" \
               -DKR_WERROR="${{ runner.os == 'macOS' }}" \
-              -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}"
+              -DKR_BUILD_COMMIT="${{ steps.meta.outputs.commit }}" "${ai[@]}"
           fi
           cmake --build "${{ matrix.build_dir }}" --parallel 4
           ctest --test-dir "${{ matrix.build_dir }}" --output-on-failure --parallel 8 -E python
+      # Keep this artifact outside the nine fixed-layout ZIPs compared by
+      # check_reproducible.py. No model weights or signing keys are needed.
+      - name: Stage and verify the local AI runtime
+        if: env.KR_LLAMA_CPP_ROOT != ''
+        shell: bash
+        run: |
+          set -euo pipefail
+          tool="${{ matrix.src_dir }}/tools/package_ai_runtime.py"
+          build="${{ matrix.build_dir }}"
+          worker="$build/hyperroute-ai-worker"
+          launcher=()
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            worker="$worker.exe"
+            launcher=(--launcher "$build/kr_ai_package_probe.exe")
+          fi
+          cat "$KR_ONNXRUNTIME_ROOT/LICENSE" "$KR_ONNXRUNTIME_ROOT/ThirdPartyNotices.txt" > ort-notices.txt
+          python "$tool" package ai-runtime.zip --runtime-only --manifest "$build/ai_runtime_manifest.json" \
+            --worker "$worker" "${launcher[@]}" --notice "llama_cpp=$KR_LLAMA_CPP_ROOT/LICENSE" \
+            --notice "onnxruntime=ort-notices.txt"
+          sha=$(python -c "import hashlib; print(hashlib.file_digest(open('ai-runtime.zip','rb'),'sha256').hexdigest())")
+          python "$tool" verify ai-runtime.zip --expected-sha256 "$sha" "${launcher[@]}"
+          unzip -q ai-runtime.zip -d cli-check
+          cli=cli-check/llama-cli
+          if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
+          "$cli" --version
+      - uses: actions/upload-artifact@v7
+        if: env.KR_LLAMA_CPP_ROOT != ''
+        with:
+          name: ai-runtime-${{ matrix.attempt }}-${{ matrix.name }}
+          path: ai-runtime.zip
       - name: Verify the installed macOS app and its icon
         if: runner.os == 'macOS'
         shell: bash
@@ -165,6 +228,29 @@ jobs:
           for png in "$build"/HyperRoute.iconset/*.png; do
             test -s "$RUNNER_TEMP/check.iconset/$(basename "$png")"
           done
+      - name: Package and verify standalone GUI release archive
+        if: matrix.attempt == 'a'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SRC="${{ matrix.src_dir }}"
+          gui_args=()
+          if [ "${{ runner.os }}" = "macOS" ]; then
+            gui_args=(--macos-app "$RUNNER_TEMP/stage/hyperroute-gui.app" --bundle-macos-dylibs)
+          fi
+          python "$SRC/tools/package_gui_release.py" \
+            --build-dir "${{ matrix.build_dir }}" \
+            --tag "${{ steps.meta.outputs.tag }}" \
+            --platform "${{ matrix.name }}" \
+            --out-dir gui-dist \
+            --source-date-epoch "${{ steps.meta.outputs.epoch }}" \
+            --root "$SRC" \
+            --verify --run "${gui_args[@]}"
+      - uses: actions/upload-artifact@v7
+        if: matrix.attempt == 'a'
+        with:
+          name: gui-${{ matrix.name }}
+          path: gui-dist/
       - name: Package deterministic release archives
         shell: bash
         run: |
@@ -364,16 +450,23 @@ jobs:
           pattern: package-*
           path: dist
           merge-multiple: true
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: gui-*
+          path: gui
+          merge-multiple: true
       - name: Check all nine archives and write the signature status for each platform
         run: |
           set -o pipefail
           python3 tools/build_release_attestation.py --verify --commit "$GITHUB_SHA" | tee notes.md >> "$GITHUB_STEP_SUMMARY"
           [ "$(ls dist/*.zip | wc -l)" -eq 9 ] || { echo "FAIL: expected 9 ZIP files"; exit 1; }
+          [ "$(ls gui/hyperroute-gui-*.zip | wc -l)" -eq 3 ] || { echo "FAIL: expected 3 GUI ZIP files"; exit 1; }
       - uses: actions/upload-artifact@v7
         with:
           name: release-files
           path: |
             dist/
+            gui/
             notes.md
 
   publish:

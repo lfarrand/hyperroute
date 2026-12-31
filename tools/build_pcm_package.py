@@ -14,6 +14,7 @@ import zipfile
 import check_release_zip as release
 import check_version
 import package_release
+from release_prompt_bundle import prompt_files
 
 ROOT = Path(check_version.ROOT)
 VERSION = check_version.cmake_version((ROOT / "CMakeLists.txt").read_text(encoding="utf-8"))
@@ -94,6 +95,7 @@ def payload():
     files.update({name: ROOT / name for name in ("LICENSE", "NOTICE")})
     sources = {"plugins/" + name: source for name, source in files.items()}
     sources["resources/icon.png"] = ROOT / "assets/brand/icons/pcm-64.png"
+    sources.update({"plugins/bin/" + name: ROOT / name for name in prompt_files()})
     return sources
 
 

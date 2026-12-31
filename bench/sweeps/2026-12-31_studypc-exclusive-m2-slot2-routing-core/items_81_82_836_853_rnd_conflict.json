@@ -1,0 +1,2100 @@
+{
+  "variants": [
+    "default",
+    "par_endgame",
+    "rnd",
+    "conflict_repair"
+  ],
+  "boards": {
+    "StickHub": {
+      "variants": {
+        "default": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 2.4307,
+          "wall_min": 2.43,
+          "wall_max": 2.5359,
+          "wall_spread": 0.043567696548319275,
+          "expansions": 8840897,
+          "connections_routed": 222,
+          "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+          "self_consistent": true,
+          "cpu_median": 3.4688,
+          "cpu_min": 3.3281,
+          "cpu_max": 3.6406,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 222,
+            "kicad_connections": 226,
+            "kicad_percent": 98.23,
+            "count_method": "pcbnew",
+            "vias": 50,
+            "tracks": 556,
+            "track_mm": 520.7
+          },
+          "wall_median_ms": 2430.7,
+          "wall_min_ms": 2430.0,
+          "wall_max_ms": 2535.9
+        },
+        "par_endgame": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 2.443,
+          "wall_min": 2.3485,
+          "wall_max": 2.4541,
+          "wall_spread": 0.043225542365943476,
+          "expansions": 8840897,
+          "connections_routed": 222,
+          "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+          "self_consistent": true,
+          "cpu_median": 3.5312,
+          "cpu_min": 3.5156,
+          "cpu_max": 3.7656,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 222,
+            "kicad_connections": 226,
+            "kicad_percent": 98.23,
+            "count_method": "pcbnew",
+            "vias": 50,
+            "tracks": 556,
+            "track_mm": 520.7
+          },
+          "wall_median_ms": 2443.0,
+          "wall_min_ms": 2348.5,
+          "wall_max_ms": 2454.1
+        },
+        "rnd": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 2.5533,
+          "wall_min": 2.5474,
+          "wall_max": 2.632,
+          "wall_spread": 0.033133591822347555,
+          "expansions": 8840897,
+          "connections_routed": 222,
+          "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+          "self_consistent": true,
+          "cpu_median": 3.5625,
+          "cpu_min": 3.5469,
+          "cpu_max": 4.3438,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 222,
+            "kicad_connections": 226,
+            "kicad_percent": 98.23,
+            "count_method": "pcbnew",
+            "vias": 50,
+            "tracks": 556,
+            "track_mm": 520.7
+          },
+          "wall_median_ms": 2553.3,
+          "wall_min_ms": 2547.4,
+          "wall_max_ms": 2632.0
+        },
+        "conflict_repair": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 2.9298,
+          "wall_min": 2.8064,
+          "wall_max": 2.9359,
+          "wall_spread": 0.0442009693494437,
+          "expansions": 9565523,
+          "connections_routed": 223,
+          "session_sha256": "c3e8cb2ff678975f95cf9b4e049997e933b78fb226779232099c0f2f80ecb11e",
+          "self_consistent": true,
+          "cpu_median": 3.9375,
+          "cpu_min": 3.4531,
+          "cpu_max": 4.0625,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 223,
+            "kicad_connections": 226,
+            "kicad_percent": 98.67,
+            "count_method": "pcbnew",
+            "vias": 51,
+            "tracks": 571,
+            "track_mm": 528.6
+          },
+          "wall_median_ms": 2929.8,
+          "wall_min_ms": 2806.4,
+          "wall_max_ms": 2935.9
+        }
+      },
+      "comparisons": {
+        "par_endgame": {
+          "ratio": 0.995,
+          "verdict": "not resolved"
+        },
+        "rnd": {
+          "ratio": 0.952,
+          "verdict": "slower"
+        },
+        "conflict_repair": {
+          "ratio": 0.83,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": [],
+      "dsn_sha256": "01f24ec9dcf625bde169fe3a77611417790cdf4acaa82ab28ea609691202805f",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "par_endgame_report": {
+        "rnd_decompose": false,
+        "parallel_endgame": true,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 21,
+        "nets": 21,
+        "conflicts_deferred": 0,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 3,
+            "nets": 3,
+            "conflicts_deferred": 0
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 12,
+            "nets": 12,
+            "conflicts_deferred": 0
+          },
+          {
+            "phase": "cleanup second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 6,
+            "nets": 6,
+            "conflicts_deferred": 0
+          }
+        ]
+      },
+      "rnd_report": {
+        "rnd_decompose": true,
+        "parallel_endgame": false,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 21,
+        "nets": 21,
+        "conflicts_deferred": 0,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 3,
+            "nets": 3,
+            "conflicts_deferred": 0
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 12,
+            "nets": 12,
+            "conflicts_deferred": 0
+          },
+          {
+            "phase": "cleanup second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 6,
+            "nets": 6,
+            "conflicts_deferred": 0
+          }
+        ]
+      },
+      "conflict_repair_report": {
+        "probes": 3,
+        "zones": 3,
+        "candidates": 59,
+        "cores": 15,
+        "decisions": 88,
+        "expansions": 724626,
+        "rejected": 0,
+        "commits": 1,
+        "gained": 1
+      }
+    },
+    "interf_u": {
+      "variants": {
+        "default": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 4.2408,
+          "wall_min": 4.1954,
+          "wall_max": 4.3936,
+          "wall_spread": 0.04673646481795886,
+          "expansions": 32889047,
+          "connections_routed": 198,
+          "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+          "self_consistent": true,
+          "cpu_median": 12.2031,
+          "cpu_min": 10.875,
+          "cpu_max": 12.375,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 198,
+            "kicad_connections": 200,
+            "kicad_percent": 99.0,
+            "count_method": "pcbnew",
+            "vias": 86,
+            "tracks": 1057,
+            "track_mm": 4698.3
+          },
+          "wall_median_ms": 4240.8,
+          "wall_min_ms": 4195.4,
+          "wall_max_ms": 4393.6
+        },
+        "par_endgame": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 4.7976,
+          "wall_min": 4.774,
+          "wall_max": 4.939,
+          "wall_spread": 0.034392196098049034,
+          "expansions": 35277166,
+          "connections_routed": 198,
+          "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+          "self_consistent": true,
+          "cpu_median": 12.2188,
+          "cpu_min": 12.1562,
+          "cpu_max": 12.3281,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 198,
+            "kicad_connections": 200,
+            "kicad_percent": 99.0,
+            "count_method": "pcbnew",
+            "vias": 83,
+            "tracks": 1047,
+            "track_mm": 4681.1
+          },
+          "wall_median_ms": 4797.6,
+          "wall_min_ms": 4774.0,
+          "wall_max_ms": 4939.0
+        },
+        "rnd": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 4.9316,
+          "wall_min": 4.7922,
+          "wall_max": 4.9335,
+          "wall_spread": 0.028651958796333886,
+          "expansions": 35277166,
+          "connections_routed": 198,
+          "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+          "self_consistent": true,
+          "cpu_median": 13.0781,
+          "cpu_min": 12.2031,
+          "cpu_max": 13.5625,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 198,
+            "kicad_connections": 200,
+            "kicad_percent": 99.0,
+            "count_method": "pcbnew",
+            "vias": 83,
+            "tracks": 1047,
+            "track_mm": 4681.1
+          },
+          "wall_median_ms": 4931.6,
+          "wall_min_ms": 4792.2,
+          "wall_max_ms": 4933.5
+        },
+        "conflict_repair": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 4.7304,
+          "wall_min": 4.6563,
+          "wall_max": 4.7752,
+          "wall_spread": 0.02513529511246406,
+          "expansions": 34477904,
+          "connections_routed": 198,
+          "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+          "self_consistent": true,
+          "cpu_median": 12.2656,
+          "cpu_min": 11.7188,
+          "cpu_max": 12.375,
+          "kicad_drc": {
+            "baseline_drc_violations": 0,
+            "routed_drc_violations": 0,
+            "new_drc_violations": 0,
+            "kicad_routed": 198,
+            "kicad_connections": 200,
+            "kicad_percent": 99.0,
+            "count_method": "pcbnew",
+            "vias": 86,
+            "tracks": 1057,
+            "track_mm": 4698.3
+          },
+          "wall_median_ms": 4730.4,
+          "wall_min_ms": 4656.3,
+          "wall_max_ms": 4775.2
+        }
+      },
+      "comparisons": {
+        "par_endgame": {
+          "ratio": 0.884,
+          "verdict": "slower"
+        },
+        "rnd": {
+          "ratio": 0.86,
+          "verdict": "slower"
+        },
+        "conflict_repair": {
+          "ratio": 0.896,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": false,
+      "expansions_match": false,
+      "unstable_variants": [],
+      "dsn_sha256": "98fd84fb8a3745efc7b820afac7bcd2c32989fe455d1b6ca0a044ee644d556e3",
+      "project_rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "par_endgame_report": {
+        "rnd_decompose": false,
+        "parallel_endgame": true,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 40,
+        "nets": 67,
+        "conflicts_deferred": 26,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 20,
+            "nets": 40,
+            "conflicts_deferred": 19
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 17,
+            "nets": 24,
+            "conflicts_deferred": 7
+          },
+          {
+            "phase": "cleanup second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 3,
+            "nets": 3,
+            "conflicts_deferred": 0
+          }
+        ]
+      },
+      "rnd_report": {
+        "rnd_decompose": true,
+        "parallel_endgame": false,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 40,
+        "nets": 67,
+        "conflicts_deferred": 26,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 20,
+            "nets": 40,
+            "conflicts_deferred": 19
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 17,
+            "nets": 24,
+            "conflicts_deferred": 7
+          },
+          {
+            "phase": "cleanup second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 3,
+            "nets": 3,
+            "conflicts_deferred": 0
+          }
+        ]
+      },
+      "conflict_repair_report": {
+        "probes": 2,
+        "zones": 1,
+        "candidates": 21,
+        "cores": 4,
+        "decisions": 11,
+        "expansions": 1572785,
+        "rejected": 0,
+        "commits": 0,
+        "gained": 0
+      }
+    },
+    "orangecrab_ext_pll": {
+      "variants": {
+        "default": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 20.1073,
+          "wall_min": 19.6859,
+          "wall_max": 20.3882,
+          "wall_spread": 0.034927613354353945,
+          "expansions": 220780953,
+          "connections_routed": 547,
+          "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+          "self_consistent": true,
+          "cpu_median": 257.2969,
+          "cpu_min": 247.9375,
+          "cpu_max": 262.25,
+          "kicad_drc": {
+            "baseline_drc_violations": 205,
+            "routed_drc_violations": 205,
+            "new_drc_violations": 0,
+            "kicad_routed": 542,
+            "kicad_connections": 735,
+            "kicad_percent": 73.74,
+            "count_method": "pcbnew",
+            "vias": 124,
+            "tracks": 1409,
+            "track_mm": 1444.2
+          },
+          "wall_median_ms": 20107.3,
+          "wall_min_ms": 19685.9,
+          "wall_max_ms": 20388.2
+        },
+        "par_endgame": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 23.7938,
+          "wall_min": 23.6111,
+          "wall_max": 24.0241,
+          "wall_spread": 0.017357462868478352,
+          "expansions": 223866039,
+          "connections_routed": 547,
+          "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+          "self_consistent": true,
+          "cpu_median": 253.7344,
+          "cpu_min": 250.8281,
+          "cpu_max": 260.0,
+          "kicad_drc": {
+            "baseline_drc_violations": 205,
+            "routed_drc_violations": 205,
+            "new_drc_violations": 0,
+            "kicad_routed": 542,
+            "kicad_connections": 735,
+            "kicad_percent": 73.74,
+            "count_method": "pcbnew",
+            "vias": 124,
+            "tracks": 1409,
+            "track_mm": 1444.2
+          },
+          "wall_median_ms": 23793.8,
+          "wall_min_ms": 23611.1,
+          "wall_max_ms": 24024.1
+        },
+        "rnd": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 24.0307,
+          "wall_min": 23.8521,
+          "wall_max": 24.0337,
+          "wall_spread": 0.007557000004161324,
+          "expansions": 223866039,
+          "connections_routed": 547,
+          "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+          "self_consistent": true,
+          "cpu_median": 259.2656,
+          "cpu_min": 250.5938,
+          "cpu_max": 265.7344,
+          "kicad_drc": {
+            "baseline_drc_violations": 205,
+            "routed_drc_violations": 205,
+            "new_drc_violations": 0,
+            "kicad_routed": 542,
+            "kicad_connections": 735,
+            "kicad_percent": 73.74,
+            "count_method": "pcbnew",
+            "vias": 124,
+            "tracks": 1409,
+            "track_mm": 1444.2
+          },
+          "wall_median_ms": 24030.7,
+          "wall_min_ms": 23852.1,
+          "wall_max_ms": 24033.7
+        },
+        "conflict_repair": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 34.6935,
+          "wall_min": 34.2278,
+          "wall_max": 35.4319,
+          "wall_spread": 0.03470678945623811,
+          "expansions": 221110690,
+          "connections_routed": 547,
+          "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+          "self_consistent": true,
+          "cpu_median": 273.25,
+          "cpu_min": 271.2656,
+          "cpu_max": 274.1875,
+          "kicad_drc": {
+            "baseline_drc_violations": 205,
+            "routed_drc_violations": 205,
+            "new_drc_violations": 0,
+            "kicad_routed": 542,
+            "kicad_connections": 735,
+            "kicad_percent": 73.74,
+            "count_method": "pcbnew",
+            "vias": 124,
+            "tracks": 1409,
+            "track_mm": 1444.2
+          },
+          "wall_median_ms": 34693.5,
+          "wall_min_ms": 34227.8,
+          "wall_max_ms": 35431.9
+        }
+      },
+      "comparisons": {
+        "par_endgame": {
+          "ratio": 0.845,
+          "verdict": "slower"
+        },
+        "rnd": {
+          "ratio": 0.837,
+          "verdict": "slower"
+        },
+        "conflict_repair": {
+          "ratio": 0.58,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": false,
+      "unstable_variants": [],
+      "dsn_sha256": "d8cd65680fe55b85f3af27ad911da944b296316670266540da70feee5a15777b",
+      "project_rules": [],
+      "par_endgame_report": {
+        "rnd_decompose": false,
+        "parallel_endgame": true,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 308,
+        "nets": 579,
+        "conflicts_deferred": 152,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 161,
+            "nets": 315,
+            "conflicts_deferred": 147
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 147,
+            "nets": 264,
+            "conflicts_deferred": 5
+          }
+        ]
+      },
+      "rnd_report": {
+        "rnd_decompose": true,
+        "parallel_endgame": false,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 308,
+        "nets": 579,
+        "conflicts_deferred": 152,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 161,
+            "nets": 315,
+            "conflicts_deferred": 147
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 147,
+            "nets": 264,
+            "conflicts_deferred": 5
+          }
+        ]
+      },
+      "conflict_repair_report": {
+        "probes": 16,
+        "zones": 0,
+        "candidates": 0,
+        "cores": 0,
+        "decisions": 0,
+        "expansions": 329737,
+        "rejected": 0,
+        "commits": 0,
+        "gained": 0
+      }
+    },
+    "ulx3s": {
+      "variants": {
+        "default": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 23.8479,
+          "wall_min": 23.4239,
+          "wall_max": 23.9487,
+          "wall_spread": 0.02200613051882971,
+          "expansions": 502891487,
+          "connections_routed": 693,
+          "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+          "self_consistent": true,
+          "cpu_median": 209.9531,
+          "cpu_min": 208.5,
+          "cpu_max": 216.1562,
+          "kicad_drc": {
+            "baseline_drc_violations": 283,
+            "routed_drc_violations": 283,
+            "new_drc_violations": 0,
+            "kicad_routed": 689,
+            "kicad_connections": 827,
+            "kicad_percent": 83.31,
+            "count_method": "pcbnew",
+            "vias": 256,
+            "tracks": 1981,
+            "track_mm": 4229.5
+          },
+          "wall_median_ms": 23847.9,
+          "wall_min_ms": 23423.9,
+          "wall_max_ms": 23948.7
+        },
+        "par_endgame": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 31.3608,
+          "wall_min": 31.1191,
+          "wall_max": 31.65,
+          "wall_spread": 0.01692877732710897,
+          "expansions": 506981392,
+          "connections_routed": 693,
+          "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+          "self_consistent": true,
+          "cpu_median": 208.6875,
+          "cpu_min": 208.625,
+          "cpu_max": 213.0781,
+          "kicad_drc": {
+            "baseline_drc_violations": 283,
+            "routed_drc_violations": 283,
+            "new_drc_violations": 0,
+            "kicad_routed": 689,
+            "kicad_connections": 827,
+            "kicad_percent": 83.31,
+            "count_method": "pcbnew",
+            "vias": 256,
+            "tracks": 1981,
+            "track_mm": 4229.5
+          },
+          "wall_median_ms": 31360.8,
+          "wall_min_ms": 31119.1,
+          "wall_max_ms": 31650.0
+        },
+        "rnd": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 32.1596,
+          "wall_min": 31.4571,
+          "wall_max": 32.7993,
+          "wall_spread": 0.04173559372629019,
+          "expansions": 506981392,
+          "connections_routed": 693,
+          "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+          "self_consistent": true,
+          "cpu_median": 214.0781,
+          "cpu_min": 207.8125,
+          "cpu_max": 215.9531,
+          "kicad_drc": {
+            "baseline_drc_violations": 283,
+            "routed_drc_violations": 283,
+            "new_drc_violations": 0,
+            "kicad_routed": 689,
+            "kicad_connections": 827,
+            "kicad_percent": 83.31,
+            "count_method": "pcbnew",
+            "vias": 256,
+            "tracks": 1981,
+            "track_mm": 4229.5
+          },
+          "wall_median_ms": 32159.6,
+          "wall_min_ms": 31457.1,
+          "wall_max_ms": 32799.3
+        },
+        "conflict_repair": {
+          "runs": 3,
+          "failures": 0,
+          "wall_median": 25.7319,
+          "wall_min": 24.9024,
+          "wall_max": 26.1503,
+          "wall_spread": 0.04849622453064101,
+          "expansions": 504900337,
+          "connections_routed": 693,
+          "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+          "self_consistent": true,
+          "cpu_median": 208.5625,
+          "cpu_min": 207.7344,
+          "cpu_max": 208.9531,
+          "kicad_drc": {
+            "baseline_drc_violations": 283,
+            "routed_drc_violations": 283,
+            "new_drc_violations": 0,
+            "kicad_routed": 689,
+            "kicad_connections": 827,
+            "kicad_percent": 83.31,
+            "count_method": "pcbnew",
+            "vias": 256,
+            "tracks": 1981,
+            "track_mm": 4229.5
+          },
+          "wall_median_ms": 25731.9,
+          "wall_min_ms": 24902.4,
+          "wall_max_ms": 26150.3
+        }
+      },
+      "comparisons": {
+        "par_endgame": {
+          "ratio": 0.76,
+          "verdict": "slower"
+        },
+        "rnd": {
+          "ratio": 0.742,
+          "verdict": "slower"
+        },
+        "conflict_repair": {
+          "ratio": 0.927,
+          "verdict": "slower"
+        }
+      },
+      "sessions_match": true,
+      "expansions_match": false,
+      "unstable_variants": [],
+      "dsn_sha256": "23e37d118de9dd1a6088b3ddcc00958c4be750616c831504f119bdb0dffe1f96",
+      "project_rules": [],
+      "par_endgame_report": {
+        "rnd_decompose": false,
+        "parallel_endgame": true,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 322,
+        "nets": 696,
+        "conflicts_deferred": 209,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 169,
+            "nets": 356,
+            "conflicts_deferred": 187
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 153,
+            "nets": 340,
+            "conflicts_deferred": 22
+          }
+        ]
+      },
+      "rnd_report": {
+        "rnd_decompose": true,
+        "parallel_endgame": false,
+        "rnd_regions": 0,
+        "rnd_portals_placed": 0,
+        "waves": 322,
+        "nets": 696,
+        "conflicts_deferred": 209,
+        "phases": [
+          {
+            "phase": "endgame",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 169,
+            "nets": 356,
+            "conflicts_deferred": 187
+          },
+          {
+            "phase": "second chance",
+            "rnd_regions": 0,
+            "rnd_portals_placed": 0,
+            "waves": 153,
+            "nets": 340,
+            "conflicts_deferred": 22
+          }
+        ]
+      },
+      "conflict_repair_report": {
+        "probes": 14,
+        "zones": 1,
+        "candidates": 23,
+        "cores": 4,
+        "decisions": 23,
+        "expansions": 2000000,
+        "rejected": 0,
+        "commits": 0,
+        "gained": 0
+      }
+    }
+  },
+  "failures": [],
+  "differences": [
+    "StickHub: the variants' sessions differ",
+    "StickHub: the variants' expansions or routed counts differ",
+    "interf_u: the variants' sessions differ",
+    "interf_u: the variants' expansions or routed counts differ",
+    "orangecrab_ext_pll: the variants' expansions or routed counts differ",
+    "ulx3s: the variants' expansions or routed counts differ"
+  ],
+  "timing": {
+    "warmup": 1,
+    "valid": true,
+    "before": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": true
+    },
+    "drift_s": -0.00982,
+    "after": {
+      "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+      "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+      "ac": true
+    }
+  },
+  "date": "2026-12-31",
+  "machine": "Windows AMD64, 32 logical CPUs, AMD Ryzen 9 9950X3D2 16-Core Processor",
+  "machine_state": "idle",
+  "rounds": 3,
+  "runs": [
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 2.43,
+      "cpu_s": 3.6406,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.17894,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": 0.000483
+    },
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 2.443,
+      "cpu_s": 3.5156,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.18341,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": -0.000526
+    },
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 2.5474,
+      "cpu_s": 4.3438,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.28554,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": 2e-06
+    },
+    {
+      "round": 1,
+      "board": "StickHub",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 2.9359,
+      "cpu_s": 3.9375,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.65942,
+      "expansions": 9565523,
+      "searches": 4056,
+      "connections_routed": 223,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "c3e8cb2ff678975f95cf9b4e049997e933b78fb226779232099c0f2f80ecb11e",
+      "drift_s": -0.000323
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 4.1954,
+      "cpu_s": 10.875,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 3.9877,
+      "expansions": 32889047,
+      "searches": 6062,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "drift_s": 0.000107
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 4.7976,
+      "cpu_s": 12.3281,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.57492,
+      "expansions": 35277166,
+      "searches": 6228,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+      "drift_s": 0.000357
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 4.9335,
+      "cpu_s": 12.2031,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.71306,
+      "expansions": 35277166,
+      "searches": 6228,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+      "drift_s": -0.00027
+    },
+    {
+      "round": 1,
+      "board": "interf_u",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 4.6563,
+      "cpu_s": 12.375,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.44878,
+      "expansions": 34477904,
+      "searches": 6208,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "drift_s": 0.000384
+    },
+    {
+      "round": 1,
+      "board": "orangecrab_ext_pll",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 19.6859,
+      "cpu_s": 262.25,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 19.2077,
+      "expansions": 220780953,
+      "searches": 21259,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": -0.000514
+    },
+    {
+      "round": 1,
+      "board": "orangecrab_ext_pll",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 24.0241,
+      "cpu_s": 260.0,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.5272,
+      "expansions": 223866039,
+      "searches": 21617,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": 0.000171
+    },
+    {
+      "round": 1,
+      "board": "orangecrab_ext_pll",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 24.0337,
+      "cpu_s": 265.7344,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.5896,
+      "expansions": 223866039,
+      "searches": 21617,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": 0.00075
+    },
+    {
+      "round": 1,
+      "board": "orangecrab_ext_pll",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 34.2278,
+      "cpu_s": 271.2656,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 33.7464,
+      "expansions": 221110690,
+      "searches": 21268,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": 9e-06
+    },
+    {
+      "round": 1,
+      "board": "ulx3s",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 23.4239,
+      "cpu_s": 208.5,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 22.8315,
+      "expansions": 502891487,
+      "searches": 21824,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": 4e-06
+    },
+    {
+      "round": 1,
+      "board": "ulx3s",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 31.1191,
+      "cpu_s": 208.6875,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 30.5247,
+      "expansions": 506981392,
+      "searches": 22535,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": 0.000359
+    },
+    {
+      "round": 1,
+      "board": "ulx3s",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 31.4571,
+      "cpu_s": 207.8125,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 30.8962,
+      "expansions": 506981392,
+      "searches": 22535,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -0.0001
+    },
+    {
+      "round": 1,
+      "board": "ulx3s",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 24.9024,
+      "cpu_s": 207.7344,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 24.3305,
+      "expansions": 504900337,
+      "searches": 21960,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -0.001407
+    },
+    {
+      "round": 2,
+      "board": "ulx3s",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 31.3608,
+      "cpu_s": 208.625,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 30.748,
+      "expansions": 506981392,
+      "searches": 22535,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -0.000738
+    },
+    {
+      "round": 2,
+      "board": "ulx3s",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 32.1596,
+      "cpu_s": 215.9531,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 31.5597,
+      "expansions": 506981392,
+      "searches": 22535,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -2e-06
+    },
+    {
+      "round": 2,
+      "board": "ulx3s",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 25.7319,
+      "cpu_s": 208.5625,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 25.1496,
+      "expansions": 504900337,
+      "searches": 21960,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -0.000384
+    },
+    {
+      "round": 2,
+      "board": "ulx3s",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 23.9487,
+      "cpu_s": 209.9531,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.3785,
+      "expansions": 502891487,
+      "searches": 21824,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -0.000351
+    },
+    {
+      "round": 2,
+      "board": "orangecrab_ext_pll",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 23.7938,
+      "cpu_s": 253.7344,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.3093,
+      "expansions": 223866039,
+      "searches": 21617,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": -0.000168
+    },
+    {
+      "round": 2,
+      "board": "orangecrab_ext_pll",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 24.0307,
+      "cpu_s": 259.2656,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.5129,
+      "expansions": 223866039,
+      "searches": 21617,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": 0.000592
+    },
+    {
+      "round": 2,
+      "board": "orangecrab_ext_pll",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 35.4319,
+      "cpu_s": 274.1875,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 34.9223,
+      "expansions": 221110690,
+      "searches": 21268,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": 0.000131
+    },
+    {
+      "round": 2,
+      "board": "orangecrab_ext_pll",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 20.1073,
+      "cpu_s": 247.9375,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 19.6231,
+      "expansions": 220780953,
+      "searches": 21259,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": -0.000974
+    },
+    {
+      "round": 2,
+      "board": "interf_u",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 4.774,
+      "cpu_s": 12.1562,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.57962,
+      "expansions": 35277166,
+      "searches": 6228,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+      "drift_s": 0.000149
+    },
+    {
+      "round": 2,
+      "board": "interf_u",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 4.9316,
+      "cpu_s": 13.0781,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.74306,
+      "expansions": 35277166,
+      "searches": 6228,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+      "drift_s": 0.000255
+    },
+    {
+      "round": 2,
+      "board": "interf_u",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 4.7304,
+      "cpu_s": 11.7188,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.54105,
+      "expansions": 34477904,
+      "searches": 6208,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "drift_s": 0.000404
+    },
+    {
+      "round": 2,
+      "board": "interf_u",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 4.3936,
+      "cpu_s": 12.375,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.1873,
+      "expansions": 32889047,
+      "searches": 6062,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "drift_s": 0.000582
+    },
+    {
+      "round": 2,
+      "board": "StickHub",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 2.3485,
+      "cpu_s": 3.5312,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.10701,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": 0.000184
+    },
+    {
+      "round": 2,
+      "board": "StickHub",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 2.5533,
+      "cpu_s": 3.5469,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.2804,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": -0.000156
+    },
+    {
+      "round": 2,
+      "board": "StickHub",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 2.8064,
+      "cpu_s": 3.4531,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.559,
+      "expansions": 9565523,
+      "searches": 4056,
+      "connections_routed": 223,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "c3e8cb2ff678975f95cf9b4e049997e933b78fb226779232099c0f2f80ecb11e",
+      "drift_s": 0.00032
+    },
+    {
+      "round": 2,
+      "board": "StickHub",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 2.5359,
+      "cpu_s": 3.4688,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.26554,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": 0.000628
+    },
+    {
+      "round": 3,
+      "board": "StickHub",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 2.632,
+      "cpu_s": 3.5625,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.36536,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": -0.000254
+    },
+    {
+      "round": 3,
+      "board": "StickHub",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 2.9298,
+      "cpu_s": 4.0625,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.65615,
+      "expansions": 9565523,
+      "searches": 4056,
+      "connections_routed": 223,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "c3e8cb2ff678975f95cf9b4e049997e933b78fb226779232099c0f2f80ecb11e",
+      "drift_s": 0.000412
+    },
+    {
+      "round": 3,
+      "board": "StickHub",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 2.4307,
+      "cpu_s": 3.3281,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.16007,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": -0.000121
+    },
+    {
+      "round": 3,
+      "board": "StickHub",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 2.4541,
+      "cpu_s": 3.7656,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 2.20926,
+      "expansions": 8840897,
+      "searches": 3906,
+      "connections_routed": 222,
+      "connections": 226,
+      "stopped_early": false,
+      "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+      "drift_s": -0.000116
+    },
+    {
+      "round": 3,
+      "board": "interf_u",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 4.7922,
+      "cpu_s": 13.5625,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.59585,
+      "expansions": 35277166,
+      "searches": 6228,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+      "drift_s": -0.00014
+    },
+    {
+      "round": 3,
+      "board": "interf_u",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 4.7752,
+      "cpu_s": 12.2656,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.55818,
+      "expansions": 34477904,
+      "searches": 6208,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "drift_s": -7.7e-05
+    },
+    {
+      "round": 3,
+      "board": "interf_u",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 4.2408,
+      "cpu_s": 12.2031,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.04184,
+      "expansions": 32889047,
+      "searches": 6062,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+      "drift_s": -0.0008
+    },
+    {
+      "round": 3,
+      "board": "interf_u",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 4.939,
+      "cpu_s": 12.2188,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 4.7396,
+      "expansions": 35277166,
+      "searches": 6228,
+      "connections_routed": 198,
+      "connections": 200,
+      "stopped_early": false,
+      "session_sha256": "1d88b1ed6479586de1476c12caed519d27b50774c55ad4a79d0d949a4a32665c",
+      "drift_s": 0.000207
+    },
+    {
+      "round": 3,
+      "board": "orangecrab_ext_pll",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 23.8521,
+      "cpu_s": 250.5938,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.3576,
+      "expansions": 223866039,
+      "searches": 21617,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": -0.00052
+    },
+    {
+      "round": 3,
+      "board": "orangecrab_ext_pll",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 34.6935,
+      "cpu_s": 273.25,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 34.1964,
+      "expansions": 221110690,
+      "searches": 21268,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": -0.001405
+    },
+    {
+      "round": 3,
+      "board": "orangecrab_ext_pll",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 20.3882,
+      "cpu_s": 257.2969,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 19.903,
+      "expansions": 220780953,
+      "searches": 21259,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": -0.000256
+    },
+    {
+      "round": 3,
+      "board": "orangecrab_ext_pll",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 23.6111,
+      "cpu_s": 250.8281,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.1887,
+      "expansions": 223866039,
+      "searches": 21617,
+      "connections_routed": 547,
+      "connections": 740,
+      "stopped_early": false,
+      "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+      "drift_s": 0.000161
+    },
+    {
+      "round": 3,
+      "board": "ulx3s",
+      "variant": "rnd",
+      "returncode": 2,
+      "wall_s": 32.7993,
+      "cpu_s": 214.0781,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 32.2591,
+      "expansions": 506981392,
+      "searches": 22535,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -0.000475
+    },
+    {
+      "round": 3,
+      "board": "ulx3s",
+      "variant": "conflict_repair",
+      "returncode": 2,
+      "wall_s": 26.1503,
+      "cpu_s": 208.9531,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 25.547,
+      "expansions": 504900337,
+      "searches": 21960,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": 0.000154
+    },
+    {
+      "round": 3,
+      "board": "ulx3s",
+      "variant": "default",
+      "returncode": 2,
+      "wall_s": 23.8479,
+      "cpu_s": 216.1562,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 23.2657,
+      "expansions": 502891487,
+      "searches": 21824,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": -0.000241
+    },
+    {
+      "round": 3,
+      "board": "ulx3s",
+      "variant": "par_endgame",
+      "returncode": 2,
+      "wall_s": 31.65,
+      "cpu_s": 213.0781,
+      "large_pages": {
+        "requested": false,
+        "status": "off",
+        "page_bytes": 0,
+        "bytes": 0,
+        "large_bytes": 0
+      },
+      "router_seconds": 31.1138,
+      "expansions": 506981392,
+      "searches": 22535,
+      "connections_routed": 693,
+      "connections": 831,
+      "stopped_early": false,
+      "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+      "drift_s": 0.000286
+    }
+  ],
+  "require_identical": false,
+  "slot2_meta": {
+    "commit": "42e19c1289a8b89e789c64ddaf40f9186fc13993",
+    "binary_name": "hyperroute.exe",
+    "build_tag": "overnight-m2-release",
+    "sha256": "1e5ccb750224ec6998d6fedf2110705790736a139c6717e61302252081aa9026",
+    "page_mode": "ordinary",
+    "kicad_version": "10.0.9",
+    "no_swig": false
+  },
+  "plan_items": [
+    81,
+    82,
+    298,
+    836,
+    853
+  ],
+  "cli_flags_measured": {
+    "par_endgame": "--parallel-endgame (Item 81)",
+    "rnd": "--rnd-decompose (Item 81)",
+    "conflict_repair": "--conflict-repair (Item 82 Track B)"
+  },
+  "scope": "4-board M2 timed screen (StickHub, interf_u, orangecrab_ext_pll, ulx3s; subset of 29-board corpus)",
+  "unmeasured_and_unexposed_items": {
+    "item_81_video4x": {
+      "status": "deferred_exceeds_slot_budget",
+      "generator_present": true,
+      "generator_path": "tools/tiled_video.py",
+      "video_demo_hash_matches_pins": true,
+      "reason": "Prior functional sweep bench/sweeps/2026-12-21_item81-pc-functional/results.json records 2.94B-4.11B expansions per video-4x run. At StudyPC's measured 107.5s per 1.003B expansions on video, a single video-4x run takes ~5-7 min, so a 3-arm (default / --parallel-endgame / --rnd-decompose) 1-warmup + 3-round M2 block requires ~60-85 min on its own, exceeding Slot 2's 35-55 min total budget."
+    },
+    "item_82_track_a_and_item_298_uprof": {
+      "status": "blocked_tool_not_installed",
+      "tool": "AMDuProfCLI.exe",
+      "installed": false,
+      "checked_locations": [
+        "PATH",
+        "C:/Program Files/AMD"
+      ],
+      "amd_subdirectories_present": [
+        "AMDInstallManager",
+        "CIM",
+        "CNext",
+        "Performance Profile Client",
+        "RyzenMaster",
+        "WVR"
+      ],
+      "note": "AMDuProfCLI.exe is not installed on StudyPC; no IBS L2/L3/DRAM stall counters were collected or fabricated."
+    },
+    "item_836": {
+      "status": "standalone_library_only_not_wired_to_cli",
+      "commit": "a2c768d21f0858d61cbc80b17734e997edd3d42f",
+      "files": [
+        "include/kr/wave_longtail_accel.hpp",
+        "src/wave_longtail_accel.cpp",
+        "tests/test_phase_cq_zen5_longtail.cpp"
+      ],
+      "cli_cpp_references": 0,
+      "router_cpp_references": 0,
+      "note": "LPT wave scheduling, intra-net parallel bidirectional bucketed A*, and occupancy bitplane primitives are implemented as a standalone library module exercised by Catch2 only; not wired into GridRouter or hyperroute.exe CLI at 42e19c128."
+    },
+    "item_853": {
+      "status": "standalone_library_only_not_wired_to_cli",
+      "commit": "3cff344c1754ecca67e3186fe46f680d45728d48",
+      "files": [
+        "include/kr/search_efficiency_guards.hpp",
+        "src/search_efficiency_guards.cpp",
+        "tests/test_phase_cs_routing_p1.cpp"
+      ],
+      "cli_cpp_references": 0,
+      "router_cpp_references": 0,
+      "note": "Crowded-source reversal, 100k-expansion two-sided reachability abort, and per-search SearchMemoryBudget are implemented as a standalone library module exercised by Catch2 only; not wired into GridRouter or hyperroute.exe CLI at 42e19c128 (--max-scratch-mb is the worker-pool scratch cap, not Item 853)."
+    }
+  }
+}

@@ -506,6 +506,7 @@ TEST_CASE("GUI Dark and Light themes satisfy WCAG AA (>= 4.5:1) contrast and pre
     kr::GuiUserPrefs prefs;
     prefs.theme_mode = kr::GuiThemeMode::Light;
     prefs.show_advanced = true;
+    prefs.onboarding = R"({"completed":true})";
     prefs.ui_zoom = 1.35f;
     prefs.router_binary = "C:\\bin\\hyper\"route\t\n\r\b\f\x01";
     kr::gui_prefs_record_recent(prefs.recent_inputs, "", 3);
@@ -531,6 +532,7 @@ TEST_CASE("GUI Dark and Light themes satisfy WCAG AA (>= 4.5:1) contrast and pre
     CHECK(loaded.show_advanced == true);
     CHECK(loaded.ui_zoom == Catch::Approx(1.35f).margin(0.001f));
     CHECK(loaded.router_binary == prefs.router_binary);
+    CHECK(loaded.onboarding == prefs.onboarding);
     CHECK(loaded.recent_inputs == prefs.recent_inputs);
     CHECK(loaded.recent_presets == prefs.recent_presets);
 
@@ -612,4 +614,26 @@ TEST_CASE("GUI zoom clamping, stepping, formatting, and parsing", "[gui_theme]")
     CHECK(!kr::gui_parse_zoom("3.0", parsed));
     CHECK(!kr::gui_parse_zoom("300%", parsed));
     CHECK(!kr::gui_parse_zoom("1.2x", parsed));
+}
+
+TEST_CASE("Studio output requires an independent render and bounded PNG", "[gui_model]") {
+    kr::GuiOptionState state;
+    state.set_string("studio_render", "board.kicad_pcb");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("output", "image.png");
+    CHECK(kr::gui_validate_state(state).empty());
+    CHECK(kr::gui_build_cli_args(state) == std::vector<std::string>{"--studio-render", "board.kicad_pcb",
+                                                                   "--output", "image.png"});
+    state.set_string("output", "image.PNG");
+    CHECK(kr::gui_validate_state(state).empty());
+    state.set_string("output", "image.jpg");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("output", "image.PnG");
+    CHECK(kr::gui_validate_state(state).empty());
+    state.set_int("width", 4096);
+    state.set_int("height", 4096);
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_int("height", 1024);
+    state.set_string("input", "board.dsn");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }

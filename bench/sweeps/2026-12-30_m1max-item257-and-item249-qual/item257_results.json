@@ -1,0 +1,1625 @@
+{
+  "schema_version": 1,
+  "base_commit": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "date": "2026-12-30",
+  "hardware": "Apple M1 Max",
+  "platform": "macos-arm64",
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9",
+  "dsn_host_version": "10.0.9",
+  "item": 257,
+  "demos": {
+    "ecc83-pp": {
+      "demo": "ecc83/ecc83-pp.kicad_pcb",
+      "sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "footprints": 15,
+      "pads": 33,
+      "project_sha256": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975"
+    },
+    "interf_u": {
+      "demo": "interf_u/interf_u.kicad_pcb",
+      "sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "footprints": 25,
+      "pads": 379,
+      "project_sha256": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9"
+    },
+    "pic_programmer": {
+      "demo": "pic_programmer/pic_programmer.kicad_pcb",
+      "sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "footprints": 63,
+      "pads": 247,
+      "project_sha256": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3"
+    },
+    "StickHub": {
+      "demo": "stickhub/StickHub.kicad_pcb",
+      "sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "footprints": 94,
+      "pads": 278,
+      "project_sha256": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7"
+    },
+    "multichannel_mixer-unrouted": {
+      "demo": "multichannel/multichannel_mixer-unrouted.kicad_pcb",
+      "sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "footprints": 114,
+      "pads": 327,
+      "project_sha256": null
+    },
+    "complex_hierarchy": {
+      "demo": "complex_hierarchy/complex_hierarchy.kicad_pcb",
+      "sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "footprints": 68,
+      "pads": 165,
+      "project_sha256": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3"
+    },
+    "coldfire": {
+      "demo": "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213.kicad_pcb",
+      "sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "footprints": 160,
+      "pads": 825,
+      "project_sha256": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0"
+    },
+    "video": {
+      "demo": "video/video.kicad_pcb",
+      "sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "footprints": 189,
+      "pads": 2118,
+      "project_sha256": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9"
+    }
+  },
+  "contract_schema_version": 1,
+  "comparison": "Serial bounded trials vs four-worker replay of independent orders. Direct four-thread routing also checked for completed trials.",
+  "groups": [
+    {
+      "board": "StickHub",
+      "group": {
+        "name": "R1-equal",
+        "type": "pins",
+        "ref": "R1",
+        "pins": [
+          "1",
+          "2"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "1",
+            "2"
+          ],
+          "total": 226,
+          "routed": 187,
+          "opens": 39,
+          "closed": 0,
+          "lost": 0,
+          "vias": 37,
+          "wire_mm": 274.183,
+          "expansions": 1002660,
+          "stopped_early": true,
+          "ses_1t": "ceece012ce6ccd0445917cec0c2c9df5d12ff0d9f524787e55049e4309981298",
+          "ses_pool_4t": "ceece012ce6ccd0445917cec0c2c9df5d12ff0d9f524787e55049e4309981298",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 40,
+          "dsn_sha256": "296228d1296be822e99bbeab6c4fcffb71249dac79980605cc1b0eea078d755a",
+          "kicad_all_opens": 40
+        },
+        {
+          "destinations": [
+            "2",
+            "1"
+          ],
+          "total": 226,
+          "routed": 185,
+          "opens": 41,
+          "closed": 0,
+          "lost": 2,
+          "vias": 36,
+          "wire_mm": 267.586,
+          "expansions": 1001528,
+          "stopped_early": true,
+          "ses_1t": "822023eb85cfe3e5837714b59759c8f41ea2907fd83df27b64c1bb3bc3dd8ff1",
+          "ses_pool_4t": "822023eb85cfe3e5837714b59759c8f41ea2907fd83df27b64c1bb3bc3dd8ff1",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 42,
+          "dsn_sha256": "6708560baf5f164a42abfc0e452e3e7d8acb600ec9354ca98516043638fa1f9f",
+          "kicad_all_opens": 42
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "ceece012ce6ccd0445917cec0c2c9df5d12ff0d9f524787e55049e4309981298",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "10k",
+      "footprint": "R_1005_C",
+      "basis": "nonpolar resistor",
+      "nets": {
+        "1": "+5V",
+        "2": "Net-(U1-VBUS_SENSE)"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "coldfire",
+      "group": {
+        "name": "R101-equal",
+        "type": "pins",
+        "ref": "R101",
+        "pins": [
+          "1",
+          "2"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "1",
+            "2"
+          ],
+          "total": 534,
+          "routed": 71,
+          "opens": 463,
+          "closed": 0,
+          "lost": 0,
+          "vias": 13,
+          "wire_mm": 336.852,
+          "expansions": 1001402,
+          "stopped_early": true,
+          "ses_1t": "3835826613a611431f64da0d319b2b321245f8f64371a92b95df93c70378b49e",
+          "ses_pool_4t": "3835826613a611431f64da0d319b2b321245f8f64371a92b95df93c70378b49e",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 462,
+          "dsn_sha256": "ab6a66ea6ac628874e51331cbe62de09cc902e97953793723774cff2c1025509",
+          "kicad_all_opens": 462
+        },
+        {
+          "destinations": [
+            "2",
+            "1"
+          ],
+          "total": 534,
+          "routed": 71,
+          "opens": 463,
+          "closed": 0,
+          "lost": 0,
+          "vias": 13,
+          "wire_mm": 336.852,
+          "expansions": 1001402,
+          "stopped_early": true,
+          "ses_1t": "3835826613a611431f64da0d319b2b321245f8f64371a92b95df93c70378b49e",
+          "ses_pool_4t": "3835826613a611431f64da0d319b2b321245f8f64371a92b95df93c70378b49e",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 462,
+          "dsn_sha256": "e19e019d5942e388f40654fead88b847c0d316f5231fd85bebf56209f15f5fb3",
+          "kicad_all_opens": 462
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "3835826613a611431f64da0d319b2b321245f8f64371a92b95df93c70378b49e",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "4,7K",
+      "footprint": "R_0805_2012Metric",
+      "basis": "nonpolar resistor",
+      "nets": {
+        "1": "+3.3V",
+        "2": "/CLKMOD0"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "complex_hierarchy",
+      "group": {
+        "name": "R201-equal",
+        "type": "pins",
+        "ref": "R201",
+        "pins": [
+          "1",
+          "2"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "1",
+            "2"
+          ],
+          "total": 112,
+          "routed": 105,
+          "opens": 7,
+          "closed": 0,
+          "lost": 0,
+          "vias": 1,
+          "wire_mm": 957.421,
+          "expansions": 1000974,
+          "stopped_early": true,
+          "ses_1t": "a159dcdfb59e464d9683155082042300c49414454cc75831dc90ec0a804ab988",
+          "ses_pool_4t": "a159dcdfb59e464d9683155082042300c49414454cc75831dc90ec0a804ab988",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 1,
+          "imported_drc": 1,
+          "kicad_opens": 7,
+          "dsn_sha256": "74e48d96fc0317860bb5e813ae9e84a823428cfaef7e190e40bd2dc57e3967a4",
+          "kicad_all_opens": 7
+        },
+        {
+          "destinations": [
+            "2",
+            "1"
+          ],
+          "total": 112,
+          "routed": 105,
+          "opens": 7,
+          "closed": 0,
+          "lost": 0,
+          "vias": 1,
+          "wire_mm": 967.23,
+          "expansions": 1003625,
+          "stopped_early": true,
+          "ses_1t": "bb5936eed65ac5fedf9e002ebf0a1a65a781742882340660b12aad82f81686b2",
+          "ses_pool_4t": "bb5936eed65ac5fedf9e002ebf0a1a65a781742882340660b12aad82f81686b2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 1,
+          "imported_drc": 1,
+          "kicad_opens": 7,
+          "dsn_sha256": "28adc68ddde893dee3cb175550185b80969d3d1a353e45040bb1e008288116c1",
+          "kicad_all_opens": 7
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "a159dcdfb59e464d9683155082042300c49414454cc75831dc90ec0a804ab988",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "1K",
+      "footprint": "R_Axial_DIN0204_L3.6mm_D1.6mm_P7.62mm_Horizontal",
+      "basis": "nonpolar resistor",
+      "nets": {
+        "1": "Net-(C202-Pad1)",
+        "2": "/ampli_ht_vertical/PIEZO_IN"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "cross-bga",
+      "group": {
+        "type": "pins",
+        "name": "bank0",
+        "ref": "U1",
+        "pins": [
+          "A1",
+          "A3",
+          "B1"
+        ]
+      },
+      "permutations": 6,
+      "pin_count": 3,
+      "trials": [
+        {
+          "destinations": [
+            "A1",
+            "A3",
+            "B1"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 16.8,
+          "expansions": 74924,
+          "stopped_early": false,
+          "ses_1t": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+          "ses_pool_4t": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+          "ses_router_4t": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "b1842f2d329db7f994d5e50dc76118716a85fcfa00fa91d32686ca9fd5d401ed",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "A1",
+            "B1",
+            "A3"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 17.628,
+          "expansions": 74946,
+          "stopped_early": false,
+          "ses_1t": "216f886ac01a92591f14deebeacce8f5cf44042161eb4e5c4eb1801bfd95dcc3",
+          "ses_pool_4t": "216f886ac01a92591f14deebeacce8f5cf44042161eb4e5c4eb1801bfd95dcc3",
+          "ses_router_4t": "216f886ac01a92591f14deebeacce8f5cf44042161eb4e5c4eb1801bfd95dcc3",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "3fd6e8a70cd16f3b5e4fa7fdb4226c9a7e04c2ac129c8a5876b4e2c6331c6b2d",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "A3",
+            "A1",
+            "B1"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 31.208,
+          "expansions": 41730,
+          "stopped_early": false,
+          "ses_1t": "08be8e737bfadf37817c559c6cf2f2efd7003cbe9fb7cbd17f0e29b645cdcacc",
+          "ses_pool_4t": "08be8e737bfadf37817c559c6cf2f2efd7003cbe9fb7cbd17f0e29b645cdcacc",
+          "ses_router_4t": "08be8e737bfadf37817c559c6cf2f2efd7003cbe9fb7cbd17f0e29b645cdcacc",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "0552d63de3c0218b10f460b86bd1a5e34d87888dd1836fccd6a71a5bdb3dbd19",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "A3",
+            "B1",
+            "A1"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 36.341,
+          "expansions": 53938,
+          "stopped_early": false,
+          "ses_1t": "a057018428640e9af1b44d1a7ad83c037de9cc931589be3af1f1277a34c8048e",
+          "ses_pool_4t": "a057018428640e9af1b44d1a7ad83c037de9cc931589be3af1f1277a34c8048e",
+          "ses_router_4t": "a057018428640e9af1b44d1a7ad83c037de9cc931589be3af1f1277a34c8048e",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "338b0eccf44c679c0df42c692fcfcaa51c72433f67f0c7607083c935af66c031",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "B1",
+            "A1",
+            "A3"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 18.828,
+          "expansions": 74968,
+          "stopped_early": false,
+          "ses_1t": "4c6a91bcc2d5ca126e11055d12236af6d5231e410b9b90799adc04b5b888086e",
+          "ses_pool_4t": "4c6a91bcc2d5ca126e11055d12236af6d5231e410b9b90799adc04b5b888086e",
+          "ses_router_4t": "4c6a91bcc2d5ca126e11055d12236af6d5231e410b9b90799adc04b5b888086e",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "84c230943cad6eeeef2e09d7bf490c787ebf4aaba17667e7ad89cce6148ebd97",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "B1",
+            "A3",
+            "A1"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 18.414,
+          "expansions": 75160,
+          "stopped_early": false,
+          "ses_1t": "7bbc2f4aa05dc9d4f9f7be69c1f00320c6b66aaae356336338c0b7716996a215",
+          "ses_pool_4t": "7bbc2f4aa05dc9d4f9f7be69c1f00320c6b66aaae356336338c0b7716996a215",
+          "ses_router_4t": "7bbc2f4aa05dc9d4f9f7be69c1f00320c6b66aaae356336338c0b7716996a215",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "92d0cb23cd3b75e6b33b3aa4991df2dee4fc9b7096846a66200dc17c44561329",
+          "kicad_all_opens": 4
+        }
+      ],
+      "best_index": 2,
+      "delta_opens": -2,
+      "base_ses": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+      "max_expansions": 1000000,
+      "kind": "synthetic",
+      "basis": "fixture-defined interchangeable signals",
+      "nets": {
+        "A1": "D0",
+        "A3": "D2",
+        "B1": "D4"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": -2
+    },
+    {
+      "board": "cross-bga",
+      "group": {
+        "type": "pins",
+        "name": "bank1",
+        "ref": "U1",
+        "pins": [
+          "A2",
+          "A4",
+          "B2"
+        ]
+      },
+      "permutations": 6,
+      "pin_count": 3,
+      "trials": [
+        {
+          "destinations": [
+            "A2",
+            "A4",
+            "B2"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 16.8,
+          "expansions": 74924,
+          "stopped_early": false,
+          "ses_1t": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+          "ses_pool_4t": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+          "ses_router_4t": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "af69f3c91a89756e9496e29755b00b02fa0a59754fdfadffbda24d71256d71cd",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "A2",
+            "B2",
+            "A4"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 22.72,
+          "expansions": 91991,
+          "stopped_early": false,
+          "ses_1t": "f25d67642df16bb43b6e527a1b848ea9e6590106de60f14464834e39fe9c23d8",
+          "ses_pool_4t": "f25d67642df16bb43b6e527a1b848ea9e6590106de60f14464834e39fe9c23d8",
+          "ses_router_4t": "f25d67642df16bb43b6e527a1b848ea9e6590106de60f14464834e39fe9c23d8",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "4889d8cefa576dd1dfc6461e11e795747c7da7cf824c85844d468f633ca095f7",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "A4",
+            "A2",
+            "B2"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 31.374,
+          "expansions": 41638,
+          "stopped_early": false,
+          "ses_1t": "c805a7420cc70fb70149cf2972e92c597788839d62be2d3c16838d9e912659b0",
+          "ses_pool_4t": "c805a7420cc70fb70149cf2972e92c597788839d62be2d3c16838d9e912659b0",
+          "ses_router_4t": "c805a7420cc70fb70149cf2972e92c597788839d62be2d3c16838d9e912659b0",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "72638dddd6d0c5d30e3d291de2b63af8fe96cd0ca02916fe8ff38501584bfb36",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "A4",
+            "B2",
+            "A2"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 34.762,
+          "expansions": 54733,
+          "stopped_early": false,
+          "ses_1t": "d8bfc56fb034c917f3227a9a8cd7008aeab8f19f18f85596f7e57c8a26769a4e",
+          "ses_pool_4t": "d8bfc56fb034c917f3227a9a8cd7008aeab8f19f18f85596f7e57c8a26769a4e",
+          "ses_router_4t": "d8bfc56fb034c917f3227a9a8cd7008aeab8f19f18f85596f7e57c8a26769a4e",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "231150e2229960fc6c5813b31d1a9fc7ddc240e4d86a7afde484c5792bdc1cfe",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "B2",
+            "A2",
+            "A4"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 20.821,
+          "expansions": 82771,
+          "stopped_early": false,
+          "ses_1t": "0f42f7489f303e17cc038ce35dd922a40e030c82ba6eac1758610cf830e2ea98",
+          "ses_pool_4t": "0f42f7489f303e17cc038ce35dd922a40e030c82ba6eac1758610cf830e2ea98",
+          "ses_router_4t": "0f42f7489f303e17cc038ce35dd922a40e030c82ba6eac1758610cf830e2ea98",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "e8ca5cbe6c618349387e0688dab41b2034f527a3679d8d44a2e124e56c51bdeb",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "B2",
+            "A4",
+            "A2"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 18.414,
+          "expansions": 75144,
+          "stopped_early": false,
+          "ses_1t": "c8ba53fc184466d10a8b2d6179a10a7783de07589302313076279dc72a775a09",
+          "ses_pool_4t": "c8ba53fc184466d10a8b2d6179a10a7783de07589302313076279dc72a775a09",
+          "ses_router_4t": "c8ba53fc184466d10a8b2d6179a10a7783de07589302313076279dc72a775a09",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "a7d2a5fb9003d073384872e789221eb5423ea51fceda05655be36e16d0002042",
+          "kicad_all_opens": 4
+        }
+      ],
+      "best_index": 2,
+      "delta_opens": -2,
+      "base_ses": "30363a1c73ac68e591dc45add2bfb38771d69dd1896b7fa3b6436a97a74bf9b3",
+      "max_expansions": 1000000,
+      "kind": "synthetic",
+      "basis": "fixture-defined interchangeable signals",
+      "nets": {
+        "A2": "D1",
+        "A4": "D3",
+        "B2": "D5"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": -2
+    },
+    {
+      "board": "cross-header",
+      "group": {
+        "type": "pins",
+        "name": "bank0",
+        "ref": "J1",
+        "pins": [
+          "1",
+          "3",
+          "5"
+        ]
+      },
+      "permutations": 6,
+      "pin_count": 3,
+      "trials": [
+        {
+          "destinations": [
+            "1",
+            "3",
+            "5"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 21.6,
+          "expansions": 45122,
+          "stopped_early": false,
+          "ses_1t": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+          "ses_pool_4t": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+          "ses_router_4t": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "a8668803288f9dcdbfb846cdcd7cc878c8f3f506fcccaf68cc5c9f7c886707e6",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "1",
+            "5",
+            "3"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 22.346,
+          "expansions": 53876,
+          "stopped_early": false,
+          "ses_1t": "24d25232d8a681659f1ea31f8a5c7f4bb77d894a71c397a010f8aa660a7a356d",
+          "ses_pool_4t": "24d25232d8a681659f1ea31f8a5c7f4bb77d894a71c397a010f8aa660a7a356d",
+          "ses_router_4t": "24d25232d8a681659f1ea31f8a5c7f4bb77d894a71c397a010f8aa660a7a356d",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "c4f5554303f822dc39f4872270ece4d623ff794cae09ce2ea7717ce36c3915aa",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "3",
+            "1",
+            "5"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 32.4,
+          "expansions": 24077,
+          "stopped_early": false,
+          "ses_1t": "d1e7dc747c86203464f92d499136fcf7160548816e0cf1e18d5c977da7fa443a",
+          "ses_pool_4t": "d1e7dc747c86203464f92d499136fcf7160548816e0cf1e18d5c977da7fa443a",
+          "ses_router_4t": "d1e7dc747c86203464f92d499136fcf7160548816e0cf1e18d5c977da7fa443a",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "e7871946638de9a0a76593a50c7cc1d9fefe208228a6ec696aae89e6700343f9",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "3",
+            "5",
+            "1"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 37.16,
+          "expansions": 47117,
+          "stopped_early": false,
+          "ses_1t": "260fa05d83a01eae5ddcf30ced96972fe19b7ea97c28bdc089941c40afa983ff",
+          "ses_pool_4t": "260fa05d83a01eae5ddcf30ced96972fe19b7ea97c28bdc089941c40afa983ff",
+          "ses_router_4t": "260fa05d83a01eae5ddcf30ced96972fe19b7ea97c28bdc089941c40afa983ff",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "32c9f3d3befcdd00e67078e8116b466ecaa4f4c1fd5ffebc40ed09df1298da04",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "5",
+            "1",
+            "3"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 21.6,
+          "expansions": 64471,
+          "stopped_early": false,
+          "ses_1t": "4c213291bf4c0ab3698241afa48ba3ebb956fad5a507b99a0842004bffa92895",
+          "ses_pool_4t": "4c213291bf4c0ab3698241afa48ba3ebb956fad5a507b99a0842004bffa92895",
+          "ses_router_4t": "4c213291bf4c0ab3698241afa48ba3ebb956fad5a507b99a0842004bffa92895",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "42e7c737b57ec5b531bc657a309371cad25386b70c8c0d4b2983ef40bbfca0a1",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "5",
+            "3",
+            "1"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 22.346,
+          "expansions": 55975,
+          "stopped_early": false,
+          "ses_1t": "fa518f81787bc0a0e7688b0eb4c1ce526bad0e616a92d487c4c7353754886cf1",
+          "ses_pool_4t": "fa518f81787bc0a0e7688b0eb4c1ce526bad0e616a92d487c4c7353754886cf1",
+          "ses_router_4t": "fa518f81787bc0a0e7688b0eb4c1ce526bad0e616a92d487c4c7353754886cf1",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "cfa88b3a10c4471fb8afd8e97676f7d9cc9db5f1c16e832e13f746bef936b8a4",
+          "kicad_all_opens": 4
+        }
+      ],
+      "best_index": 2,
+      "delta_opens": -2,
+      "base_ses": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+      "max_expansions": 1000000,
+      "kind": "synthetic",
+      "basis": "fixture-defined interchangeable signals",
+      "nets": {
+        "1": "D0",
+        "3": "D2",
+        "5": "D4"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": -2
+    },
+    {
+      "board": "cross-header",
+      "group": {
+        "type": "pins",
+        "name": "bank1",
+        "ref": "J1",
+        "pins": [
+          "2",
+          "4",
+          "6"
+        ]
+      },
+      "permutations": 6,
+      "pin_count": 3,
+      "trials": [
+        {
+          "destinations": [
+            "2",
+            "4",
+            "6"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 21.6,
+          "expansions": 45122,
+          "stopped_early": false,
+          "ses_1t": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+          "ses_pool_4t": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+          "ses_router_4t": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "dcb34f9b0045be40846aa3e63acf7965071a01bd04e0a97666c52ec294ec1e39",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "2",
+            "6",
+            "4"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 25.657,
+          "expansions": 72344,
+          "stopped_early": false,
+          "ses_1t": "235a62b916eac16b442e5a319c2fa611acaf656b9ea5161ef3b9abb4ba1d2e6c",
+          "ses_pool_4t": "235a62b916eac16b442e5a319c2fa611acaf656b9ea5161ef3b9abb4ba1d2e6c",
+          "ses_router_4t": "235a62b916eac16b442e5a319c2fa611acaf656b9ea5161ef3b9abb4ba1d2e6c",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "941db063e5cf784aae65926992f132af167cb3d944d8d4ad4c320c72e06fe68e",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "4",
+            "2",
+            "6"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 32.4,
+          "expansions": 24077,
+          "stopped_early": false,
+          "ses_1t": "7d07ae3fe11071c35f47c719838b06a2a79bd075f7c44216361393f4cb1c3521",
+          "ses_pool_4t": "7d07ae3fe11071c35f47c719838b06a2a79bd075f7c44216361393f4cb1c3521",
+          "ses_router_4t": "7d07ae3fe11071c35f47c719838b06a2a79bd075f7c44216361393f4cb1c3521",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "df74b87e701138a78cea0590fc203ce446ee8cf2c6c5727305c8088c0576831f",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "4",
+            "6",
+            "2"
+          ],
+          "total": 8,
+          "routed": 6,
+          "opens": 2,
+          "closed": 2,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 42.168,
+          "expansions": 52779,
+          "stopped_early": false,
+          "ses_1t": "40fbecbe725fe39c14360b3d181cd5c57c478f741c4ce1ccf26a34c7e24928d5",
+          "ses_pool_4t": "40fbecbe725fe39c14360b3d181cd5c57c478f741c4ce1ccf26a34c7e24928d5",
+          "ses_router_4t": "40fbecbe725fe39c14360b3d181cd5c57c478f741c4ce1ccf26a34c7e24928d5",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 2,
+          "dsn_sha256": "cf77b81c6456fe3cd38398c38379103275347cf2d967c3c3dfd34e1b4e7f49c9",
+          "kicad_all_opens": 2
+        },
+        {
+          "destinations": [
+            "6",
+            "2",
+            "4"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 1,
+          "lost": 1,
+          "vias": 0,
+          "wire_mm": 21.6,
+          "expansions": 51841,
+          "stopped_early": false,
+          "ses_1t": "f54e055459959e98245d493bd1a91fceb442299c86da2ccc0792ba2e2bc475e5",
+          "ses_pool_4t": "f54e055459959e98245d493bd1a91fceb442299c86da2ccc0792ba2e2bc475e5",
+          "ses_router_4t": "f54e055459959e98245d493bd1a91fceb442299c86da2ccc0792ba2e2bc475e5",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "0bb78d893a53352166d671520bc54ce55868845dead9509c421dbdc427cbff48",
+          "kicad_all_opens": 4
+        },
+        {
+          "destinations": [
+            "6",
+            "4",
+            "2"
+          ],
+          "total": 8,
+          "routed": 4,
+          "opens": 4,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 25.657,
+          "expansions": 65209,
+          "stopped_early": false,
+          "ses_1t": "720daa9c40ba1a947b117d1ccda88e77c2a43b115c87b1510324217becbdfc0d",
+          "ses_pool_4t": "720daa9c40ba1a947b117d1ccda88e77c2a43b115c87b1510324217becbdfc0d",
+          "ses_router_4t": "720daa9c40ba1a947b117d1ccda88e77c2a43b115c87b1510324217becbdfc0d",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 4,
+          "dsn_sha256": "036ea05e552e710fafa2cff49993497cc306d3b36f2223c823933d0266cfba7c",
+          "kicad_all_opens": 4
+        }
+      ],
+      "best_index": 2,
+      "delta_opens": -2,
+      "base_ses": "41892bbdbb563f8f3303cb8a17555e8f2f93b0bd37db97a539bbc5110144348e",
+      "max_expansions": 1000000,
+      "kind": "synthetic",
+      "basis": "fixture-defined interchangeable signals",
+      "nets": {
+        "2": "D1",
+        "4": "D3",
+        "6": "D5"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": -2
+    },
+    {
+      "board": "ecc83-pp",
+      "group": {
+        "name": "R1-equal",
+        "type": "pins",
+        "ref": "R1",
+        "pins": [
+          "1",
+          "2"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "1",
+            "2"
+          ],
+          "total": 20,
+          "routed": 20,
+          "opens": 0,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 205.722,
+          "expansions": 45501,
+          "stopped_early": false,
+          "ses_1t": "f18e938bfc6a9a09960aa22e67236130c795da6650e37bb754174f11612df07f",
+          "ses_pool_4t": "f18e938bfc6a9a09960aa22e67236130c795da6650e37bb754174f11612df07f",
+          "ses_router_4t": "f18e938bfc6a9a09960aa22e67236130c795da6650e37bb754174f11612df07f",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 0,
+          "dsn_sha256": "ff80e26d63ec42770c37fce4c2f22f4fd82851035e4edd9ab2ed813ba5427763",
+          "kicad_all_opens": 0
+        },
+        {
+          "destinations": [
+            "2",
+            "1"
+          ],
+          "total": 20,
+          "routed": 20,
+          "opens": 0,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 212.047,
+          "expansions": 52230,
+          "stopped_early": false,
+          "ses_1t": "9ea3d7152c87f975f6652500ff8b436c8801fab8659f891802a50cee1a5c63f0",
+          "ses_pool_4t": "9ea3d7152c87f975f6652500ff8b436c8801fab8659f891802a50cee1a5c63f0",
+          "ses_router_4t": "9ea3d7152c87f975f6652500ff8b436c8801fab8659f891802a50cee1a5c63f0",
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 0,
+          "dsn_sha256": "0c6270bf1ae8762e11f5d091985faf6ad6ce6cb606fc2411e6849d7244dc96f1",
+          "kicad_all_opens": 0
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "f18e938bfc6a9a09960aa22e67236130c795da6650e37bb754174f11612df07f",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "1.5K",
+      "footprint": "R_Axial_DIN0207_L6.3mm_D2.5mm_P7.62mm_Horizontal",
+      "basis": "nonpolar resistor",
+      "nets": {
+        "1": "Net-(U1A-G)",
+        "2": "Net-(U1A-K)"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "interf_u",
+      "group": {
+        "name": "RR1-equal",
+        "type": "pins",
+        "ref": "RR1",
+        "pins": [
+          "2",
+          "3"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "2",
+            "3"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "ce076899df0c5389675f818d81184e25ccc348587609199900eec7730ee73da7",
+          "kicad_all_opens": 152
+        },
+        {
+          "destinations": [
+            "3",
+            "2"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "0ac3f1b7e1269df8b1c5317b56f728350f756796a51cae6156768fbfdd6eb4ba",
+          "kicad_all_opens": 152
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "9x1K",
+      "footprint": "R_Array_SIP10",
+      "basis": "equal pull-ups, pin 1 fixed on VCC",
+      "nets": {
+        "2": "/REF5",
+        "3": "/REF4"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "interf_u",
+      "group": {
+        "type": "pins",
+        "ref": "RR1",
+        "name": "RR1-three",
+        "pins": [
+          "2",
+          "3",
+          "4"
+        ]
+      },
+      "permutations": 6,
+      "pin_count": 3,
+      "trials": [
+        {
+          "destinations": [
+            "2",
+            "3",
+            "4"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "3a421cad25a65da8816fab8cc5c56127fc747bbf66c17aef4465f22487b6c3d5",
+          "kicad_all_opens": 152
+        },
+        {
+          "destinations": [
+            "2",
+            "4",
+            "3"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "813876ceae20e9b952c625b8409453c60777dcbf79ae18a96f4336ccb0b2ffc3",
+          "kicad_all_opens": 152
+        },
+        {
+          "destinations": [
+            "3",
+            "2",
+            "4"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "dc9335d5b6d876d6275bc5ffeb30905f4c9d21d70ab3875b90e52e4ac0229abd",
+          "kicad_all_opens": 152
+        },
+        {
+          "destinations": [
+            "3",
+            "4",
+            "2"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "442a2c3082d3547aecbc290216f86b0967d2ce1aa60574d58e31be9770604a74",
+          "kicad_all_opens": 152
+        },
+        {
+          "destinations": [
+            "4",
+            "2",
+            "3"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "090fc3b369cd6c6220d59c3a5a4633e0110530e0d8fbf1f8d5a06613253e8bb5",
+          "kicad_all_opens": 152
+        },
+        {
+          "destinations": [
+            "4",
+            "3",
+            "2"
+          ],
+          "total": 200,
+          "routed": 48,
+          "opens": 152,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 425.682,
+          "expansions": 1006657,
+          "stopped_early": true,
+          "ses_1t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_pool_4t": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 152,
+          "dsn_sha256": "dea40a4b9b57d6922a7eeebc8253f64a4458660f1ebf39ee87398362272f4404",
+          "kicad_all_opens": 152
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "713a44eaf1a94edb01f41322b495be32dac5feb46879f73c52a515cb769782a2",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "9x1K",
+      "footprint": "R_Array_SIP10",
+      "basis": "equal pull-ups, pin 1 fixed on VCC",
+      "nets": {
+        "2": "/REF5",
+        "3": "/REF4",
+        "4": "/REF8"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "multichannel_mixer-unrouted",
+      "group": {
+        "name": "R1-equal",
+        "type": "pins",
+        "ref": "R1",
+        "pins": [
+          "1",
+          "2"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "1",
+            "2"
+          ],
+          "total": 160,
+          "routed": 116,
+          "opens": 44,
+          "closed": 0,
+          "lost": 0,
+          "vias": 7,
+          "wire_mm": 832.034,
+          "expansions": 1004101,
+          "stopped_early": true,
+          "ses_1t": "ffeb2fc8be24c32bbedab6cc311d8e3643ea9693b9a3266748c268d2e58dd9b4",
+          "ses_pool_4t": "ffeb2fc8be24c32bbedab6cc311d8e3643ea9693b9a3266748c268d2e58dd9b4",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 47,
+          "dsn_sha256": "c7893fe967839b9bd4bec95b8557570b23e5f20e7c4d42a216a60c3d4fb7053d",
+          "kicad_all_opens": 87
+        },
+        {
+          "destinations": [
+            "2",
+            "1"
+          ],
+          "total": 160,
+          "routed": 116,
+          "opens": 44,
+          "closed": 0,
+          "lost": 0,
+          "vias": 7,
+          "wire_mm": 831.703,
+          "expansions": 1006300,
+          "stopped_early": true,
+          "ses_1t": "deec9f192664c9127026bacb46c79be0678739dede49f3777e162d03e2873323",
+          "ses_pool_4t": "deec9f192664c9127026bacb46c79be0678739dede49f3777e162d03e2873323",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 47,
+          "dsn_sha256": "023ef8f6085eca6c498f50ee77173ccc2198153e50720547a85e004473544559",
+          "kicad_all_opens": 87
+        }
+      ],
+      "best_index": 1,
+      "delta_opens": 0,
+      "base_ses": "ffeb2fc8be24c32bbedab6cc311d8e3643ea9693b9a3266748c268d2e58dd9b4",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "R1206_10K_1%_0.25W_100PPM",
+      "footprint": "RESC3216X65N",
+      "basis": "nonpolar resistor",
+      "nets": {
+        "1": "Net-(IC1B-IN+)",
+        "2": "+12V"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "pic_programmer",
+      "group": {
+        "name": "R1-equal",
+        "type": "pins",
+        "ref": "R1",
+        "pins": [
+          "1",
+          "2"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "1",
+            "2"
+          ],
+          "total": 125,
+          "routed": 43,
+          "opens": 82,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 466.411,
+          "expansions": 1082126,
+          "stopped_early": true,
+          "ses_1t": "4459dc0e1340c86f59b7005e777526e0ac39d4efb6e4f0c6c0272d193a20868e",
+          "ses_pool_4t": "4459dc0e1340c86f59b7005e777526e0ac39d4efb6e4f0c6c0272d193a20868e",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 82,
+          "dsn_sha256": "8cefc5dc3df9d683ece0b9c52768333949d1f92b6b6f2b7d7d8b7647a2dcaf03",
+          "kicad_all_opens": 82
+        },
+        {
+          "destinations": [
+            "2",
+            "1"
+          ],
+          "total": 125,
+          "routed": 43,
+          "opens": 82,
+          "closed": 0,
+          "lost": 0,
+          "vias": 0,
+          "wire_mm": 466.411,
+          "expansions": 1082126,
+          "stopped_early": true,
+          "ses_1t": "4459dc0e1340c86f59b7005e777526e0ac39d4efb6e4f0c6c0272d193a20868e",
+          "ses_pool_4t": "4459dc0e1340c86f59b7005e777526e0ac39d4efb6e4f0c6c0272d193a20868e",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 82,
+          "dsn_sha256": "6bd9dff9f7471dcc240c5cc372873c2e3d23d563174441600a7382b1847ab206",
+          "kicad_all_opens": 82
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "4459dc0e1340c86f59b7005e777526e0ac39d4efb6e4f0c6c0272d193a20868e",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "10K",
+      "footprint": "R_Axial_DIN0207_L6.3mm_D2.5mm_P10.16mm_Horizontal",
+      "basis": "nonpolar resistor",
+      "nets": {
+        "1": "/VPP_ON",
+        "2": "Net-(D2-A)"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    },
+    {
+      "board": "video",
+      "group": {
+        "name": "RR1-equal",
+        "type": "pins",
+        "ref": "RR1",
+        "pins": [
+          "2",
+          "3"
+        ]
+      },
+      "permutations": 2,
+      "pin_count": 2,
+      "trials": [
+        {
+          "destinations": [
+            "2",
+            "3"
+          ],
+          "total": 1458,
+          "routed": 64,
+          "opens": 1394,
+          "closed": 0,
+          "lost": 0,
+          "vias": 25,
+          "wire_mm": 297.664,
+          "expansions": 1003880,
+          "stopped_early": true,
+          "ses_1t": "ab41eb8c5cb60e21e1b40ee5c173e3b48c97d7f610fb72ca1a07f390437b07df",
+          "ses_pool_4t": "ab41eb8c5cb60e21e1b40ee5c173e3b48c97d7f610fb72ca1a07f390437b07df",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 1394,
+          "dsn_sha256": "eb807d376be54456d40d0662d6074771c1c83cfd244ac2eb04efc52a6c2ffcf2",
+          "kicad_all_opens": 1394
+        },
+        {
+          "destinations": [
+            "3",
+            "2"
+          ],
+          "total": 1458,
+          "routed": 64,
+          "opens": 1394,
+          "closed": 0,
+          "lost": 0,
+          "vias": 25,
+          "wire_mm": 297.664,
+          "expansions": 1003880,
+          "stopped_early": true,
+          "ses_1t": "ab41eb8c5cb60e21e1b40ee5c173e3b48c97d7f610fb72ca1a07f390437b07df",
+          "ses_pool_4t": "ab41eb8c5cb60e21e1b40ee5c173e3b48c97d7f610fb72ca1a07f390437b07df",
+          "ses_router_4t": null,
+          "new_drc": 0,
+          "baseline_drc": 0,
+          "imported_drc": 0,
+          "kicad_opens": 1394,
+          "dsn_sha256": "2e02e73af3d3166eef483bae812d2787d985edf0c160d70aecbfe18368140807",
+          "kicad_all_opens": 1394
+        }
+      ],
+      "best_index": 0,
+      "delta_opens": 0,
+      "base_ses": "ab41eb8c5cb60e21e1b40ee5c173e3b48c97d7f610fb72ca1a07f390437b07df",
+      "max_expansions": 1000000,
+      "kind": "demo",
+      "value": "8x10K",
+      "footprint": "R_Array_SIP9",
+      "basis": "equal pull-ups, pin 1 fixed on +5V",
+      "nets": {
+        "2": "/buspci.sch/EQ0",
+        "3": "/DQ31"
+      },
+      "default_index": 0,
+      "identical_1t_4t": true,
+      "default_byte_identical": true,
+      "kicad_delta_opens": 0
+    }
+  ]
+}

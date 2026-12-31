@@ -2,15 +2,33 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_remediation_loop.hpp"
 
+#include "kr/ai_ghost_diff_preview.hpp"
 #include "kr/input_sha256.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
 #include <array>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 namespace kr {
+
+std::string GhostDesign::sha256() const {
+    return input_sha256(input_sha256(pcb) + input_sha256(schematic) + input_sha256(enclosure));
+}
+
+GhostDesign AiRemediationLoop::stage_ghost(GhostDesign copy, const GhostEdit& edit) {
+    switch (edit.domain) {
+    case GhostDomain::Copper:
+    case GhostDomain::Placement: copy.pcb = edit.replacement; break;
+    case GhostDomain::Schematic: copy.schematic = edit.replacement; break;
+    case GhostDomain::Enclosure: copy.enclosure = edit.replacement; break;
+    default: throw std::invalid_argument("Unknown ghost edit domain");
+    }
+    return copy;
+}
+
 namespace {
 using namespace remediation;
 using std::to_string;

@@ -1,0 +1,571 @@
+{
+  "schema": 1,
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "kicad": "10.0.9",
+  "processor": "Apple M4 Pro",
+  "machine_state": "in use",
+  "compiler": "Apple clang version 21.0.0 (clang-2100.5.3.3)",
+  "build": "Release",
+  "group": "lanes",
+  "strategy": "Joint",
+  "max_expansions": 250000,
+  "max_repair_attempts": 4,
+  "max_lead_follow_retries": 4,
+  "cases": {
+    "glasgow_revC": {
+      "ref": "J5",
+      "pads": [
+        "35",
+        "33",
+        "27",
+        "29"
+      ],
+      "nets": [
+        "/IO_Banks/Z2_P",
+        "/IO_Banks/Z2_N",
+        "/IO_Banks/Z3_P",
+        "/IO_Banks/Z3_N"
+      ],
+      "input_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "selector_sha256": "acb6ebf7d8c160872022fecc57d1299a6ee849bf2c8df3ddeb7760cee0c9d9b6",
+      "violations": 283,
+      "errors": 74,
+      "unconnected": 811,
+      "refusals": {
+        "split": "swap.pair_split",
+        "reverse": "swap.polarity_reversed",
+        "split_allowed": "swap.pair_split"
+      },
+      "raw_selector": "error: The pair swap failed the input integrity check.",
+      "original": {
+        "opens": 2,
+        "total_abs_skew_nm": 107320,
+        "pair_skew_nm": [
+          null,
+          107320
+        ],
+        "unconnected": 809,
+        "drc": {
+          "violations": 283,
+          "new": 0
+        }
+      },
+      "exchange": {
+        "proposed": {
+          "opens": 2,
+          "total_abs_skew_nm": 48100,
+          "pair_skew_nm": [
+            null,
+            48100
+          ],
+          "unconnected": 809,
+          "drc": {
+            "violations": 283,
+            "new": 0
+          }
+        },
+        "selected": "proposed",
+        "report_sha256": [
+          "92a15f51475c542d551afa87053ea5a134cc11018be102b41f4dd50050773c0b",
+          "92a15f51475c542d551afa87053ea5a134cc11018be102b41f4dd50050773c0b"
+        ],
+        "selector_restored_sha256": "acb6ebf7d8c160872022fecc57d1299a6ee849bf2c8df3ddeb7760cee0c9d9b6",
+        "selector_moves": 4,
+        "applied_nets": [
+          "/IO_Banks/Z3_P",
+          "/IO_Banks/Z3_N",
+          "/IO_Banks/Z2_P",
+          "/IO_Banks/Z2_N"
+        ],
+        "applied_sha256": "8682f9b8fb6dd670354f1679da32168bcb59de6af5b7cb39145296a6231138d7",
+        "restored_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+        "restored_drc": {
+          "violations": 283,
+          "new": 0
+        }
+      },
+      "reverse": {
+        "proposed": {
+          "opens": 2,
+          "total_abs_skew_nm": 107320,
+          "pair_skew_nm": [
+            null,
+            107320
+          ],
+          "unconnected": 809,
+          "drc": {
+            "violations": 283,
+            "new": 0
+          }
+        },
+        "selected": "original",
+        "report_sha256": [
+          "de385c913247730846d12918e7cce6f433d6ec25bccbb5bd566d71199e51cc2b",
+          "de385c913247730846d12918e7cce6f433d6ec25bccbb5bd566d71199e51cc2b"
+        ],
+        "selector_restored_sha256": "acb6ebf7d8c160872022fecc57d1299a6ee849bf2c8df3ddeb7760cee0c9d9b6",
+        "selector_moves": 0,
+        "applied_nets": [
+          "/IO_Banks/Z2_N",
+          "/IO_Banks/Z2_P",
+          "/IO_Banks/Z3_P",
+          "/IO_Banks/Z3_N"
+        ],
+        "applied_sha256": "f42f486f7314f48b958dc0a80de6ec60beaa07ed84c3447bbda891d49d51cd62",
+        "restored_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+        "restored_drc": {
+          "violations": 283,
+          "new": 0
+        }
+      },
+      "session_sha256": [
+        "31f05b466e33ffecfc06b31dca29cceeb702de0324ee71c7a37975d46e91f8a7",
+        "31f05b466e33ffecfc06b31dca29cceeb702de0324ee71c7a37975d46e91f8a7"
+      ]
+    },
+    "ulx3s": {
+      "ref": "U1",
+      "pads": [
+        "Y7",
+        "Y8",
+        "Y14",
+        "Y15"
+      ],
+      "nets": [
+        "/serdes/SRXP01",
+        "/serdes/SRXN01",
+        "/serdes/SRXP10",
+        "/serdes/SRXN10"
+      ],
+      "input_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "selector_sha256": "7f36830b61e2136bc2334a4ba3ca0deb0b0bbc2c63f3f954c69cfc813117c38b",
+      "violations": 647,
+      "errors": 283,
+      "unconnected": 827,
+      "refusals": {
+        "split": "swap.pair_split",
+        "reverse": "swap.polarity_reversed",
+        "split_allowed": "swap.pair_split"
+      },
+      "raw_selector": "error: The pair swap failed the input integrity check.",
+      "original": {
+        "opens": 0,
+        "total_abs_skew_nm": 1685130,
+        "pair_skew_nm": [
+          997349,
+          687781
+        ],
+        "unconnected": 823,
+        "drc": {
+          "violations": 647,
+          "new": 0
+        }
+      },
+      "exchange": {
+        "proposed": {
+          "opens": 0,
+          "total_abs_skew_nm": 1092588,
+          "pair_skew_nm": [
+            759747,
+            332841
+          ],
+          "unconnected": 823,
+          "drc": {
+            "violations": 647,
+            "new": 0
+          }
+        },
+        "selected": "proposed",
+        "report_sha256": [
+          "b2eefdfa72593ecb65f175523b87087429a6c1057b548b980cb48eca4ca108ad",
+          "b2eefdfa72593ecb65f175523b87087429a6c1057b548b980cb48eca4ca108ad"
+        ],
+        "selector_restored_sha256": "7f36830b61e2136bc2334a4ba3ca0deb0b0bbc2c63f3f954c69cfc813117c38b",
+        "selector_moves": 4,
+        "applied_nets": [
+          "/serdes/SRXP10",
+          "/serdes/SRXN10",
+          "/serdes/SRXP01",
+          "/serdes/SRXN01"
+        ],
+        "applied_sha256": "f66b6b68bb5029400067cc1df44cf10f3fdbb2cc92241d22e7ed8e911b6217c4",
+        "restored_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+        "restored_drc": {
+          "violations": 647,
+          "new": 0
+        }
+      },
+      "reverse": {
+        "proposed": {
+          "opens": 0,
+          "total_abs_skew_nm": 971570,
+          "pair_skew_nm": [
+            283789,
+            687781
+          ],
+          "unconnected": 823,
+          "drc": {
+            "violations": 647,
+            "new": 0
+          }
+        },
+        "selected": "proposed",
+        "report_sha256": [
+          "bafa2adc66d6781fa044f895bcc0914c94e7d29d0d8989d40d4e229b557edda6",
+          "bafa2adc66d6781fa044f895bcc0914c94e7d29d0d8989d40d4e229b557edda6"
+        ],
+        "selector_restored_sha256": "7f36830b61e2136bc2334a4ba3ca0deb0b0bbc2c63f3f954c69cfc813117c38b",
+        "selector_moves": 2,
+        "applied_nets": [
+          "/serdes/SRXN01",
+          "/serdes/SRXP01",
+          "/serdes/SRXP10",
+          "/serdes/SRXN10"
+        ],
+        "applied_sha256": "956672b8f1756bdde2269d5a8660d6edd6300f8dbab82623bc9299f0d505876d",
+        "restored_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+        "restored_drc": {
+          "violations": 647,
+          "new": 0
+        }
+      },
+      "session_sha256": [
+        "d0a4c36462a62f10a7c2ad8dc5a98692198f49944b414c5dc7bc54956bc5d8fd",
+        "d0a4c36462a62f10a7c2ad8dc5a98692198f49944b414c5dc7bc54956bc5d8fd"
+      ]
+    },
+    "haasoscope_pro_max_test": {
+      "ref": "U3",
+      "pads": [
+        "R23",
+        "P23",
+        "R18",
+        "R19"
+      ],
+      "nets": [
+        "/fpga_adc/lvds_rx1_2_P",
+        "/fpga_adc/lvds_rx1_2_N",
+        "/fpga_adc/lvds_rx1_3_P",
+        "/fpga_adc/lvds_rx1_3_N"
+      ],
+      "input_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "selector_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "violations": 12,
+      "errors": 0,
+      "unconnected": 548,
+      "refusals": {
+        "split": "swap.pair_split",
+        "reverse": "swap.polarity_reversed",
+        "split_allowed": "swap.pair_split"
+      },
+      "raw_selector": "accepted",
+      "original": {
+        "opens": 4,
+        "total_abs_skew_nm": 0,
+        "pair_skew_nm": [
+          null,
+          null
+        ],
+        "unconnected": 548,
+        "drc": {
+          "violations": 12,
+          "new": 0
+        }
+      },
+      "exchange": {
+        "proposed": {
+          "opens": 4,
+          "total_abs_skew_nm": 0,
+          "pair_skew_nm": [
+            null,
+            null
+          ],
+          "unconnected": 548,
+          "drc": {
+            "violations": 12,
+            "new": 0
+          }
+        },
+        "selected": "original",
+        "report_sha256": [
+          "9a7997197e5fae8a39ceb4b351959713779d55705e5cbd3f555f9ac7f6fe1ef8",
+          "9a7997197e5fae8a39ceb4b351959713779d55705e5cbd3f555f9ac7f6fe1ef8"
+        ],
+        "selector_restored_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+        "selector_moves": 0,
+        "applied_nets": [
+          "/fpga_adc/lvds_rx1_3_P",
+          "/fpga_adc/lvds_rx1_3_N",
+          "/fpga_adc/lvds_rx1_2_P",
+          "/fpga_adc/lvds_rx1_2_N"
+        ],
+        "applied_sha256": "5bf4627364e13a6ea2f024750351980d0bfa4200401720f9b1003543a43fd7c8",
+        "restored_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+        "restored_drc": {
+          "violations": 12,
+          "new": 0
+        }
+      },
+      "reverse": {
+        "proposed": {
+          "opens": 4,
+          "total_abs_skew_nm": 0,
+          "pair_skew_nm": [
+            null,
+            null
+          ],
+          "unconnected": 548,
+          "drc": {
+            "violations": 12,
+            "new": 0
+          }
+        },
+        "selected": "original",
+        "report_sha256": [
+          "9a7997197e5fae8a39ceb4b351959713779d55705e5cbd3f555f9ac7f6fe1ef8",
+          "9a7997197e5fae8a39ceb4b351959713779d55705e5cbd3f555f9ac7f6fe1ef8"
+        ],
+        "selector_restored_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+        "selector_moves": 0,
+        "applied_nets": [
+          "/fpga_adc/lvds_rx1_2_N",
+          "/fpga_adc/lvds_rx1_2_P",
+          "/fpga_adc/lvds_rx1_3_P",
+          "/fpga_adc/lvds_rx1_3_N"
+        ],
+        "applied_sha256": "c76087d0ac65b023bc7d735acbfbfe2c60ca05b24629a413634e4cb3411bf0b8",
+        "restored_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+        "restored_drc": {
+          "violations": 12,
+          "new": 0
+        }
+      },
+      "session_sha256": [
+        "f294ef0192d33c94969ce61bff8d529fb2ec01636279118b6169fd47f7401fef",
+        "f294ef0192d33c94969ce61bff8d529fb2ec01636279118b6169fd47f7401fef"
+      ]
+    },
+    "crossed": {
+      "ref": "J1",
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "nets": [
+        "B_P",
+        "B_N",
+        "A_P",
+        "A_N"
+      ],
+      "input_sha256": "9531556fb1dd00f10ec77f9af51d21ccdaacfe1ee588852a1b2fd47e4775c1e3",
+      "selector_sha256": "9531556fb1dd00f10ec77f9af51d21ccdaacfe1ee588852a1b2fd47e4775c1e3",
+      "violations": 2,
+      "errors": 0,
+      "unconnected": 4,
+      "refusals": {
+        "split": "swap.pair_split",
+        "reverse": "swap.polarity_reversed",
+        "split_allowed": "swap.pair_split"
+      },
+      "raw_selector": "accepted",
+      "original": {
+        "opens": 4,
+        "total_abs_skew_nm": 0,
+        "pair_skew_nm": [
+          null,
+          null
+        ],
+        "unconnected": 4,
+        "drc": {
+          "violations": 2,
+          "new": 0
+        }
+      },
+      "exchange": {
+        "proposed": {
+          "opens": 0,
+          "total_abs_skew_nm": 452549,
+          "pair_skew_nm": [
+            328098,
+            124451
+          ],
+          "unconnected": 0,
+          "drc": {
+            "violations": 2,
+            "new": 0
+          }
+        },
+        "selected": "proposed",
+        "report_sha256": [
+          "67a2e9b6f58472fd722bc7f8a66d1c0aa84a0d67709f3afe5dacaffcea121e79",
+          "67a2e9b6f58472fd722bc7f8a66d1c0aa84a0d67709f3afe5dacaffcea121e79"
+        ],
+        "selector_restored_sha256": "9531556fb1dd00f10ec77f9af51d21ccdaacfe1ee588852a1b2fd47e4775c1e3",
+        "selector_moves": 4,
+        "applied_nets": [
+          "A_P",
+          "A_N",
+          "B_P",
+          "B_N"
+        ],
+        "applied_sha256": "84822bcbcd52d2e62fb851e432bba03567cdd93efab1a50147b350c0c877f58f",
+        "restored_sha256": "9531556fb1dd00f10ec77f9af51d21ccdaacfe1ee588852a1b2fd47e4775c1e3",
+        "restored_drc": {
+          "violations": 2,
+          "new": 0
+        }
+      },
+      "reverse": {
+        "proposed": {
+          "opens": 4,
+          "total_abs_skew_nm": 0,
+          "pair_skew_nm": [
+            null,
+            null
+          ],
+          "unconnected": 4,
+          "drc": {
+            "violations": 2,
+            "new": 0
+          }
+        },
+        "selected": "original",
+        "report_sha256": [
+          "4713724bb121dbff1b9d7918730a8d0aac356fdf8774d13f8fb5cf5e287b3991",
+          "4713724bb121dbff1b9d7918730a8d0aac356fdf8774d13f8fb5cf5e287b3991"
+        ],
+        "selector_restored_sha256": "9531556fb1dd00f10ec77f9af51d21ccdaacfe1ee588852a1b2fd47e4775c1e3",
+        "selector_moves": 0,
+        "applied_nets": [
+          "B_N",
+          "B_P",
+          "A_P",
+          "A_N"
+        ],
+        "applied_sha256": "4b00cc5f0d4888ee55e92cc7e35c7a8c4d16e1f28024655523adcde0de86d001",
+        "restored_sha256": "9531556fb1dd00f10ec77f9af51d21ccdaacfe1ee588852a1b2fd47e4775c1e3",
+        "restored_drc": {
+          "violations": 2,
+          "new": 0
+        }
+      },
+      "session_sha256": [
+        "1cce35862a2f9afc22b037ba9c5eeefdd0a88d3af7c1321ffd587e575b8af4f8",
+        "1cce35862a2f9afc22b037ba9c5eeefdd0a88d3af7c1321ffd587e575b8af4f8"
+      ]
+    },
+    "aligned": {
+      "ref": "J1",
+      "pads": [
+        "1",
+        "2",
+        "3",
+        "4"
+      ],
+      "nets": [
+        "A_P",
+        "A_N",
+        "B_P",
+        "B_N"
+      ],
+      "input_sha256": "84822bcbcd52d2e62fb851e432bba03567cdd93efab1a50147b350c0c877f58f",
+      "selector_sha256": "84822bcbcd52d2e62fb851e432bba03567cdd93efab1a50147b350c0c877f58f",
+      "violations": 2,
+      "errors": 0,
+      "unconnected": 4,
+      "refusals": {
+        "split": "swap.pair_split",
+        "reverse": "swap.polarity_reversed",
+        "split_allowed": "swap.pair_split"
+      },
+      "raw_selector": "accepted",
+      "original": {
+        "opens": 0,
+        "total_abs_skew_nm": 452549,
+        "pair_skew_nm": [
+          124451,
+          328098
+        ],
+        "unconnected": 0,
+        "drc": {
+          "violations": 2,
+          "new": 0
+        }
+      },
+      "exchange": {
+        "proposed": {
+          "opens": 4,
+          "total_abs_skew_nm": 0,
+          "pair_skew_nm": [
+            null,
+            null
+          ],
+          "unconnected": 4,
+          "drc": {
+            "violations": 2,
+            "new": 0
+          }
+        },
+        "selected": "original",
+        "report_sha256": [
+          "1ccc70aecba15e93473dd2a753b5c20ce853763125e93724251c1b78ffc9e6b6",
+          "1ccc70aecba15e93473dd2a753b5c20ce853763125e93724251c1b78ffc9e6b6"
+        ],
+        "selector_restored_sha256": "84822bcbcd52d2e62fb851e432bba03567cdd93efab1a50147b350c0c877f58f",
+        "selector_moves": 0,
+        "applied_nets": [
+          "B_P",
+          "B_N",
+          "A_P",
+          "A_N"
+        ],
+        "applied_sha256": "9531556fb1dd00f10ec77f9af51d21ccdaacfe1ee588852a1b2fd47e4775c1e3",
+        "restored_sha256": "84822bcbcd52d2e62fb851e432bba03567cdd93efab1a50147b350c0c877f58f",
+        "restored_drc": {
+          "violations": 2,
+          "new": 0
+        }
+      },
+      "reverse": {
+        "proposed": {
+          "opens": 0,
+          "total_abs_skew_nm": 2311150,
+          "pair_skew_nm": [
+            1983052,
+            328098
+          ],
+          "unconnected": 0,
+          "drc": {
+            "violations": 2,
+            "new": 0
+          }
+        },
+        "selected": "original",
+        "report_sha256": [
+          "f4e6852251fe27b079dd3958dfc4a46a717641cfa0d24ac122f0a671f3b41ad7",
+          "f4e6852251fe27b079dd3958dfc4a46a717641cfa0d24ac122f0a671f3b41ad7"
+        ],
+        "selector_restored_sha256": "84822bcbcd52d2e62fb851e432bba03567cdd93efab1a50147b350c0c877f58f",
+        "selector_moves": 0,
+        "applied_nets": [
+          "A_N",
+          "A_P",
+          "B_P",
+          "B_N"
+        ],
+        "applied_sha256": "da685cb443f5daefd9319c30af9b439b3df99e6a87bae8addaa666c9d06ff60f",
+        "restored_sha256": "84822bcbcd52d2e62fb851e432bba03567cdd93efab1a50147b350c0c877f58f",
+        "restored_drc": {
+          "violations": 2,
+          "new": 0
+        }
+      },
+      "session_sha256": [
+        "8647655a3fd4fc044601eb394cb398281ceb7c27e773931b2bb39b604765ba03",
+        "8647655a3fd4fc044601eb394cb398281ceb7c27e773931b2bb39b604765ba03"
+      ]
+    }
+  }
+}

@@ -1,0 +1,962 @@
+{
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "scope": "Measured on Linux ub-5, AMD Radeon RX 7900 XTX (gfx1100) — no StudyPC speed claim.",
+  "host": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "cpu": "AMD Ryzen 9 7940HS",
+    "hip": "7.1.52801",
+    "kicad": "10.0.9",
+    "compiler": "GCC 14.3.0",
+    "pages": "ordinary"
+  },
+  "protocol": {
+    "warmups": 1,
+    "rounds": 5,
+    "odd_round_order": [
+      "1t",
+      "4t (83/84 only)",
+      "16t",
+      "hip"
+    ],
+    "even_round_order": "reverse",
+    "hip_cpu_threads": 16,
+    "spread_percent": "100 * (max - min) / median",
+    "range_test": "Strict separation of the five-run ranges. Equality counts as overlap.",
+    "sha256": "All bytes compared against 1t warm-up before hashing. One common pair per case after checking all five timed HIP pairs."
+  },
+  "cases": [
+    {
+      "item": 211,
+      "fixture": "shared blocker 1",
+      "hip": {
+        "blocked": 1,
+        "dispatches": 1,
+        "dsn": "ee7cdcc7bfa77884d6468446512449040bf7c2a02872393e4ea2744fa4b4d889",
+        "no_terminal": 0,
+        "open": 1,
+        "searches": 1,
+        "steps": 2032,
+        "workers": 2
+      },
+      "common_sha256": {
+        "unrouted_details": "c63c9ede47cf50233653073036e445a9b8dbb50aea1b2b5e184fb5f86aaea69b",
+        "explanation_text": "dd324b248e8d98fc714cca4a9ec34f733621b0f021f45d16bfe344f08628d554"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            0.440073,
+            0.439823,
+            0.443269,
+            0.445433,
+            0.439162
+          ],
+          "min": 0.439162,
+          "median": 0.440073,
+          "max": 0.445433,
+          "range_ms": 0.006271,
+          "spread_percent": 1.425
+        },
+        "1t": {
+          "rounds": [
+            0.467366,
+            0.440805,
+            0.447878,
+            0.436026,
+            0.444481
+          ],
+          "min": 0.436026,
+          "median": 0.444481,
+          "max": 0.467366,
+          "range_ms": 0.03134,
+          "spread_percent": 7.051
+        },
+        "hip": {
+          "rounds": [
+            0.96574,
+            0.934461,
+            0.946604,
+            0.929611,
+            0.93963
+          ],
+          "min": 0.929611,
+          "median": 0.93963,
+          "max": 0.96574,
+          "range_ms": 0.036129,
+          "spread_percent": 3.845
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "CPU faster"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "shared blocker 16",
+      "hip": {
+        "blocked": 16,
+        "dispatches": 1,
+        "dsn": "38cbee89868c38f20f771b7826de42d1b63e30e2ee059ee40866dffe9d07e0db",
+        "no_terminal": 0,
+        "open": 16,
+        "searches": 16,
+        "steps": 26766,
+        "workers": 16
+      },
+      "common_sha256": {
+        "unrouted_details": "9d912de31e9727f0ad2763e36eb583908242d4bc79fd0a34cfe9689bd1254ab0",
+        "explanation_text": "5fbd5dc89703e73b9f4a938b48428846ae24f163cf81fb980d5b9faa8197bbce"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            4.6346,
+            4.20049,
+            4.4412,
+            4.24024,
+            4.23257
+          ],
+          "min": 4.20049,
+          "median": 4.24024,
+          "max": 4.6346,
+          "range_ms": 0.43411,
+          "spread_percent": 10.238
+        },
+        "1t": {
+          "rounds": [
+            5.47469,
+            5.543,
+            5.41417,
+            5.64639,
+            5.33425
+          ],
+          "min": 5.33425,
+          "median": 5.47469,
+          "max": 5.64639,
+          "range_ms": 0.31214,
+          "spread_percent": 5.702
+        },
+        "hip": {
+          "rounds": [
+            6.22411,
+            6.00302,
+            6.09321,
+            5.37089,
+            5.96884
+          ],
+          "min": 5.37089,
+          "median": 6.00302,
+          "max": 6.22411,
+          "range_ms": 0.85322,
+          "spread_percent": 14.213
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "overlap"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "shared blocker 128",
+      "hip": {
+        "blocked": 128,
+        "dispatches": 1,
+        "dsn": "1946ef28eed641ca84598b35ed5fe8c0cdd17926d9d2e06117218bfe7d720b9d",
+        "no_terminal": 0,
+        "open": 128,
+        "searches": 128,
+        "steps": 214004,
+        "workers": 16
+      },
+      "common_sha256": {
+        "unrouted_details": "0ccb743e6bf79dd8aa9707d5c66ee56fc8d4d46f7cba9d3c6d47e0b9b8e2662d",
+        "explanation_text": "53ff648cfa0ed599acf1a92eb97e99112e6760b0e1636f6b9d89395713cd017f"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            36.7906,
+            35.5976,
+            35.4089,
+            35.5916,
+            36.5043
+          ],
+          "min": 35.4089,
+          "median": 35.5976,
+          "max": 36.7906,
+          "range_ms": 1.3817,
+          "spread_percent": 3.881
+        },
+        "1t": {
+          "rounds": [
+            44.3298,
+            44.7087,
+            44.4269,
+            44.7126,
+            44.3701
+          ],
+          "min": 44.3298,
+          "median": 44.4269,
+          "max": 44.7126,
+          "range_ms": 0.3828,
+          "spread_percent": 0.862
+        },
+        "hip": {
+          "rounds": [
+            42.8898,
+            43.5372,
+            41.6209,
+            43.403,
+            43.148
+          ],
+          "min": 41.6209,
+          "median": 43.148,
+          "max": 43.5372,
+          "range_ms": 1.9163,
+          "spread_percent": 4.441
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "HIP faster"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "shared blocker 512",
+      "hip": {
+        "blocked": 512,
+        "dispatches": 1,
+        "dsn": "293705a2b595a8c18b5865314e21e84264120ebd05ac626a4373be6369ad7350",
+        "no_terminal": 0,
+        "open": 512,
+        "searches": 512,
+        "steps": 856832,
+        "workers": 16
+      },
+      "common_sha256": {
+        "unrouted_details": "4a2c72cefb0d544d8afb05dbd1b64bef6a9c92136b3269d1acf3f20deaf98e57",
+        "explanation_text": "03ddfaa7de7750773a5b82314ec098a83722c5e43ee50316e8429ea2353ac9d5"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            256.027,
+            256.32,
+            254.151,
+            255.509,
+            262.816
+          ],
+          "min": 254.151,
+          "median": 256.027,
+          "max": 262.816,
+          "range_ms": 8.665,
+          "spread_percent": 3.384
+        },
+        "1t": {
+          "rounds": [
+            292.254,
+            293.672,
+            292.428,
+            289.867,
+            291.081
+          ],
+          "min": 289.867,
+          "median": 292.254,
+          "max": 293.672,
+          "range_ms": 3.805,
+          "spread_percent": 1.302
+        },
+        "hip": {
+          "rounds": [
+            287.962,
+            282.262,
+            273.995,
+            287.768,
+            278.933
+          ],
+          "min": 273.995,
+          "median": 282.262,
+          "max": 287.962,
+          "range_ms": 13.967,
+          "spread_percent": 4.948
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "HIP faster"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "shared blocker 8",
+      "hip": {
+        "blocked": 8,
+        "dispatches": 1,
+        "dsn": "87b33b9148ffdcca9b1f382a4587097dd93faccdc95c7be3bbfe9abf3c590c95",
+        "no_terminal": 0,
+        "open": 8,
+        "searches": 8,
+        "steps": 13448,
+        "workers": 16
+      },
+      "common_sha256": {
+        "unrouted_details": "ddfe91d081cdd904002dc0a21389407e9429ad1a24adf647bff67527027c0446",
+        "explanation_text": "6d3b56107c420a5f05dbb1510f59560f54f6780abd52b96fcf324f686f66de9c"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            2.34628,
+            2.29638,
+            2.28115,
+            2.25688,
+            2.35729
+          ],
+          "min": 2.25688,
+          "median": 2.29638,
+          "max": 2.35729,
+          "range_ms": 0.10041,
+          "spread_percent": 4.373
+        },
+        "1t": {
+          "rounds": [
+            2.87896,
+            2.8756,
+            2.91824,
+            2.86396,
+            2.8605
+          ],
+          "min": 2.8605,
+          "median": 2.8756,
+          "max": 2.91824,
+          "range_ms": 0.05774,
+          "spread_percent": 2.008
+        },
+        "hip": {
+          "rounds": [
+            3.07638,
+            3.06364,
+            3.08025,
+            3.06622,
+            4.43809
+          ],
+          "min": 3.06364,
+          "median": 3.07638,
+          "max": 4.43809,
+          "range_ms": 1.37445,
+          "spread_percent": 44.678
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "CPU faster"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "shared blocker 64",
+      "hip": {
+        "blocked": 64,
+        "dispatches": 1,
+        "dsn": "9c46ed07a3e29d279779406fdd35764f6412fb8a491de24933e5c72aea35ded7",
+        "no_terminal": 0,
+        "open": 64,
+        "searches": 64,
+        "steps": 107004,
+        "workers": 16
+      },
+      "common_sha256": {
+        "unrouted_details": "3a34953fd8eb1838c0c763912f8c7437d7fcf322ea29a2e61048df4707c9ffb5",
+        "explanation_text": "332467c91da6d061d246e12dbc00b1feef12f7e2282decfa021091c79e630318"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            17.6667,
+            16.908,
+            16.8038,
+            16.772,
+            16.8285
+          ],
+          "min": 16.772,
+          "median": 16.8285,
+          "max": 17.6667,
+          "range_ms": 0.8947,
+          "spread_percent": 5.317
+        },
+        "1t": {
+          "rounds": [
+            21.7327,
+            21.6884,
+            21.6323,
+            21.8273,
+            21.6778
+          ],
+          "min": 21.6323,
+          "median": 21.6884,
+          "max": 21.8273,
+          "range_ms": 0.195,
+          "spread_percent": 0.899
+        },
+        "hip": {
+          "rounds": [
+            20.5282,
+            20.9834,
+            20.4966,
+            20.0735,
+            20.5957
+          ],
+          "min": 20.0735,
+          "median": 20.5282,
+          "max": 20.9834,
+          "range_ms": 0.9099,
+          "spread_percent": 4.432
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "HIP faster"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "shared blocker 256",
+      "hip": {
+        "blocked": 256,
+        "dispatches": 1,
+        "dsn": "8dd20735e944ac9882d1cd932d2448d5b963f4903958aa1f2c6547ba672507e1",
+        "no_terminal": 0,
+        "open": 256,
+        "searches": 256,
+        "steps": 428486,
+        "workers": 16
+      },
+      "common_sha256": {
+        "unrouted_details": "c8d38d0cd44840d9f5c69302bf26613f4524a4802bb6e8ce99d3090ebe2404ce",
+        "explanation_text": "ed11b1dda976885d1108e26728646b6b047318be71c008e59e968a9b4f78c7d4"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            119.406,
+            131.05,
+            119.759,
+            118.938,
+            119.089
+          ],
+          "min": 118.938,
+          "median": 119.406,
+          "max": 131.05,
+          "range_ms": 12.112,
+          "spread_percent": 10.144
+        },
+        "1t": {
+          "rounds": [
+            136.826,
+            136.267,
+            135.695,
+            138.712,
+            136.506
+          ],
+          "min": 135.695,
+          "median": 136.506,
+          "max": 138.712,
+          "range_ms": 3.017,
+          "spread_percent": 2.21
+        },
+        "hip": {
+          "rounds": [
+            135.675,
+            129.478,
+            129.379,
+            134.579,
+            135.733
+          ],
+          "min": 129.379,
+          "median": 134.579,
+          "max": 135.733,
+          "range_ms": 6.354,
+          "spread_percent": 4.721
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "overlap",
+        "1t": "overlap"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "shared blocker 1024",
+      "hip": {
+        "blocked": 1024,
+        "dispatches": 1,
+        "dsn": "84afe4b5bb1ace3038457c268c4057d62ea031308864e6df0ba3fb4ef18e47f4",
+        "no_terminal": 0,
+        "open": 1024,
+        "searches": 1024,
+        "steps": 1712906,
+        "workers": 16
+      },
+      "common_sha256": {
+        "unrouted_details": "9a485068f1bffc381799731d7547077ba383d3990439711a27a163fc3adf0102",
+        "explanation_text": "cbe22a4cbbeb4598d13dd4e2ee8c41f9ef2b03d61a16ca08598dc5cb76d312fd"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            561.734,
+            563.977,
+            563.162,
+            619.153,
+            565.359
+          ],
+          "min": 561.734,
+          "median": 563.977,
+          "max": 619.153,
+          "range_ms": 57.419,
+          "spread_percent": 10.181
+        },
+        "1t": {
+          "rounds": [
+            638.441,
+            640.101,
+            640.834,
+            653.433,
+            633.373
+          ],
+          "min": 633.373,
+          "median": 640.101,
+          "max": 653.433,
+          "range_ms": 20.06,
+          "spread_percent": 3.134
+        },
+        "hip": {
+          "rounds": [
+            608.402,
+            647.683,
+            626.17,
+            608.353,
+            606.295
+          ],
+          "min": 606.295,
+          "median": 608.402,
+          "max": 647.683,
+          "range_ms": 41.388,
+          "spread_percent": 6.803
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "overlap",
+        "1t": "overlap"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "StickHub",
+      "hip": {
+        "blocked": 4,
+        "dispatches": 1,
+        "dsn": "ad2c5d603ab67076b8938395c60ebebe4928a890d763a450f97342d82ff217a4",
+        "no_terminal": 0,
+        "open": 4,
+        "searches": 4,
+        "steps": 230066,
+        "workers": 16,
+        "part1_archive_and_stock_cli_match": true
+      },
+      "common_sha256": {
+        "unrouted_details": "cc03600da5dae1d67860a75b3fcc7d42127508a31f1a3eaf7ea15711c87b8b5c",
+        "explanation_text": "cea279b60249559b8f1686f61d0804ba679ae27b2edeec1a46b7729ffbb7fc6b"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            57.8099,
+            57.9187,
+            58.5109,
+            58.993,
+            58.4466
+          ],
+          "min": 57.8099,
+          "median": 58.4466,
+          "max": 58.993,
+          "range_ms": 1.1831,
+          "spread_percent": 2.024
+        },
+        "1t": {
+          "rounds": [
+            67.4444,
+            67.9496,
+            67.6802,
+            69.8418,
+            67.4207
+          ],
+          "min": 67.4207,
+          "median": 67.6802,
+          "max": 69.8418,
+          "range_ms": 2.4211,
+          "spread_percent": 3.577
+        },
+        "hip": {
+          "rounds": [
+            69.4726,
+            69.6097,
+            75.0759,
+            77.7954,
+            69.9254
+          ],
+          "min": 69.4726,
+          "median": 69.9254,
+          "max": 77.7954,
+          "range_ms": 8.3228,
+          "spread_percent": 11.902
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "overlap"
+      }
+    },
+    {
+      "item": 211,
+      "fixture": "rp2350_fpga_eensy_prePlane",
+      "hip": {
+        "blocked": 20,
+        "dispatches": 1,
+        "dsn": "e9a13e6b655a7964de2aa3d7ff27dfc706c9fd190e835442a00e8b0de3952966",
+        "no_terminal": 21,
+        "open": 48,
+        "searches": 27,
+        "steps": 7213782,
+        "workers": 16,
+        "part1_archive_and_stock_cli_match": true
+      },
+      "common_sha256": {
+        "unrouted_details": "6b0e4bc71da3e05ca25d720d1cd6a1bb20350ce3e97b141d364db115d0040ea5",
+        "explanation_text": "4854930d6a6380fa4dfaf3dbf56b4ff1a11709bc030e591fb8912f33c720f817"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            830.86,
+            892.404,
+            875.387,
+            820.01,
+            817.366
+          ],
+          "min": 817.366,
+          "median": 830.86,
+          "max": 892.404,
+          "range_ms": 75.038,
+          "spread_percent": 9.031
+        },
+        "1t": {
+          "rounds": [
+            1456.05,
+            1443.46,
+            1446.47,
+            1445.79,
+            1441.2
+          ],
+          "min": 1441.2,
+          "median": 1445.79,
+          "max": 1456.05,
+          "range_ms": 14.85,
+          "spread_percent": 1.027
+        },
+        "hip": {
+          "rounds": [
+            1029.91,
+            1015.9,
+            1049.58,
+            1012.09,
+            1014.19
+          ],
+          "min": 1012.09,
+          "median": 1015.9,
+          "max": 1049.58,
+          "range_ms": 37.49,
+          "spread_percent": 3.69
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "HIP faster"
+      }
+    },
+    {
+      "item": 83,
+      "fixture": "two corridors per net",
+      "hip": {
+        "arch": "gfx1100",
+        "candidates": 8192,
+        "chunks": 16,
+        "device": "AMD Radeon RX 7900 XTX",
+        "edges": 16318,
+        "selected": 2731
+      },
+      "common_sha256": {
+        "selected_indices": "33fc5e77c4a7285c8091888603409b748d338c2dbbaa39d542387a80b3e1ab2e",
+        "fixed_scores": "b30f29eb62a57e76adbb72f11c61b1994b095ecd3689a41eefd09ecea7d1a301"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            2.162414,
+            2.162403,
+            2.218972,
+            2.147735,
+            2.162132
+          ],
+          "min": 2.147735,
+          "median": 2.162403,
+          "max": 2.218972,
+          "range_ms": 0.071237,
+          "spread_percent": 3.294
+        },
+        "1t": {
+          "rounds": [
+            1.48237,
+            1.486567,
+            1.460789,
+            1.519481,
+            1.4981
+          ],
+          "min": 1.460789,
+          "median": 1.486567,
+          "max": 1.519481,
+          "range_ms": 0.058692,
+          "spread_percent": 3.948
+        },
+        "4t": {
+          "rounds": [
+            1.764942,
+            1.655622,
+            1.643549,
+            1.670962,
+            1.664319
+          ],
+          "min": 1.643549,
+          "median": 1.664319,
+          "max": 1.764942,
+          "range_ms": 0.121393,
+          "spread_percent": 7.294
+        },
+        "hip": {
+          "rounds": [
+            4.840544,
+            4.822359,
+            4.85965,
+            4.84909,
+            4.866123
+          ],
+          "min": 4.822359,
+          "median": 4.84909,
+          "max": 4.866123,
+          "range_ms": 0.043764,
+          "spread_percent": 0.903
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "CPU faster",
+        "4t": "CPU faster"
+      }
+    },
+    {
+      "item": 84,
+      "fixture": "16-layer carrier",
+      "hip": {
+        "assignment_sha256": "ee70556c71def73bd4489dd51cc1f9ea747af42fc8344871eb7ddae6ec24d3a3",
+        "copper_sha256": "a036243cc49ef3a38f64cd58471e80011ee174c6f1ade8f792e39cc98d306de6",
+        "escape_chunks": 1,
+        "escape_rows": 38200,
+        "layer_chunks": 8,
+        "layer_rows": 320000
+      },
+      "common_sha256": {
+        "chosen_escape_scores_and_layers": "57e950fcac9c348c9278f273932ed04ccd189f42e6f0d640402f4e84322d9abb",
+        "assigned_layers": "7700dcfb8a27101f6fd1d638fca15210dfaca57d0a22a31fd47cb923993a54e5"
+      },
+      "hip_identical_runs": 5,
+      "parity_mismatches": 0,
+      "ms": {
+        "16t": {
+          "rounds": [
+            94.801102,
+            94.638611,
+            94.396357,
+            95.005645,
+            94.837162
+          ],
+          "min": 94.396357,
+          "median": 94.801102,
+          "max": 95.005645,
+          "range_ms": 0.609288,
+          "spread_percent": 0.643
+        },
+        "1t": {
+          "rounds": [
+            95.477979,
+            93.549905,
+            93.793232,
+            97.536514,
+            93.815304
+          ],
+          "min": 93.549905,
+          "median": 93.815304,
+          "max": 97.536514,
+          "range_ms": 3.986609,
+          "spread_percent": 4.249
+        },
+        "4t": {
+          "rounds": [
+            92.785241,
+            92.578414,
+            92.729033,
+            93.407854,
+            98.482667
+          ],
+          "min": 92.578414,
+          "median": 92.785241,
+          "max": 98.482667,
+          "range_ms": 5.904253,
+          "spread_percent": 6.363
+        },
+        "hip": {
+          "rounds": [
+            111.100842,
+            110.661961,
+            111.857732,
+            111.63216,
+            111.408912
+          ],
+          "min": 110.661961,
+          "median": 111.408912,
+          "max": 111.857732,
+          "range_ms": 1.195771,
+          "spread_percent": 1.073
+        }
+      },
+      "hip_vs_cpu_ranges": {
+        "16t": "CPU faster",
+        "1t": "CPU faster",
+        "4t": "CPU faster"
+      }
+    }
+  ],
+  "cli": {
+    "83": {
+      "advisory_conflicts_rejected": 0,
+      "advisory_fallbacks": 0,
+      "advisory_invalid_indices_rejected": 0,
+      "candidates_evaluated": 2048,
+      "chunks_planned": 1,
+      "edges_evaluated": 0,
+      "enabled": true,
+      "hip_chunks_dispatched": 4,
+      "hip_compiled": true,
+      "hip_dispatched": true,
+      "kept_previous_routes": 0,
+      "max_chunk_candidates_observed": 2048,
+      "max_chunk_edges_observed": 0,
+      "max_chunk_estimated_ms": 1,
+      "min_candidates_threshold": 2048,
+      "sanitized_non_finite_scores": 0,
+      "selected_candidates": 2048,
+      "selected_device": {
+        "adapters_probed": 1,
+        "arch": "gfx1100",
+        "compute_units": 48,
+        "cpu_fallback": false,
+        "gpu_selected": true,
+        "integrated": false,
+        "name": "AMD Radeon RX 7900 XTX",
+        "ordinal": 0,
+        "selection_reason": "discrete_capability_rank",
+        "vram_bytes": 25753026560
+      },
+      "tdr_guard_satisfied": true,
+      "waves_below_threshold": 0,
+      "waves_evaluated": 1
+    },
+    "84": {
+      "adapters_probed": 1,
+      "arrays": 2,
+      "assigned_nets": 16,
+      "error": "",
+      "escape_chunks": 1,
+      "escapes": 32,
+      "fallback": "",
+      "layer_chunks": 2,
+      "rejected_scores": 0,
+      "selected_device": {
+        "arch": "gfx1100",
+        "compute_units": 48,
+        "name": "AMD Radeon RX 7900 XTX",
+        "ordinal": 0,
+        "pci_bus": 6,
+        "pci_device": 0,
+        "vram_bytes": 25753026560
+      }
+    }
+  },
+  "recommendation_211": "Close this implementation. No median crossover against the CPU pool at any measured size through 1024 pads.",
+  "verification": {
+    "gcc_live": [
+      "13.4.0",
+      "14.3.0"
+    ],
+    "shared_router_compiler": "GCC 14.3.0",
+    "live_cases_per_compiler": 6,
+    "live_assertions_per_compiler": 3374,
+    "portable_cases": 2,
+    "portable_assertions_per_compiler": 741,
+    "clang_21_asan_ubsan_errors": 0,
+    "llvm_cov_host_lines": {
+      "portable": [
+        114,
+        114
+      ],
+      "live": [
+        114,
+        114
+      ]
+    },
+    "strace_network_calls": {
+      "gcc13_live": 0,
+      "gcc14_live": 0,
+      "gcc13_portable": 0,
+      "gcc14_portable": 0
+    },
+    "poison_reuse_mismatches": 0,
+    "mis_proposal_membership_mismatches": 0,
+    "escape_advisory_anomalies": 0,
+    "layer_advisory_anomalies": 0
+  }
+}

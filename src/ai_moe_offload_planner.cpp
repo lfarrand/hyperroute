@@ -95,6 +95,8 @@ OffloadPlan plan_moe_offload(const MoeModelSpec& m, const Hardware& h, int minim
     if (ram == 0 || ((m.n_moe_layers || cpu_only || h.unified_memory) && total > ram))
         return OffloadPlan(Status::InsufficientSystemMemory);
 
+    if (h.unified_memory && total > h.gpu_budget_bytes)
+        return OffloadPlan(Status::InsufficientVram);
     OffloadPlan plan(Status::Ok);
     if (h.unified_memory || cpu_only) {
         if (h.unified_memory && static_cast<Bytes>(std::ceil(h.vram_3d_reserve_gb * billion)) > ram - total)
@@ -105,7 +107,7 @@ OffloadPlan plan_moe_offload(const MoeModelSpec& m, const Hardware& h, int minim
             overrides(plan, m.n_moe_layers);
         }
     } else {
-        const Bytes vram = budget(h.vram_total_gb, h.vram_3d_reserve_gb);
+        const Bytes vram = std::min(h.gpu_budget_bytes, budget(h.vram_total_gb, h.vram_3d_reserve_gb));
         if (m.attention_and_shared_bytes + m.kv_bytes > vram)
             return OffloadPlan(Status::InsufficientVram);
         if (total > vram || (minimum_cpu_layers > 0 && m.n_moe_layers)) {
@@ -155,6 +157,7 @@ PackRecommendation recommend_4tier_pack(const Hardware& host) {
     auto fast = plan_moe_offload(Fast4B_Dense_Q4, h);
     // A small discrete card may have no room left after the rendering reserve.
     h.vram_total_gb = 0;
+    h.unified_memory = false;
     if (fast.status == Status::InsufficientVram)
         fast = plan_moe_offload(Fast4B_Dense_Q4, h);
     consider(Tier::Fast4B, std::move(fast));

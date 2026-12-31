@@ -4,19 +4,61 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 791.
+- Items in the plan: 980.
 
-- Done: 719.
+- Done: 738.
 
-- Not done: 72.
+- Not done: 242.
 
-- In progress: 53.
+- In progress: 46.
 
-- Open: 18.
+- Open: 195.
 
 - Blocked: 1.
 
 <!-- plan_graph: end counts -->
+
+**31 December 2026 (Merge Train 30 — Blitz Stages 1–3, Overnight Exclusive StudyPC Timing Slots 1–4, Retired Sealed Evaluations, All-Platform GUI Release ZIPs, and HyperRoute 2030+ Phases DE–DI).** Merge Train 30 reconciles the 980-item plan to **738 done** (+19 completions: **83**, **84**, **96**, **135**, **146**, **212**, **213**, **216**, **217**, **225**, **257**, **280**, **294**, **418**, **510**, **532**, **639**, **870**, and **871**) and advances **6 items** into `in progress` with StudyPC measurements (**232**, **745**, **819**, **832**, **833**, and **958**). Highlights:
+- **Four overnight exclusive StudyPC Step M1/M2 sweeps** (Ryzen 9 9950X3D2 + RX 9070 XT, ordinary pages, `42e19c128`): Slot 1 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot1-418-510-532-639-405-546/README.md`) closed **418** (`1.97 ms` max keystroke across 29 boards / `5,170` edits), **510** (`2.63x`–`4.97x` fast legalizer, `3.67x`–`3.89x` 4-start parallel), **532** (`video` `2.225%` / `coldfire` `0.877%` spread), and **639** (`9.08x`–`10.52x` arena SPICE on `100k` elements) while recording **405** (`0.27x`–`0.37x` Vulkan SPICE) and **546** (`1.485x` probe AVX2 / `0.083x` Vulkan FDTD) honestly in progress; Slot 2 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot2-routing-core/README.md`) recorded **291** failing `< 2%` overhead (`+6.0%` to `+22.3%`, 0 DRC), **206**/`208` screens (`--wave-occupancy-bound` `< 1.15x`, `--static-distance-bound` `<= 0.50x` neg expansions on 3/5 boards), and **81**/`82`/`298` (`AMDuProfCLI.exe` absent); Slot 3 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot3-gpu-zen5-studio/README.md`) closed **870**/`871` with RX 9070 XT `VK_KHR_ray_query` passing the `<= 3.0 s` `2048x1400 @ 256 spp` gate in **`2.884 s` median** (`0.001331` RMSE vs 32t CPU) and `20 um/px` PBR bake in `427.8 ms`, closed **212** (`9.30x` HIP exact raster), **213** (`16.94x` HIP zero-copy VRAM wave ring), **216** (`18.00x` Vulkan RayQuery capsule clearance), **217** (RX 9070 XT 8-start placer, 0 DRC), and **83**/**84** (measured NO-GO at current wave sizes), and measured **832** (WMMA `1.59x`) and **833** (`SpatialIndex` `9.84x`, `exact_copper_simd` `2.75x`, `FDTD Yee` `1.39x`); Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) ran the full 29-board ordinary-page baseline (`6,729/7,523` routed, `3,145` vias, `0` new DRC, `465.71 s` vs `503.39 s`), **135** (`3.21x`–`8.11x`), **94** (`+14` routed, `0` DRC), **95** (`--wide-batch` `1.45x`–`4.42x`, sharded coarse `1.55x`–`1.78x`), **96** (`10.05x` thermal superposition at 16t), **232** (6 Antmicro large boards `80.3%`, 5/6 `0` DRC, `polarfire-som` `199` `drill_out_of_range` `0.10 mm` vs `0.15 mm` min hole), **745**, **819** (`32 MiB` NVMe restore `129.68 ms <= 200 ms`, `64 MiB` `259.32 ms`), and **958**.
+- **Two Lee-authorized one-shot sealed evaluations (both corpora OPENED & RETIRED, logged in [docs/BENCHMARKS.md](docs/BENCHMARKS.md#sealed-evaluation-log)):** **Item 135** (`--variant-portfolio`) on `bench/corpus/heldout` (`17` boards) -> **`PASS_KEEP_OPT_IN`** (`+1` clean conn, `-36` vias, `0/51` new DRC, `17/17` `1t==12t`); **Item 225** (`v0.3` CRTP defaults) on `bench/corpus/heldout2` (`20` boards) -> **`REJECT_KEEP_CURRENT_DEFAULTS`** (`+2` clean conns, `0` losses, failed `0`-new-DRC gate due to `272` identical baseline+CRTP errors across 3 unseen boards).
+- **Fleet verification, scaling & hardening:** **Item 146** closed (`ub-3` hardened `libstdc++` `959/959` TUs, `0` `_GLIBCXX_ASSERTIONS` traps, `clang-tidy-18` `56/56` `0` diags, `8/8` AVX2 mutation kill rate + `tests/mutation.py` `experiments/` fix + M1 Max `libc++`/ARM64 mutation); **Item 294** closed (`ub-4` `46,656`-connection `video 1x..32x` scaling study, `18/18` runs, `0` OOMs, `100%` `1t==4t`, `cleanup` fastest-growing at `alpha = 1.35046`); **Items 257 & 280** closed per Lee's 2026-12-30 approvals; M5 Max verified 29/29 session hashes and 14/19 complex boards (172 KiCad sessions incl. Marble); M4 Pro added `src/portable_from_chars.cpp` for macOS 14 and 254 validated runs for `206`/`208`/`230`/`290`.
+- **All-platform GUI release ZIPs, standalone Phase CF & CN–DD engines, and HyperRoute 2030+ Phases DE–DI (items 959–980):** Added standalone desktop GUI release packaging (`tools/package_gui_release.py`) for Windows, macOS, and Linux; integrated standalone C++/Python engines and unit tests across Phases CF and CN–DD (keeping live GUI/CLI wiring tracked honestly in the plan); and added **22 open items** in **Phases DE–DI** (Waves 53–57, items **959 to 980**) for HyperRoute 2030+ long-term vision.
+
+**30 December 2026 (Phase DD, Wave 52, items 951 to 958 — Post-DA Local AI Experience Wave 4, Queued Once Phase DA Lands).** Added **8 open items** (`951` to `958`) authorized by Lee on 2026-12-30 covering all five next-level Local AI UX pillars (A–E), strictly queued after Phase DA (`920` to `925`) lands: three `P0` items (**951** spatial lasso/region micro-snapshot context, live Probe-to-Ask measurement HUD chips & side-by-side datasheet pinout vs. schematic/footprint overlay verification; **952** instant `< 10 ms` deterministic zero-LLM fast-path board query router & semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning; and **953** progressive `Draft Fast -> Verify Deep` multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC/`ngspice`/EM proof upgrades) and five `P1` items (**954** editable `.hrstyle.json` house-rules playbook, 1-click post-edit/rejection rule capture into `.hrintent.json` & offline Git/Time Machine change-impact auto-brief; **955** guided 6-domain pre-tapeout Design Review Board walkthrough writing fixes and revision-bound waivers directly into Hazard Explorer `897` and Release Dossier; **956** offline post-fab Bench Bring-Up & fault-isolation copilot with sandboxed `ngspice` fault injection and 2D/3D probe-pad highlighting; **957** pinned offline project datasheet/app-note PDF library with exact clipped page/table/figure thumbnail citations inside the Co-Engineer drawer; and **958** diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence & smooth low-spec VRAM yielding). Existing item statuses (`1` to `950`) are unchanged.
+
+**30 December 2026 (Phase DC, Wave 51, items 940 to 950 — Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `49` capabilities / `9` proposals across `17` runs; Codex Faradyne Astra 6.3 High: `44` capabilities / `13` proposals across `270` verified workbenches + `6` interactive demos; [notes](docs/research/outside5sigma-multiphysics-2026-12-30/NOTES.md)) of `outside5sigma.com/applied-multiphysics/` (`v0.2.23`, `GPL-3.0-or-later`) against `merge-train-29` (`fa63b816d`) and items `1` to `939` add **11 strictly deduplicated clean-room open items** in **Phase DC** (Wave 51, items **940 to 950**): four `P0` items (**940** unified offline multiphysics material database with temperature/frequency/cure curves, provenance/license ledger & fail-closed range diagnostics, **941** cross-physics blind pre-registered Class A/B/C solver verification harness with 4-band grading, singular-peak/sharp-resonance field comparison guards & CI tier-slip gates, **942** 2D/axisym/3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow & Prony/WLF viscoelastic micro-mechanics FEM for vias/TSVs/solder/packages, and **943** transient Fickian moisture diffusion `w = C/C_sat` continuity, multi-stage soak/bake schedules & hygro-thermo-mechanical package/board warpage), four `P1` items (**944** nonlinear `k(T)` / Stefan-Boltzmann radiative / pulsed `Z_th(t)` thermal FEM, spatial complex `K/W` transfer matrices & bump/interposer package thermal-network extraction, **945** native 2D/axisym MQS eddy-current, multi-turn coil proximity `R_ac(f)/L(f)`, static/low-frequency shield-can leakage & coaxial permanent-magnet retention/stray-bias FEM, **946** electronics piezoelectric termination-dependent admittance & Class-2 MLCC acoustic singing plus coupled enclosure cavity/vent/diaphragm vibro-acoustic FEM, and **947** concentric filled TSV axial resistance & barrier/thin-liner coaxial capacitance extractor), and three `P2` items (**948** bounded elastomer gasket-squeeze contact & mounting-hole bearing-strain screening, **949** composable cross-physics 3D field dataset pipeline with symmetry unfolding/vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots & mode tracking, and **950** declarative typed multiphysics study spec with hash-chained RFC 6902 reversible op-log, stage-level invalidation caching & interactive parameter-slider Play mode). Zero `GPL-3.0-or-later` code or cloud dependencies imported; existing item statuses (`1` to `939`) are unchanged.
+
+**30 December 2026 (Phase DB, Wave 50, items 926 to 939 — Ansys HFSS Full-Wave 3D EM Workstation Parity).** Independent clean-room Parallel CLI audit (`19` runs, `147` verified URLs; [notes](docs/research/ansys-hfss-gap-audit-2026-12-30/NOTES.md)) of Ansys HFSS (`2025 R1`/`2025 R2`/`2026 R1` & `PyAEDT`) against `merge-train-29` (`fa63b816d`) and items `1` to `925` (`51` capabilities: `19` shipped, `6` planned, `3` excluded out of scope, `23` net-new gaps) adds **14 strictly deduplicated clean-room open items** in **Phase DB** (Wave 50, items **926 to 939**): four `P0` items (**926** Palace MFEM physics-driven AMR, 2nd-order curvilinear Gmsh, dispersive/roughness materials & holdout-verified PROM fast sweeps, **927** layered ECAD 2.5D-to-3D conformal mesher & hierarchical sub-domain mesh assembly with SHA-256 instance caching, **928** full-wave 3D FEM Eigenmode solver for cavities/shield cans/SIWs, and **929** automated 2D eigenmode Wave Ports, exact complex-$\gamma(f)$ de-embedding, Kurokawa complex-$Z_{\text{ref}}$ renormalization & Driven Modal/Terminal S-parameters), six `P1` items (**930** native 3D RWG-MoM/BEM & Characteristic Mode Analysis + optional isolated `Bempp-cl`, **931** periodic Floquet unit-cell scan-blindness/FSS solver & finite-array active S-parameter/embedded-pattern synthesis, **932** two-way RF electrothermal loss coupling & thermo-mechanical CTE detuning, **933** general 3D EM Optimetrics + exact reciprocity/adjoint $\partial S/\partial p$ sensitivity, **934** deterministic multi-rank MPI/HIP/CUDA Palace FEM dispatch & parallel sweep orchestration, and **935** `PyAEDT`-class offline `pyhyperem` Python EM/SI/PI SDK & opt-in local IPC daemon), and four `P2` items (**936** BVH-accelerated GO+PO+PTD SBR linked to Huygens sources for installed 24/60/77 GHz radomes/enclosures, **937** bent rigid-flex 3D curved EM cutouts, **938** programmable 3D Electromagnetic Fields Calculator, and **939** open clean-room zero-leakage `.hremcomp` black-box EM component container). Existing item statuses (`1` to `925`) are unchanged.
+
+**30 December 2026 (Item 625 Owner Training Approval — Direct-GitHub 31-Repo Verified MIT KiCad Corpus).** Lee explicitly approved (`training_approved: true`, `release_approved: false` retained on all model weights) the **31 net-new verified MIT GitHub KiCad repositories** (`30` distinct owners, `1,293` third-party/vendor sub-assets stripped, `0` `bench/corpus/` or `sealed_holdout.json` overlap, `47` validated preference/repair records including `13` zero-new-DRC KiCad `10.0.9` before→after repair pairs closing `16` opens), gated on re-running the 13-board replay on a clean pinned `main` build once PR `#488` merges before training ingestion.
+
+**30 December 2026 (Phase DA, Wave 49, items 920 to 925 — First-Class Local AI Polish & Unified UX Wave 3, Queued After Merge Train 30).** Added **6 open items** (`920` to `925`) approved by Lee on 2026-12-30 to polish Phases CO, CP, and CR into a calm, instantaneous, zero-sprawl Local AI experience once Merge Train 30 lands: three `P0` items (**920** streaming `hyperroute-ai-worker` tokens and live tool-progress pills, instant `Esc` interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation; **921** trusted/untrusted split chat-framing tokenization inside `hyperroute-ai-worker` closing the `Item 813` Round 4 delimiter mismatch without opening prompt-injection holes plus deterministic board-fact context compaction for long sessions; and **922** unified calm Local AI presentation shell with Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips) and three `P1` items (**923** multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic `Local AI` Time Machine transactions; **924** actionable abstention quick-fill cards converting missing-data stops into 1-click `.hrintent.json`/`.hrvault` parameter entry and immediate deterministic re-verification; and **925** plain-English offline `.hrpack` lifecycle manager with USB/LAN sideload & 1-click rollback, 3-second "Check My AI Setup" self-test/auto-repair, and battery/thermal-aware background throttling). Existing item statuses (`1` to `919`) are unchanged.
+
+**30 December 2026 (Phase CZ, Wave 48, item 919 — Native 3D FDTD Physical Material Fidelity).** Added open `P1` **Item 919** in **Phase CZ** (Wave 48) requested by Lee on 2026-12-30 upgrading HyperRoute's native 3D full-wave Yee FDTD Maxwell solver (`src/fdtd_cpu.cpp`, `src/fdtd_port.cpp`, `src/fdtd_accel.cpp`) beyond PEC-only copper, non-magnetic media, and single-pole Debye loss: (1) causal multi-pole copper Surface Impedance Boundary Condition (SIBC) with skin-effect and causal Hammerstad/Groisse/Huray surface-roughness loss plus ohmic power-budget accounting; (2) static $\mu_r > 1$ and causal Debye/Lorentz dispersive magnetic materials (ferrites, EMI absorbers, magnetic cores/plating) with magnetic energy tracking; and (3) broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion across multi-decade high-speed channels with strict passivity, Kramers-Kronig causality, and `binary64` CPU/GPU parity while keeping existing PEC/vacuum defaults byte-identical. Existing item statuses (`1` to `918`) are unchanged.
+
+**30 December 2026 (Phase CY, Wave 47, item 918 — Interactive Visual Design Time Machine & Synchronized Before/After Review).** Added open `P1` **Item 918** in **Phase CY** (Wave 47) requested by Lee on 2026-12-30 adding an offline-first interactive **Visual Design Time Machine** across local edit checkpoints and local Git history: dual `Versions`/`Timeline` panel with `SCHEMATIC` / `PCB` / `SETUP` swimlanes, `Everyone`/`You`/`Local AI` attribution & `Undo & redo` filters, deterministic natural-language semantic movement/routing summaries (`"Moved J1 44 mm left"`, `"Routed 40 nets"`), non-destructive `EARLIER VERSION` inspection with color-coded `Changes` diff overlays, `Zoom`-to-change, reversible `Restore this version`, and `Back to now`, plus synchronized pan-and-zoom side-by-side `Before`/`After` PCB and Schematic visual review and self-contained offline HTML diff export. Existing item statuses (`1` to `917`) are unchanged.
+
+**30 December 2026 (Phase CX, Wave 46, items 904 to 917 — Kelvin v0.3.2 Clean-Room Refresh Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `77` capabilities / `13` proposals; Codex Faradyne Astra 6.3 High: `231` capabilities / `6` proposals; [notes](docs/research/kelvin-refresh-2026-12-30/NOTES.md)) of Kelvin `v0.3.2` beta (`8ead465df7`, six releases past our `2026-12-26` `v0.2.6` Phase BH audit) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `903` add **14 strictly deduplicated clean-room open items** in **Phase CX** (Wave 46, items **904 to 917**): three `P0` items (**904** verify and enforce power-layer automatic routing protection across every automatic routing path, **905** live loopback GUI-attached offline MCP co-editing protocol with `if_revision`, `user_is_dragging`, `here:`/`person:` deltas, non-destructive canvas marks, named agent cursor + `Follow`, two-stage risky-edit guard, retained `result_id` slicing & downward-only `.hr-agent-policy` caps, and **906** hardened cross-platform SPICE execution sandbox with `2 GiB` memory caps, `16/64 MiB` model byte/symlink/dotfile/`filesource` guards & `.control` shell/write allowlist), five `P1` items (**907** project-wide read-only `View Only` inspection lock across editors/MCP/CLI & non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing, **908** high-velocity daily editing ergonomics [`"10k 0603"` quick-place, natural-order `R1/R2/R10` Tab-stepped `Edit values`, live `Ctrl+R` rotation card] & strict malformed-measurement input guard, **909** persistent per-physical-layer preferred routing directions `--layer-dir LAYER=H|V|45|135|ANY` & project router cost profiles, **910** descriptive Undo/Redo toasts with off-screen `Show` camera jump & grouped missing-library batch repair with one-click byte `Restore`, and **911** enclosure Code-Mode manufacturing-process DFM rule matrix [FDM/SLA/SLS/CNC/Metal/Silicone/Molding], CNC internal-corner cutter-radius audit & bought/existing STEP PCB-drift check), and six `P2` items (**912** interactive step-by-step build replay timeline with numbered on-canvas decision callouts & targeted single-decision revision, **913** state-verified resumable in-GUI 9-step First-Board & offline SPICE quick-start tutorials, **914** embedded left-sidebar Project Files tree & strictly local offline Git status/branch/commit panel with unsaved-edit guard & local merge-driver installer, **915** switchable multi-EDA keymap presets with Altium two-key chords & chord-hint HUD, **916** forward-compatible KiCad 11 schema primitive reader/checker/preserver keeping Decision `42` on KiCad `10.0.9`, and **917** bidirectional offline tscircuit Circuit JSON board interchange with explicit loss report). Zero `GPL-3.0-or-later` code or telemetry imported; existing item statuses (`1` to `903`) are unchanged.
+
+**30 December 2026 (Phase CW, Wave 45, items 890 to 903 — Siemens EDA Xpedition & PADS Clean-Room Enterprise Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `57` capabilities / `15` proposals; Codex Faradyne Astra 6.3 High: `144` capabilities / `13` proposals; [notes](docs/research/siemens-xpedition-pads-gap-audit-2026-12-30/NOTES.md)) of Siemens EDA Xpedition & PADS (`VX.2.x`–`2610`, Sketch Router, Valor NPI, HyperLynx, Hazard Explorer, Xtreme Concurrent Design, Systems Designer, FloTHERM/BCI-ROM, EDM, Supplyframe) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `889` add **14 strictly deduplicated clean-room open items** in **Phase CW** (Wave 45, items **890 to 903**, cross-deduplicating incremental plane healing to Phase CV item `878`): five `P0` items (**890** topological Sketch Router bundle Unpack, unequal-pitch BGA fanout/untangling, obstacle Hug/Weave & multi-trunk Sketch Planner, **891** IPC-4761 7-via-type DFM rules, 9-profile IPC Class x Producibility DFSC matrix, negative-plane photoresist slivers, TH lead protrusion/depth & approved assembly-alternate terminal fit audit, **892** extended analytical Electrical DRC rule pack, area scoping, portable ShareLists & sandboxed custom 3D DRC rule SDK, **893** deterministic IP access-control, recipient-specific release packages & export redaction / black-box sanitizer with zero-leakage disclosure verifier, and **894** unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with encrypted auth, cross-domain conflict resolution & concurrent per-region DFM), eight `P1` items (**895** 1-to-many logical-to-physical adaptive circuit-block reuse, **896** fabricator CAM-Compare etch/drill reconciler & 3D optical AOI/AXI solder-joint access auditor, **897** unified interactive GUI Hazard Explorer cockpit with visual diagrams, threaded comments, change-sensitive bulk waivers & cross-revision hazard diffing, **898** multi-domain DC shared-return ground-bounce coupling, multi-port BGA PDN droop, pre-vs-post interface trial comparison & PCIe Gen 7 / CEI-224G / DDR5 CUDIMM profiles, **899** wide-bus byte-lane & intra-byte bit-lane swizzling optimizer with reversible back-annotation, **900** top-down multi-board system partitioner, Interface Signal Matcher, cross-board+cable channel assembler & bidirectional pin-swap reconciliation, **901** BCI-ROM thermal reduced-order extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export & bounded IDF 3 exchange, and **902** offline supply-chain risk intelligence & common-supplier MSRI exposure simulator over dated local snapshots), and one `P2` item (**903** MBE verification-suite regression templates auto-populating hash-chained ReqIF Digital Verification Records & Central Library Governance Cockpit). Existing item statuses (`1` to `889`) are unchanged.
+
+**30 December 2026 (Phase CV, Wave 44, items 875 to 889 — Cadence OrCAD X & Allegro X Clean-Room Enterprise Parity).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High: `48` capabilities / `12` proposals; Codex Faradyne Astra 6.3 High: `122` capabilities / `17` proposals; [notes](docs/research/cadence-orcad-allegro-gap-audit-2026-12-30/NOTES.md)) of Cadence OrCAD X & Allegro X (`24.1`/`25.1`/Presto) against `merge-train-29` (`fa63b816d`, `409` headers) and items `1` to `874` add **15 strictly deduplicated clean-room open items** in **Phase CV** (Wave 44, items **875 to 889**): seven `P0` items (**875** hierarchical reusable `ECSet`/`PCSet`/`SCSet` templates & approved multi-channel passive XNet discovery, **876** rolling-window dynamic differential phase tolerance & real-time in-canvas timing/phase routing HUD, **877** interactive multi-net AiDT/AiPT tuning studio & coordinated BGA pin-escape diff-pair neck-down, **878** multi-threaded `< 16 ms` incremental dynamic copper shape healing & per-instance voiding overrides, **879** editable 2D/3D 4-way orientation DFA package-class spacing matrix & live drag-time DFA clearance halos, **880** continuous in-routing live DFx engine refreshing acid traps/slivers/silkscreen/starved thermals/ICT probes on unsaved edits, and **881** clean-room programmable CAD extension platform with typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards & `.hrscr` record/replay), six `P1` items (**882** interactive reusable multi-layer HDI via-structure templates & dynamic layer-pair switching constraints, **883** interactive freehand scribble/contour-hug/trunk-bus bundle routing studio, **884** deterministic SPICE worst-case sensitivity/Extreme-Value/RSS corner analyzer, model-stepping what-if & E-series parametric optimizer, **885** continuous in-canvas `Z0`/NEXT-FEXT crosstalk/return-path heatmap overlays with 3D cross-probing, **886** standalone reusable `.hrpad` padstack library & interactive GUI padstack editor with cross-footprint diff propagation, and **887** opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing & dynamic copper convergence engine with zero sockets by default per Item `286`), and two `P2` items (**888** precision CAD command-line console, `funckey`/alias macros & 2D mouse-stroke gestures, and **889** context-sensitive persistent properties inspector dock bound to active tool and selection). Existing item statuses (`1` to `874`) are unchanged.
+
+**30 December 2026 (Phase CU, Wave 43, items 870 to 874 — Photorealistic Hardware-RT GPU Studio PCB Path-Tracer Parity).** Audited HyperRoute's shipped Item `782` studio path tracer (`src/studio_gpu_path_tracer.cpp`, `src/studio_gpu_path_tracer_metal.mm`, `src/studio_render.cpp`) against studio-grade `2048x1400` / `256 spp` / `3.0 s` desktop-GPU PCB photography requirements, and added **5 open items** in **Phase CU** (Wave 43, items **870 to 874**) requested by Lee on 2026-12-30: three `P0` items (**870** true perspective thin-lens camera with bokeh DoF, cross-platform Vulkan `VK_KHR_ray_query` [Windows/Linux] and Apple Metal Hardware RT, NEE+MIS softbox/HDRI lighting, and `<= 3 s` `2048x1400` `256 spp` desktop GPU target; **871** high-res physically-based PCB surface baking with dielectric clearcoat solder mask over micro-beveled embossed copper, drilled FR-4 fiberglass edges with plated barrels, ENIG/HASL/OSP finishes, and pad-clipped stroked/TrueType silkscreen text; **872** automatic KiCad STEP/VRML 3D model loader, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, `package_3d` parametric SMD/IC fallbacks, and wired `step_mesh_solder` concave glossy SAC305 solder fillets), one `P1` item (**873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI `--studio-render` registration, and interactive GUI Studio camera/focus/material dock), and one `P2` item (**874** opt-in authenticated local-LAN studio render hub mobile/tablet browser client for iOS/Android progressive GPU streaming with strict zero-internet verification). Existing item statuses (`1` to `869`) are unchanged.
+
+**30 December 2026 (Phase CT, Wave 42, items 863 to 869 — Altium Designer Interactive Unified-Environment Parity).** Audited Altium Designer's top capabilities against `merge-train-29` (`409` headers) and items `1` to `862`, and added **7 strictly deduplicated open items** in **Phase CT** (Wave 42, items **863 to 869**) requested by Lee on 2026-12-30 closing the remaining interactive GUI, Z-axis clearance, multi-channel room cloning, real-time 3D drag collision, 3D PDF jobset, and local ActiveBOM/`DbLib`/Collab parity gaps: three `P0` items (**863** unified non-modal Schematic+PCB GUI Constraint Matrix & interactive custom query-expression rule editor with live syntax validation and canvas highlighting, **864** 3D Z-axis inter-layer copper clearance & dielectric withstand rule across stackup prepreg/core thicknesses and blind/buried via depths, **865** parameterized multi-channel `Repeat(Sheet, 1, N)` compiler, bounded queryable PCB Rooms, full `Copy Room Formats` cloning placement/tracks/vias/polygon pours, and reusable Design Snippets library) and four `P1` items (**866** automatic interactive redundant loop removal & live GUI interactive router with stackup impedance width/gap binding, **867** instant `2`/`3` hotkey native 2D/3D canvas toggle with real-time `< 16 ms` 3D STEP/enclosure collision checking while dragging, interactive rigid-flex fold scrubbing, and GUI MCAD IDX panel, **868** interactive GUI `.hrjob` Output Job editor per variant, live-updating associative drawing studio, and deterministic 3D assembly PDF/HTML jobset export, and **869** unified GUI ActiveBOM & local SQLite/CSV/Git `DbLib` managed component workbench plus local Git-backed Collaborative Review / `CausalOpLog` UI). Existing item statuses (`1` to `862`) are unchanged.
+
+**30 December 2026 (Item 862 — Full KiCad 10 & Altium Designer Teardrop Parity).** Added open `P1` **Item 862** in Wave 41 (Phase CS) requested by Lee on 2026-12-30 extending HyperRoute's existing `--add-teardrops` engine to complete KiCad 10 and Altium Designer parity across CLI, GUI, routing plans, KiCad IPC plugin, and Altium `.PcbDoc` I/O: all KiCad 10 parameters and per-pad/per-via overrides, enforced `prefer_zone_connections`, Altium `Arc`/`Track`/`Zone` styles, percentage vs absolute sizing, adaptive symmetric/asymmetric shrink-to-fit, routed `arc` entries into vias/pads, track-to-track T-junctions and width-change tapers, via-type/layer/net-class/selected-region/impedance-guard scopes, `Add`/`Update`/`Remove` with locked-teardrop preservation and single-step Undo, and live non-mutating GUI preview. Existing item statuses (`1` to `861`) are unchanged.
+
+**30 December 2026 (Phase CS, Wave 41, items 845 to 861).** Two independent clean-room Parallel CLI audits (Antigravity Neon 4 High and Codex Faradyne Astra 6.3 High) of `https://github.com/DingoOz/TraceMaker` (`v0.13.0` / `26a6daedf5`, `GPL-3.0-or-later`) against HyperRoute `merge-train-29` (`2829a362f`) and items `1` to `844` add **17 strictly deduplicated clean-room open items** in **Phase CS** (Wave 41, items **845 to 861**; [notes](docs/research/tracemaker-gap-audit-2026-12-30/NOTES.md)): four `P0` items (**845** fail-closed physical DRC comparison refusing clean verdicts on incomplete reports or moved physical faults on surviving UUIDs, **846** opt-in relaxed-clearance rescue with off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization, **847** planar Leiserson-Maley cut-capacity, cell via-room, and whole-board obligatory-crossing bottleneck certificates, **848** deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and thermal-spoke corridor protection), nine `P1` items (**849** seeded broken-board DRC defect-injection parity suite and weekly upstream KiCad drift CI job, **850** approved manufacturer 2D land-pattern footprint auditor with handedness-aware rigid alignment, **851** staggered-via differential-pair side-exchange crossover preserving forward travel, **852** counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections, **853** crowded-source search reversal, 100k-expansion two-sided reachability abort, and deterministic `--search-mem-mb` cap, **854** native inner copper layer editor and disposable-copy approved stackup/layer-count advisor, **855** exact dual-LP weighted HPWL lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier, **856** deterministic UCB1 bandit placement routability closure loop with dynamic decoupling hinge and movable keepouts, **857** versioned declarative component-rule catalogue with strict overrides and per-instance evidence-to-measurement ledger), and four `P2` items (**858** live viewer stall-freeze rejected-path inspector, zstd-framed event/heatmap replay log, and zero-curses CLI TUI, **859** bidirectional tscircuit Simple Route JSON converter and optional GIL-released `pybind11` module, **860** `--max-neck-mm` escape boundary splitting, trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links, **861** stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off). Zero GPL-3.0 code or fixtures were imported; existing item statuses (`1` to `844`) are unchanged.
+
+**30 December 2026 (Phase CQ Wave 39, items 830 to 837, & Phase CR Wave 40, items 838 to 844).** Added **15 open items** approved by Lee on 2026-12-30 across two new waves: **Phase CQ** (Wave 39, items **830 to 837**, 8 open items for Cross-Vendor Silicon Performance Squeeze — `P0` **830** Apple Metal 4 unified compute/ML timeline, ICBs, BVH refit & M5 `cooperative_tensor`, `P1` **831** Apple M1–M5 CPU `ARMv9 SME`/AMX, 128-byte alignment, P-core QoS & default `arm64` NEON exact-copper SIMD, `P0` **832** AMD RDNA3/4 Wave32 DPP HIP, Vulkan `ray_query` BVH8 refit, WMMA `cooperative_matrix` & ReBAR async overlap, `P0` **833** Ryzen Zen 5 3D V-Cache dual-CCD affinity, 512-bit AVX-512 A*/SpatialIndex/FP64 FDTD, ThinLTO+PGO+BOLT & slab-safe 2 MiB large pages, `P1` **834** NVIDIA CUDA Graphs, OptiX BVH refit, Hopper/Blackwell TMA & `cuDSS`/`AmgX`, `P1` **835** Intel Arc Xe2/iGPU zero-copy USM, subgroup-16, XMX, `ray_query`, mixed-precision refinement & Core Ultra NPU offload, `P0` **836** long-tail wave LPT scheduling, intra-net parallel bidirectional bucketed A* & per-wave class-occupancy bitplanes, and `P1` **837** unified first-run `--calibrate-hw` Class A/B/C/D backend auto-calibrator) and **Phase CR** (Wave 40, items **838 to 844**, 7 open items for First-Class Local AI UX Wave 2 — `P0` **838** instant `< 50 ms` `Ctrl+K` Command Bar & radial micro-actions with hover Ghost Diffs, `P0` **839** offline `mtmd` VLM datasheet table/pinout/curve digitizer with visual confirmation overlays, `P1` **840** living `.hrintent.json` design-intent contracts with continuous drift guardrails, `P1` **841** air-gapped hands-free `whisper.cpp` voice lab companion, `P0` **842** Glass-Box verification proof strip & persistent Correct-and-Pin to `.hrvault` with SQLite `VACUUM` zero-residual compaction, `P0` **843** invisible adaptive `Lite → Fast → Pro → MoE` tier auto-router with live VRAM safety, and `P1` **844** interactive 4-specialist offline Design Review Room with signed HTML/PDF sign-off packet export). Existing item statuses (`1` to `829`) are unchanged.
+
+**30 December 2026 (Phase CP, Wave 38, items 822 to 829).** Added **8 open items** in **Phase CP** (Wave 38, items **822 to 829**) approved by Lee on 2026-12-30 for next-generation Local AI co-engineering beyond Phase CO: two `P0` items (**822** hardware-to-firmware pinmux, devicetree, power-sequencing, and clickable anti-smoke bring-up co-pilot; **823** closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live `ngspice` stability gating) and six `P1` items (**824** autonomous copy-verified multi-step Optimize-My-Board Pareto explorer; **825** bench-to-board multimodal VLM `mtmd` lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates; **826** `< 200 ms` selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 `.kicad_dru` authoring; **827** offline fab cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff previews; **828** clickable bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab script generator; and **829** private air-gapped `.hrvault` institutional memory indexing past boards, Rev A→B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card). Existing item statuses (`1` to `821`) are unchanged.
+
+**30 December 2026 (Phase CO, Wave 37, items 810 to 821).** Added **12 open items** in **Phase CO** (Wave 37, items **810 to 821**) capturing Lee's 2026-12-30 first-class Local AI experience roadmap, switching all runtime builds from upstream prebuilt `llama.cpp` binaries to source builds of `https://github.com/lfarrand/llama.cpp`, and ensuring fresh Windows extractions launch cleanly inside AppContainer: five `P0` items (**810** default `lfarrand/llama.cpp` + `mtmd` + ONNX Runtime release bundling closing `CL4-001`, **811** instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot setup, **812** deterministic GBNF C++ tool-calling engineering orchestrator inside `hyperroute-ai-worker` with clickable citations and calibrated abstention, **813** `v8` Option B multi-tier zero-regression qualification on the fresh Round 5 sealed panel and two-key offline Ed25519 `.hrpack` signing, **821** automatic Windows AppContainer `Read & Execute (RX)` ACL provisioning and preflight repair for bundled AI runtime DLLs so fresh user extractions work on first launch) and seven `P1` items (**814** canvas-first visual lasso + local VLM `mtmd` overlays, **815** on-canvas Ghost Diff-Before-Apply with exact CPU DRC/SPICE/thermal deltas, **816** quiet high-signal Watch Mode hazard pills + incremental multi-turn co-design, **817** drop-a-datasheet-folder offline local RAG with page/bounding-box citations, **818** inspectable per-workspace house-style memory UI + Auto-Fix reranking + Item-634-gated idle LoRA, **819** `<= 200 ms` persistent Slot-0 prefix warm-up + lossless Lite-to-Pro speculative decoding + zero-interference GPU/NPU arbitration, and **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure). Existing item statuses (`1` to `809`) are unchanged.
+
+**30 December 2026 (Phase CN, Wave 36, items 792 to 809).** Two independent Parallel CLI full-site audits of `https://nearfieldnotes.com` (`281` canonical pages, `90` technical notes, `79` glossary entries) against `merge-train-29` (`a24c8cc8f`, items `1` to `791`) add **18 strictly deduplicated open items** in **Phase CN** (Wave 36, items **792 to 809**; [notes](docs/research/nearfieldnotes-full-audit-2026-12-30/NOTES.md)): five `P0` items (**792** cross-domain parasitic back-powering & POR reset-hold, **793** 2D/3D intra-pad shunt copper spreading & sense-chain accuracy budgets, **794** mains MOV broken-neutral runaway & fuse/PPTC/eFuse fault coordination, **795** connector shell ESD `Q/C` cap stress & board return corridors, **796** high-Z 2D surface flux/humidity leakage), nine `P1` items (**797** floating bootstrap charge balance & nonlinear ZVS, **798** inductor stray-field `M dI/dt`, ferrite DC-bias collapse & registered near-field scan comparison, **799** dual-mechanism electrolytic/MLCC aging & Day-1/Year-N rail corners, **800** 3-terminal feedthrough capacitor ESL & via audit, **801** high-speed reach, USB4 redriver/retimer rules, CMC 3rd-harmonic & ESD `C_j`/snapback, **802** whole-route cascaded & measured TDR correlation to PCB coordinates, **803** RF feed tee/open-stub notches, switch polarity & trace-vs-U.FL crossover, **804** broadband PoC choke-ladder isolation & bias saturation, **805** transient plated-joint soldering & electrically isolated AlN thermal jumpers), and four `P2` items (**806** coupled MIPI C-PHY 3-wire trios, **807** nonuniform spread-spectrum & tracking-CDR eye replay, **808** I2C/I3C pull-ups, optocoupler CTR aging, real 0-ohm jumper ratings & logic-capture integrity, **809** series-cell mission energy/balancing, SIMO scheduling, reciprocal thermoelectric elements & UHF RFID forward/backscatter links). Existing item statuses (`1` to `791`) are unchanged.
 
 **30 December 2026 (Merge Train 29, onto `origin/main` `ab7ba1b75`, Phase CL 5/5 & Phase CM 10/10).** Merge Train 29 reconciles the plan to **791 items** (`719` done, `53` in progress, `18` open, `1` blocked). It completes **135 items** across Phases CA–CC, CD, CE, CG–CK, **all 5/5 Phase CL**, and **all 10/10 Phase CM** (**648 to 738** and **748 to 791**): all **75/75** Phase CA–CC items (**648 to 722**), all **10/10** Phase CD HUD, verification scorecard, 3D telemetry, and preflight co-sim items (**723 to 732**), all **6/6** Phase CE Local AI First-Class UX engines (**733 to 738**), all **7/7** Phase CG live runtime, `.hrpack` bundle, ambient coach, and desktop HUD items (**748 to 754**), all **6/6** Phase CH bundled `hyperroute-ai-worker`, native PDF extractor, spatial tools, engineering workflows, `.hrpack` registry CLI, and first-run QA items (**755 to 760**), all **6/6** Phase CI live GUI-to-worker wiring, speculative/VLM worker, RX 7900 XTX and M5 Max `v6` sweeps (Fast 4B qualified across every GGUF tier at `9/9` sealed owners, `p = 0.001953125`, `0` sealed regressions; `release_approved: false`), KiCad 10 IPC Plugin AI Copilot parity, and multi-hardware QA runner items (**761 to 766**), all **4/4** Phase CJ quantized KV-cache, Slot-0 offload, sparse MoE planner, and benchmark items (**767 to 770**), all **6/6** Phase CK PDF 1.5+ BOM datasheet indexer, Schematic Copilot and GBNF translator, CMake AI runtime auto-detect/bundler, AI placement/routing steering, Watch Mode Review Pack, and multi-hardware Go/No-Go dossier items (**771 to 776**), **all 5/5** Phase CL items (**777** full `777a`+`777b`+`777c` wiring with live KV/MoE plan, Slot-0 prewarm/offload/restore, and XDNA2 NPU binding; **778** RX 7900 XTX live runtime compile, KV parity, and honest fail-closed blocked release dossier in `bench/sweeps/2026-12-30_ai-live-qual-ub5-rx7900xtx/`; **779** M5 Max `v7` MLX/Metal qualification and live Metal telemetry across 154 approved owners in `bench/sweeps/2026-12-30_ai-train-m5max-mlx-v7/`, honestly rejecting all 8 dense exports on 1–16 individual regressions despite `246/250` (`98.4%`) Fast MLX and `241/250` Pro `Q4_K_M-imatrix` with `0` unsupported displays, confirming `Q8_0` KV parity PASS / `Q4_0` KV FAIL across both RX 7900 XTX and M5 Max, `release_approved: false`; **780** adversarial Local AI QA auditing 19 verified findings and remediating all 18 code defects `CL4-002` to `CL4-019` across worker, GUI, Schematic Copilot, Prompt-to-PCB Studio, CLI, and KiCad 10 IPC Plugin — including `onnx_score` multi-input Tier-2 GNN tensors, Windows AppContainer NVMe KV offload, and honest non-fixture `self_test` — with `CL4-001` honestly noted as release-build `KR_AI_RUNTIME_AUTO_DETECT=ON` config and `release_approved: false` retained; and **781** Local AI User Guide, architecture docs, and desktop/schematic test sign-off), and **all 10/10** Phase CM items (**782** native GPU/Metal & CPU reference studio path tracer + authenticated local render hub; **783** full offline EasyEDA Standard/Pro `.epro` to KiCad 10 project converter + live `kicad-cli` ERC/DRC cleanup checklist; **784** sandboxed Code-Mode parametric 3D solid CAD enclosure engine, STEP/STL/3MF export, and GUI CAD Studio; **785** local offline JSON-RPC 2.0 `stdio` MCP server with compact progressive "tools/list" discovery; **786** interactive GUI Pin Key Parts & Auto-Place Rest fast placement solver; **787** Schematic Editor double-click hierarchical sub-sheet navigation, clickable breadcrumbs, and reversible sheet-block/pin authoring; **788** GUI Multi-Board Systems workspace with manifest SHA-256 status, mate alignment, 3D exploded/ghost/cutaway preview, continuity matrix, and ECO propagation; **789** interactive GUI Order File Check & Approval Gate with per-file preview, release diff, hash-drift refusal, and signed SHA-256 manifest; **790** unified 3-step First-Run Onboarding Wizard; and **791** optional AMD-signed FastFlowLM `flm` XDNA2 NPU local LLM provider and roofline backend selector), plus the PR `#487` Round 2 first-time-user QA fixes, GUI whitespace/padding polish, Brand Identity assets, cross-platform GCC 13/14 & Apple Clang `-Werror` pre-flight fixes, and Round 4 AI training-source audits (`docs/research/ai-training-sources-round4-neon-2026-12-30/` and `docs/research/ai-training-sources-round4-codex-2026-12-30/`). **Phase CF (Wave 28, items 739 to 747)** remains `open`. **Item 625 owner training approvals (Lee, 2026-12-29 and 2026-12-30):** explicitly approved for training (`training_approved: true` on permissive rows only, mandatory third-party asset stripping and `conflict_check` exclusions enforced; `CameraNexus/sitina1` moved to exclusion; `bench/corpus/` excluded; `release_approved: false` strictly retained on all model weights): Round 3 verified permissive sources, all 11 Group A permissive-core boards, and all 79 unique Round 4 `candidate_permissive` sources across 76 unique owners.
 
@@ -1984,20 +2026,16 @@ Beside the waves: item 7 in a separate visible editor session.
     - **92** KiCad IPC plugin live-editor orchestration, native zone commit and non-blocking export (in progress; follows 7).
     <!-- 377 -->
     <!-- 418 -->
-    - **418** Search the open board as the user types (in progress; follows 416).
     <!-- 508 -->
     <!-- 513 -->
     <!-- 135 -->
-    - **135** Verified incumbent-plus-variant portfolio and conservative selector (in progress).
     <!-- 274 -->
     <!-- 532 -->
-    - **532** Replace per-width dense static arrays in `build_class_tests` and size `SpatialIndex` buckets by item count (in progress).
     <!-- 523 -->
     <!-- 123 -->
     <!-- 300 -->
     - **300** Calibrate the inferred net weights on routed results (in progress).
     <!-- 146 -->
-    - **146** Static analysis, hardened standard library and targeted mutation testing in CI (in progress).
     <!-- 283 -->
     - **283** Make each benchmark record repeatable from a clean checkout (in progress).
     <!-- 287 -->
@@ -2022,7 +2060,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 402 -->
     - **402** Generate parametric STEP and GLB 3D component packages (in progress).
     <!-- 84 -->
-    - **84** Batched GPU dense BGA escape and multi-layer assignment macros (RX 9070 XT) (in progress).
     <!-- 95 -->
     - **95** Large-board compute and memory scaling follow-ups (in progress; follows 81).
     <!-- 177 -->
@@ -2053,11 +2090,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 211 -->
     - **211** Run the explanation of unrouted pads in the worker pool, then as a GPU batch (in progress; follows 207).
     <!-- 212 -->
-    - **212** Static build and zone raster with exact integers on the GPU (in progress; follows 206).
     <!-- 224 -->
     - **224** Make the route-identity job a required check after 20 green runs (in progress; follows 144).
     <!-- 257 -->
-    - **257** Measure if any permitted permutation closes an open connection (in progress).
     <!-- 276 -->
     <!-- 285 -->
     - **285** Measure review time on machine routes against the designer's routes (in progress).
@@ -2071,22 +2106,19 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 540 -->
     <!-- 520 -->
     <!-- 510 -->
-    - **510** Prune covered candidate runs and stage trial moves in placement legalization (in progress).
     <!-- 537 -->
     <!-- 424 -->
     <!-- 429 -->
     <!-- 552 -->
     <!-- 83 -->
-    - **83** CPU-authoritative bulk GPU conflict-graph corridor/track MIS assignment and candidate scoring (RX 9070 XT) (in progress).
     <!-- 137 -->
     - **137** Signed and attested distribution: KiCad PCM package, Windows signing, macOS notarisation, SBOM and provenance (in progress; follows 7, 20).
     <!-- 232 -->
-    - **232** Route the six large boards without a cap (follows 81, 95).
+    - **232** Route the six large boards without a cap (in progress; follows 81, 95).
     <!-- 236 -->
     <!-- 237 -->
     <!-- 271 -->
     <!-- 280 -->
-    - **280** Offer the results of the portfolio as a set by via count (in progress; follows 135).
     <!-- 290 -->
     - **290** Measure and reduce the cost of custom rules for each search edge (in progress).
     <!-- 295 -->
@@ -2103,7 +2135,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 428 -->
     <!-- 264 -->
     <!-- 213 -->
-    - **213** Wave tables on Metal shared memory and on HIP (follows 208).
     <!-- 230 -->
     - **230** Connect power and ground pads in a BGA field before signal routing (in progress; follows 17).
     <!-- 249 -->
@@ -2127,12 +2158,10 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 550 -->
     <!-- 179 -->
     <!-- 216 -->
-    - **216** Hardware BVH filter for batch checks, and solver tiers for each vendor (follows 206).
     <!-- 258 -->
     <!-- 291 -->
     - **291** Record corridor profiles in the wide-batch path (in progress).
     <!-- 294 -->
-    - **294** Measure time and memory up to 46,656 connections (follows 81, 95).
     <!-- 298 -->
     - **298** Act on the IBS cache-miss profile (follows 82).
     <!-- 331 -->
@@ -2161,9 +2190,7 @@ Beside the waves: item 7 in a separate visible editor session.
 
 9. **Wave 9.** Default selection and design comparisons.
     <!-- 96 -->
-    - **96** Thermal/DC solver and analytical placer scaling for large and complex boards (in progress).
     <!-- 225 -->
-    - **225** Select the default options for v0.3 from one combined check (follows 94, 135, 218, 284).
     <!-- 261 -->
     - **261** Swap complete differential pairs inside a declared group (in progress; follows 260).
     <!-- 391 -->
@@ -2184,7 +2211,6 @@ Beside the waves: item 7 in a separate visible editor session.
 10. **Wave 10.** Release evidence and workbench integration.
     <!-- 524 -->
     <!-- 217 -->
-    - **217** Placement on a GPU with a result for each device (in progress).
     <!-- 226 -->
     - **226** Release v0.3 (follows 20, 92, 137, 218, 225).
     <!-- 265 -->
@@ -2346,13 +2372,12 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 646 -->
     <!-- 647 -->
 
-23. **Wave 23.** Multi-regime SPICE solvers and Cross-EDA Parity Round 2 specialist signoff.
+23. **Wave 23.** Multi-regime SPICE solvers and Cross-EDA Parity Round 2 specialist signoff. No open items.
     <!-- 635 -->
     <!-- 636 -->
     <!-- 637 -->
     <!-- 638 -->
     <!-- 639 -->
-    - **639** Prepare native SPICE circuits once in an arena with deterministic gather-by-destination stamping and zero-reparse sweeps (in progress; follows 478, 513, 572, 635).
     <!-- 640 -->
     <!-- 648 -->
     <!-- 649 -->
@@ -2468,7 +2493,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 744 -->
     - **744** Enforce regional layer stacks while routing across rigid and flex boundaries (follows 514, 612, 650, 673).
     <!-- 745 -->
-    - **745** Measure and gate shove and live rule latency on a dense ten-layer board (follows 597, 648, 655, 656).
+    - **745** Measure and gate shove and live rule latency on a dense ten-layer board (in progress; follows 597, 648, 655, 656).
     <!-- 746 -->
     - **746** Qualify assisted copper edits against real high-speed checks before approval (follows 408, 542, 652, 699, 724, 734, 736, 738).
     <!-- 747 -->
@@ -2531,6 +2556,426 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 789 -->
     <!-- 790 -->
     <!-- 791 -->
+
+36. **Wave 36.** Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation.
+    <!-- 792 -->
+    - **792** Cross-power-domain parasitic back-powering, discharge leak, I2C bus lock, and reset-hold (POR) audit (follows 732).
+    <!-- 793 -->
+    - **793** 2D/3D intra-pad shunt copper spreading-resistance, low-side PWM sample-window, and sense-chain accuracy budget audit (follows 664).
+    <!-- 794 -->
+    - **794** Mains MOV sustained overvoltage (broken-neutral TOV) thermal runaway and fuse/PPTC/eFuse fault clearing and residual-heat audit (follows 666).
+    <!-- 795 -->
+    - **795** Connector shell ESD bonding (Direct vs HybridRC Q/C cap stress), tab inductance spike, and board ESD return-corridor partition audit (follows 692).
+    <!-- 796 -->
+    - **796** High-impedance node surface flux-residue and humidity leakage 2D sheet-conductance solver (follows 460, 461, 730).
+    <!-- 797 -->
+    - **797** Floating bootstrap gate-drive cyclic charge balance, UVLO droop, and nonlinear Qoss/Eoss ZVS commutation boundary audit (follows 554, 564).
+    <!-- 798 -->
+    - **798** Power inductor construction stray-field pickup (V = M dI/dt), ferrite-bead DC-bias collapse, spiral plane cutouts, and registered near-field scan comparison (follows 562, 727).
+    <!-- 799 -->
+    - **799** Dual-mechanism end-of-life capacitor aging (electrolytic seal cap and self-heating, MLCC decade aging) and Day-1/Year-N rail ripple and droop verification (follows 407, 554, 555, 666).
+    <!-- 800 -->
+    - **800** Three-terminal feedthrough capacitor (NFM/X2Y) 2-port ESL model, ground-via placement sensitivity, and shared-return insertion-loss audit (follows 555).
+    <!-- 801 -->
+    - **801** High-speed channel reach budget, active repeater (redriver/retimer) topology rules, differential CMC 3rd-harmonic loss, and ESD/TVS Cj(V) and snapback audit (follows 408, 650, 651, 652).
+    <!-- 802 -->
+    - **802** Whole-route cascaded synthetic TDR profiler with spec-exact rise-time edge filtering and measured TDR capture correlation back to PCB features (follows 408, 541, 542, 567, 650, 661).
+    <!-- 803 -->
+    - **803** Dual-antenna RF feed tee and open-stub quarter-wave notch, coaxial switch-connector orientation, and trace-vs-U.FL coax jumper crossover audit (follows 537, 650, 710, 713).
+    <!-- 804 -->
+    - **804** Broadband Power-over-Coax (PoC) multi-stage choke-ladder isolation, anti-resonance hole, and DC bias-current saturation audit (follows 710, 713).
+    <!-- 805 -->
+    - **805** Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization (follows 703).
+    <!-- 806 -->
+    - **806** Coupled MIPI C-PHY 3-wire trio extraction (Z_AB, Z_BC, Z_CA), intra-trio skew audit, and combo D-PHY/C-PHY validator (follows 650, 652).
+    <!-- 807 -->
+    - **807** Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift (follows 651, 652, 667).
+    <!-- 808 -->
+    - **808** I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison (follows 566, 665).
+    <!-- 809 -->
+    - **809** Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget (follows 666, 712, 714, 719).
+
+37. **Wave 37.** First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling.
+    <!-- 810 -->
+    - **810** Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001) (follows 620, 755, 773, 780).
+    <!-- 811 -->
+    - **811** Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD (follows 754, 767, 769, 773, 790, 791, 810).
+    <!-- 812 -->
+    - **812** Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention (follows 620, 748, 755, 757, 772, 810).
+    <!-- 813 -->
+    - **813** v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing (follows 625, 634, 749, 766, 776, 778, 779, 810, 812).
+    <!-- 814 -->
+    - **814** Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays (follows 752, 754, 762, 777, 810).
+    <!-- 815 -->
+    - **815** Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas (follows 736, 746, 754, 774, 784, 812).
+    <!-- 816 -->
+    - **816** Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design (follows 750, 751, 772, 775, 784, 812).
+    <!-- 817 -->
+    - **817** Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations (follows 653, 756, 771, 777).
+    <!-- 818 -->
+    - **818** Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation (follows 632, 634, 753, 777, 813).
+    <!-- 819 -->
+    - **819** Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration (in progress; follows 762, 767, 768, 769, 782, 791, 810).
+    <!-- 820 -->
+    - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
+    <!-- 821 -->
+    - **821** Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs (follows 755, 773, 810).
+
+38. **Wave 38.** Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory.
+    <!-- 822 -->
+    - **822** Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists (follows 772, 792, 812).
+    <!-- 823 -->
+    - **823** Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating (follows 642, 771, 799, 812, 817).
+    <!-- 824 -->
+    - **824** Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards (follows 280, 627, 746, 786, 812, 815).
+    <!-- 825 -->
+    - **825** Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates (follows 752, 798, 802, 814, 815).
+    <!-- 826 -->
+    - **826** Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview (follows 598, 654, 748, 812, 819).
+    <!-- 827 -->
+    - **827** Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews (follows 607, 616, 703, 812, 815).
+    <!-- 828 -->
+    - **828** Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator (follows 610, 757, 758, 812, 822).
+    <!-- 829 -->
+    - **829** Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card (follows 634, 738, 753, 813, 818).
+
+39. **Wave 39.** Cross-vendor silicon performance squeeze: Apple Metal 4 & M1-M5 SME/AMX, AMD RDNA3/4 Wave32 DPP/WMMA/BVH8 & Zen 5 3D V-Cache AVX-512/PGO, NVIDIA CUDA Graphs/OptiX/TMA, Intel Xe2 USM/XMX/NPU, long-tail LPT wave & parallel A*, and unified --calibrate-hw auto-tuner.
+    <!-- 830 -->
+    - **830** Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration (follows 202, 212, 213, 216, 546).
+    <!-- 831 -->
+    - **831** Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD (follows 296, 297, 573).
+    <!-- 832 -->
+    - **832** AMD RDNA3/RDNA4 Wave32 DPP HIP reductions, Vulkan VK_KHR_ray_query in-place BVH8 refit, VK_KHR_cooperative_matrix WMMA, and ReBAR async compute/SDMA queue overlap (in progress; follows 83, 202, 212, 213, 216).
+    <!-- 833 -->
+    - **833** AMD Ryzen Zen 5 3D V-Cache dual-CCD straggler affinity, 512-bit AVX-512 8-neighbor A*/SpatialIndex/FP64 FDTD kernels, ThinLTO+PGO+BOLT release builds, and slab-safe 2 MiB large pages (in progress; follows 82, 298, 532, 546).
+    <!-- 834 -->
+    - **834** NVIDIA CUDA Graphs multi-wave and SPICE replay, OptiX custom-primitive hardware BVH refit, Hopper/Blackwell TMA streams, and cuDSS/AmgX/Tensor Core integration (follows 202, 216, 405).
+    <!-- 835 -->
+    - **835** Intel Arc Xe2 and integrated GPU squeeze: zero-copy shared USM, subgroup-16 specialization, XMX cooperative_matrix, Xe2 ray_query, mixed-precision FP32/FP64 refinement, and Core Ultra NPU offload (follows 202, 216, 405, 641).
+    <!-- 836 -->
+    - **836** Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes (follows 81, 95, 208, 290, 294).
+    <!-- 837 -->
+    - **837** Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance (follows 202, 830, 832, 835).
+
+40. **Wave 40.** First-class Local AI UX Wave 2: Ctrl+K Command Bar & radial micro-actions, mtmd VLM datasheet table/pinout/curve digitizer, living .hrintent.json drift guardrails, air-gapped whisper.cpp voice lab companion, Glass-Box verification strip with SQLite VACUUM compaction, adaptive Lite-to-MoE auto-router, and 4-specialist Design Review Room.
+    <!-- 838 -->
+    - **838** Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews (follows 786, 811, 815, 826).
+    <!-- 839 -->
+    - **839** Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays (follows 771, 814, 817, 823).
+    <!-- 840 -->
+    - **840** Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance (follows 815, 816, 822, 826).
+    <!-- 841 -->
+    - **841** Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging (follows 810, 825, 828, 829).
+    <!-- 842 -->
+    - **842** Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction (follows 588, 812, 829).
+    <!-- 843 -->
+    - **843** Invisible adaptive Local AI tier auto-router (Lite to Fast to Pro to MoE) with sub-20 ms complexity triage, mid-session cancel/escalation, and live VRAM-safe context/quantization scaling (follows 811, 813, 819).
+    <!-- 844 -->
+    - **844** Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export (follows 815, 822, 827, 828, 829).
+
+41. **Wave 41.** Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, full KiCad 10 & Altium teardrop parity, and session/SRJ/stall-freeze UX.
+    <!-- 845 -->
+    - **845** Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs.
+    <!-- 846 -->
+    - **846** Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue).
+    <!-- 847 -->
+    - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (follows 391).
+    <!-- 848 -->
+    - **848** Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection (follows 237, 526, 703).
+    <!-- 849 -->
+    - **849** Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job (follows 597, 845).
+    <!-- 850 -->
+    - **850** Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns) (follows 455, 602, 817).
+    <!-- 851 -->
+    - **851** Staggered-via differential-pair side-exchange crossover preserving forward travel direction without logical pin swap (follows 569, 570, 740).
+    <!-- 852 -->
+    - **852** Counterfactual copper-removal and first-successful repair-depth diagnostic witness for open connections (--diagnose-opens).
+    <!-- 853 -->
+    - **853** Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) (follows 294).
+    <!-- 854 -->
+    - **854** Native inner copper layer-count editor (--copper-layers) and disposable-copy approved stackup/layer-count advisor (--try-layers) (follows 271, 370, 650, 741, 744, 827).
+    <!-- 855 -->
+    - **855** Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier (follows 300, 350, 509, 552, 786).
+    <!-- 856 -->
+    - **856** Deterministic UCB1 bandit placement routability closure loop (--place-closure), dynamic decoupling hinge, and movable footprint-owned keepouts (follows 509, 551, 552, 855).
+    <!-- 857 -->
+    - **857** Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger (follows 598, 654, 817, 826, 840).
+    <!-- 858 -->
+    - **858** Live viewer stall-freeze rejected-path inspector, framed zstd event/heatmap replay log, and zero-curses CLI options/jobs TUI (follows 553, 581).
+    <!-- 859 -->
+    - **859** Bidirectional tscircuit Simple Route JSON (--srj-in/--srj-out) converter and optional GIL-released pybind11 Python extension module (follows 370).
+    <!-- 860 -->
+    - **860** Neck-down max-length boundary splitting (--max-neck-mm), trace style linter, checked octilinear dogleg cleanup, and JSON-Pointer report back-links (follows 534, 598).
+    <!-- 861 -->
+    - **861** Stateful transactional session replay log, KiCad selected-region routing action, offline agent workflow skills, and shared-GPU VRAM admission/refusal back-off (follows 202, 295, 785, 819, 820).
+    <!-- 862 -->
+    - **862** Full KiCad 10 and Altium Designer teardrop parity: CLI/GUI/plan options, adaptive shrink-to-fit, routed arc entries, T-junctions and width-change tapers, Arc/Track/Zone styles, via/layer/net-class/impedance scopes, prefer_zone_connections enforcement, Add/Update/Remove, Altium preservation, and GUI live preview (follows 582, 536, 815).
+
+42. **Wave 42.** Altium Designer interactive unified-environment parity: non-modal Constraint Matrix & live query editor, 3D Z-axis inter-layer clearance, Multi-Channel Repeat()/Rooms/Copy Room Formats/Snippets, interactive loop removal & router GUI, instant 2D/3D drag collision & MCAD panel, GUI Output Jobs/Drawings/3D PDF, and ActiveBOM/local DbLib/Collab UI.
+    <!-- 863 -->
+    - **863** Unified non-modal GUI Constraint Matrix (shared across Schematic and PCB) and interactive custom query-expression rule editor with live syntax validation, precedence trace, and canvas match highlighting (follows 598, 599, 654, 826).
+    <!-- 864 -->
+    - **864** 3D Z-axis inter-layer copper clearance and dielectric withstand rule using stackup prepreg/core thicknesses across overlapping copper and blind/buried via depths (follows 650, 662).
+    <!-- 865 -->
+    - **865** Parameterized multi-channel schematic Repeat(Sheet, 1, N) compiler, bounded queryable PCB Rooms, full Copy Room Formats (placement, traces, arcs, vias, and polygon pours), and reusable Design Snippets library (follows 604, 787).
+    <!-- 866 -->
+    - **866** Interactive automatic redundant loop removal (preserving RF/power rings and locked copper) and live GUI interactive router (Walkaround, HugAndPush, PushAndShove, Gloss) with stackup impedance width/gap binding (follows 650, 656, 741, 745).
+    <!-- 867 -->
+    - **867** Instant hotkey native 2D/3D PCB canvas toggle with real-time sub-16 ms 3D STEP/enclosure collision checking while dragging components, interactive rigid-flex fold scrubbing, and GUI MCAD CoDesigner (IDX) review panel (follows 612, 613, 784, 788).
+    <!-- 868 -->
+    - **868** Interactive GUI Output Job (.hrjob) pipeline editor mapped to assembly variants, live-updating associative fabrication/assembly drawing studio, and deterministic 3D assembly PDF / self-contained 3D HTML jobset export (follows 605, 606, 789).
+    <!-- 869 -->
+    - **869** Unified GUI ActiveBOM and local DbLib / managed component template workbench (SQLite/CSV/Git-backed stock, pricing tiers, lifecycle, alternates, opt-in snapshot refresh) plus local Git-backed Collaborative Review / CausalOpLog UI (follows 463, 602, 615, 616, 685).
+
+43. **Wave 43.** Photorealistic hardware-RT GPU studio PCB path tracer: perspective thin-lens camera & Vulkan/Metal hardware RT, high-res clearcoat/copper-emboss/FR-4/silkscreen surface baking, auto STEP/VRML + smooth normals + solder fillets, AgX/OIDN + CLI/GUI studio dock, and local-LAN mobile render hub client.
+    <!-- 870 -->
+    <!-- 871 -->
+    <!-- 872 -->
+    - **872** Automatic KiCad STEP/VRML 3D model loader in studio path tracer, smooth interpolated vertex normals, per-face optical PBR materials with crisp top-face part markings, parametric fallback SMD/IC geometry, and concave glossy SAC305 solder fillets (follows 402, 782, 870).
+    <!-- 873 -->
+    - **873** AgX/ACES filmic tone mapping, optional offline OIDN/GPU AOV denoising, anti-aliased cutting-mat/studio tabletop stages, main CLI --studio-render registration, and interactive GUI studio camera/focus/material dock (follows 782, 870, 871, 872).
+    <!-- 874 -->
+    - **874** Authenticated local-LAN studio render hub mobile/tablet browser client (iOS/Android progressive streaming via desktop GPU hub, touch orbit/focus-tap, QR/token auth, strict zero-internet verification) (follows 782, 873).
+
+44. **Wave 44.** Cadence OrCAD X & Allegro X enterprise parity: reusable CSets/XNet passive discovery, dynamic phase HUD, AiDT/neck-down, <16 ms dynamic copper healing, 4-way DFA matrix & live DFx, programmable CAD extension platform, HDI via structures, scribble/trunk routing, SPICE WCA/optimizer, SI heatmaps, .hrpad editor, opt-in LAN co-routing, command console/strokes, and persistent property inspector.
+    <!-- 875 -->
+    - **875** Hierarchical reusable Constraint Sets (ECSet/PCSet/SCSet) with inheritance/override diffing and approved multi-channel passive-device XNet discovery (follows 408, 598, 599, 654, 739, 863).
+    <!-- 876 -->
+    - **876** Rolling-window dynamic differential phase tolerance checker and real-time in-canvas timing/phase routing HUD (green/yellow/red propagation delay and skew bars) (follows 408, 571, 723, 740, 866).
+    <!-- 877 -->
+    - **877** Interactive multi-net auto-interactive delay and phase tuning studio (AiDT/AiPT) and coordinated pin-escape differential-pair width/gap neck-down (follows 408, 497, 600, 740, 860, 866, 876).
+    <!-- 878 -->
+    - **878** Multi-threaded sub-16 ms deterministic incremental dynamic copper shape healing during live edits and per-instance voiding/thermal overrides (follows 237, 597, 703, 745, 848, 866).
+    <!-- 879 -->
+    - **879** Editable 2D/3D 4-way orientation DFA package-class spacing matrix (side/end/height tiers) and live interactive drag-time DFA clearance halos (follows 333, 608, 655, 863, 867).
+    <!-- 880 -->
+    - **880** Continuous in-routing live DFx engine refreshing acid traps, copper/solder-mask slivers, silkscreen-over-pad, starved thermals, and ICT/flying-probe clearance on unsaved edits (follows 264, 597, 610, 655, 703, 848).
+    <!-- 881 -->
+    - **881** Clean-room programmable CAD extension platform: typed PCB/schematic DOM API, user-registered custom live DRC hooks, declarative scripted UI forms/wizards, and .hrscr command record/replay (follows 611, 655, 696, 859, 861, 863).
+    <!-- 882 -->
+    - **882** Interactive reusable multi-layer HDI via-structure templates (stacked/staggered microvia, VIPPO, return vias) stamped in one gesture with dynamic layer-pair switching constraints (follows 658, 661, 662, 744, 866).
+    <!-- 883 -->
+    - **883** Interactive freehand scribble, contour-hug, and multi-trace trunk/bus bundle routing studio between escape fronts (follows 648, 656, 866).
+    <!-- 884 -->
+    - **884** Deterministic SPICE worst-case sensitivity, Extreme-Value/RSS corner analyzer, model-stepping what-if, and multi-objective E-series analog parametric optimizer (follows 478, 513, 639, 664, 666).
+    <!-- 885 -->
+    - **885** In-canvas continuous color-coded Z0 impedance, NEXT/FEXT crosstalk coupling, and return-path discontinuity heatmap overlays with selected-route 3D cross-probing (follows 558, 650, 725, 741, 743, 802).
+    <!-- 886 -->
+    - **886** Standalone first-class reusable padstack library (.hrpad) and interactive GUI padstack editor with embedded keepouts and cross-footprint diff propagation (follows 602, 658, 698, 850).
+    <!-- 887 -->
+    - **887** Opt-in local-LAN / self-hosted real-time simultaneous multi-user co-routing and dynamic copper convergence engine with live cursors and transactional locks (zero sockets by default) (follows 516, 695, 848, 869, 878).
+    <!-- 888 -->
+    - **888** Precision CAD command-line console (x/y/ix/iy/iangle/pick), user-bindable funckey/alias macros, action recording, and configurable 2D mouse-stroke gestures (follows 440, 696, 700, 838, 861, 881).
+    <!-- 889 -->
+    - **889** Context-sensitive persistent properties inspector dock dynamically bound to the active interactive tool and selection (follows 423, 435, 519, 723, 838).
+
+45. **Wave 45.** Siemens EDA (Xpedition & PADS / Valor NPI / HyperLynx) parity: Sketch Router Unpack/Planner, IPC-4761/DFSC/alternate-fit DFM, analytical Electrical DRC & ShareLists, IP export redaction, unified LAN Schematic+Constraint+PCB concurrency, 1-to-many adaptive reuse, CAM-Compare/AOI, Hazard Explorer, shared-return/PDN/PCIe7, byte/bit swizzling, top-down multi-board/cable channels, BCI-ROM/FMU/IDF3, offline supply-chain MSRI, and ReqIF/Central Library Governance.
+    <!-- 890 -->
+    - **890** Topological Sketch Router bundle Unpack, unequal-pitch BGA fanout and untangling, obstacle Hug/Weave, and hierarchical multi-trunk Sketch Planner (follows 473, 648, 847, 866, 883).
+    <!-- 891 -->
+    - **891** IPC-4761 7-via-type DFM rules, IPC Class (1/2/3) x Producibility Level (A/B/C) 9-profile DFSC matrix, negative-plane photoresist slivers, TH lead protrusion/depth, and approved assembly-alternate terminal fit audit (follows 608, 615, 658, 674, 850).
+    <!-- 892 -->
+    - **892** Extended analytical Electrical DRC rule pack (IC-over-split, Power-to-GND stitching cap, edge-rate-to-period, exposed clock, board-edge shield via pitch, CMC/filter-to-connector), area scoping, portable ShareLists, and sandboxed custom 3D DRC rule SDK (follows 367, 598, 696, 743, 881).
+    <!-- 893 -->
+    - **893** Deterministic IP access-control, recipient-specific release packages, and export redaction / black-box sanitizer for outsourced STEP/IDX/ECXML/IPC-2581/BOM exchange with zero-leakage disclosure verifier (follows 605, 613, 670, 687, 688, 789).
+    <!-- 894 -->
+    - **894** Unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout multi-user session engine with authenticated encrypted transport, cross-domain conflict resolution, and concurrent per-region DFM (follows 516, 654, 657, 695, 863, 869, 887).
+    <!-- 895 -->
+    - **895** 1-to-Many logical-to-physical adaptive circuit-block reuse qualifying alternative physical realizations across changed board outlines and stackups while preserving impedance, spacing, and timing (follows 598, 604, 650, 740, 741, 746, 865).
+    <!-- 896 -->
+    - **896** Fabricator CAM-Compare etch-compensation and plating drill-resize delta reconciler plus optical solder-joint inspection (AOI/AXI) access auditor (follows 443, 506, 608, 610, 675).
+    <!-- 897 -->
+    - **897** Unified interactive GUI Hazard Explorer cockpit with multi-domain triage, visual violation diagrams, threaded reviewer comments, bulk change-sensitive waivers, and cross-revision hazard diffing (follows 598, 655, 724, 743, 880).
+    <!-- 898 -->
+    - **898** Multi-domain DC shared-return-path (ground-bounce) coupling, multi-port BGA pin-group PDN transient droop, pre-vs-post-layout interface trial comparison, and PCIe Gen 7 / CEI-224G / DDR5 CUDIMM protocol updates (follows 407, 408, 533, 651, 652, 663, 743, 801).
+    <!-- 899 -->
+    - **899** Wide-bus byte-lane and intra-byte bit-lane swizzling optimizer preserving strobe, ECC, and timing coupling with deterministic schematic back-annotation (follows 260, 408, 571, 652, 684).
+    <!-- 900 -->
+    - **900** Top-down logical multi-board system partitioner, cross-board Interface Signal Matcher, verified cross-board+cable signal channel assembler, and bidirectional pin-swap reconciliation (follows 614, 651, 652, 657, 689, 788, 801).
+    <!-- 901 -->
+    - **901** Boundary-Condition-Independent Thermal Reduced-Order Model (BCI-ROM) extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export, and explicitly bounded IDF 3 mechanical exchange (follows 606, 613, 665, 670, 671).
+    <!-- 902 -->
+    - **902** Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) (follows 463, 615, 685, 686, 697, 827, 869).
+    <!-- 903 -->
+    - **903** Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) (follows 443, 566, 602, 605, 649, 658, 687, 698, 724, 886).
+
+46. **Wave 46.** Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON.
+    <!-- 904 -->
+    - **904** Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers (follows 17, 744).
+    <!-- 905 -->
+    - **905** Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap) (follows 439, 785, 815, 861).
+    <!-- 906 -->
+    - **906** Hardened cross-platform SPICE (ngspice/Xyce) execution sandbox with 2 GiB memory caps, 16/64 MiB model-file size/symlink/dotfile/filesource guards, and safe-directive allowlist blocking .control shell/file escapes (follows 637).
+    <!-- 907 -->
+    - **907** Project-wide read-only inspection lock (View Only) spanning GUI editors, local MCP, and CLI tools, plus non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing (follows 409, 416, 439, 452, 785).
+    <!-- 908 -->
+    - **908** High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard (follows 416, 420, 435, 599).
+    <!-- 909 -->
+    - **909** Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset) (follows 237, 370).
+    <!-- 910 -->
+    - **910** Descriptive Undo/Redo history toasts with off-screen Show camera jump and grouped missing-library binding batch repair across all affected instances with one-click byte Restore (follows 416, 449, 485, 602, 603).
+    <!-- 911 -->
+    - **911** Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit (follows 443, 694, 784, 867).
+    <!-- 912 -->
+    - **912** Interactive step-by-step automated build replay timeline with numbered on-canvas design-decision callouts and targeted single-decision revision (follows 439, 645, 751, 815, 816, 824).
+    <!-- 913 -->
+    - **913** State-verified resumable in-GUI First-Board (9-step) and offline SPICE quick-start tutorials driven by verified design milestones (follows 287, 419, 420, 422, 437, 478, 790).
+    <!-- 914 -->
+    - **914** Embedded left-sidebar Project Files tree and strictly local offline Git status/branch/commit panel with unsaved-edit guard and local merge-driver installer (follows 483, 869).
+    <!-- 915 -->
+    - **915** Switchable multi-EDA keymap presets (HyperRoute / KiCad / Altium two-key chords / EAGLE command aliases) with chord-hint HUD and user hotkey import (follows 416, 440, 519).
+    <!-- 916 -->
+    - **916** Forward-compatible KiCad 11 schema primitive reader, checker, and preserver (ellipses, line-end shapes, copper thieving, pin-to-pad maps, scaled footprints, and locked geometric constraints while keeping Decision 42 on KiCad 10.0.9) (follows 311, 449).
+    <!-- 917 -->
+    - **917** Bidirectional offline tscircuit Circuit JSON (--circuit-json-in/--circuit-json-out) board interchange with explicit lossless and loss-approximation report (follows 659, 859).
+
+47. **Wave 47.** Interactive Visual Design Time Machine for PCB, Schematic, and Setup history scrubbing, semantic change summaries, live diff overlays, reversible restore, and synchronized Before/After review.
+    <!-- 918 -->
+    - **918** Interactive Visual Design Time Machine: multi-track Schematic/PCB/Setup scrubbable history timeline, human vs local-AI attribution filters, natural-language semantic movement summaries, live canvas diff overlays with Zoom-to-Change and reversible Restore, and synchronized side-by-side Before/After PCB and Schematic visual review (follows 321, 557, 869, 912, 914).
+
+48. **Wave 48.** Native 3D full-wave FDTD material physics upgrade: causal copper surface-impedance/roughness loss, magnetic materials (μr > 1 and dispersive ferrites/absorbers), and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion.
+    <!-- 919 -->
+    - **919** Native 3D FDTD physical material fidelity: causal copper surface-impedance and roughness loss (SIBC + Hammerstad/Groisse/Huray), μr > 1 and dispersive magnetic materials, and broadband causal multi-pole Djordjevic-Sarkar dielectric dispersion with binary64 CPU/GPU parity (follows 538, 539, 540, 542, 543, 546).
+
+49. **Wave 49.** First-Class Local AI Polish & Unified UX Wave 3: streaming worker & hover pre-computation, split trusted/untrusted tokenization & context compaction, unified calm UI shell, visual candidate carousel & editable plans, actionable abstention quick-fill, and offline pack lifecycle / laptop awareness (queued after Merge Train 30 lands).
+    <!-- 920 -->
+    - **920** Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation (follows 620, 755, 812, 815, 819, 838).
+    <!-- 921 -->
+    - **921** Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions (follows 620, 755, 767, 812, 813, 840).
+    <!-- 922 -->
+    - **922** Unified calm Local AI presentation shell: Quiet Canvas default, anchored inline canvas popovers, and single Co-Engineer drawer with synchronized Schematic/2D/3D/Datasheet cross-probing chips (follows 754, 780, 814, 816, 838, 842, 844).
+    <!-- 923 -->
+    - **923** Multi-option on-canvas Ghost Diff candidate carousel and editable Plan-to-Tweak-to-Apply checklists committed as atomic Local AI Time Machine transactions (follows 815, 824, 838, 842, 912, 918).
+    <!-- 924 -->
+    - **924** Actionable abstention quick-fill cards converting missing-data stops into 1-click .hrintent.json/.hrvault parameter entry and immediate deterministic re-verification (follows 812, 817, 829, 840, 842).
+    <!-- 925 -->
+    - **925** Plain-English offline .hrpack lifecycle manager with USB/LAN sideload and 1-click rollback, 3-second Check My AI Setup self-test/auto-repair, and battery/thermal-aware background throttling (follows 759, 810, 811, 818, 821, 843).
+
+50. **Wave 50.** Ansys HFSS Full-Wave 3D EM Workstation Parity: Palace AMR/curvilinear/PROM fast sweeps, layered ECAD/hierarchical meshing, 3D FEM Eigenmode, 2D eigenmode Wave Ports & Modal/Terminal de-embedding, surface RWG-MoM/CMA, periodic Floquet/finite arrays, two-way RF electrothermal/CTE detuning, 3D EM Optimetrics/adjoint sensitivity, MPI/GPU Palace FEM, pyhyperem SDK, product-scale SBR, bent flex EM, Fields Calculator, and open black-box .hremcomp components.
+    <!-- 926 -->
+    - **926** Physics-driven adaptive tetrahedral mesh refinement (AMR), 2nd-order curvilinear FEM meshing, dispersive/roughness Palace materials, and PROM adaptive fast frequency sweeps (follows 558, 559, 560, 650, 711).
+    <!-- 927 -->
+    - **927** Layered ECAD 2.5D-to-3D conformal mesher (Phi Plus analog) and hierarchical multi-scale sub-domain mesh assembly with instance caching (Mesh Fusion analog) (follows 558, 560, 668, 669, 710, 711).
+    <!-- 928 -->
+    - **928** Full-wave 3D FEM Eigenmode solver for arbitrary cavities, shield cans, SIW/waveguide filters, and resonators (f_n, unloaded Q_u, loss participation ratios, modal fields) (follows 407, 558, 559, 560, 668, 713).
+    <!-- 929 -->
+    - **929** Automated 2D cross-sectional eigenmode Wave Ports, multi-mode separation, exact complex-gamma(f) reference-plane de-embedding, and Driven Modal/Terminal complex-Zref S-parameter engine (follows 542, 558, 559, 560, 710, 711, 712).
+    <!-- 930 -->
+    - **930** 3D Surface Integral Equation (RWG-MoM / BEM) solver and Characteristic Mode Analysis (CMA) for PCB ground-plane, chassis, and metallic enclosure modal engineering (follows 558, 559, 707, 711, 717, 718).
+    <!-- 931 -->
+    - **931** Periodic Floquet unit-cell solver (scan impedance, scan blindness, FSS/radome transmission) and finite-array active S-parameter / embedded-element-pattern synthesis (follows 559, 560, 711, 716, 718).
+    <!-- 932 -->
+    - **932** Two-way RF electrothermal loss coupling and thermo-mechanical CTE detuning loop (RF surface/volume loss -> thermal T(x,y,z) -> sigma(T)/Dk(T)/Df(T) & CTE shift -> re-solved RF S(f) and delta-f0) (follows 560, 670, 671, 711, 901, 919, 926, 928).
+    <!-- 933 -->
+    - **933** General 3D EM Optimetrics engine (multi-variable parameter sweeps, DOE, cost-function geometry optimization, statistical yield) and exact adjoint/direct-differentiation EM sensitivity (dS/dp) (follows 544, 558, 559, 560, 565, 664, 715, 884).
+    <!-- 934 -->
+    - **934** Deterministic multi-rank MPI, AMD HIP / NVIDIA CUDA GPU Palace FEM dispatch, and parallel frequency-chunk / Optimetrics variation orchestration (follows 546, 559, 560, 861, 926, 933).
+    <!-- 935 -->
+    - **935** PyAEDT-class clean-room offline Python EM/SI/PI automation SDK (pyhyperem) and opt-in local UDS/loopback IPC orchestration service (follows 558, 560, 561, 562, 651, 859, 881).
+    <!-- 936 -->
+    - **936** BVH-accelerated asymptotic Shooting-and-Bouncing Rays (GO+PO+PTD) solver linked to full-wave Huygens sources for installed 24/60/77 GHz radar, radomes, and electrically large product enclosures (follows 543, 694, 711, 716, 719, 870).
+    <!-- 937 -->
+    - **937** Bent rigid-flex 3D curved EM cutout export and conformal curvilinear meshing (Omega mesher analog) (follows 558, 560, 668, 673, 926, 929).
+    <!-- 938 -->
+    - **938** Programmable 3D Electromagnetic Fields Calculator (symbolic vector calculus, Poynting flux, surface/volume loss, line V/I integrals, and stored-energy Q post-processor) (follows 543, 545, 560, 727).
+    <!-- 939 -->
+    - **939** Open clean-room black-box EM component container (.hremcomp) encapsulating tangential Huygens equivalent surface currents, passive multiport .sNp, and mechanical keepout envelope (follows 543, 558, 563, 711, 893, 936).
+
+51. **Wave 51.** Continuum Multiphysics Packaging Reliability, Curated Materials, MQS Magnetics, Vibro-Acoustics & Blind Verification: unified offline materials DB, Class A/B/C solver eval + singularity/resonance guards, continuum via/TSV/package thermo-viscoelastic & build-stage FEM, transient Fickian moisture warpage, nonlinear/pulsed/interposer thermal FEM, 2D/axisym MQS eddy/shield/magnet FEM, piezo/MLCC-singing & enclosure acoustics, filled TSV RC, gasket/hole mechanics, composable dataset pipeline, and declarative op-log Play mode.
+    <!-- 940 -->
+    - **940** Unified offline multiphysics material property database with temperature/frequency/cure curves, provenance/license ledger, and fail-closed range diagnostics (follows 650, 671, 919).
+    <!-- 941 -->
+    - **941** Cross-physics blind pre-registered solver verification harness (Class A/B/C), 4-band grading, singular-peak and sharp-resonance field comparison guards, and CI tier-slip gates (follows 541, 559, 566, 568, 724).
+    <!-- 942 -->
+    - **942** 2D/axisymmetric and 3D continuum thermo-mechanical, sequential bonding/cooling layer-activation bow, and Prony/WLF viscoelastic micro-mechanics FEM for vias, TSVs, solder joints, and package warpage (follows 662, 668, 669, 671, 940).
+    <!-- 943 -->
+    - **943** Transient Fickian moisture diffusion (w = C/C_sat continuity), multi-stage soak/bake schedules, and hygro-thermo-mechanical package/board warpage and reflow delamination screening (follows 669, 671, 676, 940, 942).
+    <!-- 944 -->
+    - **944** Nonlinear k(T), Stefan-Boltzmann radiative, and transient/pulsed Z_th(t) thermal FEM, spatial complex K/W thermal transfer matrices, and bump/interposer package thermal network extraction (follows 666, 668, 669, 670, 940).
+    <!-- 945 -->
+    - **945** Native 2D planar and axisymmetric magneto-quasi-static (MQS) eddy-current, coil proximity R_ac(f)/L(f), low-frequency shield-can leakage, and permanent-magnet retention/stray-bias FEM solver (follows 559, 560, 562, 610, 694, 713, 714, 731, 798, 940).
+    <!-- 946 -->
+    - **946** Electronics piezoelectric (termination-dependent admittance and Class-2 MLCC acoustic singing) and coupled enclosure acoustic cavity/vent/diaphragm vibro-acoustic FEM screening (follows 554, 556, 563, 670, 671, 694, 713, 784, 940, 942).
+    <!-- 947 -->
+    - **947** Concentric filled through-silicon via (TSV) axial resistance and barrier/thin-liner coaxial capacitance extractor for advanced package stacks (follows 559, 560, 669, 940).
+    <!-- 948 -->
+    - **948** Bounded elastomer gasket-squeeze contact and fastener/mounting-hole bearing-strain screening for PCB enclosures (follows 671, 694, 784, 940, 942).
+    <!-- 949 -->
+    - **949** Composable cross-physics 3D field dataset pipeline (symmetry unfolding with vector parity, dual-side discontinuous interface fields, memory-bounded sweep retention, streaming plots, and mode tracking) (follows 543, 727, 928, 938).
+    <!-- 950 -->
+    - **950** Declarative typed multiphysics study spec with hash-chained RFC 6902 reversible operation log, stage-level invalidation caching, and interactive parameter-slider Play exploration mode (follows 516, 558, 785, 923, 940, 949).
+
+52. **Wave 52.** Post-DA Local AI Experience Wave 4 (queued once Phase DA lands): spatial lasso/probe-to-ask context & datasheet pinout overlay, sub-10ms deterministic zero-LLM fast path & cosmetic-edit prefix delta-invalidation, progressive Draft-Fast to Verify-Deep escalation, .hrstyle.json house rules & post-rejection rule capture + Git/Time Machine impact briefs, Design Review Board walkthrough, offline Bench Bring-Up fault-isolation copilot, pinned PDF thumbnail citations, and blast-radius ribbon / Privacy Lock inspector / crash-safe persistence.
+    <!-- 951 -->
+    - **951** Spatial lasso/region micro-snapshot AI context, live Probe-to-Ask measurement HUD chips, and side-by-side datasheet pinout vs. schematic/footprint overlay verification (follows 785, 839, 920, 922).
+    <!-- 952 -->
+    - **952** Instant sub-10ms deterministic zero-LLM fast-path board query router and semantic cosmetic-edit Slot-0 prefix delta-invalidation with KV compression tuning (follows 767, 768, 785, 843, 920, 921).
+    <!-- 953 -->
+    - **953** Progressive Draft-Fast to Verify-Deep multi-tier escalation pipeline with asynchronous non-blocking KiCad DRC, ngspice, and EM proof upgrades (follows 755, 842, 843, 920, 923).
+    <!-- 954 -->
+    - **954** Editable personal and team house-rules playbook (.hrstyle.json), 1-click post-edit/rejection rule capture into .hrintent.json, and offline Git/Time Machine change-impact auto-brief (follows 840, 914, 918, 922, 923).
+    <!-- 955 -->
+    - **955** Guided pre-tapeout Design Review Board walkthrough mode writing accepted fixes and reasoned waivers directly into Hazard Explorer (897) and Release Dossier (follows 724, 842, 897, 922, 923).
+    <!-- 956 -->
+    - **956** Offline post-fab Bench Bring-Up and fault-isolation copilot combining measured multimeter/scope readings, schematic topology, ngspice fault injection, and 2D/3D probe-pad highlighting (follows 825, 829, 906, 922, 924).
+    <!-- 957 -->
+    - **957** Pinned offline project datasheet and app-note PDF library with exact clipped page, table, and figure thumbnail citations directly inside the Co-Engineer drawer (follows 737, 839, 840, 922, 924).
+    <!-- 958 -->
+    - **958** Diff-first blast-radius ribbon with untouched-board dimming, clickable Privacy Lock sandbox inspector, crash-safe session persistence, and smooth low-spec VRAM yielding (in progress; follows 769, 811, 821, 920, 922, 923, 925).
+
+53. **Wave 53.** HyperRoute 2030+ Formal Proofs, Hardware-Firmware-FPGA Lockstep, Proof-Carrying Layouts, Verifiable Circuit Crates, and Semantic Git Merge.
+    <!-- 959 -->
+    - **959** Temporal SMT power-tree, reset-tree, and fault-sequencing formal model checker with native SPICE counterexample confirmation and brownout-recoverable supervisor synthesis (follows 460, 507, 639, 665, 792, 840).
+    <!-- 960 -->
+    - **960** Hardware-Firmware-FPGA pad-ownership proofs from reset through handoff, lockstep pin/resource CP-SAT co-synthesis (CMSIS-SVD, XDC/LPF, Zephyr DTS, Rust HAL), and virtual-time HIL (follows 258, 501, 665, 684, 732, 822, 899, 959).
+    <!-- 961 -->
+    - **961** Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients (follows 407, 635, 793, 898, 960).
+    <!-- 962 -->
+    - **962** Fabrication-tolerant proof-carrying hardware layout certificates (.hrproof), single-fault safety barrier compiler, and standalone <2,000 LoC zero-dependency proof kernel (follows 506, 507, 672, 687, 794, 864, 903, 959).
+    <!-- 963 -->
+    - **963** Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs (follows 507, 604, 657, 687, 840, 865, 895, 939, 959, 960).
+    <!-- 964 -->
+    - **964** Deterministic 3-way semantic AST and homotopy-copper Git merge driver (hyperroute merge-driver) with minimal cross-branch physical-guarantee regression bisector (follows 483, 516, 598, 846, 848, 914, 918, 963).
+
+54. **Wave 54.** HyperRoute 2030+ Closed-Loop Physical Lab Digital Twin, Inverse-Physics Calibration, Optimal Panel Coupons, and Verifier-Guided Local AI Self-Improvement.
+    <!-- 965 -->
+    - **965** Air-gapped local bench instrument bus (USBTMC/USB-CDC/CMSIS-DAP/LXI/UVC IR), cross-instrument event-order alignment, live boundary-scan overlay, and AR optical-probe digital twin (follows 541, 566, 610, 725, 732, 798, 802, 825, 828, 956).
+    <!-- 966 -->
+    - **966** Closed-loop measured-to-simulated inverse-physics calibration (.hrcal.json Reality-to-Solver Loop) with Fisher parameter-identifiability guards (follows 541, 559, 568, 798, 802, 919, 926, 933, 940, 941, 944, 965).
+    <!-- 967 -->
+    - **967** Optimal minimal panel test-coupon designer statistically distinguishing competing fabrication etch, dispersion, and roughness process models (follows 606, 662, 678, 966).
+    <!-- 968 -->
+    - **968** Offline verifier-guided cross-tier distillation (Best-of-N STaR/ReST^EM + on-policy GKD) and RLVR/GRPO recursive self-improvement pipeline for local AI with anti-collapse sealed gates (follows 813, 814, 921, 952, 953, 954, 956, 957).
+
+55. **Wave 55.** HyperRoute 2030+ Homotopy-First Delaunay Curvilinear Routing, 3D Distributed Passive/Magnetics Co-Synthesis, and Bounded-Damage Spatial Redundancy.
+    <!-- 969 -->
+    - **969** Homotopy-first Constrained Delaunay rubber-band topological autorouter and continuous G2 curvilinear bus realization engine (follows 496, 846, 847, 890).
+    <!-- 970 -->
+    - **970** Space-constrained 3D distributed passive, interleaved planar magnetics, and 40+ GHz broadband ESD T-coil copper co-synthesizer (follows 611, 668, 712, 795, 823, 864, 919, 926, 933, 944, 945).
+    <!-- 971 -->
+    - **971** Bounded-damage-event spatial redundancy router certifying physical channel separation against localized strike, puncture, and thermal fault cones (follows 506, 672, 962).
+
+56. **Wave 56.** HyperRoute 2030+ Autonomous Bed-of-Nails Fixtures, Proof-Carrying Boundary-Scan, Zero-Spin Alternate Qualification, Reflow Meniscus Yield, and Right-to-Repair Cartridges.
+    <!-- 972 -->
+    - **972** Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler (follows 345, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942).
+    <!-- 973 -->
+    - **973** Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety (follows 610, 682, 960).
+    <!-- 974 -->
+    - **974** Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer (follows 407, 564, 639, 666, 685, 686, 687, 799, 802, 823, 867, 891, 896, 902, 944, 963).
+    <!-- 975 -->
+    - **975** 3D Laplace-Young capillary solder-meniscus, stencil-aperture, and transient reflow wetting-torque yield co-optimizer against tombstoning and component lift (follows 608, 676, 680, 805, 872, 940, 943, 944, 965).
+    <!-- 976 -->
+    - **976** Right-to-Repair IP-safe diagnostic cartridge (.hrrepair), optimal active-entropy fault tree, and neighbor-safe hot-air rework thermal shield compiler (follows 639, 672, 676, 828, 893, 944, 956, 974).
+
+57. **Wave 57.** HyperRoute 2030+ Post-FR4 Frontier Substrates: 2.5D/3D Chiplet Interposers, Co-Packaged Photonics, Conformal 3D-MID/Aerosol-Jet, and Cryogenic/Space Extreme Physics.
+    <!-- 977 -->
+    - **977** 2.5D/3D chiplet silicon/glass/organic interposer RDL, UCIe/BoW microbump escape, CMP metal-density compliance, and post-bond spare-lane repair co-router (follows 669, 836, 876, 899, 927, 942, 944, 947, 960, 969).
+    <!-- 978 -->
+    - **978** Co-packaged integrated photonics (CPO), adiabatic G2 Euler-spiral waveguide-plus-copper co-router, and coupled thermo-optic alignment/heater budgeter (follows 651, 669, 926, 940, 944, 966, 969, 977).
+    <!-- 979 -->
+    - **979** Conformal non-planar 3D structural electronics (3D-MID / LDS / 5-axis aerosol-jet) intrinsic geodesic manifold placer, kinematic DFM checker, and surface EM verifier (follows 443, 708, 784, 911, 926, 930, 937, 969).
+    <!-- 980 -->
+    - **980** Extreme-environment physics pack: millikelvin superconducting quantum dilution-fridge stage-budgeted interconnects and space-grade vacuum/radiation physics (follows 537, 617, 672, 691, 864, 919, 928, 940, 944, 962, 966, 971).
 
 <!-- plan_graph: end order -->
 

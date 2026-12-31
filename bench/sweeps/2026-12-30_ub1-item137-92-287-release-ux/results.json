@@ -1,0 +1,1225 @@
+{
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "platform": "Linux x86-64",
+  "compiler": "GCC 14.3.0 Release",
+  "coverage": {
+    "statements": 84,
+    "covered": 81,
+    "reported_percent": 96
+  },
+  "packages": {
+    "sha256": {
+      "hyperroute-v0.1.0-linux-x86_64.zip": ["1232684b86e2daf167465ad4fddc6718f45f78645e18d459e5dbd7f9ff4137d0", "1232684b86e2daf167465ad4fddc6718f45f78645e18d459e5dbd7f9ff4137d0"],
+      "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.zip": ["b9c61731ba34a74759ad9eaeabb60cec952f08d5cba6161ad60087d943aab45f", "b9c61731ba34a74759ad9eaeabb60cec952f08d5cba6161ad60087d943aab45f"]
+    },
+    "binary": "531f9f8263e97310609fa11d8cda5c9e0309e7befc3f70462de81dd96e70b47c",
+    "epoch": 1798626354
+  },
+  "checks": {
+    "stock_on_original": "pass",
+    "stock_on_augmented": {
+      "cli": "unexpected manifest entries",
+      "pcm": "incorrect PCM layout"
+    },
+    "temporary_manifest_edits_on_augmented": {
+      "check_release_zip_run": "pass",
+      "build_pcm_package_check": "pass"
+    }
+  },
+  "trace": {
+    "wx": {
+      "external": 0,
+      "ipv4_or_ipv6_address_lines": 6
+    },
+    "staging": {
+      "external": 0,
+      "ipv4_or_ipv6_address_lines": 0
+    }
+  },
+  "prompt": {
+    "hyperroute-kicad-pcm-v0.1.0-linux-x86_64": [
+      {
+        "argv": ["hyperroute", "--version"],
+        "exit": 0,
+        "stdout": "hyperroute 0.1.0\ncommit: 2829a362f608ff4308aba81e9cd347aa33ee9af8\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--prompt", "test"],
+        "exit": 1,
+        "stdout": "",
+        "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "-I", "-m", "unittest", "discover", "-v", "-s", "tests/python"],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "test_breakout_header_and_reset (test_prompt_end_to_end.Contracts.test_breakout_header_and_reset) ... ok\ntest_connector_descenders_clear_the_reference (test_prompt_end_to_end.Contracts.test_connector_descenders_clear_the_reference) ... ok\ntest_functional_terminals (test_prompt_end_to_end.Contracts.test_functional_terminals) ... ok\ntest_ldo_output_and_explicit_supplies (test_prompt_end_to_end.Contracts.test_ldo_output_and_explicit_supplies) ... ok\ntest_no_placeholder_pinout (test_prompt_end_to_end.Contracts.test_no_placeholder_pinout) ... ok\ntest_noop_edit_stops_before_board_build (test_prompt_end_to_end.Contracts.test_noop_edit_stops_before_board_build) ... ok\ntest_requirements_cannot_disappear_behind_an_indicator (test_prompt_end_to_end.Contracts.test_requirements_cannot_disappear_behind_an_indicator) ... ok\ntest_starter_circuits (test_prompt_end_to_end.Contracts.test_starter_circuits) ... ok\ntest_studio_checks_the_netlist_digest (test_prompt_end_to_end.Contracts.test_studio_checks_the_netlist_digest) ... ok\ntest_studio_collect_allows_symlinked_root_ancestor_but_rejects_interior_link (test_prompt_end_to_end.Contracts.test_studio_collect_allows_symlinked_root_ancestor_but_rejects_interior_link) ... ok\ntest_terminal_binding_requires_one_output_and_keeps_the_supply (test_prompt_end_to_end.Contracts.test_terminal_binding_requires_one_output_and_keeps_the_supply) ... ok\ntest_projects_and_exact_undo (test_prompt_end_to_end.Live.test_projects_and_exact_undo) ... ok\ntest_refusals_and_unknown (test_prompt_end_to_end.Live.test_refusals_and_unknown) ... ok\ntest_studio (test_prompt_end_to_end.Live.test_studio) ... ok\ntest_companion_contract_and_catalog (test_prompt_to_pcb.Evidence.test_companion_contract_and_catalog) ... ok\ntest_drc_and_version_gates (test_prompt_to_pcb.Evidence.test_drc_and_version_gates) ... ok\ntest_native_verifier_and_connection_gates (test_prompt_to_pcb.Evidence.test_native_verifier_and_connection_gates) ... ok\ntest_partial_install_and_missing_artifacts (test_prompt_to_pcb.Evidence.test_partial_install_and_missing_artifacts) ... ok\ntest_progress_history_and_exact_undo (test_prompt_to_pcb.Evidence.test_progress_history_and_exact_undo) ... ok\ntest_skip_or_missing_cli (test_prompt_to_pcb.Evidence.test_skip_or_missing_cli) ... ok\ntest_imports (test_prompt_to_pcb.Imports.test_imports) ... ok\ntest_native_cli_and_saved_copper (test_prompt_to_pcb.Live.test_native_cli_and_saved_copper) ... ok\ntest_bad_directory (test_prompt_to_pcb.Projects.test_bad_directory) ... ok\ntest_missing_router_and_invalid_geometry (test_prompt_to_pcb.Projects.test_missing_router_and_invalid_geometry) ... ok\ntest_no_silent_substitution (test_prompt_to_pcb.Projects.test_no_silent_substitution) ... ok\ntest_refused_cli (test_prompt_to_pcb.Projects.test_refused_cli) ... ok\ntest_reject_links (test_prompt_to_pcb.Projects.test_reject_links) ... ok\ntest_run_process (test_prompt_to_pcb.Projects.test_run_process) ... ok\ntest_script_entry (test_prompt_to_pcb.Projects.test_script_entry) ... ok\n\n----------------------------------------------------------------------\nRan 29 tests in 66.126s\n\nOK\n",
+        "network_lines": 769,
+        "external": 0
+      }
+    ],
+    "hyperroute-v0.1.0-linux-x86_64": [
+      {
+        "argv": ["hyperroute", "--version"],
+        "exit": 0,
+        "stdout": "hyperroute 0.1.0\ncommit: 2829a362f608ff4308aba81e9cd347aa33ee9af8\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--prompt", "test"],
+        "exit": 1,
+        "stdout": "",
+        "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "-I", "-m", "unittest", "discover", "-v", "-s", "tests/python"],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "test_breakout_header_and_reset (test_prompt_end_to_end.Contracts.test_breakout_header_and_reset) ... ok\ntest_connector_descenders_clear_the_reference (test_prompt_end_to_end.Contracts.test_connector_descenders_clear_the_reference) ... ok\ntest_functional_terminals (test_prompt_end_to_end.Contracts.test_functional_terminals) ... ok\ntest_ldo_output_and_explicit_supplies (test_prompt_end_to_end.Contracts.test_ldo_output_and_explicit_supplies) ... ok\ntest_no_placeholder_pinout (test_prompt_end_to_end.Contracts.test_no_placeholder_pinout) ... ok\ntest_noop_edit_stops_before_board_build (test_prompt_end_to_end.Contracts.test_noop_edit_stops_before_board_build) ... ok\ntest_requirements_cannot_disappear_behind_an_indicator (test_prompt_end_to_end.Contracts.test_requirements_cannot_disappear_behind_an_indicator) ... ok\ntest_starter_circuits (test_prompt_end_to_end.Contracts.test_starter_circuits) ... ok\ntest_studio_checks_the_netlist_digest (test_prompt_end_to_end.Contracts.test_studio_checks_the_netlist_digest) ... ok\ntest_studio_collect_allows_symlinked_root_ancestor_but_rejects_interior_link (test_prompt_end_to_end.Contracts.test_studio_collect_allows_symlinked_root_ancestor_but_rejects_interior_link) ... ok\ntest_terminal_binding_requires_one_output_and_keeps_the_supply (test_prompt_end_to_end.Contracts.test_terminal_binding_requires_one_output_and_keeps_the_supply) ... ok\ntest_projects_and_exact_undo (test_prompt_end_to_end.Live.test_projects_and_exact_undo) ... ok\ntest_refusals_and_unknown (test_prompt_end_to_end.Live.test_refusals_and_unknown) ... ok\ntest_studio (test_prompt_end_to_end.Live.test_studio) ... ok\ntest_companion_contract_and_catalog (test_prompt_to_pcb.Evidence.test_companion_contract_and_catalog) ... ok\ntest_drc_and_version_gates (test_prompt_to_pcb.Evidence.test_drc_and_version_gates) ... ok\ntest_native_verifier_and_connection_gates (test_prompt_to_pcb.Evidence.test_native_verifier_and_connection_gates) ... ok\ntest_partial_install_and_missing_artifacts (test_prompt_to_pcb.Evidence.test_partial_install_and_missing_artifacts) ... ok\ntest_progress_history_and_exact_undo (test_prompt_to_pcb.Evidence.test_progress_history_and_exact_undo) ... ok\ntest_skip_or_missing_cli (test_prompt_to_pcb.Evidence.test_skip_or_missing_cli) ... ok\ntest_imports (test_prompt_to_pcb.Imports.test_imports) ... ok\ntest_native_cli_and_saved_copper (test_prompt_to_pcb.Live.test_native_cli_and_saved_copper) ... ok\ntest_bad_directory (test_prompt_to_pcb.Projects.test_bad_directory) ... ok\ntest_missing_router_and_invalid_geometry (test_prompt_to_pcb.Projects.test_missing_router_and_invalid_geometry) ... ok\ntest_no_silent_substitution (test_prompt_to_pcb.Projects.test_no_silent_substitution) ... ok\ntest_refused_cli (test_prompt_to_pcb.Projects.test_refused_cli) ... ok\ntest_reject_links (test_prompt_to_pcb.Projects.test_reject_links) ... ok\ntest_run_process (test_prompt_to_pcb.Projects.test_run_process) ... ok\ntest_script_entry (test_prompt_to_pcb.Projects.test_script_entry) ... ok\n\n----------------------------------------------------------------------\nRan 29 tests in 65.966s\n\nOK\n",
+        "network_lines": 766,
+        "external": 0
+      }
+    ]
+  },
+  "tutorial": {
+    "summary": {
+      "simple_board": {
+        "routed_total": [7, 7],
+        "sha256": "fbbf89ff7799f8fca3b40c38c3185504a4721d20ac6e9d70180771a6daf22127",
+        "drc": {
+          "before": 5,
+          "after": 5,
+          "new": [],
+          "unconnected": 0
+        },
+        "output_discarded": true
+      },
+      "two_layer_bus": {
+        "routed_total": [10, 10],
+        "sha256": "2c29119afbbd495e93f63ee51582f48ec782bcb40cdf75acb4fb2012a771bec8",
+        "drc": {
+          "before": 2,
+          "after": 2,
+          "new": [],
+          "unconnected": 0
+        },
+        "output_discarded": true
+      },
+      "array_escape": {
+        "routed_total": [8, 9],
+        "sha256": "99a6567b443e71b22c7276653d376e1e45244b226dc58e6d3cf860a3fcd3cc84",
+        "drc": {
+          "before": 2,
+          "after": 2,
+          "new": [],
+          "unconnected": 1
+        },
+        "output_discarded": true
+      },
+      "fine_pitch_variant": {
+        "routed_total": [9, 9],
+        "drc": {
+          "before": 2,
+          "after": 2,
+          "new": [],
+          "unconnected": 0
+        }
+      }
+    },
+    "steps": [
+      {
+        "argv": ["hyperroute", "--doctor"],
+        "exit": 0,
+        "stdout": "ok ordinary-pages The CPU router allocated 4096 bytes.\ninfo large-pages The system did not confirm support for large pages.\ninfo build HyperRoute 0.1.0 (2829a362f608ff4308aba81e9cd347aa33ee9af8), GCC 14.3, assertions off.\ninfo cpu Hardware threads 16, NUMA nodes unknown, L3 groups unknown (CCD estimate only).\nok simd The copper check uses avx2.\ninfo gpu This CPU build uses no GPU runtime.\ninfo kicad-cli Found the standard executable. Verify version 10.0.9 with kicad-cli version.\ninfo harness Automatic selection uses SWIG if Python can import pcbnew.\ninfo swig Found pcbnew.py. Python import is unverified.\ninfo swig-free Found the CLI for the Python harness. Use KR_NO_SWIG=1 to select it.\ninfo kipy No kipy package confirmed in a standard local directory.\ninfo kicad-ipc KICAD_API_SOCKET is missing or empty.\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "version"],
+        "exit": 0,
+        "stdout": "10.0.9\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "baseline.json", "examples/tutorial/01_simple_board/simple_board.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 5 violations\nFound 7 unconnected items\nSaved DRC Report to baseline.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--preflight", "--input", "examples/tutorial/01_simple_board/simple_board.kicad_pcb"],
+        "exit": 0,
+        "stdout": "{\"ok\": true, \"version\": \"0.1.0\", \"commit\": \"2829a362f608ff4308aba81e9cd347aa33ee9af8\", \"input\": \"examples/tutorial/01_simple_board/simple_board.kicad_pcb\", \"input_revision\": \"fnv1a64:489adab35390e01b\", \"completed_outputs\": [], \"faults\": [], \"rule_coverage\": {\"board_net_count\":4,\"diagnostics\":[],\"dru_selectors\":[],\"dsn_clearance_override_count\":0,\"dsn_clearance_overrides\":[],\"net_classes\":[{\"is_default\":true,\"matched_net_count\":2,\"matched_nets\":[\"LED_DRV\",\"SIG\"],\"name\":\"Default\"},{\"is_default\":false,\"matched_net_count\":2,\"matched_nets\":[\"GND\",\"VCC\"],\"name\":\"Power\"}],\"netclass_assignments\":[],\"netclass_patterns\":[{\"class_declared\":true,\"index\":0,\"matched_net_count\":1,\"matched_nets\":[\"VCC\"],\"near_match_candidates\":[],\"near_match_reason\":null,\"netclass\":\"Power\",\"newly_matched_net_count\":1,\"pattern\":\"VCC\",\"shadowed\":false,\"shadowed_by_indices\":[],\"shadowed_by_patterns\":[]},{\"class_declared\":true,\"index\":1,\"matched_net_count\":1,\"matched_nets\":[\"GND\"],\"near_match_candidates\":[],\"near_match_reason\":null,\"netclass\":\"Power\",\"newly_matched_net_count\":1,\"pattern\":\"GND\",\"shadowed\":false,\"shadowed_by_indices\":[],\"shadowed_by_patterns\":[]}],\"schema_version\":1,\"shadowed_pattern_count\":0,\"shadowed_pattern_indices\":[],\"unmatched_dru_selector_count\":0,\"unmatched_netclass_assignment_count\":0,\"unmatched_netclass_pattern_count\":0,\"unused_net_class_count\":0,\"unused_net_classes\":[]}}\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["mkdir", "-p", "out/01_simple_board"],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--input", "examples/tutorial/01_simple_board/simple_board.dsn", "--output", "out/01_simple_board/led_drv.ses", "--report", "out/01_simple_board/led_drv.json", "--only-nets", "LED_DRV", "--edge-clearance-um", "500", "--min-clearance-um", "200", "--hole-clearance-um", "250", "--hole-to-hole-um", "250"],
+        "exit": 0,
+        "stdout": "routed 2/2 connections, 1/1 nets complete, grid 111.111 um, 1 iterations, 0.02 s\n",
+        "stderr": "note: 3 nets not selected (--only-nets, --only-parts): left as they are\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--input", "examples/tutorial/01_simple_board/simple_board.dsn", "--output", "out/01_simple_board/simple_board.ses", "--report", "out/01_simple_board/simple_board.route.json", "--edge-clearance-um", "500", "--min-clearance-um", "200", "--hole-clearance-um", "250", "--hole-to-hole-um", "250"],
+        "exit": 0,
+        "stdout": "routed 7/7 connections, 4/4 nets complete, grid 111.111 um, 2 iterations, 0.02 s\n",
+        "stderr": "note: pull-tight straightened 3 wires\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["sha256sum", "out/01_simple_board/simple_board.ses"],
+        "exit": 0,
+        "stdout": "fbbf89ff7799f8fca3b40c38c3185504a4721d20ac6e9d70180771a6daf22127  out/01_simple_board/simple_board.ses\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/kicad_roundtrip.py", "import", "examples/tutorial/01_simple_board/simple_board.kicad_pcb", "out/01_simple_board/simple_board.ses", "out/01_simple_board/simple_board.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "out/01_simple_board/simple_board.routed.kicad_pcb\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/visual_report.py", "--pcb", "out/01_simple_board/simple_board.routed.kicad_pcb", "--before", "examples/tutorial/01_simple_board/simple_board.kicad_pcb", "--out", "out/01_simple_board/review.html"],
+        "exit": 0,
+        "stdout": "{\"board\": \"simple_board.routed\", \"finding_cards\": 0, \"findings_total\": 0, \"html_sha256\": \"b507996f06fa917e25ba01a13236b14aa282ec7572094fd2d6ba508a4c01964a\", \"layers\": 2}\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "out/01_simple_board/simple_board.drc.json", "out/01_simple_board/simple_board.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 5 violations\nFound 0 unconnected items\nSaved DRC Report to out/01_simple_board/simple_board.drc.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "baseline.json", "examples/tutorial/02_two_layer_bus/two_layer_bus.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 2 violations\nFound 10 unconnected items\nSaved DRC Report to baseline.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--preflight", "--input", "examples/tutorial/02_two_layer_bus/two_layer_bus.kicad_pcb"],
+        "exit": 0,
+        "stdout": "{\"ok\": true, \"version\": \"0.1.0\", \"commit\": \"2829a362f608ff4308aba81e9cd347aa33ee9af8\", \"input\": \"examples/tutorial/02_two_layer_bus/two_layer_bus.kicad_pcb\", \"input_revision\": \"fnv1a64:814bf74995f7eae8\", \"completed_outputs\": [], \"faults\": [], \"rule_coverage\": {\"board_net_count\":10,\"diagnostics\":[],\"dru_selectors\":[{\"expression\":\"A.NetName == 'CLK'\",\"kind\":\"net_name\",\"matched_net_count\":1,\"matched_nets\":[\"CLK\"],\"near_match_candidates\":[],\"near_match_reason\":null,\"negated\":false,\"pattern\":\"CLK\",\"rule_index\":0,\"rule_name\":\"clock_clearance\",\"side\":\"A\"},{\"expression\":\"A.NetName == 'CLK'\",\"kind\":\"net_name\",\"matched_net_count\":1,\"matched_nets\":[\"CLK\"],\"near_match_candidates\":[],\"near_match_reason\":null,\"negated\":false,\"pattern\":\"CLK\",\"rule_index\":1,\"rule_name\":\"clock_width\",\"side\":\"A\"}],\"dsn_clearance_override_count\":0,\"dsn_clearance_overrides\":[],\"net_classes\":[{\"is_default\":false,\"matched_net_count\":8,\"matched_nets\":[\"D0\",\"D1\",\"D2\",\"D3\",\"D4\",\"D5\",\"D6\",\"D7\"],\"name\":\"Bus\"},{\"is_default\":true,\"matched_net_count\":2,\"matched_nets\":[\"CLK\",\"GND\"],\"name\":\"Default\"}],\"netclass_assignments\":[],\"netclass_patterns\":[{\"class_declared\":true,\"index\":0,\"matched_net_count\":8,\"matched_nets\":[\"D0\",\"D1\",\"D2\",\"D3\",\"D4\",\"D5\",\"D6\",\"D7\"],\"near_match_candidates\":[],\"near_match_reason\":null,\"netclass\":\"Bus\",\"newly_matched_net_count\":8,\"pattern\":\"D*\",\"shadowed\":false,\"shadowed_by_indices\":[],\"shadowed_by_patterns\":[]}],\"schema_version\":1,\"shadowed_pattern_count\":0,\"shadowed_pattern_indices\":[],\"unmatched_dru_selector_count\":0,\"unmatched_netclass_assignment_count\":0,\"unmatched_netclass_pattern_count\":0,\"unused_net_class_count\":0,\"unused_net_classes\":[]}}\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["mkdir", "-p", "out/02_two_layer_bus"],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--input", "examples/tutorial/02_two_layer_bus/two_layer_bus.dsn", "--output", "out/02_two_layer_bus/two_layer_bus.ses", "--report", "out/02_two_layer_bus/two_layer_bus.route.json", "--edge-clearance-um", "500", "--min-clearance-um", "200", "--hole-clearance-um", "250", "--hole-to-hole-um", "250", "--net-clearance-um", "CLK=350", "--net-width-um", "CLK=300"],
+        "exit": 0,
+        "stdout": "routed 10/10 connections, 10/10 nets complete, grid 100 um, 5 iterations, 0.43 s\n",
+        "stderr": "note: clean-up rerouted 3 nets, removing 6 vias\nnote: via-pair removal rerouted 1 stretches, removing 2 vias\nnote: layer-change reroute considered 4 nets, removed 2 vias on 1 nets\nnote: pull-tight straightened 12 wires\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/kicad_roundtrip.py", "import", "examples/tutorial/02_two_layer_bus/two_layer_bus.kicad_pcb", "out/02_two_layer_bus/two_layer_bus.ses", "out/02_two_layer_bus/two_layer_bus.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "out/02_two_layer_bus/two_layer_bus.routed.kicad_pcb\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "-c", "from tools.kicad_roundtrip import export_for_routing; export_for_routing('out/02_two_layer_bus/two_layer_bus.routed.kicad_pcb', 'out/02_two_layer_bus/routed_inc.dsn')"],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--input", "out/02_two_layer_bus/routed_inc.dsn", "--output", "out/02_two_layer_bus/two_layer_bus_box.ses", "--report", "out/02_two_layer_bus/two_layer_bus_box.json", "--reroute-box", "D0@115000,-128000,137000,-104000", "--edge-clearance-um", "500", "--min-clearance-um", "200", "--hole-clearance-um", "250", "--hole-to-hole-um", "250", "--net-clearance-um", "CLK=350", "--net-width-um", "CLK=300"],
+        "exit": 0,
+        "stdout": "routed 1/1 connections, 1/1 nets complete, grid 100 um, 1 iterations, 0.02 s (1 connections were already made by existing copper)\n",
+        "stderr": "note: 9 nets not selected (--only-nets, --only-parts): left as they are\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/kicad_roundtrip.py", "import", "examples/tutorial/02_two_layer_bus/two_layer_bus.kicad_pcb", "out/02_two_layer_bus/two_layer_bus.ses", "out/02_two_layer_bus/two_layer_bus.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "out/02_two_layer_bus/two_layer_bus.routed.kicad_pcb\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/visual_report.py", "--pcb", "out/02_two_layer_bus/two_layer_bus.routed.kicad_pcb", "--before", "examples/tutorial/02_two_layer_bus/two_layer_bus.kicad_pcb", "--out", "out/02_two_layer_bus/review.html"],
+        "exit": 0,
+        "stdout": "{\"board\": \"two_layer_bus.routed\", \"finding_cards\": 0, \"findings_total\": 0, \"html_sha256\": \"52e6eca6371492dbc054471d32b27da97ecd060464507392da17b60a7f4ebdcd\", \"layers\": 2}\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "out/02_two_layer_bus/two_layer_bus.drc.json", "out/02_two_layer_bus/two_layer_bus.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 2 violations\nFound 0 unconnected items\nSaved DRC Report to out/02_two_layer_bus/two_layer_bus.drc.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "baseline.json", "examples/tutorial/03_array_escape/array_escape.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 2 violations\nFound 9 unconnected items\nSaved DRC Report to baseline.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--preflight", "--input", "examples/tutorial/03_array_escape/array_escape.kicad_pcb"],
+        "exit": 0,
+        "stdout": "{\"ok\": true, \"version\": \"0.1.0\", \"commit\": \"2829a362f608ff4308aba81e9cd347aa33ee9af8\", \"input\": \"examples/tutorial/03_array_escape/array_escape.kicad_pcb\", \"input_revision\": \"fnv1a64:8730872223cf77b0\", \"completed_outputs\": [], \"faults\": [], \"rule_coverage\": {\"board_net_count\":9,\"diagnostics\":[],\"dru_selectors\":[],\"dsn_clearance_override_count\":0,\"dsn_clearance_overrides\":[],\"net_classes\":[{\"is_default\":true,\"matched_net_count\":9,\"matched_nets\":[\"A1\",\"A2\",\"A3\",\"B1\",\"B2\",\"B3\",\"C1\",\"C2\",\"C3\"],\"name\":\"Default\"}],\"netclass_assignments\":[],\"netclass_patterns\":[],\"schema_version\":1,\"shadowed_pattern_count\":0,\"shadowed_pattern_indices\":[],\"unmatched_dru_selector_count\":0,\"unmatched_netclass_assignment_count\":0,\"unmatched_netclass_pattern_count\":0,\"unused_net_class_count\":0,\"unused_net_classes\":[]}}\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["mkdir", "-p", "out/03_array_escape"],
+        "exit": 0,
+        "stdout": "",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--input", "examples/tutorial/03_array_escape/array_escape.dsn", "--output", "out/03_array_escape/array_escape.ses", "--report", "out/03_array_escape/array_escape.route.json", "--explain-unrouted", "--edge-clearance-um", "500", "--min-clearance-um", "250", "--hole-clearance-um", "250", "--hole-to-hole-um", "250"],
+        "exit": 2,
+        "stdout": "routed 8/9 connections, 8/9 nets complete, grid 127 um, 4 iterations, 0.11 s\n",
+        "stderr": "note: clean-up rerouted 1 nets, removing 0 vias\nnote: layer-change reroute considered 3 nets, removed 2 vias on 2 nets\nnote: pull-tight straightened 6 wires\nunrouted nets: B2\nunrouted connections, explained:\n  B2 J1-5 at (132.000, -115.000) mm: static; lost: boxed in: no path even ignoring other nets' routing; scope: no path on the bare board (obstacle-only search proved zero legal path); obstacles: U1-B3 (same_part_pad)\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/kicad_roundtrip.py", "import", "examples/tutorial/03_array_escape/array_escape.kicad_pcb", "out/03_array_escape/array_escape.ses", "out/03_array_escape/array_escape.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "out/03_array_escape/array_escape.routed.kicad_pcb\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/visual_report.py", "--pcb", "out/03_array_escape/array_escape.routed.kicad_pcb", "--before", "examples/tutorial/03_array_escape/array_escape.kicad_pcb", "--out", "out/03_array_escape/review.html"],
+        "exit": 0,
+        "stdout": "{\"board\": \"array_escape.routed\", \"finding_cards\": 0, \"findings_total\": 0, \"html_sha256\": \"5c8e20c204de12797d0e2d42dfc0f4f9ac945716d2289efc0725a19563c640fd\", \"layers\": 2}\n",
+        "stderr": "",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "out/03_array_escape/array_escape.drc.json", "out/03_array_escape/array_escape.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 2 violations\nFound 1 unconnected items\nSaved DRC Report to out/03_array_escape/array_escape.drc.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "baseline.json", "fine/array_escape.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 2 violations\nFound 9 unconnected items\nSaved DRC Report to baseline.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["hyperroute", "--input", "fine/array_escape.dsn", "--output", "fine/array_escape.ses", "--report", "fine/array_escape.route.json", "--explain-unrouted", "--edge-clearance-um", "500", "--min-clearance-um", "100", "--hole-clearance-um", "250", "--hole-to-hole-um", "250"],
+        "exit": 0,
+        "stdout": "routed 9/9 connections, 9/9 nets complete, grid 50 um, 6 iterations, 0.47 s\n",
+        "stderr": "note: clean-up rerouted 1 nets, removing 0 vias\nnote: layer-change reroute considered 3 nets, removed 2 vias on 2 nets\nnote: coarse-grid corridors: 36 of 36 searches found a path inside their corridor\nnote: pull-tight straightened 6 wires\n",
+        "network_lines": 0,
+        "external": 0
+      },
+      {
+        "argv": ["python3", "tools/kicad_roundtrip.py", "import", "fine/array_escape.kicad_pcb", "fine/array_escape.ses", "fine/array_escape.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "fine/array_escape.routed.kicad_pcb\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      },
+      {
+        "argv": ["kicad-cli", "pcb", "drc", "--severity-all", "--format", "json", "--output", "fine/array_escape.drc.json", "fine/array_escape.routed.kicad_pcb"],
+        "exit": 0,
+        "stdout": "Found 2 violations\nFound 0 unconnected items\nSaved DRC Report to fine/array_escape.drc.json\n",
+        "stderr": "",
+        "network_lines": 4,
+        "external": 0
+      }
+    ]
+  },
+  "coldfire": {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "command_execution": "captured before router launch",
+    "zone_drc_order": ["baseline", "committed", "undone"],
+    "widget_columns": ["type", "label", "entry_xywh", "scrolled_to_origin_xywh", "best_wh", "client_wh", "text_wh"],
+    "geometry_identical_for_both_actions": true,
+    "displays": [
+      {
+        "dpi": 96,
+        "kicad": "10.0.9 (10.0.9-10.0.9~ubuntu26.04.1)",
+        "wx": "4.2.4 gtk3 (phoenix) wxWidgets 3.2.9",
+        "display": [1920, 1080],
+        "tracks": 2934,
+        "vias": 253,
+        "zone": {
+          "zones": 3,
+          "new": [],
+          "restored_ids": true,
+          "violations": [160, 160, 160],
+          "opens": 0
+        },
+        "issues": {
+          "actions": [],
+          "Auto": [],
+          "Route": [],
+          "Rules/Advanced": [],
+          "Differential": [],
+          "Fanout": [],
+          "Planes": [],
+          "Matching/Audit": [],
+          "Log/Plan": []
+        },
+        "dialog": [0, 0, 980, 680],
+        "notebook": [8, 8, 964, 548],
+        "scale": 1.0,
+        "font": [54, 19],
+        "actions": {
+          "client": [980, 680],
+          "virtual": [980, 680],
+          "widgets": [
+            ["Button", "Compare Default and Autoroute", [185, 576, 232, 34], [185, 576, 232, 34], [232, 34], [232, 34], [198, 19]],
+            ["Button", "Inspect Selected Pair", [429, 576, 163, 34], [429, 576, 163, 34], [163, 34], [163, 34], [129, 19]],
+            ["Button", "Describe Your Board", [12, 576, 161, 34], [12, 576, 161, 34], [161, 34], [161, 34], [127, 19]],
+            ["Button", "Preview Route", [12, 634, 121, 34], [12, 634, 121, 34], [121, 34], [121, 34], [87, 19]],
+            ["Button", "Run Autoroute (--autoroute)", [145, 634, 206, 34], [145, 634, 206, 34], [206, 34], [206, 34], [172, 19]],
+            ["Button", "Run Plan (--plan)", [363, 634, 132, 34], [363, 634, 132, 34], [132, 34], [132, 34], [98, 19]],
+            ["Button", "Close", [507, 634, 85, 34], [507, 634, 85, 34], [85, 34], [85, 34], [33, 19]]
+          ]
+        },
+        "pages": {
+          "Auto": {
+            "client": [962, 509],
+            "virtual": [962, 509],
+            "editors": 4,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Whole-board preset selector and grading/verdict gates.", [6, 6, 950, 19], [6, 6, 950, 19], [340, 19], [950, 19], [339, 19]],
+              ["StaticText", "Whole-board preset:", [6, 37, 127, 19], [6, 37, 127, 19], [127, 19], [127, 19], [126, 19]],
+              ["Choice", "", [139, 35, 819, 34], [139, 35, 819, 34], [220, 34], [819, 34], null],
+              ["CheckBox", "Emit single designer verdict", [4, 77, 954, 23], [4, 77, 954, 23], [197, 23], [954, 23], [169, 19]],
+              ["CheckBox", "Enable stage improvement gate", [4, 108, 954, 23], [4, 108, 954, 23], [224, 23], [954, 23], [196, 19]],
+              ["CheckBox", "Rollback stage on regression", [4, 139, 954, 23], [4, 139, 954, 23], [202, 23], [954, 23], [174, 19]]
+            ]
+          },
+          "Route": {
+            "client": [962, 509],
+            "virtual": [962, 1046],
+            "editors": 26,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Core routing engine, parallelism, checkpoints, live viewer, and incremental scope.", [6, 6, 950, 19], [6, 6, 950, 19], [494, 19], [950, 19], [493, 19]],
+              ["CheckBox", "Wide-batch Jacobi routing (--wide-batch)", [4, 35, 954, 23], [4, 35, 954, 23], [270, 23], [954, 23], [242, 19]],
+              ["CheckBox", "Parallel A* (--parallel-astar)", [4, 66, 954, 23], [4, 66, 954, 23], [189, 23], [954, 23], [161, 19]],
+              ["CheckBox", "Coarse global router (--global-route)", [4, 97, 954, 23], [4, 97, 954, 23], [248, 23], [954, 23], [220, 19]],
+              ["CheckBox", "Parallel bus corridors (--bus-corridors)", [4, 128, 954, 23], [4, 128, 954, 23], [259, 23], [954, 23], [231, 19]],
+              ["StaticText", "User.* guide layers (--guide-layer):", [6, 161, 210, 19], [6, 161, 210, 19], [210, 19], [210, 19], [209, 19]],
+              ["TextCtrl", "", [222, 159, 736, 34], [222, 159, 736, 34], [98, 34], [736, 34], null],
+              ["StaticText", "Guide corridor mode (--guide-mode):", [6, 203, 229, 19], [6, 203, 229, 19], [229, 19], [229, 19], [228, 19]],
+              ["Choice", "", [241, 201, 717, 34], [241, 201, 717, 34], [69, 34], [717, 34], null],
+              ["StaticText", "Closed-loop placement mode (--place):", [6, 245, 235, 19], [6, 245, 235, 19], [235, 19], [235, 19], [234, 19]],
+              ["Choice", "", [247, 243, 711, 34], [247, 243, 711, 34], [87, 34], [711, 34], null],
+              ["StaticText", "Placement correction rounds (--place-rounds):", [6, 287, 280, 19], [6, 287, 280, 19], [280, 19], [280, 19], [279, 19]],
+              ["TextCtrl", "", [292, 285, 666, 34], [292, 285, 666, 34], [98, 34], [666, 34], null],
+              ["StaticText", "Floorplan JSON path (--floorplan):", [6, 329, 203, 19], [6, 329, 203, 19], [203, 19], [203, 19], [202, 19]],
+              ["TextCtrl", "", [215, 327, 743, 34], [215, 327, 743, 34], [98, 34], [743, 34], null],
+              ["StaticText", "Deterministic portfolio size (--portfolio):", [6, 371, 244, 19], [6, 371, 244, 19], [244, 19], [244, 19], [243, 19]],
+              ["TextCtrl", "", [256, 369, 702, 34], [256, 369, 702, 34], [98, 34], [702, 34], null],
+              ["StaticText", "Worker threads (0 = auto, --threads):", [6, 413, 225, 19], [6, 413, 225, 19], [225, 19], [225, 19], [224, 19]],
+              ["TextCtrl", "", [237, 411, 721, 34], [237, 411, 721, 34], [98, 34], [721, 34], null],
+              ["StaticText", "Max negotiation iterations (--max-iterations):", [6, 455, 273, 19], [6, 455, 273, 19], [273, 19], [273, 19], [272, 19]],
+              ["TextCtrl", "", [285, 453, 673, 34], [285, 453, 673, 34], [98, 34], [673, 34], null],
+              ["StaticText", "Clearance factor for the route stage (--plan):", [6, 497, 270, 19], [6, 497, 270, 19], [270, 19], [270, 19], [269, 19]],
+              ["TextCtrl", "", [282, 495, 676, 34], [282, 495, 676, 34], [98, 34], [676, 34], null],
+              ["StaticText", "Optional wall-clock limit (0 = unlimited) (s):", [6, 539, 254, 19], [6, 539, 254, 19], [254, 19], [254, 19], [253, 19]],
+              ["TextCtrl", "", [266, 537, 692, 34], [266, 537, 692, 34], [98, 34], [692, 34], null],
+              ["CheckBox", "Enable live browser viewer (--live)", [4, 579, 954, 23], [4, 579, 954, 23], [231, 23], [954, 23], [203, 19]],
+              ["StaticText", "Live viewer port (0 = auto, --live-port):", [6, 612, 232, 19], [6, 612, 232, 19], [232, 19], [232, 19], [231, 19]],
+              ["TextCtrl", "", [244, 610, 714, 34], [244, 610, 714, 34], [98, 34], [714, 34], null],
+              ["StaticText", "Checkpoint path (--checkpoint):", [6, 654, 191, 19], [6, 654, 191, 19], [191, 19], [191, 19], [190, 19]],
+              ["TextCtrl", "", [203, 652, 755, 34], [203, 652, 755, 34], [98, 34], [755, 34], null],
+              ["StaticText", "Watchdog timeout (0 = off, --watchdog-s) (s):", [6, 696, 271, 19], [6, 696, 271, 19], [271, 19], [271, 19], [270, 19]],
+              ["TextCtrl", "", [283, 694, 675, 34], [283, 694, 675, 34], [98, 34], [675, 34], null],
+              ["StaticText", "Initial session path (--initial-session):", [6, 738, 218, 19], [6, 738, 218, 19], [218, 19], [218, 19], [217, 19]],
+              ["TextCtrl", "", [230, 736, 728, 34], [230, 736, 728, 34], [98, 34], [728, 34], null],
+              ["StaticText", "Incremental scope:", [6, 780, 119, 19], [6, 780, 119, 19], [119, 19], [119, 19], [118, 19]],
+              ["Choice", "", [131, 778, 827, 34], [131, 778, 827, 34], [131, 34], [827, 34], null],
+              ["CheckBox", "Keep existing copper (--incremental)", [4, 820, 954, 23], [4, 820, 954, 23], [249, 23], [954, 23], [221, 19]],
+              ["CheckBox", "Drop dangling copper (--drop-dangling)", [4, 851, 954, 23], [4, 851, 954, 23], [267, 23], [954, 23], [239, 19]],
+              ["StaticText", "Only nets (--only-nets):", [6, 884, 139, 19], [6, 884, 139, 19], [139, 19], [139, 19], [138, 19]],
+              ["TextCtrl", "", [151, 882, 807, 34], [151, 882, 807, 34], [98, 34], [807, 34], null],
+              ["StaticText", "Only parts (--only-parts):", [6, 926, 149, 19], [6, 926, 149, 19], [149, 19], [149, 19], [148, 19]],
+              ["TextCtrl", "", [161, 924, 797, 34], [161, 924, 797, 34], [98, 34], [797, 34], null],
+              ["StaticText", "Reroute nets (--reroute-nets):", [6, 968, 182, 19], [6, 968, 182, 19], [182, 19], [182, 19], [181, 19]],
+              ["TextCtrl", "", [194, 966, 764, 34], [194, 966, 764, 34], [98, 34], [764, 34], null],
+              ["StaticText", "Skip nets (--skip-net):", [6, 1010, 128, 19], [6, 1010, 128, 19], [128, 19], [128, 19], [127, 19]],
+              ["TextCtrl", "", [140, 1008, 818, 34], [140, 1008, 818, 34], [98, 34], [818, 34], null]
+            ]
+          },
+          "Rules/Advanced": {
+            "client": [962, 509],
+            "virtual": [962, 509],
+            "editors": 10,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Design rules, neckdown control, keep-away, layer costs, and disclosed fab escalation.", [6, 6, 950, 19], [6, 6, 950, 19], [518, 19], [950, 19], [517, 19]],
+              ["CheckBox", "Strict sizes (default on)", [4, 35, 954, 23], [4, 35, 954, 23], [166, 23], [954, 23], [138, 19]],
+              ["StaticText", "No-neckdown classes:", [6, 68, 135, 19], [6, 68, 135, 19], [135, 19], [135, 19], [134, 19]],
+              ["TextCtrl", "", [147, 66, 811, 34], [147, 66, 811, 34], [98, 34], [811, 34], null],
+              ["StaticText", "Keep-away rules:", [6, 110, 106, 19], [6, 110, 106, 19], [106, 19], [106, 19], [105, 19]],
+              ["TextCtrl", "", [118, 108, 840, 34], [118, 108, 840, 34], [98, 34], [840, 34], null],
+              ["StaticText", "Per-layer cost multipliers:", [6, 152, 158, 19], [6, 152, 158, 19], [158, 19], [158, 19], [157, 19]],
+              ["TextCtrl", "", [170, 150, 788, 34], [170, 150, 788, 34], [98, 34], [788, 34], null],
+              ["StaticText", "Protected nets:", [6, 194, 96, 19], [6, 194, 96, 19], [96, 19], [96, 19], [95, 19]],
+              ["TextCtrl", "", [108, 192, 850, 34], [108, 192, 850, 34], [98, 34], [850, 34], null],
+              ["StaticText", "Obstacle zones:", [6, 236, 97, 19], [6, 236, 97, 19], [97, 19], [97, 19], [96, 19]],
+              ["TextCtrl", "", [109, 234, 849, 34], [109, 234, 849, 34], [98, 34], [849, 34], null],
+              ["StaticText", "Fab capability tier:", [6, 278, 112, 19], [6, 278, 112, 19], [112, 19], [112, 19], [111, 19]],
+              ["Choice", "", [124, 276, 834, 34], [124, 276, 834, 34], [100, 34], [834, 34], null],
+              ["StaticText", "Disclosed fab-tier escalation:", [6, 320, 176, 19], [6, 320, 176, 19], [176, 19], [176, 19], [175, 19]],
+              ["Choice", "", [188, 318, 770, 34], [188, 318, 770, 34], [222, 34], [770, 34], null],
+              ["StaticText", "Neckdown zone radius (--neckdown-um) (um):", [6, 362, 280, 19], [6, 362, 280, 19], [280, 19], [280, 19], [279, 19]],
+              ["TextCtrl", "", [292, 360, 666, 34], [292, 360, 666, 34], [98, 34], [666, 34], null],
+              ["StaticText", "Clearance safety margin (--clearance-margin-um) (um):", [6, 404, 331, 19], [6, 404, 331, 19], [331, 19], [331, 19], [330, 19]],
+              ["TextCtrl", "", [343, 402, 615, 34], [343, 402, 615, 34], [98, 34], [615, 34], null]
+            ]
+          },
+          "Differential": {
+            "client": [962, 509],
+            "virtual": [962, 509],
+            "editors": 8,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Coupled differential pair routing, impedance/skew targets, and return-via checks.", [6, 6, 950, 19], [6, 6, 950, 19], [496, 19], [950, 19], [495, 19]],
+              ["CheckBox", "Enable differential pair routing", [4, 35, 954, 23], [4, 35, 954, 23], [214, 23], [954, 23], [186, 19]],
+              ["StaticText", "Pair routing mode:", [6, 68, 116, 19], [6, 68, 116, 19], [116, 19], [116, 19], [115, 19]],
+              ["Choice", "", [128, 66, 830, 34], [128, 66, 830, 34], [139, 34], [830, 34], null],
+              ["StaticText", "Target differential impedance (ohm):", [6, 110, 224, 19], [6, 110, 224, 19], [224, 19], [224, 19], [223, 19]],
+              ["TextCtrl", "", [236, 108, 722, 34], [236, 108, 722, 34], [98, 34], [722, 34], null],
+              ["StaticText", "Impedance tolerance (%):", [6, 152, 158, 19], [6, 152, 158, 19], [158, 19], [158, 19], [157, 19]],
+              ["TextCtrl", "", [170, 150, 788, 34], [170, 150, 788, 34], [98, 34], [788, 34], null],
+              ["StaticText", "Max intra-pair skew (delay) (ps):", [6, 194, 192, 19], [6, 194, 192, 19], [192, 19], [192, 19], [191, 19]],
+              ["TextCtrl", "", [204, 192, 754, 34], [204, 192, 754, 34], [98, 34], [754, 34], null],
+              ["StaticText", "Max intra-pair skew (length) (mm):", [6, 236, 209, 19], [6, 236, 209, 19], [209, 19], [209, 19], [208, 19]],
+              ["TextCtrl", "", [221, 234, 737, 34], [221, 234, 737, 34], [98, 34], [737, 34], null],
+              ["CheckBox", "Check ground return vias", [4, 276, 954, 23], [4, 276, 954, 23], [182, 23], [954, 23], [154, 19]],
+              ["StaticText", "Explicit differential pairs:", [6, 309, 150, 19], [6, 309, 150, 19], [150, 19], [150, 19], [149, 19]],
+              ["TextCtrl", "", [162, 307, 796, 34], [162, 307, 796, 34], [98, 34], [796, 34], null]
+            ]
+          },
+          "Fanout": {
+            "client": [962, 509],
+            "virtual": [962, 509],
+            "editors": 8,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "BGA/QFN package escapes, directional escape lanes, and partial-span vias.", [6, 6, 950, 19], [6, 6, 950, 19], [454, 19], [950, 19], [453, 19]],
+              ["CheckBox", "Fine-pitch escape planner (--escape-planner)", [4, 35, 954, 23], [4, 35, 954, 23], [299, 23], [954, 23], [271, 19]],
+              ["CheckBox", "Directional escape lanes", [4, 66, 954, 23], [4, 66, 954, 23], [175, 23], [954, 23], [147, 19]],
+              ["StaticText", "BGA escape mode:", [6, 99, 118, 19], [6, 99, 118, 19], [118, 19], [118, 19], [117, 19]],
+              ["Choice", "", [130, 97, 828, 34], [130, 97, 828, 34], [104, 34], [828, 34], null],
+              ["StaticText", "QFN escape mode:", [6, 141, 117, 19], [6, 141, 117, 19], [117, 19], [117, 19], [116, 19]],
+              ["Choice", "", [129, 139, 829, 34], [129, 139, 829, 34], [108, 34], [829, 34], null],
+              ["StaticText", "BGA footprint references:", [6, 183, 162, 19], [6, 183, 162, 19], [162, 19], [162, 19], [161, 19]],
+              ["TextCtrl", "", [174, 181, 784, 34], [174, 181, 784, 34], [98, 34], [784, 34], null],
+              ["StaticText", "QFN footprint references:", [6, 225, 161, 19], [6, 225, 161, 19], [161, 19], [161, 19], [160, 19]],
+              ["TextCtrl", "", [173, 223, 785, 34], [173, 223, 785, 34], [98, 34], [785, 34], null],
+              ["StaticText", "Partial-span via type:", [6, 267, 128, 19], [6, 267, 128, 19], [128, 19], [128, 19], [127, 19]],
+              ["Choice", "", [140, 265, 818, 34], [140, 265, 818, 34], [91, 34], [818, 34], null],
+              ["StaticText", "Via span layer pair (TOP:BOT):", [6, 309, 182, 19], [6, 309, 182, 19], [182, 19], [182, 19], [181, 19]],
+              ["TextCtrl", "", [194, 307, 764, 34], [194, 307, 764, 34], [98, 34], [764, 34], null]
+            ]
+          },
+          "Planes": {
+            "client": [962, 509],
+            "virtual": [962, 509],
+            "editors": 9,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Automatic/explicit power planes, via sharing, current sizing, stitching, and refill checks.", [6, 6, 950, 19], [6, 6, 950, 19], [527, 19], [950, 19], [526, 19]],
+              ["CheckBox", "Auto-detect power/GND planes (--auto-planes)", [4, 35, 954, 23], [4, 35, 954, 23], [314, 23], [954, 23], [286, 19]],
+              ["StaticText", "Explicit NET:LAYER planes (--plane):", [6, 68, 212, 19], [6, 68, 212, 19], [212, 19], [212, 19], [211, 19]],
+              ["TextCtrl", "", [224, 66, 734, 34], [224, 66, 734, 34], [98, 34], [734, 34], null],
+              ["StaticText", "Plane via sharing radius (--plane-share) (um):", [6, 110, 270, 19], [6, 110, 270, 19], [270, 19], [270, 19], [269, 19]],
+              ["TextCtrl", "", [282, 108, 676, 34], [282, 108, 676, 34], [98, 34], [676, 34], null],
+              ["StaticText", "Solid-connect plane nets (--plane-solid-nets):", [6, 152, 270, 19], [6, 152, 270, 19], [270, 19], [270, 19], [269, 19]],
+              ["TextCtrl", "", [282, 150, 676, 34], [282, 150, 676, 34], [98, 34], [676, 34], null],
+              ["StaticText", "Per-net current specs NET=AMPS:", [6, 194, 209, 19], [6, 194, 209, 19], [209, 19], [209, 19], [208, 19]],
+              ["TextCtrl", "", [221, 192, 737, 34], [221, 192, 737, 34], [98, 34], [737, 34], null],
+              ["StaticText", "Allowed temperature rise (C):", [6, 236, 181, 19], [6, 236, 181, 19], [181, 19], [181, 19], [180, 19]],
+              ["TextCtrl", "", [193, 234, 765, 34], [193, 234, 765, 34], [98, 34], [765, 34], null],
+              ["StaticText", "Plane stitching via pitch (mm):", [6, 278, 182, 19], [6, 278, 182, 19], [182, 19], [182, 19], [181, 19]],
+              ["TextCtrl", "", [194, 276, 764, 34], [194, 276, 764, 34], [98, 34], [764, 34], null],
+              ["CheckBox", "Verify KiCad zone refill", [4, 318, 954, 23], [4, 318, 954, 23], [165, 23], [954, 23], [137, 19]],
+              ["CheckBox", "Recover starved thermal pads", [4, 349, 954, 23], [4, 349, 954, 23], [213, 23], [954, 23], [185, 19]]
+            ]
+          },
+          "Matching/Audit": {
+            "client": [962, 509],
+            "virtual": [962, 509],
+            "editors": 10,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Length/delay matching, electrical & hygiene audits, teardrops, drill limits, and HTML report.", [6, 6, 950, 19], [6, 6, 950, 19], [549, 19], [950, 19], [548, 19]],
+              ["CheckBox", "Enable length matching", [4, 35, 954, 23], [4, 35, 954, 23], [172, 23], [954, 23], [144, 19]],
+              ["CheckBox", "Delay/time matching", [4, 66, 954, 23], [4, 66, 954, 23], [156, 23], [954, 23], [128, 19]],
+              ["StaticText", "Length matching groups:", [6, 99, 155, 19], [6, 99, 155, 19], [155, 19], [155, 19], [154, 19]],
+              ["TextCtrl", "", [167, 97, 791, 34], [167, 97, 791, 34], [98, 34], [791, 34], null],
+              ["CheckBox", "Run stackup impedance audit", [4, 139, 954, 23], [4, 139, 954, 23], [207, 23], [954, 23], [179, 19]],
+              ["CheckBox", "Run signal-integrity reference/return audit", [4, 170, 954, 23], [4, 170, 954, 23], [290, 23], [954, 23], [262, 19]],
+              ["CheckBox", "Run copper/mask/silk hygiene audit", [4, 201, 954, 23], [4, 201, 954, 23], [247, 23], [954, 23], [219, 19]],
+              ["CheckBox", "Add teardrops", [4, 232, 954, 23], [4, 232, 954, 23], [116, 23], [954, 23], [88, 19]],
+              ["StaticText", "Max drill diameter (0 = off) (mm):", [6, 265, 203, 19], [6, 265, 203, 19], [203, 19], [203, 19], [202, 19]],
+              ["TextCtrl", "", [215, 263, 743, 34], [215, 263, 743, 34], [98, 34], [743, 34], null],
+              ["StaticText", "Selective-color HTML audit report path:", [6, 307, 242, 19], [6, 307, 242, 19], [242, 19], [242, 19], [241, 19]],
+              ["TextCtrl", "", [254, 305, 704, 34], [254, 305, 704, 34], [98, 34], [704, 34], null],
+              ["CheckBox", "Selective-color highlighting in HTML audit", [4, 347, 954, 23], [4, 347, 954, 23], [281, 23], [954, 23], [253, 19]]
+            ]
+          },
+          "Log/Plan": {
+            "client": [962, 509],
+            "virtual": [962, 509],
+            "editors": 7,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Declarative JSON routing plan preview/load/save, replayable CLI command, and rolling log.", [6, 6, 950, 19], [6, 6, 950, 19], [550, 19], [950, 19], [549, 19]],
+              ["StaticText", "Input routing plan JSON:", [6, 37, 150, 19], [6, 37, 150, 19], [150, 19], [150, 19], [149, 19]],
+              ["TextCtrl", "", [162, 35, 796, 34], [162, 35, 796, 34], [98, 34], [796, 34], null],
+              ["StaticText", "Save routing plan JSON:", [6, 79, 145, 19], [6, 79, 145, 19], [145, 19], [145, 19], [144, 19]],
+              ["TextCtrl", "", [157, 77, 801, 34], [157, 77, 801, 34], [98, 34], [801, 34], null],
+              ["StaticText", "JSON route report path (--report):", [6, 121, 206, 19], [6, 121, 206, 19], [206, 19], [206, 19], [205, 19]],
+              ["TextCtrl", "", [218, 119, 740, 34], [218, 119, 740, 34], [98, 34], [740, 34], null],
+              ["CheckBox", "Verbose router output (--verbose)", [4, 161, 954, 23], [4, 161, 954, 23], [238, 23], [954, 23], [210, 19]],
+              ["StaticText", "Rolling log viewer capacity:", [6, 194, 164, 19], [6, 194, 164, 19], [164, 19], [164, 19], [163, 19]],
+              ["TextCtrl", "", [176, 192, 782, 34], [176, 192, 782, 34], [98, 34], [782, 34], null],
+              ["StaticText", "Pipeline stage execution order:", [6, 236, 192, 19], [6, 236, 192, 19], [192, 19], [192, 19], [191, 19]],
+              ["TextCtrl", "", [204, 234, 754, 34], [204, 234, 754, 34], [98, 34], [754, 34], null],
+              ["StaticText", "Explicit per-stage enablement overrides:", [6, 278, 251, 19], [6, 278, 251, 19], [251, 19], [251, 19], [250, 19]],
+              ["TextCtrl", "", [263, 276, 695, 34], [263, 276, 695, 34], [98, 34], [695, 34], null]
+            ]
+          }
+        },
+        "exports": {
+          "autoroute": {
+            "export_ms": 1088,
+            "timer_events": 40,
+            "max_gap_ms": 40,
+            "dsn_bytes": 522247,
+            "argv": ["hyperroute", "--input", "kit-dev-coldfire-xilinx_5213.dsn", "--output", "kit-dev-coldfire-xilinx_5213.ses", "--report", "kit-dev-coldfire-xilinx_5213.route.json", "--skip-net", "GND", "--skip-net", "+3.3V", "--time-limit-s", "300", "--autoroute", "--threads", "2", "--edge-clearance-um", "10.0", "--min-clearance-um", "100.0", "--hole-clearance-um", "0.0", "--hole-to-hole-um", "250.0", "--plan-report", "kit-dev-coldfire-xilinx_5213.plan.report.json", "--progress"]
+          },
+          "plan": {
+            "export_ms": 1091,
+            "timer_events": 40,
+            "max_gap_ms": 40,
+            "dsn_bytes": 522242,
+            "argv": ["hyperroute", "--input", "kit-dev-coldfire-xilinx_5213.dsn", "--output", "kit-dev-coldfire-xilinx_5213.ses", "--report", "kit-dev-coldfire-xilinx_5213.route.json", "--skip-net", "GND", "--skip-net", "+3.3V", "--time-limit-s", "300", "--plan", "selected-1e3f83f95e4c5a1fd2812d04eb60ce48fb2bfc5c27415250e23380723da9818d.json", "--threads", "2", "--edge-clearance-um", "10.0", "--min-clearance-um", "100.0", "--hole-clearance-um", "0.0", "--hole-to-hole-um", "250.0", "--plan-report", "kit-dev-coldfire-xilinx_5213.plan.report.json", "--progress"]
+          }
+        }
+      },
+      {
+        "dpi": 144,
+        "kicad": "10.0.9 (10.0.9-10.0.9~ubuntu26.04.1)",
+        "wx": "4.2.4 gtk3 (phoenix) wxWidgets 3.2.9",
+        "display": [1920, 1080],
+        "tracks": 2934,
+        "vias": 253,
+        "zone": {
+          "zones": 3,
+          "new": [],
+          "restored_ids": true,
+          "violations": [160, 160, 160],
+          "opens": 0
+        },
+        "issues": {
+          "actions": [],
+          "Auto": [],
+          "Route": [],
+          "Rules/Advanced": [],
+          "Differential": [],
+          "Fanout": [],
+          "Planes": [],
+          "Matching/Audit": [],
+          "Log/Plan": []
+        },
+        "dialog": [0, 0, 980, 680],
+        "notebook": [8, 8, 964, 540],
+        "scale": 1.0,
+        "font": [81, 28],
+        "actions": {
+          "client": [980, 680],
+          "virtual": [980, 680],
+          "widgets": [
+            ["Button", "Compare Default and Autoroute", [248, 568, 332, 38], [248, 568, 332, 38], [332, 38], [332, 38], [298, 28]],
+            ["Button", "Inspect Selected Pair", [592, 568, 227, 38], [592, 568, 227, 38], [227, 38], [227, 38], [193, 28]],
+            ["Button", "Describe Your Board", [12, 568, 224, 38], [12, 568, 224, 38], [224, 38], [224, 38], [190, 28]],
+            ["Button", "Preview Route", [12, 630, 166, 38], [12, 630, 166, 38], [166, 38], [166, 38], [132, 28]],
+            ["Button", "Run Autoroute (--autoroute)", [190, 630, 290, 38], [190, 630, 290, 38], [290, 38], [290, 38], [256, 28]],
+            ["Button", "Run Plan (--plan)", [492, 630, 184, 38], [492, 630, 184, 38], [184, 38], [184, 38], [150, 28]],
+            ["Button", "Close", [688, 630, 85, 38], [688, 630, 85, 38], [85, 38], [85, 38], [51, 28]]
+          ]
+        },
+        "pages": {
+          "Auto": {
+            "client": [962, 501],
+            "virtual": [962, 501],
+            "editors": 4,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Whole-board preset selector and grading/verdict gates.", [6, 6, 950, 28], [6, 6, 950, 28], [512, 28], [950, 28], [511, 28]],
+              ["StaticText", "Whole-board preset:", [6, 46, 190, 28], [6, 46, 190, 28], [190, 28], [190, 28], [189, 28]],
+              ["Choice", "", [202, 44, 756, 42], [202, 44, 756, 42], [310, 42], [756, 42], null],
+              ["CheckBox", "Emit single designer verdict", [4, 94, 954, 32], [4, 94, 954, 32], [284, 32], [954, 32], [256, 28]],
+              ["CheckBox", "Enable stage improvement gate", [4, 134, 954, 32], [4, 134, 954, 32], [323, 32], [954, 32], [295, 28]],
+              ["CheckBox", "Rollback stage on regression", [4, 174, 954, 32], [4, 174, 954, 32], [295, 32], [954, 32], [267, 28]]
+            ]
+          },
+          "Route": {
+            "client": [962, 501],
+            "virtual": [962, 1142],
+            "editors": 26,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Core routing engine, parallelism, checkpoints, live viewer, and incremental scope.", [6, 6, 950, 28], [6, 6, 950, 28], [750, 28], [950, 28], [749, 28]],
+              ["CheckBox", "Wide-batch Jacobi routing (--wide-batch)", [4, 44, 954, 32], [4, 44, 954, 32], [397, 32], [954, 32], [369, 28]],
+              ["CheckBox", "Parallel A* (--parallel-astar)", [4, 84, 954, 32], [4, 84, 954, 32], [275, 32], [954, 32], [247, 28]],
+              ["CheckBox", "Coarse global router (--global-route)", [4, 124, 954, 32], [4, 124, 954, 32], [360, 32], [954, 32], [332, 28]],
+              ["CheckBox", "Parallel bus corridors (--bus-corridors)", [4, 164, 954, 32], [4, 164, 954, 32], [379, 32], [954, 32], [351, 28]],
+              ["StaticText", "User.* guide layers (--guide-layer):", [6, 206, 312, 28], [6, 206, 312, 28], [312, 28], [312, 28], [311, 28]],
+              ["TextCtrl", "", [324, 204, 634, 34], [324, 204, 634, 34], [98, 34], [634, 34], null],
+              ["StaticText", "Guide corridor mode (--guide-mode):", [6, 248, 341, 28], [6, 248, 341, 28], [341, 28], [341, 28], [340, 28]],
+              ["Choice", "", [353, 246, 605, 42], [353, 246, 605, 42], [84, 42], [605, 42], null],
+              ["StaticText", "Closed-loop placement mode (--place):", [6, 298, 356, 28], [6, 298, 356, 28], [356, 28], [356, 28], [355, 28]],
+              ["Choice", "", [368, 296, 590, 42], [368, 296, 590, 42], [114, 42], [590, 42], null],
+              ["StaticText", "Placement correction rounds (--place-rounds):", [6, 348, 425, 28], [6, 348, 425, 28], [425, 28], [425, 28], [424, 28]],
+              ["TextCtrl", "", [437, 346, 521, 34], [437, 346, 521, 34], [98, 34], [521, 34], null],
+              ["StaticText", "Floorplan JSON path (--floorplan):", [6, 390, 305, 28], [6, 390, 305, 28], [305, 28], [305, 28], [304, 28]],
+              ["TextCtrl", "", [317, 388, 641, 34], [317, 388, 641, 34], [98, 34], [641, 34], null],
+              ["StaticText", "Deterministic portfolio size (--portfolio):", [6, 432, 365, 28], [6, 432, 365, 28], [365, 28], [365, 28], [364, 28]],
+              ["TextCtrl", "", [377, 430, 581, 34], [377, 430, 581, 34], [98, 34], [581, 34], null],
+              ["StaticText", "Worker threads (0 = auto, --threads):", [6, 474, 334, 28], [6, 474, 334, 28], [334, 28], [334, 28], [333, 28]],
+              ["TextCtrl", "", [346, 472, 612, 34], [346, 472, 612, 34], [98, 34], [612, 34], null],
+              ["StaticText", "Max negotiation iterations (--max-iterations):", [6, 516, 414, 28], [6, 516, 414, 28], [414, 28], [414, 28], [413, 28]],
+              ["TextCtrl", "", [426, 514, 532, 34], [426, 514, 532, 34], [98, 34], [532, 34], null],
+              ["StaticText", "Clearance factor for the route stage (--plan):", [6, 558, 405, 28], [6, 558, 405, 28], [405, 28], [405, 28], [404, 28]],
+              ["TextCtrl", "", [417, 556, 541, 34], [417, 556, 541, 34], [98, 34], [541, 34], null],
+              ["StaticText", "Optional wall-clock limit (0 = unlimited) (s):", [6, 600, 392, 28], [6, 600, 392, 28], [392, 28], [392, 28], [391, 28]],
+              ["TextCtrl", "", [404, 598, 554, 34], [404, 598, 554, 34], [98, 34], [554, 34], null],
+              ["CheckBox", "Enable live browser viewer (--live)", [4, 640, 954, 32], [4, 640, 954, 32], [334, 32], [954, 32], [306, 28]],
+              ["StaticText", "Live viewer port (0 = auto, --live-port):", [6, 682, 341, 28], [6, 682, 341, 28], [341, 28], [341, 28], [340, 28]],
+              ["TextCtrl", "", [353, 680, 605, 34], [353, 680, 605, 34], [98, 34], [605, 34], null],
+              ["StaticText", "Checkpoint path (--checkpoint):", [6, 724, 289, 28], [6, 724, 289, 28], [289, 28], [289, 28], [288, 28]],
+              ["TextCtrl", "", [301, 722, 657, 34], [301, 722, 657, 34], [98, 34], [657, 34], null],
+              ["StaticText", "Watchdog timeout (0 = off, --watchdog-s) (s):", [6, 766, 409, 28], [6, 766, 409, 28], [409, 28], [409, 28], [408, 28]],
+              ["TextCtrl", "", [421, 764, 537, 34], [421, 764, 537, 34], [98, 34], [537, 34], null],
+              ["StaticText", "Initial session path (--initial-session):", [6, 808, 335, 28], [6, 808, 335, 28], [335, 28], [335, 28], [334, 28]],
+              ["TextCtrl", "", [347, 806, 611, 34], [347, 806, 611, 34], [98, 34], [611, 34], null],
+              ["StaticText", "Incremental scope:", [6, 850, 179, 28], [6, 850, 179, 28], [179, 28], [179, 28], [178, 28]],
+              ["Choice", "", [191, 848, 767, 42], [191, 848, 767, 42], [175, 42], [767, 42], null],
+              ["CheckBox", "Keep existing copper (--incremental)", [4, 898, 954, 32], [4, 898, 954, 32], [362, 32], [954, 32], [334, 28]],
+              ["CheckBox", "Drop dangling copper (--drop-dangling)", [4, 938, 954, 32], [4, 938, 954, 32], [391, 32], [954, 32], [363, 28]],
+              ["StaticText", "Only nets (--only-nets):", [6, 980, 208, 28], [6, 980, 208, 28], [208, 28], [208, 28], [207, 28]],
+              ["TextCtrl", "", [220, 978, 738, 34], [220, 978, 738, 34], [98, 34], [738, 34], null],
+              ["StaticText", "Only parts (--only-parts):", [6, 1022, 224, 28], [6, 1022, 224, 28], [224, 28], [224, 28], [223, 28]],
+              ["TextCtrl", "", [236, 1020, 722, 34], [236, 1020, 722, 34], [98, 34], [722, 34], null],
+              ["StaticText", "Reroute nets (--reroute-nets):", [6, 1064, 268, 28], [6, 1064, 268, 28], [268, 28], [268, 28], [267, 28]],
+              ["TextCtrl", "", [280, 1062, 678, 34], [280, 1062, 678, 34], [98, 34], [678, 34], null],
+              ["StaticText", "Skip nets (--skip-net):", [6, 1106, 193, 28], [6, 1106, 193, 28], [193, 28], [193, 28], [192, 28]],
+              ["TextCtrl", "", [205, 1104, 753, 34], [205, 1104, 753, 34], [98, 34], [753, 34], null]
+            ]
+          },
+          "Rules/Advanced": {
+            "client": [962, 501],
+            "virtual": [962, 501],
+            "editors": 10,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Design rules, neckdown control, keep-away, layer costs, and disclosed fab escalation.", [6, 6, 950, 28], [6, 6, 950, 28], [787, 28], [950, 28], [786, 28]],
+              ["CheckBox", "Strict sizes (default on)", [4, 44, 954, 32], [4, 44, 954, 32], [237, 32], [954, 32], [209, 28]],
+              ["StaticText", "No-neckdown classes:", [6, 86, 207, 28], [6, 86, 207, 28], [207, 28], [207, 28], [206, 28]],
+              ["TextCtrl", "", [219, 84, 739, 34], [219, 84, 739, 34], [98, 34], [739, 34], null],
+              ["StaticText", "Keep-away rules:", [6, 128, 157, 28], [6, 128, 157, 28], [157, 28], [157, 28], [156, 28]],
+              ["TextCtrl", "", [169, 126, 789, 34], [169, 126, 789, 34], [98, 34], [789, 34], null],
+              ["StaticText", "Per-layer cost multipliers:", [6, 170, 236, 28], [6, 170, 236, 28], [236, 28], [236, 28], [235, 28]],
+              ["TextCtrl", "", [248, 168, 710, 34], [248, 168, 710, 34], [98, 34], [710, 34], null],
+              ["StaticText", "Protected nets:", [6, 212, 141, 28], [6, 212, 141, 28], [141, 28], [141, 28], [140, 28]],
+              ["TextCtrl", "", [153, 210, 805, 34], [153, 210, 805, 34], [98, 34], [805, 34], null],
+              ["StaticText", "Obstacle zones:", [6, 254, 147, 28], [6, 254, 147, 28], [147, 28], [147, 28], [146, 28]],
+              ["TextCtrl", "", [159, 252, 799, 34], [159, 252, 799, 34], [98, 34], [799, 34], null],
+              ["StaticText", "Fab capability tier:", [6, 296, 168, 28], [6, 296, 168, 28], [168, 28], [168, 28], [167, 28]],
+              ["Choice", "", [180, 294, 778, 42], [180, 294, 778, 42], [130, 42], [778, 42], null],
+              ["StaticText", "Disclosed fab-tier escalation:", [6, 346, 267, 28], [6, 346, 267, 28], [267, 28], [267, 28], [266, 28]],
+              ["Choice", "", [279, 344, 679, 42], [279, 344, 679, 42], [318, 42], [679, 42], null],
+              ["StaticText", "Neckdown zone radius (--neckdown-um) (um):", [6, 396, 427, 28], [6, 396, 427, 28], [427, 28], [427, 28], [426, 28]],
+              ["TextCtrl", "", [439, 394, 519, 34], [439, 394, 519, 34], [98, 34], [519, 34], null],
+              ["StaticText", "Clearance safety margin (--clearance-margin-um) (um):", [6, 438, 507, 28], [6, 438, 507, 28], [507, 28], [507, 28], [506, 28]],
+              ["TextCtrl", "", [519, 436, 439, 34], [519, 436, 439, 34], [98, 34], [439, 34], null]
+            ]
+          },
+          "Differential": {
+            "client": [962, 501],
+            "virtual": [962, 501],
+            "editors": 8,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Coupled differential pair routing, impedance/skew targets, and return-via checks.", [6, 6, 950, 28], [6, 6, 950, 28], [751, 28], [950, 28], [750, 28]],
+              ["CheckBox", "Enable differential pair routing", [4, 44, 954, 32], [4, 44, 954, 32], [310, 32], [954, 32], [282, 28]],
+              ["StaticText", "Pair routing mode:", [6, 86, 174, 28], [6, 86, 174, 28], [174, 28], [174, 28], [173, 28]],
+              ["Choice", "", [186, 84, 772, 42], [186, 84, 772, 42], [190, 42], [772, 42], null],
+              ["StaticText", "Target differential impedance (ohm):", [6, 136, 339, 28], [6, 136, 339, 28], [339, 28], [339, 28], [338, 28]],
+              ["TextCtrl", "", [351, 134, 607, 34], [351, 134, 607, 34], [98, 34], [607, 34], null],
+              ["StaticText", "Impedance tolerance (%):", [6, 178, 237, 28], [6, 178, 237, 28], [237, 28], [237, 28], [236, 28]],
+              ["TextCtrl", "", [249, 176, 709, 34], [249, 176, 709, 34], [98, 34], [709, 34], null],
+              ["StaticText", "Max intra-pair skew (delay) (ps):", [6, 220, 294, 28], [6, 220, 294, 28], [294, 28], [294, 28], [293, 28]],
+              ["TextCtrl", "", [306, 218, 652, 34], [306, 218, 652, 34], [98, 34], [652, 34], null],
+              ["StaticText", "Max intra-pair skew (length) (mm):", [6, 262, 320, 28], [6, 262, 320, 28], [320, 28], [320, 28], [319, 28]],
+              ["TextCtrl", "", [332, 260, 626, 34], [332, 260, 626, 34], [98, 34], [626, 34], null],
+              ["CheckBox", "Check ground return vias", [4, 302, 954, 32], [4, 302, 954, 32], [262, 32], [954, 32], [234, 28]],
+              ["StaticText", "Explicit differential pairs:", [6, 344, 229, 28], [6, 344, 229, 28], [229, 28], [229, 28], [228, 28]],
+              ["TextCtrl", "", [241, 342, 717, 34], [241, 342, 717, 34], [98, 34], [717, 34], null]
+            ]
+          },
+          "Fanout": {
+            "client": [962, 501],
+            "virtual": [962, 501],
+            "editors": 8,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "BGA/QFN package escapes, directional escape lanes, and partial-span vias.", [6, 6, 950, 28], [6, 6, 950, 28], [691, 28], [950, 28], [690, 28]],
+              ["CheckBox", "Fine-pitch escape planner (--escape-planner)", [4, 44, 954, 32], [4, 44, 954, 32], [435, 32], [954, 32], [407, 28]],
+              ["CheckBox", "Directional escape lanes", [4, 84, 954, 32], [4, 84, 954, 32], [253, 32], [954, 32], [225, 28]],
+              ["StaticText", "BGA escape mode:", [6, 126, 176, 28], [6, 126, 176, 28], [176, 28], [176, 28], [175, 28]],
+              ["Choice", "", [188, 124, 770, 42], [188, 124, 770, 42], [137, 42], [770, 42], null],
+              ["StaticText", "QFN escape mode:", [6, 176, 176, 28], [6, 176, 176, 28], [176, 28], [176, 28], [175, 28]],
+              ["Choice", "", [188, 174, 770, 42], [188, 174, 770, 42], [140, 42], [770, 42], null],
+              ["StaticText", "BGA footprint references:", [6, 226, 238, 28], [6, 226, 238, 28], [238, 28], [238, 28], [237, 28]],
+              ["TextCtrl", "", [250, 224, 708, 34], [250, 224, 708, 34], [98, 34], [708, 34], null],
+              ["StaticText", "QFN footprint references:", [6, 268, 238, 28], [6, 268, 238, 28], [238, 28], [238, 28], [237, 28]],
+              ["TextCtrl", "", [250, 266, 708, 34], [250, 266, 708, 34], [98, 34], [708, 34], null],
+              ["StaticText", "Partial-span via type:", [6, 310, 192, 28], [6, 310, 192, 28], [192, 28], [192, 28], [191, 28]],
+              ["Choice", "", [204, 308, 754, 42], [204, 308, 754, 42], [116, 42], [754, 42], null],
+              ["StaticText", "Via span layer pair (TOP:BOT):", [6, 360, 275, 28], [6, 360, 275, 28], [275, 28], [275, 28], [274, 28]],
+              ["TextCtrl", "", [287, 358, 671, 34], [287, 358, 671, 34], [98, 34], [671, 34], null]
+            ]
+          },
+          "Planes": {
+            "client": [962, 501],
+            "virtual": [962, 501],
+            "editors": 9,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Automatic/explicit power planes, via sharing, current sizing, stitching, and refill checks.", [6, 6, 950, 28], [6, 6, 950, 28], [802, 28], [950, 28], [801, 28]],
+              ["CheckBox", "Auto-detect power/GND planes (--auto-planes)", [4, 44, 954, 32], [4, 44, 954, 32], [456, 32], [954, 32], [428, 28]],
+              ["StaticText", "Explicit NET:LAYER planes (--plane):", [6, 86, 321, 28], [6, 86, 321, 28], [321, 28], [321, 28], [320, 28]],
+              ["TextCtrl", "", [333, 84, 625, 34], [333, 84, 625, 34], [98, 34], [625, 34], null],
+              ["StaticText", "Plane via sharing radius (--plane-share) (um):", [6, 128, 412, 28], [6, 128, 412, 28], [412, 28], [412, 28], [411, 28]],
+              ["TextCtrl", "", [424, 126, 534, 34], [424, 126, 534, 34], [98, 34], [534, 34], null],
+              ["StaticText", "Solid-connect plane nets (--plane-solid-nets):", [6, 170, 408, 28], [6, 170, 408, 28], [408, 28], [408, 28], [407, 28]],
+              ["TextCtrl", "", [420, 168, 538, 34], [420, 168, 538, 34], [98, 34], [538, 34], null],
+              ["StaticText", "Per-net current specs NET=AMPS:", [6, 212, 311, 28], [6, 212, 311, 28], [311, 28], [311, 28], [310, 28]],
+              ["TextCtrl", "", [323, 210, 635, 34], [323, 210, 635, 34], [98, 34], [635, 34], null],
+              ["StaticText", "Allowed temperature rise (C):", [6, 254, 271, 28], [6, 254, 271, 28], [271, 28], [271, 28], [270, 28]],
+              ["TextCtrl", "", [283, 252, 675, 34], [283, 252, 675, 34], [98, 34], [675, 34], null],
+              ["StaticText", "Plane stitching via pitch (mm):", [6, 296, 279, 28], [6, 296, 279, 28], [279, 28], [279, 28], [278, 28]],
+              ["TextCtrl", "", [291, 294, 667, 34], [291, 294, 667, 34], [98, 34], [667, 34], null],
+              ["CheckBox", "Verify KiCad zone refill", [4, 336, 954, 32], [4, 336, 954, 32], [234, 32], [954, 32], [206, 28]],
+              ["CheckBox", "Recover starved thermal pads", [4, 376, 954, 32], [4, 376, 954, 32], [304, 32], [954, 32], [276, 28]]
+            ]
+          },
+          "Matching/Audit": {
+            "client": [962, 501],
+            "virtual": [962, 501],
+            "editors": 10,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Length/delay matching, electrical & hygiene audits, teardrops, drill limits, and HTML report.", [6, 6, 950, 28], [6, 6, 950, 28], [826, 28], [950, 28], [825, 28]],
+              ["CheckBox", "Enable length matching", [4, 44, 954, 32], [4, 44, 954, 32], [247, 32], [954, 32], [219, 28]],
+              ["CheckBox", "Delay/time matching", [4, 84, 954, 32], [4, 84, 954, 32], [222, 32], [954, 32], [194, 28]],
+              ["StaticText", "Length matching groups:", [6, 126, 234, 28], [6, 126, 234, 28], [234, 28], [234, 28], [233, 28]],
+              ["TextCtrl", "", [246, 124, 712, 34], [246, 124, 712, 34], [98, 34], [712, 34], null],
+              ["CheckBox", "Run stackup impedance audit", [4, 166, 954, 32], [4, 166, 954, 32], [302, 32], [954, 32], [274, 28]],
+              ["CheckBox", "Run signal-integrity reference/return audit", [4, 206, 954, 32], [4, 206, 954, 32], [418, 32], [954, 32], [390, 28]],
+              ["CheckBox", "Run copper/mask/silk hygiene audit", [4, 246, 954, 32], [4, 246, 954, 32], [360, 32], [954, 32], [332, 28]],
+              ["CheckBox", "Add teardrops", [4, 286, 954, 32], [4, 286, 954, 32], [161, 32], [954, 32], [133, 28]],
+              ["StaticText", "Max drill diameter (0 = off) (mm):", [6, 328, 306, 28], [6, 328, 306, 28], [306, 28], [306, 28], [305, 28]],
+              ["TextCtrl", "", [318, 326, 640, 34], [318, 326, 640, 34], [98, 34], [640, 34], null],
+              ["StaticText", "Selective-color HTML audit report path:", [6, 370, 361, 28], [6, 370, 361, 28], [361, 28], [361, 28], [360, 28]],
+              ["TextCtrl", "", [373, 368, 585, 34], [373, 368, 585, 34], [98, 34], [585, 34], null],
+              ["CheckBox", "Selective-color highlighting in HTML audit", [4, 410, 954, 32], [4, 410, 954, 32], [411, 32], [954, 32], [383, 28]]
+            ]
+          },
+          "Log/Plan": {
+            "client": [962, 501],
+            "virtual": [962, 501],
+            "editors": 7,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Declarative JSON routing plan preview/load/save, replayable CLI command, and rolling log.", [6, 6, 950, 28], [6, 6, 950, 28], [838, 28], [950, 28], [837, 28]],
+              ["StaticText", "Input routing plan JSON:", [6, 46, 226, 28], [6, 46, 226, 28], [226, 28], [226, 28], [225, 28]],
+              ["TextCtrl", "", [238, 44, 720, 34], [238, 44, 720, 34], [98, 34], [720, 34], null],
+              ["StaticText", "Save routing plan JSON:", [6, 88, 219, 28], [6, 88, 219, 28], [219, 28], [219, 28], [218, 28]],
+              ["TextCtrl", "", [231, 86, 727, 34], [231, 86, 727, 34], [98, 34], [727, 34], null],
+              ["StaticText", "JSON route report path (--report):", [6, 130, 305, 28], [6, 130, 305, 28], [305, 28], [305, 28], [304, 28]],
+              ["TextCtrl", "", [317, 128, 641, 34], [317, 128, 641, 34], [98, 34], [641, 34], null],
+              ["CheckBox", "Verbose router output (--verbose)", [4, 170, 954, 32], [4, 170, 954, 32], [337, 32], [954, 32], [309, 28]],
+              ["StaticText", "Rolling log viewer capacity:", [6, 212, 250, 28], [6, 212, 250, 28], [250, 28], [250, 28], [249, 28]],
+              ["TextCtrl", "", [262, 210, 696, 34], [262, 210, 696, 34], [98, 34], [696, 34], null],
+              ["StaticText", "Pipeline stage execution order:", [6, 254, 286, 28], [6, 254, 286, 28], [286, 28], [286, 28], [285, 28]],
+              ["TextCtrl", "", [298, 252, 660, 34], [298, 252, 660, 34], [98, 34], [660, 34], null],
+              ["StaticText", "Explicit per-stage enablement overrides:", [6, 296, 373, 28], [6, 296, 373, 28], [373, 28], [373, 28], [372, 28]],
+              ["TextCtrl", "", [385, 294, 573, 34], [385, 294, 573, 34], [98, 34], [573, 34], null]
+            ]
+          }
+        },
+        "exports": {
+          "autoroute": {
+            "export_ms": 1049,
+            "timer_events": 39,
+            "max_gap_ms": 41,
+            "dsn_bytes": 522247,
+            "argv": ["hyperroute", "--input", "kit-dev-coldfire-xilinx_5213.dsn", "--output", "kit-dev-coldfire-xilinx_5213.ses", "--report", "kit-dev-coldfire-xilinx_5213.route.json", "--skip-net", "GND", "--skip-net", "+3.3V", "--time-limit-s", "300", "--autoroute", "--threads", "2", "--edge-clearance-um", "10.0", "--min-clearance-um", "100.0", "--hole-clearance-um", "0.0", "--hole-to-hole-um", "250.0", "--plan-report", "kit-dev-coldfire-xilinx_5213.plan.report.json", "--progress"]
+          },
+          "plan": {
+            "export_ms": 1072,
+            "timer_events": 39,
+            "max_gap_ms": 41,
+            "dsn_bytes": 522242,
+            "argv": ["hyperroute", "--input", "kit-dev-coldfire-xilinx_5213.dsn", "--output", "kit-dev-coldfire-xilinx_5213.ses", "--report", "kit-dev-coldfire-xilinx_5213.route.json", "--skip-net", "GND", "--skip-net", "+3.3V", "--time-limit-s", "300", "--plan", "selected-1e3f83f95e4c5a1fd2812d04eb60ce48fb2bfc5c27415250e23380723da9818d.json", "--threads", "2", "--edge-clearance-um", "10.0", "--min-clearance-um", "100.0", "--hole-clearance-um", "0.0", "--hole-to-hole-um", "250.0", "--plan-report", "kit-dev-coldfire-xilinx_5213.plan.report.json", "--progress"]
+          }
+        }
+      },
+      {
+        "dpi": 192,
+        "kicad": "10.0.9 (10.0.9-10.0.9~ubuntu26.04.1)",
+        "wx": "4.2.4 gtk3 (phoenix) wxWidgets 3.2.9",
+        "display": [1920, 1080],
+        "tracks": 2934,
+        "vias": 253,
+        "zone": {
+          "zones": 3,
+          "new": [],
+          "restored_ids": true,
+          "violations": [160, 160, 160],
+          "opens": 0
+        },
+        "issues": {
+          "actions": [],
+          "Auto": [],
+          "Route": [],
+          "Rules/Advanced": [],
+          "Differential": [],
+          "Fanout": [],
+          "Planes": [],
+          "Matching/Audit": [],
+          "Log/Plan": []
+        },
+        "dialog": [0, 0, 980, 680],
+        "notebook": [8, 8, 964, 404],
+        "scale": 1.0,
+        "font": [108, 37],
+        "actions": {
+          "client": [980, 680],
+          "virtual": [980, 680],
+          "widgets": [
+            ["Button", "Compare Default and Autoroute", [312, 432, 433, 47], [312, 432, 433, 47], [433, 47], [433, 47], [399, 37]],
+            ["Button", "Inspect Selected Pair", [12, 491, 295, 47], [12, 491, 295, 47], [295, 47], [295, 47], [261, 37]],
+            ["Button", "Describe Your Board", [12, 432, 288, 47], [12, 432, 288, 47], [288, 47], [288, 47], [254, 37]],
+            ["Button", "Preview Route", [12, 562, 213, 47], [12, 562, 213, 47], [213, 47], [213, 47], [179, 37]],
+            ["Button", "Run Autoroute (--autoroute)", [237, 562, 381, 47], [237, 562, 381, 47], [381, 47], [381, 47], [347, 37]],
+            ["Button", "Run Plan (--plan)", [630, 562, 239, 47], [630, 562, 239, 47], [239, 47], [239, 47], [205, 37]],
+            ["Button", "Close", [12, 621, 102, 47], [12, 621, 102, 47], [102, 47], [102, 47], [68, 37]]
+          ]
+        },
+        "pages": {
+          "Auto": {
+            "client": [962, 358],
+            "virtual": [962, 358],
+            "editors": 4,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "Whole-board preset selector and grading/verdict gates.", [6, 6, 950, 37], [6, 6, 950, 37], [690, 37], [950, 37], [689, 37]],
+              ["StaticText", "Whole-board preset:", [6, 55, 255, 37], [6, 55, 255, 37], [255, 37], [255, 37], [254, 37]],
+              ["Choice", "", [267, 53, 691, 51], [267, 53, 691, 51], [402, 51], [691, 51], null],
+              ["CheckBox", "Emit single designer verdict", [4, 112, 954, 41], [4, 112, 954, 41], [374, 41], [954, 41], [346, 37]],
+              ["CheckBox", "Enable stage improvement gate", [4, 161, 954, 41], [4, 161, 954, 41], [427, 41], [954, 41], [399, 37]],
+              ["CheckBox", "Rollback stage on regression", [4, 210, 954, 41], [4, 210, 954, 41], [386, 41], [954, 41], [358, 37]]
+            ]
+          },
+          "Route": {
+            "client": [962, 358],
+            "virtual": [1022, 1353],
+            "editors": 26,
+            "initial_horizontal_overflow": [0, 1, 2, 3, 4, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 25, 27, 29, 31, 33, 35, 36, 37, 39, 41, 43, 45],
+            "right_after_scroll": 937,
+            "widgets": [
+              ["StaticText", "Core routing engine, parallelism, checkpoints, live viewer, and incremental scope.", [6, 6, 1010, 37], [6, 6, 1010, 37], [1010, 37], [1010, 37], [1009, 37]],
+              ["CheckBox", "Wide-batch Jacobi routing (--wide-batch)", [4, 53, 1014, 41], [4, 53, 1014, 41], [528, 41], [1014, 41], [500, 37]],
+              ["CheckBox", "Parallel A* (--parallel-astar)", [4, 102, 1014, 41], [4, 102, 1014, 41], [365, 41], [1014, 41], [337, 37]],
+              ["CheckBox", "Coarse global router (--global-route)", [4, 151, 1014, 41], [4, 151, 1014, 41], [478, 41], [1014, 41], [450, 37]],
+              ["CheckBox", "Parallel bus corridors (--bus-corridors)", [4, 200, 1014, 41], [4, 200, 1014, 41], [502, 41], [1014, 41], [474, 37]],
+              ["StaticText", "User.* guide layers (--guide-layer):", [6, 251, 425, 37], [6, 251, 425, 37], [425, 37], [425, 37], [424, 37]],
+              ["TextCtrl", "", [437, 249, 581, 41], [437, 249, 581, 41], [98, 39], [581, 41], null],
+              ["StaticText", "Guide corridor mode (--guide-mode):", [6, 300, 460, 37], [6, 300, 460, 37], [460, 37], [460, 37], [459, 37]],
+              ["Choice", "", [472, 298, 546, 51], [472, 298, 546, 51], [98, 51], [546, 51], null],
+              ["StaticText", "Closed-loop placement mode (--place):", [6, 359, 481, 37], [6, 359, 481, 37], [481, 37], [481, 37], [480, 37]],
+              ["Choice", "", [493, 357, 525, 51], [493, 357, 525, 51], [138, 51], [525, 51], null],
+              ["StaticText", "Placement correction rounds (--place-rounds):", [6, 418, 571, 37], [6, 418, 571, 37], [571, 37], [571, 37], [570, 37]],
+              ["TextCtrl", "", [583, 416, 435, 41], [583, 416, 435, 41], [98, 39], [435, 41], null],
+              ["StaticText", "Floorplan JSON path (--floorplan):", [6, 467, 414, 37], [6, 467, 414, 37], [414, 37], [414, 37], [413, 37]],
+              ["TextCtrl", "", [426, 465, 592, 41], [426, 465, 592, 41], [98, 39], [592, 41], null],
+              ["StaticText", "Deterministic portfolio size (--portfolio):", [6, 516, 495, 37], [6, 516, 495, 37], [495, 37], [495, 37], [494, 37]],
+              ["TextCtrl", "", [507, 514, 511, 41], [507, 514, 511, 41], [98, 39], [511, 41], null],
+              ["StaticText", "Worker threads (0 = auto, --threads):", [6, 565, 452, 37], [6, 565, 452, 37], [452, 37], [452, 37], [451, 37]],
+              ["TextCtrl", "", [464, 563, 554, 41], [464, 563, 554, 41], [98, 39], [554, 41], null],
+              ["StaticText", "Max negotiation iterations (--max-iterations):", [6, 614, 561, 37], [6, 614, 561, 37], [561, 37], [561, 37], [560, 37]],
+              ["TextCtrl", "", [573, 612, 445, 41], [573, 612, 445, 41], [98, 39], [445, 41], null],
+              ["StaticText", "Clearance factor for the route stage (--plan):", [6, 663, 548, 37], [6, 663, 548, 37], [548, 37], [548, 37], [547, 37]],
+              ["TextCtrl", "", [560, 661, 458, 41], [560, 661, 458, 41], [98, 39], [458, 41], null],
+              ["StaticText", "Optional wall-clock limit (0 = unlimited) (s):", [6, 712, 530, 37], [6, 712, 530, 37], [530, 37], [530, 37], [529, 37]],
+              ["TextCtrl", "", [542, 710, 476, 41], [542, 710, 476, 41], [98, 39], [476, 41], null],
+              ["CheckBox", "Enable live browser viewer (--live)", [4, 759, 1014, 41], [4, 759, 1014, 41], [445, 41], [1014, 41], [417, 37]],
+              ["StaticText", "Live viewer port (0 = auto, --live-port):", [6, 810, 469, 37], [6, 810, 469, 37], [469, 37], [469, 37], [468, 37]],
+              ["TextCtrl", "", [481, 808, 537, 41], [481, 808, 537, 41], [98, 39], [537, 41], null],
+              ["StaticText", "Checkpoint path (--checkpoint):", [6, 859, 389, 37], [6, 859, 389, 37], [389, 37], [389, 37], [388, 37]],
+              ["TextCtrl", "", [401, 857, 617, 41], [401, 857, 617, 41], [98, 39], [617, 41], null],
+              ["StaticText", "Watchdog timeout (0 = off, --watchdog-s) (s):", [6, 908, 554, 37], [6, 908, 554, 37], [554, 37], [554, 37], [553, 37]],
+              ["TextCtrl", "", [566, 906, 452, 41], [566, 906, 452, 41], [98, 39], [452, 41], null],
+              ["StaticText", "Initial session path (--initial-session):", [6, 957, 455, 37], [6, 957, 455, 37], [455, 37], [455, 37], [454, 37]],
+              ["TextCtrl", "", [467, 955, 551, 41], [467, 955, 551, 41], [98, 39], [551, 41], null],
+              ["StaticText", "Incremental scope:", [6, 1006, 239, 37], [6, 1006, 239, 37], [239, 37], [239, 37], [238, 37]],
+              ["Choice", "", [251, 1004, 767, 51], [251, 1004, 767, 51], [222, 51], [767, 51], null],
+              ["CheckBox", "Keep existing copper (--incremental)", [4, 1063, 1014, 41], [4, 1063, 1014, 41], [480, 41], [1014, 41], [452, 37]],
+              ["CheckBox", "Drop dangling copper (--drop-dangling)", [4, 1112, 1014, 41], [4, 1112, 1014, 41], [516, 41], [1014, 41], [488, 37]],
+              ["StaticText", "Only nets (--only-nets):", [6, 1163, 284, 37], [6, 1163, 284, 37], [284, 37], [284, 37], [283, 37]],
+              ["TextCtrl", "", [296, 1161, 722, 41], [296, 1161, 722, 41], [98, 39], [722, 41], null],
+              ["StaticText", "Only parts (--only-parts):", [6, 1212, 306, 37], [6, 1212, 306, 37], [306, 37], [306, 37], [305, 37]],
+              ["TextCtrl", "", [318, 1210, 700, 41], [318, 1210, 700, 41], [98, 39], [700, 41], null],
+              ["StaticText", "Reroute nets (--reroute-nets):", [6, 1261, 364, 37], [6, 1261, 364, 37], [364, 37], [364, 37], [363, 37]],
+              ["TextCtrl", "", [376, 1259, 642, 41], [376, 1259, 642, 41], [98, 39], [642, 41], null],
+              ["StaticText", "Skip nets (--skip-net):", [6, 1310, 262, 37], [6, 1310, 262, 37], [262, 37], [262, 37], [261, 37]],
+              ["TextCtrl", "", [274, 1308, 744, 41], [274, 1308, 744, 41], [98, 39], [744, 41], null]
+            ]
+          },
+          "Rules/Advanced": {
+            "client": [962, 358],
+            "virtual": [1071, 559],
+            "editors": 10,
+            "initial_horizontal_overflow": [0, 1, 3, 5, 7, 9, 11, 13, 15, 17, 19],
+            "right_after_scroll": 938,
+            "widgets": [
+              ["StaticText", "Design rules, neckdown control, keep-away, layer costs, and disclosed fab escalation.", [6, 6, 1059, 37], [6, 6, 1059, 37], [1059, 37], [1059, 37], [1058, 37]],
+              ["CheckBox", "Strict sizes (default on)", [4, 53, 1063, 41], [4, 53, 1063, 41], [312, 41], [1063, 41], [284, 37]],
+              ["StaticText", "No-neckdown classes:", [6, 104, 276, 37], [6, 104, 276, 37], [276, 37], [276, 37], [275, 37]],
+              ["TextCtrl", "", [288, 102, 779, 41], [288, 102, 779, 41], [98, 39], [779, 41], null],
+              ["StaticText", "Keep-away rules:", [6, 153, 214, 37], [6, 153, 214, 37], [214, 37], [214, 37], [213, 37]],
+              ["TextCtrl", "", [226, 151, 841, 41], [226, 151, 841, 41], [98, 39], [841, 41], null],
+              ["StaticText", "Per-layer cost multipliers:", [6, 202, 321, 37], [6, 202, 321, 37], [321, 37], [321, 37], [320, 37]],
+              ["TextCtrl", "", [333, 200, 734, 41], [333, 200, 734, 41], [98, 39], [734, 41], null],
+              ["StaticText", "Protected nets:", [6, 251, 190, 37], [6, 251, 190, 37], [190, 37], [190, 37], [189, 37]],
+              ["TextCtrl", "", [202, 249, 865, 41], [202, 249, 865, 41], [98, 39], [865, 41], null],
+              ["StaticText", "Obstacle zones:", [6, 300, 198, 37], [6, 300, 198, 37], [198, 37], [198, 37], [197, 37]],
+              ["TextCtrl", "", [210, 298, 857, 41], [210, 298, 857, 41], [98, 39], [857, 41], null],
+              ["StaticText", "Fab capability tier:", [6, 349, 230, 37], [6, 349, 230, 37], [230, 37], [230, 37], [229, 37]],
+              ["Choice", "", [242, 347, 825, 51], [242, 347, 825, 51], [161, 51], [825, 51], null],
+              ["StaticText", "Disclosed fab-tier escalation:", [6, 408, 360, 37], [6, 408, 360, 37], [360, 37], [360, 37], [359, 37]],
+              ["Choice", "", [372, 406, 695, 51], [372, 406, 695, 51], [411, 51], [695, 51], null],
+              ["StaticText", "Neckdown zone radius (--neckdown-um) (um):", [6, 467, 572, 37], [6, 467, 572, 37], [572, 37], [572, 37], [571, 37]],
+              ["TextCtrl", "", [584, 465, 483, 41], [584, 465, 483, 41], [98, 39], [483, 41], null],
+              ["StaticText", "Clearance safety margin (--clearance-margin-um) (um):", [6, 516, 684, 37], [6, 516, 684, 37], [684, 37], [684, 37], [683, 37]],
+              ["TextCtrl", "", [696, 514, 371, 41], [696, 514, 371, 41], [98, 39], [371, 41], null]
+            ]
+          },
+          "Differential": {
+            "client": [962, 358],
+            "virtual": [1024, 451],
+            "editors": 8,
+            "initial_horizontal_overflow": [0, 1, 3, 5, 7, 9, 11, 12, 14],
+            "right_after_scroll": 939,
+            "widgets": [
+              ["StaticText", "Coupled differential pair routing, impedance/skew targets, and return-via checks.", [6, 6, 1012, 37], [6, 6, 1012, 37], [1012, 37], [1012, 37], [1011, 37]],
+              ["CheckBox", "Enable differential pair routing", [4, 53, 1016, 41], [4, 53, 1016, 41], [409, 41], [1016, 41], [381, 37]],
+              ["StaticText", "Pair routing mode:", [6, 104, 234, 37], [6, 104, 234, 37], [234, 37], [234, 37], [233, 37]],
+              ["Choice", "", [246, 102, 774, 51], [246, 102, 774, 51], [241, 51], [774, 51], null],
+              ["StaticText", "Target differential impedance (ohm):", [6, 163, 456, 37], [6, 163, 456, 37], [456, 37], [456, 37], [455, 37]],
+              ["TextCtrl", "", [468, 161, 552, 41], [468, 161, 552, 41], [98, 39], [552, 41], null],
+              ["StaticText", "Impedance tolerance (%):", [6, 212, 317, 37], [6, 212, 317, 37], [317, 37], [317, 37], [316, 37]],
+              ["TextCtrl", "", [329, 210, 691, 41], [329, 210, 691, 41], [98, 39], [691, 41], null],
+              ["StaticText", "Max intra-pair skew (delay) (ps):", [6, 261, 396, 37], [6, 261, 396, 37], [396, 37], [396, 37], [395, 37]],
+              ["TextCtrl", "", [408, 259, 612, 41], [408, 259, 612, 41], [98, 39], [612, 41], null],
+              ["StaticText", "Max intra-pair skew (length) (mm):", [6, 310, 430, 37], [6, 310, 430, 37], [430, 37], [430, 37], [429, 37]],
+              ["TextCtrl", "", [442, 308, 578, 41], [442, 308, 578, 41], [98, 39], [578, 41], null],
+              ["CheckBox", "Check ground return vias", [4, 357, 1016, 41], [4, 357, 1016, 41], [341, 41], [1016, 41], [313, 37]],
+              ["StaticText", "Explicit differential pairs:", [6, 408, 309, 37], [6, 408, 309, 37], [309, 37], [309, 37], [308, 37]],
+              ["TextCtrl", "", [321, 406, 699, 41], [321, 406, 699, 41], [98, 39], [699, 41], null]
+            ]
+          },
+          "Fanout": {
+            "client": [962, 358],
+            "virtual": [962, 471],
+            "editors": 8,
+            "initial_horizontal_overflow": [],
+            "widgets": [
+              ["StaticText", "BGA/QFN package escapes, directional escape lanes, and partial-span vias.", [6, 6, 950, 37], [6, 6, 950, 37], [931, 37], [950, 37], [930, 37]],
+              ["CheckBox", "Fine-pitch escape planner (--escape-planner)", [4, 53, 954, 41], [4, 53, 954, 41], [581, 41], [954, 41], [553, 37]],
+              ["CheckBox", "Directional escape lanes", [4, 102, 954, 41], [4, 102, 954, 41], [330, 41], [954, 41], [302, 37]],
+              ["StaticText", "BGA escape mode:", [6, 153, 234, 37], [6, 153, 234, 37], [234, 37], [234, 37], [233, 37]],
+              ["Choice", "", [246, 151, 712, 51], [246, 151, 712, 51], [171, 51], [712, 51], null],
+              ["StaticText", "QFN escape mode:", [6, 212, 236, 37], [6, 212, 236, 37], [236, 37], [236, 37], [235, 37]],
+              ["Choice", "", [248, 210, 710, 51], [248, 210, 710, 51], [174, 51], [710, 51], null],
+              ["StaticText", "BGA footprint references:", [6, 271, 317, 37], [6, 271, 317, 37], [317, 37], [317, 37], [316, 37]],
+              ["TextCtrl", "", [329, 269, 629, 41], [329, 269, 629, 41], [98, 39], [629, 41], null],
+              ["StaticText", "QFN footprint references:", [6, 320, 319, 37], [6, 320, 319, 37], [319, 37], [319, 37], [318, 37]],
+              ["TextCtrl", "", [331, 318, 627, 41], [331, 318, 627, 41], [98, 39], [627, 41], null],
+              ["StaticText", "Partial-span via type:", [6, 369, 263, 37], [6, 369, 263, 37], [263, 37], [263, 37], [262, 37]],
+              ["Choice", "", [275, 367, 683, 51], [275, 367, 683, 51], [141, 51], [683, 51], null],
+              ["StaticText", "Via span layer pair (TOP:BOT):", [6, 428, 371, 37], [6, 428, 371, 37], [371, 37], [371, 37], [370, 37]],
+              ["TextCtrl", "", [383, 426, 575, 41], [383, 426, 575, 41], [98, 39], [575, 41], null]
+            ]
+          },
+          "Planes": {
+            "client": [962, 358],
+            "virtual": [1094, 490],
+            "editors": 9,
+            "initial_horizontal_overflow": [0, 1, 3, 5, 7, 9, 11, 13, 14, 15],
+            "right_after_scroll": 937,
+            "widgets": [
+              ["StaticText", "Automatic/explicit power planes, via sharing, current sizing, stitching, and refill checks.", [6, 6, 1082, 37], [6, 6, 1082, 37], [1082, 37], [1082, 37], [1081, 37]],
+              ["CheckBox", "Auto-detect power/GND planes (--auto-planes)", [4, 53, 1086, 41], [4, 53, 1086, 41], [607, 41], [1086, 41], [579, 37]],
+              ["StaticText", "Explicit NET:LAYER planes (--plane):", [6, 104, 436, 37], [6, 104, 436, 37], [436, 37], [436, 37], [435, 37]],
+              ["TextCtrl", "", [448, 102, 642, 41], [448, 102, 642, 41], [98, 39], [642, 41], null],
+              ["StaticText", "Plane via sharing radius (--plane-share) (um):", [6, 153, 557, 37], [6, 153, 557, 37], [557, 37], [557, 37], [556, 37]],
+              ["TextCtrl", "", [569, 151, 521, 41], [569, 151, 521, 41], [98, 39], [521, 41], null],
+              ["StaticText", "Solid-connect plane nets (--plane-solid-nets):", [6, 202, 555, 37], [6, 202, 555, 37], [555, 37], [555, 37], [554, 37]],
+              ["TextCtrl", "", [567, 200, 523, 41], [567, 200, 523, 41], [98, 39], [523, 41], null],
+              ["StaticText", "Per-net current specs NET=AMPS:", [6, 251, 419, 37], [6, 251, 419, 37], [419, 37], [419, 37], [418, 37]],
+              ["TextCtrl", "", [431, 249, 659, 41], [431, 249, 659, 41], [98, 39], [659, 41], null],
+              ["StaticText", "Allowed temperature rise (C):", [6, 300, 364, 37], [6, 300, 364, 37], [364, 37], [364, 37], [363, 37]],
+              ["TextCtrl", "", [376, 298, 714, 41], [376, 298, 714, 41], [98, 39], [714, 41], null],
+              ["StaticText", "Plane stitching via pitch (mm):", [6, 349, 377, 37], [6, 349, 377, 37], [377, 37], [377, 37], [376, 37]],
+              ["TextCtrl", "", [389, 347, 701, 41], [389, 347, 701, 41], [98, 39], [701, 41], null],
+              ["CheckBox", "Verify KiCad zone refill", [4, 396, 1086, 41], [4, 396, 1086, 41], [307, 41], [1086, 41], [279, 37]],
+              ["CheckBox", "Recover starved thermal pads", [4, 445, 1086, 41], [4, 445, 1086, 41], [403, 41], [1086, 41], [375, 37]]
+            ]
+          },
+          "Matching/Audit": {
+            "client": [962, 358],
+            "virtual": [1132, 539],
+            "editors": 10,
+            "initial_horizontal_overflow": [0, 1, 2, 4, 5, 6, 7, 8, 10, 12, 13],
+            "right_after_scroll": 935,
+            "widgets": [
+              ["StaticText", "Length/delay matching, electrical & hygiene audits, teardrops, drill limits, and HTML report.", [6, 6, 1120, 37], [6, 6, 1120, 37], [1120, 37], [1120, 37], [1119, 37]],
+              ["CheckBox", "Enable length matching", [4, 53, 1124, 41], [4, 53, 1124, 41], [324, 41], [1124, 41], [296, 37]],
+              ["CheckBox", "Delay/time matching", [4, 102, 1124, 41], [4, 102, 1124, 41], [290, 41], [1124, 41], [262, 37]],
+              ["StaticText", "Length matching groups:", [6, 153, 314, 37], [6, 153, 314, 37], [314, 37], [314, 37], [313, 37]],
+              ["TextCtrl", "", [326, 151, 802, 41], [326, 151, 802, 41], [98, 39], [802, 41], null],
+              ["CheckBox", "Run stackup impedance audit", [4, 200, 1124, 41], [4, 200, 1124, 41], [397, 41], [1124, 41], [369, 37]],
+              ["CheckBox", "Run signal-integrity reference/return audit", [4, 249, 1124, 41], [4, 249, 1124, 41], [557, 41], [1124, 41], [529, 37]],
+              ["CheckBox", "Run copper/mask/silk hygiene audit", [4, 298, 1124, 41], [4, 298, 1124, 41], [476, 41], [1124, 41], [448, 37]],
+              ["CheckBox", "Add teardrops", [4, 347, 1124, 41], [4, 347, 1124, 41], [205, 41], [1124, 41], [177, 37]],
+              ["StaticText", "Max drill diameter (0 = off) (mm):", [6, 398, 412, 37], [6, 398, 412, 37], [412, 37], [412, 37], [411, 37]],
+              ["TextCtrl", "", [424, 396, 704, 41], [424, 396, 704, 41], [98, 39], [704, 41], null],
+              ["StaticText", "Selective-color HTML audit report path:", [6, 447, 491, 37], [6, 447, 491, 37], [491, 37], [491, 37], [490, 37]],
+              ["TextCtrl", "", [503, 445, 625, 41], [503, 445, 625, 41], [98, 39], [625, 41], null],
+              ["CheckBox", "Selective-color highlighting in HTML audit", [4, 494, 1124, 41], [4, 494, 1124, 41], [549, 41], [1124, 41], [521, 37]]
+            ]
+          },
+          "Log/Plan": {
+            "client": [962, 358],
+            "virtual": [1142, 392],
+            "editors": 7,
+            "initial_horizontal_overflow": [0, 1, 3, 5, 7, 8, 10, 12],
+            "right_after_scroll": 937,
+            "widgets": [
+              ["StaticText", "Declarative JSON routing plan preview/load/save, replayable CLI command, and rolling log.", [-170, 6, 1130, 37], [6, 6, 1130, 37], [1130, 37], [1130, 37], [1129, 37]],
+              ["StaticText", "Input routing plan JSON:", [-170, 55, 304, 37], [6, 55, 304, 37], [304, 37], [304, 37], [303, 37]],
+              ["TextCtrl", "", [140, 53, 822, 41], [316, 53, 822, 41], [98, 39], [822, 41], null],
+              ["StaticText", "Save routing plan JSON:", [-170, 104, 296, 37], [6, 104, 296, 37], [296, 37], [296, 37], [295, 37]],
+              ["TextCtrl", "", [132, 102, 830, 41], [308, 102, 830, 41], [98, 39], [830, 41], null],
+              ["StaticText", "JSON route report path (--report):", [-170, 153, 413, 37], [6, 153, 413, 37], [413, 37], [413, 37], [412, 37]],
+              ["TextCtrl", "", [249, 151, 713, 41], [425, 151, 713, 41], [98, 39], [713, 41], null],
+              ["CheckBox", "Verbose router output (--verbose)", [-172, 200, 1134, 41], [4, 200, 1134, 41], [446, 41], [1134, 41], [418, 37]],
+              ["StaticText", "Rolling log viewer capacity:", [-170, 251, 340, 37], [6, 251, 340, 37], [340, 37], [340, 37], [339, 37]],
+              ["TextCtrl", "", [176, 249, 786, 41], [352, 249, 786, 41], [98, 39], [786, 41], null],
+              ["StaticText", "Pipeline stage execution order:", [-170, 300, 387, 37], [6, 300, 387, 37], [387, 37], [387, 37], [386, 37]],
+              ["TextCtrl", "", [223, 298, 739, 41], [399, 298, 739, 41], [98, 39], [739, 41], null],
+              ["StaticText", "Explicit per-stage enablement overrides:", [-170, 349, 506, 37], [6, 349, 506, 37], [506, 37], [506, 37], [505, 37]],
+              ["TextCtrl", "", [342, 347, 620, 41], [518, 347, 620, 41], [98, 39], [620, 41], null]
+            ]
+          }
+        },
+        "exports": {
+          "autoroute": {
+            "export_ms": 1106,
+            "timer_events": 41,
+            "max_gap_ms": 40,
+            "dsn_bytes": 522247,
+            "argv": ["hyperroute", "--input", "kit-dev-coldfire-xilinx_5213.dsn", "--output", "kit-dev-coldfire-xilinx_5213.ses", "--report", "kit-dev-coldfire-xilinx_5213.route.json", "--skip-net", "GND", "--skip-net", "+3.3V", "--time-limit-s", "300", "--autoroute", "--threads", "2", "--edge-clearance-um", "10.0", "--min-clearance-um", "100.0", "--hole-clearance-um", "0.0", "--hole-to-hole-um", "250.0", "--plan-report", "kit-dev-coldfire-xilinx_5213.plan.report.json", "--progress"]
+          },
+          "plan": {
+            "export_ms": 1102,
+            "timer_events": 41,
+            "max_gap_ms": 40,
+            "dsn_bytes": 522242,
+            "argv": ["hyperroute", "--input", "kit-dev-coldfire-xilinx_5213.dsn", "--output", "kit-dev-coldfire-xilinx_5213.ses", "--report", "kit-dev-coldfire-xilinx_5213.route.json", "--skip-net", "GND", "--skip-net", "+3.3V", "--time-limit-s", "300", "--plan", "selected-1e3f83f95e4c5a1fd2812d04eb60ce48fb2bfc5c27415250e23380723da9818d.json", "--threads", "2", "--edge-clearance-um", "10.0", "--min-clearance-um", "100.0", "--hole-clearance-um", "0.0", "--hole-to-hole-um", "250.0", "--plan-report", "kit-dev-coldfire-xilinx_5213.plan.report.json", "--progress"]
+          }
+        }
+      }
+    ]
+  }
+}

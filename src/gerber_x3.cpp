@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <numbers>
 #include <set>
@@ -29,7 +30,7 @@ double decimal(Text s) {
         require(!s.starts_with('-'), "multiple signs");
     }
     double n = 0;
-    const auto r = std::from_chars(s.data(), s.data() + s.size(), n, std::chars_format::fixed);
+    const auto r = kr::from_chars_double(s.data(), s.data() + s.size(), n, std::chars_format::fixed);
     require(!s.empty() && r.ec == std::errc{} && r.ptr == s.data() + s.size() &&
             std::isfinite(n) && std::abs(n) < 1e10, "invalid decimal '" + std::string(s) + "'");
     return n;

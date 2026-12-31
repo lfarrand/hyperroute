@@ -1,0 +1,3533 @@
+{
+  "schema": 1,
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "scope": "Linux ub-5 functional/screen verification only \u2014 no StudyPC speed claim.",
+  "host": "ub-5",
+  "cpu": "AMD Ryzen 9 7940HS w/ Radeon 780M Graphics",
+  "kernel": "7.0.0-56-generic",
+  "compiler": "GCC 14.3.0 Release",
+  "kicad": "10.0.9",
+  "network": {
+    "board": "ecc83-pp",
+    "threads": 1,
+    "network_syscalls": 0,
+    "external_syscalls": 0,
+    "ses_sha256": "b9c3c96682cbf73ef61ce334923d82e8e0b53e7939230bdb11b8849f44b9cfe2"
+  },
+  "inputs": {
+    "ecc83-pp": {
+      "group": "demo",
+      "pcb_sha256": "0ab45f4f8c90ac877e3313a1888d875107f2be3fc2b2f40cfb7927873b35260c",
+      "project_sha256": "8a943fac4b0cc3ed4fa83ccc83a6e15b9326178845ada0aa906df63f0672e975",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "interf_u": {
+      "group": "demo",
+      "pcb_sha256": "a740ce7fde77ab6af191e23ece21e57d36bb3c29325879248520dcd9ab47b57e",
+      "project_sha256": "b9908a96e6113e6e51f488482108dc87aa5d9bcd838f9e3345c85e0db09bffa9",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "pic_programmer": {
+      "group": "demo",
+      "pcb_sha256": "1ca70b620506818eb0227e2863bbd573d1fec1672072dc43d0dbe8475e69c8fb",
+      "project_sha256": "6030132b7fdb0cf9c00967e173359fb2aeb735b9b6e6ea392fcea84e14c787a3",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "StickHub": {
+      "group": "demo",
+      "pcb_sha256": "cee5a90f8803791cc55498d2576ed1f3416060d37701a02d4ec2937073c76051",
+      "project_sha256": "6aab11fbfb87800e24865f043716eb881e06b7ba6f20aac97192098e6afbd1b7",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "150.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "multichannel_mixer-unrouted": {
+      "group": "demo",
+      "pcb_sha256": "149b2dce16e0f59adb78f87068f4137b7dafca0e991a0b21fdd967c873fd5ee9",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "complex_hierarchy": {
+      "group": "demo",
+      "pcb_sha256": "49e8e21ede3c360a85b789d99adb78000042649c1113118ce3b24c05148c635c",
+      "project_sha256": "ea3ff5029aacd7a97536a96341fee71903f4ea2d369031508d5af2b49fec94e3",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "group": "demo",
+      "pcb_sha256": "454cca80798a8e44ec5edc8f8045f0c0092241462305d901d58180ddc7638f70",
+      "project_sha256": "239797d8c9863de7a8d6f10cdab8b2ebeda00d4ae3ee0ebbcdc79a5111690cb0",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "video": {
+      "group": "demo",
+      "pcb_sha256": "b8ff7a949e6b744da59b48f0a8455f61d3f36990d632e9c76e83c2cd5db9e6d9",
+      "project_sha256": "3ae869985688e410f7c8501cc310db5eaa35cb591f33d272d478ac33d7fbdca9",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "cap_chain": {
+      "group": "krt",
+      "pcb_sha256": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "esp_prog": {
+      "group": "krt",
+      "pcb_sha256": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "fb_t2q_fresh": {
+      "group": "krt",
+      "pcb_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "project_sha256": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "fb_t2q_human": {
+      "group": "krt",
+      "pcb_sha256": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+      "project_sha256": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+      "rules": [
+        "--edge-clearance-um",
+        "0.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "127.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "fb_t2q_pairs": {
+      "group": "krt",
+      "pcb_sha256": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+      "project_sha256": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "fb_t2q_pairs2": {
+      "group": "krt",
+      "pcb_sha256": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+      "project_sha256": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "88.9",
+        "--hole-clearance-um",
+        "100.0",
+        "--hole-to-hole-um",
+        "127.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "flat_hierarchy": {
+      "group": "krt",
+      "pcb_sha256": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+      "project_sha256": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "200.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "glasgow_revC": {
+      "group": "krt",
+      "pcb_sha256": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+      "project_sha256": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+      "rules": [
+        "--edge-clearance-um",
+        "500.0",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "haasoscope_pro_max_test": {
+      "group": "krt",
+      "pcb_sha256": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "lvds_converter_dualclk": {
+      "group": "krt",
+      "pcb_sha256": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "orangecrab_ext_pll": {
+      "group": "krt",
+      "pcb_sha256": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "qfn_csi_underpad_diff": {
+      "group": "krt",
+      "pcb_sha256": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "qfn_diffpair_escape": {
+      "group": "krt",
+      "pcb_sha256": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "qfn_interior_pads": {
+      "group": "krt",
+      "pcb_sha256": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "qfn_underpad_coupling": {
+      "group": "krt",
+      "pcb_sha256": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "group": "krt",
+      "pcb_sha256": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "sonde_u": {
+      "group": "krt",
+      "pcb_sha256": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "splitflap_driver": {
+      "group": "krt",
+      "pcb_sha256": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "tigard": {
+      "group": "krt",
+      "pcb_sha256": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "ulx3s": {
+      "group": "krt",
+      "pcb_sha256": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "watchy": {
+      "group": "krt",
+      "pcb_sha256": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+      "project_sha256": null,
+      "rules": [],
+      "hydration": "hydrated"
+    },
+    "video-4x": {
+      "group": "tile",
+      "pcb_sha256": "f134fea09456239d81f3cf0e770979dc66b336e22fa902906ce2a03a53261349",
+      "project_sha256": "12ca73402faa8194cda2140af0ab851d79bc1e1ec1c7329691eb13eeec5d23b9",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "video-8x": {
+      "group": "tile",
+      "pcb_sha256": "a5960e6a84aa336b0d17e7ae2c4f24459399739bfc385e2554b934366fea69cb",
+      "project_sha256": "1fb0b07e06db9ecfe0453d4a876792ee0f851029ee8bfad08a5ccd9d8924609d",
+      "rules": [
+        "--edge-clearance-um",
+        "10.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "0.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "jetson-agx-thor-baseboard": {
+      "group": "large",
+      "pcb_sha256": "bc0426ccf33c2063cfd0c5d9de8a852d408ca7881a2e4f1860b4a097002c347f",
+      "project_sha256": "3a9efcc37ae6f7aecef16c51e7f40336acd54546a8a684dc3f6701183697ee4e",
+      "rules": [
+        "--edge-clearance-um",
+        "400.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "220.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--class-clearance-um",
+        "*diff*=1000.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "k410t-devboard": {
+      "group": "large",
+      "pcb_sha256": "2620197c8bebd6f08bdabf2cf84247c08666ff3cde0e906f5b05a1d71b9ca30f",
+      "project_sha256": "3afa30d9cc24c42b19d9d7ab887afc170f5feef9dc3ee13828c910a5780ced83",
+      "rules": [
+        "--edge-clearance-um",
+        "400.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "200.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "lpddr4-test-board": {
+      "group": "large",
+      "pcb_sha256": "515e85cf971d7634c3f30aedb631fc00b3b42dc00fb58c6e323b42431c08f99e",
+      "project_sha256": "28981ed5e868191f6441eb0b328ab6b4eff8dc5534c6d1da6a093aeff27b0288",
+      "rules": [
+        "--edge-clearance-um",
+        "50.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "250.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "polarfire-som": {
+      "group": "large",
+      "pcb_sha256": "ba12c07f07fcef5edaebf38de96a527f1c64b95ac799a11e033e0a5fcbc9c71d",
+      "project_sha256": "35d88b8845841ceddaa9cb45dc7aea78065a6733bc09d60b5863ba5d5dfd01b7",
+      "rules": [
+        "--edge-clearance-um",
+        "300.0",
+        "--min-clearance-um",
+        "90.0",
+        "--hole-clearance-um",
+        "190.0",
+        "--hole-to-hole-um",
+        "254.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "data-center-rdimm-ddr4-tester": {
+      "group": "large",
+      "pcb_sha256": "de397b73b29dec7a4f3e44868bc6abfed0f3be6622e27395ab272d0d0eae6b79",
+      "project_sha256": "59464410ccf42b2238a0869bc79eda7b23f15a5c373749ae51c65c5b5fac7a50",
+      "rules": [
+        "--edge-clearance-um",
+        "49.99999999999999",
+        "--min-clearance-um",
+        "0.0",
+        "--hole-clearance-um",
+        "150.0",
+        "--hole-to-hole-um",
+        "250.0",
+        "--class-clearance-um",
+        "40Ohm-se_DQ=100.0"
+      ],
+      "hydration": "hydrated"
+    },
+    "data-center-rdimm-ddr5-tester": {
+      "group": "large",
+      "pcb_sha256": "2d5e5a547689ca3fd14682c21f077e658007f5245c473c6598c4785c8adaa6dc",
+      "project_sha256": "bf66809ee42667212c29c0d4f2e704eaa3a93d0c2e9ac9584a86dddd1d173615",
+      "rules": [
+        "--edge-clearance-um",
+        "200.0",
+        "--min-clearance-um",
+        "100.0",
+        "--hole-clearance-um",
+        "150.0",
+        "--hole-to-hole-um",
+        "250.0"
+      ],
+      "hydration": "hydrated"
+    }
+  },
+  "item81": {
+    "status": "partial",
+    "video": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 1434,
+        "connections": 1458,
+        "tracks": 7287,
+        "track_mm": 33488.6,
+        "vias": 927,
+        "expansions": 1003230893,
+        "peak_rss_mib": 3827.703,
+        "runs": [
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1003230893,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "peak_rss_kib": 1511960,
+            "elapsed_s": 470.17,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false,
+            "minor_faults": 386685,
+            "major_faults": 1,
+            "voluntary_switches": 46,
+            "involuntary_switches": 5133
+          },
+          {
+            "threads": 4,
+            "workers": 4,
+            "expansions": 1003230893,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "peak_rss_kib": 3919568,
+            "elapsed_s": 208.52,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false
+          }
+        ]
+      },
+      "rnd": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 1434,
+        "connections": 1458,
+        "tracks": 7287,
+        "track_mm": 33488.6,
+        "vias": 927,
+        "expansions": 1057598784,
+        "peak_rss_mib": 3755.824,
+        "runs": [
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1057598784,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "peak_rss_kib": 1513604,
+            "elapsed_s": 722.97,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false
+          },
+          {
+            "threads": 4,
+            "workers": 4,
+            "expansions": 1057598784,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "peak_rss_kib": 3845964,
+            "elapsed_s": 261.58,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false
+          }
+        ],
+        "rnd_endgame": {
+          "rnd_decompose": true,
+          "parallel_endgame": false,
+          "rnd_regions": 0,
+          "rnd_portals_placed": 0,
+          "waves": 181,
+          "nets": 318,
+          "conflicts_deferred": 121
+        }
+      },
+      "delta_routed": 0
+    },
+    "tile_baselines": {
+      "video-4x": {
+        "dsn_sha256": "1005be6f3dd2ef1cd1815bc7d864856691f363c6e7c5461183b9520bc7eada48",
+        "unconnected": 5832,
+        "baseline_errors": 183
+      },
+      "video-8x": {
+        "dsn_sha256": "dbe4a213e7092d9be53c5d101980b1c243fe18b3bc39e1aabad8e96f3c6ae479",
+        "unconnected": 11664,
+        "baseline_errors": 215
+      }
+    },
+    "note": "Only video at 1 and 4 threads has both arms. The 1-thread default is shared with item 82. No tiled pair or repeated 16-thread screen completed."
+  },
+  "item82": {
+    "ecc83-pp": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 20,
+        "connections": 20,
+        "tracks": 36,
+        "track_mm": 206.0,
+        "vias": 0,
+        "expansions": 51955,
+        "peak_rss_mib": 50.105,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 9,
+            "expansions": 51955,
+            "ses_sha256": "b9c3c96682cbf73ef61ce334923d82e8e0b53e7939230bdb11b8849f44b9cfe2",
+            "peak_rss_kib": 51308,
+            "elapsed_s": 0.04,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 20,
+            "router_total": 20,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 51955,
+            "ses_sha256": "b9c3c96682cbf73ef61ce334923d82e8e0b53e7939230bdb11b8849f44b9cfe2",
+            "peak_rss_kib": 35916,
+            "elapsed_s": 0.04,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 20,
+            "router_total": 20,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 20,
+        "connections": 20,
+        "tracks": 36,
+        "track_mm": 206.0,
+        "vias": 0,
+        "expansions": 51955,
+        "peak_rss_mib": 52.562,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 9,
+            "expansions": 51955,
+            "ses_sha256": "b9c3c96682cbf73ef61ce334923d82e8e0b53e7939230bdb11b8849f44b9cfe2",
+            "peak_rss_kib": 53824,
+            "elapsed_s": 0.03,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 20,
+            "router_total": 20,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 51955,
+            "ses_sha256": "b9c3c96682cbf73ef61ce334923d82e8e0b53e7939230bdb11b8849f44b9cfe2",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 20,
+            "router_total": 20,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "interf_u": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 198,
+        "connections": 200,
+        "tracks": 1057,
+        "track_mm": 4698.3,
+        "vias": 86,
+        "expansions": 32889047,
+        "peak_rss_mib": 702.789,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 32889047,
+            "ses_sha256": "4c226a42a8303861b19552b3ac7ae727c4ebe411d03429410c0d835ebd39d7bd",
+            "peak_rss_kib": 719656,
+            "elapsed_s": 4.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 198,
+            "router_total": 200,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 32889047,
+            "ses_sha256": "4c226a42a8303861b19552b3ac7ae727c4ebe411d03429410c0d835ebd39d7bd",
+            "peak_rss_kib": 138748,
+            "elapsed_s": 9.84,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 198,
+            "router_total": 200,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 198,
+        "connections": 200,
+        "tracks": 1057,
+        "track_mm": 4698.3,
+        "vias": 86,
+        "expansions": 34477904,
+        "peak_rss_mib": 699.91,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 34477904,
+            "ses_sha256": "4c226a42a8303861b19552b3ac7ae727c4ebe411d03429410c0d835ebd39d7bd",
+            "peak_rss_kib": 716708,
+            "elapsed_s": 5.37,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 198,
+            "router_total": 200,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 34477904,
+            "ses_sha256": "4c226a42a8303861b19552b3ac7ae727c4ebe411d03429410c0d835ebd39d7bd",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 198,
+            "router_total": 200,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 2,
+          "zones": 1,
+          "candidates": 21,
+          "cores": 4,
+          "decisions": 11,
+          "expansions": 1572785,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 4,
+          "cdcl_calls": 20
+        }
+      },
+      "delta_routed": 0
+    },
+    "pic_programmer": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 125,
+        "connections": 125,
+        "tracks": 335,
+        "track_mm": 1781.5,
+        "vias": 4,
+        "expansions": 3247439,
+        "peak_rss_mib": 600.223,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 3247439,
+            "ses_sha256": "3629f030ac3929bbec42aba5eb22e117ef645f62c3dc9095a07fcac1f912e3c6",
+            "peak_rss_kib": 614628,
+            "elapsed_s": 1.28,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 125,
+            "router_total": 125,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 3247439,
+            "ses_sha256": "3629f030ac3929bbec42aba5eb22e117ef645f62c3dc9095a07fcac1f912e3c6",
+            "peak_rss_kib": 130524,
+            "elapsed_s": 1.26,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 125,
+            "router_total": 125,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 125,
+        "connections": 125,
+        "tracks": 335,
+        "track_mm": 1781.5,
+        "vias": 4,
+        "expansions": 3247439,
+        "peak_rss_mib": 570.371,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 3247439,
+            "ses_sha256": "3629f030ac3929bbec42aba5eb22e117ef645f62c3dc9095a07fcac1f912e3c6",
+            "peak_rss_kib": 584060,
+            "elapsed_s": 1.71,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 125,
+            "router_total": 125,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 3247439,
+            "ses_sha256": "3629f030ac3929bbec42aba5eb22e117ef645f62c3dc9095a07fcac1f912e3c6",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 125,
+            "router_total": 125,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "StickHub": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 222,
+        "connections": 226,
+        "tracks": 556,
+        "track_mm": 520.7,
+        "vias": 50,
+        "expansions": 8840897,
+        "peak_rss_mib": 182.348,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 8840897,
+            "ses_sha256": "a74fc608c969d7bc9e07c9443fb8cfc51830a8f4a9571987e2e4cb7874735c64",
+            "peak_rss_kib": 186724,
+            "elapsed_s": 3.21,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 222,
+            "router_total": 226,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 8840897,
+            "ses_sha256": "a74fc608c969d7bc9e07c9443fb8cfc51830a8f4a9571987e2e4cb7874735c64",
+            "peak_rss_kib": 55492,
+            "elapsed_s": 3.6,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 222,
+            "router_total": 226,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 223,
+        "connections": 226,
+        "tracks": 571,
+        "track_mm": 528.6,
+        "vias": 51,
+        "expansions": 9565523,
+        "peak_rss_mib": 180.598,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 9565523,
+            "ses_sha256": "e16bdf8378d305275b26006c3cbc024c6b86ae83eaa07d930a798a9f9476cabe",
+            "peak_rss_kib": 184932,
+            "elapsed_s": 2.99,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 223,
+            "router_total": 226,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 9565523,
+            "ses_sha256": "e16bdf8378d305275b26006c3cbc024c6b86ae83eaa07d930a798a9f9476cabe",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 223,
+            "router_total": 226,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 3,
+          "zones": 3,
+          "candidates": 59,
+          "cores": 15,
+          "decisions": 88,
+          "expansions": 724626,
+          "rejected": 0,
+          "commits": 1,
+          "gained": 1,
+          "zone_solves": 16,
+          "cdcl_calls": 63
+        }
+      },
+      "delta_routed": 1
+    },
+    "multichannel_mixer-unrouted": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 160,
+        "connections": 160,
+        "tracks": 424,
+        "track_mm": 1644.4,
+        "vias": 38,
+        "expansions": 4342918,
+        "peak_rss_mib": 982.199,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 4342918,
+            "ses_sha256": "e86743d263bf9c93cd10d01b89df42fbe714efa466565e9fba37b47c51f4d768",
+            "peak_rss_kib": 1005772,
+            "elapsed_s": 1.29,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 160,
+            "router_total": 160,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 4342918,
+            "ses_sha256": "e86743d263bf9c93cd10d01b89df42fbe714efa466565e9fba37b47c51f4d768",
+            "peak_rss_kib": 160720,
+            "elapsed_s": 1.69,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 160,
+            "router_total": 160,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 160,
+        "connections": 160,
+        "tracks": 424,
+        "track_mm": 1644.4,
+        "vias": 38,
+        "expansions": 4342918,
+        "peak_rss_mib": 988.445,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 4342918,
+            "ses_sha256": "e86743d263bf9c93cd10d01b89df42fbe714efa466565e9fba37b47c51f4d768",
+            "peak_rss_kib": 1012168,
+            "elapsed_s": 1.31,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 160,
+            "router_total": 160,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 4342918,
+            "ses_sha256": "e86743d263bf9c93cd10d01b89df42fbe714efa466565e9fba37b47c51f4d768",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 160,
+            "router_total": 160,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "complex_hierarchy": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 1,
+        "routed_errors": 1,
+        "new_violations": 0,
+        "routed": 112,
+        "connections": 112,
+        "tracks": 289,
+        "track_mm": 1172.7,
+        "vias": 1,
+        "expansions": 1029658,
+        "peak_rss_mib": 311.012,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 1029658,
+            "ses_sha256": "a8a908a8f66a9bebf75936d7c58c0d98e9c314472d3c220126a00991b045e402",
+            "peak_rss_kib": 318476,
+            "elapsed_s": 0.67,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 112,
+            "router_total": 112,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1029658,
+            "ses_sha256": "a8a908a8f66a9bebf75936d7c58c0d98e9c314472d3c220126a00991b045e402",
+            "peak_rss_kib": 81616,
+            "elapsed_s": 0.56,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 112,
+            "router_total": 112,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 1,
+        "routed_errors": 1,
+        "new_violations": 0,
+        "routed": 112,
+        "connections": 112,
+        "tracks": 289,
+        "track_mm": 1172.7,
+        "vias": 1,
+        "expansions": 1029658,
+        "peak_rss_mib": 328.684,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 1029658,
+            "ses_sha256": "a8a908a8f66a9bebf75936d7c58c0d98e9c314472d3c220126a00991b045e402",
+            "peak_rss_kib": 336572,
+            "elapsed_s": 0.51,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 112,
+            "router_total": 112,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1029658,
+            "ses_sha256": "a8a908a8f66a9bebf75936d7c58c0d98e9c314472d3c220126a00991b045e402",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 112,
+            "router_total": 112,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "kit-dev-coldfire-xilinx_5213": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 534,
+        "connections": 534,
+        "tracks": 2573,
+        "track_mm": 8702.8,
+        "vias": 359,
+        "expansions": 251654514,
+        "peak_rss_mib": 2433.348,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 251654514,
+            "ses_sha256": "b19bc4ec9479d17dd8281182fa771a490f77cc16b713a3c64c8a31d2e80ecee4",
+            "peak_rss_kib": 2491748,
+            "elapsed_s": 47.48,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 534,
+            "router_total": 534,
+            "stopped_early": false,
+            "minor_faults": 624579,
+            "major_faults": 0,
+            "voluntary_switches": 1800,
+            "involuntary_switches": 7103
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 251654514,
+            "ses_sha256": "b19bc4ec9479d17dd8281182fa771a490f77cc16b713a3c64c8a31d2e80ecee4",
+            "peak_rss_kib": 753484,
+            "elapsed_s": 134.95,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 534,
+            "router_total": 534,
+            "stopped_early": false,
+            "minor_faults": 189947,
+            "major_faults": 0,
+            "voluntary_switches": 50,
+            "involuntary_switches": 4807
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 534,
+        "connections": 534,
+        "tracks": 2573,
+        "track_mm": 8702.8,
+        "vias": 359,
+        "expansions": 251654514,
+        "peak_rss_mib": 2410.781,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 251654514,
+            "ses_sha256": "b19bc4ec9479d17dd8281182fa771a490f77cc16b713a3c64c8a31d2e80ecee4",
+            "peak_rss_kib": 2468640,
+            "elapsed_s": 66.67,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 534,
+            "router_total": 534,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 251654514,
+            "ses_sha256": "b19bc4ec9479d17dd8281182fa771a490f77cc16b713a3c64c8a31d2e80ecee4",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 534,
+            "router_total": 534,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "video": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 1434,
+        "connections": 1458,
+        "tracks": 7287,
+        "track_mm": 33488.6,
+        "vias": 927,
+        "expansions": 1003230893,
+        "peak_rss_mib": 5606.285,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 1003230893,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "peak_rss_kib": 5740836,
+            "elapsed_s": 321.45,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false,
+            "minor_faults": 1488777,
+            "major_faults": 0,
+            "voluntary_switches": 3324,
+            "involuntary_switches": 124644
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1003230893,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "peak_rss_kib": 1511960,
+            "elapsed_s": 470.17,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false,
+            "minor_faults": 386685,
+            "major_faults": 1,
+            "voluntary_switches": 46,
+            "involuntary_switches": 5133
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 1434,
+        "connections": 1458,
+        "tracks": 7287,
+        "track_mm": 33488.6,
+        "vias": 927,
+        "expansions": 1005264607,
+        "peak_rss_mib": 5647.676,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 1005264607,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "peak_rss_kib": 5783220,
+            "elapsed_s": 166.66,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1005264607,
+            "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1434,
+            "router_total": 1458,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 4,
+          "zones": 2,
+          "candidates": 43,
+          "cores": 3,
+          "decisions": 3,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 3,
+          "cdcl_calls": 10
+        }
+      },
+      "delta_routed": 0
+    },
+    "cap_chain": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 4,
+        "connections": 4,
+        "tracks": 8,
+        "track_mm": 26.9,
+        "vias": 0,
+        "expansions": 3252,
+        "peak_rss_mib": 40.477,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 4,
+            "expansions": 3252,
+            "ses_sha256": "3fb0954429178712959d82e7a9d24e33b9c8db8ec79d6aefbb8e6b514815a12f",
+            "peak_rss_kib": 41448,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 3252,
+            "ses_sha256": "3fb0954429178712959d82e7a9d24e33b9c8db8ec79d6aefbb8e6b514815a12f",
+            "peak_rss_kib": 35748,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 4,
+        "connections": 4,
+        "tracks": 8,
+        "track_mm": 26.9,
+        "vias": 0,
+        "expansions": 3252,
+        "peak_rss_mib": 41.742,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 4,
+            "expansions": 3252,
+            "ses_sha256": "3fb0954429178712959d82e7a9d24e33b9c8db8ec79d6aefbb8e6b514815a12f",
+            "peak_rss_kib": 42744,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 3252,
+            "ses_sha256": "3fb0954429178712959d82e7a9d24e33b9c8db8ec79d6aefbb8e6b514815a12f",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "esp_prog": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 1,
+        "routed_errors": 1,
+        "new_violations": 0,
+        "routed": 45,
+        "connections": 46,
+        "tracks": 132,
+        "track_mm": 274.5,
+        "vias": 14,
+        "expansions": 882569,
+        "peak_rss_mib": 72.945,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 882569,
+            "ses_sha256": "fe9fd1f203a03a16390bf6faa3bb59f61ea43fbab2b1ff3174fec8d9bc571bd6",
+            "peak_rss_kib": 74696,
+            "elapsed_s": 0.39,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 45,
+            "router_total": 46,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 882569,
+            "ses_sha256": "fe9fd1f203a03a16390bf6faa3bb59f61ea43fbab2b1ff3174fec8d9bc571bd6",
+            "peak_rss_kib": 38324,
+            "elapsed_s": 0.32,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 45,
+            "router_total": 46,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 1,
+        "routed_errors": 1,
+        "new_violations": 0,
+        "routed": 45,
+        "connections": 46,
+        "tracks": 132,
+        "track_mm": 274.5,
+        "vias": 14,
+        "expansions": 882569,
+        "peak_rss_mib": 69.426,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 882569,
+            "ses_sha256": "fe9fd1f203a03a16390bf6faa3bb59f61ea43fbab2b1ff3174fec8d9bc571bd6",
+            "peak_rss_kib": 71092,
+            "elapsed_s": 0.25,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 45,
+            "router_total": 46,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 882569,
+            "ses_sha256": "fe9fd1f203a03a16390bf6faa3bb59f61ea43fbab2b1ff3174fec8d9bc571bd6",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 45,
+            "router_total": 46,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 1,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "fb_t2q_fresh": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 115,
+        "connections": 139,
+        "tracks": 796,
+        "track_mm": 1038.3,
+        "vias": 124,
+        "expansions": 155665937,
+        "peak_rss_mib": 919.523,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 155665937,
+            "ses_sha256": "4aaac7f1cfcf3f4b6e0dfede18beda3491a42afd685edacb61d8a45aabe1ca39",
+            "peak_rss_kib": 941592,
+            "elapsed_s": 52.77,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 155665937,
+            "ses_sha256": "4aaac7f1cfcf3f4b6e0dfede18beda3491a42afd685edacb61d8a45aabe1ca39",
+            "peak_rss_kib": 146596,
+            "elapsed_s": 67.97,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 115,
+        "connections": 139,
+        "tracks": 796,
+        "track_mm": 1038.3,
+        "vias": 124,
+        "expansions": 157666801,
+        "peak_rss_mib": 912.336,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 157666801,
+            "ses_sha256": "4aaac7f1cfcf3f4b6e0dfede18beda3491a42afd685edacb61d8a45aabe1ca39",
+            "peak_rss_kib": 934232,
+            "elapsed_s": 42.97,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 157666801,
+            "ses_sha256": "4aaac7f1cfcf3f4b6e0dfede18beda3491a42afd685edacb61d8a45aabe1ca39",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 13,
+          "zones": 2,
+          "candidates": 50,
+          "cores": 9,
+          "decisions": 21,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 9,
+          "cdcl_calls": 36
+        }
+      },
+      "delta_routed": 0
+    },
+    "fb_t2q_human": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 118,
+        "connections": 139,
+        "tracks": 755,
+        "track_mm": 1033.2,
+        "vias": 115,
+        "expansions": 127439869,
+        "peak_rss_mib": 898.121,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 127439869,
+            "ses_sha256": "7c5aa271071395d6db3d2e60b78525992700b16080a5689fab8af1a3d1a25fc1",
+            "peak_rss_kib": 919676,
+            "elapsed_s": 44.18,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 118,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 127439869,
+            "ses_sha256": "7c5aa271071395d6db3d2e60b78525992700b16080a5689fab8af1a3d1a25fc1",
+            "peak_rss_kib": 138724,
+            "elapsed_s": 45.76,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 118,
+            "router_total": 139,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 119,
+        "connections": 139,
+        "tracks": 767,
+        "track_mm": 1041.8,
+        "vias": 121,
+        "expansions": 129440571,
+        "peak_rss_mib": 890.648,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 129440571,
+            "ses_sha256": "7736fc81e1b5768f8e54dfa9b404a37cfe04a74979b393dc5eaabdbe05fa803f",
+            "peak_rss_kib": 912024,
+            "elapsed_s": 25.68,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 119,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 129440571,
+            "ses_sha256": "7736fc81e1b5768f8e54dfa9b404a37cfe04a74979b393dc5eaabdbe05fa803f",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 119,
+            "router_total": 139,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 15,
+          "zones": 2,
+          "candidates": 43,
+          "cores": 7,
+          "decisions": 15,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 1,
+          "gained": 1,
+          "zone_solves": 8,
+          "cdcl_calls": 31
+        }
+      },
+      "delta_routed": 1
+    },
+    "fb_t2q_pairs": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 115,
+        "connections": 139,
+        "tracks": 796,
+        "track_mm": 1038.3,
+        "vias": 124,
+        "expansions": 155665937,
+        "peak_rss_mib": 916.453,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 155665937,
+            "ses_sha256": "0b169b98368d2e04fd453a81f957585f4ccb93a72c9b7824e4d20baa555d6ae4",
+            "peak_rss_kib": 938448,
+            "elapsed_s": 51.69,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 155665937,
+            "ses_sha256": "0b169b98368d2e04fd453a81f957585f4ccb93a72c9b7824e4d20baa555d6ae4",
+            "peak_rss_kib": 146184,
+            "elapsed_s": 67.71,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 115,
+        "connections": 139,
+        "tracks": 796,
+        "track_mm": 1038.3,
+        "vias": 124,
+        "expansions": 157666801,
+        "peak_rss_mib": 919.957,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 157666801,
+            "ses_sha256": "0b169b98368d2e04fd453a81f957585f4ccb93a72c9b7824e4d20baa555d6ae4",
+            "peak_rss_kib": 942036,
+            "elapsed_s": 44.73,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 157666801,
+            "ses_sha256": "0b169b98368d2e04fd453a81f957585f4ccb93a72c9b7824e4d20baa555d6ae4",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 115,
+            "router_total": 139,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 13,
+          "zones": 2,
+          "candidates": 50,
+          "cores": 9,
+          "decisions": 21,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 9,
+          "cdcl_calls": 36
+        }
+      },
+      "delta_routed": 0
+    },
+    "fb_t2q_pairs2": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 118,
+        "connections": 139,
+        "tracks": 665,
+        "track_mm": 981.2,
+        "vias": 103,
+        "expansions": 117590150,
+        "peak_rss_mib": 915.527,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 117590150,
+            "ses_sha256": "b4f16eace5814973ff4d9329111c37951da37871ff278aa5fc9d9a8e5565379c",
+            "peak_rss_kib": 937500,
+            "elapsed_s": 24.39,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 118,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 117590150,
+            "ses_sha256": "b4f16eace5814973ff4d9329111c37951da37871ff278aa5fc9d9a8e5565379c",
+            "peak_rss_kib": 139332,
+            "elapsed_s": 48.47,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 118,
+            "router_total": 139,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 118,
+        "connections": 139,
+        "tracks": 665,
+        "track_mm": 981.2,
+        "vias": 103,
+        "expansions": 119594707,
+        "peak_rss_mib": 920.156,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 119594707,
+            "ses_sha256": "b4f16eace5814973ff4d9329111c37951da37871ff278aa5fc9d9a8e5565379c",
+            "peak_rss_kib": 942240,
+            "elapsed_s": 30.34,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 118,
+            "router_total": 139,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 119594707,
+            "ses_sha256": "b4f16eace5814973ff4d9329111c37951da37871ff278aa5fc9d9a8e5565379c",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 118,
+            "router_total": 139,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 6,
+          "zones": 1,
+          "candidates": 28,
+          "cores": 5,
+          "decisions": 18,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 5,
+          "cdcl_calls": 20
+        }
+      },
+      "delta_routed": 0
+    },
+    "flat_hierarchy": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 2,
+        "routed_errors": 2,
+        "new_violations": 0,
+        "routed": 127,
+        "connections": 127,
+        "tracks": 330,
+        "track_mm": 1813.6,
+        "vias": 2,
+        "expansions": 5283367,
+        "peak_rss_mib": 447.902,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 5283367,
+            "ses_sha256": "e7d7f21837d3bf9b41d0cd791330cf8e2456ff1eb154ed515d900dfd4e426389",
+            "peak_rss_kib": 458652,
+            "elapsed_s": 2.32,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 127,
+            "router_total": 127,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 5283367,
+            "ses_sha256": "e7d7f21837d3bf9b41d0cd791330cf8e2456ff1eb154ed515d900dfd4e426389",
+            "peak_rss_kib": 306168,
+            "elapsed_s": 2.71,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 127,
+            "router_total": 127,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 2,
+        "routed_errors": 2,
+        "new_violations": 0,
+        "routed": 127,
+        "connections": 127,
+        "tracks": 330,
+        "track_mm": 1813.6,
+        "vias": 2,
+        "expansions": 5283367,
+        "peak_rss_mib": 448.359,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 5283367,
+            "ses_sha256": "e7d7f21837d3bf9b41d0cd791330cf8e2456ff1eb154ed515d900dfd4e426389",
+            "peak_rss_kib": 459120,
+            "elapsed_s": 2.41,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 127,
+            "router_total": 127,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 5283367,
+            "ses_sha256": "e7d7f21837d3bf9b41d0cd791330cf8e2456ff1eb154ed515d900dfd4e426389",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 127,
+            "router_total": 127,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "glasgow_revC": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 74,
+        "routed_errors": 74,
+        "new_violations": 0,
+        "routed": 739,
+        "connections": 811,
+        "tracks": 2278,
+        "track_mm": 3471.5,
+        "vias": 266,
+        "expansions": 233218779,
+        "peak_rss_mib": 1347.328,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 233218779,
+            "ses_sha256": "712d86396f7b10779b12abff2332e5cbdb06d83490709d645799163d0dd88780",
+            "peak_rss_kib": 1379664,
+            "elapsed_s": 59.38,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 807,
+            "router_total": 879,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 233218779,
+            "ses_sha256": "712d86396f7b10779b12abff2332e5cbdb06d83490709d645799163d0dd88780",
+            "peak_rss_kib": 199628,
+            "elapsed_s": 202.68,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 807,
+            "router_total": 879,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 74,
+        "routed_errors": 74,
+        "new_violations": 0,
+        "routed": 739,
+        "connections": 811,
+        "tracks": 2278,
+        "track_mm": 3471.5,
+        "vias": 266,
+        "expansions": 233921969,
+        "peak_rss_mib": 1353.164,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 233921969,
+            "ses_sha256": "712d86396f7b10779b12abff2332e5cbdb06d83490709d645799163d0dd88780",
+            "peak_rss_kib": 1385640,
+            "elapsed_s": 106.75,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 807,
+            "router_total": 879,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 233921969,
+            "ses_sha256": "712d86396f7b10779b12abff2332e5cbdb06d83490709d645799163d0dd88780",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 807,
+            "router_total": 879,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 16,
+          "zones": 1,
+          "candidates": 24,
+          "cores": 4,
+          "decisions": 15,
+          "expansions": 700874,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 4,
+          "cdcl_calls": 17
+        }
+      },
+      "delta_routed": 0
+    },
+    "haasoscope_pro_max_test": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 336,
+        "connections": 544,
+        "tracks": 987,
+        "track_mm": 2985.4,
+        "vias": 173,
+        "expansions": 2046280318,
+        "peak_rss_mib": 9036.316,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 2046280318,
+            "ses_sha256": "68420da2fc01bec71b7f82006d7fd1000e3b660372fdefe4ed191597aee326dd",
+            "peak_rss_kib": 9253188,
+            "elapsed_s": 352.23,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 336,
+            "router_total": 544,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 2046280318,
+            "ses_sha256": "68420da2fc01bec71b7f82006d7fd1000e3b660372fdefe4ed191597aee326dd",
+            "peak_rss_kib": 1133700,
+            "elapsed_s": 893.01,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 336,
+            "router_total": 544,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 336,
+        "connections": 544,
+        "tracks": 987,
+        "track_mm": 2985.4,
+        "vias": 173,
+        "expansions": 2048212857,
+        "peak_rss_mib": 9137.09,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 2048212857,
+            "ses_sha256": "68420da2fc01bec71b7f82006d7fd1000e3b660372fdefe4ed191597aee326dd",
+            "peak_rss_kib": 9356380,
+            "elapsed_s": 251.94,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 336,
+            "router_total": 544,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 2048212857,
+            "ses_sha256": "68420da2fc01bec71b7f82006d7fd1000e3b660372fdefe4ed191597aee326dd",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 336,
+            "router_total": 544,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 16,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 1920000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "lvds_converter_dualclk": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 54,
+        "connections": 54,
+        "tracks": 158,
+        "track_mm": 431.9,
+        "vias": 17,
+        "expansions": 1547820,
+        "peak_rss_mib": 159.352,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 14,
+            "expansions": 1547820,
+            "ses_sha256": "9efdb126cc0e7c5501b44f8257b734c5a3160c82aa4189d7e247ed2dda1485f3",
+            "peak_rss_kib": 163176,
+            "elapsed_s": 0.63,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 54,
+            "router_total": 54,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1547820,
+            "ses_sha256": "9efdb126cc0e7c5501b44f8257b734c5a3160c82aa4189d7e247ed2dda1485f3",
+            "peak_rss_kib": 50956,
+            "elapsed_s": 1.54,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 54,
+            "router_total": 54,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 54,
+        "connections": 54,
+        "tracks": 158,
+        "track_mm": 431.9,
+        "vias": 17,
+        "expansions": 1547820,
+        "peak_rss_mib": 160.879,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 14,
+            "expansions": 1547820,
+            "ses_sha256": "9efdb126cc0e7c5501b44f8257b734c5a3160c82aa4189d7e247ed2dda1485f3",
+            "peak_rss_kib": 164740,
+            "elapsed_s": 0.43,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 54,
+            "router_total": 54,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1547820,
+            "ses_sha256": "9efdb126cc0e7c5501b44f8257b734c5a3160c82aa4189d7e247ed2dda1485f3",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 54,
+            "router_total": 54,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "orangecrab_ext_pll": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 205,
+        "routed_errors": 205,
+        "new_violations": 0,
+        "routed": 542,
+        "connections": 735,
+        "tracks": 1409,
+        "track_mm": 1444.2,
+        "vias": 124,
+        "expansions": 220780953,
+        "peak_rss_mib": 755.535,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 220780953,
+            "ses_sha256": "ecd3a279256c71ba9f1399cd822072dfd275f0d771483d7efd8bbc7da7be7ec6",
+            "peak_rss_kib": 773668,
+            "elapsed_s": 73.51,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 547,
+            "router_total": 740,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 220780953,
+            "ses_sha256": "ecd3a279256c71ba9f1399cd822072dfd275f0d771483d7efd8bbc7da7be7ec6",
+            "peak_rss_kib": 117072,
+            "elapsed_s": 169.84,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 547,
+            "router_total": 740,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 205,
+        "routed_errors": 205,
+        "new_violations": 0,
+        "routed": 542,
+        "connections": 735,
+        "tracks": 1409,
+        "track_mm": 1444.2,
+        "vias": 124,
+        "expansions": 221110690,
+        "peak_rss_mib": 775.906,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 221110690,
+            "ses_sha256": "ecd3a279256c71ba9f1399cd822072dfd275f0d771483d7efd8bbc7da7be7ec6",
+            "peak_rss_kib": 794528,
+            "elapsed_s": 51.95,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 547,
+            "router_total": 740,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 221110690,
+            "ses_sha256": "ecd3a279256c71ba9f1399cd822072dfd275f0d771483d7efd8bbc7da7be7ec6",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 547,
+            "router_total": 740,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 16,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 329737,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "qfn_csi_underpad_diff": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 4,
+        "connections": 4,
+        "tracks": 16,
+        "track_mm": 74.2,
+        "vias": 3,
+        "expansions": 1511886,
+        "peak_rss_mib": 73.148,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 4,
+            "expansions": 1511886,
+            "ses_sha256": "e6f7e6ff7e805879c77f4886f96a3da96ce3f138e24a2912c64f4581ba006c46",
+            "peak_rss_kib": 74904,
+            "elapsed_s": 0.3,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1511886,
+            "ses_sha256": "e6f7e6ff7e805879c77f4886f96a3da96ce3f138e24a2912c64f4581ba006c46",
+            "peak_rss_kib": 49184,
+            "elapsed_s": 0.32,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 4,
+        "connections": 4,
+        "tracks": 16,
+        "track_mm": 74.2,
+        "vias": 3,
+        "expansions": 1511886,
+        "peak_rss_mib": 73.414,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 4,
+            "expansions": 1511886,
+            "ses_sha256": "e6f7e6ff7e805879c77f4886f96a3da96ce3f138e24a2912c64f4581ba006c46",
+            "peak_rss_kib": 75176,
+            "elapsed_s": 0.29,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1511886,
+            "ses_sha256": "e6f7e6ff7e805879c77f4886f96a3da96ce3f138e24a2912c64f4581ba006c46",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 4,
+            "router_total": 4,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "qfn_diffpair_escape": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 1,
+        "connections": 1,
+        "tracks": 1,
+        "track_mm": 0.3,
+        "vias": 0,
+        "expansions": 4,
+        "peak_rss_mib": 31.242,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 1,
+            "expansions": 4,
+            "ses_sha256": "6f23c29641e15a78f7bfe27d0095c46f4c84dea7db2a19a50297a6b8abd87c1e",
+            "peak_rss_kib": 31924,
+            "elapsed_s": 0.01,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1,
+            "router_total": 1,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 4,
+            "ses_sha256": "6f23c29641e15a78f7bfe27d0095c46f4c84dea7db2a19a50297a6b8abd87c1e",
+            "peak_rss_kib": 31992,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1,
+            "router_total": 1,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 1,
+        "connections": 1,
+        "tracks": 1,
+        "track_mm": 0.3,
+        "vias": 0,
+        "expansions": 4,
+        "peak_rss_mib": 31.312,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 1,
+            "expansions": 4,
+            "ses_sha256": "6f23c29641e15a78f7bfe27d0095c46f4c84dea7db2a19a50297a6b8abd87c1e",
+            "peak_rss_kib": 32064,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1,
+            "router_total": 1,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 4,
+            "ses_sha256": "6f23c29641e15a78f7bfe27d0095c46f4c84dea7db2a19a50297a6b8abd87c1e",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 1,
+            "router_total": 1,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "qfn_interior_pads": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 3,
+        "connections": 3,
+        "tracks": 3,
+        "track_mm": 1.4,
+        "vias": 0,
+        "expansions": 38,
+        "peak_rss_mib": 32.465,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 2,
+            "expansions": 38,
+            "ses_sha256": "fa37b2819cf1e739ed750096a3099008fe7d439ae042f6ac395e047d153cde12",
+            "peak_rss_kib": 33244,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 3,
+            "router_total": 3,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 38,
+            "ses_sha256": "fa37b2819cf1e739ed750096a3099008fe7d439ae042f6ac395e047d153cde12",
+            "peak_rss_kib": 32328,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 3,
+            "router_total": 3,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 3,
+        "connections": 3,
+        "tracks": 3,
+        "track_mm": 1.4,
+        "vias": 0,
+        "expansions": 38,
+        "peak_rss_mib": 33.047,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 2,
+            "expansions": 38,
+            "ses_sha256": "fa37b2819cf1e739ed750096a3099008fe7d439ae042f6ac395e047d153cde12",
+            "peak_rss_kib": 33840,
+            "elapsed_s": 0.02,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 3,
+            "router_total": 3,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 38,
+            "ses_sha256": "fa37b2819cf1e739ed750096a3099008fe7d439ae042f6ac395e047d153cde12",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 3,
+            "router_total": 3,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "qfn_underpad_coupling": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 0,
+        "connections": 0,
+        "tracks": 0,
+        "track_mm": 0.0,
+        "vias": 0,
+        "expansions": 0,
+        "peak_rss_mib": 31.012,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 1,
+            "expansions": 0,
+            "ses_sha256": "b1d10a193ca605569f4386e488396cf68026725d68382d7de61e45c9578f5e79",
+            "peak_rss_kib": 31648,
+            "elapsed_s": 0.01,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 0,
+            "router_total": 0,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 0,
+            "ses_sha256": "b1d10a193ca605569f4386e488396cf68026725d68382d7de61e45c9578f5e79",
+            "peak_rss_kib": 31756,
+            "elapsed_s": 0.01,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 0,
+            "router_total": 0,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 0,
+        "routed_errors": 0,
+        "new_violations": 0,
+        "routed": 0,
+        "connections": 0,
+        "tracks": 0,
+        "track_mm": 0.0,
+        "vias": 0,
+        "expansions": 0,
+        "peak_rss_mib": 31.0,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 1,
+            "expansions": 0,
+            "ses_sha256": "b1d10a193ca605569f4386e488396cf68026725d68382d7de61e45c9578f5e79",
+            "peak_rss_kib": 31744,
+            "elapsed_s": 0.01,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 0,
+            "router_total": 0,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 0,
+            "ses_sha256": "b1d10a193ca605569f4386e488396cf68026725d68382d7de61e45c9578f5e79",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 0,
+            "router_total": 0,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "rp2350_fpga_eensy_prePlane": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 104,
+        "routed_errors": 104,
+        "new_violations": 0,
+        "routed": 179,
+        "connections": 227,
+        "tracks": 670,
+        "track_mm": 756.8,
+        "vias": 79,
+        "expansions": 98788999,
+        "peak_rss_mib": 387.785,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 98788999,
+            "ses_sha256": "fd174a8e06fa6160abaa98caa915fd0c6dbe48f61fd34694fddd12f01b8383ad",
+            "peak_rss_kib": 397092,
+            "elapsed_s": 11.74,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 193,
+            "router_total": 241,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 98788999,
+            "ses_sha256": "fd174a8e06fa6160abaa98caa915fd0c6dbe48f61fd34694fddd12f01b8383ad",
+            "peak_rss_kib": 77416,
+            "elapsed_s": 35.92,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 193,
+            "router_total": 241,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 104,
+        "routed_errors": 104,
+        "new_violations": 0,
+        "routed": 179,
+        "connections": 227,
+        "tracks": 670,
+        "track_mm": 756.8,
+        "vias": 79,
+        "expansions": 99053691,
+        "peak_rss_mib": 396.93,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 99053691,
+            "ses_sha256": "fd174a8e06fa6160abaa98caa915fd0c6dbe48f61fd34694fddd12f01b8383ad",
+            "peak_rss_kib": 406456,
+            "elapsed_s": 14.72,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 193,
+            "router_total": 241,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 99053691,
+            "ses_sha256": "fd174a8e06fa6160abaa98caa915fd0c6dbe48f61fd34694fddd12f01b8383ad",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 193,
+            "router_total": 241,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 16,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 264692,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "sonde_u": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 35,
+        "routed_errors": 35,
+        "new_violations": 0,
+        "routed": 66,
+        "connections": 66,
+        "tracks": 156,
+        "track_mm": 527.7,
+        "vias": 3,
+        "expansions": 1221785,
+        "peak_rss_mib": 296.559,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 1221785,
+            "ses_sha256": "2f13b079191f266d49bf4e06f1802357706f680da9555e81b42437956abd9477",
+            "peak_rss_kib": 303676,
+            "elapsed_s": 0.56,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 66,
+            "router_total": 66,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1221785,
+            "ses_sha256": "2f13b079191f266d49bf4e06f1802357706f680da9555e81b42437956abd9477",
+            "peak_rss_kib": 71432,
+            "elapsed_s": 0.43,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 66,
+            "router_total": 66,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 35,
+        "routed_errors": 35,
+        "new_violations": 0,
+        "routed": 66,
+        "connections": 66,
+        "tracks": 156,
+        "track_mm": 527.7,
+        "vias": 3,
+        "expansions": 1221785,
+        "peak_rss_mib": 296.75,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 1221785,
+            "ses_sha256": "2f13b079191f266d49bf4e06f1802357706f680da9555e81b42437956abd9477",
+            "peak_rss_kib": 303872,
+            "elapsed_s": 0.42,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 66,
+            "router_total": 66,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 1221785,
+            "ses_sha256": "2f13b079191f266d49bf4e06f1802357706f680da9555e81b42437956abd9477",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 66,
+            "router_total": 66,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "splitflap_driver": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 5,
+        "routed_errors": 5,
+        "new_violations": 0,
+        "routed": 201,
+        "connections": 201,
+        "tracks": 649,
+        "track_mm": 2530.4,
+        "vias": 96,
+        "expansions": 9764432,
+        "peak_rss_mib": 727.23,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 9764432,
+            "ses_sha256": "f44347109377ce7f42ab9035db5e921e3e2bf39d9ec3165d749d04af3715b4d0",
+            "peak_rss_kib": 744684,
+            "elapsed_s": 2.33,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 201,
+            "router_total": 201,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 9764432,
+            "ses_sha256": "f44347109377ce7f42ab9035db5e921e3e2bf39d9ec3165d749d04af3715b4d0",
+            "peak_rss_kib": 124472,
+            "elapsed_s": 5.56,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 201,
+            "router_total": 201,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 5,
+        "routed_errors": 5,
+        "new_violations": 0,
+        "routed": 201,
+        "connections": 201,
+        "tracks": 649,
+        "track_mm": 2530.4,
+        "vias": 96,
+        "expansions": 9764432,
+        "peak_rss_mib": 725.238,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 9764432,
+            "ses_sha256": "f44347109377ce7f42ab9035db5e921e3e2bf39d9ec3165d749d04af3715b4d0",
+            "peak_rss_kib": 742644,
+            "elapsed_s": 2.39,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 201,
+            "router_total": 201,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 9764432,
+            "ses_sha256": "f44347109377ce7f42ab9035db5e921e3e2bf39d9ec3165d749d04af3715b4d0",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 201,
+            "router_total": 201,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "tigard": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 48,
+        "routed_errors": 48,
+        "new_violations": 0,
+        "routed": 290,
+        "connections": 290,
+        "tracks": 895,
+        "track_mm": 1614.7,
+        "vias": 108,
+        "expansions": 16395620,
+        "peak_rss_mib": 428.512,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 16395620,
+            "ses_sha256": "f0188af817fc5ac49e50a88967efac6ef742e9a451596bad26f27def78ab2e02",
+            "peak_rss_kib": 438796,
+            "elapsed_s": 2.95,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 311,
+            "router_total": 311,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 16395620,
+            "ses_sha256": "f0188af817fc5ac49e50a88967efac6ef742e9a451596bad26f27def78ab2e02",
+            "peak_rss_kib": 92720,
+            "elapsed_s": 5.4,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 311,
+            "router_total": 311,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 48,
+        "routed_errors": 48,
+        "new_violations": 0,
+        "routed": 290,
+        "connections": 290,
+        "tracks": 895,
+        "track_mm": 1614.7,
+        "vias": 108,
+        "expansions": 16395620,
+        "peak_rss_mib": 431.086,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 16395620,
+            "ses_sha256": "f0188af817fc5ac49e50a88967efac6ef742e9a451596bad26f27def78ab2e02",
+            "peak_rss_kib": 441432,
+            "elapsed_s": 2.26,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 311,
+            "router_total": 311,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 16395620,
+            "ses_sha256": "f0188af817fc5ac49e50a88967efac6ef742e9a451596bad26f27def78ab2e02",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 311,
+            "router_total": 311,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 0,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    },
+    "ulx3s": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 283,
+        "routed_errors": 283,
+        "new_violations": 0,
+        "routed": 689,
+        "connections": 827,
+        "tracks": 1981,
+        "track_mm": 4229.5,
+        "vias": 256,
+        "expansions": 502891487,
+        "peak_rss_mib": 1666.609,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 502891487,
+            "ses_sha256": "747eb3c5a74b5f47f43ea0b13b25086726ac93e5a96ab0f4550fa299efddc3b6",
+            "peak_rss_kib": 1706608,
+            "elapsed_s": 49.98,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 693,
+            "router_total": 831,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 502891487,
+            "ses_sha256": "747eb3c5a74b5f47f43ea0b13b25086726ac93e5a96ab0f4550fa299efddc3b6",
+            "peak_rss_kib": 245368,
+            "elapsed_s": 158.73,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 693,
+            "router_total": 831,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 283,
+        "routed_errors": 283,
+        "new_violations": 0,
+        "routed": 689,
+        "connections": 827,
+        "tracks": 1981,
+        "track_mm": 4229.5,
+        "vias": 256,
+        "expansions": 504900337,
+        "peak_rss_mib": 1671.383,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 504900337,
+            "ses_sha256": "747eb3c5a74b5f47f43ea0b13b25086726ac93e5a96ab0f4550fa299efddc3b6",
+            "peak_rss_kib": 1711496,
+            "elapsed_s": 51.25,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 693,
+            "router_total": 831,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 504900337,
+            "ses_sha256": "747eb3c5a74b5f47f43ea0b13b25086726ac93e5a96ab0f4550fa299efddc3b6",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 693,
+            "router_total": 831,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 14,
+          "zones": 1,
+          "candidates": 23,
+          "cores": 4,
+          "decisions": 23,
+          "expansions": 2000000,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 4,
+          "cdcl_calls": 19
+        }
+      },
+      "delta_routed": 0
+    },
+    "watchy": {
+      "default": {
+        "kicad": "10.0.9",
+        "baseline_errors": 219,
+        "routed_errors": 219,
+        "new_violations": 0,
+        "routed": 178,
+        "connections": 192,
+        "tracks": 497,
+        "track_mm": 688.1,
+        "vias": 73,
+        "expansions": 7190299,
+        "peak_rss_mib": 316.621,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 7190299,
+            "ses_sha256": "fd53cdd5d8f72e5e8e58f75dd6ea936a68b17cd189856a0ae418ca9c628826ba",
+            "peak_rss_kib": 324220,
+            "elapsed_s": 2.54,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 178,
+            "router_total": 192,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 7190299,
+            "ses_sha256": "fd53cdd5d8f72e5e8e58f75dd6ea936a68b17cd189856a0ae418ca9c628826ba",
+            "peak_rss_kib": 70912,
+            "elapsed_s": 2.83,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 178,
+            "router_total": 192,
+            "stopped_early": false
+          }
+        ]
+      },
+      "repair": {
+        "kicad": "10.0.9",
+        "baseline_errors": 219,
+        "routed_errors": 219,
+        "new_violations": 0,
+        "routed": 178,
+        "connections": 192,
+        "tracks": 497,
+        "track_mm": 688.1,
+        "vias": 73,
+        "expansions": 7190299,
+        "peak_rss_mib": 314.062,
+        "runs": [
+          {
+            "threads": 16,
+            "workers": 16,
+            "expansions": 7190299,
+            "ses_sha256": "fd53cdd5d8f72e5e8e58f75dd6ea936a68b17cd189856a0ae418ca9c628826ba",
+            "peak_rss_kib": 321600,
+            "elapsed_s": 1.65,
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 178,
+            "router_total": 192,
+            "stopped_early": false
+          },
+          {
+            "threads": 1,
+            "workers": 1,
+            "expansions": 7190299,
+            "ses_sha256": "fd53cdd5d8f72e5e8e58f75dd6ea936a68b17cd189856a0ae418ca9c628826ba",
+            "internal_violations": 0,
+            "dropped_nets": 0,
+            "router_routed": 178,
+            "router_total": 192,
+            "stopped_early": false,
+            "debugger": true
+          }
+        ],
+        "solver": {
+          "probes": 14,
+          "zones": 0,
+          "candidates": 0,
+          "cores": 0,
+          "decisions": 0,
+          "expansions": 0,
+          "rejected": 0,
+          "commits": 0,
+          "gained": 0,
+          "zone_solves": 0,
+          "cdcl_calls": 0
+        }
+      },
+      "delta_routed": 0
+    }
+  },
+  "item298": {
+    "perf_event_paranoid": 4,
+    "pmu": "permission_denied",
+    "samples": [
+      {
+        "board": "video",
+        "threads": 1,
+        "peak_rss_kib": 1511960,
+        "minor_faults": 386685,
+        "major_faults": 1,
+        "voluntary_switches": 46,
+        "involuntary_switches": 5133,
+        "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25"
+      },
+      {
+        "board": "video",
+        "threads": 16,
+        "peak_rss_kib": 5740836,
+        "minor_faults": 1488777,
+        "major_faults": 0,
+        "voluntary_switches": 3324,
+        "involuntary_switches": 124644,
+        "ses_sha256": "66380f7bf0126dbb88f91f9a72e9b3351048b66ea5b59b16ccdc7976ba7cbf25"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "threads": 1,
+        "peak_rss_kib": 753484,
+        "minor_faults": 189947,
+        "major_faults": 0,
+        "voluntary_switches": 50,
+        "involuntary_switches": 4807,
+        "ses_sha256": "b19bc4ec9479d17dd8281182fa771a490f77cc16b713a3c64c8a31d2e80ecee4"
+      },
+      {
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "threads": 16,
+        "peak_rss_kib": 2491748,
+        "minor_faults": 624579,
+        "major_faults": 0,
+        "voluntary_switches": 1800,
+        "involuntary_switches": 7103,
+        "ses_sha256": "b19bc4ec9479d17dd8281182fa771a490f77cc16b713a3c64c8a31d2e80ecee4"
+      }
+    ],
+    "raw_sha256": "9b441867f0b0ab5a97cc2074b2f5fabf0d51f7be173c5281fefadf36c661d724"
+  },
+  "item232": {
+    "status": "hydration_and_baselines_only",
+    "baselines": {
+      "jetson-agx-thor-baseboard": {
+        "dsn_sha256": "46f0720b5e71b4737dc2d19ddbd1640f113b6002518072fa3080c8c8ee4ecc49",
+        "unconnected": 3462,
+        "baseline_errors": 0
+      },
+      "k410t-devboard": {
+        "dsn_sha256": "b8ac41dbd0be365d2b877fa9e471097f3d85b65cfe6c237267534465967304d8",
+        "unconnected": 3231,
+        "baseline_errors": 8
+      },
+      "lpddr4-test-board": {
+        "dsn_sha256": "64438518bd2ff19c901d2aca485c1465a2308d7600e7fa5a2e70a39c1c08bb56",
+        "unconnected": 1331,
+        "baseline_errors": 24
+      },
+      "polarfire-som": {
+        "dsn_sha256": "1e751c07333589dfd888db22cff81b4b2b2e6edeb23192ea6a658aadcbe607ff",
+        "unconnected": 1667,
+        "baseline_errors": 2
+      },
+      "data-center-rdimm-ddr4-tester": {
+        "dsn_sha256": "feca468710efa9d22c2ef53b02647bd212293bae64dd92e36d7b57ea45a46f43",
+        "unconnected": 2209,
+        "baseline_errors": 0
+      },
+      "data-center-rdimm-ddr5-tester": {
+        "dsn_sha256": "ef3e3e9ae33718d1d5720048c848047f7e7b62dbcc96545d44fd98ddfb0c2e98",
+        "unconnected": 2544,
+        "baseline_errors": 0
+      }
+    },
+    "routes": {},
+    "note": "Jetson was interrupted. The other five routes did not start. The Jetson DSN log warned that layer-specific custom rules could not be carried."
+  },
+  "interruption": {
+    "time_utc": "2026-12-30T21:02:34Z",
+    "source": "systemd-oomd",
+    "signal": "SIGKILL",
+    "host_mem_total_kib": 27990820,
+    "host_swap_total_kib": 8388604,
+    "user_service_pressure_pct": 83.97,
+    "pressure_limit_pct": 50.0,
+    "above_limit_seconds_gt": 20,
+    "reclaim_activity": true,
+    "agent_scope_memory_peak": "15.7G",
+    "note": "The scope peak covers concurrent processes. No per-route RSS or completed session survived for the three interrupted defaults.",
+    "attempts": [
+      {
+        "board": "video-4x",
+        "mode": "default",
+        "threads": 1,
+        "last_watchdog": "watchdog: stage=second chance pass=0 elapsed=1800.2s total=3054.5s last_net=T02_/TVB5 last_conn=5598/5832"
+      },
+      {
+        "board": "video-8x",
+        "mode": "default",
+        "threads": 1,
+        "last_watchdog": "watchdog: stage=negotiate 16 pass=16 elapsed=1620.2s total=2458.6s last_net=T06_GND last_conn=11664/11664"
+      },
+      {
+        "board": "jetson-agx-thor-baseboard",
+        "mode": "default",
+        "threads": 16,
+        "last_watchdog": "watchdog: stage=cleanup second chance pass=0 elapsed=1080.1s total=1804.9s last_net=+3V3 last_conn=2784/3527"
+      }
+    ]
+  }
+}

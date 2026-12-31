@@ -29,6 +29,7 @@ import zipfile
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import check_release_zip  # noqa: E402
 import check_version  # noqa: E402
+from release_prompt_bundle import cli_files  # noqa: E402
 
 ROOT = check_version.ROOT
 # ZIP DOS timestamps cannot represent dates before 1980-01-01 00:00:00 UTC or after 2107-12-31.
@@ -138,6 +139,7 @@ def cli_entries(binary_path: str, platform: str, root: str = ROOT) -> list[tuple
         ("LICENSE", os.path.join(root, "LICENSE")),
         ("NOTICE", os.path.join(root, "NOTICE")),
         ("README.md", os.path.join(root, "README.md")),
+        *((name, os.path.join(root, name)) for name in cli_files(root)),
     ]
 
 

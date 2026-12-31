@@ -4,7 +4,11 @@
 #include "kr/input_sha256.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstdio>
+#ifdef __APPLE__
+#include <CommonCrypto/CommonDigest.h>
+#endif
 #include <fstream>
 #include <stdexcept>
 #include <string_view>
@@ -27,7 +31,50 @@ bool valid_digest(const std::string& value) {
 }
 
 std::string checksum(const Snapshot& bytes) {
+#ifdef __APPLE__
+    // Avoid staging another copy of the whole KV allocation on unified memory.
+    if (bytes.size() <= UINT32_MAX) {
+        unsigned char digest[CC_SHA256_DIGEST_LENGTH];
+        CC_SHA256(bytes.data(), static_cast<CC_LONG>(bytes.size()), digest);
+        constexpr char hex[] = "0123456789abcdef";
+        std::string result;
+        for (auto byte : digest) {
+            result += hex[byte >> 4];
+            result += hex[byte & 15];
+        }
+        return result;
+    }
+#endif
     return input_sha256(std::string_view(bytes.data(), bytes.size()));
+}
+
+// The first four fields have fixed width. Include the model pack (both
+// models and runtime format), board state, rules, evidence and KV encoding.
+std::string fingerprint(const KvPrefixKey& key) {
+    return input_sha256("slot0-v2:" + key.model_pack_sha256 + key.board_sha256 + key.rules_sha256 +
+                        key.datasheet_bundle_sha256 + key.kv_quant_type);
+}
+
+// RFC 2104 HMAC-SHA256 with a fixed 32-byte key. Authenticate the two
+// fixed-width hex digests together. The inner hash enters the outer hash raw.
+std::string authenticate(const std::string& key, std::string_view header) {
+    std::string inner(64, 0x36), outer(64, 0x5c);
+    for (std::size_t i = 0; i < key.size(); ++i) {
+        inner[i] ^= key[i];
+        outer[i] ^= key[i];
+    }
+    const auto hex = input_sha256(inner.append(header));
+    constexpr std::string_view digits = "0123456789abcdef";
+    for (std::size_t i = 0; i < hex.size(); i += 2)
+        outer.push_back(static_cast<char>(digits.find(hex[i]) * 16 + digits.find(hex[i + 1])));
+    return input_sha256(outer);
+}
+
+bool matches_tag(std::string_view stored, const std::string& expected) {
+    unsigned difference = 0;
+    for (std::size_t i = 0; i < 64; ++i)
+        difference |= static_cast<unsigned char>(stored[i] ^ expected[i]);
+    return difference == 0;
 }
 
 #ifdef _WIN32
@@ -185,10 +232,11 @@ bool safe_directory(const fs::path& root) {
 }
 
 constexpr auto filename = "slot0.kv";
+constexpr std::size_t chunk = 1 << 20;
 
 // A single rename publishes both the SHA-256 header and the binary payload.
-// The trusted copy of the digest stays in the manager, even for disk offload.
-bool publish(const fs::path& root, const Snapshot& bytes, const std::string& digest) {
+// Ephemeral offloads keep a trusted digest in memory. Persistent headers include a MAC.
+bool publish(const fs::path& root, const Snapshot& bytes, const std::string& digest, std::stop_token stop = {}) {
     if (!safe_directory(root)) return false;
     const auto target = root / filename;
     const auto temp = root / "slot0.tmp";
@@ -204,8 +252,11 @@ bool publish(const fs::path& root, const Snapshot& bytes, const std::string& dig
     if (!file) ::close(fd);
 #endif
     if (file) {
-        const bool written = std::fwrite(digest.data(), 1, digest.size(), file) == digest.size() &&
-                             std::fwrite(bytes.data(), 1, bytes.size(), file) == bytes.size();
+        bool written = std::fwrite(digest.data(), 1, digest.size(), file) == digest.size();
+        for (std::size_t pos = 0; written && pos < bytes.size(); pos += chunk) {
+            const auto count = std::min(chunk, bytes.size() - pos);
+            written = !stop.stop_requested() && std::fwrite(bytes.data() + pos, 1, count, file) == count;
+        }
         if (std::fclose(file) == 0 && written) {
             fs::rename(temp, target, ec);
             if (!ec) return true;
@@ -247,12 +298,17 @@ bool remove_disk(const fs::path& root) {
 
 Slot0Manager::Slot0Manager(Policy policy, Backend backend)
     : policy_(std::move(policy)), backend_(std::move(backend)) {
+    if (!policy_.persistence_key.empty() &&
+        (policy_.persistence_key.size() != 32 || !safe_directory(policy_.cache_directory) ||
+         !policy_.max_snapshot_bytes || policy_.max_snapshot_bytes > SIZE_MAX / 2))
+        throw std::invalid_argument("Invalid persistent slot configuration");
     if (!backend_.prefill || !backend_.save || !backend_.restore || !backend_.free_gpu ||
         !backend_.gpu_bytes || backend_.gpu_bytes() != 0)
         throw std::invalid_argument("Slot 0 needs a complete backend with an empty GPU slot");
 }
 
 Slot0Manager::~Slot0Manager() {
+    if (!policy_.persistence_key.empty()) stats_.disk_kv_bytes = 0;
     purge();
 }
 
@@ -287,6 +343,97 @@ bool Slot0Manager::purge() {
 
 Lease Slot0Manager::acquire_slot0(const KvPrefixKey& key, Consumer consumer, std::uint64_t now_ms) {
     const std::lock_guard lock(mutex_);
+    return acquire_locked(key, consumer, {}, false, now_ms);
+}
+
+bool Slot0Manager::prewarm(const KvPrefixKey& key, std::stop_token stop) {
+    const std::lock_guard lock(mutex_);
+    if (active() || stop.stop_requested() || !backend_.prewarm) return false;
+    return acquire_locked(key, Consumer::CopilotDrawer, stop, true, now_).id != 0;
+}
+
+bool Slot0Manager::yield_gpu(std::uint64_t budget_bytes) {
+    const std::lock_guard lock(mutex_);
+    if (stats_.gpu_kv_bytes <= budget_bytes) return true;
+    if (active()) return false;
+    // Never start a save while the foreground is waiting. A missing
+    // checkpoint is cheaper to rebuild in the next idle window.
+    if (!stats_.disk_kv_bytes || policy_.persistence_key.empty()) return purge();
+    return offload(true);
+}
+
+bool Slot0Manager::persist(const KvPrefixKey& key, const Snapshot& bytes, std::stop_token stop) {
+    if (stop.stop_requested() || bytes.empty() || bytes.size() > policy_.max_snapshot_bytes) return false;
+    const auto header = fingerprint(key) + checksum(bytes);
+    if (!publish(policy_.cache_directory, bytes, header + authenticate(policy_.persistence_key, header), stop))
+        return false;
+    stats_.disk_kv_bytes = bytes.size();
+    return true;
+}
+
+Acquisition Slot0Manager::restore_persistent(const KvPrefixKey& key, std::stop_token stop) {
+    using namespace std::chrono;
+    const auto start = steady_clock::now();
+    const auto& root = policy_.cache_directory;
+    if (!safe_directory(root)) return Acquisition::PurgeFailed;
+    const auto path = root / filename;
+    std::error_code ec;
+    const auto status = fs::symlink_status(path, ec);
+    if (status.type() == fs::file_type::not_found) {
+        stats_.disk_kv_bytes = 0;
+        return Acquisition::FreshPrefill;
+    }
+    auto reject = [&](bool stale) {
+        if (stale) ++stats_.stale_invalidations;
+        else ++stats_.corrupt_rejections;
+        if (!remove_disk(root)) return Acquisition::PurgeFailed;
+        stats_.disk_kv_bytes = 0;
+        return stale ? Acquisition::InvalidatedStale : Acquisition::CorruptSnapshotPurged;
+    };
+#ifdef _WIN32
+    if (GetFileAttributesW(path.c_str()) & FILE_ATTRIBUTE_REPARSE_POINT) return reject(false);
+#endif
+    if (!fs::is_regular_file(status) || fs::hard_link_count(path, ec) != 1) return reject(false);
+    std::string header(192, 0);
+    const auto size = fs::file_size(path, ec);
+    if (ec || size <= header.size() || size - header.size() > policy_.max_snapshot_bytes) return reject(false);
+    std::ifstream file(path, std::ios::binary);
+    const bool read = !!file.read(header.data(), 192);
+    const std::string_view view(header);
+    if (!read || !matches_tag(view.substr(128), authenticate(policy_.persistence_key, view.substr(0, 128)))) {
+        file.close();
+        return reject(false);
+    }
+    if (view.substr(0, 64) != fingerprint(key)) {
+        file.close();
+        return reject(true);
+    }
+    Snapshot bytes(static_cast<std::size_t>(size - header.size()));
+    for (std::size_t pos = 0; file && pos < bytes.size(); pos += chunk) {
+        if (stop.stop_requested()) return Acquisition::BackendFailure;
+        file.read(bytes.data() + pos, static_cast<std::streamsize>(std::min(chunk, bytes.size() - pos)));
+    }
+    const bool complete = file && file.peek() == EOF;
+    file.close();
+    if (!complete || checksum(bytes) != view.substr(64, 64)) return reject(false);
+    if (stop.stop_requested()) return Acquisition::BackendFailure;
+    const bool restored = backend_.restore(bytes);
+    stats_.gpu_kv_bytes = backend_.gpu_bytes();
+    if (!restored || !stats_.gpu_kv_bytes) {
+        if (!free_gpu()) return Acquisition::PurgeFailed;
+        return reject(false);
+    }
+    stats_.disk_kv_bytes = bytes.size();
+    stats_.residency = Residency::GpuResident;
+    ++stats_.restore_disk_count;
+    const auto elapsed = steady_clock::now() - start;
+    stats_.last_restore_us = duration_cast<microseconds>(elapsed).count();
+    if (elapsed > milliseconds(200)) ++stats_.restore_over_budget;
+    return Acquisition::RestoredFromDisk;
+}
+
+Lease Slot0Manager::acquire_locked(const KvPrefixKey& key, Consumer consumer, std::stop_token stop,
+                                   bool background, std::uint64_t now_ms) {
     const auto index = static_cast<std::size_t>(consumer);
     if (index >= leases_.size() || !valid_digest(key.model_pack_sha256) || !valid_digest(key.board_sha256) ||
         !valid_digest(key.rules_sha256) || !valid_digest(key.datasheet_bundle_sha256) ||
@@ -302,8 +449,10 @@ Lease Slot0Manager::acquire_slot0(const KvPrefixKey& key, Consumer consumer, std
         if (!purge()) return {Acquisition::PurgeFailed, consumer, 0};
     } else if (stats_.residency == Residency::GpuResident) {
         ++stats_.hit_gpu_count;
-        leases_[index] = ++sequence_;
+        if (!background) leases_[index] = ++sequence_;
         return {Acquisition::HitGpu, consumer, sequence_};
+    } else if (stats_.residency == Residency::DiskOffloaded && !policy_.persistence_key.empty()) {
+        stats_.residency = Residency::Evicted;
     } else {
         const bool disk = stats_.residency == Residency::DiskOffloaded;
         Snapshot bytes = disk ? read_disk(policy_.cache_directory, stats_.disk_kv_bytes, digest_)
@@ -330,8 +479,17 @@ Lease Slot0Manager::acquire_slot0(const KvPrefixKey& key, Consumer consumer, std
             stats_.residency = Residency::GpuResident;
         }
     }
+    if (stats_.residency == Residency::Evicted && !policy_.persistence_key.empty()) {
+        const auto disk = restore_persistent(key, stop);
+        if (disk == Acquisition::PurgeFailed || disk == Acquisition::BackendFailure) {
+            if (stats_.disk_kv_bytes && !stats_.gpu_kv_bytes) stats_.residency = Residency::DiskOffloaded;
+            return {disk, consumer, 0};
+        }
+        if (disk != Acquisition::FreshPrefill) result = disk;
+    }
     if (stats_.residency == Residency::Evicted) {
-        const bool filled = backend_.prefill(key);
+        if (stop.stop_requested()) return {Acquisition::BackendFailure, consumer, 0};
+        const bool filled = background ? backend_.prewarm(key, stop) : backend_.prefill(key);
         stats_.gpu_kv_bytes = backend_.gpu_bytes();
         if (!filled || !stats_.gpu_kv_bytes) {
             purge();
@@ -340,7 +498,12 @@ Lease Slot0Manager::acquire_slot0(const KvPrefixKey& key, Consumer consumer, std
         stats_.residency = Residency::GpuResident;
     }
     key_ = key;
-    leases_[index] = ++sequence_;
+    if (!policy_.persistence_key.empty() && !stats_.disk_kv_bytes && !stop.stop_requested() &&
+        !persist(key, backend_.save(), stop) && !stop.stop_requested())
+        ++stats_.snapshot_write_failures;
+    ++sequence_;
+    if (!background) leases_[index] = sequence_;
+    else idle_since_ = now_;
     return {result, consumer, sequence_};
 }
 
@@ -372,6 +535,13 @@ bool Slot0Manager::offload_to_disk() {
 
 bool Slot0Manager::offload(bool disk) {
     if (active()) return false;
+    if (!policy_.persistence_key.empty() && stats_.residency == Residency::GpuResident) {
+        if (!stats_.disk_kv_bytes && !persist(key_, backend_.save())) return false;
+        stats_.residency = Residency::Evicted;
+        if (!free_gpu()) return false;
+        stats_.residency = Residency::DiskOffloaded;
+        return true;
+    }
     if (stats_.residency == Residency::RamOffloaded && disk) {
         if (checksum(ram_) != digest_) {
             ++stats_.corrupt_rejections;
@@ -425,7 +595,7 @@ Telemetry Slot0Manager::telemetry() const {
 std::string to_json(const Telemetry& stats) {
     static constexpr std::array states{"Evicted", "GpuResident", "RamOffloaded", "DiskOffloaded"};
     using std::to_string;
-    return std::string("{\"schema_version\":1,\"residency\":\"") +
+    auto json = std::string("{\"schema_version\":1,\"residency\":\"") +
            states.at(static_cast<std::size_t>(stats.residency)) +
            "\",\"gpu_kv_bytes\":" + to_string(stats.gpu_kv_bytes) +
            ",\"ram_kv_bytes\":" + to_string(stats.ram_kv_bytes) +
@@ -435,7 +605,12 @@ std::string to_json(const Telemetry& stats) {
            ",\"restore_ram_count\":" + to_string(stats.restore_ram_count) +
            ",\"restore_disk_count\":" + to_string(stats.restore_disk_count) +
            ",\"stale_invalidations\":" + to_string(stats.stale_invalidations) +
-           ",\"corrupt_rejections\":" + to_string(stats.corrupt_rejections) + "}";
+           ",\"corrupt_rejections\":" + to_string(stats.corrupt_rejections);
+    if (stats.last_restore_us || stats.restore_over_budget || stats.snapshot_write_failures)
+        json += ",\"last_restore_us\":" + to_string(stats.last_restore_us) +
+                ",\"restore_over_budget\":" + to_string(stats.restore_over_budget) +
+                ",\"snapshot_write_failures\":" + to_string(stats.snapshot_write_failures);
+    return json + "}";
 }
 
 }  // namespace kr::ai_kv_offload

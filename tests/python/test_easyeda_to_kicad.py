@@ -143,6 +143,33 @@ class EasyEdaToKiCadTests(unittest.TestCase):
         self.__class__._binary_exe = exe
         return exe
 
+    def test_native_archive_detection_and_passive_urls(self):
+        binary = self.get_binary()
+        help_text = subprocess.check_output([binary, "--help"], text=True)
+        for word in ("kr_easyeda_to_kicad", ".epro2", ".eprj3"):
+            self.assertIn(word, help_text)
+        fixtures = ROOT / "tests/fixtures"
+        for name in ("review.epro", "review.epro2", "review.eprj3", "renamed.bin", "easyeda_std_review.json"):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as td:
+                root = Path(td)
+                src = fixtures / ("easyeda" if name.endswith(".json") else "easyeda_pro") / name
+                if name == "renamed.bin":
+                    src = root / name
+                    shutil.copyfile(fixtures / "easyeda_pro/review.epro2", src)
+                dest = root / "converted"
+                subprocess.run([binary, dest, "demo", src], check=True, capture_output=True)
+                self.assertIn("(footprint ", (dest / "demo.kicad_pcb").read_text(encoding="utf8"))
+                self.assertFalse((dest / "demo.kicad_sch").exists())
+                report = (dest / "conversion_report.json").read_text(encoding="utf8")
+                if name.endswith(".json"):
+                    self.assertIn("Missing footprint geometry for U9", report)
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            src = pro(root)
+            with zipfile.ZipFile(src, "a") as archive:
+                archive.writestr("project.json", '{"datasheet":"https://example.invalid/data"}')
+            convert(src, root / "out", binary)
+
     def test_live_roundtrip(self):
         if not shutil.which("kicad-cli"):
             self.skipTest("live KiCad not installed")
@@ -192,11 +219,9 @@ class EasyEdaToKiCadTests(unittest.TestCase):
                 self.assertEqual(hashes(dest), hashes(repeat))
 
     def test_offline_and_skipped(self):
-        if sys.platform != "linux":
-            self.skipTest("Linux strace required")
-        trace = shutil.which("strace")
-        if not trace:
-            self.skipTest("strace unavailable")
+        # Only Linux strace understands trace=network. Still verify the
+        # converter and skipped external checks on every other platform.
+        trace = shutil.which("strace") if sys.platform.startswith("linux") else None
         binary = self.get_binary()
         with tempfile.TemporaryDirectory() as td:
             tmp_path = Path(td)
@@ -204,42 +229,27 @@ class EasyEdaToKiCadTests(unittest.TestCase):
             with mock.patch.dict(os.environ, {"PATH": ""}):
                 for source in (standard(tmp_path), pro(tmp_path)):
                     out = tmp_path / ("out-" + source.stem)
-                    subprocess.run(
-                        [
-                            trace,
-                            "-qq",
-                            "-f",
-                            "-e",
-                            "trace=network",
-                            "-e",
-                            "signal=none",
-                            "-o",
-                            str(log),
-                            sys.executable,
-                            str(SCRIPT),
-                            str(source),
-                            "-o",
-                            str(out),
-                            "--converter",
-                            str(binary),
-                        ],
-                        check=True,
-                    )
-                    self.assertFalse(log.read_text(encoding="utf-8"))
+                    command = [sys.executable, str(SCRIPT), str(source), "-o", str(out), "--converter", str(binary)]
+                    if trace:
+                        command = [trace, "-qq", "-f", "-e", "trace=network", "-e", "signal=none",
+                                   "-o", str(log), *command]
+                    subprocess.run(command, check=True)
+                    if trace:
+                        self.assertFalse(log.read_text(encoding="utf-8"))
                     checks = json.loads((out / "import_cleanup_report.json").read_text(encoding="utf-8"))["checks"]
                     self.assertTrue(all(c["status"] == "skipped" for c in checks.values()))
 
     def test_no_partial_projects(self):
         binary = self.get_binary()
-        for malformed in ("zip-slip", "url", "limit", "entries", "broken"):
+        for malformed in ("zip-slip", "remote-path", "limit", "entries", "broken"):
             with self.subTest(malformed=malformed), tempfile.TemporaryDirectory() as td:
                 tmp_path = Path(td)
                 source = pro(tmp_path)
                 with zipfile.ZipFile(source, "a", zipfile.ZIP_DEFLATED) as z:
                     if malformed == "zip-slip":
                         z.writestr("../outside", "data")
-                    elif malformed == "url":
-                        z.writestr("project.json", '{"remote":"https://example.invalid"}')
+                    elif malformed == "remote-path":
+                        z.writestr("https://example.invalid/board.epcb", "[]")
                     elif malformed == "limit":
                         z.writestr("big", b"x" * (8 * 1024 * 1024 + 1))
                     elif malformed == "entries":

@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <cctype>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdio>
 #include <iomanip>
@@ -1157,7 +1158,7 @@ double parse_positive_double_strict(std::string_view sv, const char* label) {
         throw std::invalid_argument(std::string("missing ") + label + " in --pdn-target");
     }
     double val = 0.0;
-    const auto res = std::from_chars(sv.data(), sv.data() + sv.size(), val);
+    const auto res = kr::from_chars_double(sv.data(), sv.data() + sv.size(), val);
     if (res.ec != std::errc{} || res.ptr != sv.data() + sv.size() || !std::isfinite(val) || val <= 0.0) {
         throw std::invalid_argument(std::string("invalid ") + label + " '" + std::string(sv) +
                                     "' in --pdn-target (must be finite and > 0)");

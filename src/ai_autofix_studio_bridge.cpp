@@ -6,9 +6,36 @@
 #include <locale>
 #include <map>
 #include <sstream>
+#include <stdexcept>
 #include <string_view>
 #include <tuple>
 #include <utility>
+
+namespace kr {
+
+bool GhostDiffPreview::record(State next, std::string reviewer) {
+    using ai_provenance::Decision;
+    auto entry = turn_;
+    entry.reviewer = std::move(reviewer);
+    entry.verifier_outcome = delta_.json();
+    entry.patch_applied = next == State::Accepted;
+    switch (next) {
+    case State::Pending: entry.reviewer_decision = Decision::Pending; break;
+    case State::Accepted: entry.reviewer_decision = Decision::Approved; break;
+    case State::Rejected: entry.reviewer_decision = Decision::Rejected; break;
+    case State::Undone: entry.reviewer_decision = Decision::RolledBack; break;
+    }
+    try {
+        ledger_.append(entry);
+    } catch (const std::invalid_argument&) {
+        refusal_ = "Missing or invalid provenance or reviewer";
+        return false;
+    }
+    state_ = next;
+    return true;
+}
+
+} // namespace kr
 
 namespace kr::ai_autofix_studio {
 namespace {
@@ -158,6 +185,13 @@ bool AutoFix::reject_and_rollback() {
 
 bool AutoFix::approve_and_commit(const std::string& live_sha256) {
     if (audit_.status != Status::ReadyForHumanApproval) return false;
+    // A partial review may be displayed, but it cannot publish copper.
+    const auto& checks = audit_.request.active;
+    if (!checks.contains(Discipline::DRC) || !checks.contains(Discipline::ERC) ||
+        !checks.contains(Discipline::SI)) {
+        discard(Status::VerificationFailed);
+        return false;
+    }
     UndoRecord record{audit_.request.board_sha256, audit_.attempts.back().preview.board_sha256};
     try {
         if (live_sha256 == record.before_sha256 && host_.exchange(record.before_sha256, record.after_sha256)) {

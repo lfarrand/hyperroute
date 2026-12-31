@@ -198,7 +198,7 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
         return false;
     }
 #ifdef _WIN32
-    constexpr int kRenameAttempts = 5;
+    constexpr int kRenameAttempts = 10;
 #else
     constexpr int kRenameAttempts = 1;
 #endif
@@ -214,7 +214,13 @@ bool write_file_atomic(const fs::path& target, std::string_view content, std::st
             fs::rename(tmp, target, ec);
         }
         if (!ec) break;
-        if (attempt + 1 < kRenameAttempts && ec == std::errc::permission_denied) {
+        const bool transient = ec == std::errc::permission_denied
+#ifdef _WIN32
+            || ec.value() == ERROR_ACCESS_DENIED || ec.value() == ERROR_SHARING_VIOLATION ||
+            ec.value() == ERROR_LOCK_VIOLATION
+#endif
+            ;
+        if (attempt + 1 < kRenameAttempts && transient) {
             std::this_thread::sleep_for(std::chrono::milliseconds(10 * (attempt + 1)));
             continue;
         }

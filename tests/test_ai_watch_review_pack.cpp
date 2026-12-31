@@ -129,6 +129,20 @@ TEST_CASE("Fast checks cite measured geometry and warn only on shrinking legal m
     for (const auto& a : findings) CHECK(a.evidence == WatchEvidence::SolverVerified);
 }
 
+TEST_CASE("Watch rounds the displayed distance and retains the measured ratio", "[watch]") {
+    AiWatchController controller;
+    REQUIRE(controller.edit(4, 0, board));
+    auto pass = controller.begin_pass(250);
+    REQUIRE(pass);
+    pass->decoupling("C1", "U3.3", {3000, 3000}, {});
+    REQUIRE(controller.publish(std::move(*pass)));
+    const auto findings = controller.report(250).advisories;
+    REQUIRE(findings.size() == 1);
+    CHECK(findings.front().note.find("4.24 mm") != std::string::npos);
+    REQUIRE(findings.front().improvement_ratio);
+    CHECK(*findings.front().improvement_ratio > 2.12);
+}
+
 TEST_CASE("Watch rejects untrusted prose before applying style and expiring snoozes", "[ck5][watch]") {
     WatchPreferences preferences;
     preferences.min_confidence = nan_value;

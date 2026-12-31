@@ -1,0 +1,356 @@
+{
+  "schema": 1,
+  "date": "2026-12-30",
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "status": "blocked",
+  "reason": "All 19 board files are Git LFS pointers. Four projects also refuse default DSN routing.",
+  "scope": "Functional cross-architecture determinism, repeatability, thread-count identity and live KiCad 10.0.9 DRC only. No speed claims.",
+  "platform": "macos-arm64",
+  "cpu": "Apple M1 Max",
+  "build": "Release, AppleClang 17.0.0.17000603, -O3 -ffp-contract=off",
+  "kicad_cli": "10.0.9",
+  "pcbnew": "10.0.9",
+  "baseline": {
+    "file": "bench/history/complex-boards/0001_2026-12-28_item-585-complex-boards_930db4d.json",
+    "commit": "930db4da9ce4a39011fdd5e6e58258bc2a6ccea4",
+    "args": [
+      "--threads",
+      "8",
+      "--max-iterations",
+      "1",
+      "--repair-rounds",
+      "0"
+    ],
+    "refill": false
+  },
+  "boards": [
+    {
+      "board": "obc-adcs-board",
+      "pcb_sha256": "593d7ec7bccf9bd2d7fc80214d274bbb43159c3fcb585399cb9388e6a4e91330",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 837,
+        "connections": 938,
+        "expansions": 159395494,
+        "session_sha256": "6067d6a1ea20be13ad22138a8adeb04ce51a307e08eed82074946dea20f60a3f",
+        "new_violations": 0,
+        "dsn_sha256": "28cd892099d7a80d08e01765a5383c12e71729d217b326dc8d5b3b2d86b8f8dd",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "artix-dc-scm",
+      "pcb_sha256": "dbe43adeead3700b30daf2c8e18cd95e28f00c479ca23ebd884d40bd7f6dfcc6",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1579,
+        "connections": 1710,
+        "expansions": 424520815,
+        "session_sha256": "51cc892b525816f9bc51661b397d63f64ec85b68914f0b2bc4e53e7174ea43b0",
+        "new_violations": 0,
+        "dsn_sha256": "e38183a2cd38703938c65d8cc7c7938fc58ba0b99fc8ef4a63550278c76d7785",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "Marble",
+      "pcb_sha256": "966412c0bb27056f672665dcf9b95fb39783ada1c002879ffb8ac552d030b050",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 3577,
+        "connections": 3766,
+        "expansions": 1272885876,
+        "session_sha256": "ee214f6ca91324b87d5e34b867ba1031bfcdfa9090dcdf7ff4275a3bd47c1a83",
+        "new_violations": 0,
+        "dsn_sha256": "f50c94dd98f02c41901013313c090e4ac45a9a216f47755cda8418184157ce1e",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "EDA-03613-V3-1",
+      "pcb_sha256": "62c1fe720a077d5dca4110945fb2621124510255dfb7bb43e8be41dac33787b1",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 596,
+        "connections": 622,
+        "expansions": 66408914,
+        "session_sha256": "755ca9cb3bb99c1082962d3f0148a8b185f45e7ff116ed2e51a78b056337f006",
+        "new_violations": 0,
+        "dsn_sha256": "37d464971dba8d437d1903c3ce4523a25ba47f905764ebc4814163d75861cae5",
+        "drc_truncated": [
+          "malformed_courtyard"
+        ]
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "ddr5-testbed",
+      "pcb_sha256": "cf729318cc6d2b5044b4bacf6d3f253784a5eacc5785925031decd6e8af8ab27",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 228,
+        "connections": 255,
+        "expansions": 83954072,
+        "session_sha256": "11e331f70de460a4c020e123d19a85b23db3fccc1eefa749c1913539346b11fc",
+        "new_violations": 0,
+        "dsn_sha256": "0f0af5cf993134e5b7aecaffdae7831f5f7866e7015452953a6e684e59e393e7",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "ducktop2-center",
+      "pcb_sha256": "a2bffd1320f74aed584be4667f531f42311e4b59d555f620727bdb26d7757f5a",
+      "project_rules": "refused",
+      "x86_64": {
+        "routed": 2033,
+        "connections": 2313,
+        "expansions": 553355004,
+        "session_sha256": "bd6e4e071e5a30fe838e61df2ab07a73cda1791ced3c0bfc8a5ede3406f3c243",
+        "new_violations": 555,
+        "dsn_sha256": "6e577840b6a14690dadbeff8e9368615cd42fa06e06efe40c3fb1f2a7071ea4e",
+        "drc_truncated": [
+          "clearance",
+          "items_not_allowed"
+        ]
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "haasoscope_pro_adc_fpga_board",
+      "pcb_sha256": "57f8cb2a5601dabe4b9654667ec9841637fa0a4e0939be75f6e56b113ecd0829",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1709,
+        "connections": 1820,
+        "expansions": 465073952,
+        "session_sha256": "8e13a948deaf900023bcf9bc10d608b0a13d4e77b27d93ecac892a15100cb024",
+        "new_violations": 0,
+        "dsn_sha256": "c3a80eba09b8f289be9a923e8d6132431a20cbabdb21159f7c64a617d8423c7e",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "linecard",
+      "pcb_sha256": "0a7b8007fa434c699d05c39c0f81dddf91179269a8043b052777d4b9ad44a6c0",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 2553,
+        "connections": 2643,
+        "expansions": 451507808,
+        "session_sha256": "bb55aa407a6584f909731adcf3fa13e37553a358bc8fecbda7e22323b90b0abd",
+        "new_violations": 0,
+        "dsn_sha256": "101ec8c44b6013788401e4ce437aedc5a6b7adaccfdcdd500e33931fc0db156e",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "switch-engine",
+      "pcb_sha256": "02de935787294c3d9a62393d71cccf68ce941814d9272a016568c9e97cd5d598",
+      "project_rules": "refused",
+      "x86_64": {
+        "routed": 1530,
+        "connections": 1581,
+        "expansions": 569983305,
+        "session_sha256": "80bf637c1ffc9487996fe16faa5655b474b032cf5079e9bf5943c23dabcdc7ef",
+        "new_violations": 199,
+        "dsn_sha256": "4080cda2eeab53fb2d7006264e3e6e1c48ed803fd34cc25ff4865e49ccf9769c",
+        "drc_truncated": [
+          "hole_clearance"
+        ]
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "lpddr5-testbed",
+      "pcb_sha256": "f67b519f2fd2752af6fcdb5c09a821ce20d2e712bd50c3b1c4c786495cd01896",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 736,
+        "connections": 863,
+        "expansions": 110207539,
+        "session_sha256": "ef6fcdd9113469ee5ad2900c5df5e181970da317e5e1556af13820731aa1bfc6",
+        "new_violations": 0,
+        "dsn_sha256": "937ed66bb4e545dfd1cfd912927e8b2ca325e505dc6d19113ef60f27378b2bf8",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "oculink-to-10gbe-adapter",
+      "pcb_sha256": "13253b20bd5b06f45344dfab24a9de56c0b15ba40e23b99492050ba4f3a0580f",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1271,
+        "connections": 1311,
+        "expansions": 171668976,
+        "session_sha256": "5cc75ea3d41e2ca7ef125c9f80f06b6a3895a603efac349f461baae6b67805de",
+        "new_violations": 0,
+        "dsn_sha256": "73777903340b13e9c38c82b3509cc44583a6c853a92eabc2fbcc0e26ca8dafa2",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "iMX8MPLUS-SOM-EVB_Rev_B",
+      "pcb_sha256": "9607165fbc7abdb3cb566f715ee8c5c1c2af2ac2874213a0a8124a49fa7f6e07",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 893,
+        "connections": 997,
+        "expansions": 206700511,
+        "session_sha256": "4db2e5041f4bcfa2362dbf227306cfcf1b1d2e651a47cd561d3ff453f741e173",
+        "new_violations": 0,
+        "dsn_sha256": "4e144be8da06d7bb4d1aff17f237682b7deedeedb079874b31bfafcb2efd3431",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "bmc-reference-osm",
+      "pcb_sha256": "6d52c0e8fb263779b17f4ec65e67c13ae70513a984efc1bf672b86fc26eea550",
+      "project_rules": "refused",
+      "x86_64": {
+        "routed": 1506,
+        "connections": 1627,
+        "expansions": 429546727,
+        "session_sha256": "a4c252a8b3ae5cb6218fac34a0eeee6a6871ff95ebc9e5ee76e4d778e2cd117b",
+        "new_violations": 0,
+        "dsn_sha256": "1095cfa3d8309aa4528025d69eb6311e49cfc4c90139cc5006f2db7f2cde79e4",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "satnogs-comms",
+      "pcb_sha256": "c2ddc1bcaad64be4fddd57d2fd88508d6d109702744590b77a95baa6d004b0dd",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1106,
+        "connections": 1631,
+        "expansions": 377218097,
+        "session_sha256": "3dcdcb8d3daf811cb7f02a4441e9b947d6de22ff4eb50845eb46b3e027c617de",
+        "new_violations": 0,
+        "dsn_sha256": "5b452105dfc5e6bfea4f6661662d8e3ceb70a615f4a7c530ca809bd2756d1e68",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "sdi-mipi-video-converter",
+      "pcb_sha256": "1717481e6834e09ae3088eee0aca590894c8f3a3d19cb985ba4158b1393c435b",
+      "project_rules": "refused",
+      "x86_64": {
+        "routed": 964,
+        "connections": 1079,
+        "expansions": 375564862,
+        "session_sha256": "7da5865866737dfce6f25e16cbdc234097901cf1ded5d5f7d01713824d80f4b8",
+        "new_violations": 83,
+        "dsn_sha256": "495b86793fa6a8332cfbaa0853c8fd3202e998a7531489282e47f62ffc905982",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "sodimm-ddr5-tester",
+      "pcb_sha256": "408175a040c89ffe6bfe0d1c850a990af3fd85876ddb40eb0c2da6de6c5234f5",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1813,
+        "connections": 1915,
+        "expansions": 717561135,
+        "session_sha256": "9cdbdd9c186982f43d6cde3451614e0b87ef50d52b479d9d175f5b7fbd587e4d",
+        "new_violations": 1,
+        "dsn_sha256": "8dfabb5eda8e8b2d6d3fc20859899fe103e875a845cbf3aa7777a1a340d59ca1",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "thunderbolt-to-10gbe-adapter",
+      "pcb_sha256": "cfd17acf1dd46f160c1111da9893ea0cd19c16c41645b566fab1b3f703397eb2",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1818,
+        "connections": 1883,
+        "expansions": 622508256,
+        "session_sha256": "84bc6f0ab23694244d3cc3e05bf69511a6575226dd7e5f934636df2e889c7317",
+        "new_violations": 1,
+        "dsn_sha256": "8033911a43fd2cd1d83dbf6799833918ef7660ecda9e54dd8b14bc3354658fb1",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "thunderbolt-gpu-adapter",
+      "pcb_sha256": "5fb4cfe994f5d5f944b2dc2a0b6058111c2ed4e4f4424db4303171e1efda79ff",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1016,
+        "connections": 1074,
+        "expansions": 168669256,
+        "session_sha256": "dd0f582460a1ce7ca74bd38bb9bbd142f74996dcb8b2c82e287e3c3016033471",
+        "new_violations": 0,
+        "dsn_sha256": "2e9f80ac66c30a4554be0d62e8918a5707ab2e13c8e2b68020469374c4d5c0d3",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    },
+    {
+      "board": "DFTBoard",
+      "pcb_sha256": "2a9eedc9b1658e4d5e8a464229c25c1a50c5bd4fb6812bb54cddd14257f32bf0",
+      "project_rules": "accepted",
+      "x86_64": {
+        "routed": 1008,
+        "connections": 1187,
+        "expansions": 262312548,
+        "session_sha256": "6681680cc5aee07c1a29a2658a4f537490512434ffcc6572a02d7aee94acb529",
+        "new_violations": 0,
+        "dsn_sha256": "dcb0e485b9fcdd77c49f91ce3374c8caacccd40881caf7fe4d76f36061ce4382",
+        "drc_truncated": []
+      },
+      "macos_arm64": null
+    }
+  ],
+  "control": {
+    "file": "tests/fixtures/protection_switch/usb_c.kicad_pcb",
+    "macos_arm64": {
+      "dsn_sha256": "ec3138c66a331c2b86c0c34e549494a166c9cccaca4724ae9fae7dff566a3549",
+      "host_version": "10.0.9",
+      "default": {
+        "session_sha256": "8c145d4cb6ce4fe73e338f1fae2c8458dc0b2b6961e718b98f5df245427b6bb5",
+        "expansions": 2215523,
+        "workers": 10
+      },
+      "repeat": {
+        "session_sha256": "8c145d4cb6ce4fe73e338f1fae2c8458dc0b2b6961e718b98f5df245427b6bb5",
+        "expansions": 2215523,
+        "workers": 10
+      },
+      "one": {
+        "session_sha256": "8c145d4cb6ce4fe73e338f1fae2c8458dc0b2b6961e718b98f5df245427b6bb5",
+        "expansions": 2215523,
+        "workers": 1
+      },
+      "four": {
+        "session_sha256": "8c145d4cb6ce4fe73e338f1fae2c8458dc0b2b6961e718b98f5df245427b6bb5",
+        "expansions": 2215523,
+        "workers": 4
+      },
+      "routed": 72,
+      "connections": 72,
+      "drc": {
+        "before": 0,
+        "after": 0,
+        "new": 0,
+        "refill": true,
+        "kicad": "10.0.9"
+      }
+    }
+  }
+}

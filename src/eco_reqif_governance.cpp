@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <bit>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <chrono>
 #include <cmath>
 #include <stdexcept>
@@ -1028,7 +1029,7 @@ bool valid_limit(const ReqIfRequirement& r) {
                                            "ns",  "ps",  "K",  "degC", "dB", "dBm", "dBuV/m", "%"};
     double value = 0;
     const auto* end = r.limit.data() + r.limit.size();
-    const auto [ptr, ec] = std::from_chars(r.limit.data(), end, value);
+    const auto [ptr, ec] = kr::from_chars_double(r.limit.data(), end, value);
     return ec == std::errc{} && ptr == end && std::isfinite(value) && units.contains(r.unit);
 }
 

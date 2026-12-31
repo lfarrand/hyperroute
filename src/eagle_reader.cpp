@@ -3,6 +3,7 @@
 #include "kr/eagle_reader.hpp"
 
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <set>
 #include <stdexcept>
 
@@ -154,7 +155,7 @@ Node parse_node(View& in, InputBudget& budget, int depth = 0) {
 template <class T>
 T number(View text) {
     T value{};
-    auto [ptr, ec] = std::from_chars(text.data(), text.data() + text.size(), value);
+    auto [ptr, ec] = kr::from_chars_portable(text.data(), text.data() + text.size(), value);
     if (ec != std::errc{} || ptr != text.data() + text.size() || !std::isfinite(value))
         invalid("Invalid number " + std::string(text));
     return value;

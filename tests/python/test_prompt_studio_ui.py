@@ -75,6 +75,18 @@ class ControllerTest(unittest.TestCase):
         self.opened = []
         self.controller = bridge.PromptStudioController(self.root, generate, self.opened.append)
 
+    def test_cancellation_survives_locked_staging_folder(self):
+        previous = self.controller.submit_prompt("LED")
+
+        def cancel(*_):
+            raise bridge.CancelledError("cancelled by user")
+
+        with mock.patch.object(os, "rmdir", side_effect=PermissionError("busy")) as remove:
+            with self.assertRaisesRegex(bridge.CancelledError, "cancelled by user"):
+                self.controller.submit_edit("move LED", cancel)
+            remove.assert_called()
+        self.assertEqual(self.controller.current, previous)
+
     def test_edit_undo_and_explicit_open_are_isolated(self):
         active = self.root / "open.kicad_pcb"
         active.write_bytes(b"original")
@@ -312,7 +324,7 @@ class HTTPTest(unittest.TestCase):
     def test_local_ai_round_trip_and_generated_evidence(self):
         self.server.controller.runner = circuit
         with mock.patch.dict(os.environ, KR_AI_WORKER=""):
-            self.assertIn('id="localAI">Local AI Translator (Offline GBNF)', self.request("/"))
+            self.assertIn('id="localAI">Local AI translator (offline)', self.request("/"))
         self.request("/api/generate", {"prompt": "LED", "local_ai": "false"}, 400)
         requests = []
 
@@ -338,7 +350,7 @@ class HTTPTest(unittest.TestCase):
             first = self.translate(prompt)
             self.assertEqual(first["status"], "verified", first["warnings"])
             self.assertEqual(first["prompt"], prompt)
-            self.assertEqual(first["provenance"], "Local AI (GBNF)")
+            self.assertEqual(first["provenance"], "Local AI (offline)")
             self.assertTrue(first["local_ai"])
             spec = first["details"]["spec"]
             self.assertEqual(spec["board"]["width_mm"], 48)
@@ -366,7 +378,7 @@ class HTTPTest(unittest.TestCase):
                 return {"cancelled": False}
             bridge.return_value.infer_stream.side_effect = stream
             job = self.translate("5 V LED")
-            self.assertEqual(job["provenance"], "Local AI (GBNF)")
+            self.assertEqual(job["provenance"], "Local AI (offline)")
             self.assertEqual(job["status"], "verified", job["warnings"])
             self.assertEqual(bridge.call_args.args[0], ["native", "--sandbox"])
             self.assertEqual(bridge.call_args.kwargs["model"]["sha256"], "a" * 64)
@@ -436,7 +448,7 @@ class HTTPTest(unittest.TestCase):
             for item in self.request("/api/templates"):
                 job = self.translate(item["prompt"])
                 self.assertEqual(job["status"], "verified", job["warnings"])
-                self.assertEqual(job["provenance"], "Local AI (GBNF)")
+                self.assertEqual(job["provenance"], "Local AI (offline)")
                 expected = prompt_spec.compile_prompt_to_spec(item["prompt"])
                 self.assertEqual(prompt_schematic._Board(expected).components,
                                  prompt_schematic._Board(job["details"]["spec"]).components)
@@ -448,6 +460,12 @@ class HTTPTest(unittest.TestCase):
         page = self.request("/")
         self.assertNotRegex(page, r'https?://|(?:src|href)=(?!"/favicon.ico")|@import')
         self.assertIn("<svg", self.request("/favicon.ico"))
+        header = page.split("<header>", 1)[1].split("</header>", 1)[0]
+        self.assertLess(header.index("HyperRoute"), header.index('id="theme"'))
+        form = page.split("</form>", 1)[0]
+        self.assertIn('role="alert" id="error"', form)
+        self.assertIn('id="cancel"', form)
+        self.assertNotIn("GBNF", form)
         for token in ('id="theme"', 'data-theme=dark', '#prompt,#edit', 'Showing the previous revision',
                       'proof.erc', 'proof.spice', '#bom tbody'):
             self.assertIn(token, page)
@@ -538,8 +556,13 @@ class HTTPTest(unittest.TestCase):
             self.assertEqual((state["stage"], state["percent"], state["message"]), (4, 61, "Placing C1"))
             self.request("/api/undo", {}, 409)
             self.request("/api/generate", {"prompt": "other"}, 409)
+            self.request("/api/cancel", {"id": "stale"}, 409)
+            self.request("/api/cancel", {"id": job["id"]})
         finally:
             finish.set()
+        self.server.worker.submit(lambda: None).result(5)
+        self.assertEqual(self.request("/api/job/" + job["id"])["status"], "cancelled")
+        self.assertIsNone(self.server.controller.current)
 
     def test_json_size_boundary(self):
         body = b'{"prompt":"LED"}'.ljust(64 * 1024)

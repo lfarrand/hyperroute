@@ -3,6 +3,7 @@
 #pragma once
 
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <map>
@@ -315,7 +316,7 @@ private:
 
         const std::string_view token = text_.substr(start, pos_ - start);
         double val = 0.0;
-        const auto res = std::from_chars(token.data(), token.data() + token.size(), val);
+        const auto res = kr::from_chars_double(token.data(), token.data() + token.size(), val);
         if (res.ec != std::errc{} || res.ptr != token.data() + token.size() || !std::isfinite(val)) {
             error = "non-finite or out-of-range JSON number '" + std::string(token) + "'";
             return false;

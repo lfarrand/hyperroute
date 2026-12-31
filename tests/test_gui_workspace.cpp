@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#include <chrono>
+#include <cstdlib>
+#include <fstream>
+#include <memory>
+#include <random>
 #include "imgui_internal.h"
 #include "gui_icon.hpp"
 
@@ -125,14 +130,14 @@ TEST_CASE_METHOD(Workspace, "Scaled button groups keep their gaps and stay insid
             prev = rect;
         }
     };
-    check_group("##HeaderBar", {"Quick Start", "View", "Import CLI", "Load", "Save", "Reset"});
+    check_group("##HeaderBar", {"Quick Start", "Import CLI", "Load", "Save", "Reset"});
     check_group("##HeaderBar", {"##GlobalSearch", "Clear##Search", "Basic", "Advanced", "Modified (0)##ModChip"});
     app.set_app_mode(kr::GuiAppMode::QuickStart);
     REQUIRE(app.open_quick_board("cross_format/dsn/hr_crossfmt_4l.dsn"));
     for (int i = 0; i < 5; ++i) frame();
     if (width >= 780 * zoom) {
         check_group("##QuickHeaderBar", {"Quick Start", "All Options", "Schematic Editor"});
-        check_group("##QuickHeaderBar", {"Local AI: Setup", "Copilot", "View", "Dark", "Light", "Auto"});
+        check_group("##QuickHeaderBar", {"Local AI: Setup", "Copilot", "Dark", "Light", "Auto"});
     } else {
         check_group("##QuickHeaderBar", {"All Options", "Theme", "View"});
     }
@@ -196,6 +201,223 @@ TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes 
     key(ImGuiKey_Z);
     io.AddKeyEvent(undo_mod, false);
     CHECK_FALSE(view.dirty());
+}
+
+struct WorkspaceTemp {
+    std::filesystem::path dir = std::filesystem::canonical(std::filesystem::temp_directory_path()) /
+                                ("kr-workspace-" + std::to_string(std::random_device{}()));
+    WorkspaceTemp() { REQUIRE(std::filesystem::create_directory(dir)); }
+    ~WorkspaceTemp() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
+};
+
+TEST_CASE("IPC registration resolves bare commands and installs the standard plugin binary", "[onboarding]") {
+    namespace fs = std::filesystem;
+    using Status = kr::GuiOnboardingWizard::Status;
+    const WorkspaceTemp temp;
+    const auto command = temp.dir.filename();
+#ifdef _WIN32
+    const auto router = temp.dir / (command.string() + ".exe");
+    wchar_t* original = nullptr;
+    REQUIRE(_wdupenv_s(&original, nullptr, L"PATH") == 0);
+    struct RestorePath {
+        wchar_t* value;
+        ~RestorePath() {
+            _wputenv_s(L"PATH", value ? value : L"");
+            std::free(value);
+        }
+    } restore{original};
+    REQUIRE(_wputenv_s(L"PATH", temp.dir.c_str()) == 0);
+#else
+    const auto router = temp.dir / command;
+    const auto* original = std::getenv("PATH");
+    REQUIRE(original);
+    struct RestorePath {
+        std::string value;
+        ~RestorePath() { ::setenv("PATH", value.c_str(), 1); }
+    } restore{original};
+    REQUIRE(::setenv("PATH", temp.dir.c_str(), 1) == 0);
+#endif
+    REQUIRE(std::ofstream(router) << "router");
+    fs::permissions(router, fs::perms::owner_exec, fs::perm_options::add);
+    REQUIRE(fs::equivalent(kr::gui_resolve_command(command), router));
+    const auto dest = temp.dir / "installed";
+    const auto resources = kr::gui_path(KR_SOURCE_DIR);
+    REQUIRE(kr::detail::ipc_check(true, resources, command, dest).status == Status::Ready);
+    CHECK(fs::file_size(dest / "bin" / kr::gui_sibling_binary(command).filename()) == fs::file_size(router));
+    CHECK(kr::detail::ipc_check(false, resources, "hyperroute", dest).status == Status::Ready);
+    // A partially installed plugin must never be replaced by a second install.
+    fs::remove(dest / "plugin.json");
+    CHECK_THROWS_AS(kr::detail::ipc_check(true, resources, command, dest), std::runtime_error);
+    CHECK_FALSE(fs::exists(dest / "plugin.json"));
+}
+
+TEST_CASE("IPC staging preserves the original copy failure during rollback", "[onboarding]") {
+    namespace fs = std::filesystem;
+    const WorkspaceTemp temp;
+    const auto plugin = temp.dir / "kicad_plugin" / "hyperroute_ipc";
+    REQUIRE(fs::create_directories(plugin));
+    const auto manifest = plugin / "plugin.json";
+    REQUIRE(std::ofstream(manifest) << "{}");
+    const auto asset = plugin / "asset.py";
+    REQUIRE(std::ofstream(asset) << "asset");
+#ifdef _WIN32
+    // A copied read-only file can prevent removal of the staging directory.
+    fs::permissions(asset, fs::perms::owner_write, fs::perm_options::remove);
+#endif
+    const auto dest = temp.dir / "installed";
+    try {
+        kr::detail::ipc_check(true, temp.dir, manifest, dest);
+        FAIL("Registration must reject missing scripts");
+    } catch (const fs::filesystem_error& error) {
+        // libc++ copy_file reports (&to, &from), whereas libstdc++ and MSVC report (&from, &to).
+        const auto missing = temp.dir / "tools" / "kicad_roundtrip.py";
+        CHECK(error.code() == std::errc::no_such_file_or_directory);
+        CHECK((error.path1() == missing || error.path2() == missing));
+    }
+    CHECK_FALSE(fs::exists(dest));
+#ifdef _WIN32
+    fs::permissions(asset, fs::perms::owner_write, fs::perm_options::add);
+    const auto staged = temp.dir / ".hyperroute_ipc.setup" / asset.filename();
+    if (fs::exists(staged)) fs::permissions(staged, fs::perms::owner_write, fs::perm_options::add);
+#else
+    CHECK_FALSE(fs::exists(temp.dir / ".hyperroute_ipc.setup"));
+#endif
+}
+
+TEST_CASE_METHOD(Workspace, "First launch shows setup and Skip survives a restart", "[gui_workspace][onboarding]") {
+    namespace fs = std::filesystem;
+    const WorkspaceTemp temp;
+    const auto& dir = temp.dir;
+    const auto prefs = kr::gui_path_text(dir / "gui_prefs.json");
+    CHECK_FALSE(app.setup_wizard_open());  // The headless workspace suppresses setup.
+    {
+        auto fresh = std::make_unique<kr::GuiApp>();
+        fresh->initialize({}, prefs, true);
+        REQUIRE(fresh->setup_wizard_open());
+        fresh->sync_theme();
+        for (const bool escape : {false, true, false}) {
+            io.AddKeyEvent(ImGuiKey_Escape, escape);
+            ImGui::NewFrame();
+            fresh->render_frame();
+            ImGui::Render();
+        }
+        REQUIRE_FALSE(fresh->setup_wizard_open());
+    }
+    REQUIRE(fs::is_regular_file(dir / "gui_prefs.json"));
+    auto restarted = std::make_unique<kr::GuiApp>();
+    restarted->initialize({}, prefs, true);
+    CHECK_FALSE(restarted->setup_wizard_open());
+    restarted->open_setup_wizard();
+    CHECK(restarted->setup_wizard_open());
+}
+
+TEST_CASE_METHOD(Workspace, "Double click enters an empty new child and finishes its first frame", "[subsheet][gui_workspace]") {
+    const WorkspaceTemp temp;
+    const auto& dir = temp.dir;
+    kr::GuiSchematicView view;
+    auto& editor = view.editor();
+    const auto root = dir / "root.kicad_sch";
+    editor.save_as(root);
+    const auto cmd = kr::schematic::create_subsheet_block(editor,
+        {"Child", "child.kicad_sch", {90, 65}, {25, 20}, {}});
+    for (const auto& [name, bytes] : cmd.apply(editor.document().files()))
+        REQUIRE(std::ofstream(dir / name, std::ios::binary) << bytes);
+    editor.open(root);
+    editor.sheet().camera = {{101.6, 76.2}, 9};
+    const auto draw = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("Editor test");
+        view.render(kr::gui_theme_tokens(kr::GuiThemeId::Dark));
+        ImGui::End();
+        ImGui::Render();
+    };
+    const auto press = [&](float x, float y) {
+        io.AddMousePosEvent(x, y);
+        draw();
+        io.AddMouseButtonEvent(0, true);
+        draw();
+        io.AddMouseButtonEvent(0, false);
+        draw();
+    };
+    draw();
+    press(55, 37);
+    draw();
+    const auto center = find_pane("##EditSheet")->InnerRect.GetCenter();
+    press(center.x, center.y);
+    REQUIRE(editor.sheet().name != "Child");
+    const auto start = std::chrono::steady_clock::now();
+    press(center.x, center.y);
+    CHECK(std::chrono::steady_clock::now() - start < std::chrono::seconds(5));
+    REQUIRE(editor.sheet().name == "Child");
+    REQUIRE(editor.sheet().camera.scale > 0);
+    draw();
+    CHECK(ImGui::GetDrawData()->TotalVtxCount > 0);
+}
+
+TEST_CASE_METHOD(Workspace, "Quick Start publishes the working board to the studios", "[gui_workspace]") {
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    CHECK_FALSE(app.pcb().layers().empty());
+    kr::GuiCrossProbe split;
+    kr::GuiSchematicView view;
+    kr::GuiDocument board;
+    board.open("native-front.kicad_pcb");
+    split.open(view.editor().viewer(), board);
+    CHECK_FALSE(split.pcb().layers().empty());
+    app.open_fast_placement();
+    app.open_enclosure_studio();
+    app.open_order_check();
+    app.open_systems_page();
+    frame();
+    const char* titles[] = {"Order File Check & Approval Gate", "Multi-Board Systems",
+                            "Fast Placement", "Enclosure CAD Studio"};
+    // Mimic a user move and resize between frames. The resulting rectangle
+    // fits the original viewport and overflows both axes after it shrinks.
+    for (const auto* title : titles) {
+        ImGui::SetWindowPos(title, {650, 340});
+        ImGui::SetWindowSize(title, {720, 520});
+    }
+    frame();
+    frame();
+    for (const auto* title : titles) {
+        const auto* window = find_pane(title);
+        CHECK(window->Pos.x == 650);
+        CHECK(window->Pos.y == 340);
+        CHECK(window->Size.x == 720);
+        CHECK(window->Size.y == 520);
+    }
+    const auto resize = [&](ImVec2 viewport) {
+        io.DisplaySize = viewport;
+        frame();
+        frame();
+        for (const auto* title : titles) {
+            const auto* window = find_pane(title);
+            CHECK(window->Pos.x >= 0);
+            CHECK(window->Pos.y >= 0);
+            CHECK(window->Rect().Max.x <= io.DisplaySize.x);
+            CHECK(window->Rect().Max.y <= io.DisplaySize.y);
+        }
+    };
+    resize({1024, 700});
+    const auto* controls = find_pane("##EnclosureControls");
+    CHECK(controls->Size.x < 0.55f * io.DisplaySize.x);
+    resize({640, 480});
+}
+
+TEST_CASE_METHOD(Workspace, "At 192 DPI board matches have space below the search field", "[gui_workspace]") {
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    frame();
+    click(60, 110);
+    io.DisplaySize = {2048, 1400};
+    io.FontGlobalScale = 2;
+    app.set_dpi_scale(2);
+    frame();
+    frame();
+    const auto field = item("##Board3D", "##BoardSearch");
+    const auto panel = find_pane("##Board3D")->InnerRect;
+    CHECK(panel.Max.y - field.Max.y >= 2 * field.GetHeight() / 3);
+    CHECK(find_pane("##Sidebar")->ScrollMax.y == 0);
 }
 
 TEST_CASE_METHOD(Workspace, "Compact Quick Start keeps dirty schematic close confirmation", "[gui_workspace]") {

@@ -1,0 +1,42 @@
+#version 460
+// SPDX-License-Identifier: AGPL-3.0-or-later
+// Copyright (C) 2026 Lee Farrand
+#extension GL_EXT_ray_query : require
+#extension GL_GOOGLE_include_directive : require
+layout(local_size_x=8,local_size_y=8) in;
+layout(binding=0) uniform accelerationStructureEXT scene;
+layout(std430,binding=1) readonly buffer Normals { vec4 normals[]; };
+layout(std430,binding=2) readonly buffer Textures { uint texels[]; };
+layout(std430,binding=3) buffer Pixels { vec4 pixels[]; };
+layout(push_constant) uniform Batch {uint first; uint count;} batch;
+struct Hit {float t; uint id;};
+Hit closest(vec3 o,vec3 d,float limit){
+    rayQueryEXT query;
+    rayQueryInitializeEXT(query,scene,gl_RayFlagsOpaqueEXT,255,o,0.04,d,limit);
+    while(rayQueryProceedEXT(query)) {}
+    if(rayQueryGetIntersectionTypeEXT(query,true)==gl_RayQueryCommittedIntersectionTriangleEXT)
+        return Hit(rayQueryGetIntersectionTEXT(query,true),rayQueryGetIntersectionPrimitiveIndexEXT(query,true));
+    return Hit(limit,0xffffffffu);
+}
+// Compile the same camera, BSDF, MIS and sampling kernel as the reference.
+#define KR_SHADER
+#define reverseBits bitfieldReverse
+#define V vec3
+#define REF(T) inout T
+#include "studio_rt_pathtracer.cpp"
+void main(){
+    uvec2 xy=gl_GlobalInvocationID.xy;
+    if(xy.x>=p.width||xy.y>=p.height)return;
+    uint i=xy.x+xy.y*p.width;
+    V rgb=V(0),albedo=V(0),normal=V(0);
+    if(batch.first!=0){
+        rgb=pixels[3*i].xyz;
+        albedo=pixels[3*i+1].xyz;
+        normal=pixels[3*i+2].xyz;
+    }
+    for(uint pass=batch.first;pass<batch.first+batch.count;++pass)
+        rgb+=path(i,pass,albedo,normal);
+    pixels[3*i]=vec4(rgb,0);
+    pixels[3*i+1]=vec4(albedo,0);
+    pixels[3*i+2]=vec4(normal,0);
+}

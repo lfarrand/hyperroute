@@ -398,7 +398,9 @@ void GuiSchematicView::dialogs() {
             request_ = Request::None;
             ImGui::CloseCurrentPopup();
         }
+        ImGui::SameLine();
         if (ImGui::Button("Save")) save_document(false);
+        ImGui::SameLine();
         const bool discard = ImGui::Button("Discard changes");
         const bool proceed = discard || !editor_.dirty();
         if (proceed) ImGui::CloseCurrentPopup();
@@ -431,7 +433,7 @@ static float schematic_side_width(float width) {
 }
 
 static bool inspector_fits(float width, bool library) {
-    return !library || width > 2 * schematic_side_width(width) + 19 * ImGui::GetFontSize();
+    return width > (library ? 2 : 1) * schematic_side_width(width) + 19 * ImGui::GetFontSize();
 }
 
 void GuiSchematicView::toolbar() {
@@ -513,18 +515,20 @@ void GuiSchematicView::toolbar() {
     ImGui::EndDisabled();
     ImGui::EndDisabled();
     place(button_width(split_ ? "Edit schematic" : "Split PCB Cross-Probe"), true);
-    ImGui::BeginDisabled(e.path().empty() || e.dirty());
+    const bool unsaved = e.path().empty() || e.dirty();
+    ImGui::BeginDisabled(!split_ && !board_ && unsaved);
     if (ImGui::Button(split_ ? "Edit schematic" : "Split PCB Cross-Probe")) attempt([&] {
         if (!split_) {
-            probe_.open(e.path());
+            if (unsaved && board_) probe_.open(e.viewer(), *board_);
+            else probe_.open(e.path(), board_);
             probe_.viewer().visit(static_cast<std::size_t>(&e.sheet() - e.viewer().sheets().data()));
             probe_.viewer().current().camera = e.sheet().camera;
         }
         split_ = !split_;
     });
     ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && (e.dirty() || e.path().empty()))
-        ImGui::SetTooltip("Save first to probe the matching board.");
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !board_ && unsaved)
+        ImGui::SetTooltip("Open a board or save the schematic to probe its matching board.");
     place(button_width("Untitled *"), true);
     ImGui::AlignTextToFramePadding();
     ImGui::PushTextWrapPos(0);
@@ -719,9 +723,13 @@ void GuiSchematicView::drawer() {
         else for (std::size_t i = 0; i < markers.size(); ++i) {
             const auto& m = markers[i];
             ImGui::PushID(static_cast<int>(i));
-            if (ImGui::Selectable((m.severity + "  " + m.sheet.name_path).c_str(), e.document().selection() == i))
+            const auto target = m.sheet.name_path == "/" || m.sheet.name_path.empty()
+                ? std::string("Root") : m.sheet.name_path;
+            const auto label = m.severity + "  " + target + "  " + m.type;
+            if (ImGui::Selectable(label.c_str(), e.document().selection() == i))
                 attempt([&] { e.jump(i); });
             ImGui::TextWrapped("%s", m.description.c_str());
+            ImGui::TextDisabled("X %.2f  Y %.2f mm", m.x_mm, m.y_mm);
             ImGui::Separator();
             ImGui::PopID();
         }
@@ -855,11 +863,15 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     const bool hovered = ImGui::IsItemHovered();
     const Point center{tl.x + size.x * 0.5, tl.y + size.y * 0.5};
     const Point cursor = Point{io.MousePos.x, io.MousePos.y} - center;
+    const auto ensure_camera = [&] {
+        auto& sheet = e.sheet();
+        if (sheet.camera.scale > 0 && std::isfinite(sheet.camera.scale)) return;
+        if (!sheet.strokes.empty() || !sheet.texts.empty()) sheet.fit({size.x, size.y});
+        if (!(sheet.camera.scale > 0) || !std::isfinite(sheet.camera.scale))
+            sheet.camera = {{101.6, 76.2}, 9};
+    };
+    ensure_camera();
     auto& camera = e.sheet().camera;
-    if (!camera.scale) {
-        if (e.sheet().strokes.empty() && e.sheet().texts.empty()) camera = {{101.6, 76.2}, 9};
-        else e.sheet().fit({size.x, size.y});
-    }
     if (hovered && io.MouseWheel) camera.zoom(cursor, std::pow(1.2, io.MouseWheel));
     if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(1) || ImGui::IsMouseDragging(2)))
         camera.center = camera.center - Point{io.MouseDelta.x, io.MouseDelta.y} * (1 / camera.scale);
@@ -884,7 +896,8 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
         });
         drag_.reset();
     }
-    // A click can rebuild every sheet. Take fresh references after processing input.
+    // Navigation can replace the sheet with one whose camera has never been fitted.
+    ensure_camera();
     const auto& sheet = e.sheet();
     const auto& cam = sheet.camera;
     const auto pixel = [&](Point q) {
@@ -896,6 +909,7 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     list.PushClipRect(tl, br, true);
     list.AddRectFilled(tl, br, color(theme.canvas_bg));
     double pitch = e.grid() * cam.scale;
+    if (!(pitch > 0) || !std::isfinite(pitch)) pitch = 10;
     while (pitch < 10) pitch *= 2;
     const auto origin = pixel({});
     const auto first = [&](float a, float b) { return a + std::ceil((b - a) / pitch) * pitch; };
@@ -988,9 +1002,11 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
     ImGui::SetNextWindowSize({viewport->WorkSize.x * 0.98f, viewport->WorkSize.y * 0.96f});
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {2 * gap, 2 * gap});
-    const bool open = ImGui::BeginPopupModal(title, nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
+    bool keep_open = true;
+    const bool open = ImGui::BeginPopupModal(title, &keep_open, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
                                                            ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar();
+    if (!keep_open) closing_ = editor_.dirty();
     if (!open) return;
     if (std::exchange(closing_, false)) request_ = Request::Discard;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
@@ -1029,7 +1045,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const float height = std::max(8 * em, region.y - ImGui::GetFrameHeightWithSpacing());
         const auto& style = ImGui::GetStyle();
         const float inset = 2 * style.WindowPadding.x + style.ScrollbarSize + 4;
-        const float side = schematic_side_width(region.x);
+        const float side = std::min(schematic_side_width(region.x), region.x * 0.38f);
         const bool compact = region.x < em * 72;
         const bool right = inspect_ && inspector_fits(region.x, drawer_open_);
         const float rail = ImGui::CalcTextSize("Esc").x + 2 * style.FramePadding.x + inset;
@@ -1074,7 +1090,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
                            tool == Tool::Junction || tool == Tool::NoConnect ? "Click to place" :
                            is_label(tool) ? "R: rotate" : "R: rotate  X/Y: mirror";
         ImGui::TextDisabled("%s    X %.3f   Y %.3f mm    %s    Grid %.3f mm    %s   |   Esc: select",
-                            tools[static_cast<int>(tool)].name, snap_.at.x, snap_.at.y, snap_.name.c_str(),
+                            tools[static_cast<int>(tool)].name, snap_.at.x, snap_.at.y, snap_.contact == Editor::Contact::Grid ? "" : snap_.name.c_str(),
                             editor_.grid(), hint);
     }
     dialogs();

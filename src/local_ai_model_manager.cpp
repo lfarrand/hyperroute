@@ -14,6 +14,7 @@
 #include <limits>
 #include <set>
 #include <stdexcept>
+#include <thread>
 #include <tuple>
 
 #ifdef _WIN32
@@ -33,6 +34,25 @@
 namespace kr::local_ai_manager {
 namespace fs = std::filesystem;
 namespace {
+
+void rename_retry(const fs::path& src, const fs::path& dst, std::error_code& ec) {
+    fs::rename(src, dst, ec);
+#ifdef _WIN32
+    for (int attempt = 0; attempt < 10 && ec; ++attempt) {
+        if (ec != std::errc::permission_denied && ec.value() != ERROR_ACCESS_DENIED &&
+            ec.value() != ERROR_SHARING_VIOLATION) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ec.clear();
+        fs::rename(src, dst, ec);
+    }
+#endif
+}
+
+void rename_retry(const fs::path& src, const fs::path& dst) {
+    std::error_code ec;
+    rename_retry(src, dst, ec);
+    if (ec) throw fs::filesystem_error("rename", src, dst, ec);
+}
 using namespace std::string_view_literals;
 using Json = detail::JsonValue;
 using Kind = Json::Kind;
@@ -740,7 +760,7 @@ Result Manager::promote(const fs::path& dir, const Manifest& m, std::string_view
     Cleanup rollback{};
     if (staged) {
         auto destination = root_ / "installed" / m.pack_id / m.version;
-        fs::rename(dir, destination);
+        rename_retry(dir, destination);
         rollback.path = std::move(destination);
         check(sync_directory(rollback.path.parent_path()), "Cannot sync installed version");
     }
@@ -775,7 +795,7 @@ Result Manager::uninstall(std::string_view id, std::string_view version) try {
     const auto pointer_path = root_ / "active.json";
     if (selected) check(write_file_atomic(pointer_path, "null"), "Cannot clear active pack");
     std::error_code ec;
-    fs::rename(dir, removed, ec);
+    rename_retry(dir, removed, ec);
     if (ec) {
         if (selected) check(write_file_atomic(pointer_path, active), "Could not restore active pointer");
         return {false, ec.message()};

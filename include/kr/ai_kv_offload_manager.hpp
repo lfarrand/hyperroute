@@ -8,6 +8,7 @@
 #include <functional>
 #include <mutex>
 #include <span>
+#include <stop_token>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,8 @@ struct Backend {
     RestoreSlotCallback restore;
     FreeGpuSlotCallback free_gpu;
     std::function<std::uint64_t()> gpu_bytes;
+    // Project-open workers must poll this token between bounded decode batches.
+    std::function<bool(const KvPrefixKey&, std::stop_token)> prewarm = {};
 };
 
 struct Policy {
@@ -52,6 +55,10 @@ struct Policy {
     // Existing, absolute, private local directory reserved for this manager.
     // Leave empty to disable disk. No untrusted concurrent directory writers.
     std::filesystem::path cache_directory;
+    // Opt in with 32 random bytes from the host's private key store. The host
+    // also owns payload encryption. Never store either key beside the cache.
+    std::string persistence_key = {};
+    std::uint64_t max_snapshot_bytes = 512ULL << 20;
 };
 
 struct Lease {
@@ -71,6 +78,9 @@ struct Telemetry {
     std::uint64_t restore_disk_count = 0;
     std::uint64_t stale_invalidations = 0;
     std::uint64_t corrupt_rejections = 0;
+    std::uint64_t last_restore_us = 0;
+    std::uint64_t restore_over_budget = 0;
+    std::uint64_t snapshot_write_failures = 0;
 };
 
 std::string to_json(const Telemetry& stats);
@@ -86,6 +96,10 @@ public:
     Slot0Manager& operator=(const Slot0Manager&) = delete;
 
     [[nodiscard]] Lease acquire_slot0(const KvPrefixKey& key, Consumer consumer, std::uint64_t now_ms);
+    // Called by the arbiter on a background thread. Never occupies a panel lease.
+    bool prewarm(const KvPrefixKey& key, std::stop_token stop);
+    // Release only unleased memory. A persistent copy avoids a synchronous save.
+    bool yield_gpu(std::uint64_t budget_bytes);
     bool release(const Lease& lease, std::uint64_t now_ms);
     bool offload_if_idle(std::uint64_t now_ms);
     bool offload_to_ram();
@@ -93,6 +107,9 @@ public:
     Telemetry telemetry() const;
 
 private:
+    Lease acquire_locked(const KvPrefixKey&, Consumer, std::stop_token, bool background, std::uint64_t now_ms);
+    Acquisition restore_persistent(const KvPrefixKey&, std::stop_token);
+    bool persist(const KvPrefixKey&, const Snapshot&, std::stop_token stop = {});
     void advance(std::uint64_t now_ms);
     bool offload(bool disk);
     bool purge();

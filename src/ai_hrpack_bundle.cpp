@@ -9,6 +9,7 @@
 #include <array>
 #include <bit>
 #include <charconv>
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <limits>
@@ -16,11 +17,26 @@
 #include <numeric>
 #include <set>
 #include <stdexcept>
+#include <thread>
 #include <utility>
 
 namespace kr::ai_hrpack {
 namespace {
 namespace fs = std::filesystem;
+
+void rename_retry(const fs::path& src, const fs::path& dst) {
+    std::error_code ec;
+    fs::rename(src, dst, ec);
+#ifdef _WIN32
+    for (int attempt = 0; attempt < 10 && ec; ++attempt) {
+        if (ec != std::errc::permission_denied && ec.value() != 5 && ec.value() != 32) break;
+        std::this_thread::sleep_for(std::chrono::milliseconds(10));
+        ec.clear();
+        fs::rename(src, dst, ec);
+    }
+#endif
+    if (ec) throw fs::filesystem_error("rename", src, dst, ec);
+}
 using Json = detail::JsonValue;
 using Kind = Json::Kind;
 using std::string;
@@ -331,7 +347,7 @@ struct Stage {
 
     void publish(const fs::path& destination) {
         unused(destination);
-        fs::rename(path, destination);
+        rename_retry(path, destination);
         path.clear();
     }
     ~Stage() {
@@ -433,7 +449,7 @@ void create_hrpack(const fs::path& root, const fs::path& archive, Metadata metad
     }
     out.close();
     unused(archive);
-    fs::rename(stage.path / "pack", archive);
+    rename_retry(stage.path / "pack", archive);
 }
 
 Inspection inspect_hrpack(const fs::path& archive, const Verify& verify) {
@@ -552,7 +568,7 @@ void ResumableTransferState::accept_chunk(std::size_t index, string_view bytes) 
         auto state = open_output(stage.path / "state");
         state << checkpoint_json();
         state.close();
-        fs::rename(stage.path / "state", checkpoint_);
+        rename_retry(stage.path / "state", checkpoint_);
     } catch (...) {
         completed_[index] = false;
         throw;
@@ -563,7 +579,7 @@ void ResumableTransferState::finish() {
     require(byte_offset() == plan_.size_bytes, "transfer incomplete");
     unused(destination_);
     check_partial();
-    fs::rename(partial_, destination_);
+    rename_retry(partial_, destination_);
     std::error_code ec;
     fs::remove(checkpoint_, ec);
 }

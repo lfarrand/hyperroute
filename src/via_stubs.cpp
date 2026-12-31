@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "kr/via_stubs.hpp"
+#include "kr/via_spans.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/sexpr.hpp"
 #include "board_shapes.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <stdexcept>
 #include <utility>
 
 namespace kr {
@@ -234,7 +236,19 @@ ViaStubReport audit_via_stubs(const KiCadPcb& pcb, const KiCadDesignRules* rules
         auto top = first, bottom = last;
         bool drilled_top = false, drilled_bottom = false;
         const bool drilled = !via.backdrill_start_layer.empty() || !via.backdrill_end_layer.empty();
-        if (drilled) {
+        const auto* node = via.top_level_index < pcb.root.size() ? &pcb.root.items[via.top_level_index] : nullptr;
+        if (node && (node->find("tertiary_drill") || node->find_all("backdrill").size() > 1)) {
+            try {
+                const auto cuts = read_via_cuts(pcb, i);
+                drilled_top = cuts.top_cut_end_layer >= 0;
+                drilled_bottom = cuts.bottom_cut_end_layer >= 0;
+                if (drilled_top) top = cuts.top_cut_end_layer;
+                if (drilled_bottom) bottom = cuts.bottom_cut_end_layer;
+            } catch (const std::invalid_argument&) {
+                reject("invalid back drill");
+                continue;
+            }
+        } else if (drilled) {
             auto a = index(via.backdrill_start_layer), b = index(via.backdrill_end_layer);
             if (a > b) std::swap(a, b);
             if (a == first && b < last) {
@@ -285,11 +299,12 @@ ViaStubReport audit_via_stubs(const KiCadPcb& pcb, const KiCadDesignRules* rules
             if (distance.electrical && std::isfinite(*distance.electrical))
                 stub.quarter_wave_ghz = 299792.458 / (4 * *distance.electrical);
             stub.backdrilled = cut;
+            auto tolerance = used > end ? options.top_tolerance_um : options.bottom_tolerance_um;
+            if (!tolerance) tolerance = options.depth_tolerance_um;
             if (!stub.backdrilled) {
                 stub.min_um = stub.max_um = distance.height;
-            } else if (options.depth_tolerance_um && std::isfinite(*options.depth_tolerance_um) &&
-                       *options.depth_tolerance_um >= 0) {
-                const double tol = *options.depth_tolerance_um;
+            } else if (tolerance && std::isfinite(*tolerance) && *tolerance >= 0) {
+                const double tol = *tolerance;
                 stub.min_um = std::max(0.0, distance.height - tol);
                 stub.max_um = std::min(span(steps, used, raw).height, distance.height + tol);
                 stub.contact_at_risk = distance.height - tol <= *pcb.stackup.copper_layers[used].thickness_um / 2;
@@ -323,7 +338,7 @@ ViaStubReport audit_via_stubs(const KiCadPcb& pcb, const KiCadDesignRules* rules
     std::stable_sort(report.longest.begin(), report.longest.end(), [](const ViaStub& a, const ViaStub& b) {
         return a.length_um > b.length_um;
     });
-    if (report.longest.size() > 10) report.longest.resize(10);
+    if (!options.retain_all && report.longest.size() > 10) report.longest.resize(10);
     return report;
 }
 }  // namespace kr

@@ -266,6 +266,18 @@ TEST_CASE("MCP client config quotes each local argv value and retains compact re
     CHECK(w.mcp_config_json(host).empty());
 }
 
+TEST_CASE("Setup can copy a scoped read-only configuration before opening a board", "[onboarding]") {
+    Wizard w;
+    Wizard::Host host;
+    host.server_script = "/app/tools/hyperroute_mcp_server.py";
+    host.workspace = "/private/projects";
+    CHECK(w.mcp_config_json(host).find("\"--project\",\"/private/projects\"") != std::string::npos);
+    for (const auto* dir : {"/", "/boards/..", "/./projects", "C:\\", "relative", "//share"}) {
+        host.workspace = dir;
+        CHECK(w.mcp_config_json(host).empty());
+    }
+}
+
 TEST_CASE("A board at filesystem root cannot grant an agent the entire drive", "[onboarding]") {
     Wizard w;
     Wizard::Host host;
@@ -425,7 +437,7 @@ TEST_CASE("ImGui opens a recent project, registers IPC, copies JSON and finishes
     f.key(ImGuiKey_Enter);
     CHECK_FALSE(f.clipboard.empty());
     CHECK(f.clipboard == f.w.mcp_config_json(f.host));
-    f.tab_to("Finish & Start Routing");
+    f.tab_to("Open workspace");
     f.key(ImGuiKey_Enter);
     CHECK(f.w.completed());
     CHECK(f.context->OpenPopupStack.empty());

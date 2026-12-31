@@ -103,15 +103,9 @@ struct Child {
     bool terminating = false;
 
     void spawn(const std::string& binary, const std::vector<std::string>& args, const std::string& cwd) {
-        auto application = gui_path(binary);
-        if (!application.has_parent_path()) {
-            // CreateProcessW does not search PATH with an explicit application name.
-            std::wstring path(32768, L'\0');
-            const DWORD n = SearchPathW(nullptr, application.c_str(), L".exe",
-                                        static_cast<DWORD>(path.size()), path.data(), nullptr);
-            check(n && n < path.size(), "SearchPathW");
-            application = path.substr(0, n);
-        }
+        // CreateProcessW does not search PATH with an explicit application name.
+        const auto application = gui_resolve_command(gui_path(binary));
+        check(!application.empty(), "SearchPathW");
         std::wstring command = quote_win_arg(application.native());
         for (const auto& arg : args) command += L" " + quote_win_arg(gui_path(arg).native());
         const auto directory = gui_path(cwd);
@@ -424,6 +418,31 @@ struct JobFiles {
 };
 
 }  // namespace
+
+fs::path gui_application_dir() { return current_executable().parent_path(); }
+
+fs::path gui_resolve_command(const fs::path& command) {
+    if (command.empty() || command.has_parent_path()) return command;
+#ifdef _WIN32
+    std::wstring path(32768, L'\0');
+    const DWORD n = SearchPathW(nullptr, command.c_str(), L".exe", static_cast<DWORD>(path.size()), path.data(), nullptr);
+    if (n && n < path.size()) return path.substr(0, n);
+#else
+    const auto* env = std::getenv("PATH");
+    if (!env) return {};
+    std::string_view paths(env);
+    for (;;) {
+        const auto end = paths.find(':');
+        const auto candidate = fs::path(paths.substr(0, end)) / command;
+        std::error_code ec;
+        if (fs::is_regular_file(candidate, ec) && ::access(candidate.c_str(), X_OK) == 0)
+            return fs::absolute(candidate);
+        if (end == paths.npos) break;
+        paths.remove_prefix(end + 1);
+    }
+#endif
+    return {};
+}
 
 fs::path gui_sibling_binary(const fs::path& executable) {
 #ifdef _WIN32

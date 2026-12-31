@@ -1,0 +1,96 @@
+{
+  "platform": "Darwin",
+  "machine": "arm64",
+  "os_version": "macOS 27.3.1 (26C91)",
+  "model": "MacBookPro18,2",
+  "cpu": {
+    "brand": "Apple M1 Max",
+    "logical_cpus": 10,
+    "physical_cpus": 10,
+    "active_cpus": 10,
+    "perflevels": [
+      {
+        "level": 0,
+        "name": "Performance",
+        "physical_cpus": 8,
+        "logical_cpus": 8
+      },
+      {
+        "level": 1,
+        "name": "Efficiency",
+        "physical_cpus": 2,
+        "logical_cpus": 2
+      }
+    ],
+    "performance_cpus": 8,
+    "efficiency_cpus": 2
+  },
+  "memory_bytes": 68719476736,
+  "slot": {
+    "load_avg": [
+      2.14,
+      4.4,
+      5.33
+    ],
+    "competing_processes": [],
+    "exclusive": true
+  },
+  "power": {
+    "source": "ac",
+    "battery_percent": 80,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+      "caffeinate",
+      "Amphetamine"
+    ]
+  },
+  "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+      "Note: No thermal warning level has been recorded",
+      "Note: No performance warning level has been recorded",
+      "Note: No CPU power status has been recorded"
+    ]
+  },
+  "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+  },
+  "warnings": [],
+  "utc": "2026-12-30T19:15:57.531+00:00",
+  "gpu": {
+    "name": "Apple M1 Max",
+    "unified": 1,
+    "ray_queries": 1,
+    "max_threads_x": 1024,
+    "pcg_max_threads": 1024,
+    "simd_width": 32,
+    "apple9": 0
+  },
+  "gpu_cores": 32,
+  "pmset_batt": "Now drawing from 'AC Power'",
+  "pmset_therm": [
+    "Note: No thermal warning level has been recorded",
+    "Note: No performance warning level has been recorded",
+    "Note: No CPU power status has been recorded"
+  ],
+  "check_env_stdout": [
+    "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+    "CPU: Apple M1 Max",
+    "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+    "Memory: 64.0 GiB",
+    "Slot: exclusive=yes, load_avg=2.14/4.40/5.33",
+    "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=caffeinate,Amphetamine",
+    "Thermal: state=nominal, throttled=no",
+    "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+    "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+  ]
+}

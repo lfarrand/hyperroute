@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
-"""Local PCB copilot. Only the host's RoutePreviewController can edit copper.
+"""Local PCB copilot. Only trusted host adapters can commit reviewed edits.
 
 Pass an existing LiveBoard, the active DRC/ERC finding, locally indexed pages
 and (optionally) a verified route preview to PluginCopilotController. The dialog
 owns its worker. No KiCad or window system is needed to import this module.
 """
+from collections import Counter
 import copy
 import hashlib
 import html
@@ -321,7 +322,7 @@ class NativeWorkerBridge:
         timer.start()
         try:
             self._write(proc, op, key, fields or {})
-            if op in ("infer_stream", "prewarm_board"):
+            if op in ("infer_stream", "infer_vision", "prewarm_board"):
                 with self._state:
                     self._active = key
             count = size = 0
@@ -418,6 +419,18 @@ class NativeWorkerBridge:
                 else:
                     self._legacy_prefix = None
             return self._exchange("infer_stream", "done", fields, on_token)
+
+    def infer_vision(self, request, on_token, *, projector):
+        """Load a host-pinned local projector and send only inline cropped pixels."""
+        with self._lock:
+            self._prepare_model()
+            path, digest = projector
+            if not re.fullmatch("[0-9a-f]{64}", digest):
+                raise ValueError("Missing projector digest")
+            self._exchange("load_vision", "loaded",
+                           dict(mmproj_path=os.fspath(path), expected_sha256=digest))
+            fields = dict(request, temperature=0, seed=0, max_tokens=256, grammar="")
+            return self._exchange("infer_vision", "done", fields, on_token)
 
     def prewarm_board(self, board_sha256, prefix):
         """Warm slot zero. Subsequent prompts on this board supply the suffix."""
@@ -547,22 +560,353 @@ def _write_review(root, data):
         raise
 
 
+def _finite(value):
+    return type(value) in (float, int) and math.isfinite(value)
+
+
+def _box(bounds):
+    if (len(bounds) != 4 or not all(map(_finite, bounds))
+            or bounds[0] >= bounds[2] or bounds[1] >= bounds[3]):
+        raise ValueError("Invalid bounds")
+    return bounds
+
+
+def _inside(box, x, y):
+    return (_finite(x) and _finite(y) and box[0] <= x <= box[2] and box[1] <= y <= box[3])
+
+
+def _clip_track(record, box):
+    """Intersect the segment parameter range with each axis of the ROI."""
+    start = [v / 1e6 for v in record["start"]]
+    delta = [v / 1e6 - a for a, v in zip(start, record["end"])]
+    low, high = 0.0, 1.0
+    for i, (a, d) in enumerate(zip(start, delta)):
+        if not d:
+            if not box[i] <= a <= box[i + 2]:
+                return None
+            continue
+        enter, leave = sorted(((box[i] - a) / d, (box[i + 2] - a) / d))
+        low, high = max(low, enter), min(high, leave)
+        if low > high:
+            return None
+    return [[min(box[i + 2], max(box[i], a + t * delta[i])) for i, a in enumerate(start)]
+            for t in (low, high)]
+
+
+class BoardCanvas:
+    """Read-only adapter for LiveBoard. Geometry is in mm, IPC positions in nm."""
+
+    def __init__(self, live, parts):
+        self.live = live
+        self.parts = parts
+        self.pads = [(part["ref"], pad) for part in parts for pad in part.get("pads", ())]
+
+    def bounds(self):
+        board = self.live.board
+        edges = set(self.live.edge_cut_ids())
+        shapes = [s for s in board.get_shapes() if s.id.value in edges]
+        boxes = board.get_item_bounding_box(shapes) if shapes else []
+        if not edges or len(boxes) != len(edges) or None in boxes:
+            raise ValueError("Board outline unavailable")
+        return _box((min(b.pos.x for b in boxes) / 1e6, min(b.pos.y for b in boxes) / 1e6,
+                     max(b.pos.x + b.size.x for b in boxes) / 1e6,
+                     max(b.pos.y + b.size.y for b in boxes) / 1e6))
+
+    def resolve(self, finding):
+        """Return UUIDs and a LiveBoard viewport request. Never select partial matches."""
+        for key in ("ref", "refdes", "pad", "layer"):
+            if key in finding and (not isinstance(finding[key], str) or not finding[key].strip()):
+                raise ValueError("Invalid board anchor")
+        ref = finding.get("ref", finding.get("refdes"))
+        if finding.get("refdes", ref) != ref:
+            raise ValueError("Inconsistent reference")
+        pad = finding.get("pad")
+        nets = finding.get("nets", [])
+        if "net" in finding:
+            if nets and nets != [finding["net"]]:
+                raise ValueError("Inconsistent net")
+            nets = [finding["net"]]
+        if not isinstance(nets, (list, tuple)) or any(not isinstance(n, str) or not n for n in nets):
+            raise ValueError("Invalid net")
+        ids = []
+        if ref is not None:
+            # Use the revision-bound snapshot. Older hosts only returned the
+            # selection label and require a second lookup for the actual ID.
+            ids = [p.get("id") for p in self.parts if p["ref"] == ref]
+            if ids == [None]:
+                ids = [p.get("id") for p in self.live.footprints() if p["ref"] == ref]
+            if len(ids) != 1:
+                raise ValueError("Unknown or ambiguous reference")
+        if pad is not None:
+            matches = [p for r, p in self.pads if p.get("name") and
+                       ((ref == r and pad == p["name"]) or
+                        (ref is None and pad == r + "-" + p["name"]))]
+            if len(matches) != 1 or (nets and nets != [matches[0]["net"]]):
+                raise ValueError("Unknown or inconsistent pad")
+            ids = [matches[0]["id"]]
+        elif nets:
+            copper = self.live.copper_records() if ref is None else []
+            for net in nets:
+                items = [p["id"] for r, p in self.pads if p["net"] == net and (ref is None or ref == r)]
+                items.extend(c["id"] for c in copper if c["net"] == net)
+                if not items:
+                    raise ValueError("No matching items for net")
+                ids.extend(items)
+        point = finding.get("location_mm")
+        if point is None:
+            point = finding
+        elif not isinstance(point, dict) or not {"x_mm", "y_mm"} <= point.keys():
+            raise ValueError("Invalid finding location")
+        layer = finding.get("layer")
+        if layer is not None and layer not in self.live.layers_by_name():
+            raise ValueError("Unknown copper layer")
+        target = {"layer": layer} if layer else {}
+        if "x_mm" in point or "y_mm" in point:
+            x, y = point.get("x_mm"), point.get("y_mm")
+            left, top, right, bottom = self.bounds()
+            if not _inside((left, top, right, bottom), x, y):
+                raise ValueError("Point outside board bounds")
+            target.update(center_mm=dict(x_mm=x, y_mm=y),
+                          zoom_bbox_mm=dict(x_min_mm=max(left, x - 2), y_min_mm=max(top, y - 2),
+                                            x_max_mm=min(right, x + 2), y_max_mm=min(bottom, y + 2)))
+        if (not ids and "center_mm" not in target) or not all(ids):
+            raise ValueError("No resolvable board anchor")
+        return sorted(set(ids)), target or None
+
+    def selection(self):
+        """Use selected KiCad graphics as a lasso when no host crop is provided."""
+        graphics = self.live.selected_graphics()
+        layers = {g["layer"] for g in graphics}
+        points = [point for g in graphics for point in
+                  (g.get("points_mm") or [g[k] for k in ("start_mm", "mid_mm", "end_mm") if k in g])]
+        if not points or len(layers) != 1:
+            raise ValueError("Select graphics enclosing an area on one copper layer")
+        xs, ys = zip(*points)
+        return dict(selection=(min(xs), min(ys), max(xs), max(ys), layers.pop()))
+
+    def crop(self, selection):
+        """Scope pad centres and copper sample points to the selected layer and box."""
+        *box, layer = selection
+        _box(box)
+        bounds = self.bounds()
+        layers = self.live.layers_by_name()
+        if (layer not in layers or not _inside(bounds, *box[:2]) or not _inside(bounds, *box[2:])):
+            raise ValueError("Invalid selection layer or bounds")
+        pads = {p.id.value: p for p in self.live.board.get_pads()}
+        items = []
+        for ref, pad in self.pads:
+            item = pads.get(pad["id"])
+            if item is None or layers[layer] not in item.padstack.layers or not pad["name"]:
+                continue
+            x, y = item.position.x / 1e6, item.position.y / 1e6
+            if _inside(box, x, y):
+                items.append(dict(ref=ref, pad=pad["name"], net=pad["net"], x_mm=x, y_mm=y))
+        for record in self.live.copper_records():
+            if record.get("layer") == layer:
+                segment = _clip_track(record, box)
+                if segment:
+                    x, y = ((a + b) / 2 for a, b in zip(*segment))
+                    items.append(dict(net=record["net"], kind="track", segment_mm=segment, x_mm=x, y_mm=y))
+            elif layer in record.get("layer_span", ()):
+                x, y = (n / 1e6 for n in record["pos"])
+                if _inside(box, x, y):
+                    items.append(dict(net=record["net"], kind="via", x_mm=x, y_mm=y))
+        if not items:
+            raise ValueError("No geometry in selection")
+        return dict(layer=layer, bounds_mm=box, items=sorted(items, key=lambda row: json.dumps(row, sort_keys=True)))
+
+
+def _canonical(data):
+    return json.dumps(data, sort_keys=True, allow_nan=False, indent=2)
+
+
+class GhostDiff:
+    """A single-use approval for a host-proposed board or schematic transaction.
+
+    The trusted adapter provides document ("board" or "schematic"), editor
+    (the corresponding KiCad IPC document), snapshot() returning
+    normalized JSON including rules, simulate(copy, edit) returning the proposed
+    snapshot, drc(snapshot) returning stable violation signatures, and
+    write(edit) staging the exact edit in the open group and returning True.
+    No verification flags or commands come from model output.
+    """
+
+    def __init__(self, adapter):
+        self.adapter = adapter
+        self._lock = threading.RLock()
+        self.discard()
+
+    def discard(self):
+        with self._lock:
+            self._review = self._token = None
+
+    def preview(self, document, edit):
+        self.discard()
+        if document not in ("board", "schematic") or not isinstance(edit, dict) or not edit:
+            raise ValueError("Expected a board or schematic edit")
+        editor = self.adapter.editor
+        if document != self.adapter.document:
+            raise ValueError("Wrong KiCad document type")
+        before = _canonical(self.adapter.snapshot())
+        proposal = _canonical(edit)
+        after = _canonical(self.adapter.simulate(json.loads(before), json.loads(proposal)))
+        if before == after:
+            raise ValueError("Empty Ghost Diff")
+        with self._lock:
+            self._token = None
+            self._review = (editor, document, before, proposal, after)
+        return dict(document=document, before=json.loads(before), after=json.loads(after),
+                    edit=json.loads(proposal))
+
+    def approve(self, *, user_approved):
+        """Call only from the explicit confirmation action after displaying the diff."""
+        with self._lock:
+            if not self._review or user_approved is not True:
+                self.discard()
+                raise ValueError("Preview and explicit approval required")
+            self._token = object()
+            return self._token
+
+    def _drc(self, state):
+        findings = self.adapter.drc(json.loads(state))
+        if not isinstance(findings, list) or not all(isinstance(f, str) and f for f in findings):
+            raise ValueError("DRC verification unavailable")
+        return Counter(findings)
+
+    def apply(self, token):
+        with self._lock:
+            if self._token is None or token is not self._token:
+                self.discard()
+                raise ValueError("Missing or expired approval")
+            editor, document, before, proposal, after = self._review
+            self.discard()
+
+        def check_base():
+            if (self.adapter.editor is not editor or self.adapter.document != document
+                    or _canonical(self.adapter.snapshot()) != before):
+                raise ValueError("Stale Ghost Diff")
+
+        check_base()
+        baseline = self._drc(before)
+        if self._drc(after) - baseline:
+            raise ValueError("New DRC finding on copy")
+        check_base()
+        if not all(callable(getattr(editor, op, None)) for op in ("begin_commit", "drop_commit", "push_commit")):
+            raise ValueError("Atomic KiCad undo unavailable")
+        group = editor.begin_commit()
+        if group is None or group is False:
+            raise RuntimeError("KiCad refused undo group")
+        try:
+            check_base()
+            if self.adapter.write(json.loads(proposal)) is not True:
+                raise RuntimeError("Incomplete IPC write")
+            actual = _canonical(self.adapter.snapshot())
+            if (actual != after or self._drc(actual) - baseline or self.adapter.editor is not editor
+                    or self.adapter.document != document or _canonical(self.adapter.snapshot()) != actual):
+                raise RuntimeError("Post-apply verification failed")
+            if editor.push_commit(group, "HyperRoute Auto-Fix") is False:
+                raise RuntimeError("KiCad refused commit")
+        except BaseException:
+            try:
+                if editor.drop_commit(group) is False:
+                    raise RuntimeError("Drop refused")
+                check_base()
+            except Exception as exc:
+                raise RuntimeError("KiCad rollback unconfirmed. Check the document.") from exc
+            raise
+
+
+_DERATING = ("voltage", "current", "thermal")
+
+
+def verify_bom(entries, folder, index):
+    """Compare operating values (V, A, °C) to indexed derated maxima.
+
+    The host's local PDF index is keyed by MPN and bound to the exact PDF
+    bytes. Each rating carries a one-based page and a normalized page box.
+    """
+    if __package__:
+        from .mcp_onboarding_bridge import local_path
+    else:
+        from mcp_onboarding_bridge import local_path
+    try:
+        root = local_path(folder)
+    except FileNotFoundError:
+        root = None
+    results = []
+    for row in entries:
+        mpn = row["mpn"]
+        if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.+-]*", mpn):
+            raise ValueError("Invalid local part number")
+        pdf = root / (mpn + ".pdf") if root else None
+        source = index.get(mpn, {})
+        if pdf is None or pdf.is_symlink() or not pdf.is_file():
+            source = {}
+        elif source:
+            with pdf.open("rb") as stream:
+                digest = hashlib.sha256()
+                if stream.read(5) != b"%PDF-":
+                    source = {}
+                stream.seek(0)
+                for chunk in iter(lambda: stream.read(65536), b""):
+                    digest.update(chunk)
+            if source.get("sha256") != digest.hexdigest():
+                source = {}
+        ratings = {}
+        for key in _DERATING:
+            evidence = source.get(key)
+            value = row.get(key)
+            ratings[key] = dict(status="unassessed")
+            if not evidence or value is None:
+                continue
+            page, bbox, limit = evidence["page"], _box(evidence["bbox"]), evidence["max"]
+            if (type(page) is not int or type(source.get("pages")) is not int or not 1 <= page <= source["pages"]
+                    or min(bbox) < 0 or max(bbox) > 1 or not _finite(value) or not _finite(limit)
+                    or (key != "thermal" and min(value, limit) < 0)):
+                raise ValueError("Invalid datasheet evidence")
+            ratings[key] = dict(status="pass" if value <= limit else "exceeded",
+                                page=page, bbox=list(bbox), maximum=limit, actual=value)
+        results.append(dict(ref=row["ref"], mpn=mpn, ratings=ratings))
+    return results
+
+
+# Host measurements. Missing evidence is never a pass.
+_REVIEW = (
+    ("power", "drop_mv", "max_drop_mv", "critical"),
+    ("return", "plane_splits", 0, "high"),
+    ("esd", "unprotected_inputs", 0, "high"),
+    ("thermal", "junction_c", "max_junction_c", "critical"),
+    ("clearance", "clearance_mm", "required_mm", "critical"),
+    ("pinmux", "pin_conflicts", 0, "high"),
+    ("supply", "obsolete_parts", 0, "warning"),
+)
+
+
 class PluginCopilotController:
     """The host supplies findings, indexed local pages and previews, never the model.
 
     Bind a native ghost card to board_sha256 and solver_verified, with part_refs
     in placer order. commit_move(card, undo=...) must recheck that fingerprint
     and return True only after one atomic transaction. focus(kind, key) opens
-    a resolved local target. Without a host handler only refs can be selected.
+    a resolved local target. Optional lasso supplies visual_lasso keyword
+    arguments, render draws an ephemeral overlay, bom supplies check_bom
+    arguments and measurements supplies red_team evidence for this revision.
     """
 
     def __init__(self, live, worker, *, finding=None, datasheets=(), patch=None,
-                 advisories=(), ghost=None, part_refs=(), commit_move=None, focus=None, review_dir=None):
+                 advisories=(), ghost=None, part_refs=(), commit_move=None, focus=None, review_dir=None,
+                 lasso=None, render=None, measurements=(), bom=None, edit_adapter=None, proposal=None):
         self.live, self.worker = live, worker
+        self.lasso, self.render = lasso, render or (lambda notes: None)
+        self.measurements, self.bom = tuple(measurements), bom
+        if proposal is not None and edit_adapter is None:
+            raise ValueError("Ghost Diff needs a trusted editor adapter")
+        self.edit = GhostDiff(edit_adapter) if edit_adapter is not None else None
+        self.proposal = proposal
         self.finding = copy.deepcopy(finding)
         self.pages = frozenset(p for p in datasheets if _PAGE.fullmatch(p))
         self.patch = patch
-        self._reviewed = self._undo_move = None
+        self._reviewed = self._undo_move = self._host_approval = None
         self.focus = focus or self._focus_ref
         self.review_dir = Path(review_dir) if review_dir else Path.home() / "HyperRoute" / "Reviews"
         self.ghost, self.part_refs = copy.deepcopy(ghost), tuple(part_refs)
@@ -605,9 +949,9 @@ class PluginCopilotController:
         self._reviewed = (copy.deepcopy(self.ghost), self.part_refs, self.commit_move)
         return text, SOLVER
 
-    def apply_move(self):
+    def apply_move(self, token=None):
         """The host must recheck the digest and commit the complete group or roll it back."""
-        reviewed, self._reviewed = self._reviewed, None
+        reviewed = self._consume_host_approval(token)
         self._check_move()
         if not self.commit_move or reviewed != (self.ghost, self.part_refs, self.commit_move):
             raise ValueError("Preview this exact move before applying.")
@@ -652,7 +996,8 @@ class PluginCopilotController:
             board._footprints = None
         digest = board.fingerprint()
         nets, refs = board.selection()
-        all_refs = {fp["ref"] for fp in board.footprints()}
+        parts = board.footprints()
+        all_refs = {fp["ref"] for fp in parts}
         all_nets = {n.name for n in board.board.get_nets()}
         if not re.fullmatch("[0-9a-f]{64}", digest) or digest != board.fingerprint():
             raise ValueError("Board changed during selection. Refresh the board.")
@@ -660,6 +1005,8 @@ class PluginCopilotController:
             self.finding = None
         if getattr(self, "board_sha256", digest) != digest:
             self.pages = frozenset()
+            self.lasso = self.bom = self.proposal = None
+            self.measurements = ()
             self.ghost = None
             if self._undo_move and self._undo_move[0] != digest:
                 self._undo_move = None
@@ -668,7 +1015,10 @@ class PluginCopilotController:
             self._snoozed_until = 0
             self.discard_patch()
         self.board_sha256 = digest
-        self.entities = {"ref": all_refs, "net": all_nets, "datasheet": self.pages,
+        self.canvas = BoardCanvas(self.live, parts)
+        self._anchors = {}
+        pads = {r + "-" + p["name"] for r, p in self.canvas.pads if p.get("name")}
+        self.entities = {"ref": all_refs, "pad": pads, "net": all_nets, "datasheet": self.pages,
                          "finding": {self.finding["id"]} if self.finding else set()}
         self.context = dict(board_sha256=digest, refs=sorted(refs & all_refs),
                             nets=sorted(nets & all_nets), finding=self.finding,
@@ -684,12 +1034,131 @@ class PluginCopilotController:
             raise ValueError("Stale board. Refresh the selection and preview again.")
 
     def _focus_ref(self, kind, key):
-        if kind in ("finding", "datasheet"):
+        if kind == "datasheet":
             return f"See {kind} {key} in the supplied evidence. Board selection is unchanged."
-        ids = [part["id"] for part in self.live.footprints() if part["ref"] == key]
-        if kind != "ref" or len(ids) != 1:
-            raise ValueError("This citation needs a host navigation handler.")
-        self.live.focus_connection(ids, None)
+        if kind == "finding":
+            finding = self.finding
+            if not any(finding.get(k) is not None for k in
+                       ("ref", "refdes", "pad", "net", "location_mm", "x_mm", "y_mm")):
+                if not finding.get("nets") or not hasattr(self.live, "copper_records"):
+                    return f"See finding {key} in the supplied evidence. Board selection is unchanged."
+        elif kind == "anchor":
+            finding = self._anchors[key]
+        else:
+            finding = {kind: key}
+        self.zoom_finding(finding)
+
+    def zoom_finding(self, finding):
+        self._fresh()
+        if finding.get("board_sha256", self.board_sha256) != self.board_sha256:
+            raise ValueError("Stale finding")
+        ids, target = self.canvas.resolve(finding)
+        self._fresh()
+        if ids:
+            self.live.focus_connection(ids, target)
+        elif not self.live.pan_and_zoom(target)["supported"]:
+            raise ValueError("This IPC host has no coordinate viewport control")
+
+    def visual_lasso(self, selection, render, *, image=None, projector=None):
+        """Render only validated local anchors. Worker prose is never solver evidence.
+
+        image, when supplied by the canvas, is (width, height, cropped RGBA bytes).
+        Without a crop use the same geometry with the local spatial text model.
+        """
+        self._fresh()
+        scope = self.canvas.crop(selection)
+        self._fresh()
+        prompt = ('Return only a JSON array of up to 16 callouts. Each must be '
+                  '{"item":0,"text":"short note"} with a zero-based geometry item index.')
+        request = dict(board_sha256=self.board_sha256, prompt=prompt)
+        tokens = []
+        if image is None:
+            request["prompt"] = _fence(dict(scope, question=prompt))
+            done = self.worker.infer_stream(request, tokens.append)
+        else:
+            width, height, pixels = image
+            if (not projector or any(type(n) is not int or not 1 <= n <= 4096 for n in (width, height))
+                    or not isinstance(pixels, bytes) or len(pixels) != width * height * 4
+                    or len(pixels) * 2 >= _MAX_LINE):
+                raise ValueError("Invalid RGBA crop or missing projector")
+            request.update(image_width=width, image_height=height, rgba_hex=pixels.hex(),
+                           geometry_context=_fence(scope), roi_bounds_mm=scope["bounds_mm"])
+            done = self.worker.infer_vision(request, tokens.append, projector=projector)
+        if done.get("cancelled") is not False:
+            raise WorkerError("Lasso cancelled")
+        notes = json.loads("".join(tokens), object_pairs_hook=_unique, parse_constant=_invalid_constant)
+        if not isinstance(notes, list) or len(notes) > 16:
+            raise WorkerError("Invalid callout list")
+        callouts = []
+        for note in notes:
+            if (not isinstance(note, dict) or note.keys() != {"item", "text"}
+                    or type(note["item"]) is not int or not 0 <= note["item"] < len(scope["items"])
+                    or not isinstance(note["text"], str) or not 0 < len(note["text"]) <= 256):
+                raise WorkerError("Invalid lasso callout")
+            text = _plain(note["text"]).strip()
+            if not text or _CITATION.search(text):
+                raise WorkerError("Unexpected callout citation")
+            anchor = dict(scope["items"][note["item"]], layer=scope["layer"], board_sha256=self.board_sha256)
+            if not anchor["net"]:
+                del anchor["net"]
+            callouts.append(dict(anchor=anchor, text=text, provenance=ESTIMATE))
+        self._fresh()
+        render(callouts)
+        return callouts
+
+    def check_bom(self, entries, folder, index):
+        self._fresh()
+        entries = list(entries)
+        if any(row["ref"] not in self.entities["ref"] for row in entries):
+            raise ValueError("Unknown BOM reference")
+        report = verify_bom(entries, folder, index)
+        self._fresh()
+        return report
+
+    def red_team(self, measurements):
+        """Rank all seven checks at each host-supplied, revision-bound anchor."""
+        self._fresh()
+        cards = []
+        for row in measurements:
+            if row.get("board_sha256") != self.board_sha256:
+                raise ValueError("Stale review measurement")
+            anchor = dict(row["anchor"], board_sha256=self.board_sha256)
+            self.canvas.resolve(anchor)
+            for rule, field, bound, severity in _REVIEW:
+                value = row.get(field)
+                limit = row.get(bound) if isinstance(bound, str) else bound
+                level = "unassessed"
+                if value is not None and limit is not None:
+                    if (not _finite(value) or not _finite(limit)
+                            or (rule != "thermal" and min(value, limit) < 0)
+                            or (bound == 0 and type(value) is not int)):
+                        raise ValueError("Invalid review measurement")
+                    failed = value < limit if rule == "clearance" else value > limit
+                    level = severity if failed else "pass"
+                cards.append(dict(rule=rule, severity=level, anchor=anchor,
+                                  metric=field, measured=value, limit=limit))
+        self._fresh()
+        order = ("critical", "high", "warning", "unassessed", "pass")
+        return sorted(cards, key=lambda card: (order.index(card["severity"]), _canonical(card)))
+
+    def _show_cards(self, cards):
+        self._anchors = {str(i): card["anchor"] for i, card in enumerate(cards)}
+        self.entities["anchor"] = set(self._anchors)
+        return "\n".join(f"[anchor:{i}] {card['text']}" for i, card in enumerate(cards))
+
+    def review_selection(self):
+        cards = self.red_team(self.measurements)
+        for card in cards:
+            card["text"] = (f"{card['severity']} · {card['rule']} · {card['metric']} "
+                            f"{card['measured']} (limit {card['limit']})")
+        return self._show_cards(cards), UNKNOWN
+
+    def inspect_selection(self):
+        scope = self.lasso() if callable(self.lasso) else self.lasso
+        if scope is None:
+            scope = self.canvas.selection()
+        notes = self.visual_lasso(render=self.render, **scope)
+        return self._show_cards(notes), ESTIMATE
 
     def resolve(self, citation):
         match = _CITATION.fullmatch(citation)
@@ -799,7 +1268,8 @@ class PluginCopilotController:
         if route.initial_state["board_fingerprint"] != self.board_sha256:
             raise ValueError("Stale patch. Generate a new preview.")
         readiness = route.check_apply_readiness(recheck_live=True)
-        if (route.preview["verification"]["ok"] is not True or not readiness["can_apply"]
+        if (route.preview["verification"]["ok"] is not True or readiness["can_apply"] is not True
+                or route.preview["drc"].get("new") != []
                 or route.reviewed_changes.get("skipped")):
             raise ValueError("Unverified patch. " + " ".join(readiness["reasons"]))
         if self.finding:
@@ -815,7 +1285,13 @@ class PluginCopilotController:
         return json.dumps(route.reviewed_changes, sort_keys=True, indent=2, allow_nan=False)
 
     def preview_patch(self):
-        self._reviewed = None
+        self.discard_patch()
+        if self.proposal is not None:
+            self._fresh()
+            diff = self.edit.preview(**self.proposal)
+            self._fresh()
+            self._reviewed = _canonical(diff)
+            return "Ghost Diff · One KiCad Undo step\n" + self._reviewed, ESTIMATE
         changes = self._check_patch()
         self._reviewed = (self.patch, self.board_sha256, changes)
         copper = self.patch.reviewed_changes
@@ -825,11 +1301,45 @@ class PluginCopilotController:
         return "\n".join((heading, summary, changes)), SOLVER
 
     def discard_patch(self):
-        self._reviewed = None
+        self._reviewed = self._host_approval = None
+        if self.edit:
+            self.edit.discard()
 
-    def apply_patch(self):
-        reviewed, self._reviewed = self._reviewed, None
-        if not reviewed or reviewed != (self.patch, self.board_sha256, self._check_patch()):
+    def approve_patch(self, *, user_approved):
+        if self._reviewed is None or user_approved is not True:
+            self.discard_patch()
+            raise ValueError("Preview and explicit approval required")
+        if isinstance(self._reviewed, str):
+            return self.edit.approve(user_approved=True)
+        self._host_approval = object()
+        return self._host_approval
+
+    def _consume_host_approval(self, token):
+        # For legacy solver-verified route and placement cards, the original
+        # no-argument Apply callback itself is the host confirmation action.
+        # A pending UI token cannot be bypassed, even by that callback.
+        if self._reviewed is None or isinstance(self._reviewed, str):
+            raise ValueError("Preview a verified host edit before applying.")
+        if token is None and self._host_approval is None:
+            token = self.approve_patch(user_approved=True)
+        reviewed, approved = self._reviewed, self._host_approval
+        self.discard_patch()
+        if token is not approved:
+            raise ValueError("Missing or expired approval")
+        return reviewed
+
+    def apply_patch(self, token=None):
+        if isinstance(self._reviewed, str):
+            self._reviewed = None
+            try:
+                self._fresh()
+                self.edit.apply(token)
+            finally:
+                self.edit.discard()
+            self.proposal = None
+            return "Applied · One KiCad Undo step", SOLVER
+        reviewed = self._consume_host_approval(token)
+        if reviewed != (self.patch, self.board_sha256, self._check_patch()):
             raise ValueError("Preview this exact fix before applying.")
         # RoutePreviewController rechecks rules and copper after planning.
         # LiveBoard.apply pushes one commit, dropping it on any failed write.
@@ -898,6 +1408,9 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.apply = button(actions, "Apply", self._apply)
         self.undo = button(actions, "Undo Placement", self._undo)
         self.export = button(actions, "Export Design Review Pack", self._export)
+        self.lasso = button(actions, "Visual Lasso", self._lasso)
+        self.review = button(actions, "Red-Team My Board", self._review)
+        self.bom = button(actions, "Verify BOM", self._bom)
         add(actions)
         self.answer = wx.TextCtrl(self, style=wx.TE_MULTILINE | wx.TE_READONLY,
                                   name="Answer and fix preview")
@@ -984,11 +1497,11 @@ class CopilotDialog(wx.Dialog if wx else object):
         if self._busy or self._closing:
             return
         self._busy = True
-        self._committing = operation in (self.controller.apply_patch, self.controller.apply_move,
-                                         self.controller.undo_move, self.controller.export_review_pack)
+        self._committing = operation in (self._commit_edit, self.controller.undo_move,
+                                         self.controller.export_review_pack)
         self._move_preview = operation == self.controller.preview_move
         self._showing_preview = self._move_preview or operation == self.controller.preview_patch
-        if operation not in (self.controller.apply_patch, self.controller.apply_move):
+        if operation != self._commit_edit:
             self.controller.discard_patch()
         self._partial = ""
         self._cancelled.clear()
@@ -996,7 +1509,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.state.SetLabel("Streaming…" if streaming else message)
         self.stop.Enable(streaming)
         for button in (self.ask, self.explain, self.preview, self.apply, self.regenerate,
-                       self.move, self.undo, self.export, self.snooze, self.dismiss):
+                       self.move, self.undo, self.export, self.snooze, self.dismiss, self.lasso, self.review, self.bom):
             button.Disable()
         self.provenance.SetLabel(UNKNOWN)
         self.answer.ChangeValue(message)
@@ -1032,8 +1545,12 @@ class CopilotDialog(wx.Dialog if wx else object):
         ready = self.controller.worker.badge == LOCAL
         self.ask.Enable(ready)
         self.explain.Enable(bool(self.controller.finding))
-        self.preview.Enable(self.controller.patch is not None)
-        self.apply.Enable(self._showing_preview and badge == SOLVER
+        self.lasso.Enable(ready and (self.controller.lasso is not None
+                                     or hasattr(self.controller.live, "selected_graphics")))
+        self.review.Enable(bool(self.controller.measurements))
+        self.bom.Enable(self.controller.bom is not None)
+        self.preview.Enable(self.controller.patch is not None or self.controller.proposal is not None)
+        self.apply.Enable(self._showing_preview and self.controller._reviewed is not None
                           and (not self._move_preview or bool(self.controller.commit_move)))
         self.state.SetLabel("Ready" if ready else "Ask unavailable · Check worker installation and sandbox")
         self.stop.Disable()
@@ -1095,13 +1612,29 @@ class CopilotDialog(wx.Dialog if wx else object):
     def _export(self, event):
         self._start("Saving review…", self.controller.export_review_pack)
 
+    def _lasso(self, event):
+        self._start("Inspecting selection…", self.controller.inspect_selection, streaming=True)
+
+    def _review(self, event):
+        self._start("Checking board…", self.controller.review_selection)
+
+    def _bom(self, event):
+        self._start("Checking local PDFs…", lambda: (_canonical(
+            self.controller.check_bom(**self.controller.bom)), UNKNOWN))
+
     def _preview(self, event):
         self._start("Verifying fix…", self.controller.preview_patch)
 
     def _apply(self, event):
         # Once the user commits, a cancellation must never hide the actual outcome.
-        operation = self.controller.apply_move if self._move_preview else self.controller.apply_patch
-        self._start("Applying reviewed fix…", operation)
+        if self._busy or self._closing or self.controller._reviewed is None:
+            return
+        self._apply_action = self.controller.apply_move if self._move_preview else self.controller.apply_patch
+        self._approval = self.controller.approve_patch(user_approved=True)
+        self._start("Applying reviewed fix…", self._commit_edit)
+
+    def _commit_edit(self):
+        return self._apply_action(self._approval)
 
     def _cancel(self, event):
         if self._busy:

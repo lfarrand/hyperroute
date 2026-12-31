@@ -1,0 +1,204 @@
+{
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "label": "Linux ub-3 Intel ADL-N — no StudyPC speed claim",
+  "scope": "Standalone synthetic kernel tests, no router integration or board corpus timing",
+  "host": {
+    "os": "Ubuntu 26.04.1 LTS",
+    "cpu": "Intel N100",
+    "gpu": "Intel(R) Graphics (ADL-N)",
+    "driver": "Mesa 26.2.4",
+    "shaderInt64": true,
+    "shaderFloat64": false
+  },
+  "item_212": {
+    "cells_per_round": 1062018,
+    "dense_layers": 12,
+    "dense_grid": [
+      304,
+      288
+    ],
+    "other_grids": [
+      [
+        13,
+        9
+      ],
+      [
+        121,
+        93
+      ],
+      [
+        5,
+        4
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "minimum_occupied_per_dense_layer": 35001,
+    "stamp_mismatches": 0,
+    "zone_mismatches": 0,
+    "island_mismatches": 0,
+    "squared_edt_mismatches": 0,
+    "poisoned_reuse": "PASS"
+  },
+  "item_213": {
+    "grid": [
+      65,
+      49,
+      4
+    ],
+    "cells_per_round": 12740,
+    "dirty_cells": 1168,
+    "dirty_mismatches": 0,
+    "occupancy_mismatches": 0,
+    "blocker_mismatches": 0,
+    "dijkstra_mismatches": 0,
+    "inadmissible": 0
+  },
+  "item_216": {
+    "class_B": {
+      "pairs_per_round": 1048576,
+      "candidates": 13761,
+      "exact_violations": 8438,
+      "missed": 0,
+      "clearance_nm": 10000,
+      "boundary_nm": [
+        9999,
+        10000,
+        10001
+      ],
+      "boundary_violations": [
+        true,
+        false,
+        false
+      ]
+    },
+    "class_D": {
+      "refusal": "shaderFloat64_unsupported",
+      "gpu_dispatches": 0,
+      "fallback": "CPU FP64 Jacobi",
+      "rows": 1024,
+      "relative_residual": 6.994011253516655e-15,
+      "required_below": 1e-12
+    }
+  },
+  "checks": {
+    "gcc": [
+      "13.4.0",
+      "14.3.0",
+      "15.2.0"
+    ],
+    "gcc_flags": "-O3 -Wall -Wextra -Werror -ffp-contract=off",
+    "clang_21_asan_ubsan": "PASS",
+    "llvm_cov": {
+      "lines": 287,
+      "missed": 1,
+      "percent": 99.65
+    },
+    "glslang": "16.2.0",
+    "spirv_val": "PASS",
+    "spirv_capabilities": [
+      "Shader",
+      "Int64"
+    ],
+    "khronos_validation_with_sync": "PASS",
+    "strace_network_syscalls": 0
+  },
+  "cuda": {
+    "nvcc": "12.4.131",
+    "architectures": [
+      "sm_80",
+      "sm_89",
+      "sm_90"
+    ],
+    "fmad": false,
+    "diagnostics": 0,
+    "kernels": [
+      "raster_waves_bvh",
+      "jacobi_fp64"
+    ],
+    "physical_nvidia_execution": "untested"
+  },
+  "repeatability": {
+    "identical_rounds": 5,
+    "rounds": 5,
+    "sha256": {
+      "raster": "f261b3e771682fbafa5227e6aee3871c3daed93cefc7455b9c3d71d218c48d76",
+      "wave_occupancy_blocker": "bad4b95f5ec779284e9fcf28bc47d8cce5c6b2e62e5a02153b46f1dd319df489",
+      "wave_distance": "7e653b1e6d9cdb058d93d5da31c53e16bde1e42745962c1a3a0c21367b43f80d",
+      "candidate_mask": "11905f5e9dea3ea1e00c3028f0ae2ed2768ffee7fbad156aeca4ef7287c55389",
+      "cpu_fp64_solution": "4395e57b9c00be7839278bbf061828b6be2533daccd1fc91fc0f868ab17d2bbc"
+    }
+  },
+  "timing": {
+    "unit": "ms",
+    "compiler": "g++-13",
+    "warmup_rounds_excluded": 1,
+    "order": [
+      "raster_cpu",
+      "raster_vulkan",
+      "wave_cpu",
+      "wave_vulkan",
+      "full_exact_cpu",
+      "vulkan_plus_exact_cpu",
+      "jacobi_cpu_fallback"
+    ],
+    "rounds": [
+      {
+        "raster_cpu": 1029.371374,
+        "raster_vulkan": 400.203021,
+        "wave_cpu": 4.290125,
+        "wave_vulkan": 22.3814,
+        "full_exact_cpu": 230.714359,
+        "vulkan_plus_exact_cpu": 12.755412,
+        "jacobi_cpu_fallback": 0.263158
+      },
+      {
+        "raster_cpu": 1032.322938,
+        "raster_vulkan": 369.691348,
+        "wave_cpu": 4.476874,
+        "wave_vulkan": 22.762192,
+        "full_exact_cpu": 230.754294,
+        "vulkan_plus_exact_cpu": 10.347561,
+        "jacobi_cpu_fallback": 0.308523
+      },
+      {
+        "raster_cpu": 1029.911675,
+        "raster_vulkan": 245.660668,
+        "wave_cpu": 4.290708,
+        "wave_vulkan": 10.332696,
+        "full_exact_cpu": 223.041793,
+        "vulkan_plus_exact_cpu": 8.980771,
+        "jacobi_cpu_fallback": 0.286785
+      },
+      {
+        "raster_cpu": 1031.961639,
+        "raster_vulkan": 283.802552,
+        "wave_cpu": 4.12082,
+        "wave_vulkan": 17.096908,
+        "full_exact_cpu": 226.943546,
+        "vulkan_plus_exact_cpu": 10.231925,
+        "jacobi_cpu_fallback": 0.325524
+      },
+      {
+        "raster_cpu": 1034.731304,
+        "raster_vulkan": 374.022545,
+        "wave_cpu": 4.139759,
+        "wave_vulkan": 22.579789,
+        "full_exact_cpu": 228.867271,
+        "vulkan_plus_exact_cpu": 9.541125,
+        "jacobi_cpu_fallback": 0.286995
+      }
+    ],
+    "median": {
+      "raster_cpu": 1031.961639,
+      "raster_vulkan": 369.691348,
+      "wave_cpu": 4.290125,
+      "wave_vulkan": 22.3814,
+      "full_exact_cpu": 228.867271,
+      "vulkan_plus_exact_cpu": 10.231925,
+      "jacobi_cpu_fallback": 0.286995
+    }
+  }
+}

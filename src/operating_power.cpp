@@ -3,6 +3,7 @@
 #include "kr/operating_power.hpp"
 
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <stdexcept>
 #include <string_view>
@@ -60,7 +61,7 @@ PowerField parse_field(const std::string& ref, const std::string& name, const st
     decimal_w = digits + "e-" + std::to_string(shift);
     double watts = 0.0;
     const auto last = decimal_w.data() + decimal_w.size();
-    const auto result = std::from_chars(decimal_w.data(), last, watts, std::chars_format::general);
+    const auto result = kr::from_chars_double(decimal_w.data(), last, watts, std::chars_format::general);
     if (result.ec != std::errc{} || result.ptr != last || !(watts > 0) || !std::isfinite(watts)) fail();
     return {name, text, std::string(unit), watts};
 }

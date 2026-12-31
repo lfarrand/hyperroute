@@ -5,10 +5,12 @@
 #include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <cstdint>
 #include <filesystem>
 #include <fstream>
+#include <random>
 #include <regex>
 #include <sstream>
 
@@ -54,7 +56,14 @@ Run cli(std::vector<std::string> args) {
 struct TempDir {
     fs::path path;
     TempDir() {
-        path = fs::temp_directory_path() / ("kr_cli_" + std::to_string(reinterpret_cast<std::uintptr_t>(this)));
+        static std::atomic<std::uint64_t> seq{0};
+        static const std::uint64_t nonce = [] {
+            std::random_device rd;
+            return (static_cast<std::uint64_t>(rd()) << 32) ^ static_cast<std::uint64_t>(rd());
+        }();
+        path = fs::temp_directory_path() /
+               ("kr_cli_" + std::to_string(nonce) + "_" +
+                std::to_string(seq.fetch_add(1, std::memory_order_relaxed)));
         fs::create_directories(path);
     }
     ~TempDir() {
@@ -2035,7 +2044,20 @@ TEST_CASE("cli: a marked draft appears only in its JSON preview", "[cli][conflic
     REQUIRE(cli({"--input", dsn, "--output", ses, "--report", report, "--preview-conflicts", "A"}).code == kExitPartial);
     CHECK_THAT(read_file(report), ContainsSubstring("Conflict preview requires independent"));
     d.file("test.dsn", good_dsn());
-    REQUIRE(cli({"--input", dsn, "--output", ses, "--report", report, "--preview-conflicts", "A"}).code == kExitOk);
+    const auto fresh_ses = d.at("never_written.ses");
+    const auto fresh_pcb = d.at("never_written.kicad_pcb");
+    REQUIRE(cli({"--input", dsn, "--output", fresh_ses, "--pcb-in", board, "--pcb-out", fresh_pcb,
+                 "--report", report, "--preview-conflicts", "A"}).code == kExitOk);
+    CHECK_THAT(read_file(report), ContainsSubstring("No open connection"));
+    CHECK_FALSE(fs::exists(fresh_ses));
+    CHECK_FALSE(fs::exists(fresh_pcb));
+    // Even with an existing session file or --require-complete, --preview-conflicts never writes copper.
+    const auto kept_ses = d.file("kept.ses", "untouched");
+    REQUIRE(cli({"--input", dsn, "--output", kept_ses, "--require-complete", "--report", report,
+                 "--preview-conflicts", "A"}).code == kExitOk);
+    CHECK(read_file(kept_ses) == "untouched");
+    // --preview-conflicts also runs without --output when --report FILE.json is supplied.
+    REQUIRE(cli({"--input", dsn, "--report", report, "--preview-conflicts", "A"}).code == kExitOk);
     CHECK_THAT(read_file(report), ContainsSubstring("No open connection"));
     for (const auto* name : {"oops.ses", "oops.kicad_pcb", "oops.SES"}) {
         args[9] = d.file(name, "untouched");

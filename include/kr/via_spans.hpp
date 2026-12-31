@@ -10,6 +10,7 @@
 // declare partial-span vias stay 100% compatible with zero overhead.
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -20,6 +21,7 @@
 namespace kr {
 
 struct Board;
+struct KiCadPcb;
 struct Pad;
 struct ViaPadstack;
 struct FixedVia;
@@ -58,6 +60,19 @@ struct LayerSpan {
     constexpr bool contains(int layer) const { return well_formed() && layer >= from && layer <= to; }
     constexpr bool operator==(const LayerSpan&) const = default;
 };
+
+// Native outer-face operations remove the named stop foil inclusively.
+// A missing face has stop -1 and diameter zero. Stops are board layer indices.
+struct ViaCuts {
+    int top_cut_end_layer = -1, bottom_cut_end_layer = -1;
+    double top_drill_mm = 0, bottom_drill_mm = 0;
+    bool any() const { return top_cut_end_layer != -1 || bottom_cut_end_layer != -1; }
+    bool operator==(const ViaCuts&) const = default;
+};
+
+// Throws if the plated barrel or either operation is not representable.
+LayerSpan surviving_via_span(LayerSpan barrel, int layer_count, const ViaCuts& cuts);
+ViaCuts read_via_cuts(const KiCadPcb& pcb, std::size_t via_index);
 
 // Normalize two layer endpoints into ascending [min, max]. Both negative -> default {-1, -1}.
 // Exactly one negative endpoint is preserved as-is so validators can reject half-specified spans.

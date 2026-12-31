@@ -976,8 +976,14 @@ bool gui_quick_build_route_args(const GuiOptionState& opt_state,
     else out_args = {"--pcb-in", pcb_in, "--pcb-out", pcb_out, "--autoroute", "--progress"};
     GuiOptionState scope;
     for (const auto& spec : gui_option_catalog())
-        if (spec.group == "Incremental Scope & Protection")
+        if (spec.group == "Incremental Scope & Protection" || spec.id == "ai_guide" || spec.id == "ai_guide_alpha")
             scope.mutable_value(spec.id) = opt_state.value(spec.id);
+    for (const auto& issue : gui_validate_state(scope)) {
+        if (issue.severity == GuiIssueSeverity::Error) {
+            error = issue.message;
+            return false;
+        }
+    }
     const auto args = gui_build_cli_args(scope);
     out_args.insert(out_args.end(), args.begin(), args.end());
     return true;

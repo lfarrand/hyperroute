@@ -7,6 +7,7 @@
 
 #include <bit>
 #include <charconv>
+#include "kr/portable_from_chars.hpp"
 #include <cmath>
 #include <cstdint>
 #include <algorithm>
@@ -66,7 +67,7 @@ EnclosureMesh read_package(std::string_view bytes) {
     auto numbers = [](std::string_view record, auto& target) {
         for (auto& x : target) {
             record.remove_prefix(record.find("=\"") + 2);
-            auto [end, ec] = std::from_chars(record.data(), record.data() + record.size(), x);
+            auto [end, ec] = kr::from_chars_portable(record.data(), record.data() + record.size(), x);
             if (ec != std::errc{} || end == record.data() + record.size() || *end != '"')
                 FAIL("Invalid mesh coordinate or triangle index");
         }
@@ -268,6 +269,14 @@ TEST_CASE("Bounded grammar rejects host calls, runaway loops and arithmetic erro
     CHECK_THROWS_AS(compile_enclosure_script(fixture(false), "for c in board.connectors\nbad(1)\nend"),
                     EnclosureCodeError);
     CHECK_THROWS_AS(compile_enclosure_script({}, script), EnclosureCodeError);
+}
+
+TEST_CASE("Enclosure preview stays finite for collapsed projected bounds", "[enclosure-code]") {
+    const auto scale = detail::enclosure_preview_scale(400, 300, 0, 0);
+    CHECK(std::isfinite(scale));
+    CHECK(scale > 0);
+    CHECK(detail::enclosure_preview_scale(400, 300, 0, 30) == Approx(9.2));
+    CHECK(detail::enclosure_preview_scale(400, 300, 40, 0) == Approx(9.2));
 }
 
 TEST_CASE("Studio edit, rebuild, orbit, presets and gated export", "[enclosure-code]") {

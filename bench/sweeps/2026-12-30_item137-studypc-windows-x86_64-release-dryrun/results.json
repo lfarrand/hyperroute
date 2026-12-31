@@ -1,0 +1,463 @@
+{
+  "schema": 1,
+  "items": [
+    137,
+    20
+  ],
+  "date": "2026-12-30",
+  "commit": "ea3fdcd7a5bbe9025348bd0de59318fc67143e77",
+  "platform": "windows-x86_64",
+  "release": "v0.1.0",
+  "signature": "unsigned",
+  "environment": {
+    "host": "StudyPC",
+    "slot": "in use",
+    "os": "Windows 11 Pro 10.0.26300",
+    "compiler": "MSVC 19.52.37032.0",
+    "cmake": "4.5.2",
+    "ninja": "1.13.2",
+    "catch2": "3.7.1",
+    "package_python": "3.12.10",
+    "test_python": "3.15.3",
+    "pytest": "9.2.0",
+    "kicad_python": "3.11.18",
+    "kicad_cli": "10.0.9",
+    "pcbnew": "10.0.9"
+  },
+  "source_date_epoch": 1798654482,
+  "zero_ar_date": 1,
+  "threads": 16,
+  "large_pages": false,
+  "baseline": "bench/history/pc/0038_2026-12-26_item-296-repeatable-pc-results-for-kicad-demos_7684f17.json",
+  "mac_record_commit": "bd73c09fe192507c04d517d0b62b7dd3dcaa1378",
+  "prompt_text": "40x30 mm board with a 5 V status LED",
+  "artifacts": {
+    "hyperroute.exe": {
+      "A": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+      "B": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-windows-x86_64.metadata.json": {
+      "A": "7a98da8bd1309d7713d51fb9e16019a29ddaf031bf56f544b25b357799337576",
+      "B": "7a98da8bd1309d7713d51fb9e16019a29ddaf031bf56f544b25b357799337576"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-windows-x86_64.provenance.json": {
+      "A": "e8d8cfd162e58a39146fe32e1b451137f2a738eaa5efa0a815edbe0874dfbf78",
+      "B": "e8d8cfd162e58a39146fe32e1b451137f2a738eaa5efa0a815edbe0874dfbf78"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-windows-x86_64.sbom.json": {
+      "A": "f9f6ffc03112f5f7fae3b93f7f5831607c8287e3de948f7ea4a98d7ccd2a819f",
+      "B": "f9f6ffc03112f5f7fae3b93f7f5831607c8287e3de948f7ea4a98d7ccd2a819f"
+    },
+    "hyperroute-kicad-pcm-v0.1.0-windows-x86_64.zip": {
+      "A": "df7aeafef3ba22ba8c47b4225b399effc726e31930f3d80dda2f6dcd96c0ddf5",
+      "B": "df7aeafef3ba22ba8c47b4225b399effc726e31930f3d80dda2f6dcd96c0ddf5"
+    },
+    "hyperroute-kicad-plugin-v0.1.0-windows-x86_64.provenance.json": {
+      "A": "9606c825d19a1b0b848c9063631f22cc37cc605b6cc0bdbb9735744990bdf8aa",
+      "B": "9606c825d19a1b0b848c9063631f22cc37cc605b6cc0bdbb9735744990bdf8aa"
+    },
+    "hyperroute-kicad-plugin-v0.1.0-windows-x86_64.sbom.json": {
+      "A": "7b5812f3218e7c15bd883bf5ee1964a9b084e7ac3dcf8394ac3e316487948e0d",
+      "B": "7b5812f3218e7c15bd883bf5ee1964a9b084e7ac3dcf8394ac3e316487948e0d"
+    },
+    "hyperroute-kicad-plugin-v0.1.0-windows-x86_64.zip": {
+      "A": "2a46e6fb5696462c43f297d71b946b9909efb7489a4fb3bf065d6ec30b40b219",
+      "B": "2a46e6fb5696462c43f297d71b946b9909efb7489a4fb3bf065d6ec30b40b219"
+    },
+    "hyperroute-v0.1.0-windows-x86_64.provenance.json": {
+      "A": "c6f28d5be1cd6ed453dc305493e6ad0fc1e895de35d2797391777fcc48b8d845",
+      "B": "c6f28d5be1cd6ed453dc305493e6ad0fc1e895de35d2797391777fcc48b8d845"
+    },
+    "hyperroute-v0.1.0-windows-x86_64.sbom.json": {
+      "A": "cbe4fdc897a451c61425f8ef2f6916375ef14be8272e279bcb22385cf2091c7f",
+      "B": "cbe4fdc897a451c61425f8ef2f6916375ef14be8272e279bcb22385cf2091c7f"
+    },
+    "hyperroute-v0.1.0-windows-x86_64.zip": {
+      "A": "25a0314e76dfe02c2ea99a08b7c723a4618753846b7873f96c20cb7b1448d048",
+      "B": "25a0314e76dfe02c2ea99a08b7c723a4618753846b7873f96c20cb7b1448d048"
+    },
+    "windows-x86_64.manifest.json": {
+      "A": "a025c15a79933f229439f99d0ba77f59f8d4d3cbb9f12b216b704d86320df3d1",
+      "B": "a025c15a79933f229439f99d0ba77f59f8d4d3cbb9f12b216b704d86320df3d1"
+    }
+  },
+  "common_imports": [
+    "ADVAPI32.dll",
+    "api-ms-win-crt-convert-l1-1-0.dll",
+    "api-ms-win-crt-environment-l1-1-0.dll",
+    "api-ms-win-crt-filesystem-l1-1-0.dll",
+    "api-ms-win-crt-heap-l1-1-0.dll",
+    "api-ms-win-crt-locale-l1-1-0.dll",
+    "api-ms-win-crt-math-l1-1-0.dll",
+    "api-ms-win-crt-runtime-l1-1-0.dll",
+    "api-ms-win-crt-stdio-l1-1-0.dll",
+    "api-ms-win-crt-string-l1-1-0.dll",
+    "KERNEL32.dll",
+    "MSVCP140.dll",
+    "MSVCP140_2.dll",
+    "MSVCP140_ATOMIC_WAIT.dll",
+    "SETUPAPI.dll",
+    "SHELL32.dll",
+    "USERENV.dll",
+    "VCRUNTIME140.dll",
+    "VCRUNTIME140_1.dll",
+    "WS2_32.dll"
+  ],
+  "paths": {
+    "A": {
+      "golden": {
+        "cases": 3,
+        "assertions": 164,
+        "mismatches": 0,
+        "fnv1a": {
+          "crossing": "0x654bfb51ba711c29",
+          "smd-4-layer": "0x26d319b74fa4269b",
+          "reverse-conflict": "0xd1f50581d2f7b657"
+        }
+      },
+      "pytest": {
+        "passed": 197,
+        "failed": 0,
+        "skipped": 3,
+        "subtests_passed": 464
+      },
+      "binaries": [
+        {
+          "archive": "pcm",
+          "member": "plugins/bin/hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        },
+        {
+          "archive": "manual",
+          "member": "hyperroute/bin/hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        },
+        {
+          "archive": "manual",
+          "member": "hyperroute_ipc/bin/hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        },
+        {
+          "archive": "cli",
+          "member": "hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        }
+      ],
+      "prompt": {
+        "cli": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper": false
+        },
+        "pcm": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper": false
+        }
+      },
+      "live": {
+        "cli": {
+          "ecc83-pp": {
+            "routed": 20,
+            "connections": 20,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "dsn_sha256": "fda32e530995e6c4b06e7b5ea6effbdf5058809da8fdbf538b59a3a2803edc38",
+            "router_routed": 20,
+            "workers": 9
+          },
+          "pic_programmer": {
+            "routed": 125,
+            "connections": 125,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "dsn_sha256": "fedaa58ca01c16f027672782c2c7c8c59c9323250d0c5f0ee60a7c9d40a36f55",
+            "router_routed": 125,
+            "workers": 16
+          },
+          "complex_hierarchy": {
+            "routed": 112,
+            "connections": 112,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "dsn_sha256": "a1ad4e7a6667290b5f73555c8893e087410e67f33c53301b9295599ddbdf4ef2",
+            "router_routed": 112,
+            "workers": 16
+          }
+        },
+        "pcm": {
+          "ecc83-pp": {
+            "routed": 20,
+            "connections": 20,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "dsn_sha256": "fda32e530995e6c4b06e7b5ea6effbdf5058809da8fdbf538b59a3a2803edc38",
+            "router_routed": 20,
+            "workers": 9
+          },
+          "pic_programmer": {
+            "routed": 125,
+            "connections": 125,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "dsn_sha256": "fedaa58ca01c16f027672782c2c7c8c59c9323250d0c5f0ee60a7c9d40a36f55",
+            "router_routed": 125,
+            "workers": 16
+          },
+          "complex_hierarchy": {
+            "routed": 112,
+            "connections": 112,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "dsn_sha256": "a1ad4e7a6667290b5f73555c8893e087410e67f33c53301b9295599ddbdf4ef2",
+            "router_routed": 112,
+            "workers": 16
+          }
+        }
+      },
+      "ctest": {
+        "passed": 5381,
+        "skipped": 27,
+        "failed": 6,
+        "failed_ids": [
+          1818,
+          1885,
+          1824,
+          3941,
+          5130,
+          5214
+        ],
+        "serial_passed_ids": [
+          1818,
+          1824,
+          1885,
+          3941,
+          5130,
+          5214
+        ],
+        "failed_names": [
+          "cli: only a complete route replaces both files",
+          "cli: a skipped net has the same counts in a route and in each type of plan",
+          "cli: --place-only supports uniform and inferred weights and deterministic seeds",
+          "External SPICE imports four analyses without installed solvers",
+          "Atomic update, rollback, switch and uninstall",
+          "Offline resume at 40 percent skips accepted chunks and retries bad data"
+        ]
+      }
+    },
+    "B": {
+      "golden": {
+        "cases": 3,
+        "assertions": 164,
+        "mismatches": 0,
+        "fnv1a": {
+          "crossing": "0x654bfb51ba711c29",
+          "smd-4-layer": "0x26d319b74fa4269b",
+          "reverse-conflict": "0xd1f50581d2f7b657"
+        }
+      },
+      "pytest": {
+        "passed": 197,
+        "failed": 0,
+        "skipped": 3,
+        "subtests_passed": 464
+      },
+      "binaries": [
+        {
+          "archive": "pcm",
+          "member": "plugins/bin/hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        },
+        {
+          "archive": "manual",
+          "member": "hyperroute/bin/hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        },
+        {
+          "archive": "manual",
+          "member": "hyperroute_ipc/bin/hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        },
+        {
+          "archive": "cli",
+          "member": "hyperroute.exe",
+          "sha256": "c9068f533a7b03239219e9b5fb83300f921372e882bf41e843efe6e06b7e6478",
+          "machine": "0x8664",
+          "timestamp": "0xa730d19a"
+        }
+      ],
+      "prompt": {
+        "cli": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper": false
+        },
+        "pcm": {
+          "exit": 1,
+          "stderr": "error: install tools/prompt_to_pcb.py and its tools directory beside hyperroute",
+          "helper": false
+        }
+      },
+      "live": {
+        "cli": {
+          "ecc83-pp": {
+            "routed": 20,
+            "connections": 20,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "dsn_sha256": "fda32e530995e6c4b06e7b5ea6effbdf5058809da8fdbf538b59a3a2803edc38",
+            "router_routed": 20,
+            "workers": 9
+          },
+          "pic_programmer": {
+            "routed": 125,
+            "connections": 125,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "dsn_sha256": "fedaa58ca01c16f027672782c2c7c8c59c9323250d0c5f0ee60a7c9d40a36f55",
+            "router_routed": 125,
+            "workers": 16
+          },
+          "complex_hierarchy": {
+            "routed": 112,
+            "connections": 112,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "dsn_sha256": "a1ad4e7a6667290b5f73555c8893e087410e67f33c53301b9295599ddbdf4ef2",
+            "router_routed": 112,
+            "workers": 16
+          }
+        },
+        "pcm": {
+          "ecc83-pp": {
+            "routed": 20,
+            "connections": 20,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 51955,
+            "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056",
+            "dsn_sha256": "fda32e530995e6c4b06e7b5ea6effbdf5058809da8fdbf538b59a3a2803edc38",
+            "router_routed": 20,
+            "workers": 9
+          },
+          "pic_programmer": {
+            "routed": 125,
+            "connections": 125,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 0,
+            "routed_errors": 0,
+            "new_violations": 0,
+            "expansions": 3247439,
+            "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107",
+            "dsn_sha256": "fedaa58ca01c16f027672782c2c7c8c59c9323250d0c5f0ee60a7c9d40a36f55",
+            "router_routed": 125,
+            "workers": 16
+          },
+          "complex_hierarchy": {
+            "routed": 112,
+            "connections": 112,
+            "opens": 0,
+            "drc_opens": 0,
+            "baseline_errors": 1,
+            "routed_errors": 1,
+            "new_violations": 0,
+            "expansions": 1029658,
+            "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12",
+            "dsn_sha256": "a1ad4e7a6667290b5f73555c8893e087410e67f33c53301b9295599ddbdf4ef2",
+            "router_routed": 112,
+            "workers": 16
+          }
+        }
+      },
+      "ctest": {
+        "passed": 5382,
+        "skipped": 27,
+        "failed": 5,
+        "failed_ids": [
+          3602,
+          3941,
+          4023,
+          5130,
+          5209
+        ],
+        "serial_passed_ids": [
+          3602,
+          3941,
+          4023,
+          5130,
+          5209
+        ],
+        "failed_names": [
+          "native_checkpoint: multi-hop stop-and-resume across three stops matches uninterrupted run",
+          "External SPICE imports four analyses without installed solvers",
+          "Save As protects other designs and keeps the history",
+          "Atomic update, rollback, switch and uninstall",
+          "HRPK0001 signs sorted canonical metadata and streams regular files"
+        ]
+      }
+    }
+  }
+}

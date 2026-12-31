@@ -1,0 +1,4070 @@
+{
+  "record": "bench/history/krt-boards/0032_2026-12-26_item-296-repeatable-pc-results-for-krt-boards_7684f17.json",
+  "commit": "7684f177a282f2f922fde1975689eb695a9dfd5d",
+  "machine": "StudyPC, AMD Ryzen 9 9950X3D2 (16 cores, 32 threads), Windows 11 Pro, WSL2 Ubuntu 24.04",
+  "settings": "Default routing with project rules, pours stripped, ordinary pages, 3600 s process cap, 16 threads. qfn_diffpair_escape and qfn_underpad_coupling used 1 worker each. qfn_interior_pads used 2 workers. cap_chain and qfn_csi_underpad_diff used 4 workers each. lvds_converter_dualclk used 14 workers. All other boards used 16 workers.",
+  "strict_ok": false,
+  "strict_exit": 1,
+  "boards": [
+    {
+      "board": "cap_chain",
+      "source_sha256": {
+        "bench/corpus/krt/cap_chain.kicad_pcb": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd"
+      },
+      "strict_repeat": {
+        "board": "cap_chain",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/cap_chain.kicad_pcb",
+            "expected": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+            "actual": "fc73dd07f4dcfabf28d49d0b044d8acda8e8622b4969bd2c3443450c526eb9cd",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/cap_chain.dsn",
+            "expected": "9e658a83daa46d6ff26e38973d4664ee170e5e2a653e9fc20376bf0637518a5b",
+            "actual": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "cap_chain: exported DSN hash mismatch for {outdir}/cap_chain.dsn (expected 9e658a83daa46d6ff26e38973d4664ee170e5e2a653e9fc20376bf0637518a5b, got 56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+        "expected": "9e658a83daa46d6ff26e38973d4664ee170e5e2a653e9fc20376bf0637518a5b",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+        "expansions": 3252,
+        "routed": 4,
+        "connections": 4,
+        "router_routed": 4,
+        "vias": 0,
+        "nets_sha256": "340c7c43a2466a49cc22dae7089339431b809f9cc71f8e849f138ad1032f353b",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 4,
+          "dsn_sha256": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+          "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "expansions": 3252,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "nets_sha256": "340c7c43a2466a49cc22dae7089339431b809f9cc71f8e849f138ad1032f353b",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+          "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "expansions": 3252,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "nets_sha256": "340c7c43a2466a49cc22dae7089339431b809f9cc71f8e849f138ad1032f353b",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+          "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "expansions": 3252,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "nets_sha256": "340c7c43a2466a49cc22dae7089339431b809f9cc71f8e849f138ad1032f353b",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 4,
+          "dsn_sha256": "56502b5ad0605b70893ef9d8e89461e4f198f1ce44e29016592a2b2adbd2fb0e",
+          "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2",
+          "expansions": 3252,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 0,
+          "nets_sha256": "340c7c43a2466a49cc22dae7089339431b809f9cc71f8e849f138ad1032f353b",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "esp_prog",
+      "source_sha256": {
+        "bench/corpus/krt/esp_prog.kicad_pcb": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f"
+      },
+      "strict_repeat": {
+        "board": "esp_prog",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/esp_prog.kicad_pcb",
+            "expected": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+            "actual": "a9945bb0940f79672b7c6e32b7a6b9d0b135bf78030e19fcdb88e65c2139903f",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/esp_prog.dsn",
+            "expected": "2a25bf3d116f0c9f523262cb90c684b4047e2e1642b71b45f6f1f13e2dba6dec",
+            "actual": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "esp_prog: exported DSN hash mismatch for {outdir}/esp_prog.dsn (expected 2a25bf3d116f0c9f523262cb90c684b4047e2e1642b71b45f6f1f13e2dba6dec, got 6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+        "expected": "2a25bf3d116f0c9f523262cb90c684b4047e2e1642b71b45f6f1f13e2dba6dec",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+        "expansions": 882569,
+        "routed": 45,
+        "connections": 46,
+        "router_routed": 45,
+        "vias": 14,
+        "nets_sha256": "b1daa09649c27c93e040c970b910ae24fbf04d798c22f8acd343e1cd0d740a44",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+          "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "expansions": 882569,
+          "routed": 45,
+          "connections": 46,
+          "router_routed": 45,
+          "vias": 14,
+          "nets_sha256": "b1daa09649c27c93e040c970b910ae24fbf04d798c22f8acd343e1cd0d740a44",
+          "net_count": 17,
+          "before": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+          "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "expansions": 882569,
+          "routed": 45,
+          "connections": 46,
+          "router_routed": 45,
+          "vias": 14,
+          "nets_sha256": "b1daa09649c27c93e040c970b910ae24fbf04d798c22f8acd343e1cd0d740a44",
+          "net_count": 17,
+          "before": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+          "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "expansions": 882569,
+          "routed": 45,
+          "connections": 46,
+          "router_routed": 45,
+          "vias": 14,
+          "nets_sha256": "b1daa09649c27c93e040c970b910ae24fbf04d798c22f8acd343e1cd0d740a44",
+          "net_count": 17,
+          "before": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "6793d6f67c307e926fc55ac06966f30248b113d3f4b469bf7ffd8bfb164adeb4",
+          "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c",
+          "expansions": 882569,
+          "routed": 45,
+          "connections": 46,
+          "router_routed": 45,
+          "vias": 14,
+          "nets_sha256": "b1daa09649c27c93e040c970b910ae24fbf04d798c22f8acd343e1cd0d740a44",
+          "net_count": 17,
+          "before": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 1,
+            "by_type": {
+              "clearance": 1
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "fb_t2q_fresh",
+      "source_sha256": {
+        "bench/corpus/krt/fb_t2q_fresh.kicad_pcb": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+        "bench/corpus/krt/fb_t2q_fresh.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "strict_repeat": {
+        "board": "fb_t2q_fresh",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/fb_t2q_fresh.kicad_pcb",
+            "expected": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+            "actual": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+            "ok": true
+          },
+          {
+            "input": "bench/corpus/krt/fb_t2q_fresh.kicad_pro",
+            "expected": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+            "actual": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/fb_t2q_fresh.dsn",
+            "expected": "5490f7d9152a5b61713fdc47a7ee3893fbf09968d06e45eb9b54f57b3c308a7c",
+            "actual": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "fb_t2q_fresh: exported DSN hash mismatch for {outdir}/fb_t2q_fresh.dsn (expected 5490f7d9152a5b61713fdc47a7ee3893fbf09968d06e45eb9b54f57b3c308a7c, got bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+        "expected": "5490f7d9152a5b61713fdc47a7ee3893fbf09968d06e45eb9b54f57b3c308a7c",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+        "expansions": 155665937,
+        "routed": 115,
+        "connections": 139,
+        "router_routed": 115,
+        "vias": 124,
+        "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+          "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+          "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+          "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "bd9c327977c7d9a58efe5fa8a34d14bfd8ce3306dca9df7deaa9d60671acb41f",
+          "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "fb_t2q_human",
+      "source_sha256": {
+        "bench/corpus/krt/fb_t2q_human.kicad_pcb": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+        "bench/corpus/krt/fb_t2q_human.kicad_pro": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11"
+      },
+      "strict_repeat": {
+        "board": "fb_t2q_human",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/fb_t2q_human.kicad_pcb",
+            "expected": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+            "actual": "acd13460d2d335387b301cc1a1a755e5cc4946d08654e33a9e1264a469000085",
+            "ok": true
+          },
+          {
+            "input": "bench/corpus/krt/fb_t2q_human.kicad_pro",
+            "expected": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+            "actual": "be5a7203e887de9b2db342850e9b0cca2c9d0cd139667fd9196b89ee02cfcf11",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/fb_t2q_human.dsn",
+            "expected": "b38f882f00cf6ae5279eacedaceebe4c1197da69b7b8353ca2f659843c9bf239",
+            "actual": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "fb_t2q_human: exported DSN hash mismatch for {outdir}/fb_t2q_human.dsn (expected b38f882f00cf6ae5279eacedaceebe4c1197da69b7b8353ca2f659843c9bf239, got 77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+        "expected": "b38f882f00cf6ae5279eacedaceebe4c1197da69b7b8353ca2f659843c9bf239",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+        "expansions": 127439869,
+        "routed": 118,
+        "connections": 139,
+        "router_routed": 118,
+        "vias": 115,
+        "nets_sha256": "a4aeeca0b9817a2163da4c406b9b97a97163034c35a6fd7956a1c212d049fcce",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+          "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "expansions": 127439869,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 115,
+          "nets_sha256": "a4aeeca0b9817a2163da4c406b9b97a97163034c35a6fd7956a1c212d049fcce",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+          "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "expansions": 127439869,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 115,
+          "nets_sha256": "a4aeeca0b9817a2163da4c406b9b97a97163034c35a6fd7956a1c212d049fcce",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+          "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "expansions": 127439869,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 115,
+          "nets_sha256": "a4aeeca0b9817a2163da4c406b9b97a97163034c35a6fd7956a1c212d049fcce",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "77dc1dcaac59fb27a82043e0f580fa868c7e0d989e67c7688003e19025849868",
+          "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8",
+          "expansions": 127439869,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 115,
+          "nets_sha256": "a4aeeca0b9817a2163da4c406b9b97a97163034c35a6fd7956a1c212d049fcce",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "fb_t2q_pairs",
+      "source_sha256": {
+        "bench/corpus/krt/fb_t2q_pairs.kicad_pcb": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+        "bench/corpus/krt/fb_t2q_pairs.kicad_pro": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158"
+      },
+      "strict_repeat": {
+        "board": "fb_t2q_pairs",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/fb_t2q_pairs.kicad_pcb",
+            "expected": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+            "actual": "1d3eacea4250e7dab6e298269d78b3bd17450223532537fd475f4ef028fa06df",
+            "ok": true
+          },
+          {
+            "input": "bench/corpus/krt/fb_t2q_pairs.kicad_pro",
+            "expected": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+            "actual": "83666d5cb28cc33d57275d5e534eaf532e3aa00a1b32c2495909f9d6b4423158",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/fb_t2q_pairs.dsn",
+            "expected": "1427b5cd59bf6986cb670a254fd7a3cc3a468eccca497cb053198b9baaebd6e1",
+            "actual": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "fb_t2q_pairs: exported DSN hash mismatch for {outdir}/fb_t2q_pairs.dsn (expected 1427b5cd59bf6986cb670a254fd7a3cc3a468eccca497cb053198b9baaebd6e1, got d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+        "expected": "1427b5cd59bf6986cb670a254fd7a3cc3a468eccca497cb053198b9baaebd6e1",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+        "expansions": 155665937,
+        "routed": 115,
+        "connections": 139,
+        "router_routed": 115,
+        "vias": 124,
+        "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+          "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+          "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+          "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "d21b60de3f4af72f9f9ec2cdb33a61626a383e78c8b15a9514840c7b85e98163",
+          "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29",
+          "expansions": 155665937,
+          "routed": 115,
+          "connections": 139,
+          "router_routed": 115,
+          "vias": 124,
+          "nets_sha256": "1a537ef19b5ee329c31daef173d751597006ea678dbdc91c52788545a3dcb8c1",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "fb_t2q_pairs2",
+      "source_sha256": {
+        "bench/corpus/krt/fb_t2q_pairs2.kicad_pcb": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+        "bench/corpus/krt/fb_t2q_pairs2.kicad_pro": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b"
+      },
+      "strict_repeat": {
+        "board": "fb_t2q_pairs2",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/fb_t2q_pairs2.kicad_pcb",
+            "expected": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+            "actual": "c650dc90abacf1a79e94ebcd088526cd65a3d4bb0be2715ffe5e80def2cf787c",
+            "ok": true
+          },
+          {
+            "input": "bench/corpus/krt/fb_t2q_pairs2.kicad_pro",
+            "expected": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+            "actual": "2e4e7df31c17c54a4af5c5ef5ba2a7fb20b8f381676cc4c477d1da98c87af07b",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/fb_t2q_pairs2.dsn",
+            "expected": "717d9fe1cd40399913846ffd34dc2fda6747c32454d87a272b46dfb140a48622",
+            "actual": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "fb_t2q_pairs2: exported DSN hash mismatch for {outdir}/fb_t2q_pairs2.dsn (expected 717d9fe1cd40399913846ffd34dc2fda6747c32454d87a272b46dfb140a48622, got db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+        "expected": "717d9fe1cd40399913846ffd34dc2fda6747c32454d87a272b46dfb140a48622",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+        "expansions": 117590150,
+        "routed": 118,
+        "connections": 139,
+        "router_routed": 118,
+        "vias": 103,
+        "nets_sha256": "47b521e6a06a8f0581b9fc5adf90c63e938337db7a43f8a165a22dbf9598aab7",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+          "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "expansions": 117590150,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 103,
+          "nets_sha256": "47b521e6a06a8f0581b9fc5adf90c63e938337db7a43f8a165a22dbf9598aab7",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+          "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "expansions": 117590150,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 103,
+          "nets_sha256": "47b521e6a06a8f0581b9fc5adf90c63e938337db7a43f8a165a22dbf9598aab7",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+          "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "expansions": 117590150,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 103,
+          "nets_sha256": "47b521e6a06a8f0581b9fc5adf90c63e938337db7a43f8a165a22dbf9598aab7",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "db0a0fca51f017a55a3f93e73dc07e7c0a36d205da6f4a3965df03030fc7fd6a",
+          "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd",
+          "expansions": 117590150,
+          "routed": 118,
+          "connections": 139,
+          "router_routed": 118,
+          "vias": 103,
+          "nets_sha256": "47b521e6a06a8f0581b9fc5adf90c63e938337db7a43f8a165a22dbf9598aab7",
+          "net_count": 59,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "flat_hierarchy",
+      "source_sha256": {
+        "bench/corpus/krt/flat_hierarchy.kicad_pcb": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+        "bench/corpus/krt/flat_hierarchy.kicad_pro": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6"
+      },
+      "strict_repeat": {
+        "board": "flat_hierarchy",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/flat_hierarchy.kicad_pcb",
+            "expected": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+            "actual": "b6eb7016ba4d04135cb8754fd4793091a316808f8d8d9493e734d4248e814e17",
+            "ok": true
+          },
+          {
+            "input": "bench/corpus/krt/flat_hierarchy.kicad_pro",
+            "expected": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+            "actual": "cc0412478fadb84fe68959fcbd200d69f2a91bee166a73d427b065ef33e28bb6",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/flat_hierarchy.dsn",
+            "expected": "e0dbef0982bf535b3d5eb3428f620d96f91e9d6ee8911dc276478c6e54a22bb4",
+            "actual": "98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "flat_hierarchy: exported DSN hash mismatch for {outdir}/flat_hierarchy.dsn (expected e0dbef0982bf535b3d5eb3428f620d96f91e9d6ee8911dc276478c6e54a22bb4, got 98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152",
+        "expected": "e0dbef0982bf535b3d5eb3428f620d96f91e9d6ee8911dc276478c6e54a22bb4",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+        "expansions": 5283367,
+        "routed": 127,
+        "connections": 127,
+        "router_routed": 127,
+        "vias": 2,
+        "nets_sha256": "891ade072b56708aae39917f7140df44e6efbac85d307857586293e27ea19301",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152",
+          "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "expansions": 5283367,
+          "routed": 127,
+          "connections": 127,
+          "router_routed": 127,
+          "vias": 2,
+          "nets_sha256": "891ade072b56708aae39917f7140df44e6efbac85d307857586293e27ea19301",
+          "net_count": 34,
+          "before": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152",
+          "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "expansions": 5283367,
+          "routed": 127,
+          "connections": 127,
+          "router_routed": 127,
+          "vias": 2,
+          "nets_sha256": "891ade072b56708aae39917f7140df44e6efbac85d307857586293e27ea19301",
+          "net_count": 34,
+          "before": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152",
+          "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "expansions": 5283367,
+          "routed": 127,
+          "connections": 127,
+          "router_routed": 127,
+          "vias": 2,
+          "nets_sha256": "891ade072b56708aae39917f7140df44e6efbac85d307857586293e27ea19301",
+          "net_count": 34,
+          "before": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "98fb1c2060060980b6016dacca29342d49c402079029205c8226bd89bcf7c152",
+          "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729",
+          "expansions": 5283367,
+          "routed": 127,
+          "connections": 127,
+          "router_routed": 127,
+          "vias": 2,
+          "nets_sha256": "891ade072b56708aae39917f7140df44e6efbac85d307857586293e27ea19301",
+          "net_count": 34,
+          "before": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 2,
+            "by_type": {
+              "clearance": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "glasgow_revC",
+      "source_sha256": {
+        "bench/corpus/krt/glasgow_revC.kicad_pcb": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+        "bench/corpus/krt/glasgow_revC.kicad_pro": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714"
+      },
+      "strict_repeat": {
+        "board": "glasgow_revC",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/glasgow_revC.kicad_pcb",
+            "expected": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+            "actual": "201d0f77b3e90151937984ebc83fbf7014ee261e38f510d358f9eb9cffb98352",
+            "ok": true
+          },
+          {
+            "input": "bench/corpus/krt/glasgow_revC.kicad_pro",
+            "expected": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+            "actual": "488b59330386c02517463107606d178b6ffa9944f3945e030deab2867fcda714",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/glasgow_revC.dsn",
+            "expected": "f5f3561163235529c710bab1c948778f4267b4f1b8e53e5d284a7cbd66cde960",
+            "actual": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "glasgow_revC: exported DSN hash mismatch for {outdir}/glasgow_revC.dsn (expected f5f3561163235529c710bab1c948778f4267b4f1b8e53e5d284a7cbd66cde960, got 22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+        "expected": "f5f3561163235529c710bab1c948778f4267b4f1b8e53e5d284a7cbd66cde960",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+        "expansions": 229017623,
+        "routed": 739,
+        "connections": 811,
+        "router_routed": 807,
+        "vias": 266,
+        "nets_sha256": "adf2d927175b245c1783d7c17e7c5c980af88c5950d683d3b1175a492618a3fb",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+          "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "expansions": 233218779,
+          "routed": 739,
+          "connections": 811,
+          "router_routed": 807,
+          "vias": 266,
+          "nets_sha256": "adf2d927175b245c1783d7c17e7c5c980af88c5950d683d3b1175a492618a3fb",
+          "net_count": 226,
+          "before": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+          "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "expansions": 233218779,
+          "routed": 739,
+          "connections": 811,
+          "router_routed": 807,
+          "vias": 266,
+          "nets_sha256": "adf2d927175b245c1783d7c17e7c5c980af88c5950d683d3b1175a492618a3fb",
+          "net_count": 226,
+          "before": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+          "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "expansions": 233218779,
+          "routed": 739,
+          "connections": 811,
+          "router_routed": 807,
+          "vias": 266,
+          "nets_sha256": "adf2d927175b245c1783d7c17e7c5c980af88c5950d683d3b1175a492618a3fb",
+          "net_count": 226,
+          "before": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "22ccdfdfe1cf497e0fe4fe0c2a6fec3e755ec1ab1eeb7df1c234281ca2f535c3",
+          "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0",
+          "expansions": 233218779,
+          "routed": 739,
+          "connections": 811,
+          "router_routed": 807,
+          "vias": 266,
+          "nets_sha256": "adf2d927175b245c1783d7c17e7c5c980af88c5950d683d3b1175a492618a3fb",
+          "net_count": 226,
+          "before": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 74,
+            "by_type": {
+              "clearance": 1,
+              "courtyards_overlap": 68,
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [
+          "expansions"
+        ],
+        "1t": [
+          "expansions"
+        ],
+        "4t": [
+          "expansions"
+        ],
+        "12t": [
+          "expansions"
+        ]
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [
+        {
+          "phase": "endgame",
+          "mac": 8204137,
+          "record": 4002981
+        }
+      ],
+      "same_across_runs": true
+    },
+    {
+      "board": "haasoscope_pro_max_test",
+      "source_sha256": {
+        "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39"
+      },
+      "strict_repeat": {
+        "board": "haasoscope_pro_max_test",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/haasoscope_pro_max_test.kicad_pcb",
+            "expected": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+            "actual": "ddb3cffd6e8c7f6950d934980079c61ccfa8ace1a6dec39fdfea2529b1910b39",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/haasoscope_pro_max_test.dsn",
+            "expected": "f2450f5d444d1768956cf755e4d6065cc415a80f63490716028aa1d5de496e1e",
+            "actual": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "haasoscope_pro_max_test: exported DSN hash mismatch for {outdir}/haasoscope_pro_max_test.dsn (expected f2450f5d444d1768956cf755e4d6065cc415a80f63490716028aa1d5de496e1e, got a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+        "expected": "f2450f5d444d1768956cf755e4d6065cc415a80f63490716028aa1d5de496e1e",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+        "expansions": 2043978323,
+        "routed": 336,
+        "connections": 544,
+        "router_routed": 336,
+        "vias": 173,
+        "nets_sha256": "c7eb99dc5648a77e8d3d5f715f60d82b3517f5e3536ecac49e4e6fc0b6def4be",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+          "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "expansions": 2046280318,
+          "routed": 336,
+          "connections": 544,
+          "router_routed": 336,
+          "vias": 173,
+          "nets_sha256": "c7eb99dc5648a77e8d3d5f715f60d82b3517f5e3536ecac49e4e6fc0b6def4be",
+          "net_count": 228,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+          "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "expansions": 2046280318,
+          "routed": 336,
+          "connections": 544,
+          "router_routed": 336,
+          "vias": 173,
+          "nets_sha256": "c7eb99dc5648a77e8d3d5f715f60d82b3517f5e3536ecac49e4e6fc0b6def4be",
+          "net_count": 228,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+          "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "expansions": 2046280318,
+          "routed": 336,
+          "connections": 544,
+          "router_routed": 336,
+          "vias": 173,
+          "nets_sha256": "c7eb99dc5648a77e8d3d5f715f60d82b3517f5e3536ecac49e4e6fc0b6def4be",
+          "net_count": 228,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "a7ec5be5c0504f11d3d47ab5d91ee9169dc0e3d3c719416da8de08b1abf49eec",
+          "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f",
+          "expansions": 2046280318,
+          "routed": 336,
+          "connections": 544,
+          "router_routed": 336,
+          "vias": 173,
+          "nets_sha256": "c7eb99dc5648a77e8d3d5f715f60d82b3517f5e3536ecac49e4e6fc0b6def4be",
+          "net_count": 228,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [
+          "expansions"
+        ],
+        "1t": [
+          "expansions"
+        ],
+        "4t": [
+          "expansions"
+        ],
+        "12t": [
+          "expansions"
+        ]
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [
+        {
+          "phase": "endgame",
+          "mac": 3938867,
+          "record": 1636872
+        }
+      ],
+      "same_across_runs": true
+    },
+    {
+      "board": "lvds_converter_dualclk",
+      "source_sha256": {
+        "bench/corpus/krt/lvds_converter_dualclk.kicad_pcb": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a"
+      },
+      "strict_repeat": {
+        "board": "lvds_converter_dualclk",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/lvds_converter_dualclk.kicad_pcb",
+            "expected": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+            "actual": "46f70ced3dfc43cba7e2008c9475db4670e94fbfbaf9fb893d393fc26547503a",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/lvds_converter_dualclk.dsn",
+            "expected": "435de10ad5f0f24be9b3f19fe41dcdbb3f66b1d458388940910b5beca77011ce",
+            "actual": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "lvds_converter_dualclk: exported DSN hash mismatch for {outdir}/lvds_converter_dualclk.dsn (expected 435de10ad5f0f24be9b3f19fe41dcdbb3f66b1d458388940910b5beca77011ce, got 620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+        "expected": "435de10ad5f0f24be9b3f19fe41dcdbb3f66b1d458388940910b5beca77011ce",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+        "expansions": 1547820,
+        "routed": 54,
+        "connections": 54,
+        "router_routed": 54,
+        "vias": 17,
+        "nets_sha256": "ed23214ab2bfce601a684ce6becf7a93731715940b1d47303da21c8e75be668d",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 14,
+          "dsn_sha256": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+          "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "expansions": 1547820,
+          "routed": 54,
+          "connections": 54,
+          "router_routed": 54,
+          "vias": 17,
+          "nets_sha256": "ed23214ab2bfce601a684ce6becf7a93731715940b1d47303da21c8e75be668d",
+          "net_count": 14,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+          "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "expansions": 1547820,
+          "routed": 54,
+          "connections": 54,
+          "router_routed": 54,
+          "vias": 17,
+          "nets_sha256": "ed23214ab2bfce601a684ce6becf7a93731715940b1d47303da21c8e75be668d",
+          "net_count": 14,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+          "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "expansions": 1547820,
+          "routed": 54,
+          "connections": 54,
+          "router_routed": 54,
+          "vias": 17,
+          "nets_sha256": "ed23214ab2bfce601a684ce6becf7a93731715940b1d47303da21c8e75be668d",
+          "net_count": 14,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "620500d35bf98278c210a35188273ba7fc429a6fcd378be23191952274569a03",
+          "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a",
+          "expansions": 1547820,
+          "routed": 54,
+          "connections": 54,
+          "router_routed": 54,
+          "vias": 17,
+          "nets_sha256": "ed23214ab2bfce601a684ce6becf7a93731715940b1d47303da21c8e75be668d",
+          "net_count": 14,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "orangecrab_ext_pll",
+      "source_sha256": {
+        "bench/corpus/krt/orangecrab_ext_pll.kicad_pcb": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec"
+      },
+      "strict_repeat": {
+        "board": "orangecrab_ext_pll",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/orangecrab_ext_pll.kicad_pcb",
+            "expected": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+            "actual": "1d2fe889430ccfe48a72d3054ae92f04893ba59d2e70e8b7c1d809843741f0ec",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/orangecrab_ext_pll.dsn",
+            "expected": "c1284d122348cc0600abb4e32f57aeefeb99d67a140d7a5612cc157186ea9cf8",
+            "actual": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "orangecrab_ext_pll: exported DSN hash mismatch for {outdir}/orangecrab_ext_pll.dsn (expected c1284d122348cc0600abb4e32f57aeefeb99d67a140d7a5612cc157186ea9cf8, got a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+        "expected": "c1284d122348cc0600abb4e32f57aeefeb99d67a140d7a5612cc157186ea9cf8",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version",
+          "omit 24 HR_OUTLINE_V1"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+        "expansions": 220168196,
+        "routed": 542,
+        "connections": 735,
+        "router_routed": 547,
+        "vias": 124,
+        "nets_sha256": "55c6ccf580d3e1574972d380bf1431bbdb865feb175a72784a123faab3e3f019",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+          "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "expansions": 220780953,
+          "routed": 542,
+          "connections": 735,
+          "router_routed": 547,
+          "vias": 124,
+          "nets_sha256": "55c6ccf580d3e1574972d380bf1431bbdb865feb175a72784a123faab3e3f019",
+          "net_count": 154,
+          "before": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+          "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "expansions": 220780953,
+          "routed": 542,
+          "connections": 735,
+          "router_routed": 547,
+          "vias": 124,
+          "nets_sha256": "55c6ccf580d3e1574972d380bf1431bbdb865feb175a72784a123faab3e3f019",
+          "net_count": 154,
+          "before": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+          "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "expansions": 220780953,
+          "routed": 542,
+          "connections": 735,
+          "router_routed": 547,
+          "vias": 124,
+          "nets_sha256": "55c6ccf580d3e1574972d380bf1431bbdb865feb175a72784a123faab3e3f019",
+          "net_count": 154,
+          "before": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "a61524916183520e6f1214344ef7a0b9887cf2a8b7c5bc41e6f4c24ad2db8cf8",
+          "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422",
+          "expansions": 220780953,
+          "routed": 542,
+          "connections": 735,
+          "router_routed": 547,
+          "vias": 124,
+          "nets_sha256": "55c6ccf580d3e1574972d380bf1431bbdb865feb175a72784a123faab3e3f019",
+          "net_count": 154,
+          "before": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 205,
+            "by_type": {
+              "clearance": 148,
+              "malformed_courtyard": 1,
+              "courtyards_overlap": 16,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 36,
+              "drill_out_of_range": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [
+          "expansions"
+        ],
+        "1t": [
+          "expansions"
+        ],
+        "4t": [
+          "expansions"
+        ],
+        "12t": [
+          "expansions"
+        ]
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [
+        {
+          "phase": "endgame",
+          "mac": 1291887,
+          "record": 679130
+        }
+      ],
+      "same_across_runs": true
+    },
+    {
+      "board": "qfn_csi_underpad_diff",
+      "source_sha256": {
+        "bench/corpus/krt/qfn_csi_underpad_diff.kicad_pcb": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522"
+      },
+      "strict_repeat": {
+        "board": "qfn_csi_underpad_diff",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/qfn_csi_underpad_diff.kicad_pcb",
+            "expected": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+            "actual": "5b8eedaa798c8a369e74fcfdb5a4198da566c6755b8416ef3cc1deacfb498522",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/qfn_csi_underpad_diff.dsn",
+            "expected": "bcf8bba5e48a7eaa3ed6b0503d255f7ffa81b87e06e93472ac1cc8a03c17b7c9",
+            "actual": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "qfn_csi_underpad_diff: exported DSN hash mismatch for {outdir}/qfn_csi_underpad_diff.dsn (expected bcf8bba5e48a7eaa3ed6b0503d255f7ffa81b87e06e93472ac1cc8a03c17b7c9, got 86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+        "expected": "bcf8bba5e48a7eaa3ed6b0503d255f7ffa81b87e06e93472ac1cc8a03c17b7c9",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+        "expansions": 1511886,
+        "routed": 4,
+        "connections": 4,
+        "router_routed": 4,
+        "vias": 3,
+        "nets_sha256": "9e0ee6a3623897da1ec926613955ae877ded2bbae1282e1fc4e448493598435e",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 4,
+          "dsn_sha256": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+          "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "expansions": 1511886,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "nets_sha256": "9e0ee6a3623897da1ec926613955ae877ded2bbae1282e1fc4e448493598435e",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+          "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "expansions": 1511886,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "nets_sha256": "9e0ee6a3623897da1ec926613955ae877ded2bbae1282e1fc4e448493598435e",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+          "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "expansions": 1511886,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "nets_sha256": "9e0ee6a3623897da1ec926613955ae877ded2bbae1282e1fc4e448493598435e",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 4,
+          "dsn_sha256": "86a1945569a1f1182b52068c8fb408f3eb26ff588f6b67134f51313964eab3ac",
+          "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc",
+          "expansions": 1511886,
+          "routed": 4,
+          "connections": 4,
+          "router_routed": 4,
+          "vias": 3,
+          "nets_sha256": "9e0ee6a3623897da1ec926613955ae877ded2bbae1282e1fc4e448493598435e",
+          "net_count": 4,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "qfn_diffpair_escape",
+      "source_sha256": {
+        "bench/corpus/krt/qfn_diffpair_escape.kicad_pcb": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747"
+      },
+      "strict_repeat": {
+        "board": "qfn_diffpair_escape",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/qfn_diffpair_escape.kicad_pcb",
+            "expected": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+            "actual": "70b666c3d59dd8264a3c6c3cffd8a5027521f12ff827605f155897b4bacfc747",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/qfn_diffpair_escape.dsn",
+            "expected": "d43f41fe045dea439adc40a5327f37adedd71ca12a90ba87d3e518fb5864d8a6",
+            "actual": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "qfn_diffpair_escape: exported DSN hash mismatch for {outdir}/qfn_diffpair_escape.dsn (expected d43f41fe045dea439adc40a5327f37adedd71ca12a90ba87d3e518fb5864d8a6, got 015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+        "expected": "d43f41fe045dea439adc40a5327f37adedd71ca12a90ba87d3e518fb5864d8a6",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+        "expansions": 4,
+        "routed": 1,
+        "connections": 1,
+        "router_routed": 1,
+        "vias": 0,
+        "nets_sha256": "2ea75aafe2a3fe9685b0556fd507d8ad7d049e22acaa848a0c1c24d30a682645",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 1,
+          "dsn_sha256": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+          "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "expansions": 4,
+          "routed": 1,
+          "connections": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "nets_sha256": "2ea75aafe2a3fe9685b0556fd507d8ad7d049e22acaa848a0c1c24d30a682645",
+          "net_count": 1,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+          "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "expansions": 4,
+          "routed": 1,
+          "connections": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "nets_sha256": "2ea75aafe2a3fe9685b0556fd507d8ad7d049e22acaa848a0c1c24d30a682645",
+          "net_count": 1,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 1,
+          "dsn_sha256": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+          "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "expansions": 4,
+          "routed": 1,
+          "connections": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "nets_sha256": "2ea75aafe2a3fe9685b0556fd507d8ad7d049e22acaa848a0c1c24d30a682645",
+          "net_count": 1,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 1,
+          "dsn_sha256": "015bfac34d6d5d4cd2fef08c3056ee6ca6f3a7cf37a53e8cc1debbd8bd445d30",
+          "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489",
+          "expansions": 4,
+          "routed": 1,
+          "connections": 1,
+          "router_routed": 1,
+          "vias": 0,
+          "nets_sha256": "2ea75aafe2a3fe9685b0556fd507d8ad7d049e22acaa848a0c1c24d30a682645",
+          "net_count": 1,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "qfn_interior_pads",
+      "source_sha256": {
+        "bench/corpus/krt/qfn_interior_pads.kicad_pcb": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b"
+      },
+      "strict_repeat": {
+        "board": "qfn_interior_pads",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/qfn_interior_pads.kicad_pcb",
+            "expected": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+            "actual": "ef1e6ab7694753c3e501bb42383891030a1c5074654b36b1946af55064d2760b",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/qfn_interior_pads.dsn",
+            "expected": "46df8ad9fad88360d4393da3afbfbf6aa8c2bb04bbe7d14cfa029d0fa45d0769",
+            "actual": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "qfn_interior_pads: exported DSN hash mismatch for {outdir}/qfn_interior_pads.dsn (expected 46df8ad9fad88360d4393da3afbfbf6aa8c2bb04bbe7d14cfa029d0fa45d0769, got 236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+        "expected": "46df8ad9fad88360d4393da3afbfbf6aa8c2bb04bbe7d14cfa029d0fa45d0769",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+        "expansions": 38,
+        "routed": 3,
+        "connections": 3,
+        "router_routed": 3,
+        "vias": 0,
+        "nets_sha256": "059ca579db5544a51326d84d70d806014c59fa01a70f6164abb0f17637df0074",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 2,
+          "dsn_sha256": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+          "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "expansions": 38,
+          "routed": 3,
+          "connections": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "nets_sha256": "059ca579db5544a51326d84d70d806014c59fa01a70f6164abb0f17637df0074",
+          "net_count": 2,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+          "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "expansions": 38,
+          "routed": 3,
+          "connections": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "nets_sha256": "059ca579db5544a51326d84d70d806014c59fa01a70f6164abb0f17637df0074",
+          "net_count": 2,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 2,
+          "dsn_sha256": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+          "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "expansions": 38,
+          "routed": 3,
+          "connections": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "nets_sha256": "059ca579db5544a51326d84d70d806014c59fa01a70f6164abb0f17637df0074",
+          "net_count": 2,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 2,
+          "dsn_sha256": "236486c9514f1e068dfa93cbe3c720bb71e15d289d27e342216ad2a443d49b30",
+          "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9",
+          "expansions": 38,
+          "routed": 3,
+          "connections": 3,
+          "router_routed": 3,
+          "vias": 0,
+          "nets_sha256": "059ca579db5544a51326d84d70d806014c59fa01a70f6164abb0f17637df0074",
+          "net_count": 2,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "qfn_underpad_coupling",
+      "source_sha256": {
+        "bench/corpus/krt/qfn_underpad_coupling.kicad_pcb": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9"
+      },
+      "strict_repeat": {
+        "board": "qfn_underpad_coupling",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/qfn_underpad_coupling.kicad_pcb",
+            "expected": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+            "actual": "202cecd0bcf61b88e088fbe0bb705868c1ba8de8589f57e534aa2816473fb0c9",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/qfn_underpad_coupling.dsn",
+            "expected": "341de096ac01cb16eda6474c60b6e737a5ddcbdb82c59ae78a76379e1c8d0845",
+            "actual": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "qfn_underpad_coupling: exported DSN hash mismatch for {outdir}/qfn_underpad_coupling.dsn (expected 341de096ac01cb16eda6474c60b6e737a5ddcbdb82c59ae78a76379e1c8d0845, got 6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+        "expected": "341de096ac01cb16eda6474c60b6e737a5ddcbdb82c59ae78a76379e1c8d0845",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+        "expansions": 0,
+        "routed": 0,
+        "connections": 0,
+        "router_routed": 0,
+        "vias": 0,
+        "nets_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 1,
+          "dsn_sha256": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+          "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "expansions": 0,
+          "routed": 0,
+          "connections": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "nets_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "net_count": 0,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+          "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "expansions": 0,
+          "routed": 0,
+          "connections": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "nets_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "net_count": 0,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 1,
+          "dsn_sha256": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+          "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "expansions": 0,
+          "routed": 0,
+          "connections": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "nets_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "net_count": 0,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 1,
+          "dsn_sha256": "6f585864e3624fccec35a20857d261cc5a132058b9e0de8f610b9d8630fb121e",
+          "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770",
+          "expansions": 0,
+          "routed": 0,
+          "connections": 0,
+          "router_routed": 0,
+          "vias": 0,
+          "nets_sha256": "44136fa355b3678a1146ad16f7e8649e94fb4fc21fe77e8310c060f61caaff8a",
+          "net_count": 0,
+          "before": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "after": {
+            "count": 0,
+            "by_type": {},
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "rp2350_fpga_eensy_prePlane",
+      "source_sha256": {
+        "bench/corpus/krt/rp2350_fpga_eensy_prePlane.kicad_pcb": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8"
+      },
+      "strict_repeat": {
+        "board": "rp2350_fpga_eensy_prePlane",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/rp2350_fpga_eensy_prePlane.kicad_pcb",
+            "expected": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+            "actual": "19a02a665781157ee11dcbd16d9000f971c70db0bae6835dceb75a488ffccfe8",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/rp2350_fpga_eensy_prePlane.dsn",
+            "expected": "28f04efd6dd43b7998991fe637be6f4ab176cbb6b608fb75fdae01d198074784",
+            "actual": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "rp2350_fpga_eensy_prePlane: exported DSN hash mismatch for {outdir}/rp2350_fpga_eensy_prePlane.dsn (expected 28f04efd6dd43b7998991fe637be6f4ab176cbb6b608fb75fdae01d198074784, got 6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+        "expected": "28f04efd6dd43b7998991fe637be6f4ab176cbb6b608fb75fdae01d198074784",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version",
+          "omit 4 HR_OUTLINE_V1"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+        "expansions": 98788999,
+        "routed": 179,
+        "connections": 227,
+        "router_routed": 193,
+        "vias": 79,
+        "nets_sha256": "48e8e71d85a555b5bbcf695d1ef1b44ae4cb802159f5e6e9d9b35bd04504bb52",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+          "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "expansions": 98788999,
+          "routed": 179,
+          "connections": 227,
+          "router_routed": 193,
+          "vias": 79,
+          "nets_sha256": "48e8e71d85a555b5bbcf695d1ef1b44ae4cb802159f5e6e9d9b35bd04504bb52",
+          "net_count": 74,
+          "before": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+          "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "expansions": 98788999,
+          "routed": 179,
+          "connections": 227,
+          "router_routed": 193,
+          "vias": 79,
+          "nets_sha256": "48e8e71d85a555b5bbcf695d1ef1b44ae4cb802159f5e6e9d9b35bd04504bb52",
+          "net_count": 74,
+          "before": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+          "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "expansions": 98788999,
+          "routed": 179,
+          "connections": 227,
+          "router_routed": 193,
+          "vias": 79,
+          "nets_sha256": "48e8e71d85a555b5bbcf695d1ef1b44ae4cb802159f5e6e9d9b35bd04504bb52",
+          "net_count": 74,
+          "before": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "6040d28538689ee03b71b613d1da142b4531ee913accbe2f45827e7ea8de01bc",
+          "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410",
+          "expansions": 98788999,
+          "routed": 179,
+          "connections": 227,
+          "router_routed": 193,
+          "vias": 79,
+          "nets_sha256": "48e8e71d85a555b5bbcf695d1ef1b44ae4cb802159f5e6e9d9b35bd04504bb52",
+          "net_count": 74,
+          "before": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 104,
+            "by_type": {
+              "items_not_allowed": 1,
+              "clearance": 49,
+              "courtyards_overlap": 6,
+              "npth_inside_courtyard": 2,
+              "copper_edge_clearance": 37,
+              "drill_out_of_range": 9
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "sonde_u",
+      "source_sha256": {
+        "bench/corpus/krt/sonde_u.kicad_pcb": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14"
+      },
+      "strict_repeat": {
+        "board": "sonde_u",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/sonde_u.kicad_pcb",
+            "expected": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+            "actual": "65799d0e3d2b25fca94f4b79456dc778c7ad2f70a97103d1a6e99b1e9bdf4b14",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/sonde_u.dsn",
+            "expected": "f625e843d90518c199249533202127676d041a3d95e034a34f4af495a740d66d",
+            "actual": "e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "sonde_u: exported DSN hash mismatch for {outdir}/sonde_u.dsn (expected f625e843d90518c199249533202127676d041a3d95e034a34f4af495a740d66d, got e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821",
+        "expected": "f625e843d90518c199249533202127676d041a3d95e034a34f4af495a740d66d",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+        "expansions": 1221785,
+        "routed": 66,
+        "connections": 66,
+        "router_routed": 66,
+        "vias": 3,
+        "nets_sha256": "7cacb3123286462f7a00f4db7417049beff59e2f4819dbfa1055dd3470b1baf6",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821",
+          "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "expansions": 1221785,
+          "routed": 66,
+          "connections": 66,
+          "router_routed": 66,
+          "vias": 3,
+          "nets_sha256": "7cacb3123286462f7a00f4db7417049beff59e2f4819dbfa1055dd3470b1baf6",
+          "net_count": 26,
+          "before": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821",
+          "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "expansions": 1221785,
+          "routed": 66,
+          "connections": 66,
+          "router_routed": 66,
+          "vias": 3,
+          "nets_sha256": "7cacb3123286462f7a00f4db7417049beff59e2f4819dbfa1055dd3470b1baf6",
+          "net_count": 26,
+          "before": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821",
+          "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "expansions": 1221785,
+          "routed": 66,
+          "connections": 66,
+          "router_routed": 66,
+          "vias": 3,
+          "nets_sha256": "7cacb3123286462f7a00f4db7417049beff59e2f4819dbfa1055dd3470b1baf6",
+          "net_count": 26,
+          "before": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "e3d12977a62f95b372a6b564d1e64e6a6774117ee404c3ebb6bad07b88469821",
+          "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c",
+          "expansions": 1221785,
+          "routed": 66,
+          "connections": 66,
+          "router_routed": 66,
+          "vias": 3,
+          "nets_sha256": "7cacb3123286462f7a00f4db7417049beff59e2f4819dbfa1055dd3470b1baf6",
+          "net_count": 26,
+          "before": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 35,
+            "by_type": {
+              "copper_edge_clearance": 35
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "splitflap_driver",
+      "source_sha256": {
+        "bench/corpus/krt/splitflap_driver.kicad_pcb": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9"
+      },
+      "strict_repeat": {
+        "board": "splitflap_driver",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/splitflap_driver.kicad_pcb",
+            "expected": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+            "actual": "ca4711264aff4efd08476d65752323fd5dca8452e0070c8ee61f7fbae125d6c9",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/splitflap_driver.dsn",
+            "expected": "8b2e8c7db480522fc9e33f9858e05bba73af5bf4a68e2bb02f695a1e15bc70ca",
+            "actual": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "splitflap_driver: exported DSN hash mismatch for {outdir}/splitflap_driver.dsn (expected 8b2e8c7db480522fc9e33f9858e05bba73af5bf4a68e2bb02f695a1e15bc70ca, got 296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+        "expected": "8b2e8c7db480522fc9e33f9858e05bba73af5bf4a68e2bb02f695a1e15bc70ca",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+        "expansions": 9764432,
+        "routed": 201,
+        "connections": 201,
+        "router_routed": 201,
+        "vias": 96,
+        "nets_sha256": "139fd9cf98fb867d065bc8ac9fe20f1a32c8a51fedb1fe4dc8576c33769eeee0",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+          "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "expansions": 9764432,
+          "routed": 201,
+          "connections": 201,
+          "router_routed": 201,
+          "vias": 96,
+          "nets_sha256": "139fd9cf98fb867d065bc8ac9fe20f1a32c8a51fedb1fe4dc8576c33769eeee0",
+          "net_count": 83,
+          "before": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+          "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "expansions": 9764432,
+          "routed": 201,
+          "connections": 201,
+          "router_routed": 201,
+          "vias": 96,
+          "nets_sha256": "139fd9cf98fb867d065bc8ac9fe20f1a32c8a51fedb1fe4dc8576c33769eeee0",
+          "net_count": 83,
+          "before": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+          "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "expansions": 9764432,
+          "routed": 201,
+          "connections": 201,
+          "router_routed": 201,
+          "vias": 96,
+          "nets_sha256": "139fd9cf98fb867d065bc8ac9fe20f1a32c8a51fedb1fe4dc8576c33769eeee0",
+          "net_count": 83,
+          "before": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "296b075691bbbab39c149e9c073d664f71bde0ca1ac320726e6775714e0d86ac",
+          "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438",
+          "expansions": 9764432,
+          "routed": 201,
+          "connections": 201,
+          "router_routed": 201,
+          "vias": 96,
+          "nets_sha256": "139fd9cf98fb867d065bc8ac9fe20f1a32c8a51fedb1fe4dc8576c33769eeee0",
+          "net_count": 83,
+          "before": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 5,
+            "by_type": {
+              "copper_edge_clearance": 5
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "tigard",
+      "source_sha256": {
+        "bench/corpus/krt/tigard.kicad_pcb": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c"
+      },
+      "strict_repeat": {
+        "board": "tigard",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/tigard.kicad_pcb",
+            "expected": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+            "actual": "e353d997b8e76033ae8426303cc5a3d832551d27df65e5486b4eb431a6ad787c",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/tigard.dsn",
+            "expected": "79f53f7e4e0861bdc37e8d518ff951e055fb61045ab83ad0cd9261d0fb318b8b",
+            "actual": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "tigard: exported DSN hash mismatch for {outdir}/tigard.dsn (expected 79f53f7e4e0861bdc37e8d518ff951e055fb61045ab83ad0cd9261d0fb318b8b, got 183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+        "expected": "79f53f7e4e0861bdc37e8d518ff951e055fb61045ab83ad0cd9261d0fb318b8b",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version",
+          "omit 4 HR_OUTLINE_V1"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+        "expansions": 16395620,
+        "routed": 290,
+        "connections": 290,
+        "router_routed": 311,
+        "vias": 108,
+        "nets_sha256": "ecacd6ee68b305a9fac80aa6234daf692e2c9c3209b378974da362217f68c514",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+          "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "expansions": 16395620,
+          "routed": 290,
+          "connections": 290,
+          "router_routed": 311,
+          "vias": 108,
+          "nets_sha256": "ecacd6ee68b305a9fac80aa6234daf692e2c9c3209b378974da362217f68c514",
+          "net_count": 85,
+          "before": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+          "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "expansions": 16395620,
+          "routed": 290,
+          "connections": 290,
+          "router_routed": 311,
+          "vias": 108,
+          "nets_sha256": "ecacd6ee68b305a9fac80aa6234daf692e2c9c3209b378974da362217f68c514",
+          "net_count": 85,
+          "before": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+          "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "expansions": 16395620,
+          "routed": 290,
+          "connections": 290,
+          "router_routed": 311,
+          "vias": 108,
+          "nets_sha256": "ecacd6ee68b305a9fac80aa6234daf692e2c9c3209b378974da362217f68c514",
+          "net_count": 85,
+          "before": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "183a7d8b480d8650ececfb61ecd822c072591e117ca2c893d30af688045274dc",
+          "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c",
+          "expansions": 16395620,
+          "routed": 290,
+          "connections": 290,
+          "router_routed": 311,
+          "vias": 108,
+          "nets_sha256": "ecacd6ee68b305a9fac80aa6234daf692e2c9c3209b378974da362217f68c514",
+          "net_count": 85,
+          "before": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 48,
+            "by_type": {
+              "clearance": 25,
+              "shorting_items": 1,
+              "courtyards_overlap": 2,
+              "copper_edge_clearance": 2,
+              "drill_out_of_range": 16,
+              "solder_mask_bridge": 2
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "ulx3s",
+      "source_sha256": {
+        "bench/corpus/krt/ulx3s.kicad_pcb": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5"
+      },
+      "strict_repeat": {
+        "board": "ulx3s",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/ulx3s.kicad_pcb",
+            "expected": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+            "actual": "93da51391b6931e43b2ce04701de7c04c0f7b214cba0a62093d47e7e3530b1c5",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/ulx3s.dsn",
+            "expected": "173e4addad19ff06a7faad8141480cae757920b81720c8f4714486cad10067c3",
+            "actual": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "ulx3s: exported DSN hash mismatch for {outdir}/ulx3s.dsn (expected 173e4addad19ff06a7faad8141480cae757920b81720c8f4714486cad10067c3, got 6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+        "expected": "173e4addad19ff06a7faad8141480cae757920b81720c8f4714486cad10067c3",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+        "expansions": 502891487,
+        "routed": 689,
+        "connections": 827,
+        "router_routed": 693,
+        "vias": 256,
+        "nets_sha256": "bc2358d8e7d1cbf58afc587d2f752825cfb9dffc706c3aaca59529af8d971c71",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+          "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "expansions": 502891487,
+          "routed": 689,
+          "connections": 827,
+          "router_routed": 693,
+          "vias": 256,
+          "nets_sha256": "bc2358d8e7d1cbf58afc587d2f752825cfb9dffc706c3aaca59529af8d971c71",
+          "net_count": 287,
+          "before": {
+            "count": 283,
+            "by_type": {
+              "shorting_items": 4,
+              "clearance": 8,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 283,
+            "by_type": {
+              "clearance": 8,
+              "shorting_items": 4,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+          "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "expansions": 502891487,
+          "routed": 689,
+          "connections": 827,
+          "router_routed": 693,
+          "vias": 256,
+          "nets_sha256": "bc2358d8e7d1cbf58afc587d2f752825cfb9dffc706c3aaca59529af8d971c71",
+          "net_count": 287,
+          "before": {
+            "count": 283,
+            "by_type": {
+              "shorting_items": 4,
+              "clearance": 8,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 283,
+            "by_type": {
+              "shorting_items": 4,
+              "clearance": 8,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+          "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "expansions": 502891487,
+          "routed": 689,
+          "connections": 827,
+          "router_routed": 693,
+          "vias": 256,
+          "nets_sha256": "bc2358d8e7d1cbf58afc587d2f752825cfb9dffc706c3aaca59529af8d971c71",
+          "net_count": 287,
+          "before": {
+            "count": 283,
+            "by_type": {
+              "shorting_items": 4,
+              "clearance": 8,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 283,
+            "by_type": {
+              "shorting_items": 4,
+              "clearance": 8,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "6d815903fd7b7877fc7fe2b825d7bb1c7998475062b248233b9ece85b2c02f1f",
+          "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479",
+          "expansions": 502891487,
+          "routed": 689,
+          "connections": 827,
+          "router_routed": 693,
+          "vias": 256,
+          "nets_sha256": "bc2358d8e7d1cbf58afc587d2f752825cfb9dffc706c3aaca59529af8d971c71",
+          "net_count": 287,
+          "before": {
+            "count": 283,
+            "by_type": {
+              "clearance": 8,
+              "shorting_items": 4,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 283,
+            "by_type": {
+              "clearance": 8,
+              "shorting_items": 4,
+              "courtyards_overlap": 63,
+              "copper_edge_clearance": 46,
+              "solder_mask_bridge": 162
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    },
+    {
+      "board": "watchy",
+      "source_sha256": {
+        "bench/corpus/krt/watchy.kicad_pcb": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc"
+      },
+      "strict_repeat": {
+        "board": "watchy",
+        "mode": "strict",
+        "ok": false,
+        "expected_session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+        "actual_session_sha256": null,
+        "inputs_checked": [
+          {
+            "input": "bench/corpus/krt/watchy.kicad_pcb",
+            "expected": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+            "actual": "36a49c2bcbbf0204dc0b13e6b166a5c50bbe01df8a025c5d57052b6baf2a1ebc",
+            "ok": true
+          },
+          {
+            "input": "{outdir}/watchy.dsn",
+            "expected": "c097b4a24d32cd8931a3373fc64ab0ebfb307fa5ec7ea6f082020839852dc942",
+            "actual": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+            "ok": false
+          }
+        ],
+        "net_diffs": {},
+        "failures": [
+          "watchy: exported DSN hash mismatch for {outdir}/watchy.dsn (expected c097b4a24d32cd8931a3373fc64ab0ebfb307fa5ec7ea6f082020839852dc942, got 0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc)"
+        ]
+      },
+      "dsn_sha256": {
+        "actual": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+        "expected": "c097b4a24d32cd8931a3373fc64ab0ebfb307fa5ec7ea6f082020839852dc942",
+        "host_version": "10.0.9",
+        "reproduces_reference_with": [
+          "Ubuntu host_version"
+        ]
+      },
+      "x86_64": {
+        "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+        "expansions": 7190299,
+        "routed": 178,
+        "connections": 192,
+        "router_routed": 178,
+        "vias": 73,
+        "nets_sha256": "eb423b52bd6bb9a78a3daa7aef5761666d5d94e8211b07f7d4226061648026fc",
+        "new_violations": 0
+      },
+      "runs": {
+        "repeat_16t": {
+          "options": [
+            "--threads",
+            "16"
+          ],
+          "workers": 16,
+          "dsn_sha256": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+          "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "expansions": 7190299,
+          "routed": 178,
+          "connections": 192,
+          "router_routed": 178,
+          "vias": 73,
+          "nets_sha256": "eb423b52bd6bb9a78a3daa7aef5761666d5d94e8211b07f7d4226061648026fc",
+          "net_count": 53,
+          "before": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "new_violations": 0
+        },
+        "1t": {
+          "options": [
+            "--threads",
+            "1"
+          ],
+          "workers": 1,
+          "dsn_sha256": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+          "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "expansions": 7190299,
+          "routed": 178,
+          "connections": 192,
+          "router_routed": 178,
+          "vias": 73,
+          "nets_sha256": "eb423b52bd6bb9a78a3daa7aef5761666d5d94e8211b07f7d4226061648026fc",
+          "net_count": 53,
+          "before": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "4t": {
+          "options": [
+            "--threads",
+            "4"
+          ],
+          "workers": 4,
+          "dsn_sha256": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+          "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "expansions": 7190299,
+          "routed": 178,
+          "connections": 192,
+          "router_routed": 178,
+          "vias": 73,
+          "nets_sha256": "eb423b52bd6bb9a78a3daa7aef5761666d5d94e8211b07f7d4226061648026fc",
+          "net_count": 53,
+          "before": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        },
+        "12t": {
+          "options": [
+            "--threads",
+            "12"
+          ],
+          "workers": 12,
+          "dsn_sha256": "0d861180757411b0050f06d69b508b4e4c47a5cdac54d7fb45a01b5509909ffc",
+          "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49",
+          "expansions": 7190299,
+          "routed": 178,
+          "connections": 192,
+          "router_routed": 178,
+          "vias": 73,
+          "nets_sha256": "eb423b52bd6bb9a78a3daa7aef5761666d5d94e8211b07f7d4226061648026fc",
+          "net_count": 53,
+          "before": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "after": {
+            "count": 219,
+            "by_type": {
+              "clearance": 16,
+              "shorting_items": 1,
+              "courtyards_overlap": 1,
+              "copper_edge_clearance": 5,
+              "solder_mask_bridge": 196
+            },
+            "capped": []
+          },
+          "new_violations": 0,
+          "bytes_equal_to_repeat": true
+        }
+      },
+      "net_diff_from_x86_64": {},
+      "differences_from_x86_64": {
+        "repeat_16t": [],
+        "1t": [],
+        "4t": [],
+        "12t": []
+      },
+      "item532_session_and_expansions_match": true,
+      "phase_expansion_changes": [],
+      "same_across_runs": true
+    }
+  ],
+  "secondary_comparison": "bench/sweeps/2026-12-29_item532-memory-parity/parity.csv"
+}

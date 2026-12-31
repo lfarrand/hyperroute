@@ -44,6 +44,7 @@ public:
     GuiDocument(const GuiDocument&) = delete;
     GuiDocument& operator=(const GuiDocument&) = delete;
 
+    void close();
     void open(const std::filesystem::path& board);
     const std::filesystem::path& path() const { return path_; }
     std::uint64_t revision() const { return revision_; }
@@ -54,6 +55,7 @@ public:
     bool can_redo() const { return cursor_ + 1 < history_.size(); }
 
     void stage(const GuiCommand& command);
+    void apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision);
     void accept();
     void cancel() { preview_.reset(); }
     void undo();

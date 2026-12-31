@@ -74,6 +74,10 @@ ctest --test-dir build -C Release --output-on-failure --parallel 8
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
+Prebuilt Windows x86-64 release archives (`hyperroute.exe`, manual plugin, and KiCad PCM package)
+require the Microsoft Visual C++ Redistributable for Visual Studio (x64) (`MSVCP140.dll`,
+`VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`) installed on the target system.
+
 To build the optional native C++20 desktop GUI (`hyperroute-gui`), pass `-DKR_BUILD_GUI=ON` at configure time:
 
 ```bash
@@ -85,10 +89,15 @@ Windows builds use built-in Win32 and DirectX 11 libraries with vendored MIT Dea
 
 On macOS the GUI build also uses Python 3 and Apple's `iconutil` to create the icon in `build/hyperroute-gui.app`. The router stays separate. To start the GUI with this router, run `open build/hyperroute-gui.app --args --router "$PWD/build/hyperroute"`.
 
-Select **Schematic editor** to start a sheet or open a root `.kicad_sch` file. Press **A** to place a part, **W** to wire it and **Esc** to select it. Save before using **Split PCB Cross-Probe**.
+On first launch, setup checks local tools and offers to open, import or start a design.
+Keep the generated `setup` folder beside the GUI for the starter board, IPC plugin and offline MCP server.
+Use `--no-onboarding` to bypass setup for one launch. **Open workspace** finishes setup without starting a route.
+
+Select **Schematic editor** to start a sheet or open a root `.kicad_sch` file. Press **A** to place a part, **W** to wire it and **Esc** to select it. Use **Split PCB Cross-Probe** with an open board or save the schematic to find its companion board.
 
 Select **Local board** to open a KiCad board in the 2D view. The layer panel and the inspector share the selection.
-Part values and board properties use one undo history.
+Quick Start and Local Board share the open board. Fast Placement changes stay in a preview until you select **Apply**.
+Use **Undo** or **Redo** to review edits and **Save board** to write them to disk.
 
 In Quick Start, open a KiCad board and select **X-Ray**. Click copper or search for a net or pair.
 Use **Show All** to clear the selection. Drag to pan, turn the wheel to zoom and double-click to fit.
@@ -1135,9 +1144,14 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--repair-bar-locked` | off | In repair, the copper of the nets already moved, and of the net that started the repair, is barred to the search of the next net moved: it goes round them instead of crossing them and being undone. |
 | `--query-point NET@X,Y,LAYER` | | Check a track of the net width at X,Y. List each obstacle, its clearance and the shortfall in µm. |
 | `--query-via-sites NET@X,Y,R` | | List legal through-via sites in a disk of radius R. The grid starts at X,Y. The pitch is `--grid-um` (100 µm if zero or omitted). Use a pitch of at least 0.001 µm and a radius up to 500 steps. |
-| `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never adds the draft to the session or board. |
+| `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never writes `--output` `.ses` or `--pcb-out` files, even when every net routes legally. |
 | `--ai-guide` | | Opt in to deterministic first-pass net ordering. Blend shortest-first rank with local demand (extra pads beyond two), using no model or network. The route report includes `ai_guidance` with the blend, fallback flag, changed positions and proposed net IDs. Clearance checks are unchanged. |
-| `--ai-guide-alpha` | N | Clamp a finite weight to [0, 1]. Defaults to 0.35 with `--ai-guide`. Without the flag the effective weight is zero. Zero bypasses ordering and telemetry. |
+| `--studio-render` | FILE | Render a .kicad_pcb board to `--output FILE.png` with GPU acceleration where available and CPU fallback. |
+| `--camera` | NAME | Studio (default), Iso, Top or Bottom. |
+| `--width` | N | Studio width in pixels, 1–4096. Defaults to 1024. |
+| `--height` | N | Studio height in pixels, 1–4096. Defaults to 700. Up to 8,388,608 pixels total. |
+| `--spp` | N | Samples per pixel, 1–256. Defaults to 32. |
+| `--ai-guide-alpha` | N | Set a finite weight in [0, 1]. Defaults to 0.35 with `--ai-guide`. Without the flag the effective weight is zero. Zero bypasses ordering and telemetry. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there, the bounded window minimal UNSAT core or stated reason (`scoped_core`), and the stage that lost it, on stderr and in the `--report` JSON without changing any route. Bounded window cores state `no solution among K candidates in this window`; `no path` appears only after an obstacle-only bare-board proof. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`). |
 | `--gpu-escape-macros` | off | Give the first search pass BGA escape paths and preferred signal layers. Keep the escape planner on. Build with `-DKR_GPU_ESCAPE_MACROS=ON` for HIP on a discrete `gfx1201` GPU. The CPU checks each score and selects each path. Without HIP or a compatible GPU, the CPU calculates all scores. The JSON report gives the device, fallback reason and batch counts. |
 | `--escape-planner`, `--no-escape-planner` | on | Before routing, give each pin of a fine-pitch part (pins too close for a track to pass between them) a reserved stub and via, alternately outward and inward, kept only where a connection uses it. Default on (Step C9, plan item 15); `--no-escape-planner` turns it off. |

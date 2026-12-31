@@ -47,6 +47,17 @@ def native_sites(source, path=""):
     if path == "src/workbench_palette_drawer.cpp":
         source = source.replace(
             'return platform == Platform::MacOS ? "Cmd+K" : "Ctrl+K";', "", 1)
+    if path == "src/gui_ai_quiet_canvas.cpp":
+        source = source.replace(
+            'if (chord == "Cmd+K" || chord == "Ctrl+K") return request(CanvasSurface::CommandBar, true);', "", 1)
+    if path == "src/gui_local_ai_panel.cpp":
+        source = source.replace(
+            'ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+K" : "Ctrl+K"', "", 2)
+    if path == "src/keymap_presets.cpp":
+        translator = 'if (command_primary_ && key.starts_with("Ctrl+")) key.replace(0, 4, "Cmd");'
+        if translator in source:
+            source = source.replace(translator, "", 1)
+            source = re.sub(r"constexpr Command commands\[\] = \{.*?\};", "", source, count=1, flags=re.S)
     for line in source.splitlines():
         if not line.lstrip().startswith("//"):
             for match in SHELL.finditer(line):
@@ -347,6 +358,13 @@ class HigConformance(unittest.TestCase):
         path = "src/native_shell.cpp"
         with self.assertRaisesRegex(AssertionError, "native_shell.cpp.*Ctrl-only"):
             enforce(path, native_sites(read(path).replace("Ctrl+Cmd+S", "Ctrl+S"), path))
+        for path, needle in (
+            ("src/gui_ai_quiet_canvas.cpp", 'chord == "Cmd+K" || '),
+            ("src/gui_local_ai_panel.cpp", 'ImGui::GetIO().ConfigMacOSXBehaviors ? "Cmd+K" : '),
+            ("src/keymap_presets.cpp", 'if (command_primary_ && key.starts_with("Ctrl+")) key.replace(0, 4, "Cmd");'),
+        ):
+            with self.assertRaisesRegex(AssertionError, re.escape(path) + ".*Ctrl-only"):
+                enforce(path, native_sites(read(path).replace(needle, ""), path))
         with self.assertRaisesRegex(AssertionError, "gui_dialogs.cpp.*osascript"):
             path = "src/gui_dialogs.cpp"
             enforce(path, native_sites(read(path) + "\n" + LEGACY_PICKER[0]), LEGACY_UI[path])

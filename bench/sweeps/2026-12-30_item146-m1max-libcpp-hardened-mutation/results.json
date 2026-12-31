@@ -1,0 +1,277 @@
+{
+  "schema_version": 1,
+  "item": 146,
+  "date": "2026-12-30",
+  "base": "2829a362f608ff4308aba81e9cd347aa33ee9af8",
+  "platform": "macos-arm64",
+  "hardware": "Apple M1 Max",
+  "os": "macOS 27.3.1 (26C91)",
+  "scope": "Functional hardening, determinism and mutation-kill verification",
+  "speed_claim": false,
+  "build": {
+    "type": "Release",
+    "compiler": "Apple Clang 17.0.0",
+    "compiler_build": "clang-1700.6.3.2",
+    "libcpp_version": 200100,
+    "cmake": "4.5.2",
+    "generator": "Ninja",
+    "catch2": "3.7.1",
+    "catch2_local_tag_commit": "fa43b77429ba76c462b1898d6cd2f2d7a9416b14",
+    "fetchcontent_fully_disconnected": true,
+    "flag": "-D_LIBCPP_HARDENING_MODE=_LIBCPP_HARDENING_MODE_EXTENSIVE",
+    "static_assert_passed": true,
+    "compile_commands": 1057,
+    "commands_with_flag": 1057
+  },
+  "golden": {
+    "passed": 3,
+    "assertions": 164,
+    "threads": [
+      1,
+      4,
+      16
+    ],
+    "fnv1a64": {
+      "crossing": "0x654bfb51ba711c29",
+      "smd-4-layer": "0x26d319b74fa4269b",
+      "reverse-conflict": "0xd1f50581d2f7b657",
+      "crossing-index": "0x99773c42681b04a5",
+      "crossing-straight": "0xe59ed9d83da54697"
+    }
+  },
+  "runner_tests_passed": 13,
+  "ctest": {
+    "total": 5656,
+    "initial": {
+      "passed": 5634,
+      "failed": 17,
+      "skipped": 5
+    },
+    "after_reruns": {
+      "passed": 5651,
+      "failed": 1,
+      "skipped": 4
+    }
+  },
+  "kr_tests": {
+    "total": 5422,
+    "initial": {
+      "passed": 5404,
+      "failed": 13,
+      "skipped": 5
+    },
+    "after_reruns": {
+      "passed": 5417,
+      "failed": 1,
+      "skipped": 4
+    }
+  },
+  "asset_cases_passed": 8,
+  "hardening_traps": [],
+  "exceptions": [
+    {
+      "id": 722,
+      "suite": "kr_tests",
+      "name": "KiCad checks the projected arcs and all track ends",
+      "initial": "skipped",
+      "final": "skipped"
+    },
+    {
+      "id": 776,
+      "suite": "kr_tests",
+      "name": "protection check: the SatNOGS COMMS eFuse separates the 3V3 rail",
+      "initial": "skipped",
+      "final": "skipped"
+    },
+    {
+      "id": 1931,
+      "suite": "kr_tests",
+      "name": "Offline worker is optional and reuses only a consented project",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 1932,
+      "suite": "kr_tests",
+      "name": "Offline worker failure preserves inspector evidence and CPU sessions",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 2521,
+      "suite": "kr_tests",
+      "name": "live KiCad 10.0.9 refill, priority carving, 0 DRC / 0 opens, and choked-SW rollback",
+      "initial": "skipped",
+      "final": "passed"
+    },
+    {
+      "id": 3924,
+      "suite": "kr_tests",
+      "name": "ngspice preserves S port order, roots and the selected harmonic",
+      "initial": "failed",
+      "final": "failed"
+    },
+    {
+      "id": 3947,
+      "suite": "kr_tests",
+      "name": "External SPICE imports four analyses without installed solvers",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 4364,
+      "suite": "kr_tests",
+      "name": "Live DRC checks the recorded layout before, after and following undo",
+      "initial": "skipped",
+      "final": "skipped"
+    },
+    {
+      "id": 4513,
+      "suite": "kr_tests",
+      "name": "Optional batch reference agrees with the native divider",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 4853,
+      "suite": "kr_tests",
+      "name": "Live electrical and board parity after swap and geographical rename",
+      "initial": "skipped",
+      "final": "skipped"
+    },
+    {
+      "id": 5122,
+      "suite": "kr_tests",
+      "name": "Local action cannot open outside files and leaves no process or directory",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5123,
+      "suite": "kr_tests",
+      "name": "Local actions reject ambiguous paths and unsafe images",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5124,
+      "suite": "kr_tests",
+      "name": "Local actions limit both pipes and wait for actual exit after EOF",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5125,
+      "suite": "kr_tests",
+      "name": "A full input pipe cannot block diagnostics or early exit",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5126,
+      "suite": "kr_tests",
+      "name": "Isolated stdio action pins the image and discards crashes and timeouts",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5300,
+      "suite": "kr_tests",
+      "name": "Native worker attests isolation and answers three health probes",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5313,
+      "suite": "kr_tests",
+      "name": "Parallel native workers initialize sandbox and offload cleanly",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5338,
+      "suite": "kr_tests",
+      "name": "ECO review covers every board and publishes only on confirmation",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5430,
+      "suite": "python",
+      "name": "python_package_ai_runtime",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5431,
+      "suite": "python",
+      "name": "python_ai_worker",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5646,
+      "suite": "python",
+      "name": "python_local_circuit_eval",
+      "initial": "failed",
+      "final": "passed"
+    },
+    {
+      "id": 5652,
+      "suite": "python",
+      "name": "python_ai_model_qualify",
+      "initial": "failed",
+      "final": "passed"
+    }
+  ],
+  "reruns": {
+    "failed_entries": "Serial, no extra outer sandbox, same binaries and opt-ins",
+    "2521": "KiCad Python 10.0.9 with pcbnew"
+  },
+  "failure": {
+    "id": 3924,
+    "location": "tests/test_spice_sim.cpp:326",
+    "diagnostic": "ngspice .sp unavailable. Missing ngspice vector: v(S_1_1)",
+    "cause": "ngspice 47 emits S_1_1 as s-param. The reader in src/spice_sim.cpp:1243 expects v(S_1_1)."
+  },
+  "skips": {
+    "kicad_cli_fixed_paths": [
+      722,
+      4364,
+      4853
+    ],
+    "missing_lfs_payload": [
+      776
+    ]
+  },
+  "mutation": {
+    "entry_point": "tests/mutation.py measure()",
+    "defined": 9,
+    "tested": 7,
+    "killed": 7,
+    "survived": 0,
+    "kill_percent": 100,
+    "killed_ids": [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      7
+    ],
+    "unsupported": {
+      "8": "avx2",
+      "9": "avx512"
+    },
+    "source_hashes_restored": true,
+    "restored_cases_passed": 6,
+    "source_sha256": {
+      "geometry.cpp": "ca6df035db99640d3c0ee9079c07cb4e1725050545afa4f10c185e342495737e",
+      "verify.cpp": "f91f8349d3c019353bbe75b93871ce611025cc6152915a59807613f2c717bf49",
+      "exact_copper_simd.cpp": "064b9d589e927dde9e0fb4a5e86e06e0f51c7d4f6abdb34aae5ccd83a495b9c6",
+      "exact_copper_simd_avx2.cpp": "ba46a06115f12fdc2af424cd2db1460618bee60d3b17f46d75e82225432159d0",
+      "exact_copper_simd_avx512.cpp": "13a4205bc93e34d72a47cf6bc8de7e9509121e3aedd9ca9b3b83e4c09e568802"
+    }
+  }
+}

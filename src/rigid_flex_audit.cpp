@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/rigid_flex_audit.hpp"
+#include "kr/regional_stack_si.hpp"
 
 #include "strict_json.hpp"
 
@@ -586,6 +587,21 @@ RigidFlexReport audit_rigid_flex_file(const KiCadPcb& pcb, std::filesystem::path
         return report;
     }
     return audit_rigid_flex(pcb, std::string(std::istreambuf_iterator<char>(stream), {}));
+}
+
+RegionalCheck audit_regional_stack(const KiCadPcb& pcb, const RegionalStackMap& map, double hz) {
+    RegionalCheck result;
+    auto append = [&](RegionalCheck check) {
+        std::move(check.pieces.begin(), check.pieces.end(), std::back_inserter(result.pieces));
+        std::move(check.violations.begin(), check.violations.end(), std::back_inserter(result.violations));
+    };
+    for (const auto& segment : pcb.segments) append(map.check(segment, hz));
+    for (const auto& arc : pcb.arcs) append(map.check(arc, hz));
+    for (const auto& via : pcb.vias) append(map.check(via));
+    for (const auto& part : pcb.footprints)
+        for (const auto& pad : part.pads)
+            if (!pad.copper_layers.empty() || pad.drill_um > 0) append(map.check(pad));
+    return result;
 }
 
 }  // namespace kr
