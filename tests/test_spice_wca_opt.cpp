@@ -157,6 +157,7 @@ TEST_CASE("Verify both optimized divider outputs with ngspice", "[spice_wca_opt]
             for (auto& v : coarse) v.series = Series::E12;
             const auto failed = optimize_spice(coarse, targets, deck, probes, 64);
             REQUIRE_FALSE(failed.passed());
+            CHECK(failed == optimize_spice(coarse, targets, deck, probes, 64));
             for (const auto* solution : {&failed.native, &failed.ngspice}) {
                 CHECK(solution->continuous.in_spec);
                 REQUIRE_FALSE(solution->snapped.in_spec);
@@ -190,6 +191,12 @@ TEST_CASE("A model sweep requires a complete common bench and valid definitions"
     missing.source.clear();
     reject(missing);
     CHECK_THROWS(step_models(diode, diodes, "absent", "power_w"));
+    bool called = false;
+    CHECK_THROWS(compare_models("{model}", {{"bad", ".model DUT"}}, "bad", [&](std::string_view) {
+        called = true;
+        return Metrics{{"out", 1}};
+    }));
+    CHECK_FALSE(called);
     for (const auto* invalid : {"", ".model DUT", ".model other D", ".model dut D\n.model DUT D",
                                 ".model dut D\nV2 in 0 2", ".subckt DUT a b\n.ends", ".control\nquit\n.endc"})
         CHECK_THROWS(step_models(diode, {{"base", invalid}}, "base", "dc_v"));

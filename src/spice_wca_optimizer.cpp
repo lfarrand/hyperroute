@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/spice_wca_opt.hpp"
+#include "kr/spice_sim.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -97,6 +98,7 @@ void check_model(const std::string& deck) {
         }
     }
     require(definition && !subcircuit, "missing or incomplete model");
+    lint_spice_model(deck);
 }
 void table_id(const std::string& name) {
     require(!name.empty() &&
@@ -232,6 +234,13 @@ std::vector<Corners> analyze(std::span<const Parameter> parameters, const Evalua
 ModelComparison compare_models(std::string_view experiment, const std::map<std::string, std::string>& models,
                                const std::string& baseline,
                                const std::function<Metrics(std::string_view)>& evaluate) {
+    return compare_models(experiment, models, baseline,
+                          [&](const std::string&, std::string_view text) { return evaluate(text); });
+}
+
+ModelComparison compare_models(std::string_view experiment, const std::map<std::string, std::string>& models,
+                               const std::string& baseline,
+                               const std::function<Metrics(const std::string&, std::string_view)>& evaluate) {
     constexpr std::string_view slot = "{model}";
     auto pos = experiment.find(slot);
     require(pos != experiment.npos && (!pos || experiment[pos - 1] == '\n') &&
@@ -243,7 +252,7 @@ ModelComparison compare_models(std::string_view experiment, const std::map<std::
         table_id(id);
         check_model(deck);
         auto text = std::string(experiment).replace(pos, slot.size(), deck);
-        out.rows.emplace(id, evaluate(text));
+        out.rows.emplace(id, evaluate(id, text));
     }
     const auto& base = out.rows.at(baseline);
     require(!base.empty(), "no model readings");
