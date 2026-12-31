@@ -88,6 +88,31 @@ TEST_CASE("The mux needs a known state and a unique command address", "[986][i2c
     CHECK(solve_i2c_startup(bus, 20).outcome == I2cOutcome::infeasible);
 }
 
+TEST_CASE("The write must have one listener in every reset case", "[986][i2c-startup]") {
+    auto bus = pair_bus();
+    bus.resets = {{{"A"}}, {{"A", "B"}}};
+    const std::vector<I2cStep> unsafe{{Op::write, "U1", 0x30, 0x29}, {Op::enable, "B", 1}};
+    CHECK(replay_i2c_startup(bus, {}, unsafe).stop == I2cStop::rejected);
+    bus.resets.pop_back();
+    CHECK(replay_i2c_startup(bus, {}, unsafe).stop == I2cStop::verified);
+    bus.targets[0].channel = 1;
+    bus.mux_address = 0x29;
+    bus.resets.front().mux_channel = 1;
+    CHECK(replay_i2c_startup(bus, {}, unsafe).stop == I2cStop::rejected);
+    const std::vector<I2cStep> select{{Op::select, {}, 0, 0x29}};
+    CHECK(replay_i2c_startup(bus, {}, select).addresses.empty());
+}
+
+TEST_CASE("A temporary writable address permits an address exchange", "[986][i2c-startup]") {
+    I2cStartup bus{{{"U1", 0x29, 0x30, {0x30, 0x31}}, {"U2", 0x30, 0x29, {0x29}}}, {{}}};
+    auto result = solve_i2c_startup(bus, 30);
+    REQUIRE(result.outcome == I2cOutcome::feasible);
+    CHECK(result.sequence == std::vector<I2cStep>{{Op::write, "U1", 0x31, 0x29},
+          {Op::write, "U2", 0x29, 0x30}, {Op::write, "U1", 0x30, 0x31}});
+    bus.targets[0].writable.pop_back();
+    CHECK(solve_i2c_startup(bus, 30).outcome == I2cOutcome::infeasible);
+}
+
 TEST_CASE("A partial brownout clears only volatile writes", "[986][i2c-startup]") {
     auto bus = pair_bus();
     bus.resets = {{{"A", "B"}, {}, {}, {{"U1", 0x30}}}};
@@ -211,6 +236,34 @@ TEST_CASE("The matrix retains every DNP trace and links each loss to a fit decis
     CHECK_FALSE(conflict.decisions.at(1).dnp);
 }
 
+TEST_CASE("The matrix uses the KiCad fit source even if the BOM excludes the part", "[986][variant-circuit]") {
+    const auto board = read_kicad_pcb(R"((kicad_pcb (version 20260101) (generator "test")
+        (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+        (net 1 "SDA")
+        (variants (variant (name "B")))
+        (footprint "Lib:R" (layer "F.Cu") (at 10 5) (uuid "a") (path "/first/r")
+          (property "Reference" "R1") (property "Value" "10k")
+          (attr smd exclude_from_bom) (variant (name "B") (dnp yes))
+          (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net 1 "SDA")))
+        (segment (start 10 5) (end 12 5) (width 0.25) (layer "F.Cu") (net 1))))");
+    AssemblyVariantOptions opt;
+    opt.project_json = R"({"schematic":{"variants":[{"name":"B"}]}})";
+    const auto base = audit_assembly_variant(board, opt);
+    opt.variant = "B";
+    const std::vector reports{base, audit_assembly_variant(board, opt)};
+    const auto& trace = board.segments.at(0);
+    const std::vector<VariantTrace> copper{{"R1.1", "SDA", static_cast<std::int64_t>(trace.end_um.x - trace.start_um.x)}};
+    const std::vector<VariantLink> links{{"R1", "R1.1", "VCC"}};
+    const std::vector<VariantCircuit> circuits{{"pull", Function::pull_up, {"R1"}, {"SDA", "VCC"}}};
+    const auto rows = compare_variant_circuits(reports, copper, links, circuits);
+    CHECK_FALSE(base.parts.at(0).in_bom);
+    CHECK(rows.at(0).cells.at(0).condition == Condition::intact);
+    const auto& cell = rows.at(1).cells.at(0);
+    CHECK(cell.condition == Condition::open);
+    CHECK(cell.decisions.at(0).source == "variant[B].dnp");
+    CHECK(cell.decisions.at(0).stubs.at(0).length_um == 2000);
+}
+
 TEST_CASE("The pass FET needs a positive threshold margin", "[986][variant-circuit]") {
     BoardFixture f;
     const std::vector reports{f.assembly("base"), f.assembly("no_fet", "Q1")};
@@ -279,6 +332,7 @@ TEST_CASE("Incomplete circuit data cannot certify an assembly", "[986][variant-c
     std::vector reports{f.assembly("base"), f.assembly("test", "R1")};
     SECTION("No part") { reports.back().parts.pop_back(); }
     SECTION("Duplicate reference") { reports.back().parts.push_back(reports.front().parts.front()); }
+    SECTION("Ambiguous part ID") { reports.front().parts[1].object_id = reports.front().parts[0].object_id; }
     SECTION("Different board") { reports.back().board_sha256 = "other"; }
     SECTION("Different pad owner") { reports.back().parts.front().object_id = "other"; }
     SECTION("Missing circuit member") { f.functions.front().members.push_back("R99"); }
