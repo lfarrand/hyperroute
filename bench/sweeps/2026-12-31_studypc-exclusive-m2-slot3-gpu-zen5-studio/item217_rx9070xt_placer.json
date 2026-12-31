@@ -1,0 +1,447 @@
+{
+  "block": "item217_rx9070xt_placer",
+  "utc": "2026-12-31T03:01:20.315214+00:00",
+  "fixtures": [
+    {
+      "fixture": "reuse-target",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu_vulkan"
+        ]
+      ],
+      "arms": {
+        "cpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              51.2606,
+              54.2096,
+              54.2017,
+              51.9194,
+              53.2608
+            ],
+            "min_ms": 51.2606,
+            "median_ms": 53.2608,
+            "max_ms": 54.2096,
+            "range_ms": [
+              51.2606,
+              54.2096
+            ],
+            "spread": 0.055369,
+            "spread_pct": 5.537
+          },
+          "backend": "cpu-default-placer",
+          "device": "AMD Ryzen 9 9950X3D2 (CPU 1t)",
+          "adapter": null,
+          "checked_starts": 0,
+          "checked_all_zero": true,
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "pcb_sha256": "82970162f7f95094675efb1db7d09ecfc6958451bc1c9c57488b29d577b68569",
+          "report_summary": {
+            "verdict": "converged",
+            "placement_legal": true,
+            "placement_violations": 0,
+            "verifier_violations": 0,
+            "routed_connections": 3,
+            "total_connections": 3,
+            "vias": 0,
+            "total_length_mm": 31.576,
+            "expansions": 21123
+          },
+          "final_pcb_basename": "cpu_r4.kicad_pcb"
+        },
+        "gpu_vulkan": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              579.2224,
+              573.0632,
+              509.4557,
+              568.4158,
+              565.9609
+            ],
+            "min_ms": 509.4557,
+            "median_ms": 568.4158,
+            "max_ms": 579.2224,
+            "range_ms": [
+              509.4557,
+              579.2224
+            ],
+            "spread": 0.122739,
+            "spread_pct": 12.274
+          },
+          "backend": "vulkan-grid-lse",
+          "device": "AMD Radeon RX 9070 XT",
+          "adapter": {
+            "device": "AMD Radeon RX 9070 XT",
+            "driver": "8389030",
+            "variant": "vulkan-grid-lse",
+            "fallback_reason": "",
+            "starts": 8,
+            "scored": 8,
+            "selected_start": 7,
+            "routed_connections": 3,
+            "total_connections": 3,
+            "vias": 0,
+            "wirelength_um": 40501.21933088198,
+            "error": "",
+            "deviceName": "AMD Radeon RX 9070 XT",
+            "driverVersion": 8389030,
+            "apiVersion": 4211054,
+            "vendorID": 4098,
+            "deviceID": 30032,
+            "deviceType": 2
+          },
+          "checked_starts": 8,
+          "checked_all_zero": true,
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "pcb_sha256": "4ee4899df60348c6ae9a4d8cca4ce83518be13b8a441e7cf0c505a8880fc6c10",
+          "report_summary": {
+            "verdict": "converged",
+            "placement_legal": true,
+            "placement_violations": 0,
+            "verifier_violations": 0,
+            "routed_connections": 3,
+            "total_connections": 3,
+            "vias": 0,
+            "total_length_mm": 40.5012,
+            "expansions": 1878
+          },
+          "final_pcb_basename": "gpu_vulkan_r4.kicad_pcb"
+        }
+      },
+      "comparison": {
+        "median_speedup_ratio": 0.0937,
+        "verdict": "resolved slower",
+        "ranges_disjoint": true
+      },
+      "post_timing_kicad_drc": {
+        "cpu": {
+          "kicad_exit_code": 0,
+          "error_violations": 0,
+          "unconnected_items": 0,
+          "pass_zero_errors": true,
+          "violation_types": []
+        },
+        "gpu_vulkan": {
+          "kicad_exit_code": 0,
+          "error_violations": 0,
+          "unconnected_items": 0,
+          "pass_zero_errors": true,
+          "violation_types": []
+        }
+      }
+    },
+    {
+      "fixture": "dense",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu_vulkan"
+        ]
+      ],
+      "arms": {
+        "cpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              71.8897,
+              71.3521,
+              61.5297,
+              62.396,
+              70.0596
+            ],
+            "min_ms": 61.5297,
+            "median_ms": 70.0596,
+            "max_ms": 71.8897,
+            "range_ms": [
+              61.5297,
+              71.8897
+            ],
+            "spread": 0.147874,
+            "spread_pct": 14.787
+          },
+          "backend": "cpu-default-placer",
+          "device": "AMD Ryzen 9 9950X3D2 (CPU 1t)",
+          "adapter": null,
+          "checked_starts": 0,
+          "checked_all_zero": true,
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "pcb_sha256": "a1552b0aee65bfb29f24e8528f9dea2b7ac9038140f58ebe4831d6d4307fc067",
+          "report_summary": {
+            "verdict": "converged",
+            "placement_legal": true,
+            "placement_violations": 0,
+            "verifier_violations": 0,
+            "routed_connections": 10,
+            "total_connections": 10,
+            "vias": 2,
+            "total_length_mm": 21.9735,
+            "expansions": 17964
+          },
+          "final_pcb_basename": "cpu_r4.kicad_pcb"
+        },
+        "gpu_vulkan": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              530.811,
+              611.7,
+              602.0445,
+              544.0722,
+              628.3072
+            ],
+            "min_ms": 530.811,
+            "median_ms": 602.0445,
+            "max_ms": 628.3072,
+            "range_ms": [
+              530.811,
+              628.3072
+            ],
+            "spread": 0.161942,
+            "spread_pct": 16.194
+          },
+          "backend": "vulkan-grid-lse",
+          "device": "AMD Radeon RX 9070 XT",
+          "adapter": {
+            "device": "AMD Radeon RX 9070 XT",
+            "driver": "8389030",
+            "variant": "vulkan-grid-lse",
+            "fallback_reason": "",
+            "starts": 8,
+            "scored": 8,
+            "selected_start": 2,
+            "routed_connections": 10,
+            "total_connections": 10,
+            "vias": 2,
+            "wirelength_um": 44361.73157302029,
+            "error": "",
+            "deviceName": "AMD Radeon RX 9070 XT",
+            "driverVersion": 8389030,
+            "apiVersion": 4211054,
+            "vendorID": 4098,
+            "deviceID": 30032,
+            "deviceType": 2
+          },
+          "checked_starts": 8,
+          "checked_all_zero": true,
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "pcb_sha256": "eb122c29484d17577b88178059a06d5fa989a315f03c83c6d04322acfac42ec5",
+          "report_summary": {
+            "verdict": "converged",
+            "placement_legal": true,
+            "placement_violations": 0,
+            "verifier_violations": 0,
+            "routed_connections": 10,
+            "total_connections": 10,
+            "vias": 2,
+            "total_length_mm": 44.3617,
+            "expansions": 93112
+          },
+          "final_pcb_basename": "gpu_vulkan_r4.kicad_pcb"
+        }
+      },
+      "comparison": {
+        "median_speedup_ratio": 0.1164,
+        "verdict": "resolved slower",
+        "ranges_disjoint": true
+      },
+      "post_timing_kicad_drc": {
+        "cpu": {
+          "kicad_exit_code": 0,
+          "error_violations": 0,
+          "unconnected_items": 0,
+          "pass_zero_errors": true,
+          "violation_types": []
+        },
+        "gpu_vulkan": {
+          "kicad_exit_code": 0,
+          "error_violations": 0,
+          "unconnected_items": 0,
+          "pass_zero_errors": true,
+          "violation_types": []
+        }
+      }
+    },
+    {
+      "fixture": "ecc83-pp",
+      "rounds": 3,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu_vulkan"
+        ]
+      ],
+      "arms": {
+        "cpu": {
+          "timing": {
+            "n": 3,
+            "samples_ms": [
+              309.9608,
+              310.5697,
+              312.1437
+            ],
+            "min_ms": 309.9608,
+            "median_ms": 310.5697,
+            "max_ms": 312.1437,
+            "range_ms": [
+              309.9608,
+              312.1437
+            ],
+            "spread": 0.007029,
+            "spread_pct": 0.703
+          },
+          "backend": "cpu-default-placer",
+          "device": "AMD Ryzen 9 9950X3D2 (CPU 1t)",
+          "adapter": null,
+          "checked_starts": 0,
+          "checked_all_zero": true,
+          "repeatability_exact": true,
+          "repeatability_count": "3/3",
+          "pcb_sha256": "2a98aa0d87e9d0e643aea947f3b224a50391e3f4158f7eb673bffd44c5ef09ad",
+          "report_summary": {
+            "verdict": "converged",
+            "placement_legal": true,
+            "placement_violations": 0,
+            "verifier_violations": 0,
+            "routed_connections": 20,
+            "total_connections": 20,
+            "vias": 1,
+            "total_length_mm": 276.0231,
+            "expansions": 224752
+          },
+          "final_pcb_basename": "cpu_r2.kicad_pcb"
+        },
+        "gpu_vulkan": {
+          "timing": {
+            "n": 3,
+            "samples_ms": [
+              1903.5413,
+              1822.3633,
+              1899.5724
+            ],
+            "min_ms": 1822.3633,
+            "median_ms": 1899.5724,
+            "max_ms": 1903.5413,
+            "range_ms": [
+              1822.3633,
+              1903.5413
+            ],
+            "spread": 0.042735,
+            "spread_pct": 4.273
+          },
+          "backend": "vulkan-grid-lse",
+          "device": "AMD Radeon RX 9070 XT",
+          "adapter": {
+            "device": "AMD Radeon RX 9070 XT",
+            "driver": "8389030",
+            "variant": "vulkan-grid-lse",
+            "fallback_reason": "",
+            "starts": 8,
+            "scored": 8,
+            "selected_start": 4,
+            "routed_connections": 20,
+            "total_connections": 20,
+            "vias": 0,
+            "wirelength_um": 285569.95833955414,
+            "error": "",
+            "deviceName": "AMD Radeon RX 9070 XT",
+            "driverVersion": 8389030,
+            "apiVersion": 4211054,
+            "vendorID": 4098,
+            "deviceID": 30032,
+            "deviceType": 2
+          },
+          "checked_starts": 8,
+          "checked_all_zero": true,
+          "repeatability_exact": true,
+          "repeatability_count": "3/3",
+          "pcb_sha256": "e082934245ed15ed3f9ef1a60de991eb83cca7889b9a6547dcc02362c0a9518a",
+          "report_summary": {
+            "verdict": "converged",
+            "placement_legal": true,
+            "placement_violations": 0,
+            "verifier_violations": 0,
+            "routed_connections": 20,
+            "total_connections": 20,
+            "vias": 0,
+            "total_length_mm": 285.57,
+            "expansions": 100801
+          },
+          "final_pcb_basename": "gpu_vulkan_r2.kicad_pcb"
+        }
+      },
+      "comparison": {
+        "median_speedup_ratio": 0.1635,
+        "verdict": "resolved slower",
+        "ranges_disjoint": true
+      },
+      "post_timing_kicad_drc": {
+        "cpu": {
+          "kicad_exit_code": 0,
+          "error_violations": 0,
+          "unconnected_items": 0,
+          "pass_zero_errors": true,
+          "violation_types": []
+        },
+        "gpu_vulkan": {
+          "kicad_exit_code": 0,
+          "error_violations": 0,
+          "unconnected_items": 0,
+          "pass_zero_errors": true,
+          "violation_types": []
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,457 @@
+{
+  "block": "items_870_871_studio_rt",
+  "utc": "2026-12-31T03:07:16.668298+00:00",
+  "board": "ecc83-pp (KiCad 10.0.9 demo, 10,376 baked triangles, 20 um/texel)",
+  "gate_target": "2048x1400 @ 256 spp <= 3000 ms on desktop GPU; bake <= 25 um/texel",
+  "baker": {
+    "workload": "item871_surface_baker_20um",
+    "rounds": 5,
+    "warmup_discarded": 1,
+    "interleave_order": [
+      [
+        "cpu_baker"
+      ],
+      [
+        "cpu_baker"
+      ],
+      [
+        "cpu_baker"
+      ],
+      [
+        "cpu_baker"
+      ],
+      [
+        "cpu_baker"
+      ]
+    ],
+    "arms": {
+      "cpu_baker": {
+        "timing": {
+          "n": 5,
+          "samples_ms": [
+            436.9289,
+            441.9088,
+            427.7686,
+            401.8727,
+            425.1254
+          ],
+          "min_ms": 401.8727,
+          "median_ms": 427.7686,
+          "max_ms": 441.9088,
+          "range_ms": [
+            401.8727,
+            441.9088
+          ],
+          "spread": 0.093593,
+          "spread_pct": 9.359
+        },
+        "rss_mib_median": 102.82,
+        "rss_mib_max": 102.84,
+        "backend": "cpu_baker",
+        "device": "AMD Ryzen 9 9950X3D2",
+        "fallback_reason": "",
+        "repeatability_exact": true,
+        "repeatability_count": "5/5",
+        "sha256": "d371fc814019a2cfc62478dcbd51d487d4859ecafd07e85034f9c152b1709296",
+        "sample_meta": {
+          "pitch_um": 20.0,
+          "width": 2604,
+          "height": 2318,
+          "texels": 12072144,
+          "triangles": 10376,
+          "tex_mib": 46.0516,
+          "meets_25um_gate": true,
+          "backend": "cpu_baker",
+          "device": "AMD Ryzen 9 9950X3D2"
+        }
+      }
+    },
+    "comparisons": {}
+  },
+  "parity_256x175_32spp": {
+    "mode": "studio_parity",
+    "width": 256,
+    "height": 175,
+    "spp": 32,
+    "used_gpu": true,
+    "device": "AMD Radeon RX 9070 XT",
+    "error": "",
+    "pixels": 44800,
+    "rmse": 0.001331,
+    "max_abs_diff": 0.126986
+  },
+  "render_workloads": [
+    {
+      "workload": "item870_studio_512x350_64spp",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu_32t",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu_32t"
+        ],
+        [
+          "cpu_32t",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu_32t"
+        ],
+        [
+          "cpu_32t",
+          "gpu_vulkan"
+        ]
+      ],
+      "arms": {
+        "cpu_32t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              2429.274,
+              2427.0019,
+              2432.1588,
+              2500.1979,
+              2528.6567
+            ],
+            "min_ms": 2427.0019,
+            "median_ms": 2432.1588,
+            "max_ms": 2528.6567,
+            "range_ms": [
+              2427.0019,
+              2528.6567
+            ],
+            "spread": 0.041796,
+            "spread_pct": 4.18
+          },
+          "rss_mib_median": 79.85,
+          "rss_mib_max": 79.92,
+          "backend": "cpu_32t",
+          "device": "AMD Ryzen 9 9950X3D2 (32t)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "63963fca7150e6d23e115aa34cd405ec604c88e72b6bc7a00f328e8968f07bba",
+          "sample_meta": {
+            "width": 512,
+            "height": 350,
+            "spp": 64,
+            "bake_pitch_um": 20.0,
+            "triangles": 10376,
+            "used_gpu": false,
+            "backend": "cpu_32t",
+            "device": "AMD Ryzen 9 9950X3D2 (32t)",
+            "error": "",
+            "pixels": 179200,
+            "non_finite": 0,
+            "mean_luma": 0.2226,
+            "meets_3s_gate": false
+          }
+        },
+        "gpu_vulkan": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              329.4612,
+              328.0531,
+              335.6856,
+              323.7409,
+              330.7973
+            ],
+            "min_ms": 323.7409,
+            "median_ms": 329.4612,
+            "max_ms": 335.6856,
+            "range_ms": [
+              323.7409,
+              335.6856
+            ],
+            "spread": 0.036255,
+            "spread_pct": 3.626
+          },
+          "rss_mib_median": 178.64,
+          "rss_mib_max": 179.29,
+          "backend": "vulkan_ray_query",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "5bbf1548fc1b499c69281231929800e06a45b3e3255325092743b3431d0766b0",
+          "sample_meta": {
+            "width": 512,
+            "height": 350,
+            "spp": 64,
+            "bake_pitch_um": 20.0,
+            "triangles": 10376,
+            "used_gpu": true,
+            "backend": "vulkan_ray_query",
+            "device": "AMD Radeon RX 9070 XT",
+            "error": "",
+            "pixels": 179200,
+            "non_finite": 0,
+            "mean_luma": 0.2228,
+            "meets_3s_gate": false
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_32t_vs_gpu_vulkan": {
+          "median_speedup_ratio": 7.3822,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        }
+      }
+    },
+    {
+      "workload": "item870_studio_1024x700_64spp",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu_32t",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu_32t"
+        ],
+        [
+          "cpu_32t",
+          "gpu_vulkan"
+        ],
+        [
+          "gpu_vulkan",
+          "cpu_32t"
+        ],
+        [
+          "cpu_32t",
+          "gpu_vulkan"
+        ]
+      ],
+      "arms": {
+        "cpu_32t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              9611.663,
+              9979.2881,
+              9554.3209,
+              9863.1448,
+              9674.5069
+            ],
+            "min_ms": 9554.3209,
+            "median_ms": 9674.5069,
+            "max_ms": 9979.2881,
+            "range_ms": [
+              9554.3209,
+              9979.2881
+            ],
+            "spread": 0.043926,
+            "spread_pct": 4.393
+          },
+          "rss_mib_median": 115.32,
+          "rss_mib_max": 115.36,
+          "backend": "cpu_32t",
+          "device": "AMD Ryzen 9 9950X3D2 (32t)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "7c7003d88f7fe308b10e23136513275aa8606f35ba249c108f3e01c40593b1f3",
+          "sample_meta": {
+            "width": 1024,
+            "height": 700,
+            "spp": 64,
+            "bake_pitch_um": 20.0,
+            "triangles": 10376,
+            "used_gpu": false,
+            "backend": "cpu_32t",
+            "device": "AMD Ryzen 9 9950X3D2 (32t)",
+            "error": "",
+            "pixels": 716800,
+            "non_finite": 0,
+            "mean_luma": 0.2226,
+            "meets_3s_gate": false
+          }
+        },
+        "gpu_vulkan": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              826.1658,
+              843.4195,
+              813.1705,
+              808.5605,
+              806.5496
+            ],
+            "min_ms": 806.5496,
+            "median_ms": 813.1705,
+            "max_ms": 843.4195,
+            "range_ms": [
+              806.5496,
+              843.4195
+            ],
+            "spread": 0.045341,
+            "spread_pct": 4.534
+          },
+          "rss_mib_median": 222.11,
+          "rss_mib_max": 222.23,
+          "backend": "vulkan_ray_query",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "e33d740411f6d982f49e89e1d44f0710bfb72708f4fa293fdcc79a59fc18f61c",
+          "sample_meta": {
+            "width": 1024,
+            "height": 700,
+            "spp": 64,
+            "bake_pitch_um": 20.0,
+            "triangles": 10376,
+            "used_gpu": true,
+            "backend": "vulkan_ray_query",
+            "device": "AMD Radeon RX 9070 XT",
+            "error": "",
+            "pixels": 716800,
+            "non_finite": 0,
+            "mean_luma": 0.2228,
+            "meets_3s_gate": false
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_32t_vs_gpu_vulkan": {
+          "median_speedup_ratio": 11.8973,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        }
+      }
+    },
+    {
+      "workload": "item870_studio_2048x1400_256spp_gpu_gate",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "gpu_vulkan_256spp",
+          "cpu_32t_16spp_ref"
+        ],
+        [
+          "cpu_32t_16spp_ref",
+          "gpu_vulkan_256spp"
+        ],
+        [
+          "gpu_vulkan_256spp",
+          "cpu_32t_16spp_ref"
+        ],
+        [
+          "cpu_32t_16spp_ref",
+          "gpu_vulkan_256spp"
+        ],
+        [
+          "gpu_vulkan_256spp",
+          "cpu_32t_16spp_ref"
+        ]
+      ],
+      "arms": {
+        "gpu_vulkan_256spp": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              2892.5795,
+              2906.422,
+              2836.0175,
+              2884.082,
+              2819.3041
+            ],
+            "min_ms": 2819.3041,
+            "median_ms": 2884.082,
+            "max_ms": 2906.422,
+            "range_ms": [
+              2819.3041,
+              2906.422
+            ],
+            "spread": 0.030206,
+            "spread_pct": 3.021
+          },
+          "rss_mib_median": 400.02,
+          "rss_mib_max": 400.03,
+          "backend": "vulkan_ray_query",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "00ad6f521fcdfbdf2c00e7d289201cc266c9d0d66244869c16545ae6f031d8de",
+          "sample_meta": {
+            "width": 2048,
+            "height": 1400,
+            "spp": 256,
+            "bake_pitch_um": 20.0,
+            "triangles": 10376,
+            "used_gpu": true,
+            "backend": "vulkan_ray_query",
+            "device": "AMD Radeon RX 9070 XT",
+            "error": "",
+            "pixels": 2867200,
+            "non_finite": 0,
+            "mean_luma": 0.2227,
+            "meets_3s_gate": true
+          }
+        },
+        "cpu_32t_16spp_ref": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              9662.3167,
+              9716.3849,
+              9605.8204,
+              10003.0613,
+              9495.6853
+            ],
+            "min_ms": 9495.6853,
+            "median_ms": 9662.3167,
+            "max_ms": 10003.0613,
+            "range_ms": [
+              9495.6853,
+              10003.0613
+            ],
+            "spread": 0.052511,
+            "spread_pct": 5.251
+          },
+          "rss_mib_median": 287.43,
+          "rss_mib_max": 287.64,
+          "backend": "cpu_32t",
+          "device": "AMD Ryzen 9 9950X3D2 (32t)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "9ab4f6f8dcfc9357ba2fd786f66e4aa1e233ab3835d31a923bb05acd8d70e502",
+          "sample_meta": {
+            "width": 2048,
+            "height": 1400,
+            "spp": 16,
+            "bake_pitch_um": 20.0,
+            "triangles": 10376,
+            "used_gpu": false,
+            "backend": "cpu_32t",
+            "device": "AMD Ryzen 9 9950X3D2 (32t)",
+            "error": "",
+            "pixels": 2867200,
+            "non_finite": 0,
+            "mean_luma": 0.2225,
+            "meets_3s_gate": false
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_32t_16spp_ref_vs_gpu_vulkan_256spp": {
+          "median_speedup_ratio": 3.3502,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        }
+      }
+    }
+  ]
+}

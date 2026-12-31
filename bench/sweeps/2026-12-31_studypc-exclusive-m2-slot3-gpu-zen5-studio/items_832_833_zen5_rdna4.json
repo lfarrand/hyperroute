@@ -1,0 +1,1110 @@
+{
+  "block": "items_832_833_zen5_rdna4",
+  "utc": "2026-12-31T03:01:36.743074+00:00",
+  "zen5_topology": {
+    "mode": "item833_zen5",
+    "scale": "topology",
+    "avx512_f": true,
+    "avx512_vl": true,
+    "avx512_dq": true,
+    "avx512_bw": true,
+    "detected_exact_simd": "avx512",
+    "l3_caches": [
+      {
+        "ccd": 0,
+        "mask": 65535,
+        "bytes": 100663296,
+        "mib": 96
+      },
+      {
+        "ccd": 1,
+        "mask": 4294901760,
+        "bytes": 100663296,
+        "mib": 96
+      }
+    ],
+    "affinity_astar": 65535,
+    "affinity_aux": 4294901760
+  },
+  "zen5_workloads": [
+    {
+      "workload": "item833_exact_copper_simd_500k",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "scalar",
+          "avx2",
+          "avx512"
+        ],
+        [
+          "avx2",
+          "avx512",
+          "scalar"
+        ],
+        [
+          "avx512",
+          "scalar",
+          "avx2"
+        ],
+        [
+          "scalar",
+          "avx2",
+          "avx512"
+        ],
+        [
+          "avx2",
+          "avx512",
+          "scalar"
+        ]
+      ],
+      "arms": {
+        "scalar": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              30.7749,
+              35.3721,
+              66.1269,
+              32.9814,
+              33.0327
+            ],
+            "min_ms": 30.7749,
+            "median_ms": 33.0327,
+            "max_ms": 66.1269,
+            "range_ms": [
+              30.7749,
+              66.1269
+            ],
+            "spread": 1.070212,
+            "spread_pct": 107.021
+          },
+          "rss_mib_median": 62.25,
+          "rss_mib_max": 62.26,
+          "backend": "scalar",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "b67bcb89c42f4f53f9aed68e6fa24cd3c9e6bc1001c2363dd071988635813d22",
+          "sample_meta": {
+            "queries": 500000,
+            "conflicts": 300,
+            "backend": "scalar",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        },
+        "avx2": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              11.3626,
+              8.777,
+              14.4543,
+              15.546,
+              12.9334
+            ],
+            "min_ms": 8.777,
+            "median_ms": 12.9334,
+            "max_ms": 15.546,
+            "range_ms": [
+              8.777,
+              15.546
+            ],
+            "spread": 0.523374,
+            "spread_pct": 52.337
+          },
+          "rss_mib_median": 62.26,
+          "rss_mib_max": 62.28,
+          "backend": "avx2",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "b67bcb89c42f4f53f9aed68e6fa24cd3c9e6bc1001c2363dd071988635813d22",
+          "sample_meta": {
+            "queries": 500000,
+            "conflicts": 300,
+            "backend": "avx2",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        },
+        "avx512": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              11.294,
+              11.4038,
+              13.0189,
+              13.6466,
+              12.0051
+            ],
+            "min_ms": 11.294,
+            "median_ms": 12.0051,
+            "max_ms": 13.6466,
+            "range_ms": [
+              11.294,
+              13.6466
+            ],
+            "spread": 0.195967,
+            "spread_pct": 19.597
+          },
+          "rss_mib_median": 62.27,
+          "rss_mib_max": 62.29,
+          "backend": "avx512",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "b67bcb89c42f4f53f9aed68e6fa24cd3c9e6bc1001c2363dd071988635813d22",
+          "sample_meta": {
+            "queries": 500000,
+            "conflicts": 300,
+            "backend": "avx512",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        }
+      },
+      "comparisons": {
+        "scalar_vs_avx2": {
+          "median_speedup_ratio": 2.5541,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        },
+        "scalar_vs_avx512": {
+          "median_speedup_ratio": 2.7516,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        },
+        "avx2_vs_avx512": {
+          "median_speedup_ratio": 1.0773,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        }
+      }
+    },
+    {
+      "workload": "item833_zen5_astar_eval_2M",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "scalar",
+          "avx512"
+        ],
+        [
+          "avx512",
+          "scalar"
+        ],
+        [
+          "scalar",
+          "avx512"
+        ],
+        [
+          "avx512",
+          "scalar"
+        ],
+        [
+          "scalar",
+          "avx512"
+        ]
+      ],
+      "arms": {
+        "scalar": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              15.6003,
+              14.5661,
+              13.6891,
+              15.1901,
+              12.5067
+            ],
+            "min_ms": 12.5067,
+            "median_ms": 14.5661,
+            "max_ms": 15.6003,
+            "range_ms": [
+              12.5067,
+              15.6003
+            ],
+            "spread": 0.212384,
+            "spread_pct": 21.238
+          },
+          "rss_mib_median": 8.2,
+          "rss_mib_max": 8.22,
+          "backend": "scalar",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "d5ea98ea77e0e5fb3557ee180bae14d2217f0facdc929051cebd6e25a629b39d",
+          "sample_meta": {
+            "iters": 2000000,
+            "backend": "scalar",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        },
+        "avx512": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              12.6528,
+              11.5865,
+              14.6599,
+              13.9269,
+              7.9272
+            ],
+            "min_ms": 7.9272,
+            "median_ms": 12.6528,
+            "max_ms": 14.6599,
+            "range_ms": [
+              7.9272,
+              14.6599
+            ],
+            "spread": 0.532111,
+            "spread_pct": 53.211
+          },
+          "rss_mib_median": 8.2,
+          "rss_mib_max": 8.23,
+          "backend": "zen5_avx512",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "d5ea98ea77e0e5fb3557ee180bae14d2217f0facdc929051cebd6e25a629b39d",
+          "sample_meta": {
+            "iters": 2000000,
+            "backend": "zen5_avx512",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        }
+      },
+      "comparisons": {
+        "scalar_vs_avx512": {
+          "median_speedup_ratio": 1.1512,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        }
+      }
+    },
+    {
+      "workload": "item833_zen5_spatial_compact_2M",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "scalar",
+          "avx512"
+        ],
+        [
+          "avx512",
+          "scalar"
+        ],
+        [
+          "scalar",
+          "avx512"
+        ],
+        [
+          "avx512",
+          "scalar"
+        ],
+        [
+          "scalar",
+          "avx512"
+        ]
+      ],
+      "arms": {
+        "scalar": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              166.516,
+              165.7163,
+              160.8048,
+              162.7201,
+              166.0981
+            ],
+            "min_ms": 160.8048,
+            "median_ms": 165.7163,
+            "max_ms": 166.516,
+            "range_ms": [
+              160.8048,
+              166.516
+            ],
+            "spread": 0.034464,
+            "spread_pct": 3.446
+          },
+          "rss_mib_median": 9.22,
+          "rss_mib_max": 9.24,
+          "backend": "scalar",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "ca0a3f867002b04f946f9e6e371f4d6f8f85b1924bc96d2f04d0bda18760797e",
+          "sample_meta": {
+            "iters": 2000000,
+            "hits": 1763662,
+            "backend": "scalar",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        },
+        "avx512": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              15.8282,
+              17.963,
+              18.2028,
+              16.8375,
+              16.4405
+            ],
+            "min_ms": 15.8282,
+            "median_ms": 16.8375,
+            "max_ms": 18.2028,
+            "range_ms": [
+              15.8282,
+              18.2028
+            ],
+            "spread": 0.14103,
+            "spread_pct": 14.103
+          },
+          "rss_mib_median": 9.22,
+          "rss_mib_max": 9.25,
+          "backend": "zen5_avx512",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "ca0a3f867002b04f946f9e6e371f4d6f8f85b1924bc96d2f04d0bda18760797e",
+          "sample_meta": {
+            "iters": 2000000,
+            "hits": 1763662,
+            "backend": "zen5_avx512",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        }
+      },
+      "comparisons": {
+        "scalar_vs_avx512": {
+          "median_speedup_ratio": 9.8421,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        }
+      }
+    },
+    {
+      "workload": "item833_zen5_fdtd_yee_4M",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "scalar",
+          "avx512"
+        ],
+        [
+          "avx512",
+          "scalar"
+        ],
+        [
+          "scalar",
+          "avx512"
+        ],
+        [
+          "avx512",
+          "scalar"
+        ],
+        [
+          "scalar",
+          "avx512"
+        ]
+      ],
+      "arms": {
+        "scalar": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              19.8803,
+              18.2053,
+              20.4373,
+              21.2509,
+              18.9238
+            ],
+            "min_ms": 18.2053,
+            "median_ms": 19.8803,
+            "max_ms": 21.2509,
+            "range_ms": [
+              18.2053,
+              21.2509
+            ],
+            "spread": 0.153197,
+            "spread_pct": 15.32
+          },
+          "rss_mib_median": 9.79,
+          "rss_mib_max": 9.82,
+          "backend": "scalar",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "79bcda2f6de900d021cc691f320e52873de26f484f53681540629bb2c272910b",
+          "sample_meta": {
+            "iters": 4000000,
+            "backend": "scalar",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        },
+        "avx512": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              10.165,
+              14.3291,
+              14.8203,
+              11.0056,
+              15.1139
+            ],
+            "min_ms": 10.165,
+            "median_ms": 14.3291,
+            "max_ms": 15.1139,
+            "range_ms": [
+              10.165,
+              15.1139
+            ],
+            "spread": 0.345374,
+            "spread_pct": 34.537
+          },
+          "rss_mib_median": 9.28,
+          "rss_mib_max": 9.82,
+          "backend": "zen5_avx512",
+          "device": "AMD Ryzen 9 9950X3D2 (Zen 5)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "79bcda2f6de900d021cc691f320e52873de26f484f53681540629bb2c272910b",
+          "sample_meta": {
+            "iters": 4000000,
+            "backend": "zen5_avx512",
+            "device": "AMD Ryzen 9 9950X3D2 (Zen 5)"
+          }
+        }
+      },
+      "comparisons": {
+        "scalar_vs_avx512": {
+          "median_speedup_ratio": 1.3874,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        }
+      }
+    }
+  ],
+  "coldfire_ccd_affinity": {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "rounds": 3,
+    "warmup_discarded": 1,
+    "interleave_order": [
+      [
+        "unpinned",
+        "ccd0_pinned"
+      ],
+      [
+        "ccd0_pinned",
+        "unpinned"
+      ],
+      [
+        "unpinned",
+        "ccd0_pinned"
+      ]
+    ],
+    "ccd0_affinity_mask": "0x0000ffff (logical CPUs 0..15, 96 MiB 3D V-Cache)",
+    "note": "Ryzen 9 9950X3D2 has symmetric dual-CCD 96 MiB 3D V-Cache (CCD0=96 MiB, CCD1=96 MiB); pinning to CCD0 restricts worker threads to 1 CCD (8c/16t) vs 2 CCDs (16c/32t) to isolate cross-CCD traffic vs thread concurrency.",
+    "byte_identical_ses": true,
+    "ses_sha256": "09fc2256cb7eb618a4b611abbaa1f58fb2917421f3e54c938530fa81ca0a149c",
+    "arms": {
+      "unpinned": {
+        "timing": {
+          "n": 3,
+          "samples_ms": [
+            38012.6982,
+            39021.9717,
+            38697.8181
+          ],
+          "min_ms": 38012.6982,
+          "median_ms": 38697.8181,
+          "max_ms": 39021.9717,
+          "range_ms": [
+            38012.6982,
+            39021.9717
+          ],
+          "spread": 0.026081,
+          "spread_pct": 2.608
+        },
+        "routed": 534,
+        "total": 534,
+        "expansions": 251654514,
+        "vias": null,
+        "repeatability_exact": true,
+        "nets_complete": 209,
+        "nets_to_route": 209,
+        "repeatability_count": "3/3",
+        "ses_body_sha256": "09fc2256cb7eb618a4b611abbaa1f58fb2917421f3e54c938530fa81ca0a149c"
+      },
+      "ccd0_pinned": {
+        "timing": {
+          "n": 3,
+          "samples_ms": [
+            38517.428,
+            39178.9066,
+            39251.4786
+          ],
+          "min_ms": 38517.428,
+          "median_ms": 39178.9066,
+          "max_ms": 39251.4786,
+          "range_ms": [
+            38517.428,
+            39251.4786
+          ],
+          "spread": 0.018736,
+          "spread_pct": 1.874
+        },
+        "routed": 534,
+        "total": 534,
+        "expansions": 251654514,
+        "vias": null,
+        "repeatability_exact": true,
+        "nets_complete": 209,
+        "nets_to_route": 209,
+        "repeatability_count": "3/3",
+        "ses_body_sha256": "09fc2256cb7eb618a4b611abbaa1f58fb2917421f3e54c938530fa81ca0a149c"
+      }
+    },
+    "comparison": {
+      "median_speedup_ratio": 0.9877,
+      "verdict": "not resolved",
+      "ranges_disjoint": false
+    },
+    "ses_hash_note": "SHA-256 computed over .ses body after line 1 (which carries the per-round output filename); all 6 runs (3 unpinned + 3 CCD0-pinned) produced byte-identical routed sessions."
+  },
+  "rdna4_workloads": [
+    {
+      "workload": "item832_rdna4_wave32_1M",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu",
+          "gpu"
+        ],
+        [
+          "gpu",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu"
+        ],
+        [
+          "gpu",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu"
+        ]
+      ],
+      "arms": {
+        "cpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              7.9464,
+              6.8416,
+              8.3745,
+              6.9777,
+              9.9685
+            ],
+            "min_ms": 6.8416,
+            "median_ms": 7.9464,
+            "max_ms": 9.9685,
+            "range_ms": [
+              6.8416,
+              9.9685
+            ],
+            "spread": 0.393499,
+            "spread_pct": 39.35
+          },
+          "rss_mib_median": 41.74,
+          "rss_mib_max": 42.98,
+          "backend": "cpu",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "d0b6a9d890ea1cc44785ab292ae039c1836530f785eaddd79141aae931271242",
+          "sample_meta": {
+            "cells": 1048576,
+            "edges": 259937,
+            "live": false,
+            "backend": "cpu",
+            "device": "CPU",
+            "fallback_reason": "",
+            "parity_exact": true
+          }
+        },
+        "gpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              6.0536,
+              12.0272,
+              5.9932,
+              6.7289,
+              6.5934
+            ],
+            "min_ms": 5.9932,
+            "median_ms": 6.5934,
+            "max_ms": 12.0272,
+            "range_ms": [
+              5.9932,
+              12.0272
+            ],
+            "spread": 0.915158,
+            "spread_pct": 91.516
+          },
+          "rss_mib_median": 75.18,
+          "rss_mib_max": 76.1,
+          "backend": "hip_wave32",
+          "device": "AMD Radeon RX 9070 XT gfx1201",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "d0b6a9d890ea1cc44785ab292ae039c1836530f785eaddd79141aae931271242",
+          "sample_meta": {
+            "cells": 1048576,
+            "edges": 259937,
+            "live": true,
+            "backend": "hip_wave32",
+            "device": "AMD Radeon RX 9070 XT gfx1201",
+            "fallback_reason": "",
+            "parity_exact": true
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_vs_gpu": {
+          "median_speedup_ratio": 1.2052,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        }
+      }
+    },
+    {
+      "workload": "item832_rdna4_bvh8_sweep_8k_x_4r",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu",
+          "gpu_rebuild",
+          "gpu"
+        ],
+        [
+          "gpu_rebuild",
+          "gpu",
+          "cpu"
+        ],
+        [
+          "gpu",
+          "cpu",
+          "gpu_rebuild"
+        ],
+        [
+          "cpu",
+          "gpu_rebuild",
+          "gpu"
+        ],
+        [
+          "gpu_rebuild",
+          "gpu",
+          "cpu"
+        ]
+      ],
+      "arms": {
+        "cpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              248.929,
+              241.2659,
+              231.0202,
+              238.2489,
+              241.4943
+            ],
+            "min_ms": 231.0202,
+            "median_ms": 241.2659,
+            "max_ms": 248.929,
+            "range_ms": [
+              231.0202,
+              248.929
+            ],
+            "spread": 0.074228,
+            "spread_pct": 7.423
+          },
+          "rss_mib_median": 8.6,
+          "rss_mib_max": 8.61,
+          "backend": "cpu",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "dbd74accfe8c9cf86ece93f6aa8ee7eecb1131b1cd01f8778743e61c9f0fcf61",
+          "sample_meta": {
+            "discs": 8192,
+            "rounds": 4,
+            "live": false,
+            "backend": "cpu",
+            "device": "CPU",
+            "fallback_reason": "",
+            "total_pairs": 1258,
+            "total_candidates": 1258,
+            "refit_rounds": 0,
+            "parity_exact": true
+          }
+        },
+        "gpu_rebuild": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              231.5132,
+              218.5587,
+              234.5014,
+              230.8721,
+              238.9089
+            ],
+            "min_ms": 218.5587,
+            "median_ms": 231.5132,
+            "max_ms": 238.9089,
+            "range_ms": [
+              218.5587,
+              238.9089
+            ],
+            "spread": 0.087901,
+            "spread_pct": 8.79
+          },
+          "rss_mib_median": 123.72,
+          "rss_mib_max": 123.78,
+          "backend": "vulkan_bvh8_rebuild",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "dbd74accfe8c9cf86ece93f6aa8ee7eecb1131b1cd01f8778743e61c9f0fcf61",
+          "sample_meta": {
+            "discs": 8192,
+            "rounds": 4,
+            "live": true,
+            "backend": "vulkan_bvh8_rebuild",
+            "device": "AMD Radeon RX 9070 XT",
+            "fallback_reason": "",
+            "total_pairs": 1258,
+            "total_candidates": 1600,
+            "refit_rounds": 0,
+            "parity_exact": true
+          }
+        },
+        "gpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              232.3808,
+              216.7628,
+              231.6502,
+              212.7243,
+              228.7572
+            ],
+            "min_ms": 212.7243,
+            "median_ms": 228.7572,
+            "max_ms": 232.3808,
+            "range_ms": [
+              212.7243,
+              232.3808
+            ],
+            "spread": 0.085927,
+            "spread_pct": 8.593
+          },
+          "rss_mib_median": 123.6,
+          "rss_mib_max": 123.78,
+          "backend": "vulkan_bvh8_refit",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "dbd74accfe8c9cf86ece93f6aa8ee7eecb1131b1cd01f8778743e61c9f0fcf61",
+          "sample_meta": {
+            "discs": 8192,
+            "rounds": 4,
+            "live": true,
+            "backend": "vulkan_bvh8_refit",
+            "device": "AMD Radeon RX 9070 XT",
+            "fallback_reason": "",
+            "total_pairs": 1258,
+            "total_candidates": 1600,
+            "refit_rounds": 3,
+            "parity_exact": true
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_vs_gpu_rebuild": {
+          "median_speedup_ratio": 1.0421,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        },
+        "cpu_vs_gpu": {
+          "median_speedup_ratio": 1.0547,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        },
+        "gpu_rebuild_vs_gpu_refit": {
+          "median_speedup_ratio": 1.012,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        }
+      }
+    },
+    {
+      "workload": "item832_rdna4_wmma_gemm_1024",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu",
+          "gpu"
+        ],
+        [
+          "gpu",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu"
+        ],
+        [
+          "gpu",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu"
+        ]
+      ],
+      "arms": {
+        "cpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              672.5283,
+              677.6512,
+              683.6813,
+              535.3114,
+              688.5938
+            ],
+            "min_ms": 535.3114,
+            "median_ms": 677.6512,
+            "max_ms": 688.5938,
+            "range_ms": [
+              535.3114,
+              688.5938
+            ],
+            "spread": 0.226197,
+            "spread_pct": 22.62
+          },
+          "rss_mib_median": 36.91,
+          "rss_mib_max": 36.95,
+          "backend": "cpu_fp64",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "0d4c78f96630d757d2868660299d2429887181e092b40f8507bccbcee7d6bb2a",
+          "sample_meta": {
+            "dims": "1024x1024x1024",
+            "modes_count": 0,
+            "live": false,
+            "backend": "cpu_fp64",
+            "device": "CPU",
+            "fallback_reason": "",
+            "max_abs_err_vs_fp64": 0.0
+          }
+        },
+        "gpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              425.8727,
+              425.9523,
+              443.572,
+              422.264,
+              424.1309
+            ],
+            "min_ms": 422.264,
+            "median_ms": 425.8727,
+            "max_ms": 443.572,
+            "range_ms": [
+              422.264,
+              443.572
+            ],
+            "spread": 0.050034,
+            "spread_pct": 5.003
+          },
+          "rss_mib_median": 122.53,
+          "rss_mib_max": 122.58,
+          "backend": "vulkan_wmma_fp16_fp32",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "0d4c78f96630d757d2868660299d2429887181e092b40f8507bccbcee7d6bb2a",
+          "sample_meta": {
+            "dims": "1024x1024x1024",
+            "modes_count": 22,
+            "live": true,
+            "backend": "vulkan_wmma_fp16_fp32",
+            "device": "AMD Radeon RX 9070 XT",
+            "fallback_reason": "",
+            "max_abs_err_vs_fp64": 0.0
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_vs_gpu": {
+          "median_speedup_ratio": 1.5912,
+          "verdict": "resolved faster",
+          "ranges_disjoint": true
+        }
+      }
+    },
+    {
+      "workload": "item832_rdna4_rebar_stream_128MiB",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu",
+          "gpu"
+        ],
+        [
+          "gpu",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu"
+        ],
+        [
+          "gpu",
+          "cpu"
+        ],
+        [
+          "cpu",
+          "gpu"
+        ]
+      ],
+      "arms": {
+        "cpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              13.8952,
+              13.9124,
+              11.882,
+              12.4124,
+              12.1399
+            ],
+            "min_ms": 11.882,
+            "median_ms": 12.4124,
+            "max_ms": 13.9124,
+            "range_ms": [
+              11.882,
+              13.9124
+            ],
+            "spread": 0.163578,
+            "spread_pct": 16.358
+          },
+          "rss_mib_median": 263.92,
+          "rss_mib_max": 263.93,
+          "backend": "cpu",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "4909c904f07d5592e67add544ccb2fd55d561c169826a994ea60dd763e3c6b79",
+          "sample_meta": {
+            "elements": 16777216,
+            "payload_mib": 128.0,
+            "live": false,
+            "backend": "cpu",
+            "device": "CPU",
+            "fallback_reason": "",
+            "visible_local_mib": 0.0,
+            "dedicated_transfer": false,
+            "timestamp_overlap": false,
+            "max_submit_ms": 0.0,
+            "completed_chunks": 0,
+            "mismatches": 0
+          }
+        },
+        "gpu": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              549.8341,
+              537.98,
+              518.9061,
+              549.447,
+              550.401
+            ],
+            "min_ms": 518.9061,
+            "median_ms": 549.447,
+            "max_ms": 550.401,
+            "range_ms": [
+              518.9061,
+              550.401
+            ],
+            "spread": 0.057321,
+            "spread_pct": 5.732
+          },
+          "rss_mib_median": 364.33,
+          "rss_mib_max": 364.5,
+          "backend": "vulkan_rebar_stream",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "4909c904f07d5592e67add544ccb2fd55d561c169826a994ea60dd763e3c6b79",
+          "sample_meta": {
+            "elements": 16777216,
+            "payload_mib": 128.0,
+            "live": true,
+            "backend": "vulkan_rebar_stream",
+            "device": "AMD Radeon RX 9070 XT",
+            "fallback_reason": "",
+            "visible_local_mib": 16304.0,
+            "dedicated_transfer": true,
+            "timestamp_overlap": true,
+            "max_submit_ms": 0.3493,
+            "completed_chunks": 17,
+            "mismatches": 0
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_vs_gpu": {
+          "median_speedup_ratio": 0.0226,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,774 @@
+{
+  "block": "items_83_84",
+  "utc": "2026-12-31T02:58:07.659602+00:00",
+  "workloads": [
+    {
+      "workload": "item83_mis_2560",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ],
+        [
+          "gpu_hip",
+          "cpu_1t",
+          "cpu_16t"
+        ],
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ]
+      ],
+      "arms": {
+        "cpu_1t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              1.9814,
+              1.5163,
+              1.4437,
+              1.3973,
+              1.933
+            ],
+            "min_ms": 1.3973,
+            "median_ms": 1.5163,
+            "max_ms": 1.9814,
+            "range_ms": [
+              1.3973,
+              1.9814
+            ],
+            "spread": 0.385214,
+            "spread_pct": 38.521
+          },
+          "rss_mib_median": 8.75,
+          "rss_mib_max": 8.77,
+          "backend": "cpu_1t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "03afa87fe11db640c70e47058a1b31a31db7a94a7a09847e1a150d6a7bd57658",
+          "sample_meta": {
+            "candidates": 2560,
+            "edges": 14845,
+            "backend": "cpu_1t",
+            "device": "CPU",
+            "hip_compiled": true,
+            "hip_dispatched": false,
+            "hip_chunks": 0,
+            "fallback_reason": "",
+            "selected_count": 402,
+            "luby_rounds": 6,
+            "independent_ok": true,
+            "maximal_ok": true,
+            "score_mismatches": 0,
+            "conflicts": 0
+          }
+        },
+        "cpu_16t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              3.4589,
+              2.7296,
+              2.8976,
+              2.5031,
+              2.9452
+            ],
+            "min_ms": 2.5031,
+            "median_ms": 2.8976,
+            "max_ms": 3.4589,
+            "range_ms": [
+              2.5031,
+              3.4589
+            ],
+            "spread": 0.329859,
+            "spread_pct": 32.986
+          },
+          "rss_mib_median": 9.11,
+          "rss_mib_max": 9.2,
+          "backend": "cpu_16t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "03afa87fe11db640c70e47058a1b31a31db7a94a7a09847e1a150d6a7bd57658",
+          "sample_meta": {
+            "candidates": 2560,
+            "edges": 14845,
+            "backend": "cpu_16t",
+            "device": "CPU",
+            "hip_compiled": true,
+            "hip_dispatched": false,
+            "hip_chunks": 0,
+            "fallback_reason": "",
+            "selected_count": 402,
+            "luby_rounds": 6,
+            "independent_ok": true,
+            "maximal_ok": true,
+            "score_mismatches": 0,
+            "conflicts": 0
+          }
+        },
+        "gpu_hip": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              7.6747,
+              7.5571,
+              8.1319,
+              6.7019,
+              7.3129
+            ],
+            "min_ms": 6.7019,
+            "median_ms": 7.5571,
+            "max_ms": 8.1319,
+            "range_ms": [
+              6.7019,
+              8.1319
+            ],
+            "spread": 0.189226,
+            "spread_pct": 18.923
+          },
+          "rss_mib_median": 44.27,
+          "rss_mib_max": 44.3,
+          "backend": "hip_gfx1201",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "discrete_preferred_arch",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "03afa87fe11db640c70e47058a1b31a31db7a94a7a09847e1a150d6a7bd57658",
+          "sample_meta": {
+            "candidates": 2560,
+            "edges": 14845,
+            "backend": "hip_gfx1201",
+            "device": "AMD Radeon RX 9070 XT",
+            "hip_compiled": true,
+            "hip_dispatched": true,
+            "hip_chunks": 14,
+            "fallback_reason": "discrete_preferred_arch",
+            "selected_count": 402,
+            "luby_rounds": 0,
+            "independent_ok": true,
+            "maximal_ok": true,
+            "score_mismatches": 0,
+            "conflicts": 0
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_1t_vs_cpu_16t": {
+          "median_speedup_ratio": 0.5233,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        },
+        "cpu_1t_vs_gpu_hip": {
+          "median_speedup_ratio": 0.2006,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        },
+        "cpu_16t_vs_gpu_hip": {
+          "median_speedup_ratio": 0.3834,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        }
+      }
+    },
+    {
+      "workload": "item83_mis_4096",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ],
+        [
+          "gpu_hip",
+          "cpu_1t",
+          "cpu_16t"
+        ],
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ]
+      ],
+      "arms": {
+        "cpu_1t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              2.2652,
+              2.2026,
+              2.2126,
+              4.3102,
+              3.1655
+            ],
+            "min_ms": 2.2026,
+            "median_ms": 2.2652,
+            "max_ms": 4.3102,
+            "range_ms": [
+              2.2026,
+              4.3102
+            ],
+            "spread": 0.930426,
+            "spread_pct": 93.043
+          },
+          "rss_mib_median": 9.25,
+          "rss_mib_max": 9.27,
+          "backend": "cpu_1t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "66dbe6407ebb0fbc204eacdcf0c615bb8e9cf399bb4da748e6674b6d5afbb33a",
+          "sample_meta": {
+            "candidates": 4096,
+            "edges": 23869,
+            "backend": "cpu_1t",
+            "device": "CPU",
+            "hip_compiled": true,
+            "hip_dispatched": false,
+            "hip_chunks": 0,
+            "fallback_reason": "",
+            "selected_count": 646,
+            "luby_rounds": 5,
+            "independent_ok": true,
+            "maximal_ok": true,
+            "score_mismatches": 0,
+            "conflicts": 0
+          }
+        },
+        "cpu_16t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              4.8557,
+              4.0392,
+              3.5696,
+              4.0722,
+              4.5265
+            ],
+            "min_ms": 3.5696,
+            "median_ms": 4.0722,
+            "max_ms": 4.8557,
+            "range_ms": [
+              3.5696,
+              4.8557
+            ],
+            "spread": 0.315824,
+            "spread_pct": 31.582
+          },
+          "rss_mib_median": 9.6,
+          "rss_mib_max": 9.66,
+          "backend": "cpu_16t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "66dbe6407ebb0fbc204eacdcf0c615bb8e9cf399bb4da748e6674b6d5afbb33a",
+          "sample_meta": {
+            "candidates": 4096,
+            "edges": 23869,
+            "backend": "cpu_16t",
+            "device": "CPU",
+            "hip_compiled": true,
+            "hip_dispatched": false,
+            "hip_chunks": 0,
+            "fallback_reason": "",
+            "selected_count": 646,
+            "luby_rounds": 5,
+            "independent_ok": true,
+            "maximal_ok": true,
+            "score_mismatches": 0,
+            "conflicts": 0
+          }
+        },
+        "gpu_hip": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              9.0632,
+              9.5892,
+              8.9679,
+              11.9727,
+              10.1716
+            ],
+            "min_ms": 8.9679,
+            "median_ms": 9.5892,
+            "max_ms": 11.9727,
+            "range_ms": [
+              8.9679,
+              11.9727
+            ],
+            "spread": 0.313353,
+            "spread_pct": 31.335
+          },
+          "rss_mib_median": 44.87,
+          "rss_mib_max": 44.91,
+          "backend": "hip_gfx1201",
+          "device": "AMD Radeon RX 9070 XT",
+          "fallback_reason": "discrete_preferred_arch",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "66dbe6407ebb0fbc204eacdcf0c615bb8e9cf399bb4da748e6674b6d5afbb33a",
+          "sample_meta": {
+            "candidates": 4096,
+            "edges": 23869,
+            "backend": "hip_gfx1201",
+            "device": "AMD Radeon RX 9070 XT",
+            "hip_compiled": true,
+            "hip_dispatched": true,
+            "hip_chunks": 12,
+            "fallback_reason": "discrete_preferred_arch",
+            "selected_count": 646,
+            "luby_rounds": 0,
+            "independent_ok": true,
+            "maximal_ok": true,
+            "score_mismatches": 0,
+            "conflicts": 0
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_1t_vs_cpu_16t": {
+          "median_speedup_ratio": 0.5563,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        },
+        "cpu_1t_vs_gpu_hip": {
+          "median_speedup_ratio": 0.2362,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        },
+        "cpu_16t_vs_gpu_hip": {
+          "median_speedup_ratio": 0.4247,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        }
+      }
+    },
+    {
+      "workload": "item84_bga_escape_576balls",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ],
+        [
+          "gpu_hip",
+          "cpu_1t",
+          "cpu_16t"
+        ],
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ]
+      ],
+      "arms": {
+        "cpu_1t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              2.1961,
+              2.2483,
+              2.2625,
+              2.4559,
+              2.4484
+            ],
+            "min_ms": 2.1961,
+            "median_ms": 2.2625,
+            "max_ms": 2.4559,
+            "range_ms": [
+              2.1961,
+              2.4559
+            ],
+            "spread": 0.114829,
+            "spread_pct": 11.483
+          },
+          "rss_mib_median": 99.56,
+          "rss_mib_max": 100.73,
+          "backend": "cpu_1t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "a036fa9cc0b7c5e4d6b84fbee25798988509b919f2838c7ff0edeb7bc6b2f5e5",
+          "sample_meta": {
+            "balls": 576,
+            "candidates": 92736,
+            "soa_mib": 6.2792,
+            "full_solve_ms": 96.4445,
+            "backend": "cpu_1t",
+            "device": "CPU",
+            "gpu_live": false,
+            "hip_chunks": 0,
+            "escaped_balls": 576,
+            "verify_violations": 0,
+            "copper_continuity_failures": 0,
+            "advisory_anomalies_rejected": 0,
+            "score_mismatches": 0
+          }
+        },
+        "cpu_16t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              2.1664,
+              2.2722,
+              2.4082,
+              2.0822,
+              2.0307
+            ],
+            "min_ms": 2.0307,
+            "median_ms": 2.1664,
+            "max_ms": 2.4082,
+            "range_ms": [
+              2.0307,
+              2.4082
+            ],
+            "spread": 0.174252,
+            "spread_pct": 17.425
+          },
+          "rss_mib_median": 99.44,
+          "rss_mib_max": 100.48,
+          "backend": "cpu_16t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "a036fa9cc0b7c5e4d6b84fbee25798988509b919f2838c7ff0edeb7bc6b2f5e5",
+          "sample_meta": {
+            "balls": 576,
+            "candidates": 92736,
+            "soa_mib": 6.2792,
+            "full_solve_ms": 121.9194,
+            "backend": "cpu_16t",
+            "device": "CPU",
+            "gpu_live": false,
+            "hip_chunks": 0,
+            "escaped_balls": 576,
+            "verify_violations": 0,
+            "copper_continuity_failures": 0,
+            "advisory_anomalies_rejected": 0,
+            "score_mismatches": 0
+          }
+        },
+        "gpu_hip": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              6.1839,
+              6.278,
+              6.122,
+              6.3205,
+              6.0983
+            ],
+            "min_ms": 6.0983,
+            "median_ms": 6.1839,
+            "max_ms": 6.3205,
+            "range_ms": [
+              6.0983,
+              6.3205
+            ],
+            "spread": 0.035932,
+            "spread_pct": 3.593
+          },
+          "rss_mib_median": 134.31,
+          "rss_mib_max": 135.28,
+          "backend": "hip_gfx1201",
+          "device": "AMD Radeon RX 9070 XT (gfx1201 HIP)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "a036fa9cc0b7c5e4d6b84fbee25798988509b919f2838c7ff0edeb7bc6b2f5e5",
+          "sample_meta": {
+            "balls": 576,
+            "candidates": 92736,
+            "soa_mib": 6.2792,
+            "full_solve_ms": 131.267,
+            "backend": "hip_gfx1201",
+            "device": "AMD Radeon RX 9070 XT (gfx1201 HIP)",
+            "gpu_live": true,
+            "hip_chunks": 2,
+            "escaped_balls": 576,
+            "verify_violations": 0,
+            "copper_continuity_failures": 0,
+            "advisory_anomalies_rejected": 0,
+            "score_mismatches": 0
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_1t_vs_cpu_16t": {
+          "median_speedup_ratio": 1.0444,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        },
+        "cpu_1t_vs_gpu_hip": {
+          "median_speedup_ratio": 0.3659,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        },
+        "cpu_16t_vs_gpu_hip": {
+          "median_speedup_ratio": 0.3503,
+          "verdict": "resolved slower",
+          "ranges_disjoint": true
+        }
+      }
+    },
+    {
+      "workload": "item84_layer_assign_320k",
+      "rounds": 5,
+      "warmup_discarded": 1,
+      "interleave_order": [
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ],
+        [
+          "gpu_hip",
+          "cpu_1t",
+          "cpu_16t"
+        ],
+        [
+          "cpu_1t",
+          "cpu_16t",
+          "gpu_hip"
+        ],
+        [
+          "cpu_16t",
+          "gpu_hip",
+          "cpu_1t"
+        ]
+      ],
+      "arms": {
+        "cpu_1t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              4.8683,
+              4.9012,
+              4.4016,
+              4.6843,
+              4.9355
+            ],
+            "min_ms": 4.4016,
+            "median_ms": 4.8683,
+            "max_ms": 4.9355,
+            "range_ms": [
+              4.4016,
+              4.9355
+            ],
+            "spread": 0.109669,
+            "spread_pct": 10.967
+          },
+          "rss_mib_median": 35.45,
+          "rss_mib_max": 35.46,
+          "backend": "cpu_1t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "87032f6b10419bbda90035024108c131887d9fcf0702a80804238f68acc038fb",
+          "sample_meta": {
+            "candidates": 320000,
+            "soa_mib": 11.2915,
+            "backend": "cpu_1t",
+            "device": "CPU",
+            "gpu_live": false,
+            "hip_chunks": 0,
+            "score_mismatches": 0
+          }
+        },
+        "cpu_16t": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              4.5801,
+              4.3551,
+              3.8564,
+              4.078,
+              4.6593
+            ],
+            "min_ms": 3.8564,
+            "median_ms": 4.3551,
+            "max_ms": 4.6593,
+            "range_ms": [
+              3.8564,
+              4.6593
+            ],
+            "spread": 0.184359,
+            "spread_pct": 18.436
+          },
+          "rss_mib_median": 35.71,
+          "rss_mib_max": 35.8,
+          "backend": "cpu_16t",
+          "device": "CPU",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "87032f6b10419bbda90035024108c131887d9fcf0702a80804238f68acc038fb",
+          "sample_meta": {
+            "candidates": 320000,
+            "soa_mib": 11.2915,
+            "backend": "cpu_16t",
+            "device": "CPU",
+            "gpu_live": false,
+            "hip_chunks": 0,
+            "score_mismatches": 0
+          }
+        },
+        "gpu_hip": {
+          "timing": {
+            "n": 5,
+            "samples_ms": [
+              4.1747,
+              4.5399,
+              4.6369,
+              5.3116,
+              4.7293
+            ],
+            "min_ms": 4.1747,
+            "median_ms": 4.6369,
+            "max_ms": 5.3116,
+            "range_ms": [
+              4.1747,
+              5.3116
+            ],
+            "spread": 0.245185,
+            "spread_pct": 24.519
+          },
+          "rss_mib_median": 70.77,
+          "rss_mib_max": 70.8,
+          "backend": "hip_gfx1201",
+          "device": "AMD Radeon RX 9070 XT (gfx1201 HIP)",
+          "fallback_reason": "",
+          "repeatability_exact": true,
+          "repeatability_count": "5/5",
+          "sha256": "87032f6b10419bbda90035024108c131887d9fcf0702a80804238f68acc038fb",
+          "sample_meta": {
+            "candidates": 320000,
+            "soa_mib": 11.2915,
+            "backend": "hip_gfx1201",
+            "device": "AMD Radeon RX 9070 XT (gfx1201 HIP)",
+            "gpu_live": true,
+            "hip_chunks": 5,
+            "score_mismatches": 0
+          }
+        }
+      },
+      "comparisons": {
+        "cpu_1t_vs_cpu_16t": {
+          "median_speedup_ratio": 1.1178,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        },
+        "cpu_1t_vs_gpu_hip": {
+          "median_speedup_ratio": 1.0499,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        },
+        "cpu_16t_vs_gpu_hip": {
+          "median_speedup_ratio": 0.9392,
+          "verdict": "not resolved",
+          "ranges_disjoint": false
+        }
+      }
+    }
+  ],
+  "cli_flags_audit": {
+    "board": "ecc83-pp",
+    "flags": [
+      "--gpu-mis",
+      "--gpu-escape-macros"
+    ],
+    "wall_ms": 37.3814,
+    "routed": 20,
+    "total": 20,
+    "expansions": 51955,
+    "gpu_mis_report": {
+      "enabled": true,
+      "hip_compiled": false,
+      "hip_dispatched": false,
+      "hip_chunks_dispatched": 0,
+      "min_candidates_threshold": 2048,
+      "waves_evaluated": 0,
+      "waves_below_threshold": 1,
+      "candidates_evaluated": 0,
+      "edges_evaluated": 0,
+      "chunks_planned": 0,
+      "max_chunk_candidates_observed": 0,
+      "max_chunk_edges_observed": 0,
+      "max_chunk_estimated_ms": 0,
+      "tdr_guard_satisfied": true,
+      "selected_candidates": 0,
+      "kept_previous_routes": 0,
+      "sanitized_non_finite_scores": 0,
+      "advisory_conflicts_rejected": 0,
+      "advisory_invalid_indices_rejected": 0,
+      "advisory_fallbacks": 0,
+      "selected_device": {
+        "gpu_selected": false,
+        "cpu_fallback": true,
+        "ordinal": -1,
+        "name": "",
+        "arch": "",
+        "compute_units": 0,
+        "vram_bytes": 0,
+        "integrated": false,
+        "selection_reason": "cpu_fallback:no_adapters",
+        "adapters_probed": 0
+      }
+    },
+    "note": "Shared release hyperroute.exe was built with KR_ENABLE_GPU_MIS_HIP=OFF and KR_GPU_ESCAPE_MACROS=OFF, so CLI flags execute the CPU-authoritative fallback path cleanly (ecc83-pp also sits below the 2,048-candidate MIS wave threshold); live gfx1201 HIP kernels are benchmarked in probe_slot3.exe.",
+    "nets_complete": 9,
+    "nets_to_route": 9
+  }
+}

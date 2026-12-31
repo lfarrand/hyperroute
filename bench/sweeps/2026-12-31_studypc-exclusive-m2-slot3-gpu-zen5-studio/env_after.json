@@ -1,0 +1,136 @@
+{
+  "label": "after",
+  "utc": "2026-12-31T03:10:18.088934+00:00",
+  "commit": "42e19c1289a8b89e789c64ddaf40f9186fc13993",
+  "page_mode": "ordinary",
+  "power": {
+    "plan": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)",
+    "sleep": "Power Scheme GUID: 8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c  (High performance)\n  GUID Alias: SCHEME_MIN\n  Subgroup GUID: 238c9fa8-0aad-41ed-83f4-97be242c8f20  (Sleep)\n    GUID Alias: SUB_SLEEP\n    Power Setting GUID: 29f6c1db-86da-48c5-9fdb-f2b67b1f44da  (Sleep after)\n      GUID Alias: STANDBYIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: 94ac6d29-73ce-41a6-809f-6363ba21b47e  (Allow hybrid sleep)\n      GUID Alias: HYBRIDSLEEP\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Off\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: On\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001\n\n    Power Setting GUID: 9d7815a6-7ee4-497e-8888-515a05f02364  (Hibernate after)\n      GUID Alias: HIBERNATEIDLE\n      Minimum Possible Setting: 0x00000000\n      Maximum Possible Setting: 0xffffffff\n      Possible Settings increment: 0x00000001\n      Possible Settings units: Seconds\n    Current AC Power Setting Index: 0x00000000\n    Current DC Power Setting Index: 0x00000000\n\n    Power Setting GUID: bd3b718a-0680-4d9d-8ab2-e1d2b4ac806d  (Allow wake timers)\n      GUID Alias: RTCWAKE\n      Possible Setting Index: 000\n      Possible Setting Friendly Name: Disable\n      Possible Setting Index: 001\n      Possible Setting Friendly Name: Enable\n      Possible Setting Index: 002\n      Possible Setting Friendly Name: Important Wake Timers Only\n    Current AC Power Setting Index: 0x00000001\n    Current DC Power Setting Index: 0x00000001",
+    "ac": true
+  },
+  "power_checks": {
+    "high_performance": true,
+    "ac_power": true,
+    "standby_idle_zero": true,
+    "hibernate_idle_zero": true
+  },
+  "memory": {
+    "uptime_s": 157584.703,
+    "commit_total_bytes": 51109203968,
+    "total_phys_bytes": 134877642752,
+    "commit_fraction": 0.3789301393854775
+  },
+  "kicad_cli": "10.0.9",
+  "kicad_pcbnew": "10.0.9",
+  "rx9070xt_vulkan": {
+    "apiVersion": "1.4.366",
+    "driverVersion": "2.0.422",
+    "vendorID": "0x1002",
+    "deviceID": "0x7550",
+    "deviceType": "PHYSICAL_DEVICE_TYPE_DISCRETE_GPU",
+    "deviceName": "AMD Radeon RX 9070 XT",
+    "driverID": "DRIVER_ID_AMD_PROPRIETARY",
+    "driverName": "AMD proprietary driver",
+    "driverInfo": "26.30.02 (LLPC)",
+    "conformanceVersion": "1.4.3.3"
+  },
+  "cpu": {
+    "interval_s": 2.0106,
+    "logical_cpus": 32,
+    "wmiprvse_host_pct": 3.20566,
+    "msmpeng_host_pct": 1.651401,
+    "forbidden_processes": [],
+    "top": [
+      {
+        "name": "WmiPrvSE.exe",
+        "pid": 26592,
+        "one_core_pct": 102.58114,
+        "host_pct": 3.20566
+      },
+      {
+        "name": "MsMpEng.exe",
+        "pid": 9024,
+        "one_core_pct": 52.84483,
+        "host_pct": 1.651401
+      },
+      {
+        "name": "System",
+        "pid": 4,
+        "one_core_pct": 24.86815,
+        "host_pct": 0.77713
+      },
+      {
+        "name": "T3 Code (Nightly).exe",
+        "pid": 61148,
+        "one_core_pct": 22.53676,
+        "host_pct": 0.704274
+      },
+      {
+        "name": "svchost.exe",
+        "pid": 80880,
+        "one_core_pct": 15.5426,
+        "host_pct": 0.485706
+      },
+      {
+        "name": "Taskmgr.exe",
+        "pid": 58212,
+        "one_core_pct": 5.43991,
+        "host_pct": 0.169997
+      },
+      {
+        "name": "svchost.exe",
+        "pid": 5672,
+        "one_core_pct": 3.88565,
+        "host_pct": 0.121427
+      },
+      {
+        "name": "lsass.exe",
+        "pid": 3544,
+        "one_core_pct": 2.33139,
+        "host_pct": 0.072856
+      },
+      {
+        "name": "dwm.exe",
+        "pid": 4024,
+        "one_core_pct": 2.33139,
+        "host_pct": 0.072856
+      },
+      {
+        "name": "agy.exe",
+        "pid": 51188,
+        "one_core_pct": 2.33139,
+        "host_pct": 0.072856
+      },
+      {
+        "name": "csrss.exe",
+        "pid": 3380,
+        "one_core_pct": 1.55426,
+        "host_pct": 0.048571
+      },
+      {
+        "name": "services.exe",
+        "pid": 3452,
+        "one_core_pct": 1.55426,
+        "host_pct": 0.048571
+      },
+      {
+        "name": "svchost.exe",
+        "pid": 29876,
+        "one_core_pct": 1.55426,
+        "host_pct": 0.048571
+      },
+      {
+        "name": "ylintegrateservice.exe",
+        "pid": 34672,
+        "one_core_pct": 1.55426,
+        "host_pct": 0.048571
+      },
+      {
+        "name": "ProcessGovernor.exe",
+        "pid": 74856,
+        "one_core_pct": 1.55426,
+        "host_pct": 0.048571
+      }
+    ]
+  }
+}
