@@ -169,12 +169,36 @@ TEST_CASE("806 six states and worst coupled impedance reach the protocol kit") {
     t.c_pf_mm[0][2] = 0;
     CHECK(extract_trio(t).status == "unassessed");
 }
+TEST_CASE("806 reject an isolated wire in each matrix position", "[cphy]") {
+    for (int i = 0; i < 3; ++i) {
+        CAPTURE(i);
+        auto t = flex(false);
+        for (auto* m : {&t.l_ph_mm, &t.c_pf_mm})
+            for (int j = 0; j < 3; ++j)
+                if (i != j) (*m)[i][j] = (*m)[j][i] = 0;
+        CHECK(extract_trio(t).status == "unassessed");
+        t = flex(false);
+        t.wires[i].name = "  ";
+        CHECK(extract_trio(t).status == "unassessed");
+        t.wires[i] = t.wires[(i + 1) % 3];
+        CHECK(extract_trio(t).status == "unassessed");
+        t.wires[i] = {};
+        CHECK(extract_trio(t).status == "unassessed");
+    }
+}
+
 TEST_CASE("806 ordered combo-pin assignments") {
     std::vector<ComboPin> pins{{"D0+", "A0"}, {"D0-", "B0"}, {"GND", "C0"}, {"CK+", "A1"}, {"CK-", "B1"},
                                {"GND", "C1"}, {"D1+", "A2"}, {"D1-", "B2"}, {"GND", "C2"}};
     CHECK(validate_combo(pins, pins) == "pass");
     pins.push_back({"GND", "GND"});
     CHECK(validate_combo(pins, pins) == "pass");
+    auto duplicate = pins;
+    duplicate[1].cphy = duplicate[0].cphy;
+    CHECK(validate_combo(duplicate, duplicate) == "unassessed");
+    duplicate = pins;
+    duplicate[1].dphy = "D2-";
+    CHECK(validate_combo(duplicate, duplicate) == "unassessed");
     auto alt = pins;
     std::swap(alt[1], alt[2]);
     CHECK(validate_combo(pins, alt) == "fail");
