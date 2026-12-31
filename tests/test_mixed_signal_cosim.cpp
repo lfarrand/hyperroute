@@ -368,3 +368,72 @@ TEST_CASE("Invalid supplies, times, nodes, thresholds and logic are rejected", "
 }
 
 }  // namespace
+
+TEST_CASE("A bench capture preserves counter wraps and corrects trigger latency", "[item808][mixed_signal]") {
+    using Word = S::CaptureWord::Kind;
+    using Status = S::CaptureCheck::Status;
+    auto c = circuit();
+    c.stimuli = {{0, "bus", zero}, {20 * ns, "bus", one}};
+    const auto trace = S::run(c, {30 * ns, ns});
+    S::BenchCapture capture{"bus", ns, 24, 4, 6, 2, 5 * ns,
+                            {{Word::wrap, zero, 0}, {Word::run, zero, 3}, {Word::run, one, 5}}};
+    auto check = [&] { return S::compare_capture(capture, trace); };
+    REQUIRE(check().passed());
+    CHECK(check().first_fs == ns);
+    capture.latency_samples = 1;
+    CHECK(check().status == Status::mismatch);
+    capture.latency_samples.reset();
+    CHECK_FALSE(check().passed());
+    capture.latency_samples = 2;
+    capture.trigger_fs = 3 * ns;
+    CHECK_FALSE(check().passed());
+    capture.trigger_fs = 12 * ns;
+    CHECK_FALSE(check().passed());
+    capture.trigger_fs = 5 * ns;
+    capture.words[1].kind = Word::unknown;
+    const auto gap = check();
+    REQUIRE(gap.status == Status::unknown);
+    REQUIRE(gap.unknown.size() == 1);
+    CHECK(gap.unknown.front().begin == 16);
+    CHECK(gap.unknown.front().end == 19);
+    CHECK_FALSE(gap.first_fs);
+    capture.words[1].kind = Word::run;
+    capture.words[0].count = 1;
+    CHECK_FALSE(check().passed());
+    capture.words[0] = {Word::run, zero, 0};
+    CHECK_FALSE(check().passed());
+    capture.words[0].count = 16;
+    CHECK_FALSE(check().passed());
+    capture.words[0].count = 15;
+    CHECK_FALSE(check().passed());
+    capture.words[0] = {Word::wrap, zero, 0};
+    capture.counter_bits = 33;
+    CHECK_FALSE(check().passed());
+    capture.counter_bits = 4;
+    REQUIRE(check().passed());
+    auto ambiguous = trace;
+    ambiguous.digital.insert(ambiguous.digital.begin() + 1, {ns + 1, 0, "bus", X});
+    ambiguous.digital.insert(ambiguous.digital.begin() + 2, {ns + 2, 0, "bus", zero});
+    CHECK_FALSE(S::compare_capture(capture, ambiguous).passed());
+    capture.net = "absent";
+    CHECK_FALSE(check().passed());
+}
+
+TEST_CASE("A full FIFO can pass only without loss", "[item808][mixed_signal]") {
+    using Word = S::CaptureWord::Kind;
+    using Status = S::CaptureCheck::Status;
+    auto c = circuit();
+    c.stimuli = {{0, "wire", one}};
+    const auto trace = S::run(c, {8192 * ns, 8192 * ns});
+    S::BenchCapture capture{"wire", ns, 8192, 8, 0, 0, 0, {}};
+    capture.words.assign(8192, {Word::run, one, 1});
+    REQUIRE(S::compare_capture(capture, trace).passed());
+    capture.words.back() = {Word::overflow};
+    const auto lost = S::compare_capture(capture, trace);
+    CHECK(lost.status == Status::overflow);
+    CHECK_FALSE(lost.first_fs);
+    CHECK_FALSE(lost.passed());
+    capture.words.back() = {Word::run, one, 1};
+    capture.words.push_back(capture.words.back());
+    CHECK(S::compare_capture(capture, trace).status == Status::overflow);
+}
