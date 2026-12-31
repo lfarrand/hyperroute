@@ -2,8 +2,9 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/amd_bvh_rayquery.hpp"
 
+#include "hip_library.hpp"
+
 #include <hip/hip_runtime.h>
-#include <dlfcn.h>
 
 #include <algorithm>
 #include <bit>
@@ -19,18 +20,17 @@ void check(hipError_t status) {
     if (status != hipSuccess) throw std::runtime_error(hipGetErrorString(status));
 }
 
-// HIP RTC is a compiler. Only count a loaded HIP RT library that exports
-// the context entry point. The LBVH implementation does not require it.
+// The HIP runtime or compiler alone does not show that HIP RT is available.
 bool probe_hiprt() {
-    for (const char* name : {"libhiprt.so", "libhiprt64.so", "libhiprt0300064.so", "libhiprt0200564.so",
-                             "libhiprt0200364.so"}) {
-        if (void* handle = dlopen(name, RTLD_NOW | RTLD_LOCAL)) {
-            bool found = dlsym(handle, "hiprtCreateContext") != nullptr;
-            dlclose(handle);
-            if (found) return true;
-        }
-    }
-    return false;
+#ifdef _WIN32
+    return detail::exports_symbol({L"hiprt.dll", L"hiprt64.dll", L"hiprt0300064.dll", L"hiprt0200564.dll",
+                                   L"hiprt0200364.dll", L"amdhip64_7.dll", L"amdhip64_6.dll", L"amdhip64.dll"},
+                                  "hiprtCreateContext");
+#else
+    return detail::exports_symbol({"libhiprt.so", "libhiprt64.so", "libhiprt0300064.so", "libhiprt0200564.so",
+                                   "libhiprt0200364.so"},
+                                  "hiprtCreateContext");
+#endif
 }
 
 struct DeviceScope {

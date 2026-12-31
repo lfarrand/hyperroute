@@ -9669,7 +9669,7 @@ for the current desktop workflow.
   `hip_explain_unrouted.cpp`, `hip_explain_unrouted.hip`, `unrouted_explain_gpu.cpp`,
   `hip_wave_tables.cpp`, `hip_wave_tables.hip`, `gpu_wave_tables_hip.cpp`,
   `gpu_wave_tables_hip_kernels.hip`, `bvh_batch_filter.cpp`,
-  `amd_bvh_rayquery_vulkan.cpp`, `amd_bvh_hip.hip`, `gpu_bvh_solver_amd.cpp`,
+  `amd_bvh_rayquery_vulkan.cpp`, `amd_bvh_hip.hip`, `hip_library.hpp`, `gpu_bvh_solver_amd.cpp`,
   `placer_hip.cpp`, `placer_hip_kernels.hip`, `item300_stickhub_placer_fix.cpp`,
   `amd_rdna_squeeze_vulkan.cpp`, `amd_rdna_squeeze.hip`,
   `gpu_intel_cuda_212_213_216.cpp`, `fdtd_spice_intel_cuda_qual.cpp`,

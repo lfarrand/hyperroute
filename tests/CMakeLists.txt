@@ -392,6 +392,7 @@ add_executable(kr_tests
   test_ai_quiet_watch_incremental_codesign.cpp
   test_ai_tool_orchestrator.cpp
   test_amd_bvh_rayquery.cpp
+  test_hip_library.cpp
   test_bvh_batch_filter.cpp
   test_gpu_vendor_scoped_kernels.cpp
   test_hip_exact_raster.cpp
@@ -527,7 +528,7 @@ set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS
 set_property(SOURCE test_live_view.cpp APPEND PROPERTY COMPILE_DEFINITIONS
   "KR_SCENE_CLI=\"$<TARGET_FILE:kr_scene_cli>\""
   "KR_SCENE_DECOY=\"$<TARGET_FILE:kr_scene_decoy>\"")
-kr_link_core(kr_tests Catch2::Catch2WithMain kr_spice_regimes)
+kr_link_core(kr_tests Catch2::Catch2WithMain kr_spice_regimes ${CMAKE_DL_LIBS})
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp)
   target_link_libraries(kr_tests PRIVATE kr_imgui)
