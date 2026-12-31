@@ -45,8 +45,21 @@ integration. See the [architecture notes](ARCHITECTURE.md#integration-at-merge-t
 | DA | 920–925 | Connect streaming, cancellation, change previews, missing-input prompts and pack setup to one desktop workflow. |
 | DB and DC | 926–950 | Integrate and validate field solvers, meshing, packaging reliability and multiphysics results against independent references. |
 | DD | 951–958 | Bring spatial questions, fast local queries, progressive checks, review, citations and session recovery into the editor. |
+| DS | 1021–1028 | Verify Local AI in the installed GUI and KiCad 10 plugin, then add offline evidence replay and privacy controls. |
 
 ### Local AI from Round 5 to Round 6
+
+The [Local AI audit](research/hyperroute-local-ai-ux-audit-2026-12-31/NOTES.md)
+maps 15 actions to Phase DS and items 813 and 968. The [plan](PLAN.md#4-the-items)
+now covers **1,028 items across Phases A–DS**.
+
+- **Wave 67 (1021–1025).** Inspect the selected object before setup, show
+  which checks ran and share one worker. Verify interruption, source jumps,
+  review and one-step Undo in installed hosts. Test the first 60 seconds
+  with 12 new designers.
+- **Wave 68 (1026–1028).** Replay an answer across revisions, offer a
+  RAM-only consultation and reproduce a verified error with synthetic data.
+  Keep confidential sessions out of history and export.
 
 The [M5 Max Round 5 record](../bench/sweeps/2026-12-30_v8-optionb-r5-m5max/README.md)
 shows more correct answers overall for each export. Lite, Fast and MoE lost
@@ -77,9 +90,9 @@ The item ranges identify scope and carry no release date.
 
 ## Three planning horizons
 
-On 31 December 2026 the [plan](PLAN.md#three-planning-horizons-31-december-2026)
-reached **1,020 items across Phases A–DR**. The [proposal index](research/hyperroute-vision-2026-12-31/NOTES.md)
-maps 107 suggestions from eight reviews to the 40 open items below. The
+On 31 December 2026 eight reviews added the [40 open items below](PLAN.md#three-planning-horizons-31-december-2026).
+The [proposal index](research/hyperroute-vision-2026-12-31/NOTES.md)
+maps 107 suggestions to Phases DJ–DR. The
 horizons guide research and development. Release dates remain open.
 
 | Horizon | Phase | Wave | Items | Planned outcome |

@@ -58,17 +58,19 @@ charts](#benchmarks) for the tested grids and the Linux memory study.
 
 ## Planned work
 
-The plan has **1,020 items across Phases A–DR**, with 738 done as of
+The plan has **1,028 items across Phases A–DS**, with 738 done as of
 31 December 2026. The time ranges below are planning horizons.
 
 - **Routing and checks.** Address the via drill floor on `polarfire-som`.
   In a separate six-board test KiCad reported 199 new drill violations on that
   board. Investigate clean-up work on large boards and reduce profiling overhead.
   Keep the current routing defaults while testing recovery and portfolio options.
-- **Desktop and Local AI.** Connect the tested modules to the editor, including
-  streamed progress, cancellation, change previews, review and rollback. Round 6
-  needs fresh evaluation, no losses on previously correct answers and safe
-  handling of missing facts. Item 968 proposes offline distillation and
+- **Desktop and Local AI.** Phase DS (items 1021–1028) starts with sourced
+  board facts before model setup. Verify the installed GUI and KiCad action,
+  interruptible answers, safe edits and one-step Undo in a first-minute study.
+  Then add evidence replay, confidential sessions and private synthetic cases.
+  Round 6 needs fresh evaluation, no losses on previously correct answers and
+  safe handling of missing facts. Item 968 proposes offline distillation and
   reinforcement learning with verifiable rewards (RLVR).
 - **HyperRoute 2030+.** Phases DE–DI (items 959–980) cover formal hardware
   checks, lab calibration, curved routing, manufacturing test and repair,
