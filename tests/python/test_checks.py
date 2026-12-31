@@ -823,7 +823,8 @@ class ReleaseZips(unittest.TestCase):
     def test_the_repository_ships_the_ipc_plugin(self):
         names = cz.ipc_sources()
         for want in ("plugin.json", "requirements.txt", "hr_core.py", "hr_bridge.py", "hr_kicad.py", "hr_ui.py",
-                     "route_unrouted.py", "route_selected_nets.py", "reroute_selected_parts.py", "explain_unrouted.py"):
+                     "route_unrouted.py", "route_selected_nets.py", "reroute_selected_parts.py", "explain_unrouted.py",
+                     "open_copilot.py", "ai_copilot.py", "open_copilot_24.png", "open_copilot_48.png"):
             self.assertIn(want, names)
         for shared in cz.IPC_SHARED:
             self.assertTrue(os.path.exists(os.path.join(cz.ROOT, "tools", shared)), shared)

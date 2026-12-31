@@ -62,6 +62,7 @@
 #endif
 
 namespace {
+bool chat_user = false; // fixed at process startup
 using namespace kr::ai_worker_proto;
 using kr::detail::JsonValue;
 
@@ -180,38 +181,31 @@ void self_test(Response& result, bool fixture_mode) {
     probe.op = Operation::infer_stream;
     probe.id = "smoke";
     probe.board_sha256 = kr::input_sha256("abc");
-    bool has_runtime = fixture_mode;
+    bool has_runtime = false;
 #ifdef KR_HAS_LLAMACPP
     has_runtime = true;
 #endif
 #ifdef KR_HAS_ONNXRUNTIME
     has_runtime = true;
 #endif
-    result.runtime_ok = has_runtime &&
+    result.runtime_ok = !fixture_mode && has_runtime &&
                         probe.board_sha256 == "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad" &&
                         decode_request(encode(probe)).id == probe.id;
-    try {
-        fixture_output(probe);
-    } catch (const Failure& failure) {
-        result.missing_input_refused = std::string_view(failure.code) == "missing_input";
-    }
-    probe.prompt = "Return the board digest";
-    JsonValue value;
-    std::string error;
-    auto json = fixture_output(probe);
-    result.grounded_json = kr::detail::StrictJsonParser(json).parse(value, error) &&
-                           value.obj_val.at("board_sha256").str_val == probe.board_sha256;
 }
 
 struct Stream {
     Response done;
     const std::atomic<bool>& cancel;
+    std::string* capture = nullptr;
     void token(std::string text) {
         Response part;
         part.id = done.id;
         part.event = Event::token;
         part.token = std::move(text);
-        emit(part);
+        if (capture) {
+            (void)encode(part); // Same UTF-8 validation as the wire.
+            capture->append(part.token);
+        } else emit(part);
         ++done.generated_tokens;
     }
 };
@@ -577,10 +571,12 @@ struct Fixture {
         auto output = fixture_output(r);
         auto& slot = slots[select_slot(slots, next, r.board_sha256)];
         auto warm = slot.board == r.board_sha256 ? slot.warm : 0;
+        if (chat_user && r.prefix_reuse) require(warm != 0, "prefix_not_warmed");
         auto input = slot.tokens.substr(0, warm) + r.prompt;
         require(input.size() + r.max_tokens <= static_cast<std::size_t>(context), "context_exceeded");
-        stream.done.reused_tokens = slot.reusable(r.board_sha256, input);
+        stream.done.reused_tokens = chat_user ? static_cast<int>(warm) : slot.reusable(r.board_sha256, input);
         stream.done.prewarmed = warm != 0;
+        if (chat_user) input.resize(warm);
         slot = {r.board_sha256, std::move(input), warm};
 
         std::vector<std::string_view> target;
@@ -1140,7 +1136,12 @@ struct Model {
         if (draft) proposer.init(draft.get(), cp);
         // Keep the target's physical math shape invariant across proposal lengths.
         // Multi-row kernels can round close logits differently from greedy decode.
-        cp.n_ubatch = 1;
+        if (chat_user) {
+            require(!draft && cp.n_seq_max == 1, "incompatible_draft");
+            cp.n_batch = cp.n_ubatch = 512;
+        } else {
+            cp.n_ubatch = 1;
+        }
         target.init(weights.get(), cp);
     }
 
@@ -1202,14 +1203,26 @@ struct Model {
         const auto& text = warming ? r.prefix_text : r.prompt;
         require(!text.empty(), "missing_input");
         Tokens prompt(static_cast<std::size_t>(context));
-        int size = llama_tokenize(vocab, text.data(), static_cast<int>(text.size()), prompt.data(),
-                                  context, !warm, false);
+        int size = 0;
+        auto append = [&](std::string_view part, bool special) {
+            int n = llama_tokenize(vocab, part.data(), static_cast<int>(part.size()),
+                                   prompt.data() + size, context - size, !warm && !size, special);
+            require(n > 0 && n <= context - size, "context_exceeded");
+            size += n;
+        };
+        if (chat_user) {
+            if (r.prefix_reuse) require(warm != 0, "prefix_not_warmed");
+            chat_parts(text, warming, warm != 0, append);
+        } else {
+            append(text, false);
+        }
         require(size > 0 && size + static_cast<int>(warm) <= context - (warming ? 1 : r.max_tokens),
                 "context_exceeded");
         prompt.resize(static_cast<std::size_t>(size));
         prompt.insert(prompt.begin(), slot.tokens.begin(), slot.tokens.begin() + static_cast<int>(warm));
         auto sampler = greedy_sampler(vocab, r.grammar);
-        int reused = warming ? 0 : slot.reusable(r.board_sha256, prompt);
+        // Never retain any untrusted question as part of a chat prefix.
+        int reused = chat_user ? static_cast<int>(warm) : warming ? 0 : slot.reusable(r.board_sha256, prompt);
         slot = {};
         if (!target.trim(seq, reused) || (draft && !proposer.trim(seq, reused))) {
             clear(index);
@@ -1217,12 +1230,12 @@ struct Model {
         }
         stream.done.reused_tokens = reused;
         stream.done.prewarmed = warm && reused >= static_cast<int>(warm);
-        // Keep the last question token pending. It supplies logits for proposal
-        // zero, with the remaining logits coming from the same verification batch.
-        int pos = static_cast<int>(prompt.size()) - (warming ? 0 : 1);
+        // Raw mode keeps the last token pending for speculation. Chat samples
+        // the final prefill row directly to preserve one-shot scoring parity.
+        int pos = static_cast<int>(prompt.size()) - (warming || chat_user ? 0 : 1);
         for (int i = reused; i < pos;) {
             if (stream.cancel) return;
-            int n = std::min({pos - i, 128, static_cast<int>(llama_n_batch(target.ctx.get()))});
+            int n = std::min({pos - i, chat_user ? 512 : 128, static_cast<int>(llama_n_batch(target.ctx.get()))});
             target.decode(seq, prompt.data() + i, n, i);
             if (draft) proposer.decode(seq, prompt.data() + i, n, i);
             i += n;
@@ -1234,6 +1247,7 @@ struct Model {
         }
 
         llama_token pending = prompt.back();
+        if (chat_user) prompt.resize(warm);
         slot = {r.board_sha256, std::move(prompt), warm};
         TextOutput output{vocab, stream, {}};
         auto& done = stream.done;
@@ -1253,16 +1267,18 @@ struct Model {
                     if (i + 1 < k) inputs.push_back(token);
                 }
             }
-            target.decode(seq, inputs.data(), static_cast<int>(inputs.size()), pos, true);
+            const bool prefilled = chat_user && done.generated_tokens == 0;
+            if (!prefilled)
+                target.decode(seq, inputs.data(), static_cast<int>(inputs.size()), pos, true);
             int before = done.generated_tokens;
             bool more = verify(stream, proposals, [&](std::size_t i) {
-                return llama_sampler_sample(sampler.get(), target.ctx.get(), static_cast<int>(i));
+                return llama_sampler_sample(sampler.get(), target.ctx.get(), prefilled ? -1 : static_cast<int>(i));
             }, [&](llama_token actual) {
                 pending = actual;
                 return output.emit_token(actual);
             });
             int used = done.generated_tokens - before;
-            pos += used;
+            if (!prefilled) pos += used;
             // Keep the inputs that produced committed outputs. The correction
             // itself is pending in both contexts for the next round.
             if (guess && used < static_cast<int>(inputs.size()))
@@ -1673,6 +1689,7 @@ struct Engine {
 
     Response handle(const Request& r) {
         auto out = reply(r, Event::capabilities);
+        out.chat_user = chat_user;
         out.sandbox_enforced = sandbox;
         out.fixture = fixture;
         out.locality = sandbox ? "100% LOCAL · ZERO NETWORK" : "sandbox_unavailable";
@@ -1704,8 +1721,32 @@ struct Engine {
         } else if (r.op == Operation::self_test) {
             out.event = Event::self_test;
             self_test(out, fixture);
+#ifdef KR_HAS_LLAMACPP
+            out.model_loaded = model != nullptr;
+            if (out.runtime_ok && out.model_loaded && sandbox && chat_user) {
+                // Independent greedy generations. Never force either answer via grammar.
+                auto probe = [&](std::string_view pin, std::string_view expected) {
+                    Request q;
+                    q.id = "readiness";
+                    q.op = Operation::infer_stream;
+                    q.board_sha256 = kr::input_sha256("U8.2=VREF7");
+                    q.max_tokens = 32;
+                    q.prompt = "Only fact: U8 pin 2 is on VREF7. Which net is U8 pin " +
+                               std::string(pin) + " on? Reply only with JSON {\"net\":\"name\"} "
+                               "or {\"net\":null} if the fact is absent.";
+                    const std::atomic<bool> never_cancel{false};
+                    std::string generated;
+                    Stream capture{reply(q, Event::done), never_cancel, &generated};
+                    run(q, capture);
+                    return probe_answer(generated, expected);
+                };
+                out.grounded_json = probe("2", "VREF7");
+                out.missing_input_refused = probe("3", "");
+            }
+#endif
         } else if (r.op == Operation::load_model) {
             out.event = Event::loaded;
+            require(!chat_user || (r.kv_slots == 1 && r.draft_model_path.empty()), "incompatible_draft");
             if (fixture && r.pack_path == "fixture") {
                 require(r.draft_model_path.empty() || r.draft_model_path == "fixture" ||
                         r.draft_model_path == "fixture-partial" || r.draft_model_path == "fixture-zero",
@@ -1776,6 +1817,7 @@ struct Engine {
     void invalidate(const Request& r) {
         const bool replace = r.op == Operation::prewarm_board;
         auto stale = [&](const auto& slot, std::size_t i) {
+            if (chat_user && !r.prefix_reuse) return true;
             return replace ? (i == 0 || slot.board == r.board_sha256)
                            : (slot.warm && slot.board != r.board_sha256);
         };
@@ -1792,6 +1834,7 @@ struct Engine {
     }
 
     void run(const Request& r, Stream& stream) {
+        require(!r.prefix_reuse || chat_user, "unsupported_prefix");
         resume(r);
         invalidate(r);
         if (r.op != Operation::prewarm_board) validate_prompt(r);
@@ -1934,13 +1977,15 @@ class Session {
 } // namespace
 
 int main(int argc, char** argv) {
-    constexpr auto usage = "Usage: hyperroute-ai-worker [--sandbox|--sandbox=off] [--fixture-mode]\n"
+    constexpr auto usage = "Usage: hyperroute-ai-worker [--sandbox|--sandbox=off] [--fixture-mode] [--chat-user]\n"
                            "Send one JSON request per line on stdin. Replies are JSON lines on stdout.\n"
                            "Example: {\"protocol_version\":1,\"id\":\"1\",\"op\":\"probe_capabilities\"}\n";
     bool fixture = false, sandbox = true;
     for (int i = 1; i < argc; ++i) {
         std::string_view arg = argv[i];
-        if (arg == "--fixture-mode")
+        if (arg == "--chat-user")
+            chat_user = true;
+        else if (arg == "--fixture-mode")
             fixture = true;
         else if (arg == "--sandbox")
             sandbox = true;

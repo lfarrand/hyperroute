@@ -443,6 +443,7 @@ jobs:
           KR_PIN_TABLE: ${{ github.workspace }}/build/kr_pin_table
           KR_LOCAL_CHECK: ${{ github.workspace }}/build/kr_local_board_check
           KR_AI_WORKER: ${{ github.workspace }}/build/hyperroute-ai
+          KR_COPILOT_WORKER: ${{ github.workspace }}/build/hyperroute-ai-worker
           KR_AI_BINDING: ${{ github.workspace }}/build/libkr_ai_python.so
           KR_VERIFY_FIXTURE: ${{ github.workspace }}/build/tests/kr_verify_fixture
           KR_BLOCK_CHECK: ${{ github.workspace }}/build/kr_block_check

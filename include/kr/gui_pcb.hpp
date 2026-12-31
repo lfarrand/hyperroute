@@ -29,6 +29,7 @@ struct GuiPcbObject {
 class GuiPcb {
 public:
     void load(const GuiSnapshot& snapshot, bool reset);
+    std::uint64_t revision() const { return revision_; }
     const KiCadPcb& board() const { return board_; }
     const auto& layers() const { return layers_; }
     std::size_t active() const { return active_; }

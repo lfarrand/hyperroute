@@ -305,14 +305,14 @@ class PluginApiCheck(unittest.TestCase):
             (kipy.board, "Board", type("Board", (kipy.board.Board,), {"get_tracks": opaque}),
              "Board.get_tracks", "unknown_signature", routes),
             (kipy.board, "Board", type("Board", (kipy.board.Board,), {"name": lambda self: "test.kicad_pcb"}),
-             "Board.name", "member_kind_mismatch", routes + ("explain-unrouted",)),
+             "Board.name", "member_kind_mismatch", routes + ("explain-unrouted", "open-copilot")),
             (kipy.board_types, "Zone", type("Zone", (kipy.board_types.Zone,), {"outline": staticmethod(opaque)}),
              "Zone.outline", "member_kind_mismatch", ("routing-settings",)),
             (kipy.board, "Board", type("Board", (kipy.board.Board,), {"begin_commit": None}),
              "Board.begin_commit", "missing", probe.ROUTE),
             (kipy.board, "Board", type("Board", (kipy.board.Board,), {
                 "save_as": lambda self, path, overwrite, project: None}),
-             "Board.save_as", "incompatible_signature", probe.ALL),
+             "Board.save_as", "incompatible_signature", probe.EXPORT),
             (kipy.board, "Board", type("Board", (kipy.board.Board,), {"get_tracks": Opaque()}),
              "Board.get_tracks", "unknown_signature", probe.ROUTE),
             (kipy.board, "Board", type("Board", (kipy.board.Board,), {"push_commit": lambda self, *args: None}),
@@ -1198,6 +1198,15 @@ class Main(unittest.TestCase):
             code = hr_core.main(action, env=kw.pop("env", {}), make_ui=lambda env: ui, **kw)
         return code, ui
 
+    def test_copilot_uses_live_board_without_starting_a_route(self):
+        live, route = FakeLive(), mock.Mock()
+        with mock.patch("ai_copilot.show_copilot") as show:
+            self.assertEqual(self.main("open_copilot", route, make_live=lambda _: live)[0], 0)
+            show.assert_called_once_with(live=live)
+            show.side_effect = RuntimeError("wxPython unavailable")
+            self.assertEqual(self.main("open_copilot", route)[0], 1)
+        route.assert_not_called()
+
     def test_settings_action_opens_the_dialog(self):
         with mock.patch.object(hr_core, "run_with_settings_tabs", return_value=2) as tabs:
             self.assertEqual(self.main("routing_settings")[0], 2)
@@ -1265,7 +1274,10 @@ class EntryPoints(unittest.TestCase):
     def test_every_action_has_a_script_that_names_a_known_action(self):
         m = self.manifest()
         self.assertEqual(m["runtime"], {"type": "python"})
-        self.assertEqual(len(m["actions"]), 6)
+        self.assertEqual(len(m["actions"]), 7)
+        copilot = next(a for a in m["actions"] if a["identifier"] == "open-copilot")
+        self.assertFalse(copilot["show-button"])
+        self.assertEqual(copilot["entrypoint"], "open_copilot.py")
         for a in m["actions"]:
             self.assertEqual(a["scopes"], ["pcb"])
             self.assertEqual(a["identifier"].replace("-", "_") + ".py", a["entrypoint"])
@@ -1290,6 +1302,14 @@ class EntryPoints(unittest.TestCase):
         # wxPython has no wheel for Linux on PyPI: asking for it there would make KiCad build it
         self.assertTrue(all("linux" in line for line in lines if line.startswith("wxPython")))
 
+    def test_copilot_entry_dispatches_only_its_own_action(self):
+        import runpy
+        with mock.patch.object(hr_core, "main", return_value=0) as main, mock.patch.object(sys, "path", sys.path[:]):
+            with self.assertRaises(SystemExit) as result:
+                runpy.run_path(os.path.join(PLUGIN, "open_copilot.py"), run_name="__main__")
+        self.assertEqual(result.exception.code, 0)
+        main.assert_called_once_with("open_copilot")
+
     def test_routing_settings_entry_opens_the_settings_action(self):
         import runpy
         with mock.patch.object(hr_core, "main", return_value=2) as main, mock.patch.object(sys, "path", sys.path[:]):
@@ -1308,6 +1328,9 @@ class EntryPoints(unittest.TestCase):
 
     def test_manifest_fits_kicads_schema(self):
         schema = "/usr/share/kicad/schemas/api.v1.schema.json"
+        if os.name == "nt" and os.environ.get("ProgramFiles"):
+            schema = os.path.join(os.environ["ProgramFiles"], "KiCad", "10.0", "share", "kicad",
+                                  "schemas", "api.v1.schema.json")
         try:
             import jsonschema
         except ImportError:

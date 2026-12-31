@@ -20,6 +20,7 @@ import ai_copilot as ai
 import hr_kicad
 import route_preview as rp
 
+NATIVE_WORKER = os.environ.get("KR_COPILOT_WORKER") or os.environ.get("KR_AI_WORKER")
 SHA = "a" * 64
 REQUEST = {"board_sha256": SHA, "prompt": "test board"}
 FINDING = dict(id="DRC-12", type="clearance", signature="clearance|a|b", nets=["VBUS_5V"], datasheet="MPN#p14",
@@ -126,14 +127,53 @@ class BridgeTests(unittest.TestCase):
         self.addCleanup(worker.shutdown)
         return worker
 
-    @unittest.skipUnless(os.name == "nt" and os.environ.get("KR_AI_WORKER"), "Requires Windows worker")
+    @unittest.skipUnless(os.name == "nt" and NATIVE_WORKER, "Requires Windows worker")
     def test_native_appcontainer(self):
-        worker = ai.NativeWorkerBridge([os.environ["KR_AI_WORKER"], "--sandbox"])
+        worker = ai.NativeWorkerBridge([NATIVE_WORKER, "--sandbox"])
         self.addCleanup(worker.shutdown)
         caps = worker.probe_capabilities()
         self.assertIs(caps["sandbox_enforced"], True)
         self.assertEqual(caps["locality"], ai.LOCAL)
         self.assertEqual(worker.badge, ai.LOCAL)
+
+    @unittest.skipUnless(os.environ.get("KR_COPILOT_WORKER"), "Requires the compiled native worker")
+    def test_chat_fixture_only_reuses_an_explicit_board_prefix(self):
+        worker = ai.NativeWorkerBridge(
+            [os.environ["KR_COPILOT_WORKER"], "--sandbox", "--fixture-mode", "--chat-user"],
+            model={"pack_path": "fixture"})
+        self.addCleanup(worker.shutdown)
+        self.assertFalse(worker.probe_chat())
+        self.assertEqual(worker.badge, ai.LOCAL)
+        self.assertTrue(worker.prewarm_board(SHA, "stable")["prewarmed"])
+        self.assertEqual(worker.infer_stream(REQUEST, lambda _: None)["reused_tokens"], 6)
+        cold = dict(REQUEST, prefix_reuse=False)
+        self.assertFalse(worker.infer_stream(cold, lambda _: None)["kv_cache_hit"])
+        self.assertFalse(worker.infer_stream(REQUEST, lambda _: None)["kv_cache_hit"])
+        self.assertTrue(worker.prewarm_board(SHA, "new")["prewarmed"])
+        changed = dict(REQUEST, board_sha256="b" * 64)
+        self.assertFalse(worker.infer_stream(changed, lambda _: None)["kv_cache_hit"])
+        self.assertFalse(worker.infer_stream(REQUEST, lambda _: None)["kv_cache_hit"])
+        self.assertFalse(worker.self_test()["model_loaded"])
+
+    def test_chat_readiness_requires_a_qualified_pack_and_both_real_probes(self):
+        worker = ai.NativeWorkerBridge(model={"pack_path": "trusted.gguf"}, qualified=True)
+        caps = dict(fixture=False, llamacpp=True, chat_user=True)
+        result = dict(fixture=False, chat_user=True, runtime_ok=True, model_loaded=True,
+                      grounded_json=True, missing_input_refused=True)
+        with mock.patch.object(type(worker), "badge", new_callable=mock.PropertyMock, return_value=ai.LOCAL), \
+                mock.patch.object(worker, "probe_capabilities", return_value=caps), \
+                mock.patch.object(worker, "_prepare_model") as load, \
+                mock.patch.object(worker, "self_test", return_value=result):
+            caps["fixture"] = True
+            self.assertFalse(worker.probe_chat())
+            load.assert_not_called()
+            caps["fixture"] = False
+            self.assertTrue(worker.probe_chat())
+            for key in ("chat_user", "runtime_ok", "model_loaded", "grounded_json", "missing_input_refused"):
+                with mock.patch.dict(result, {key: False}):
+                    self.assertFalse(worker.probe_chat(), key)
+            worker._qualified = False
+            self.assertFalse(worker.probe_chat())
 
     def test_one_process_warm_prefix_tokens_and_clean_shutdown(self):
         worker = self.worker()
@@ -737,6 +777,7 @@ class DialogTests(unittest.TestCase):
         self.module = load_dialog(wx)
         self.live = Live()
         self.worker = mock.Mock(badge=ai.LOCAL)
+        self.worker.probe_chat.return_value = True
         self.controller = self.module.PluginCopilotController(
             self.live, self.worker, finding=FINDING, patch=route_for(self.live))
         self.dialog = self.module.CopilotDialog(None, self.controller)
@@ -755,7 +796,7 @@ class DialogTests(unittest.TestCase):
                         if call.args[0] == "menu" and call.kwargs["id"] == action)
         callback(None)
 
-    def test_ipc_action_uses_live_editor_and_local_model(self):
+    def test_ipc_action_uses_live_editor_without_trusting_environment_pack(self):
         with mock.patch.dict(os.environ, HYPERROUTE_AI_PACK_PATH="local.gguf",
                              HYPERROUTE_AI_PACK_SHA256=SHA), \
                 mock.patch.object(hr_kicad, "connect") as connect, \
@@ -764,8 +805,42 @@ class DialogTests(unittest.TestCase):
             self.module.show_copilot()
             adapter.assert_called_once_with(connect.return_value)
             controller = dialog.call_args.args[1]
-            self.assertEqual(controller.worker.model, dict(pack_path="local.gguf", sha256=SHA))
+            self.assertIsNone(controller.worker.model)
+            self.assertIn("--chat-user", controller.worker.command)
             dialog.return_value.__enter__.return_value.ShowModal.assert_called_once()
+
+    def test_offline_selection_and_watch_do_not_require_a_model(self):
+        self.live.footprints = lambda: [
+            {"ref": "U3", "pads": [{"name": "1", "net": "VBUS_5V"}]},
+            {"ref": "R1", "pads": [{"name": "4", "net": "VBUS_5V"}]}]
+        self.worker.probe_chat.return_value = False
+        self.dialog._start("Checking", self.dialog._probe)
+        self.drain()
+        self.dialog.ask.Enable.assert_called_with(False)
+        self.dialog._refresh(None)
+        self.drain()
+        text = self.dialog.answer.ChangeValue.call_args.args[0]
+        self.assertIn("U3.1", text)
+        self.assertIn("R1.4", text)
+        self.dialog._ask(None)
+        self.dialog._explain(None)
+        self.drain()
+        self.assertIn("[finding:DRC-12]", self.dialog.answer.ChangeValue.call_args.args[0])
+        self.worker.infer_stream.assert_not_called()
+        self.assertEqual(self.controller.watch_summary()[1], [])
+
+    def test_worker_failure_leaves_board_facts_visible(self):
+        self.worker.probe_chat.side_effect = self.module.WorkerError("Failed load")
+        self.dialog._start("Checking", self.dialog._probe)
+        self.drain()
+        self.dialog.ask.Enable.assert_called_with(False)
+        text = self.dialog.answer.ChangeValue.call_args.args[0]
+        self.assertIn("U3", text)
+        self.assertIn("Failed load", text)
+        self.live.selection = lambda: (set(), set())
+        self.dialog._refresh(None)
+        self.drain()
+        self.assertIn("Select a component", self.dialog.answer.ChangeValue.call_args.args[0])
 
     def test_enter_stop_regenerate_and_accessible_citations(self):
         d, c = self.dialog, self.controller

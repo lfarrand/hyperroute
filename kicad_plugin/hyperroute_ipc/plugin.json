@@ -66,6 +66,16 @@
       "entrypoint": "route_guided_net.py",
       "icons-light": ["route_guided_net_24.png", "route_guided_net_48.png"],
       "icons-dark": ["route_guided_net_24.png", "route_guided_net_48.png"]
+    },
+    {
+      "identifier": "open-copilot",
+      "name": "HyperRoute: Open Copilot",
+      "description": "Inspect the selected board objects and Watch findings locally. Chat requires a qualified model.",
+      "show-button": false,
+      "scopes": ["pcb"],
+      "entrypoint": "open_copilot.py",
+      "icons-light": ["open_copilot_24.png", "open_copilot_48.png"],
+      "icons-dark": ["open_copilot_24.png", "open_copilot_48.png"]
     }
   ]
 }

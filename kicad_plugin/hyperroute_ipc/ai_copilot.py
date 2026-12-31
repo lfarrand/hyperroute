@@ -232,15 +232,22 @@ class _WindowsWorker:
 class NativeWorkerBridge:
     """One persistent v1 process. Requests serialize, cancel can run on any thread."""
 
-    def __init__(self, command=None, *, timeout=30, model=None):
+    def __init__(self, command=None, *, timeout=30, model=None, qualified=False):
         name = "hyperroute-ai-worker" + (".exe" if os.name == "nt" else "")
         if command is None:
-            command = [Path(__file__).with_name(name), "--sandbox"]
+            folder = Path(__file__).resolve().parent
+            binary = folder / "bin" / name
+            if not binary.is_file():
+                binary = folder / name
+            command = [binary, "--sandbox", "--chat-user"]
         self.command = [command] if isinstance(command, (str, Path)) else list(command)
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("Expected a positive timeout")
         self.timeout = timeout
         self.model = model  # Trusted local load_model options, including pack_path and sha256.
+        self._qualified = qualified is True
+        self.chat_ready = False
+        self._warm_board = None
         self._process = None
         self._lock = threading.RLock()
         self._state = threading.Lock()
@@ -271,7 +278,8 @@ class NativeWorkerBridge:
 
     def _reap(self):
         proc, self._process = self._process, None
-        self._sandbox = self._loaded = False
+        self._sandbox = self._loaded = self.chat_ready = False
+        self._warm_board = None
         self._late_cancel.clear()
         self._legacy_prefix = None
         if proc is not None:
@@ -386,12 +394,27 @@ class NativeWorkerBridge:
             self._sandbox = info.get("sandbox_enforced") is True
             return info
 
+    def probe_chat(self):
+        """A host must qualify the pack before loading it. Isolation alone proves no answers."""
+        self.chat_ready = False
+        caps = self.probe_capabilities()
+        if (self.badge != LOCAL or caps.get("fixture") is not False or caps.get("llamacpp") is not True
+                or caps.get("chat_user") is not True or not self._qualified or not self.model):
+            return False
+        self._prepare_model()
+        result = self.self_test()
+        self.chat_ready = (self.badge == LOCAL and result.get("fixture") is False
+                           and all(result.get(key) is True for key in (
+                               "chat_user", "runtime_ok", "model_loaded", "grounded_json", "missing_input_refused")))
+        return self.chat_ready
+
     def self_test(self):
         with self._lock:
             if self._process is None:
                 self.probe_capabilities()
             if self._process is None:
                 raise WorkerError(UNAVAILABLE)
+            self._warm_board = None
             result = self._exchange("self_test", "self_test")
             if result.get("sandbox_enforced") is not True:
                 self._sandbox = False
@@ -412,6 +435,11 @@ class NativeWorkerBridge:
             fields = dict(request, temperature=0, seed=0)
             fields.setdefault("grammar", "")
             fields.setdefault("max_tokens", 256)
+            if self._warm_board is not None:
+                if self._warm_board == fields["board_sha256"] and fields.get("prefix_reuse", True):
+                    fields["prefix_reuse"] = True
+                else:
+                    self._warm_board = None
             if self._legacy_prefix:
                 board, prefix = self._legacy_prefix
                 if board == fields["board_sha256"]:
@@ -424,6 +452,7 @@ class NativeWorkerBridge:
         """Load a host-pinned local projector and send only inline cropped pixels."""
         with self._lock:
             self._prepare_model()
+            self._warm_board = None
             path, digest = projector
             if not re.fullmatch("[0-9a-f]{64}", digest):
                 raise ValueError("Missing projector digest")
@@ -436,10 +465,12 @@ class NativeWorkerBridge:
         """Warm slot zero. Subsequent prompts on this board supply the suffix."""
         with self._lock:
             self._prepare_model()
-            self._legacy_prefix = None
+            self._legacy_prefix = self._warm_board = None
             result = self._exchange("prewarm_board", "done", dict(
                 board_sha256=board_sha256, prefix_text=prefix, slot_id=0))
             if result is not None:
+                if "--chat-user" in self.command and result.get("prewarmed") and not result.get("cancelled"):
+                    self._warm_board = board_sha256
                 return result
             # Original v1 reuses identical leading tokens but has no dedicated
             # warmup operation. Decode the minimum, discarding the token.
@@ -1025,6 +1056,24 @@ class PluginCopilotController:
                             datasheets=sorted(self.pages))
         return self.context
 
+    def selection_facts(self):
+        """Only data from the captured editor revision. No model call or board edit."""
+        refs, nets = self.context["refs"], self.context["nets"]
+        if not refs and not nets:
+            return "Select a component, pad or net in KiCad and refresh the selection."
+        rows = ["Components " + (", ".join(refs) or "not selected"),
+                "Nets " + (", ".join(nets) or "not connected")]
+        pins = []
+        for ref, pad in self.canvas.pads:
+            net = pad.get("net")
+            if (ref in refs and not nets) or net in nets:
+                number = pad.get("name") or pad.get("number") or "?"
+                pins.append(f"{ref}.{number} · {net or 'unconnected'}")
+        rows.extend(sorted(pins)[:32] or ["No matching pads in this snapshot."])
+        if len(pins) > 32:
+            rows.append(f"{len(pins) - 32} more pads on the selected nets.")
+        return "\n".join(rows)
+
     def request(self, question):
         return dict(board_sha256=self.board_sha256,
                     prompt=_fence(dict(self.context, question=question)))
@@ -1359,6 +1408,7 @@ class CopilotDialog(wx.Dialog if wx else object):
                          style=wx.DEFAULT_DIALOG_STYLE | wx.RESIZE_BORDER)
         self.controller = controller
         self._busy = self._closing = self._committing = False
+        self._chat_ready = False
         self._cancelled = threading.Event()
         self._last_request = None
         self._move_preview = False
@@ -1400,6 +1450,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.Bind(wx.EVT_TIMER, self.refresh_watch, self._wake)
         add(watch)
         actions = wx.WrapSizer(wx.HORIZONTAL, flags=0)
+        self.refresh = button(actions, "Refresh selection", self._refresh)
         self.stop = button(actions, "Stop", self._stop)
         self.regenerate = button(actions, "Regenerate", self._regenerate)
         self.explain = button(actions, "? Explain Violation", self._explain)
@@ -1445,7 +1496,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.SetAcceleratorTable(wx.AcceleratorTable(entries))
         self.SetSizerAndFit(root)
         self.question.SetFocus()
-        self._start("Checking local worker…", self._probe)
+        self._start(controller.selection_facts(), self._probe)
 
     def refresh_watch(self, event=None):
         label, rows = self.controller.watch_summary()
@@ -1487,11 +1538,21 @@ class CopilotDialog(wx.Dialog if wx else object):
             self.state.SetLabelText(str(exc))
 
     def _probe(self):
-        self.controller.worker.probe_capabilities()
-        if self.controller.worker.badge != LOCAL:
-            return ("Check the local worker installation and sandbox. "
-                    "Finding explanations remain available offline."), UNKNOWN
-        return "Select objects in KiCad, then ask a question.", UNKNOWN
+        facts = self.controller.selection_facts()
+        try:
+            self._chat_ready = self.controller.worker.probe_chat() is True
+        except (OSError, WorkerError) as exc:
+            self._chat_ready = False
+            return f"{facts}\nLocal chat unavailable. {exc}", UNKNOWN
+        if not self._chat_ready:
+            return facts + "\nBoard inspection and Watch only. Chat needs a qualified local model.", UNKNOWN
+        return facts, UNKNOWN
+
+    def _refresh(self, event):
+        def capture():
+            self.controller.sync_selection()
+            return self.controller.selection_facts(), UNKNOWN
+        self._start("Reading selection…", capture)
 
     def _start(self, message, operation, *, streaming=False):
         if self._busy or self._closing:
@@ -1542,7 +1603,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.locality.SetLabel(self.controller.worker.badge)
         self.provenance.SetLabel(badge)
         self.answer.ChangeValue(text)
-        ready = self.controller.worker.badge == LOCAL
+        ready = self._chat_ready and self.controller.worker.badge == LOCAL
         self.ask.Enable(ready)
         self.explain.Enable(bool(self.controller.finding))
         self.lasso.Enable(ready and (self.controller.lasso is not None
@@ -1552,7 +1613,7 @@ class CopilotDialog(wx.Dialog if wx else object):
         self.preview.Enable(self.controller.patch is not None or self.controller.proposal is not None)
         self.apply.Enable(self._showing_preview and self.controller._reviewed is not None
                           and (not self._move_preview or bool(self.controller.commit_move)))
-        self.state.SetLabel("Ready" if ready else "Ask unavailable · Check worker installation and sandbox")
+        self.state.SetLabel("Ready" if ready else "Board facts only · Check the worker, sandbox and qualified pack")
         self.stop.Disable()
         self.regenerate.Enable(bool(self._last_request and (ready or self._last_request[1])))
         self.move.Enable(self.controller.ghost is not None)
@@ -1567,7 +1628,10 @@ class CopilotDialog(wx.Dialog if wx else object):
     def _stream(self, question, explain):
         if self._busy or self._closing:
             return
-        if not explain and self.controller.worker.badge != LOCAL:
+        if explain and (not self._chat_ready or self.controller.worker.badge != LOCAL):
+            self._start("Checking violation…", self.controller.explain_violation)
+            return
+        if not self._chat_ready or self.controller.worker.badge != LOCAL:
             self.ask.Disable()
             self.locality.SetLabel(self.controller.worker.badge)
             self.state.SetLabel("Ask unavailable · Check worker installation and sandbox")
@@ -1659,10 +1723,8 @@ def show_copilot(parent=None, *, live=None, worker=None, **context):
         live = hr_kicad.LiveBoard(hr_kicad.connect())
     app = wx.GetApp() or wx.App(False)
     if worker is None:
-        pack = os.environ.get("HYPERROUTE_AI_PACK_PATH")
-        digest = os.environ.get("HYPERROUTE_AI_PACK_SHA256")
-        model = dict(pack_path=pack, sha256=digest) if pack and digest else None
-        worker = NativeWorkerBridge(model=model)
+        # A path and digest supplied by the environment are not a qualification.
+        worker = NativeWorkerBridge()
     controller = PluginCopilotController(live, worker, **context)
     with CopilotDialog(parent, controller) as dialog:
         return dialog.ShowModal()

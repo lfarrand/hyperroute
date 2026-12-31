@@ -659,11 +659,13 @@ offer a different set. Round 6 and verifier-guided training are planned.
    **Install and activate** for a verified, release-approved catalog entry.
    If no approved pack is available, continue with the CPU router.
 3. Select **Run 2-Second Self-Test**. Check Health, Grounding and Refusal.
-   Stop if any result fails. Grounding and Refusal use fixtures, so a pass
-   cannot establish model quality. Choose **Open copilot**. Press Ctrl+K or
-   Command+K to toggle the panel. Select **Ask** to submit a board question
-   or **Stop** (Esc) to cancel. Open the citations and check the board revision
-   before acting. Use **Export Review Pack...** to save the local evidence.
+   Stop if any result fails. Chat requires a qualified pack and a sandboxed
+   worker whose loaded model answers a known question and refuses a missing
+   fact. A local file path and digest alone do not enable chat. Choose **Open
+   copilot**. Press Ctrl+K or Command+K to toggle the panel. Select **Ask** to
+   submit a board question or **Stop** (Esc) to cancel. Open the citations and
+   check the board revision before acting. Use **Export Review Pack...** to
+   save the local evidence.
 4. For the separate [Prompt Studio](#prompt-studio) translator, set
    `HYPERROUTE_AI_PACK_PATH` to a verified local GGUF file and
    `HYPERROUTE_AI_PACK_SHA256` to that file's digest. Set `KR_AI_WORKER` to the
@@ -673,11 +675,16 @@ offer a different set. Round 6 and verifier-guided training are planned.
 
 ### Review evidence in the KiCad IPC copilot
 
-The installed plugin has no Copilot launch action yet. In a development host
-that supplies the dialog and worker, **Watch** counts solver findings. Inspect
-a placement preview before applying a group. Use **Undo Placement** to reverse
-that group. The desktop exporter prompts for a folder. The plugin uses its own
-review directory.
+In the KiCad 10 PCB Editor, open **HyperRoute: Open Copilot** from the plugin
+actions. The toolbar button is hidden by default. Select a part, pad or net and
+refresh the selection to inspect board facts and **Watch** offline. Chat
+requires a host-supplied qualified pack and a sandboxed worker with the
+matching runtime whose loaded model answers a known question and refuses a
+missing fact. Snooze **Watch** for ten minutes or dismiss the current findings.
+When the host supplies a placement preview, check the wire length, crossing and
+loop inductance changes before applying the group. Use **Undo Placement** to
+reverse that group. The desktop exporter prompts for a folder. The plugin uses
+its own review directory.
 
 Read each claim's evidence badge. **Solver-Verified** means a local check supports
 it. **Datasheet-Cited** points to a specific page. **Board-Read** reports a fact

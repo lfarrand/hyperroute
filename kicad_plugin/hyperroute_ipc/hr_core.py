@@ -58,6 +58,7 @@ ACTIONS = {
     "explain_unrouted": "Explain unrouted",
     "route_guided_net": "Route guided net",
     "routing_settings": "Routing settings",
+    "open_copilot": "Open Copilot",
 }
 DEFAULT_TIME_LIMIT_S = "300"
 EXPLAIN_COLUMNS = connections.COLUMNS
@@ -1112,6 +1113,14 @@ def main(action, env=None, connect=None, make_ui=hr_ui.make_ui, make_live=None):
         ui.error("Could not reach the board in KiCad's PCB editor.\nIs the API server on (Preferences > "
                  "Plugins > Enable KiCad API) and a board open?\n\n%s: %s" % (type(e).__name__, e))
         return 1
+    if action == "open_copilot":
+        try:
+            import ai_copilot
+            ai_copilot.show_copilot(live=live)
+            return 0
+        except Exception as exc:
+            ui.error("Could not open Local AI Copilot. %s" % exc)
+            return 1
     keep = env.get("HYPERROUTE_KEEP") == "1"
     if env.get("HYPERROUTE_WORKDIR"):  # a folder of the caller's: used and left as it is
         workdir, keep = env["HYPERROUTE_WORKDIR"], True

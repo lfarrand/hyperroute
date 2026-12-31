@@ -25,7 +25,7 @@ struct LiveWatch {
     AiWatchController controller;
     std::future<AiWatchController::Pass> task;
     WatchReport report;
-    bool expanded = false;
+    bool expanded = false, discard_pending = false;
     void tick(const GuiDocument&, std::uint64_t);
     void draw(std::uint64_t);
 };
@@ -34,7 +34,10 @@ std::filesystem::path write_review(const DesignReviewInput&, const std::filesyst
 
 struct Engineering {
     ai_spatial::PowerStage stage;
-    ai_spatial::Reference reference{{}, {}, 0, 1};
+    ai_spatial::Reference reference{{}, {}, -1, -1};
+    void select(const std::string& ref, const std::string& net, int layer, std::optional<Vec2> pad = {});
+    std::optional<Vec2> selected_pad;
+    std::string selected_ref, selected_net;
     ai_workflows::Design design;
     ai_workflows::Insertion insert;
     std::map<std::string, ai_workflows::Part> parts;

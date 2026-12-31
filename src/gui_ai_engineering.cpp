@@ -34,14 +34,19 @@ detail::JsonValue decode(const string& text) {
     return value;
 }
 
-wf::Location anchor(const KiCadPcb& pcb, const string& ref, const string& net) {
+wf::Location anchor(const KiCadPcb& pcb, const string& ref, const string& net, std::optional<Vec2> point = {}) {
+    wf::Location found;
     for (const auto& fp : pcb.footprints) {
         if (!ref.empty() && fp.reference != ref) continue;
-        for (const auto& pad : fp.pads)
-            if (!pad.net_name.empty() && (net.empty() || pad.net_name == net))
-                return {fp.reference, pad.net_name, static_cast<int>(pad.position_um.x), static_cast<int>(pad.position_um.y)};
+        for (const auto& pad : fp.pads) {
+            if (pad.net_name.empty() || pad.net_name != net) continue;
+            if (point && (point->x != pad.position_um.x || point->y != pad.position_um.y)) continue;
+            if (!found.ref.empty()) throw std::runtime_error("Several pads match. Select one physical pad.");
+            found = {fp.reference, net, static_cast<int>(pad.position_um.x), static_cast<int>(pad.position_um.y)};
+            if (ref.empty()) return found; // Navigation for a net-wide check.
+        }
     }
-    return {};
+    return found;
 }
 
 constexpr const char* tools[] = {"measure_switching_loop_area", "find_return_path_splits", "inspect_pad_fanout",
@@ -49,6 +54,7 @@ constexpr const char* tools[] = {"measure_switching_loop_area", "find_return_pat
 }
 
 void Engineering::reset(const GuiSnapshot& snapshot, const KiCadPcb& pcb) {
+    if (snapshot.design->board != pcb.raw_text) throw std::runtime_error("Board capture changed.");
     auto last = committed;
     *this = {};
     revision = snapshot.revision;
@@ -56,31 +62,30 @@ void Engineering::reset(const GuiSnapshot& snapshot, const KiCadPcb& pcb) {
     design.board = snapshot.design->board;
     project = snapshot.design->project;
     rules = snapshot.design->rules;
-    auto at = anchor(pcb, {}, {});
-    stage.switcher = at.ref;
-    for (const auto& fp : pcb.footprints) {
-        if (fp.reference.starts_with("U") && !stage.switcher.starts_with("U")) stage.switcher = fp.reference;
-        if (fp.reference.starts_with("C") && stage.input_cap.empty()) stage.input_cap = fp.reference;
-        if (fp.reference.starts_with("L") && stage.inductor.empty()) stage.inductor = fp.reference;
-    }
-    for (const auto& fp : pcb.footprints)
-        for (const auto& pad : fp.pads) {
-            if (pad.net_name == "VIN") stage.vin_net = "VIN";
-            if (pad.net_name == "SW") stage.sw_net = "SW";
-        }
-    if (!pcb.segments.empty()) reference.signal_net = pcb.segments.front().net_name;
-    for (const auto& zone : pcb.zones)
-        if (!zone.net_name.empty() && zone.net_name != reference.signal_net) {
-            reference.reference_net = zone.net_name;
-            break;
-        }
-    insert.anchor = stage.switcher;
-    insert.input = stage.vin_net;
     insert.intent = wf::Intent::AddDecoupledLdoRail;
     insert.output_mv = 3300;
 #ifdef KR_GUI_KICAD_CLI
     cli = KR_GUI_KICAD_CLI;
 #endif
+}
+
+void Engineering::select(const string& ref, const string& net, int layer, std::optional<Vec2> pad) {
+    selected_pad = pad;
+    selected_ref = ref;
+    selected_net = net;
+    stage = {};
+    stage.switcher = ref;
+    reference = {net, {}, layer, -1};
+    insert.anchor = ref;
+    insert.input = net;
+    plan.reset();
+    review.reset();
+    checks.clear();
+    note.clear();
+    tool.clear();
+    result.clear();
+    detail.clear();
+    verified = false;
 }
 
 int Engineering::action_for(std::string_view name) {
@@ -95,6 +100,19 @@ void Engineering::run(int action) {
     detail.clear();
     if (action < 0 || action >= static_cast<int>(std::size(tools))) throw std::invalid_argument("Invalid board tool");
     tool = tools[action];
+    if (action == 0 || action == 2 || action == 4) {
+        if (selected_ref.empty() || stage.switcher != selected_ref)
+            throw std::runtime_error("Select one component for this measurement.");
+        if (action == 0 && (stage.input_cap.empty() || stage.inductor.empty() || stage.vin_net.empty() ||
+                            stage.sw_net.empty() || stage.gnd_net.empty()))
+            throw std::runtime_error("Specify the capacitor, inductor, supply, switch and return nets.");
+    } else {
+        if (selected_net.empty() || reference.signal_net != selected_net || reference.signal_layer < 0)
+            throw std::runtime_error("Select one signal net and specify its copper layer.");
+        if (action == 1 && (reference.reference_net.empty() || reference.reference_layer < 0 ||
+                            reference.reference_net == selected_net || reference.reference_layer == reference.signal_layer))
+            throw std::runtime_error("Specify a distinct reference net and plane layer.");
+    }
     ai_reasoning::ToolFixture adapter;
     adapter.spatial = [&](std::string_view name) {
         if (name != tool) throw std::invalid_argument("Unexpected tool");
@@ -114,6 +132,11 @@ void Engineering::measure(int action) {
         project ? parse_kicad_project_rules(*project) : KiCadDesignRules{}, rules.value_or(""));
     const auto& board = model.board;
     const ai_spatial::Snapshot snapshot{board, input_sha256(design.board)};
+    if ((action == 1 || action == 3) &&
+        static_cast<std::size_t>(reference.signal_layer) >= board.layers.size())
+        throw std::runtime_error("Signal layer is absent from the selected board.");
+    if (action == 1 && static_cast<std::size_t>(reference.reference_layer) >= board.layers.size())
+        throw std::runtime_error("Reference layer is absent from the selected board.");
     if (action == 0) detail = measure_switching_loop_area(snapshot, stage);
     if (action == 1) detail = find_return_path_splits(snapshot, reference);
     if (action == 2) {
@@ -124,8 +147,8 @@ void Engineering::measure(int action) {
     }
     if (action == 3) {
         const auto index = board.net_index(reference.signal_net);
-        if (index < 0 || board.nets.at(index).pads.size() < 2)
-            throw std::runtime_error("Select a net with two pads");
+        if (index < 0 || board.nets.at(index).pads.size() != 2)
+            throw std::runtime_error("Select a net with exactly two pads. Endpoints are missing or ambiguous.");
         const auto& net = board.nets.at(index);
         detail = explain_unrouted_bottleneck(snapshot, {net.pads.front(), net.pads.back(), reference.signal_net,
                                                         net.width / 1000, net.clearance / 1000, reference.signal_layer});
@@ -237,7 +260,8 @@ wf::RoutingState check(const string& cli, const GuiDesign& design, const string&
 void Engineering::unblock(const GuiSnapshot& snapshot) {
     changes.clear();
     repairs.reset();
-    if (snapshot.revision != revision || snapshot.design->board != design.board)
+    if (snapshot.revision != revision || snapshot.design->board != design.board ||
+        snapshot.design->project != project || snapshot.design->rules != rules)
         throw std::runtime_error("Board changed. Refresh first.");
     if (cli.empty()) throw std::runtime_error("Choose the local KiCad CLI for refill and DRC.");
     const auto& source = *snapshot.design;
@@ -383,8 +407,10 @@ void Engineering::red_team() {
     const auto model = make_native_board_for_routing(read_kicad_input(design.board, "review.kicad_pcb"));
     const auto& pcb = model.pcb;
     const auto& board = model.board;
-    auto at = anchor(pcb, {}, reference.signal_net);
-    if (at.ref.empty()) at = anchor(pcb, {}, {});
+    if (selected_ref.empty() || selected_net.empty())
+        throw std::runtime_error("Select a connected pad to anchor the board review.");
+    auto at = anchor(pcb, selected_ref, selected_net, selected_pad);
+    if (at.ref.empty()) throw std::runtime_error("The selected pad is no longer connected.");
 
     // Report the scope of what was actually checked. A routed clock says nothing
     // about startup margin, and an identified BOM item may still be obsolete.
@@ -442,7 +468,7 @@ void Engineering::red_team() {
         std::ostringstream text;
         text << "Largest bypass gap " << cap.reference << " to " << chip.reference << "." << pin.pad_number
              << " is " << distance / 1000 << " mm. Watch target " << WatchPreferences{}.decoupling_target_mm << " mm.";
-        checks[D::DecouplingPlacement] = {anchor(pcb, cap.reference, pin.net_name), "Decoupling proximity", text.str()};
+        checks[D::DecouplingPlacement] = {anchor(pcb, cap.reference, pin.net_name, cap.pads[pair.power].position_um), "Decoupling proximity", text.str()};
     }
 
     double lowest = std::numeric_limits<double>::infinity();
@@ -472,8 +498,11 @@ void Engineering::red_team() {
 
 void LiveWatch::tick(const GuiDocument& doc, std::uint64_t now) {
     controller.edit(doc.revision(), now, {-1e12, -1e12, 1e12, 1e12});
-    if (task.valid() && task.wait_for(std::chrono::seconds(0)) == std::future_status::ready)
-        controller.publish(task.get());
+    if (task.valid() && task.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        auto pass = task.get();
+        if (!discard_pending) controller.publish(std::move(pass));
+        discard_pending = false;
+    }
     if (!task.valid()) {
         if (auto pass = controller.begin_pass(now))
             task = std::async(std::launch::async, [job = std::move(*pass), design = doc.snapshot().design]() mutable {
@@ -651,15 +680,15 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
     };
     ImGui::SeparatorText("Board tools");
     if (ImGui::TreeNode("Circuit and reference layers")) {
-        ImGui::InputText("Switcher", &stage.switcher);
+        ImGui::TextWrapped("Selected component: %s", selected_ref.empty() ? "None" : selected_ref.c_str());
         ImGui::InputText("Input cap", &stage.input_cap);
         ImGui::InputText("Inductor", &stage.inductor);
         ImGui::InputText("Supply", &stage.vin_net);
         ImGui::InputText("Switch net", &stage.sw_net);
         ImGui::InputText("Return net", &stage.gnd_net);
-        ImGui::InputText("Signal", &reference.signal_net);
+        ImGui::TextWrapped("Selected signal: %s", selected_net.empty() ? "None" : selected_net.c_str());
         ImGui::InputText("Reference", &reference.reference_net);
-        ImGui::InputInt("Signal layer", &reference.signal_layer);
+        ImGui::Text("Signal layer %d", reference.signal_layer);
         ImGui::InputInt("Plane layer", &reference.reference_layer);
         ImGui::InputText("KiCad CLI", &cli);
         ImGui::TreePop();

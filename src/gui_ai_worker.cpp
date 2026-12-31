@@ -93,53 +93,61 @@ lm::VerifyEd25519 TrustedKeyStore::load(const fs::path& file) {
 
 std::optional<Response> Worker::read(std::chrono::milliseconds timeout) {
     const auto deadline = std::chrono::steady_clock::now() + timeout;
-    auto out = client_.read(timeout);
+    auto out = client_->read(timeout);
     // A cancel sent after the child emitted done has one additional response.
     // Consume only that exact ID, without renewing the caller's deadline.
     if (out && !late_cancel_.empty() && out->id == late_cancel_ &&
         out->event == Event::error && out->error == "not_active") {
         late_cancel_.clear();
-        out = client_.read(std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()));
+        out = client_->read(std::chrono::ceil<std::chrono::milliseconds>(deadline - std::chrono::steady_clock::now()));
     }
     return out;
 }
 
 Response Worker::call(Request req, Event expected, std::chrono::milliseconds timeout) {
+    if (!client_) throw std::runtime_error("Worker unavailable. Reload the local pack.");
     req.id = std::to_string(++sequence_);
-    client_.send(req);
+    client_->send(req);
     auto out = read(timeout);
     if (!out || out->id != req.id) throw std::runtime_error("Local worker timed out or lost synchronization");
     if (out->event != expected) throw std::runtime_error("Local worker: " + out->error);
     return *out;
 }
 
-Worker::Worker(const fs::path& path, bool fixture) : client_(path, fixture) {
+Worker::Worker(const fs::path& path, bool fixture) : client_(std::in_place, path, fixture, true) {
     caps = call({}, Event::capabilities, 3s);
+    if (!caps.chat_user) throw std::runtime_error("Worker does not support trusted chat framing");
     if (!caps.sandbox_enforced || caps.fixture != fixture || caps.locality != "100% LOCAL · ZERO NETWORK")
         throw std::runtime_error("Worker isolation could not be verified");
     if (fixture) load({}, {});
 }
 
 lm::SelfTestReport Worker::test() {
+    std::lock_guard guard(session_);
+    qualified_ = false;
+    if (failed_) throw std::runtime_error("Worker unavailable. Reload the local pack.");
     Request req;
     req.op = Operation::self_test;
+    prefix_board_.clear();
+    prefix_text_.clear();
     const auto start = std::chrono::steady_clock::now();
-    const auto out = call(req, Event::self_test, 2s);
-    if (!out.sandbox_enforced || out.fixture != caps.fixture || out.locality != caps.locality)
-        throw std::runtime_error("Worker locality changed during self-test");
+    const auto out = call(req, Event::self_test, 30s);
+    if (!out.sandbox_enforced || !out.chat_user || out.fixture != caps.fixture || out.locality != caps.locality)
+        throw std::runtime_error("Worker locality or framing changed during self-test");
     const auto elapsed = static_cast<unsigned>((std::chrono::steady_clock::now() - start) / 1ms);
     lm::SelfTestReport report;
-    if (!caps.fixture && !caps.llamacpp && !caps.onnxruntime) {
-        report.outcome = lm::Outcome::Degraded;
-        report.probes.push_back({lm::Probe::Health, report.outcome, elapsed,
-                                 "No inference runtime compiled. Fixture protocol check only."});
-        return report;
-    }
-    for (bool ok : {out.runtime_ok, out.grounded_json, out.missing_input_refused}) {
-        const auto result = !ok ? lm::Outcome::Fail : elapsed > 2000 ? lm::Outcome::Degraded : lm::Outcome::Pass;
-        report.outcome = std::max(report.outcome, result);
-        report.probes.push_back({static_cast<lm::Probe>(report.probes.size()), result, elapsed, {}});
-    }
+    const bool runtime = !caps.fixture && caps.llamacpp && out.runtime_ok;
+    const bool pack = runtime && loaded_ && out.model_loaded && !score_only();
+    auto add = [&](lm::Probe probe, bool passed, std::string reason) {
+        const auto status = passed ? lm::Outcome::Pass : pack ? lm::Outcome::Fail : lm::Outcome::Degraded;
+        report.outcome = std::max(report.outcome, status);
+        report.probes.push_back({probe, status, elapsed, passed ? "" : std::move(reason)});
+    };
+    add(lm::Probe::Health, pack && approved_, caps.fixture ? "Fixture only. Chat disabled." :
+        !runtime ? "No inference runtime for chat." : !pack ? "No loaded chat model." : "Pack not qualified.");
+    add(lm::Probe::Grounding, pack && out.grounded_json, pack ? "Wrong known answer." : "Not run.");
+    add(lm::Probe::Refusal, pack && out.missing_input_refused, pack ? "Missing fact guessed." : "Not run.");
+    qualified_ = report.outcome == lm::Outcome::Pass;
     return report;
 }
 
@@ -150,6 +158,9 @@ void Worker::installed_at(const fs::path& directory) {
 }
 
 void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
+    loaded_ = false;
+    approved_ = !caps.fixture && pack.approved();
+    qualified_ = false;
     model_.op = Operation::load_model;
     model_.context_size = 8192;
     if (caps.fixture) model_.pack_path = "fixture";
@@ -172,6 +183,7 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
         }
     }
     const auto loaded = call(model_, Event::loaded, 120s);
+    loaded_ = !caps.fixture;
     caps.plan = loaded.plan;
     caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
     caps.snapshot_bytes = loaded.snapshot_bytes;
@@ -179,6 +191,7 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
 }
 
 Response Worker::apply_plan(std::string kv_type, std::optional<bool> flash_attn, int n_cpu_moe) {
+    qualified_ = false;
     model_.kv_type = std::move(kv_type);
     model_.flash_attn = flash_attn;
     model_.n_cpu_moe = std::max(0, n_cpu_moe);
@@ -210,6 +223,7 @@ Response Worker::prewarm_board(const std::string& board_hash, const std::string&
     const auto out = call(req, Event::done, 30s);
     if (out.prewarmed) {
         prefix_board_ = board_hash;
+        prefix_text_ = prefix_text;
         caps.kv_residency = "resident";
         caps.snapshot_bytes = 0;
     }
@@ -243,33 +257,65 @@ Response Worker::restore_kv() {
 
 bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::string& hash,
                     const std::function<void(std::string)>& emit) {
-    if (score_only()) {
-        std::istringstream input(request.question);
-        Request score = model_;
-        score.features.clear();
-        for (float value; input >> value;) score.features.push_back(value);
-        if (!input.eof() || score.features.empty())
-            throw std::runtime_error("Enter the model's space-separated FP32 features.");
-        if (!*request.cancelled) {
-            const auto out = call(score, Event::score, 2s);
-            if (!*request.cancelled) emit("Model score " + std::to_string(out.score));
-        }
-        return false;
-    }
-    bool prewarmed = false;
-    if (supports_kv_offload() && !hash.empty() && !request.context.board_prefix.empty() && !*request.cancelled) {
-        if (prefix_board_ != hash) {
-            prewarm_board(hash, request.context.board_prefix);
-            prewarmed = true;
-        } else prewarmed = true;
+    std::lock_guard guard(session_);
+    if (*request.cancelled) return false;
+    if (!client_ || (!caps.fixture && !chat_ready()) || score_only())
+        throw std::runtime_error("Chat unavailable. Load a qualified text pack and run its probes.");
+    const auto& prefix = request.context.board_prefix;
+    const bool cache = !hash.empty() && !prefix.empty();
+    if (cache && (prefix_board_ != hash || prefix_text_ != prefix)) {
+        prefix_board_.clear();
+        prefix_text_.clear();
+        Request warm;
+        warm.op = Operation::prewarm_board;
+        warm.board_sha256 = hash;
+        warm.prefix_text = prefix;
+        const auto done = receive(warm, request, {});
+        if (*request.cancelled) return false;
+        if (!done.prewarmed) throw std::runtime_error("Board prefix was not retained.");
+        prefix_board_ = hash;
+        prefix_text_ = prefix;
+        caps.kv_residency = "resident";
+        caps.snapshot_bytes = 0;
     }
     Request req;
     req.op = Operation::infer_stream;
-    req.id = std::to_string(++sequence_);
     req.board_sha256 = hash;
-    req.prompt = prewarmed ? (request.context.selection_focus + "\n" + request.question)
-                           : (request.context.board_prefix + "\n" + request.context.selection_focus + "\n" + request.question);
-    client_.send(req);
+    req.prefix_reuse = cache;
+    req.prompt = request.context.selection_focus + "\n" + request.question;
+    if (!cache) {
+        prefix_board_.clear();
+        prefix_text_.clear();
+        req.prompt = prefix + "\n" + req.prompt;
+    }
+    if (*request.cancelled) return false;
+    const auto done = receive(req, request, emit);
+    if (!done.prewarmed || done.cancelled || *request.cancelled) prefix_board_.clear();
+    return done.kv_cache_hit;
+}
+
+Response Worker::receive(Request req, const ai_copilot::InferenceRequest& request,
+                         const std::function<void(std::string)>& emit) {
+    req.id = std::to_string(++sequence_);
+    Response out;
+    try {
+        client_->send(req);
+        out = drain(req, request, emit);
+    } catch (...) {
+        prefix_board_.clear();
+        failed_ = true;
+        client_.reset(); // Reap a lost or unsynchronized child off the GUI thread.
+        throw;
+    }
+    if (out.event == Event::error) {
+        prefix_board_.clear();
+        throw std::runtime_error("Local inference: " + out.error);
+    }
+    return out;
+}
+
+Response Worker::drain(const Request& req, const ai_copilot::InferenceRequest& request,
+                       const std::function<void(std::string)>& emit) {
     bool cancelling = false;
     auto deadline = std::chrono::steady_clock::now() + 90s;
     while (std::chrono::steady_clock::now() < deadline) {
@@ -277,7 +323,7 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
             Request cancel;
             cancel.op = Operation::cancel;
             cancel.id = req.id;
-            client_.send(cancel);
+            client_->send(cancel);
             cancelling = true;
             deadline = std::chrono::steady_clock::now() + 2s;
         }
@@ -286,17 +332,10 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
         if (cancelling && !out->cancelled && (out->event == Event::done || out->event == Event::error))
             late_cancel_ = req.id;
         if (out->id != req.id) throw std::runtime_error("Worker stream ID mismatch");
-        if (out->event == Event::done) {
-            if (!cancelling && !hash.empty() && out->prewarmed) {
-                prefix_board_ = hash;
-                caps.kv_residency = "resident";
-                caps.snapshot_bytes = 0;
-            }
-            return out->kv_cache_hit;
-        }
-        if (out->event != Event::token) throw std::runtime_error("Local inference: " + out->error);
-        if (!cancelling) emit(out->token);
+        if (out->event == Event::done || out->event == Event::error) return *out;
+        if (out->event != Event::token || !emit) throw std::runtime_error("Unexpected worker event");
+        if (!cancelling && !*request.cancelled) emit(out->token);
     }
-    throw std::runtime_error("Worker stream timed out");
+    throw std::runtime_error("Worker stream timed out. Reload the local pack.");
 }
 }
