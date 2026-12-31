@@ -192,6 +192,7 @@ constexpr FindingGroupRow kGroups[] = {
     {"si.return_gap_um", G::Unreliable, "zone-conflict"},
     {"si.skew_ps", G::Unreliable, "more-drc-errors"},
     {"assembly.solid_pad_unsolderable", G::Unreliable, "more-drc-errors"},
+    {"thermal.unnecessary_via_relief", G::Unreliable, "more-drc-errors"},
     {"backpower.bus_held_low", G::Unreliable, "more-drc-errors"},
     {"backpower.clamp", G::Unreliable, "more-drc-errors"},
     {"backpower.discharge_leak", G::Unreliable, "more-drc-errors"},
