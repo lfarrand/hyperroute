@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**31 December 2026 · Merge Train 31 (26 completed items, four open-item foundations, and Item 1047).** Merge Train 31 brings the plan to **1,047 items across Phases A–DU** with **764 done** (+26 completions: Phase CF items **739**, **742**, **744**, **746**, **747**; Phase CN items **792**, **793**, **794**, **795**, **796**, **797**, **798**, **799**, **800**, **801**, **803**, **804**, **805**, **806**, **807**, **808**, **809**; Phase CS items **845**, **848**; Phase DU items **1043**, **1044**). It also integrates four open-item foundations without changing release defaults: opt-in `KR_APPLE_CPU_TRIAL=ON` kernels and wave workers (item **831**, default `OFF`, exclusive M5 Max/M4 Pro timing pending), read-only `--audit-cuts` and `--cut-max-gap-mm` planar cut-capacity checks (item **847**, exclusive `< 1 s` StudyPC timing pending), board-grounded Local AI copilot checks and the **HyperRoute: Open Copilot** KiCad 10 IPC action (items **1021** and **1022**, installed worker packaging and live qualification pending), and the offline `tools/ai_rlvr_distill.py` evidence harness and M4 Pro responsiveness sweep (item **968**, real-tier qualification pending). It adds open follow-up item **1047** (Wave 72) for two-face via backdrill support in `ViaPadstack` and `import_tracks()`, bundles `tools/drc_physical_compare.py` in the KiCad plugin release ZIPs and PCM packages, syncs `--export-hyp`, `--audit-cuts`, `--cut-max-gap-mm`, `--aging-years`, and `--protect-thermal-spokes` in `src/gui_options.cpp` (`339` GUI settings / `347` CLI options), updates `docs/AUDIT_COVERAGE.md`, and synchronizes all four illustrated user guides and PDFs.
+
 **31 December 2026 · Phase DU, pull request follow-up audit.** The
 [PR follow-up audit](docs/research/pr-followup-audit-2026-12-31/NOTES.md)
 checked PRs `#400` to `#496` against `2e1df13e7` and items `1` to `1042`.
@@ -53,15 +55,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1046.
+- Items in the plan: 1047.
 
-- Done: 738.
+- Done: 764.
 
-- Not done: 308.
+- Not done: 283.
 
 - In progress: 46.
 
-- Open: 261.
+- Open: 236.
 
 - Blocked: 1.
 
@@ -2530,23 +2532,18 @@ Beside the waves: item 7 in a separate visible editor session.
 
 28. **Wave 28.** High-speed path exchange, electrical checks and dense-board editing.
     <!-- 739 -->
-    - **739** Exchange native net chains with named signal paths (follows 311, 408).
     <!-- 740 -->
     - **740** Keep package and series delay budgets through interactive retuning (follows 408, 474, 600, 652).
     <!-- 741 -->
     - **741** Apply one stackup profile to routed width, pair gap and delay (follows 475, 650, 654, 660).
     <!-- 742 -->
-    - **742** Preserve both backdrill cuts on one via through editing and verification (follows 574, 609, 658, 661).
     <!-- 743 -->
     - **743** Run routed signal integrity screens in live and batch design checks (follows 408, 542, 597, 655, 703).
     <!-- 744 -->
-    - **744** Enforce regional layer stacks while routing across rigid and flex boundaries (follows 514, 612, 650, 673).
     <!-- 745 -->
     - **745** Measure and gate shove and live rule latency on a dense ten-layer board (in progress; follows 597, 648, 655, 656).
     <!-- 746 -->
-    - **746** Qualify assisted copper edits against real high-speed checks before approval (follows 408, 542, 652, 699, 724, 734, 736, 738).
     <!-- 747 -->
-    - **747** Export a checked routed-board .hyp file for independent signal analysis (follows 558).
 
 29. **Wave 29.** Local AI live runtime, .hrpack bundles, ambient coach, and desktop HUD. No open items.
     <!-- 748 -->
@@ -2608,41 +2605,24 @@ Beside the waves: item 7 in a separate visible editor session.
 
 36. **Wave 36.** Near Field Notes physics, protection, sensing, magnetics, aging, SI/RF, thermal, and measurement correlation.
     <!-- 792 -->
-    - **792** Cross-power-domain parasitic back-powering, discharge leak, I2C bus lock, and reset-hold (POR) audit (follows 732).
     <!-- 793 -->
-    - **793** 2D/3D intra-pad shunt copper spreading-resistance, low-side PWM sample-window, and sense-chain accuracy budget audit (follows 664).
     <!-- 794 -->
-    - **794** Mains MOV sustained overvoltage (broken-neutral TOV) thermal runaway and fuse/PPTC/eFuse fault clearing and residual-heat audit (follows 666).
     <!-- 795 -->
-    - **795** Connector shell ESD bonding (Direct vs HybridRC Q/C cap stress), tab inductance spike, and board ESD return-corridor partition audit (follows 692).
     <!-- 796 -->
-    - **796** High-impedance node surface flux-residue and humidity leakage 2D sheet-conductance solver (follows 460, 461, 730).
     <!-- 797 -->
-    - **797** Floating bootstrap gate-drive cyclic charge balance, UVLO droop, and nonlinear Qoss/Eoss ZVS commutation boundary audit (follows 554, 564).
     <!-- 798 -->
-    - **798** Power inductor construction stray-field pickup (V = M dI/dt), ferrite-bead DC-bias collapse, spiral plane cutouts, and registered near-field scan comparison (follows 562, 727).
     <!-- 799 -->
-    - **799** Dual-mechanism end-of-life capacitor aging (electrolytic seal cap and self-heating, MLCC decade aging) and Day-1/Year-N rail ripple and droop verification (follows 407, 554, 555, 666).
     <!-- 800 -->
-    - **800** Three-terminal feedthrough capacitor (NFM/X2Y) 2-port ESL model, ground-via placement sensitivity, and shared-return insertion-loss audit (follows 555).
     <!-- 801 -->
-    - **801** High-speed channel reach budget, active repeater (redriver/retimer) topology rules, differential CMC 3rd-harmonic loss, and ESD/TVS Cj(V) and snapback audit (follows 408, 650, 651, 652).
     <!-- 802 -->
     - **802** Whole-route cascaded synthetic TDR profiler with spec-exact rise-time edge filtering and measured TDR capture correlation back to PCB features (follows 408, 541, 542, 567, 650, 661).
     <!-- 803 -->
-    - **803** Dual-antenna RF feed tee and open-stub quarter-wave notch, coaxial switch-connector orientation, and trace-vs-U.FL coax jumper crossover audit (follows 537, 650, 710, 713).
     <!-- 804 -->
-    - **804** Broadband Power-over-Coax (PoC) multi-stage choke-ladder isolation, anti-resonance hole, and DC bias-current saturation audit (follows 710, 713).
     <!-- 805 -->
-    - **805** Transient plated-joint soldering time-to-liquidus thermal-relief audit and electrically isolated AlN pad-to-pad thermal-jumper optimization (follows 703).
     <!-- 806 -->
-    - **806** Coupled MIPI C-PHY 3-wire trio extraction (Z_AB, Z_BC, Z_CA), intra-trio skew audit, and combo D-PHY/C-PHY validator (follows 650, 652).
     <!-- 807 -->
-    - **807** Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift (follows 651, 652, 667).
     <!-- 808 -->
-    - **808** I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison (follows 566, 665).
     <!-- 809 -->
-    - **809** Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget (follows 666, 712, 714, 719).
 
 37. **Wave 37.** First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling.
     <!-- 810 -->
@@ -2724,13 +2704,11 @@ Beside the waves: item 7 in a separate visible editor session.
 
 41. **Wave 41.** Clean-room routing/DRC verification, off-lattice SQP rescue, planar cut & in-memory zone refill, staggered diff crossover, placement optimality/closure, land-pattern/rule provenance, full KiCad 10 & Altium teardrop parity, and session/SRJ/stall-freeze UX.
     <!-- 845 -->
-    - **845** Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs.
     <!-- 846 -->
     - **846** Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue).
     <!-- 847 -->
     - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (follows 391).
     <!-- 848 -->
-    - **848** Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection (follows 237, 526, 703).
     <!-- 849 -->
     - **849** Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job (follows 597, 845).
     <!-- 850 -->
@@ -3180,13 +3158,13 @@ Beside the waves: item 7 in a separate visible editor session.
 
 72. **Wave 72.** PR follow-up audit hardening and portability.
     <!-- 1043 -->
-    - **1043** Harden cross-platform file publication, macOS symlink checks, and env fallbacks in GUI, Prompt Studio, and design-block tools (follows 604, 646).
     <!-- 1044 -->
-    - **1044** Ship and register a companion HyperRoute KiCad symbol library for built-in schematic symbols (follows 419, 787).
     <!-- 1045 -->
     - **1045** Add mid-solve Fast Placement cancellation, tracked-board reroute handling, and exact polygon pads in DSN preview (follows 786).
     <!-- 1046 -->
     - **1046** Replace Linux-only `<dlfcn.h>` in `src/amd_bvh_hip.hip` and wire opt-in `KR_ENABLE_GPU_MIS_HIP` and `KR_GPU_ESCAPE_MACROS` builds (follows 83, 84, 212, 213).
+    <!-- 1047 -->
+    - **1047** Support two-face via backdrill cuts in `ViaPadstack` and `import_tracks()` (follows 742).
 
 <!-- plan_graph: end order -->
 

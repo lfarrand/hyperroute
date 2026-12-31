@@ -64,7 +64,7 @@ charts](#benchmarks) for the tested grids and the Linux memory study.
 
 ## Planned work
 
-The plan has **1,046 items across Phases A–DU**, with 738 done as of
+The plan has **1,047 items across Phases A–DU**, with 764 done as of
 31 December 2026. The time ranges below are planning horizons.
 
 - **Routing and checks.** Address the via drill floor on `polarfire-som`.
@@ -366,6 +366,7 @@ The first launch installs Python dependencies. In the PCB editor, use
 | Re-route selected parts | Move J1, select it and replace the dangling connections. |
 | Explain unrouted | See the pads, cause, blockers and proof scope for each open connection. Choose a row to zoom to it without editing the board. |
 | Routing settings | Edit a plan, compare two routes or inspect a differential pair. |
+| Open Copilot | Inspect selected board objects and Watch findings locally (toolbar button hidden by default; chat requires a qualified model). |
 
 The IPC plugin can export a DSN without `pcbnew`. Set `KR_NO_SWIG=1` to select the native reader.
 The preview uses `kicad-cli` to refill and check both copies.

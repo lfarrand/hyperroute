@@ -4,6 +4,58 @@ The [implementation plan](PLAN.md#4-the-items) sets priorities and dependencies.
 This page records what the project has built and where measurements changed
 the next steps. The early “Next” lists below describe decisions at the time.
 
+## Merge Train 31 at 31 December 2026
+
+Merge Train 31 completes 26 items across Phase CF (**739**, **742**, **744**,
+**746**, **747**), Phase CN (**792**, **793**, **794**, **795**, **796**,
+**797**, **798**, **799**, **800**, **801**, **803**, **804**, **805**, **806**,
+**807**, **808**, **809**), Phase CS (**845**, **848**), and Phase DU (**1043**,
+**1044**), bringing the plan to **1,047 items** with **764 done**.
+
+- **Native exchange, backdrills, rigid-flex, `.hyp` export, physical DRC, in-memory zone refill, cross-platform I/O, and project symbols.**
+  Boards now preserve native net chains with named paths (739), keep both top
+  and bottom via backdrill cuts through editing and verification (742; importer
+  follow-up tracked under item 1047), enforce regional rigid-flex layer stacks
+  during search and verification (744), qualify assisted copper edits before
+  approval (746), and export checked routed `.hyp` files via `--export-hyp`
+  (747). Benchmark, CI, and packaged KiCad plugin DRC tools now compare
+  physical findings across rebuilt UUIDs and fail closed on incomplete or
+  cap-saturated reports (845). An integer-nanometre KiCad-10-parity in-memory
+  copper zone refiller accelerates internal trial refills and supports opt-in
+  `--protect-thermal-spokes` spoke reservation while keeping `kicad-cli`
+  authoritative for sign-off (848). Cross-platform file publication, symlink checks,
+  and Windows rename retries are hardened in the GUI runner, Prompt Studio, and
+  design-block publisher (1043). The CLI and schematic editor can generate
+  `HyperRoute.kicad_sym` with all 30 built-in symbols and register it in
+  `sym-lib-table` without clobbering user entries (1044).
+- **Electrical, protection, EMC, thermal, and high-speed audits.** New verified
+  checks cover cross-domain back-powering and POR hold (792), 2D shunt spreading
+  and PWM sampling (793), mains MOV runaway and fuse clearing (794), connector
+  shell ESD bonding and return corridors (795), 2D surface flux/humidity
+  leakage (796), bootstrap UVLO and ZVS boundaries (797), inductor stray-field
+  pickup, ferrite bias, spiral cutouts, and near-field scans (798), electrolytic
+  seal-life caps and Day-1/Year-N aged rail verification via `--aging-years`
+  (799), three-terminal feedthrough ESL (800), xSignal high-speed reach,
+  repeater topology, ESD capacitance, snapback, and choke mode conversion (801),
+  RF antenna tees, coaxial switch contacts, and U.FL jumper crossover (803),
+  broadband two-ended PoC choke-ladder isolation, anti-resonance holes, and
+  DC bias saturation (804),
+  SAC305 soldering liquidus envelopes, via thermal-relief penalties, and
+  isolated AlN thermal-jumper rankings (805), coupled MIPI C-PHY 3-wire trios
+  and combo pinouts (806), nonuniform SSC receiver and tracking-CDR eye replay
+  (807), I2C/I3C buses, aged optocouplers, rated zero-ohm jumpers, and bench
+  FIFO capture integrity (808), and isolated battery, SIMO, thermoelectric, and
+  UHF RFID calculators (809).
+- **Open-item foundations (defaults unchanged).** Opt-in `KR_APPLE_CPU_TRIAL`
+  stays `OFF` by default while item 831 awaits exclusive M5 Max and M4 Pro
+  timing runs. Read-only `--audit-cuts` and `--cut-max-gap-mm` check planar
+  cut capacity and advisory board crossing slack while item 847 awaits an
+  exclusive `< 1 s` StudyPC timing check. Track C1 adds board-grounded local
+  copilot checks and the **HyperRoute: Open Copilot** KiCad 10 IPC action while
+  items 1021 and 1022 await installed worker packaging and live qualification.
+  Track C3 adds the offline `tools/ai_rlvr_distill.py` harness and M4 Pro sweep
+  while item 968 awaits real-tier qualification.
+
 ## Merge Train 30 at 31 December 2026
 
 At `42e19c128` the default router is deterministic, multi-core and CPU based.
@@ -34,7 +86,7 @@ confirmation inside the licensed destination editors.
 
 ## Work ahead
 
-The [plan](PLAN.md#4-the-items) covers **1,046 items across Phases A–DU**, with 738 done.
+The [plan](PLAN.md#4-the-items) covers **1,047 items across Phases A–DU**, with 764 done.
 
 First correct the drill minimum and repeat the failing round trip. Investigate
 corridor profiling overhead, clean-up growth and the cost of the last open
@@ -49,7 +101,7 @@ integration. See the [architecture notes](ARCHITECTURE.md#integration-at-merge-t
 | DD | 951–958 | Bring spatial questions, fast local queries, progressive checks, review, citations and session recovery into the editor. |
 | DS | 1021–1028 | Verify Local AI in the installed GUI and KiCad 10 plugin, then add offline evidence replay and privacy controls. |
 | DT | 1029–1042 | Test the [Parallel CLI proposals](research/hyperroute-parallel-cli-blindspots-2026-12-31/NOTES.md) in three waves. See the [planning horizons](#three-planning-horizons). |
-| DU | 1043–1046 | Fix verified cross-platform file, symbol library, placement preview, and HIP portability follow-ups from the [2026-12-31 PR audit](research/pr-followup-audit-2026-12-31/NOTES.md). |
+| DU | 1045–1047 | Fix remaining verified placement preview, HIP portability, and two-face backdrill importer follow-ups from PRs `#486` to `#504` (items 1043 and 1044 done). |
 
 ### Local AI from Round 5 to Round 6
 
