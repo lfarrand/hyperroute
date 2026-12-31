@@ -50,7 +50,8 @@ std::vector<CanvasTriangle> glb(std::string_view bytes) {
     auto bin = bytes.substr(28 + header);
     auto list = [&](const char* key) -> const auto& { return doc.obj_val.at(key).arr_val; };
     const auto& nodes = list("scenes").at(0).obj_val.at("nodes").arr_val;
-    require(doc.obj_val.at("asset").obj_val.at("version").str_val == "2.0" &&
+    const auto& gltf_asset = doc.obj_val.at("asset").obj_val.at("version").str_val;
+    require(gltf_asset == "2.0" &&
             !doc.obj_val.contains("extensionsRequired") && !doc.obj_val.contains("animations") &&
             (!doc.obj_val.contains("scene") || number(doc, "scene") == 0) && list("scenes").size() == 1 &&
             nodes.size() == 1 && nodes.front().is_int && nodes.front().int_val == 0);
