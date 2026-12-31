@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/canvas_3d_collision.hpp"
 #include "kr/portable_from_chars.hpp"
+#include "kr/input_sha256.hpp"
 
 #include "mech_geometry.hpp"
 #include "strict_json.hpp"
@@ -38,15 +39,22 @@ std::size_t offset(const Json& obj) {
 // Flat indexed triangle profile. Reject external buffers, scene transforms,
 // sparse accessors and unsupported primitives instead of dropping geometry.
 std::vector<CanvasTriangle> glb(std::string_view bytes) {
-    require(word(bytes, 4) == 2 && word(bytes, 8) == bytes.size() && bytes.substr(16, 4) == "JSON");
+    require(bytes.size() >= 28 && word(bytes, 4) == 2 && word(bytes, 8) == bytes.size() &&
+            bytes.substr(16, 4) == "JSON");
     std::size_t header = word(bytes, 12);
-    require(header <= bytes.size() - 20 && bytes.substr(24 + header, 4) == std::string_view("BIN\0", 4));
+    require(header % 4 == 0 && header <= bytes.size() - 28 &&
+            bytes.substr(24 + header, 4) == std::string_view("BIN\0", 4));
     Json doc;
     std::string error;
     require(detail::StrictJsonParser(bytes.substr(20, header)).parse(doc, error));
     auto bin = bytes.substr(28 + header);
     auto list = [&](const char* key) -> const auto& { return doc.obj_val.at(key).arr_val; };
-    require(word(bytes, 20 + header) == bin.size() && list("buffers").size() == 1 &&
+    const auto& nodes = list("scenes").at(0).obj_val.at("nodes").arr_val;
+    require(doc.obj_val.at("asset").obj_val.at("version").str_val == "2.0" &&
+            !doc.obj_val.contains("extensionsRequired") && !doc.obj_val.contains("animations") &&
+            (!doc.obj_val.contains("scene") || number(doc, "scene") == 0) && list("scenes").size() == 1 &&
+            nodes.size() == 1 && nodes.front().is_int && nodes.front().int_val == 0);
+    require(bin.size() % 4 == 0 && word(bytes, 20 + header) == bin.size() && list("buffers").size() == 1 &&
             !list("buffers")[0].obj_val.contains("uri"));
     const auto declared = number(list("buffers")[0], "byteLength");
     require(declared <= bin.size() && bin.size() - declared <= 3);
@@ -70,13 +78,16 @@ std::vector<CanvasTriangle> glb(std::string_view bytes) {
         const auto stride = view.obj_val.contains("byteStride") ? number(view, "byteStride") : width;
         const auto count = number(a, "count"), len = number(view, "byteLength");
         require(offset(view) <= bin.size() && len <= bin.size() - offset(view) && offset(a) <= len &&
+                offset(a) % size == 0 && (offset(view) + offset(a)) % size == 0 &&
+                (!view.obj_val.contains("byteStride") || (position && stride <= 252 && stride % 4 == 0)) &&
                 stride >= width && count && width <= len - offset(a) &&
                 count - 1 <= (len - offset(a) - width) / stride);
         return Stream{bin.substr(offset(view) + offset(a), len - offset(a)), count, stride, size};
     };
     std::vector<CanvasTriangle> triangles;
     for (const auto& p : list("meshes")[0].obj_val.at("primitives").arr_val) {
-        require(!p.obj_val.contains("mode") || number(p, "mode") == 4);
+        require(!p.obj_val.contains("targets") && !p.obj_val.contains("extensions") &&
+                (!p.obj_val.contains("mode") || number(p, "mode") == 4));
         auto verts = stream(number(p.obj_val.at("attributes"), "POSITION"), true);
         auto indices = stream(number(p, "indices"), false);
         require(indices.count % 3 == 0);
@@ -354,6 +365,46 @@ V translation(const Solid& a, const Solid& b) {
     return normal * best;
 }
 
+// Clip each boundary face to the other solid. Sum the signed tetrahedra
+// on the closed boundary. Count coincident planes only on the first solid.
+double common_volume(const Solid& a, const Solid& b) {
+    const auto origin = a.points.front();
+    double sum = 0;
+    auto accumulate = [&](const Solid& source, const Solid& clip, bool second) {
+        for (const auto& face : source.faces) {
+            auto poly = face.points;
+            for (const auto& plane : clip.faces) {
+                auto distance = [&](V p) {
+                    const double d = dot(p - plane.points.front(), plane.normal);
+                    return std::abs(d) <= eps ? 0. : d;
+                };
+                if (second && length(face.normal - plane.normal) < 1e-13 &&
+                    std::abs(distance(face.points.front())) <= eps) {
+                    poly.clear();
+                    break;
+                }
+                std::vector<V> next;
+                V prev = poly.back();
+                double d = distance(prev);
+                for (auto p : poly) {
+                    const double e = distance(p);
+                    if ((d > 0) != (e > 0)) next.push_back(prev + (p - prev) * (d / (d - e)));
+                    if (e <= 0) next.push_back(p);
+                    prev = p;
+                    d = e;
+                }
+                poly.swap(next);
+                if (poly.size() < 3) break;
+            }
+            for (std::size_t i = 2; i < poly.size(); ++i)
+                sum += dot(poly.front() - origin, cross(poly[i - 1] - origin, poly[i] - origin));
+        }
+    };
+    accumulate(a, b, false);
+    accumulate(b, a, true);
+    return std::abs(sum) / 6;
+}
+
 V closest_on(V p, const Face& f) {
     V answer{};
     double best = 1e100;
@@ -450,6 +501,7 @@ struct CanvasCollision::Index {
                 pb = closest_on(pa, b.solid.faces[hit.second.face]);
             CanvasContact c{x.instance_path, y.instance_path, a.index, b.index, hit.first.face,
                             hit.second.face, hit.measured,    pa,      pb};
+            if (hit.measured < 0) c.volume_mm3 = common_volume(a.solid, b.solid);
             if (!result.closest || rank(c) < rank(*result.closest)) result.closest = c;
             if (c.gap_mm <= limit + eps) result.contacts.push_back(c);
         };
@@ -588,6 +640,19 @@ void McadReviewPanel::import_idx(std::string_view data, const VerifyDocument& ve
 
 const McadReview& McadReviewPanel::decide(const std::string& id, McadSide reviewer, IdxDecision decision) {
     return bridge_->decide(id, reviewer, decision);
+}
+
+std::string McadReviewPanel::export_idx(const std::string& id) const {
+    const auto& row = diff(id);
+    require(row.request.baseline_sha256 == host_.board.board_sha256 &&
+            (row.state == McadState::PROPOSED || row.state == McadState::COUNTER_PROPOSED ||
+             row.state == McadState::ACCEPTED));
+    auto item = row.proposed;
+    if (row.counter_offset_nm) {
+        item.points.front().x += row.counter_offset_nm->x;
+        item.points.front().y += row.counter_offset_nm->y;
+    }
+    return idx_xml(idx_propose(host_.board, "edit-" + input_sha256(id), {{row.request.target, item}}));
 }
 
 std::string McadReviewPanel::commit() {

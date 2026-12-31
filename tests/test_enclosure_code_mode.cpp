@@ -349,3 +349,157 @@ TEST_CASE("Render shaded and wireframe studio panels without a device", "[enclos
     ImGui::DestroyContext(context);
 }
 #endif
+
+namespace {
+KiCadPcb live_fixture() {
+    return read_kicad_pcb(R"((kicad_pcb (version 20260206) (general (thickness 1.6))
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (gr_rect (start 0 0) (end 40 30) (layer "Edge.Cuts") (uuid "edge"))
+        (footprint "Part" (layer "F.Cu") (at 10 12 90) (uuid "chip")
+            (property "Reference" "U1") (property "Height" "2")
+            (fp_rect (start -1 -2) (end 1 2) (layer "F.CrtYd") (width 0.1)))
+        (footprint "Part" (layer "B.Cu") (at 22 12) (uuid "back")
+            (property "Reference" "J1")
+            (pad "1" smd rect (at 0 0) (size 1 2) (layers "B.Cu")))
+        (footprint "MountingHole" (layer "F.Cu") (at 6 6) (uuid "hole")
+            (property "Reference" "H1")
+            (pad "" np_thru_hole circle (at 0 0) (size 2 2) (drill 2) (layers "*.Cu" "*.Mask")))
+        (zone (net "") (layer "F.Cu") (uuid "keep")
+            (keepout (footprints not_allowed))
+            (polygon (pts (xy 2 20) (xy 5 20) (xy 5 24) (xy 2 24))))))");
+}
+
+TEST_CASE("The live studio connects footprints and the local IDX baseline", "[item867]") {
+    LiveCanvasDock dock(live_fixture());
+    auto& c = dock.board.canvas;
+    INFO(dock.board.idx_error);
+    REQUIRE(dock.panel);
+    CHECK(c.instances().size() == 2);
+    CHECK(c.view.focus_x_nm == 20000000);
+    CHECK(c.pose("J1").origin.z == Approx(-1.6));
+    CHECK(c.pose("U1").x.y == Approx(-1));
+    CHECK(dock.board.host.board.items.at("hole").kind == IdxKind::MountingHole);
+    LiveCanvasDock unsupported(fixture());
+    CHECK_FALSE(unsupported.panel);
+    CHECK_FALSE(unsupported.board.idx_error.empty());
+    CHECK_FALSE(unsupported.board.canvas.instances().empty());
+}
+} // namespace
+
+#ifdef KR_HAS_IMGUI
+#include "imgui_internal.h"
+#include <numbers>
+#include "kr/package_3d.hpp"
+#include <fstream>
+#include <filesystem>
+
+TEST_CASE("Native live dock drives the same camera and IDX review", "[item867][enclosure-code]") {
+    auto* context = ImGui::CreateContext();
+    struct Restore {
+        ~Restore() { ImGui::DestroyContext(); }
+    } restore;
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {1500, 2200};
+    io.IniFilename = nullptr;
+    io.Fonts->Build();
+    auto pcb = live_fixture();
+    GuiEnclosureStudio studio;
+    auto draw = [&](const char* button = "", const std::string& row = "") {
+        if (*button) {
+            if (!studio.live() || std::string_view(button) == "Close live assembly") {
+                auto* window = ImGui::FindWindowByName("Studio");
+                REQUIRE(window);
+                auto* ptr = &studio;
+                ImGui::ActivateItemByID(ImHashStr(button, 0, ImHashData(&ptr, sizeof(ptr), window->ID)));
+            } else {
+                ImGuiWindow* controls = nullptr;
+                for (auto* w : context->Windows)
+                    if (w->ParentWindow == ImGui::FindWindowByName("Studio") &&
+                        std::string_view(w->Name).find("##LiveControls") != std::string_view::npos)
+                        controls = w;
+                REQUIRE(controls);
+                const auto seed = row.empty() ? controls->ID : ImHashStr(row.c_str(), 0, controls->ID);
+                ImGui::ActivateItemByID(ImHashStr(button, 0, seed));
+            }
+        }
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({1300, 2100});
+        ImGui::Begin("Studio");
+        studio.draw(pcb, {}, {});
+        ImGui::End();
+        ImGui::Render();
+    };
+    draw();
+    draw("Live PCB and MCAD");
+    REQUIRE(studio.live());
+    auto& d = *studio.live();
+    REQUIRE(d.panel);
+    auto& c = d.board.canvas;
+    c.select("U1");
+    draw("3  Assembly");
+    CHECK(c.view.mode == CanvasViewMode::View3D);
+    draw("Rotate 15 deg");
+    CHECK(c.pose("U1").x.x == Approx(std::sin(std::numbers::pi / 12)));
+    draw("2  Plan");
+    CHECK(c.view.mode == CanvasViewMode::View2D);
+    d.file = "https://example.invalid/model";
+    draw("Import STEP / GLB");
+    CHECK_FALSE(d.error.empty());
+    d.file.clear();
+    draw("Load fold sidecar");
+    CHECK_FALSE(d.error.empty());
+    FootprintSpec spec;
+    REQUIRE(lookup_footprint_preset("SOIC-8", spec));
+    auto tmp = std::filesystem::temp_directory_path() / "hr-item867-test.glb";
+    {
+        std::ofstream out(tmp, std::ios::binary);
+        out << generate_package_3d(generate_footprint(spec)).glb;
+    }
+    d.file = tmp.string();
+    d.instance = "sink";
+    draw("Import STEP / GLB");
+    std::filesystem::remove(tmp);
+    INFO(d.error);
+    REQUIRE(d.error.empty());
+    CHECK(c.view.selection.contains("sink"));
+    const auto& host = d.board.host;
+    const auto original = idx_json(host.board);
+    draw("Copy baseline to editor");
+    CHECK(d.document == idx_xml(host.board));
+    auto changes = host.board.items;
+    changes.at("chip").points.front().x += 1000000;
+    d.document = idx_xml(idx_propose(host.board, "from-mcad", changes));
+    draw("Trust and preview IDX");
+    REQUIRE(d.panel->rows().size() == 1);
+    draw("Counter", "from-mcad/chip");
+    REQUIRE(d.counter == "from-mcad/chip");
+    d.edit = {2000000, 0, 0, 0};
+    draw("Send counter");
+    REQUIRE(d.panel->rows().size() == 2);
+    draw("Export IDX to editor", "local-1");
+    CHECK(read_idx_xml(d.document).items.at("chip").points[0].x == 12000000);
+    draw("Accept", "local-1");
+    CHECK(idx_json(host.board) == original);
+    draw("Commit");
+    CHECK(host.board.items.at("chip").points[0].x == 12000000);
+    draw("Roll back");
+    CHECK(idx_json(host.board) == original);
+    for (auto key : {"hole", "edge", "keep", "chip"}) {
+        d.target = key;
+        d.edit = std::array<int, 4>{1000000, 0, 0, 0};
+        if (d.target == "edge") d.edit = {0, 0, 45000000, 30000000};
+        if (d.target == "keep") d.edit = {3000000, 20000000, 6000000, 24000000};
+        auto id = "local-" + std::to_string(d.panel->rows().size());
+        draw("Propose");
+        INFO(d.error);
+        REQUIRE(d.error.empty());
+        draw("Reject", id);
+        REQUIRE(d.panel->diff(id).state == McadState::REJECTED);
+    }
+    draw("Commit");
+    CHECK_FALSE(d.error.empty());
+    CHECK(idx_json(host.board) == original);
+    draw("Close live assembly");
+    REQUIRE_FALSE(studio.live());
+}
+#endif

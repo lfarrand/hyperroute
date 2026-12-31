@@ -4,6 +4,7 @@
 
 #include "kr/enclosure_code_mode.hpp"
 #include "kr/gui_theme.hpp"
+#include "kr/live_pcb_canvas.hpp"
 
 #include <functional>
 
@@ -19,6 +20,19 @@ struct EnclosurePreviewTriangle {
     std::array<Vec2, 3> points;
     double depth, light;
     unsigned edges; // bit i starts a visible crease at points[i]
+};
+
+struct LiveCanvasDock {
+    explicit LiveCanvasDock(const KiCadPcb& pcb);
+    LiveCanvasDock(const LiveCanvasDock&) = delete;
+    LiveCanvasDock& operator=(const LiveCanvasDock&) = delete;
+    LiveBoard board;
+    std::unique_ptr<McadReviewPanel> panel;
+    std::string file, instance, document, target, counter, error;
+    int kind = 0;
+    std::array<int, 4> edit{};
+    void draw();
+    void draw_review();
 };
 
 class GuiEnclosureStudio {
@@ -38,21 +52,23 @@ class GuiEnclosureStudio {
     void orbit(double dx, double dy, double wheel);
     std::vector<EnclosurePreviewTriangle> preview(double width, double height) const;
     bool wireframe = false;
+    LiveCanvasDock* live() { return live_.get(); }
 
     // Define KR_HAS_IMGUI for the panel implementation. Increment revision
     // on board edits so that unchanged scripts follow live placement changes.
     void draw(const KiCadPcb&, const GuiThemeTokens&, const ExportHook&, size_t revision = 0);
 
   private:
-    EnclosureCodeOptions options_;
-    std::array<char, 65537> buffer_{};
-    std::optional<EnclosureSolid> solid_;
-    std::vector<unsigned> edges_;
-    std::string diagnostic_, export_error_;
-    size_t error_line_ = 0;
-    std::optional<size_t> revision_;
-    EnclosurePreset preset_ = EnclosurePreset::Custom;
-    double yaw_ = -.6, pitch_ = .65, zoom_ = 1;
+      std::unique_ptr<LiveCanvasDock> live_;
+      EnclosureCodeOptions options_;
+      std::array<char, 65537> buffer_{};
+      std::optional<EnclosureSolid> solid_;
+      std::vector<unsigned> edges_;
+      std::string diagnostic_, export_error_;
+      size_t error_line_ = 0;
+      std::optional<size_t> revision_;
+      EnclosurePreset preset_ = EnclosurePreset::Custom;
+      double yaw_ = -.6, pitch_ = .65, zoom_ = 1;
 };
 
 } // namespace kr
