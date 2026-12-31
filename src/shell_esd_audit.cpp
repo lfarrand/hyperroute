@@ -66,10 +66,12 @@ std::optional<Vec2> trace_shell(const KiCadPcb& pcb, const ShellEsdOptions& opt,
         s.via_h = opt.via_nh * 1e-9;
         std::set<std::pair<double, double>> vias;
         for (const auto& via : pcb.vias) {
-            if (via.net_name != net || !via.spans_layer(opt.layer)) continue;
+            if (via.net_name != net || !via.spans_layer(opt.layer) || !via.spans_layer(fp->layer)) continue;
             for (const auto* p : tabs) {
-                if (via.spans_layer(fp->layer) && norm(via.position_um - p->position_um) <= opt.stitch_radius_mm * 1000)
+                if (norm(via.position_um - p->position_um) <= opt.stitch_radius_mm * 1000) {
                     vias.emplace(via.position_um.x, via.position_um.y);
+                    break;
+                }
             }
         }
         s.stitching_vias = static_cast<unsigned>(vias.size());
@@ -80,6 +82,8 @@ std::optional<Vec2> trace_shell(const KiCadPcb& pcb, const ShellEsdOptions& opt,
 
     // Accept one fitted resistor and one fitted capacitor in parallel.
     // An extra branch makes the discharge path uncertain.
+    std::optional<double> resistance, capacitance;
+    std::string capacitor;
     Vec2 source;
     for (const auto& part : pcb.footprints) {
         if (part.dnp || &part == fp) continue;
@@ -90,20 +94,23 @@ std::optional<Vec2> trace_shell(const KiCadPcb& pcb, const ShellEsdOptions& opt,
             if (other.net_name != opt.ground_net) return {};
             const auto value = parse_passive_value(part.value, part.reference);
             if (!value) return {};
-            if (value->resistance_ohm && !s.bleed_ohm) {
-                s.bleed_ohm = value->resistance_ohm;
-            } else if (value->capacitance_f && !s.capacitance_f) {
-                s.capacitance_f = value->capacitance_f;
-                out.capacitor = part.reference;
+            if (value->resistance_ohm && !resistance) {
+                resistance = value->resistance_ohm;
+            } else if (value->capacitance_f && !capacitance) {
+                capacitance = value->capacitance_f;
+                capacitor = part.reference;
                 source = other.position_um;
-                const auto rating = opt.capacitor_ratings_v.find(part.reference);
-                if (rating != opt.capacitor_ratings_v.end()) s.rating_v = rating->second;
             } else {
                 return {};
             }
         }
     }
     s.traced = true;
+    s.bleed_ohm = resistance;
+    s.capacitance_f = capacitance;
+    out.capacitor = capacitor;
+    const auto rating = opt.capacitor_ratings_v.find(capacitor);
+    if (rating != opt.capacitor_ratings_v.end()) s.rating_v = rating->second;
     return source;
 }
 
@@ -132,10 +139,18 @@ std::optional<Plane> make_plane(const KiCadPcb& pcb, const ShellEsdOptions& opt)
     auto& sheet = plane.sheet;
     sheet.width = static_cast<int>(w);
     sheet.height = static_cast<int>(h);
+    std::set<std::string> labels;
     for (const auto& [ref, number] : opt.exit_pads) {
-        const auto* pad = pcb.find_pad(ref, number);
-        if (!pad || pad->net_name != opt.ground_net || pcb.find_footprint(ref)->dnp) return {};
-        sheet.exits.push_back(plane.cell(pad->position_um));
+        const auto* fp = pcb.find_footprint(ref);
+        if (!fp || fp->dnp || !labels.insert(ref + "." + number).second) return {};
+        const KiCadPad* exit = nullptr;
+        for (const auto& pad : fp->pads) {
+            if (pad.pad_number != number) continue;
+            if (exit || pad.net_name != opt.ground_net) return {};
+            exit = &pad;
+        }
+        if (!exit) return {};
+        sheet.exits.push_back(plane.cell(exit->position_um));
     }
     for (const auto& [ref, limit] : opt.sensitive_ic_a) {
         const auto* part = board.find_part(ref);
@@ -198,6 +213,9 @@ void check_stress(EmcAuditReport& report, const ShellEsdResult& shell, double li
         if (!peak.assessed)
             finding(report, shell, EmcRuleKind::Unassessed, "The shell voltage spike is unknown.",
                     "Check the local stitching vias and the inductance values.");
+    } else if (!positive(s.rating_v.value_or(0))) {
+        finding(report, shell, EmcRuleKind::Unassessed, "The voltage rating of " + shell.capacitor +
+                " is missing or invalid.", "Supply a positive capacitor voltage rating.");
     } else if (!peak.assessed || !shell.contact_4kv.assessed) {
         finding(report, shell, EmcRuleKind::Unassessed, "The capacitor stress check is incomplete for " +
                 shell.capacitor + ".", "Supply a valid voltage rating and RC values.");
