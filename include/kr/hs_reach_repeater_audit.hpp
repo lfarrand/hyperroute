@@ -6,6 +6,7 @@
 #include "kr/xsignal.hpp"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -13,7 +14,7 @@ namespace kr {
 
 // Use the sum of the conductor and dielectric losses at Nyquist.
 struct HsTraceLoss {
-    double db_per_in, jitter_ps_per_mm;
+    double db_per_in = 0, jitter_ps_per_mm = 0;
 };
 
 struct HsReachRules {
@@ -21,7 +22,7 @@ struct HsReachRules {
     double rate_mbps = 0;
     double launch_jitter_ps = 0;
     EyeBudget port{}, far_end{};
-    LossSpan cable{};
+    std::optional<LossSpan> cable; // Supply an explicit zero for a lossless cable.
     std::map<std::string, HsTraceLoss> layers;
     double via_loss_db = 0, via_jitter_ps = 0; // Per traversed barrel.
 

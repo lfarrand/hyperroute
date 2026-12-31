@@ -55,6 +55,8 @@ bool excess_conversion(const DifferentialChoke& choke, double low, double high) 
 } // namespace
 
 HsReachReport audit_hs_reach(const KiCadPcb& pcb, const XSignalSpec& path, const HsReachRules& rules) {
+    if (!rules.cable || rules.cable->via || !rules.cable->series_ref.empty())
+        return refuse("Supply a cable model for the far end.");
     XSignalAuditOptions options;
     options.read_board_properties = false;
     const auto audit = audit_xsignals(pcb, {path}, {}, options);
@@ -66,7 +68,7 @@ HsReachReport audit_hs_reach(const KiCadPcb& pcb, const XSignalSpec& path, const
         return refuse("Supply one model for each series part.");
 
     ReachModel model{rules.usb4, rules.rate_mbps, rules.launch_jitter_ps,
-                     rules.port, rules.far_end, rules.cable, {}};
+                     rules.port, rules.far_end, *rules.cable, {}};
     HsReachReport report;
     std::set<std::string> series_pins;
     std::string source = signal.start_pin;
@@ -104,16 +106,18 @@ HsReachReport audit_hs_reach(const KiCadPcb& pcb, const XSignalSpec& path, const
 
     // A shunt does not appear in the series list. Require a model for
     // each extra data pin, even if its reference does not start with D.
+    std::set<std::string> fitted_pins;
     std::set<std::string> attached;
     for (const auto& fp : pcb.footprints) {
         for (const auto& pad : fp.pads) {
             if (std::ranges::find(signal.net_names, pad.net_name) == signal.net_names.end()) continue;
             const auto pin = fp.reference + "-" + pad.pad_number;
+            if (!fp.dnp && !fitted_pins.insert(pin).second) return refuse("Duplicate data pin " + pin);
             if (series_pins.contains(pin) || endpoint(pad, signal.start_pin) || endpoint(pad, signal.end_pin)) {
                 if (fp.dnp) return refuse("The path uses an unfitted part at " + pin);
                 continue;
             }
-            if (!fp.dnp && !attached.insert(pin).second) return refuse("Duplicate data pin " + pin);
+            if (!fp.dnp) attached.insert(pin);
         }
     }
     for (const auto& pin : attached) {

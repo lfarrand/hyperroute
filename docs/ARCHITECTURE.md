@@ -2830,7 +2830,8 @@ The audit puts each trace and via before the receiver on its net.
 The reach calculator checks each repeater input. A redriver keeps the
 incoming jitter and adds its own jitter. A retimer starts a new clock
 segment after the input check. A failed input stays in the report.
-The port and the far end of the cable have separate limits. The locations
+The port and the far end of the cable have separate limits. Give the cable
+loss and jitter explicitly, even if both values are zero. The locations
 give the clock source and receiver for each eye. USB4 permits at most
 two retimers. The last active part cannot be a redriver.
 

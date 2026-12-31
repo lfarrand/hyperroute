@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <limits>
 
 namespace {
@@ -36,7 +37,7 @@ struct Lane {
         rules.launch_jitter_ps = 1;
         rules.port = {6, 6};
         rules.far_end = {9, 8};
-        rules.cable = {0, 0, 3, 2};
+        rules.cable = LossSpan{0, 0, 3, 2};
         rules.layers["F.Cu"] = {1, 1 / 25.4};
         rules.layers["B.Cu"] = {2, 2 / 25.4};
         pin("CPU", "1");
@@ -154,6 +155,11 @@ TEST_CASE("Each receiver checks its own clock segment", "[item801]") {
 
 TEST_CASE("USB4 checks the last active device and the retimer count", "[item801]") {
     Lane lane;
+    SECTION("A single redriver cannot drive the port") {
+        lane.repeat("U1", "A", false);
+        lane.port();
+        CHECK(has(lane.run(), "si.usb4_redriver_last_before_port"));
+    }
     SECTION("A passive device after a redriver cannot make it legal") {
         lane.repeat("U1", "A", false);
         lane.trace();
@@ -271,6 +277,11 @@ TEST_CASE("The choke needs differential and mixed-mode data across the band", "[
     CHECK(again.channel.eyes.at(0).loss_db == ratio.channel.eyes.at(0).loss_db);
     samples[1].scd21_db = -32;
     CHECK(lane.run().channel.status == "pass");
+    // A violation outside the band does not apply. Interpolate at the edge.
+    samples = {{100, -2, -21}, {200, -2, -30}, {300, -2, -35}, {720, -1, -40}, {900, -1, -20}};
+    CHECK(lane.run().channel.status == "pass");
+    samples[1].scd21_db = -29;
+    CHECK(has(lane.run(), "si.cmc_mode_conversion"));
     samples[1].scd21_db = -15;
     CHECK(lane.run().channel.issues == std::vector<std::string>{"si.cmc_mode_conversion"});
 }
@@ -279,6 +290,15 @@ TEST_CASE("A stale series model cannot bypass an input check", "[item801]") {
     Lane lane;
     lane.repeat("U1", "A");
     lane.port();
+    SECTION("No cable data") { lane.rules.cable.reset(); }
+    SECTION("A via cannot replace a cable") { lane.rules.cable->via = true; }
+    SECTION("Duplicate pin on a series part") {
+        auto duplicate = lane.pcb.footprints[1];
+        duplicate.pads.resize(1);
+        duplicate.pads.front().position_um.y += 1000;
+        lane.pcb.footprints.push_back(duplicate);
+        CHECK(lane.run().refusal == "Duplicate data pin U1-1");
+    }
     SECTION("Open path") { lane.pcb.segments.clear(); }
     SECTION("Unfitted repeater") { lane.pcb.footprints[1].dnp = true; }
     SECTION("Missing model") { lane.rules.series.clear(); }
