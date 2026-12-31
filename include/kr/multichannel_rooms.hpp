@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #pragma once
+
 #include "kr/channel_arrays.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/schematic_writer.hpp"
+#include "kr/zone_refill_preview.hpp"
 
+#include <filesystem>
 #include <map>
 #include <set>
 
 namespace kr {
+
 using RoomNames = std::map<std::string, std::string>;
 struct ChannelInstance {
     std::string path;
@@ -32,6 +37,7 @@ struct BoardRoom {
     std::string name, binding; // channel path or design block
     std::vector<Vec2> boundary_um;
     RoomNames overrides = {};
+    std::string scope() const;
     RuleAreaSpec rule_area() const;
     bool contains(Vec2 point) const;
     bool contains(const Shape &shape) const;
@@ -65,4 +71,55 @@ struct DesignSnippet {
 // Paste requires an exact pin/net contract after parameter expansion.
 std::string archive_snippet(const DesignSnippet &snippet);
 DesignSnippet paste_snippet(std::string_view archive, const RoomNames &parameters, const RoomNames &expected_pin_nets);
-} // namespace kr
+
+struct RepeatCircuit {
+    RepeatSheet sheet;  // Leave refs and nets empty to derive them from the pins.
+    std::vector<SchematicComponent> parts;
+    Vec2 origin_um{}, size_um{}, pitch_um{};
+};
+
+struct RoomChannel {
+    BoardRoom room;
+    ChannelArraySlice slice;
+    std::map<std::string, SchematicComponent> parts;  // Role to compiled component.
+    RoomNames nets;  // Pin net in the template to physical net.
+    std::set<std::string> shared;
+};
+
+// Use one sheet definition for each range. Replace room boundaries for manual rooms.
+std::vector<RoomChannel> compile_circuits(const std::vector<RepeatCircuit>& sheets);
+
+struct RoomTransform {
+    Vec2 offset_um{};  // Rotate about (0,0) first. Then add the offset.
+    int quarter_turns = 0;  // From +X towards +Y in board coordinates.
+    Vec2 apply(Vec2 point) const;
+};
+
+struct CircuitTarget {
+    RoomChannel channel;
+    RoomTransform transform;
+};
+
+struct RoomCommand {
+    std::string before, after;
+    std::string apply(std::string_view board, bool undo = false) const;
+};
+
+// The destination footprints must exist. The target rooms must have no routed copper.
+RoomCommand copy_room_formats(const ZoneRefillInput& board, const RoomChannel& source,
+                              const std::vector<CircuitTarget>& targets,
+                              const ZoneRefillRunner& runner = kicad_zone_runner());
+
+struct SnippetPaste {
+    std::string schematic;  // New sheet document.
+    RoomCommand pcb;
+};
+
+// Store one complete leaf sheet and its board in each local library file.
+void save_design_snippet(const std::filesystem::path& file, const std::string& schematic,
+                         const ZoneRefillInput& board, const ZoneRefillRunner& runner = kicad_zone_runner());
+SnippetPaste paste_design_snippet(const std::filesystem::path& file, const ZoneRefillInput& destination,
+                                  const RoomNames& refs, const RoomNames& nets, RoomTransform transform,
+                                  const ZoneRefillRunner& runner = kicad_zone_runner());
+
+}  // namespace kr

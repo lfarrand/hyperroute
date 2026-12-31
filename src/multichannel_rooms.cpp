@@ -3,8 +3,12 @@
 #include "kr/multichannel_rooms.hpp"
 #include "kr/input_sha256.hpp"
 
+#include "kr/checkpoint.hpp"
+
+#include <algorithm>
 #include <charconv>
 #include "kr/portable_from_chars.hpp"
+#include <fstream>
 #include <stdexcept>
 
 namespace kr {
@@ -78,9 +82,12 @@ struct RepeatParser {
 
 std::string net_at(const RepeatSheet &spec, const std::string &name, int i, int first, int last) {
     const auto dots = name.find("..");
-    if (dots == name.npos)
+    if (dots == name.npos) {
+        require_room(name.find_first_of("[]") == name.npos, "invalid bus range");
         return spec.shared.contains(name) ? name
                                           : substitute(spec.net_format, {{"net", name}, {"index", std::to_string(i)}});
+    }
+    require_room(dots > 0 && !spec.shared.contains(name), "invalid bus range");
     const bool bus = name.ends_with(']');
     const std::string suffix = bus ? "]" : "";
     const auto begin = name.find_last_not_of("0123456789", dots - 1);
@@ -117,13 +124,14 @@ void check_boundary(const BoardRoom &room) {
     double area = 0;
     for (size_t i = 0; i < p.size(); ++i) {
         Vec2 a = p[i], b = p[(i + 1) % p.size()];
-        require_room(finite_point(a) && norm(a - b) > 0, "invalid room vertex");
+        require_room(finite_point(a) && norm(a - b) > 0 &&
+                         (cross(b-a, p[(i+2)%p.size()]-b) != 0 || dot(b-a, p[(i+2)%p.size()]-b) > 0), "invalid room vertex");
         area += cross(a, b);
         for (size_t j = i + 2; j < p.size(); ++j)
             if (i || j + 1 != p.size())
                 require_room(!segments_intersect(a, b, p[j], p[(j + 1) % p.size()]), "crossed room");
     }
-    require_room(!room.name.empty() && !room.binding.empty() && std::isfinite(area) && area != 0, "invalid room");
+    require_room(!room.name.empty() && !room.binding.empty() && p.size() >= 3 && std::isfinite(area) && area != 0, "invalid room");
 }
 } // namespace
 
@@ -131,6 +139,9 @@ std::vector<ChannelInstance> compile_channels(const RepeatSheet &sheet) {
     RepeatParser parser{sheet.expression, sheet.count, {}, {}};
     parser.parse();
     require_room(parser.rest.empty(), "trailing repeat input");
+    require_room(!sheet.refs.empty() && !sheet.nets.empty(), "empty channel definition");
+    for (const auto& name : sheet.shared)
+        require_room(std::find(sheet.nets.begin(), sheet.nets.end(), name) != sheet.nets.end(), "unknown shared net");
     std::vector<std::string> paths{parser.sheet};
     for (auto it = parser.ranges.rbegin(); it != parser.ranges.rend(); ++it) {
         std::vector<std::string> next;
@@ -172,10 +183,19 @@ ChannelMapping channel_mapping(const ChannelInstance &from, const ChannelInstanc
     return {bijection(from.refs, to.refs), bijection(from.nets, to.nets)};
 }
 
-RuleAreaSpec BoardRoom::rule_area() const {
+std::string BoardRoom::scope() const {
     check_boundary(*this);
+    require_room(!name.empty() && name.find_first_of("*?'\\") == name.npos &&
+                     std::none_of(name.begin(), name.end(), [](unsigned char ch) { return ch < 32; }),
+                 "invalid room name");
+    return "InRoom('" + name + "')";
+}
+
+RuleAreaSpec BoardRoom::rule_area() const {
+    scope();
     RuleAreaSpec area;
     area.name = name;
+    area.is_room = true;
     area.outline_um = boundary_um;
     return area;
 }
@@ -418,7 +438,7 @@ std::string archive_snippet(const DesignSnippet &s) {
     return input_sha256(payload) + payload;
 }
 
-DesignSnippet paste_snippet(std::string_view archive, const RoomNames &parameters, const RoomNames &expected) {
+static DesignSnippet unpack(std::string_view archive, const RoomNames* parameters) {
     require_room(archive.size() >= 64 && input_sha256(archive.substr(64)) == archive.substr(0, 64),
                  "snippet digest mismatch");
     archive.remove_prefix(64);
@@ -436,7 +456,7 @@ DesignSnippet paste_snippet(std::string_view archive, const RoomNames &parameter
         require_room(size <= archive.size(), "truncated snippet");
         auto str = archive.substr(0, size);
         archive.remove_prefix(size);
-        return substitute(str, parameters, "${");
+        return parameters ? substitute(str, *parameters, "${") : std::string(str);
     };
     auto count = [&]() {
         size_t n = 0;
@@ -464,7 +484,8 @@ DesignSnippet paste_snippet(std::string_view archive, const RoomNames &parameter
     check_boundary(s.room);
     table(s.room.overrides);
     table(s.pin_nets);
-    require_room(archive.empty() && !s.schematic.empty() && s.pin_nets == expected, "incompatible pinout");
+    require_room(archive.empty() && !s.schematic.empty(), "invalid snippet");
+    const auto& expected = s.pin_nets;
     const auto board = read_kicad_pcb(s.pcb);
     RoomNames actual;
     for (auto &fp : board.footprints)
@@ -485,4 +506,395 @@ DesignSnippet paste_snippet(std::string_view archive, const RoomNames &parameter
         if (!zone.is_keepout) require_room(nets.contains(zone.net_name), "snippet pour has no compatible pin");
     return s;
 }
-} // namespace kr
+
+DesignSnippet paste_snippet(std::string_view archive, const RoomNames &parameters, const RoomNames &expected) {
+    auto snippet = unpack(archive, &parameters);
+    require_room(snippet.pin_nets == expected, "incompatible pinout");
+    return snippet;
+}
+
+namespace {
+RoomNames pins(const SchematicComponent& part) {
+    RoomNames result;
+    for (const auto& pin : part.pins)
+        require_room(!pin.number.empty() && !pin.net_name.empty() &&
+                         result.emplace(pin.number, pin.net_name).second, "invalid pin on " + part.reference);
+    require_room(!result.empty(), "missing pins");
+    return result;
+}
+
+RoomNames references(const RoomChannel& channel) {
+    RoomNames result;
+    for (const auto& [role, part] : channel.parts) result.emplace(role, part.reference);
+    return result;
+}
+
+void check_roles(const RoomChannel& source, const RoomChannel& target) {
+    const auto nets = bijection(source.nets, target.nets);
+    bijection(references(source), references(target));
+    require_room(source.shared == target.shared, "different shared nets");
+    for (const auto& net : source.shared)
+        require_room(nets.contains(net) && nets.at(net) == net, "changed shared net");
+    for (const auto& [role, part] : source.parts) {
+        const auto& other = target.parts.at(role);
+        auto expected = pins(part);
+        for (auto& [number, net] : expected) {
+            require_room(nets.contains(net), "missing pin net");
+            net = nets.at(net);
+        }
+        require_room(part.value == other.value && part.footprint == other.footprint && part.dnp == other.dnp &&
+                         expected == pins(other), "non-isomorphic role " + role);
+    }
+}
+
+}  // namespace
+
+std::vector<RoomChannel> compile_circuits(const std::vector<RepeatCircuit>& sheets) {
+    std::vector<RoomChannel> result;
+    std::map<std::string, size_t> first;
+    std::set<std::string> paths, refs, local, shared;
+    for (const auto& spec : sheets) {
+        auto sheet = spec.sheet;
+        std::set<std::string> roles, nets;
+        for (const auto& part : spec.parts) {
+            require_room(roles.insert(part.reference).second, "duplicate role");
+            for (const auto& [number, net] : pins(part)) nets.insert(net);
+        }
+        auto derive = [](auto& names, const auto& expected) {
+            if (names.empty()) names.assign(expected.begin(), expected.end());
+            require_room(std::set<std::string>(names.begin(), names.end()) == expected, "incomplete sheet definition");
+        };
+        derive(sheet.refs, roles);
+        derive(sheet.nets, nets);
+        require_room(spec.size_um.x > 0 && spec.size_um.y > 0, "invalid room size");
+        size_t slot = 0;
+        for (auto& instance : compile_channels(sheet)) {
+            auto& c = result.emplace_back();
+            c.room.name = c.room.binding = instance.path;
+            require_room(paths.insert(instance.path).second, "overlapping channel ranges");
+            const Vec2 a = spec.origin_um + spec.pitch_um * static_cast<double>(slot++), b = a + spec.size_um;
+            c.room.boundary_um = {a, {b.x, a.y}, b, {a.x, b.y}};
+            c.room.scope();
+            c.slice = instance.slice;
+            c.shared = sheet.shared;
+            c.nets = instance.nets;
+            for (const auto& [key, name] : c.nets) {
+                if (c.shared.contains(key)) {
+                    require_room(!local.contains(name), "shared net collision");
+                    shared.insert(name);
+                } else {
+                    require_room(!shared.contains(name) && local.insert(name).second, "duplicate local net");
+                }
+            }
+            for (auto part : spec.parts) {
+                const auto role = part.reference;
+                part.reference = instance.refs.at(role);
+                require_room(refs.insert(part.reference).second, "duplicate reference " + part.reference);
+                part.uuid = deterministic_schematic_uuid(instance.path, role);
+                part.path = "/" + deterministic_schematic_uuid("Repeat", instance.path) + "/" + part.uuid;
+                part.sheetname = "/" + instance.path + "/";
+                for (auto& pin : part.pins) pin.net_name = c.nets.at(pin.net_name);
+                c.parts.emplace(role, std::move(part));
+            }
+            auto entry = first.emplace(instance.path.substr(0, instance.path.find('/')), result.size() - 1);
+            check_roles(result.at(entry.first->second), c);
+        }
+    }
+    require_room(!result.empty(), "missing sheet");
+    return result;
+}
+
+Vec2 RoomTransform::apply(Vec2 p) const {
+    require_room(quarter_turns >= 0 && quarter_turns < 4 && finite_point(offset_um), "invalid transform");
+    for (int i = 0; i < quarter_turns; ++i) p = {-p.y, p.x};
+    return p + offset_um;
+}
+
+std::string RoomCommand::apply(std::string_view board, bool undo) const {
+    require_room(board == (undo ? after : before), "stale room command");
+    return undo ? before : after;
+}
+
+namespace {
+std::string verified(const ZoneRefillInput& input, const ZoneRefillRunner& runner) {
+    const auto board = read_kicad_pcb(input.board);
+    if (board.zones.empty()) {
+        auto view = check_saved_board(input, runner);
+        require_room(view.opens.empty() && view.violations.empty(), "room DRC failed");
+        return input.board;
+    }
+    ZoneRefillPreview preview(input);
+    auto result = preview.begin().run(runner);
+    require_room(result.status() == ZoneRefillStatus::Verified && result.refilled().opens.empty() &&
+                     result.refilled().violations.empty() && preview.apply(result),
+                 "room refill or DRC failed: " + result.reason());
+    return preview.saved_bytes();
+}
+
+const KiCadFootprint& footprint(const KiCadPcb& board, const SchematicComponent& part) {
+    const auto* fp = board.find_footprint(part.reference);
+    require_room(fp && fp->library_id == part.footprint && fp->value == part.value && fp->dnp == part.dnp &&
+                     std::count_if(board.footprints.begin(), board.footprints.end(),
+                         [&](const auto& f) { return f.reference == part.reference; }) == 1,
+                 "missing or different component " + part.reference);
+    auto expected = pins(part);
+    for (const auto& pad : fp->pads) {
+        auto entry = expected.extract(pad.pad_number);
+        require_room(entry && entry.mapped() == pad.net_name, "wrong pad binding " + part.reference);
+    }
+    require_room(expected.empty(), "missing pad " + part.reference);
+    return *fp;
+}
+
+void check_placement(const KiCadPcb& board, const RoomChannel& channel) {
+    channel.room.scope();
+    for (const auto& [role, part] : channel.parts) {
+        const auto& fp = footprint(board, part);
+        require_room(channel.room.contains(fp.position_um), "component outside room");
+        for (const auto& pad : fp.pads)
+            require_room(channel.room.contains(pad.copper_shape_world()), "pad outside room");
+    }
+}
+
+using Copper = std::map<size_t, std::string>;
+
+// A cut through a copper item makes ownership ambiguous. Reject the whole edit.
+Copper copper(const KiCadPcb& board, const BoardRoom* room = nullptr) {
+    Copper items;
+    const auto area = room ? Shape::polygon(room->boundary_um) : Shape{};
+    auto add = [&](const auto& item, const Shape& shape) {
+        if (room && dist_shape_shape(area, shape) > kZeroGap) return;
+        require_room(!room || room->contains(item), "copper crosses room boundary");
+        items.emplace(item.top_level_index, item.net_name);
+    };
+    for (const auto& track : board.segments)
+        add(track, Shape::capsule(track.start_um, track.end_um, track.width_um / 2));
+    for (const auto& via : board.vias) add(via, Shape::circle(via.position_um, via.size_um / 2));
+    for (const auto& arc : board.arcs) {
+        if (room && arc.distance_to_shape_um(area) > arc.width_um / 2 + kZeroGap) continue;
+        require_room(!room || room->contains(arc), "arc crosses room boundary");
+        items.emplace(arc.top_level_index, arc.net_name);
+    }
+    for (const auto& zone : board.zones) {
+        if (zone.is_keepout && room) continue;
+        const auto& node = board.root.items.at(zone.top_level_index);
+        require_room(!zone.is_keepout && !zone.layers.empty() && zone.outline_um.size() >= 3 &&
+                         node.find_all("polygon").size() == 1 + zone.cutouts_um.size() &&
+                         node.find_all("filled_polygon").size() == zone.filled_polygons.size(),
+                     "invalid pour");
+        add(zone, zone.area());
+    }
+    return items;
+}
+
+std::string decimal(double value) {
+    char buf[64];
+    auto end = std::to_chars(buf, buf + sizeof buf, value, std::chars_format::fixed, 6);
+    require_room(std::isfinite(value) && end.ec == std::errc{}, "invalid board coordinate");
+    return {buf, end.ptr};
+}
+
+// Patch the native records. Keep pad stacks, thermal settings and all polygon rings.
+struct Transfer {
+    const KiCadPcb& board;
+    const RoomNames& nets;
+    RoomTransform transform;
+    std::string scope;
+
+    std::string record(size_t index, const KiCadFootprint* pose = nullptr, const std::string& ref = {}) const {
+        const auto& root = board.root.items.at(index);
+        auto text = board.raw_text.substr(root.byte_start, root.byte_end - root.byte_start);
+        const bool clone = !scope.empty();
+        auto replace = [&](const KiCadSExpr& node, const std::string& value) {
+            text.replace(node.byte_start - root.byte_start, node.byte_end - node.byte_start, value);
+        };
+        const auto* placed = pose ? board.find_footprint(ref) : nullptr;
+        const double delta = (placed && !clone ? pose->rotation_deg - placed->rotation_deg : 0) -
+                             90.0 * transform.quarter_turns;
+        auto visit = [&](auto& self, const KiCadSExpr& parent) -> void {
+            for (auto it = parent.items.rbegin(); it != parent.items.rend(); ++it) {
+                const auto& node = *it;
+                if (!node.is_list) continue;
+                const auto& key = node.head();
+                if (key == "uuid" && clone) {
+                    replace(node.items.at(1), quote_kicad_string(deterministic_schematic_uuid(
+                        scope, std::to_string(index) + "/" + node.atom_at(1))));
+                } else if (key == "net" && clone) {
+                    const auto& name = node.atom_at(1);
+                    require_room(node.size() == 2 && nets.contains(name), "unknown copper net " + name);
+                    replace(node.items.at(1), quote_kicad_string(nets.at(name)));
+                } else if (key == "property" && node.atom_at(1) == "Reference" && clone) {
+                    self(self, node);
+                    replace(node.items.at(2), quote_kicad_string(ref));
+                } else if (key == "at" && pose && (&parent == &root || parent.head() == "pad")) {
+                    const auto angle = &parent == &root ? pose->rotation_deg - 90 * transform.quarter_turns :
+                                       (node.size() > 3 ? node.number_at(3) : 0) + delta;
+                    const auto p = &parent == &root ? transform.apply(pose->position_um) :
+                                   Vec2{node.number_at(1) * 1000, node.number_at(2) * 1000};
+                    replace(node, "(at " + decimal(p.x / 1000) + " " + decimal(p.y / 1000) + " " + decimal(angle) + ")");
+                } else if (!pose && (key == "xy" || (&parent == &root &&
+                           (key == "start" || key == "end" || key == "mid" || key == "at")))) {
+                    auto p = transform.apply({node.number_at(1) * 1000, node.number_at(2) * 1000});
+                    replace(node, "(" + key + " " + decimal(p.x / 1000) + " " + decimal(p.y / 1000) + ")");
+                } else {
+                    self(self, node);
+                }
+            }
+        };
+        visit(visit, root);
+        return text;
+    }
+
+    void append(KiCadEditSet& edits, const Copper& items) const {
+        for (const auto& [index, name] : items) {
+            require_room(nets.contains(name), "missing copper mapping " + name);
+            edits.append_raw_elements.push_back(record(index));
+        }
+    }
+};
+
+void check_pad_layout(const KiCadFootprint& source, const KiCadFootprint& target) {
+    require_room(!target.locked && source.layer == target.layer, "locked target or different board side");
+    for (const auto& a : source.pads) {
+        auto it = std::find_if(target.pads.begin(), target.pads.end(),
+                               [&](const auto& b) { return a.pad_number == b.pad_number; });
+        require_room(it != target.pads.end() && a.pad_shape == it->pad_shape && a.pad_type == it->pad_type &&
+                         a.copper_layers == it->copper_layers && norm(a.size_um - it->size_um) <= kZeroGap &&
+                         norm(a.local_position_um - it->local_position_um) <= kZeroGap &&
+                         std::abs(std::remainder(a.rotation_deg - source.rotation_deg -
+                                                (it->rotation_deg - target.rotation_deg), 360.)) <= kZeroGap,
+                     "different pad layout");
+    }
+}
+
+void check_count(const KiCadPcb& before, const KiCadPcb& after, size_t added) {
+    require_room(copper(after).size() == copper(before).size() + added, "incomplete copper transfer");
+}
+}  // namespace
+
+RoomCommand copy_room_formats(const ZoneRefillInput& input, const RoomChannel& source,
+                              const std::vector<CircuitTarget>& targets, const ZoneRefillRunner& runner) {
+    const auto board = read_kicad_pcb(input.board);
+    require_room(board.uses_named_nets && !targets.empty() && !source.parts.empty(), "invalid room copy");
+    check_placement(board, source);
+    const auto items = copper(board, &source.room);
+    KiCadEditSet edits;
+    std::set<std::string> rooms, refs, nets;
+    auto claim = [&](const RoomChannel& c) {
+        require_room(rooms.insert(c.room.binding).second, "duplicate channel");
+        for (const auto& [role, part] : c.parts)
+            require_room(refs.insert(part.reference).second, "duplicate component");
+        for (const auto& [role, name] : c.nets)
+            require_room(c.shared.contains(role) || nets.insert(name).second, "channels share a local net");
+    };
+    claim(source);
+    for (const auto& [channel, transform] : targets) {
+        channel.room.scope();
+        check_roles(source, channel);
+        claim(channel);
+        require_room(copper(board, &channel.room).empty(), "target already has copper");
+        const auto map = bijection(source.nets, channel.nets);
+        for (const auto& [role, part] : source.parts) {
+            const auto& fp = footprint(board, part);
+            const auto& target = footprint(board, channel.parts.at(role));
+            check_pad_layout(fp, target);
+            edits.replace_top_level_raw.emplace_back(target.top_level_index,
+                Transfer{board, map, transform, {}}.record(target.top_level_index, &fp, target.reference));
+        }
+        Transfer{board, map, transform, channel.room.binding}.append(edits, items);
+    }
+    auto staged = input;
+    staged.board = board.write_with_edits(edits);
+    const auto result = read_kicad_pcb(staged.board);
+    check_count(board, result, items.size() * targets.size());
+    for (const auto& target : targets) {
+        check_placement(result, target.channel);
+        require_room(copper(result, &target.channel.room).size() == items.size(), "incomplete target room");
+    }
+    return {input.board, verified(staged, runner)};
+}
+
+namespace {
+RoomNames pin_contract(const std::string& schematic, const KiCadPcb& board, bool standalone) {
+    const std::string file = "snippet.kicad_sch";
+    const auto netlist = extract_schematic_netlist_memory(file, {{file, schematic}});
+    require_room(board.uses_named_nets && !netlist.components.empty() &&
+                     (!standalone || board.footprints.size() == netlist.components.size()), "incomplete snippet");
+    RoomNames result;
+    for (const auto& part : netlist.components) {
+        footprint(board, part);
+        for (const auto& pin : part.pins)
+            require_room(result.emplace(part.reference + "." + pin.number, pin.net_name).second, "duplicate pin");
+    }
+    return result;
+}
+}  // namespace
+
+void save_design_snippet(const std::filesystem::path& file, const std::string& schematic,
+                         const ZoneRefillInput& input, const ZoneRefillRunner& runner) {
+    const auto board = read_kicad_pcb(input.board);
+    DesignSnippet s;
+    s.schematic = schematic;
+    s.pin_nets = pin_contract(schematic, board, true);
+    copper(board);
+    s.pcb = verified(input, runner);
+    Box bounds;
+    for (const auto& fp : board.footprints) {
+        bounds.add(fp.position_um);
+        for (const auto& pad : fp.pads) bounds.add(pad.copper_shape_world().bbox());
+    }
+    for (const auto& track : board.segments)
+        bounds.add(Shape::capsule(track.start_um, track.end_um, track.width_um / 2).bbox());
+    for (const auto& arc : board.arcs)
+        for (const auto& chord : arc.chords(true))
+            bounds.add(Shape::capsule(chord.start_um, chord.end_um, chord.width_um / 2).bbox());
+    for (const auto& via : board.vias) bounds.add(Shape::circle(via.position_um, via.size_um / 2).bbox());
+    for (const auto& zone : board.zones) bounds.add(zone.area().bbox());
+    s.room = {"Snippet", "Snippet", Shape::rect(bounds.x0, bounds.y0, bounds.x1, bounds.y1).pts};
+    auto bytes = archive_snippet(s);
+    unpack(bytes, nullptr);
+    std::string error;
+    if (!write_file_atomic(file, bytes, &error)) throw std::runtime_error(error);
+}
+
+SnippetPaste paste_design_snippet(const std::filesystem::path& file, const ZoneRefillInput& destination,
+                                  const RoomNames& refs, const RoomNames& nets, RoomTransform transform,
+                                  const ZoneRefillRunner& runner) {
+    std::ifstream stream(file, std::ios::binary);
+    require_room(stream.good(), "cannot open snippet");
+    const auto snippet = unpack(std::string(std::istreambuf_iterator<char>(stream), {}), nullptr);
+    const auto source = read_kicad_pcb(snippet.pcb);
+    const auto board = read_kicad_pcb(destination.board);
+    require_room(board.uses_named_nets && board.copper_layer_names() == source.copper_layer_names() &&
+                     pin_contract(snippet.schematic, source, true) == snippet.pin_nets, "incompatible snippet");
+    RoomNames source_refs, source_nets;
+    for (const auto& fp : source.footprints) source_refs.emplace(fp.reference, fp.reference);
+    for (const auto& [pin, net] : snippet.pin_nets) source_nets.emplace(net, net);
+    bijection(source_refs, refs);
+    bijection(source_nets, nets);
+
+    SchematicEditSpec sheet;
+    for (const auto& [old_ref, new_ref] : refs) {
+        require_room(!board.find_footprint(new_ref), "reference already in use");
+        auto& update = sheet.update_symbols.emplace_back();
+        update.target_reference = old_ref;
+        update.reference = new_ref;
+    }
+    for (const auto& [old_net, new_net] : nets)
+        if (old_net != new_net) sheet.rename_nets.push_back({old_net, new_net});
+    auto schematic = apply_schematic_edits(snippet.schematic, sheet).updated_text;
+    Transfer transfer{source, nets, transform, input_sha256(schematic)};
+    KiCadEditSet edits;
+    for (const auto& fp : source.footprints)
+        edits.append_raw_elements.push_back(transfer.record(fp.top_level_index, &fp, refs.at(fp.reference)));
+    const auto items = copper(source);
+    transfer.append(edits, items);
+    auto staged = destination;
+    staged.board = board.write_with_edits(edits);
+    auto result = read_kicad_pcb(staged.board);
+    check_count(board, result, items.size());
+    pin_contract(schematic, result, false);
+    return {schematic, {destination.board, verified(staged, runner)}};
+}
+
+}  // namespace kr

@@ -60,7 +60,8 @@ void validate(const Cell& c, const std::set<std::string>& classes, const DruRule
         (!c.other.empty() && c.field != "clearance") || (!c.region.empty() && c.other.empty()))
         throw std::invalid_argument("invalid cell " + name);
     for (const auto* part : {&c.row, &c.other, &c.layer, &c.region})
-        if (std::any_of(part->begin(), part->end(), [](unsigned char ch) { return ch < 32; }) ||
+        if (part == &c.region && c.region.starts_with("InRoom(")) continue;
+        else if (std::any_of(part->begin(), part->end(), [](unsigned char ch) { return ch < 32; }) ||
             part->find_first_of("*?'\\\r\n") != std::string::npos)
             throw std::invalid_argument("unsafe rule selector " + name);
     for (const auto& name_in_board : classes)
@@ -129,7 +130,10 @@ DruRule scoped_rule(const Cell& c, double value) {
     rule.priority = -4 + int(!c.layer.empty()) + 2 * int(!c.region.empty());
     rule.condition = "A.NetClass == '" + c.row + "'";
     if (!c.other.empty()) rule.condition += " && B.NetClass == '" + c.other + "'";
-    if (!c.region.empty()) rule.condition += " && A.insideArea('" + c.region + "') && B.insideArea('" + c.region + "')";
+    if (!c.region.empty()) {
+        const auto scope = c.region.starts_with("InRoom(") ? c.region : "insideArea('" + c.region + "')";
+        rule.condition += " && A." + scope + " && B." + scope;
+    }
     DruConstraint constraint;
     constraint.kind = c.field == "via_size" ? "via_diameter" : "clearance";
     constraint.min_um = value;
@@ -878,6 +882,8 @@ void ConstraintWorkbook::compare(Preview& p) const {
     };
     regions(board_.zones);
     regions(config_.extra_rule_areas);
+    for (const auto& area : config_.extra_rule_areas)
+        if (area.is_room) probes.emplace("InRoom('" + area.name + "')", area.outline_um.at(0));
     bool clearance = false, width = false;
     for (int l = 0; l < old.num_layers(); ++l) {
         const auto& layer = old.layer_name(l);
