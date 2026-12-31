@@ -17,6 +17,7 @@ ApertureReport check_apertures(const std::string& board, const std::filesystem::
 // Use the viewer's command checks and the reader's planar arrangement. An opening
 // is the dark image even on a negative mask file. Never build a copper layer.
 void check_plot_commands(std::string_view source, InputBudget& budget);
+void check_drill_commands(std::string_view source, InputBudget& budget);
 std::vector<Shape> plot_image(const std::vector<GerberShapeOp>& ops, const std::vector<Shape>& erase,
                               InputBudget& budget);
 std::string plot_json_string(std::string_view text);

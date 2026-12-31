@@ -259,7 +259,7 @@ TEST_CASE("Returned copper retains connectivity and independent fab floors", "[c
     design["b"] = {"B", "F", Shape::capsule({0, 800}, {2000, 800}, 50), 0, {}, {}, 20};
     design["c"] = {"A", "B", Shape::capsule({0, 0}, {2000, 0}, 50), 0, {}, {}, {}};
     design["plane"] = {"G", "F", Shape::rect(900, 200, 1100, 500), 0, {}, {}, {}};
-    Process process{25, 80, 0.1, 120};
+    Process process{25, 80, 0.1, 120, 75};
     auto cam = design;
     for (auto& [_, f] : cam) {
         if (f.copper.kind == Shape::Kind::Capsule) f.copper.r += 7.5;

@@ -653,6 +653,10 @@ resize();
 )VIEW";
 }  // namespace
 
+void detail::check_drill_commands(std::string_view source, InputBudget& budget) {
+    check_commands(source, true, budget);
+}
+
 void detail::check_plot_commands(std::string_view source, InputBudget& budget) {
     check_commands(source, false, budget);
 }
