@@ -66,19 +66,34 @@ std::optional<SolderContactAudit> audit_sac305(PlatedJoint joint, const std::str
         !nonnegative(joint.spoke_width_mm) || joint.hole_mm + 2 * joint.barrel_plating_mm >= joint.outer_mm)
         return std::nullopt;
 
-    // The two copper masses exchange heat through the plated barrel.
-    // Solve the transient again for each contact resistance.
+    // The plated barrel conducts heat between the two copper masses.
+    // Check the temperature at the crossing. A very long dwell can prevent
+    // the time search from resolving the first crossing.
+    auto solve = [&](double contact) {
+        auto sample = joint;
+        sample.contact_k_w = contact;
+        auto report = solder_audit(sample);
+        if (report.liquidus_s) {
+            sample.dwell_s = *report.liquidus_s;
+            const auto check = solder_audit(sample);
+            if (std::abs(check.far_side_c - joint.liquidus_c) > 1e-6) return SolderReport{};
+        }
+        return report;
+    };
     SolderContactAudit result;
-    result.nominal = solder_audit(joint);
-    joint.contact_k_w = 4;
-    result.best = solder_audit(joint);
-    joint.contact_k_w = 12;
-    result.worst = solder_audit(joint);
+    result.nominal_contact_k_w = joint.contact_k_w;
+    result.best = solve(4);
+    result.nominal = solve(joint.contact_k_w);
+    result.worst = solve(12);
     for (const auto* r : {&result.best, &result.nominal, &result.worst}) {
         if (r->status == "unassessed" || !nonnegative(r->relief_penalty_k_w) ||
-            r->far_side_c < joint.ambient_c || r->far_side_c > joint.tip_c)
+            r->far_side_c > joint.tip_c)
             return std::nullopt;
     }
+    if (result.worst.far_side_c <= joint.ambient_c ||
+        result.best.required_tip_c > result.nominal.required_tip_c ||
+        result.nominal.required_tip_c > result.worst.required_tip_c)
+        return std::nullopt;
     if (result.worst.issues.empty()) return result;
 
     FindingRecord finding;
@@ -111,6 +126,7 @@ std::vector<PerimeterCooling> advise_aln_perimeter(const Board& b, const JumperP
     // Replace the source network at the perimeter with its Norton equivalent.
     // The open circuit rise is power * bare. The series resistance is bare + common.
     const double resistance = m.bare_k_w + m.common_k_w;
+    if (!positive(resistance)) return {};
     const double equivalent_w = m.power_w * (m.bare_k_w / resistance);
     const auto& hot = b.nets[b.pads[m.hot_pad].net].name;
     const auto& ground = b.nets[m.ground_net].name;
@@ -134,7 +150,10 @@ std::vector<PerimeterCooling> advise_aln_perimeter(const Board& b, const JumperP
         if (m.max_capacitance_pf && option.total_pf > *m.max_capacitance_pf) return true;
 
         double transferred = 0;
-        for (double q : option.heat_w) transferred += q;
+        for (double q : option.heat_w) {
+            if (!positive(q)) return false;
+            transferred += q;
+        }
         const double hot_c = option.hot_c + transferred * m.common_k_w;
         const double bare_w = (hot_c - m.sink_c) / m.bare_k_w;
         if (!positive(bare_w) || std::abs(bare_w + transferred - m.power_w) > 1e-9 * m.power_w)
@@ -143,7 +162,7 @@ std::vector<PerimeterCooling> advise_aln_perimeter(const Board& b, const JumperP
                        std::move(option.heat_w)});
         return true;
     };
-    for (unsigned mask = 0; mask < 16; ++mask)
+    for (unsigned mask = 0; mask < (1u << sides.size()); ++mask)
         if (!assess(mask, false)) return {};
     for (unsigned i = 0; i < sides.size(); ++i)
         if (!assess(1u << i, true)) return {};

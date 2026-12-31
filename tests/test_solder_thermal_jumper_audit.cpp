@@ -61,6 +61,7 @@ TEST_CASE("SAC305 contact limits bracket the nominal tip threshold", "[805]") {
         REQUIRE(relief);
         CHECK(solid->nominal.required_tip_c == Approx(planes == 4 ? 536 : 365).margin(planes == 4 ? 15 : 2));
         CHECK(relief->nominal.required_tip_c == Approx(planes == 4 ? 402 : 303).margin(planes == 4 ? 15 : 2));
+        CHECK(relief->nominal_contact_k_w == 7);
         CHECK(relief->best.required_tip_c < relief->nominal.required_tip_c);
         CHECK(relief->worst.required_tip_c > relief->nominal.required_tip_c);
         CHECK(relief->best.far_side_c > relief->nominal.far_side_c);
@@ -169,6 +170,12 @@ TEST_CASE("A bad joint cannot give a solderability result", "[805]") {
         p.*field = invalid;
         CHECK_FALSE(audit_sac305(p, "J1"));
     }
+    // Reject a temperature rise or a crossing time that the solver cannot resolve.
+    for (double dwell : {1e-12, 1e20}) {
+        auto p = joint();
+        p.dwell_s = dwell;
+        CHECK_FALSE(audit_sac305(p, "J1"));
+    }
     for (double resistance : {3.99, 12.01}) {
         auto p = joint();
         p.contact_k_w = resistance;
@@ -226,8 +233,23 @@ TEST_CASE("The advisor preserves copper connectivity and DRC clearances", "[805]
     route.nets[0].wires.push_back({0, 200, {{5000, 5000}, {5800, 5000}}});
     route.nets[1].wires.push_back({0, 200, {{5000, 7000}, {7000, 7000}, {7000, 5000},
                                              {7000, 3000}, {5000, 3000}, {3000, 3000}, {3000, 5000}}});
+    // This extra track violates the clearance at the north pad.
+    auto probe = route;
+    probe.nets[0].wires.push_back({0, 200, {{5000, 5000}, {5000, 6300}}});
+    const auto before = verify_routes(b, probe, {});
+    REQUIRE_FALSE(before.empty());
     auto check = [&] {
         REQUIRE(verify_routes(b, route, {}).empty());
+        const auto after = verify_routes(b, probe, {});
+        REQUIRE(after.size() == before.size());
+        for (std::size_t i = 0; i < before.size(); ++i) {
+            CHECK(after[i].what == before[i].what);
+            CHECK(after[i].net_a == before[i].net_a);
+            CHECK(after[i].net_b == before[i].net_b);
+            REQUIRE(after[i].clearance);
+            REQUIRE(before[i].clearance);
+            CHECK(after[i].clearance->actual_um == before[i].clearance->actual_um);
+        }
         CHECK(krtest::copper_connected(b, route, 0));
         CHECK(krtest::copper_connected(b, route, 1));
         CHECK(b.nets[0].pads == std::vector<int>{0, 5});
@@ -316,6 +338,11 @@ TEST_CASE("A bad site or rating invalidates the full comparison", "[805]") {
     m.wide_0612.capacitance_pf = -1;
     reject();
     m.max_capacitance_pf = invalid;
+    reject();
+    // The temperature rise is below the precision of the reported temperature.
+    m.power_w = 1e-20;
+    reject();
+    m.bare_k_w = m.common_k_w = std::numeric_limits<double>::max();
     reject();
     m.power_w = 0;
     reject();

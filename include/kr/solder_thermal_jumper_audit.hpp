@@ -16,6 +16,7 @@ namespace kr {
 struct Board;
 
 struct SolderContactAudit {
+    double nominal_contact_k_w = 7;
     SolderReport best, nominal, worst;
     std::optional<FindingRecord> finding;
 };
@@ -26,25 +27,25 @@ struct SolderContactAudit {
 std::optional<SolderContactAudit> audit_sac305(PlatedJoint joint, const std::string& object);
 
 struct AlnJumperRating {
-    double body_k_w;
-    double interface_k_w;  // One solder joint at each end.
-    double capacitance_pf;
-    double isolation_v;
+    double body_k_w = 0;
+    double interface_k_w = 0;  // One solder joint at each end.
+    double capacitance_pf = 0;
+    double isolation_v = 0;
 };
 
 struct JumperSite {
-    std::size_t sink_pad;  // Index in Board::pads.
-    double spread_k_w;     // Local resistance from this pad to the sink.
+    std::size_t sink_pad = 0;  // Index in Board::pads.
+    double spread_k_w = 0;     // Local resistance from this pad to the sink.
 };
 
 struct JumperPerimeter {
-    std::size_t hot_pad;
-    int ground_net;  // Index in Board::nets.
-    int layer;
+    std::size_t hot_pad = 0;
+    int ground_net = -1;  // Index in Board::nets.
+    int layer = 0;
     std::array<JumperSite, 4> sites;  // Supply one ground pad on each side in any order.
     AlnJumperRating small_0603, wide_0612;
-    double sink_c, power_w, bare_k_w, voltage_v;
-    double common_k_w;  // All jumpers share this path from the hot pad to its perimeter.
+    double sink_c = 0, power_w = 0, bare_k_w = 0, voltage_v = 0;
+    double common_k_w = 0;  // All jumpers share this path from the hot pad to its perimeter.
     std::optional<double> max_capacitance_pf = std::nullopt;
 };
 
