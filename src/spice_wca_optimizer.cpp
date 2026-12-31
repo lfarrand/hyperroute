@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-#include "kr/spice_wca_optimizer.hpp"
+#include "kr/spice_wca_opt.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -104,11 +104,30 @@ void table_id(const std::string& name) {
                     std::string::npos,
             "invalid table identifier");
 }
+
+Trial score(const std::vector<double>& input, std::span<const Target> targets, const Evaluator& run) {
+    Trial t;
+    t.inputs = input;
+    t.metrics = measure(run, input, targets.size());
+    for (std::size_t j = 0; j < targets.size(); ++j) {
+        const auto& goal = targets[j];
+        const double m = t.metrics[j], error = m - goal.desired;
+        t.errors.push_back(error);
+        if (m < goal.lower || m > goal.upper)
+            t.violations.push_back({goal.metric, m, goal.lower, goal.upper});
+        const double r = error / goal.scale;
+        t.score = finite(t.score + r * r);
+    }
+    t.in_spec = t.violations.empty();
+    return t;
+}
 } // namespace
 
-std::vector<Corners> analyze(std::span<const Parameter> parameters, const Evaluator& run, double step) {
+std::vector<Corners> analyze(std::span<const Parameter> parameters, const Evaluator& run, double step,
+                             double sigma_factor) {
     require(!parameters.empty() && parameters.size() <= 16 && step > 0 && step < 1,
             "invalid corner count or difference step");
+    require(finite(sigma_factor) > 0, "invalid sigma factor");
     std::vector<double> x, half;
     std::set<std::string> ids;
     for (const auto& p : parameters) {
@@ -124,7 +143,10 @@ std::vector<Corners> analyze(std::span<const Parameter> parameters, const Evalua
     }
     const auto nominal = measure(run, x, 0);
     std::vector<Corners> result(nominal.size());
-    std::vector<double> rss(nominal.size());
+    // A zero derivative gives no direction. Accept it only for a flat response.
+    auto agrees = [](double d, double low, double high) {
+        return d > 0 ? low <= high : d < 0 ? low >= high : low == high;
+    };
     for (std::size_t i = 0; i < parameters.size(); ++i) {
         const double center = x[i], h = std::abs(center) * step;
         const double lo = finite(center - h), hi = finite(center + h);
@@ -135,38 +157,73 @@ std::vector<Corners> analyze(std::span<const Parameter> parameters, const Evalua
         const auto b = measure(run, x, result.size());
         x[i] = center;
         for (std::size_t j = 0; j < result.size(); ++j) {
-            const double d = finite((b[j] - a[j]) / (hi - lo));
-            Sensitivity s{parameters[i].reference, d, {}, 0, 0};
+            const double d = finite((b[j] - a[j]) / finite(hi - lo));
+            const int sign = half[i] == 0 ? 0 : d < 0 ? -1 : 1;
+            Sensitivity s{parameters[i].reference, d, {}, -sign, sign};
             if (nominal[j] != 0) s.normalized = finite(d * center / nominal[j]);
+            const double shift = d * half[i];
+            s.variance = finite(shift * shift);
+            s.sign_agrees = agrees(d, a[j], nominal[j]) && agrees(d, nominal[j], b[j]);
             result[j].partials.push_back(s);
-            rss[j] = std::hypot(rss[j], d * half[i]);
         }
     }
-    for (std::size_t mask = 0; mask < (std::size_t{1} << parameters.size()); ++mask) {
+
+    // Check every edge. An interaction can reverse one slope even when the
+    // two selected corners still bracket the nominal measurement.
+    const auto count = std::size_t{1} << x.size();
+    require(result.size() <= 8000000 / count, "too many vertex measurements");
+    std::vector<std::vector<double>> vertices;
+    vertices.reserve(count);
+    for (std::size_t mask = 0; mask < count; ++mask) {
         for (std::size_t i = 0; i < x.size(); ++i)
-            x[i] = finite(parameters[i].nominal + ((mask >> i) & 1 ? half[i] : -half[i]));
-        auto y = measure(run, x, result.size());
-        for (std::size_t j = 0; j < result.size(); ++j) {
-            auto& m = result[j];
-            if (!mask || y[j] < m.ev_min) {
-                m.ev_min = y[j];
-                m.minimum_inputs = x;
-            }
-            if (!mask || y[j] > m.ev_max) {
-                m.ev_max = y[j];
-                m.maximum_inputs = x;
+            x[i] = parameters[i].nominal + ((mask >> i) & 1 ? half[i] : -half[i]);
+        const auto& y = vertices.emplace_back(measure(run, x, result.size()));
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            const auto bit = std::size_t{1} << i;
+            if (!(mask & bit)) continue;
+            for (std::size_t j = 0; j < result.size(); ++j) {
+                auto& s = result[j].partials[i];
+                s.sign_agrees &= agrees(s.derivative, vertices[mask ^ bit][j], y[j]);
             }
         }
     }
     for (std::size_t j = 0; j < result.size(); ++j) {
         auto& m = result[j];
         m.nominal = nominal[j];
-        m.rss_min = finite(m.nominal - rss[j]);
-        m.rss_max = finite(m.nominal + rss[j]);
+        double variance = 0;
+        std::size_t maximum = 0;
         for (std::size_t i = 0; i < x.size(); ++i) {
-            auto sign = [&](double v) { return (v > parameters[i].nominal) - (v < parameters[i].nominal); };
-            m.partials[i].minimum_sign = sign(m.minimum_inputs[i]);
-            m.partials[i].maximum_sign = sign(m.maximum_inputs[i]);
+            const auto& s = m.partials[i];
+            variance += s.variance;
+            if (s.maximum_sign > 0) maximum |= std::size_t{1} << i;
+            m.minimum_inputs.push_back(parameters[i].nominal + s.minimum_sign * half[i]);
+            m.maximum_inputs.push_back(parameters[i].nominal + s.maximum_sign * half[i]);
+        }
+        const double radius = sigma_factor * std::sqrt(variance);
+        m.rss_min = finite(m.nominal - radius);
+        m.rss_max = finite(m.nominal + radius);
+        m.ev_min = vertices[(count - 1) ^ maximum][j];
+        m.ev_max = vertices[maximum][j];
+        m.monotonic = m.ev_min <= m.nominal && m.nominal <= m.ev_max;
+        // Probe just inside each selected vertex. An endpoint can turn
+        // back even when the slope across the full edge has the right sign.
+        for (bool upper : {false, true}) {
+            x = upper ? m.maximum_inputs : m.minimum_inputs;
+            const double corner = upper ? m.ev_max : m.ev_min;
+            for (std::size_t i = 0; i < x.size(); ++i) {
+                auto& s = m.partials[i];
+                if (half[i] > 0) {
+                    const double end = x[i];
+                    const double h = std::min(half[i], std::abs(parameters[i].nominal) * step);
+                    x[i] += end < parameters[i].nominal ? h : -h;
+                    require(x[i] != end, "unrepresentable corner step");
+                    const double inside = measure(run, x, result.size())[j];
+                    s.sign_agrees &= end < x[i] ? agrees(s.derivative, corner, inside)
+                                                 : agrees(s.derivative, inside, corner);
+                    x[i] = end;
+                }
+                m.monotonic &= s.sign_agrees;
+            }
         }
     }
     return result;
@@ -222,19 +279,9 @@ Optimization optimize(std::span<const Variable> variables, std::span<const Targe
         require(finite(t.lower) <= t.desired && t.desired <= finite(t.upper) && finite(t.scale) > 0,
                 "invalid target");
     }
-    auto trial = [&](const std::vector<double>& input) {
-        Trial t;
-        t.inputs = input;
-        t.metrics = measure(run, input, targets.size());
-        for (std::size_t j = 0; j < targets.size(); ++j) {
-            const auto& goal = targets[j];
-            const double m = t.metrics[j], error = m - goal.desired;
-            t.errors.push_back(error);
-            t.in_spec &= m >= goal.lower && m <= goal.upper;
-            const double r = error / goal.scale;
-            t.score = finite(t.score + r * r);
-        }
-        return t;
+    auto trial = [&](const std::vector<double>& input) { return score(input, targets, run); };
+    auto better = [](const Trial& a, const Trial& b) {
+        return a.in_spec != b.in_spec ? a.in_spec : a.score < b.score;
     };
     auto refine = [&](Trial& best, bool discrete) {
         for (int round = 0; round < rounds; ++round) {
@@ -254,8 +301,7 @@ Optimization optimize(std::span<const Variable> variables, std::span<const Targe
                         point[i] = std::clamp(center + direction * steps[i], v.lower, v.upper);
                     if (point[i] == center) continue;
                     auto candidate = trial(point);
-                    if (candidate.in_spec != best.in_spec ? candidate.in_spec
-                                                          : candidate.score < best.score) {
+                    if (better(candidate, best)) {
                         best = std::move(candidate);
                         changed = true;
                     }
@@ -269,14 +315,49 @@ Optimization optimize(std::span<const Variable> variables, std::span<const Targe
     };
     auto continuous = trial(x);
     refine(continuous, false);
+    std::vector<std::span<const double>> neighbours;
+    std::size_t combinations = 1;
     for (std::size_t i = 0; i < x.size(); ++i) {
         const double center = continuous.inputs[i];
-        x[i] = *std::min_element(grids[i].begin(), grids[i].end(), [&](double a, double b) {
+        const auto nearest = std::min_element(grids[i].begin(), grids[i].end(), [&](double a, double b) {
             return std::abs(a - center) < std::abs(b - center);
         });
+        x[i] = *nearest;
+        const auto first = nearest == grids[i].begin() ? nearest : nearest - 1;
+        const auto last = nearest + 1 == grids[i].end() ? nearest + 1 : nearest + 2;
+        combinations *= neighbours.emplace_back(first, last).size();
+        require(combinations <= 59049, "too many preferred value combinations");
     }
     auto snapped = trial(x);
+    const auto rounded = x;
+    for (std::size_t code = 0; code < combinations; ++code) {
+        auto n = code;
+        for (std::size_t i = 0; i < x.size(); ++i) {
+            x[i] = neighbours[i][n % neighbours[i].size()];
+            n /= neighbours[i].size();
+        }
+        if (x == rounded) continue;
+        auto candidate = trial(x);
+        if (better(candidate, snapped)) snapped = std::move(candidate);
+    }
     refine(snapped, true);
     return {std::move(continuous), std::move(snapped)};
+}
+
+VerifiedOptimization optimize_spice(std::span<const Variable> vars, std::span<const Target> targets,
+                                    const std::string& deck, const std::vector<MonteCarloYieldEngine::Probe>& probes,
+                                    int rounds) {
+    using MC = MonteCarloYieldEngine;
+    MC::Experiment experiment{};
+    experiment.runs = 1;
+    for (const auto& v : vars) experiment.parameters.push_back({v.reference, v.initial});
+    // The probe adapter needs a unique name and a nonempty interval.
+    // Only score() applies the actual bounds, including equality targets.
+    for (const auto& t : targets) experiment.limits.push_back({t.metric, 0, 1});
+    auto fit = optimize(vars, targets, MC::spice(experiment, deck, probes), rounds);
+    const auto reference = MC::spice(experiment, deck, probes, true);
+    Optimization replay{score(fit.continuous.inputs, targets, reference),
+                        score(fit.snapped.inputs, targets, reference)};
+    return {std::move(fit), std::move(replay)};
 }
 } // namespace kr::wca
