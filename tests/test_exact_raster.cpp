@@ -53,6 +53,19 @@ void compare_mask(Audit& live, Grid g, const Shape& s, Test test, double margin)
     for (int run = 0; run < 4; ++run) REQUIRE(mask(live, g, s, test, margin) == reference);
 }
 
+TEST_CASE("integer circles keep tangent cells and all tail lengths", "[exact_raster][apple_wave]") {
+    Audit cpu;
+    cpu.request_metal = false;
+    for (int width = 1; width <= 13; ++width) {
+        const Grid grid{width, 11, {-3, -5}, 1};
+        compare_mask(cpu, grid, Shape::circle({0, 0}, 4), Test::Closed, 0);
+        compare_mask(cpu, grid, Shape::circle({0, 0}, 3.5), Test::Clearance, 0.5);
+        compare_mask(cpu, grid, Shape::circle({0, 0}, 0), Test::Closed, 0);
+    }
+    const Grid wide{9, 2, {0, 0}, 100000000};
+    compare_mask(cpu, wide, Shape::circle({-900000000, 0}, 1000000000), Test::Closed, 0);
+}
+
 TEST_CASE("integer raster: strict static stamp masks", "[exact_raster][grid]") {
     const Grid grid{41, 33, {-20, -16}, 1};
     Audit live;

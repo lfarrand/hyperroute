@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "sparse_lu_accelerate.hpp"
+#include "kr/apple_silicon_cpu_squeeze.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -20,6 +21,24 @@
 #endif
 
 namespace kr {
+
+std::vector<double> spice_schur(const SpiceCsc<double>& a, unsigned ports, std::span<const double> b,
+                                std::span<const double> c, std::span<const double> d) {
+    const auto k = a.offsets.size() - 1;
+    if (!ports || !k || k > SpiceCsc<double>::max_rows || b.size() != std::uint64_t{ports} * k ||
+        c.size() != b.size() || d.size() != std::uint64_t{ports} * ports)
+        throw std::invalid_argument("SPICE Schur block dimensions");
+
+    // Reuse the sparse factors for each port. Keep A sparse.
+    SpiceSparseLU<double> lu;
+    std::vector<double> rhs(k), x(b.size());
+    for (unsigned j = 0; j < ports; ++j) {
+        for (std::size_t i = 0; i < k; ++i) rhs[i] = b[i * ports + j];
+        const auto column = lu.solve(a, rhs, j);
+        for (std::size_t i = 0; i < k; ++i) x[i * ports + j] = column[i];
+    }
+    return cq::schur(ports, static_cast<unsigned>(k), d, c, x);
+}
 
 AccelerateSupport spice_accelerate_support() {
 #ifdef KR_HAS_ACCELERATE_LU

@@ -54,6 +54,11 @@ struct SpiceLUComparison {
 
 AccelerateSupport spice_accelerate_support();
 
+// Form D - C A^-1 B for a real circuit. Store B, C and D in row order.
+// A has k rows. D has ports rows and columns. Keep this trial out of route decisions.
+std::vector<double> spice_schur(const SpiceCsc<double>& a, unsigned ports, std::span<const double> b,
+                                std::span<const double> c, std::span<const double> d);
+
 template<class T>
 SpiceLUComparison<T> compare_spice_accelerate(std::span<const SpiceLUStep<T>> steps,
                                               AccelerateOptions options = {});

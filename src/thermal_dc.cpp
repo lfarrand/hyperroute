@@ -5,6 +5,10 @@
 #include "kr/operating_power.hpp"
 #include "kr/board_workflow_checks.hpp"
 
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+#include <Accelerate/Accelerate.h>
+#endif
+
 #include <algorithm>
 #include <array>
 #include <bit>
@@ -852,6 +856,9 @@ struct GridCycle {
     std::vector<std::size_t> parent;
     std::vector<double> rhs, error;
     std::unique_ptr<GridCycle> next;
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+    std::vector<vDSP_Length> gather;
+#endif
 
     // Pair each free row with its strongest free neighbor. If none is free,
     // use the group of the strongest neighbor. Column order breaks ties.
@@ -918,6 +925,13 @@ struct GridCycle {
             }
             shunt[parent[i]] += std::max(0.0, sum);
         }
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+        // vDSP uses indices from 1. Keep the scalar loop for grids with fixed rows.
+        if (a.n >= 256 && std::find(parent.begin(), parent.end(), a.n) == parent.end()) {
+            gather.reserve(a.n);
+            for (auto index : parent) gather.push_back(index + 1);
+        }
+#endif
         rhs.resize(n);
         error.resize(n);
         coarse = build_spd_csr(n, edges, shunt, std::vector<std::uint8_t>(n), error, rhs);
@@ -940,8 +954,21 @@ struct GridCycle {
             for (std::size_t i = 0; i < a.n; ++i)
                 if (parent[i] != a.n) rhs[parent[i]] += residual(i);
             next->apply(coarse, rhs, error);
-            for (std::size_t i = 0; i < a.n; ++i)
-                if (parent[i] != a.n) x[i] += error[parent[i]];
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+            // Add independent corrections. Keep the order of both Gauss-Seidel sweeps.
+            if (!gather.empty()) {
+                std::array<double, 256> tile;
+                for (std::size_t i = 0; i < a.n; i += tile.size()) {
+                    const auto count = std::min(tile.size(), a.n - i);
+                    vDSP_vgathrD(error.data(), gather.data() + i, 1, tile.data(), 1, count);
+                    vDSP_vaddD(x.data() + i, 1, tile.data(), 1, x.data() + i, 1, count);
+                }
+            } else
+#endif
+            {
+                for (std::size_t i = 0; i < a.n; ++i)
+                    if (parent[i] != a.n) x[i] += error[parent[i]];
+            }
         }
         for (std::size_t i = a.n; i-- > 0;) x[i] += residual(i) / a.diag[i];
     }
