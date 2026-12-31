@@ -565,7 +565,13 @@ CanvasFold CanvasCollision::scrub(std::span<const CanvasHinge> hinges, double fr
             }
         require(pending.empty());
     }
-    result.query = index_->query(result.poses, limit, true);
+    // A fixed wall can also touch the fixed board. Include it in the
+    // query without adding it to the list of moving display transforms.
+    auto probes = result.poses;
+    for (const auto& part : index_->instances)
+        if (part.pieces.front().group == MechGroup::Enclosure)
+            probes.try_emplace(part.instance_path, part.assembled);
+    result.query = index_->query(probes, limit, true);
     return result;
 }
 

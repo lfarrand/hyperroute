@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_enclosure_studio.hpp"
+#include "kr/input_sha256.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -8,6 +9,7 @@
 #include <locale>
 #include <map>
 #include <numeric>
+#include <numbers>
 #include <sstream>
 
 #ifdef KR_HAS_IMGUI
@@ -164,6 +166,34 @@ LiveCanvasDock::LiveCanvasDock(const KiCadPcb& pcb) : board(pcb) {
     }
 }
 
+// Publish only the poses that the bridge changed. Keep unrelated drag previews.
+void LiveCanvasDock::publish(bool rollback) {
+    auto& c = board.canvas;
+    if (!panel || c.fold_report()) throw std::invalid_argument("Open a flat assembly for IDX changes");
+    const auto before = board.host.board.items;
+    if (rollback)
+        panel->rollback();
+    else
+        panel->commit();
+    for (const auto& [id, item] : board.host.board.items) {
+        if (before.at(id) == item) continue;
+        const auto p = item.points.front();
+        if (item.kind == IdxKind::Outline) {
+            const auto q = item.points.at(1);
+            board.outlines_mm = {{{p.x / 1e6, p.y / 1e6},
+                                  {q.x / 1e6, p.y / 1e6},
+                                  {q.x / 1e6, q.y / 1e6},
+                                  {p.x / 1e6, q.y / 1e6}}};
+        }
+        if (item.kind != IdxKind::Component) continue;
+        const auto& path = board.host.parts.at(id).refdes;
+        c.select(path);
+        const auto t = c.pose(path);
+        const double angle = std::atan2(t.x.y, t.x.x) * 180 / std::numbers::pi;
+        c.drag({p.x / 1e6 - t.origin.x, p.y / 1e6 - t.origin.y, 0}, -item.angle / 1000. - angle);
+    }
+}
+
 #ifdef KR_HAS_IMGUI
 namespace {
 std::string local_bytes(const std::string& path) {
@@ -248,9 +278,11 @@ void LiveCanvasDock::draw_review() {
         });
     ImGui::InputTextMultiline("##IDX", &document, {-1, ImGui::GetTextLineHeight() * 4});
     if (ImGui::Button("Copy baseline to editor")) document = idx_xml(base);
+    const auto digest = input_sha256(document);
+    ImGui::TextWrapped("Document SHA-256 %s", digest.c_str());
     if (ImGui::Button("Trust and preview IDX"))
         attempt(error, [&] {
-            panel->import_idx(document, [&](std::string_view data) { return data == document; });
+            panel->import_idx(document, [&](std::string_view data) { return input_sha256(data) == digest; });
         });
     constexpr std::array states{"Proposed",  "Accepted",    "Rejected", "Counter",
                                 "Committed", "Rolled back", "Stale"};
@@ -284,9 +316,9 @@ void LiveCanvasDock::draw_review() {
         }
         ImGui::PopID();
     }
-    if (ImGui::Button("Commit")) attempt(error, [&] { panel->commit(); });
+    if (ImGui::Button("Commit")) attempt(error, [&] { publish(false); });
     ImGui::SameLine();
-    if (ImGui::Button("Roll back")) attempt(error, [&] { panel->rollback(); });
+    if (ImGui::Button("Roll back")) attempt(error, [&] { publish(true); });
 }
 
 void LiveCanvasDock::draw() {
@@ -362,9 +394,9 @@ void LiveCanvasDock::draw() {
         c.yaw_deg += io.MouseDelta.x;
         c.elevation_deg = std::clamp(c.elevation_deg + io.MouseDelta.y, 5., 90.);
     }
-    if (!c.fold_report() && ImGui::IsItemActive() && ImGui::IsMouseDragging(0) && !c.view.selection.empty()) {
+    if (!c.fold_report() && dragging && ImGui::IsItemActive() && ImGui::IsMouseDragging(0)) {
         auto d = c.board_delta({io.MouseDelta.x, io.MouseDelta.y});
-        c.drag({d.x, d.y, 0}, 0);
+        attempt(error, [&] { c.drag({d.x, d.y, 0}, 0); });
     }
     auto* draw = ImGui::GetWindowDrawList();
     auto screen = [&](Vec2 p) { return ImVec2{centre.x + float(p.x), centre.y + float(p.y)}; };
@@ -374,6 +406,20 @@ void LiveCanvasDock::draw() {
                 draw->PathLineTo(screen(c.project({p.x, p.y, 0})));
             draw->PathStroke(IM_COL32(90, 200, 170, 255), ImDrawFlags_Closed, 2);
         }
+    if (panel && !c.fold_report()) {
+        for (const auto& [id, item] : board.host.board.items) {
+            const auto p = item.points.front();
+            auto at = [&](IdxPoint point) { return screen(c.project({point.x / 1e6, point.y / 1e6, 0})); };
+            if (item.kind == IdxKind::MountingHole)
+                draw->AddCircle(at(p), float(item.drill / 2e6 * c.view.pixels_per_mm),
+                                IM_COL32(215, 220, 230, 255));
+            if (item.kind == IdxKind::Keepout) {
+                for (auto pt : item.points)
+                    draw->PathLineTo(at(pt));
+                draw->PathStroke(IM_COL32(245, 173, 67, 255), ImDrawFlags_Closed, 2);
+            }
+        }
+    }
     std::string picked;
     for (const auto& f : c.faces()) {
         std::vector<ImVec2> poly;
@@ -391,6 +437,7 @@ void LiveCanvasDock::draw() {
         draw->AddConvexPolyFilled(poly.data(), int(poly.size()), color);
         draw->AddPolyline(poly.data(), int(poly.size()), IM_COL32(27, 52, 70, 255), ImDrawFlags_Closed, 1);
     }
+    if (ImGui::IsItemClicked()) dragging = !picked.empty();
     if (!picked.empty()) c.select(picked);
     if (const auto& hit = c.query().closest) {
         const auto a = screen(c.project(hit->p_a)), b = screen(c.project(hit->p_b));

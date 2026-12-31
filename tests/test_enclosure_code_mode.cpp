@@ -392,6 +392,7 @@ TEST_CASE("The live studio connects footprints and the local IDX baseline", "[it
 #include "kr/package_3d.hpp"
 #include <fstream>
 #include <filesystem>
+#include <random>
 
 TEST_CASE("Native live dock drives the same camera and IDX review", "[item867][enclosure-code]") {
     auto* context = ImGui::CreateContext();
@@ -442,6 +443,44 @@ TEST_CASE("Native live dock drives the same camera and IDX review", "[item867][e
     CHECK(c.pose("U1").x.x == Approx(std::sin(std::numbers::pi / 12)));
     draw("2  Plan");
     CHECK(c.view.mode == CanvasViewMode::View2D);
+    io.AddKeyEvent(ImGuiKey_3, true);
+    draw();
+    CHECK(c.view.mode == CanvasViewMode::View3D);
+    io.AddKeyEvent(ImGuiKey_3, false);
+    io.AddKeyEvent(ImGuiKey_2, true);
+    draw();
+    CHECK(c.view.mode == CanvasViewMode::View2D);
+    io.AddKeyEvent(ImGuiKey_2, false);
+    draw();
+    ImGuiWindow* viewport = nullptr;
+    for (auto* w : context->Windows)
+        if (std::string_view(w->Name).find("##LiveCanvas") != std::string_view::npos) viewport = w;
+    REQUIRE(viewport);
+    auto centre = viewport->InnerRect.GetCenter();
+    auto xy = c.project(c.pose("U1").origin);
+    float x = centre.x + float(xy.x), y = centre.y + float(xy.y);
+    for (int button : {0, 1}) {
+        io.AddMousePosEvent(x, y);
+        draw();
+        io.AddMouseButtonEvent(button, true);
+        draw();
+        x += 12;
+        io.AddMousePosEvent(x, y);
+        draw();
+        io.AddMouseButtonEvent(button, false);
+        draw();
+    }
+    CHECK(c.pose("U1").origin.x > 10);
+    CHECK(c.yaw_deg > -30);
+    draw("Target");
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    draw("Select");
+    io.AddKeyEvent(ImGuiKey_Escape, true);
+    draw();
+    io.AddKeyEvent(ImGuiKey_Escape, false);
+    draw();
     d.file = "https://example.invalid/model";
     draw("Import STEP / GLB");
     CHECK_FALSE(d.error.empty());
@@ -450,7 +489,10 @@ TEST_CASE("Native live dock drives the same camera and IDX review", "[item867][e
     CHECK_FALSE(d.error.empty());
     FootprintSpec spec;
     REQUIRE(lookup_footprint_preset("SOIC-8", spec));
-    auto tmp = std::filesystem::temp_directory_path() / "hr-item867-test.glb";
+    auto dir = std::filesystem::temp_directory_path() /
+               ("hr-item867-" + std::to_string(std::random_device{}()));
+    REQUIRE(std::filesystem::create_directory(dir));
+    auto tmp = dir / "sink.glb";
     {
         std::ofstream out(tmp, std::ios::binary);
         out << generate_package_3d(generate_footprint(spec)).glb;
@@ -459,9 +501,13 @@ TEST_CASE("Native live dock drives the same camera and IDX review", "[item867][e
     d.instance = "sink";
     draw("Import STEP / GLB");
     std::filesystem::remove(tmp);
+    std::filesystem::remove(dir);
     INFO(d.error);
     REQUIRE(d.error.empty());
     CHECK(c.view.selection.contains("sink"));
+    c.drag({-10, -3, 0}, 0);
+    draw();
+    CHECK_FALSE(c.query().contacts.empty());
     const auto& host = d.board.host;
     const auto original = idx_json(host.board);
     draw("Copy baseline to editor");
@@ -482,7 +528,10 @@ TEST_CASE("Native live dock drives the same camera and IDX review", "[item867][e
     CHECK(idx_json(host.board) == original);
     draw("Commit");
     CHECK(host.board.items.at("chip").points[0].x == 12000000);
+    CHECK(c.pose("U1").origin.x == Approx(12));
+    CHECK(c.pose("U1").x.y == Approx(-1));
     draw("Roll back");
+    CHECK(c.pose("U1").origin.x == Approx(10));
     CHECK(idx_json(host.board) == original);
     for (auto key : {"hole", "edge", "keep", "chip"}) {
         d.target = key;
@@ -499,7 +548,47 @@ TEST_CASE("Native live dock drives the same camera and IDX review", "[item867][e
     draw("Commit");
     CHECK_FALSE(d.error.empty());
     CHECK(idx_json(host.board) == original);
+    d.target = "edge";
+    d.edit = {0, 0, 45000000, 30000000};
+    auto next = "local-" + std::to_string(d.panel->rows().size());
+    draw("Propose");
+    draw("Accept", next);
+    draw("Commit");
+    CHECK(d.board.outlines_mm[0][1].x == 45);
+    draw("Roll back");
+    CHECK(d.board.outlines_mm[0][1].x == 40);
+    d.target = "chip";
+    d.edit = {12000000, 0, 0, 0};
+    next = "local-" + std::to_string(d.panel->rows().size());
+    draw("Propose");
+    REQUIRE(d.panel->diff(next).counter_offset_nm);
+    draw("Export IDX to editor", next);
+    CHECK(read_idx_xml(d.document).items.at("chip") != d.panel->diff(next).proposed);
     draw("Close live assembly");
     REQUIRE_FALSE(studio.live());
+    pcb = fixture(false);
+    draw("Live PCB and MCAD");
+    REQUIRE(studio.live());
+    auto& folded = studio.live()->board.canvas;
+    folded.folds(R"({
+        "schema_version":2,"stiffeners":[],"coverlay_openings":[],
+        "stackup_zones":[
+          {"kind":"rigid","polygon_nm":[[10000000,20000000],[45000000,20000000],[45000000,70000000],[10000000,70000000]],
+           "copper_layers":["F.Cu","B.Cu"]},
+          {"kind":"flex","polygon_nm":[[45000000,20000000],[55000000,20000000],[55000000,70000000],[45000000,70000000]],
+           "dielectric_nm":50000,"copper_layers":["F.Cu","B.Cu"]},
+          {"kind":"rigid","polygon_nm":[[55000000,20000000],[90000000,20000000],[90000000,70000000],[55000000,70000000]],
+           "copper_layers":["F.Cu","B.Cu"]}],
+        "bend_zones":[{"polygon_nm":[[50000000,20000000],[54000000,20000000],[54000000,70000000],[50000000,70000000]],
+            "axis_nm":[[50000000,20000000],[50000000,70000000]],"min_radius_nm":500000,"angle_deg":90}],
+        "fold_sequence":{"root_region":0,"steps":[
+            {"bend":0,"parent":0,"child":2,"radius_nm":1000000,"neutral_z_nm":0}],
+            "bodies":{"region-0":0,"region-2":2}}
+    })",
+                 1.6);
+    folded.scrub(.5);
+    draw();
+    CHECK(folded.fraction() == .5);
+    CHECK_THROWS(studio.live()->publish(false));
 }
 #endif
