@@ -638,9 +638,35 @@ Findings audit_errata(std::string_view json, const std::vector<Device>& devices)
     return rows;
 }
 
+Findings audit_surface_leakage(const SurfaceCheck& check) {
+    const auto& region = check.region;
+    const auto& film = check.film;
+    if (!positive(film.sheet_ohm.value_or(0)))
+        return {finding("surface_leakage", region.layer, "Specify a positive sheet resistance in ohms.")};
+    const auto report = solve_surface_flux(check.board.get(), region, check.circuit, film);
+    if (report.unassessed)
+        return {finding("surface_leakage", region.layer, "Check the geometry, circuit, film and mesh convergence.")};
+    Findings rows;
+    for (std::size_t i = 0; i < report.nodes.size(); ++i) {
+        const auto& node = report.nodes[i];
+        if (!node.high_impedance) continue;
+        auto row = finding("surface_leakage", region.nets[i], "Check the leakage against the circuit limits.",
+                           Verdict::Warn);
+        row.details = {{"layer", region.layer}, {"basis", node.watch_crystal ? "watch_crystal" : "thevenin"}};
+        row.measurements = {{"sheet_ohm", *film.sheet_ohm}, {"rh_percent", film.rh_percent},
+                            {"thevenin_ohm", node.thevenin_ohm}, {"dry_v", node.dry_v}, {"wet_v", node.wet_v},
+                            {"error_v", node.error_v}, {"leakage_into_node_a", node.leakage_into_node_a},
+                            {"refinement_fraction", report.refinement_fraction}};
+        rows.push_back(std::move(row));
+    }
+    if (rows.empty()) rows.push_back(finding("surface_leakage", region.layer, "No high impedance node.", Verdict::Pass));
+    return rows;
+}
+
 Report audit(const Input& input, const Simulator& simulator) {
     Report report;
     auto& rows = report.findings;
+    for (const auto& s : input.surfaces) append(rows, audit_surface_leakage(s));
     for (const auto& c : input.crystals) rows.push_back(audit_crystal(c));
     for (const auto& n : input.networks) append(rows, audit_network(n));
     for (const auto& c : input.corners) rows.push_back(audit_hotplug(c, simulator));

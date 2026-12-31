@@ -5,10 +5,13 @@
 #include "kr/shunt_spreading_sense.hpp"
 #include "kr/surface_flux_leakage_2d.hpp"
 #include "kr/vmin_signoff.hpp"
+#include "kr/kicad_pcb.hpp"
+#include "kr/reliability_preflight_audit.hpp"
 #include <catch2/catch_test_macros.hpp>
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <sstream>
 
 namespace {
 using namespace kr;
@@ -235,10 +238,12 @@ TEST_CASE("Isolated chip lands include paths around the ends", "[cn][796]") {
     const double expected[] = {4.16, 2.92, 2.48, 3.16, 1.94};
     double previous = 0;
     for (int i = 0; i < 5; ++i) {
-        auto r = solve_surface_flux(coupon(i, false), {{1., 0.}, {}}, humid);
+        auto layout = coupon(i, false);
+        layout.pitch_um = 25;
+        auto r = solve_surface_flux(layout, {{1., 0.}, {}}, humid);
         REQUIRE_FALSE(r.unassessed);
         double squares = -r.squares[0][1];
-        CHECK(std::abs(squares - expected[i]) < .03);
+        CHECK(std::abs(squares - expected[i]) < .005);
         CHECK(r.refinement_fraction <= .02);
         if (i == 3) CHECK(squares > previous);
         previous = squares;
@@ -287,6 +292,12 @@ TEST_CASE("Analytical film, masked copper, driven guard ring and interrupted she
     CHECK_FALSE(a.nodes[3].high_impedance);
     CHECK(std::abs(a.nodes[3].wet_v - 1.5) < 1e-12);
     CHECK(std::abs(-*humid.sheet_ohm / a.squares[0][1] - 939e6 * 1000 / 500) < 1.);
+    auto refined = l;
+    refined.pitch_um /= 2;
+    const auto fine = solve_surface_flux(refined, bridge, humid);
+    REQUIRE_FALSE(fine.unassessed);
+    CHECK(std::abs(fine.squares[0][1] - a.squares[0][1]) < 1e-10);
+    CHECK(fine.refinement_fraction <= .02);
     auto drier = solve_surface_flux(l, bridge, {60, 939e9});
     REQUIRE_FALSE(drier.unassessed);
     CHECK(drier.nodes[1].error_v < a.nodes[1].error_v / 999);
@@ -327,6 +338,145 @@ TEST_CASE("No inferred RH conversion, shorted contacts, unconverged mesh or floa
     l = coupon(0, false);
     l.pitch_um = 500;
     CHECK(solve_surface_flux(l, divider, humid).unassessed);
+}
+
+// Use the same contacts as Note 34. Set the 5 um inset in the mask record.
+// The slot edges and the mask apertures must come from the KiCad reader.
+KiCadPcb coupon_board(const SurfaceLayout &l, const std::string &extra = {}) {
+    std::ostringstream s;
+    s.imbue(std::locale::classic());
+    s << R"((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+      (setup (pad_to_mask_clearance -0.005))
+      (net 1 "CELL") (net 2 "ADC") (net 3 "GND") (net 4 "OTHER") (net 5 "GUARD")
+      (gr_rect (start -10 -10) (end 10 10) (layer "Edge.Cuts"))
+      (footprint "Test:Coupon" (layer "F.Cu") (at 0 0) (property "Reference" "J1")
+        (pad "M" smd rect (at 0 0) (size 0.1 0.1) (layers "F.Cu") (net 4 "OTHER"))
+        (pad "B" smd rect (at 0 0) (size 0.1 0.1) (layers "B.Cu" "B.Mask") (net 4 "OTHER"))
+        (pad "F" smd rect (at 8 8) (size 0.1 0.1) (layers "F.Cu" "F.Mask") (net 4 "OTHER")))";
+    const char *names[] = {"CELL", "ADC", "GND", "OTHER", "GUARD"};
+    int number = 0;
+    for (const auto &land : l.lands) {
+        const auto b = land.copper;
+        s << "(pad \"" << ++number << "\" smd rect (at " << (b.x0 + b.x1) / 2000 << " " << (b.y0 + b.y1) / 2000
+          << ") (size " << (b.x1 - b.x0) / 1000 << " " << (b.y1 - b.y0) / 1000
+          << ") (layers \"F.Cu\" \"F.Mask\") (net " << land.node + 1 << " \"" << names[land.node] << "\"))";
+    }
+    s << ")";
+    for (Box b : l.slots)
+        s << "(gr_rect (start " << b.x0 / 1000 << " " << b.y0 / 1000 << ") (end " << b.x1 / 1000 << " "
+          << b.y1 / 1000 << ") (layer \"Edge.Cuts\"))";
+    return read_kicad_pcb(s.str() + extra + ")");
+}
+
+TEST_CASE("KiCad pads, a test point and milled slots set the ADC error", "[cn][796]") {
+    auto solve = [](const SurfaceLayout &l) {
+        const auto pcb = coupon_board(l);
+        const SurfaceRegion region{l.roi, l.pitch_um, "F.Cu", {"CELL", "ADC", "GND"}};
+        const auto r = solve_surface_flux(pcb, region, divider, humid);
+        REQUIRE_FALSE(r.unassessed);
+        CHECK(r.refinement_fraction <= 0.02);
+        const auto reference = solve_surface_flux(l, divider, humid);
+        REQUIRE_FALSE(reference.unassessed);
+        CHECK(std::abs(r.nodes[1].wet_v - reference.nodes[1].wet_v) < 1e-10);
+        return r;
+    };
+    const auto plain = solve(coupon(1, true));
+    const auto repeat = solve(coupon(1, true));
+    CHECK(plain.squares == repeat.squares);
+    CHECK(plain.nodes[1].wet_v == repeat.nodes[1].wet_v);
+    CHECK(std::abs(10 * plain.nodes[1].wet_v - 3.063) < .002);
+    CHECK(std::abs(plain.nodes[1].error_v / .003 - 2.09) < .01);
+    const auto point = solve(coupon(1, true, true));
+    CHECK(std::abs(point.nodes[1].error_v / .003 - 4.86) < .03);
+    const auto before = solve(coupon(2, true));
+    const auto after = solve(coupon(2, true, false, true));
+    CHECK(before.nodes[1].leakage_into_node_a >= 2.6 * after.nodes[1].leakage_into_node_a);
+}
+
+TEST_CASE("A board audit checks the sensitive nodes and the film declaration", "[cn][796][reliability]") {
+    namespace rp = kr::reliability_preflight;
+    auto l = strip();
+    l.pitch_um = 20;
+    auto pcb = coupon_board(l);
+    rp::SurfaceCheck check{pcb, {l.roi, l.pitch_um, "F.Cu", {"CELL", "ADC", "GND"}}, divider, humid};
+    rp::Input input;
+    input.surfaces.push_back(check);
+    const auto report = rp::audit(input);
+    REQUIRE(report.findings.size() == 1);
+    const auto &f = report.findings.front();
+    CHECK(f.subject == "ADC");
+    CHECK(f.verdict == rp::Verdict::Warn);
+    CHECK(f.details.at("basis") == "thevenin");
+    CHECK(f.measurements.at("wet_v") > .3);
+    CHECK(rp::to_json(report).find("surface_leakage") != std::string::npos);
+    check.film.rh_percent = 10;
+    const auto same_film = rp::audit_surface_leakage(check);
+    CHECK(same_film.front().measurements.at("wet_v") == f.measurements.at("wet_v"));
+    check.film.sheet_ohm.reset();
+    CHECK(rp::audit_surface_leakage(check).front().verdict == rp::Verdict::Unassessed);
+    for (double bad : {0., -1., nan_value, std::numeric_limits<double>::infinity()}) {
+        check.film.sheet_ohm = bad;
+        CHECK(solve_surface_flux(pcb, check.region, divider, check.film).unassessed);
+    }
+    check.film = humid;
+    check.circuit.branches[1].ohm = 1e5;
+    CHECK(rp::audit_surface_leakage(check).front().verdict == rp::Verdict::Pass);
+    check.region.layer = "B.Cu";
+    CHECK(rp::audit_surface_leakage(check).front().verdict == rp::Verdict::Unassessed);
+    check.region.layer = "In1.Cu";
+    CHECK(solve_surface_flux(pcb, check.region, divider, humid).unassessed);
+    check.region.layer = "F.Cu";
+    check.region.nets[2] = "ADC";
+    CHECK(solve_surface_flux(pcb, check.region, divider, humid).unassessed);
+    check.region.nets[2] = "GND";
+    const auto invalid = coupon_board(l, R"((footprint "Test:Probe" (layer "F.Cu") (at 0.6 0.25)
+        (property "Reference" "TP1") (solder_mask_margin unknown)
+        (pad "1" smd rect (at 0 0) (size 0.2 0.2) (layers "F.Cu" "F.Mask") (net 2 "ADC"))))");
+    CHECK(solve_surface_flux(invalid, check.region, divider, humid).unassessed);
+    pcb = coupon_board(l, R"((footprint "Crystal:Watch" (layer "F.Cu") (at 0.85 0.25)
+        (property "Reference" "Y1") (property "Value" "32.768 kHz")
+        (pad "1" smd circle (at 0 0) (size 0.3 0.3) (layers "F.Cu" "*.Mask") (net 2 "ADC"))))");
+    check.region.pitch_um = 10;
+    auto crystal = rp::audit_surface_leakage(check);
+    REQUIRE(crystal.front().verdict == rp::Verdict::Warn);
+    CHECK(crystal.front().details.at("basis") == "watch_crystal");
+}
+
+TEST_CASE("A curved aperture exposes less copper than its box", "[cn][796]") {
+    const auto l = strip();
+    const SurfaceRegion region{l.roi, 10, "F.Cu", {"CELL", "ADC", "GND"}};
+    auto solve = [&](const std::string &shape) {
+        const auto pcb = coupon_board(l, R"((footprint "Test:Probe" (layer "F.Cu") (at 0.6 0.25)
+            (property "Reference" "TP1") (solder_mask_margin -0.02)
+            (pad "1" smd )" + shape + R"( (at 0 0 90) (size 0.4 0.4) (roundrect_rratio 0.25)
+            (layers "F.Cu" "F.Mask") (net 2 "ADC"))))");
+        const auto result = solve_surface_flux(pcb, region, divider, humid);
+        REQUIRE_FALSE(result.unassessed);
+        return -result.squares[0][1];
+    };
+    const auto rectangle = solve("rect");
+    const auto rounded = solve("roundrect");
+    CHECK(solve("circle") < rounded);
+    CHECK(rounded < rectangle);
+}
+
+TEST_CASE("A driven ring intercepts current on the board", "[cn][796]") {
+    auto l = strip();
+    l.roi = {0, -250, 1500, 750};
+    const SurfaceRegion region{l.roi, 20, "F.Cu", {"CELL", "ADC", "GND", "GUARD"}};
+    auto guarded = divider;
+    guarded.fixed_v.push_back(.3);
+    const auto pcb = coupon_board(l, R"((footprint "Test:Ring" (layer "F.Cu") (at 0 0)
+        (property "Reference" "J2") (solder_mask_margin 0)
+        (pad "1" smd rect (at 0.95 0.25) (size 0.1 0.7) (layers "F.Cu" "F.Mask") (net 5 "GUARD"))
+        (pad "2" smd rect (at 1.35 0.25) (size 0.1 0.7) (layers "F.Cu" "F.Mask") (net 5 "GUARD"))
+        (pad "3" smd rect (at 1.15 -0.15) (size 0.5 0.1) (layers "F.Cu" "F.Mask") (net 5 "GUARD"))
+        (pad "4" smd rect (at 1.15 0.65) (size 0.5 0.1) (layers "F.Cu" "F.Mask") (net 5 "GUARD"))))");
+    const auto result = solve_surface_flux(pcb, region, guarded, humid);
+    REQUIRE_FALSE(result.unassessed);
+    CHECK(std::abs(result.nodes[1].error_v) < 1e-10);
+    CHECK(std::abs(result.nodes[3].leakage_into_node_a) > 1e-12);
 }
 
 TEST_CASE("Open-drain rise, sink limits and mixed drive handoff", "[cn][808]") {
