@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "fixtures.hpp"
+#include "route_checks.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/dual_limit_drc.hpp"
 #include "kr/live_process_rules.hpp"
 #include "kr/parallel_runs.hpp"
@@ -177,6 +180,141 @@ SiFinding finding(const SiReport& report, std::string code) {
 
 bool has(const RegionalCheck& check, std::string code) {
     return std::ranges::find(check.violations, code, &RigidFlexFinding::code) != check.violations.end();
+}
+
+Board island_board(int layer_index) {
+    krtest::BoardSpec s;
+    s.w = 12000;
+    s.h = -7000;
+    s.layers = 4;
+    s.width = 200;
+    s.comps = {{"SMD1", "J1", 1500, -2000}, {"SMD1", "J2", 10500, -2000}};
+    s.nets = {{"A", {"J1-1", "J2-1"}}};
+    auto b = read_dsn(krtest::make_dsn(s));
+    for (auto& p : b.pads) p.copper.at(0).layer = layer_index;
+    return b;
+}
+
+RouterOptions regional_options(const RegionalStackMap& map) {
+    RouterOptions opt;
+    opt.regional_stacks = &map;
+    opt.grid_um = 200;
+    opt.threads = 1;
+    opt.max_iterations = 2;
+    opt.repair_rounds = 0;
+    return opt;
+}
+
+TEST_CASE("A* leaves an inner foil before the tail and returns on the other island", "[regional]") {
+    auto data = fixture(4);
+    auto b = island_board(1);
+    bool blind = false;
+    SECTION("Use a through via on each island") { blind = false; }
+    SECTION("Only the blind drill pair is legal on the islands") {
+        blind = true;
+        auto& json = data.bindings_json;
+        constexpr std::string_view span = R"(["F.Cu","B.Cu"])";
+        for (auto pos : {json.rfind(span), json.find(span)})
+            json.replace(pos, span.size(), R"(["F.Cu","In1.Cu"])");
+        b.vias.push_back({"blind", 400, 200, 0, 1, ViaKind::Blind, 0, 1});
+    }
+    const RegionalStackMap map(data);
+    auto opt = regional_options(map);
+    opt.allow_partial_vias = blind;
+    const auto route = route_board(b, opt);
+    CHECK(verify_routes(b, route, opt).empty());
+    REQUIRE(route.connections_routed == 1);
+    CHECK(krtest::copper_connected(b, route, 0));
+    REQUIRE(route.nets[0].vias.size() == 2);
+    for (const auto& v : route.nets[0].vias) {
+        CHECK(b.vias.at(v.padstack).kind == (blind ? ViaKind::Blind : ViaKind::Through));
+        const double radius = b.vias.at(v.padstack).diameter / 2;
+        CHECK((v.pos.x + radius < 4000 || v.pos.x - radius > 8000));
+    }
+    CHECK(std::ranges::find(route.notes, RegionalSidecar::native_loss) != route.notes.end());
+    const auto report = audit_regional_stack(b, route, map, 1e9);
+    CHECK(report.legal());
+    CHECK(std::ranges::any_of(report.pieces, [](const auto& p) {
+        return p.zone == "middle" && (p.layer == "F.Cu" || p.layer == "B.Cu");
+    }));
+}
+
+TEST_CASE("A* cannot cross a missing or discontinuous foil", "[regional]") {
+    auto data = fixture(4);
+    auto b = island_board(0);
+    SECTION("The inner foil ends at each island") { b = island_board(1); }
+    SECTION("The foil names match but the physical IDs differ") {
+        auto& json = data.bindings_json;
+        json.replace(json.find(R"("F.Cu":"F.Cu")"), 13, R"("F.Cu":"local")");
+    }
+    SECTION("A gap is narrower than one grid step") { data = fixture(4, 4010); }
+    SECTION("The local width excludes this track") { data = fixture(4, 4000, 160); }
+    b.nets[0].via = -1;
+    b.vias.clear();
+    const RegionalStackMap map(data);
+    const auto opt = regional_options(map);
+    const auto route = route_board(b, opt);
+    CHECK(verify_routes(b, route, opt).empty());
+    CHECK_FALSE(krtest::copper_connected(b, route, 0));
+    CHECK(route.connections_routed == 0);
+    CHECK(route.nets[0].wires.empty());
+}
+
+TEST_CASE("The regional audit checks final edits and the retained copper independently", "[regional]") {
+    auto b = island_board(0);
+    RegionalStackMap map(fixture(4));
+    const auto opt = regional_options(map);
+    auto route = route_board(b, opt);
+    REQUIRE(route.connections_routed == 1);
+    CHECK(krtest::copper_connected(b, route, 0));
+    CHECK(verify_routes(b, route, opt).empty());
+    auto& net = route.nets.at(0);
+    b.keepouts.push_back({Keepout::Kind::Wire, 0, Shape::rect(5500, -6000, 6500, -1000)});
+    CHECK_THROWS_AS(detail::finish_regional_route(b, route, opt), std::invalid_argument);
+    b.keepouts.clear();
+    net.wires.clear();
+    CHECK_THROWS_AS(detail::finish_regional_route(b, route, opt), std::invalid_argument);
+    net.arcs.push_back({0, 200, {1500, -2000}, {6000, -4500}, {10500, -2000}});
+    auto check = audit_regional_stack(b, route, map, 1e9);
+    REQUIRE(check.legal());
+    REQUIRE(check.pieces.size() == 3);
+    ImpedanceSynthesizer solver(map.materials());
+    for (const auto& piece : check.pieces) {
+        const bool flex = piece.zone == "middle";
+        const auto ref = solver.solve({flex ? "tail" : "island", "F.Cu", LineGeometry::Microstrip, 1e9, 200});
+        REQUIRE(piece.delay_ps);
+        CHECK(*piece.delay_ps == Approx(piece.length_um / 1000 * ref.delay.ps_per_mm));
+        CHECK(piece.impedance_ohm == ref.impedance_ohm);
+        CHECK(piece.reference_foils == std::vector<std::string>{flex ? "B.Cu" : "In1.Cu"});
+    }
+    net.arcs.front().layer = 2;
+    CHECK(has(audit_regional_stack(b, route, map, 1e9), "stackup.layer"));
+    CHECK_THROWS_AS(detail::finish_regional_route(b, route, opt), std::invalid_argument);
+    net.arcs.front().layer = 0;
+    const RegionalStackMap reload(map.sidecar());
+    CHECK(audit_regional_stack(b, route, reload, 1e9).legal());
+
+    b.fixed_vias.push_back({0, 0, {3950, -2000}});
+    b.fixed_wires.push_back({0, 1, 200, {{1000, -1200}, {10000, -1200}}});
+    check = audit_regional_stack(b, route, map, 1e9);
+    CHECK(has(check, "stackup.straddle"));
+    CHECK(has(check, "stackup.layer"));
+    route.fixed_wire_removed = {1};
+    route.fixed_via_removed = {1};
+    route.fixed_wire_kept_parts.push_back({0, {0, 1, 200, {{1000, -1200}, {3000, -1200}}}});
+    CHECK(audit_regional_stack(b, route, map, 1e9).legal());
+
+    auto& pad = b.pads.at(0);
+    pad.pos.x = 4000;
+    CHECK(has(audit_regional_stack(b, route, map, 1e9), "stackup.unowned"));
+    pad.pos.x = 4100;
+    pad.copper = {{0, Shape::circle(pad.pos, 200)}};
+    CHECK(has(audit_regional_stack(b, route, map, 1e9), "stackup.straddle"));
+    pad.copper = {{-1, Shape::circle(pad.pos, 50)}};
+    CHECK(has(audit_regional_stack(b, route, map, 1e9), "stackup.layer"));
+    pad.pos = {6000, -1800};
+    pad.copper = {{0, Shape::rect(5850, -1900, 6150, -1700)}};
+    CHECK(has(map.check(b, pad), "bend.pad"));
 }
 
 TEST_CASE("Regional copper follows every island and tail interval including curved crossings") {

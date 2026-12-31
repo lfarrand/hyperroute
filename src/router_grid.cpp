@@ -5,6 +5,7 @@
 #include "router_internal.hpp"
 #include "exact_raster.hpp"
 #include "kr/layout_checks.hpp"
+#include "kr/regional_stack_si.hpp"
 #include "kr/router_session_daemon.hpp"
 
 namespace kr::grid_router {
@@ -1536,6 +1537,11 @@ void GridRouter::plan_nets() {
     if (!planes_requested_) preexisting_plane_count_ = work_.planes.size();
     if (opt_.obstacle_zones && preexisting_plane_count_ > 0) apply_obstacle_zones();
     policy_ = detail::PolicyContext::build(b_, raw_opt_, escalated_floors_.empty() ? nullptr : &escalated_floors_);
+    if (opt_.regional_stacks) {
+        // Use the policy path for every edge. Pull-tight cannot see the regional boundaries.
+        policy_.active = true;
+        opt_.cleanup = false;
+    }
     plans_.assign(b_.nets.size(), {});
     states_.assign(b_.nets.size(), {});
     w_def_ = 1e300;
@@ -4644,6 +4650,8 @@ void GridRouter::build_partial_via_stamps() {
 
 bool GridRouter::partial_via_static_ok(detail::QueryScratch& qs, int net, const PartialViaInfo& pv, Vec2 pos) const {
     if (!b_.boundaries.empty() && !b_.inside_outline(pos)) return false;
+    if (opt_.regional_stacks && !opt_.regional_stacks->check(make_kicad_via(b_, net, pv.padstack, pos)).legal())
+        return false;
     if ((policy_.dru_active || policy_.keep_away_hard_active) &&
         !via_policy_static_ok(qs, net, pos, pv.diameter, pv.drill, pv.raw_span.from, pv.raw_span.to, pv.kind))
         return false;

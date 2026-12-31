@@ -63,6 +63,7 @@ public:
     RegionalCheck check(const KiCadArc&, std::optional<double> hz = {}) const;
     RegionalCheck check(const KiCadVia&) const;
     RegionalCheck check(const KiCadPad&) const;
+    RegionalCheck check(const Board&, const Pad&) const;
 
 private:
     RegionalSidecar sidecar_;
