@@ -82,7 +82,10 @@ struct EmcReceiverFixture {
     EmcRbw rbw = EmcRbw::Automatic;
 };
 
+enum class EmcEvidence { Analytical, FiniteRecord };
+
 struct EmcDetectorResponse {
+    static constexpr auto evidence = EmcEvidence::Analytical;
     double rbw_hz;
     double peak;         // linear envelope factors relative to an undithered tone
     double quasi_peak;
@@ -117,6 +120,7 @@ struct EmcReceiverReading {
 };
 
 struct EmcReceiverResult {
+    static constexpr auto evidence = EmcEvidence::Analytical;
     static constexpr bool prescreen_model_only = true;
     static constexpr std::string_view notice = "Accredited EMC chamber verification required.";
     unsigned harmonic;
