@@ -1208,7 +1208,7 @@ std::vector<GateLoopSpec> infer_gate_loops(const KiCadPcb& pcb, const KiCadDesig
 }
 
 // ---------------------------------------------------------------------------
-// 2. Geometric Gate-Loop Audit (GateLoopHazard)
+// 2. Gate-Loop Audits (GateLoopHazard)
 // ---------------------------------------------------------------------------
 
 BootstrapGateAudit audit_bootstrap_gate_loop(const GateLoopSpec& loop,
@@ -1226,8 +1226,9 @@ BootstrapGateAudit audit_bootstrap_gate_loop(const GateLoopSpec& loop,
     }
     const bool matched = selected && !cap_ref.empty() && !selected->driver_ref.empty() &&
         selected->driver_ref == loop.driver_pad.ref && selected->driver_ref == loop.driver_return_pad.ref &&
-        !selected->supply_net.empty() && selected->supply_net != selected->switch_net &&
-        !loop.return_net.empty() && !is_ground_net_name(loop.return_net) && selected->switch_net == loop.return_net;
+        !selected->supply_net.empty() && !is_ground_net_name(selected->supply_net) &&
+        selected->supply_net != selected->switch_net && selected->switch_net == loop.return_net &&
+        !loop.return_net.empty() && !is_ground_net_name(loop.return_net);
 
     BootstrapGateAudit out;
     out.balance = gate_drive::bootstrap(drive, matched ? capacitor : nullptr);
@@ -1241,6 +1242,29 @@ BootstrapGateAudit audit_bootstrap_gate_loop(const GateLoopSpec& loop,
         hazard.reasons = out.balance.findings;
         hazard.reason = join_reasons(hazard.reasons);
     }
+    if (!out.balance.assessed) return out;
+
+    const double c = out.balance.biased_f;
+    const double tau = c * drive.path_ohm;
+    const double ceiling = drive.drive_v - *drive.diode_v;
+    const double required = drive.uvlo_v + out.balance.maximum.charge_c / c;
+    const double headroom = ceiling - required;
+    if (headroom <= 0) return out;
+
+    // At startup the capacitor must charge from zero to the required voltage.
+    const double startup = tau * std::log1p(required / headroom);
+    if (std::isfinite(startup)) out.startup_limit_s = startup;
+    if (drive.off_min_s == 0) return out;
+
+    // The pump can replace charge after the gate edge. Use the net loss
+    // of the burst for refill and the peak loss above for the UVLO test.
+    const double draw = *drive.quiescent_a + *drive.leakage_a - drive.pump_a.value_or(0);
+    const double cycle = out.balance.maximum.gate_dip_v * c + draw * drive.on_max_s;
+    const double loss = std::max(0., *drive.recovery_c + (1. + drive.skipped_refreshes) * cycle);
+    // At the cyclic limit the remaining deficit equals the headroom.
+    // The deficit before refill is larger by loss / C.
+    const double refill = tau * std::log1p((loss / c) / headroom);
+    if (std::isfinite(refill)) out.refresh_limit_s = refill;
     return out;
 }
 

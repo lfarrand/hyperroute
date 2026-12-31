@@ -138,6 +138,9 @@ struct GateLoopHazard {
 struct BootstrapGateAudit {
     gate_drive::BootstrapResult balance;
     std::optional<GateLoopHazard> hazard;
+    // At maximum gate charge, use times strictly above these UVLO limits.
+    // Omit an unreachable limit. Continuous drive has no refill interval.
+    std::optional<double> startup_limit_s, refresh_limit_s;
 };
 
 // Select one fitted capacitor from RegionInferReport::bootstrap.

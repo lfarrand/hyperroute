@@ -629,38 +629,99 @@ TEST_CASE("797 checks the driver and the switch node before it uses the capacito
     std::vector<kr::BootstrapRelation> links{{"C2", "U2", "BST", "SW"}, {"C1", "U1", "BST", "SW"}};
     auto b = driver();
     auto audit = [&] { return kr::audit_bootstrap_gate_loop(loop, links, "C1", b, &cap); };
-    const auto good = audit();
-    REQUIRE(good.balance.assessed);
-    CHECK_FALSE(good.hazard);
-    CHECK(good.balance == gd::bootstrap(b, &cap));
-    CHECK(good.balance.typical.gate_dip_v == reference(236. / 220));
-    CHECK(good.balance.maximum.gate_dip_v == reference(354. / 220));
+    SECTION("The driver and capacitor match") {
+        const auto good = audit();
+        REQUIRE(good.balance.assessed);
+        CHECK_FALSE(good.hazard);
+        CHECK(good.balance == gd::bootstrap(b, &cap));
+        CHECK(good.balance.typical.gate_dip_v == reference(236. / 220));
+        CHECK(good.balance.maximum.gate_dip_v == reference(354. / 220));
 
+        b.skipped_refreshes = 1;
+        auto bad = audit();
+        REQUIRE(bad.hazard);
+        CHECK(bad.hazard->finding_code == "GateLoopHazard");
+        CHECK(bad.hazard->loop_name == loop.name);
+        CHECK(bad.hazard->reason == "bootstrap.uvlo");
+        b = driver();
+        b.off_min_s = 0;
+        b.leakage_a = .001;
+        bad = audit();
+        REQUIRE(bad.hazard);
+        CHECK(bad.hazard->reasons == std::vector<std::string>{"bootstrap.starvation", "bootstrap.uvlo"});
+        b.pump_a = .001;
+        CHECK_FALSE(audit().hazard);
+    }
+    SECTION("The evidence is incomplete") {
+        SECTION("The gate charge curve is absent") { b.gate_charge.clear(); }
+        SECTION("The bias voltage exceeds the curve") { b.drive_v = 13; }
+        SECTION("The capacitor has a different reference") { links.back().cap_ref = "C2"; }
+        SECTION("The return belongs to another phase") { links.back().switch_net = "SW2"; }
+        SECTION("The return belongs to another driver") { loop.driver_return_pad.ref = "U2"; }
+        SECTION("The supply is ambiguous") { links.push_back({"C1", "U1", "BST2", "SW"}); }
+        SECTION("The supply is ground") { links.back().supply_net = "GND"; }
+        SECTION("The return is ground") { links.back().switch_net = loop.return_net = "GND"; }
+        const auto missing = audit();
+        REQUIRE(missing.hazard);
+        unassessed(missing.balance, "bootstrap.unassessed");
+    }
+}
+
+TEST_CASE("797 gives the startup and refill times at the UVLO threshold", "[bootstrap][gate_loop]") {
+    kr::InferBoard board;
+    kr::InferPart ic, resistor, ceramic;
+    ic.refdes = "U1";
+    ic.pins = {{"1", "BST", "BST", ""}, {"2", "MOTOR_PHASE", "PHASE", ""}};
+    resistor.refdes = "R1";
+    resistor.value = "5R";
+    resistor.pins = {{"1", "BST", "", ""}, {"2", "BS_CAP", "", ""}};
+    ceramic.refdes = "C1";
+    ceramic.pins = {{"1", "BS_CAP", "", ""}, {"2", "MOTOR_PHASE", "", ""}};
+    board.parts = {ic, resistor, ceramic};
+    board.nets.emplace_back().name = "MOTOR_PHASE";
+    const auto links = kr::discover_functional_regions(board).bootstrap;
+    REQUIRE(links.size() == 1);
+
+    kr::GateLoopSpec loop;
+    loop.drive_net = "HO";
+    loop.return_net = "MOTOR_PHASE";
+    loop.driver_pad = {"U1", "3"};
+    loop.driver_return_pad = {"U1", "2"};
+    const auto cap = capacitor();
+    auto b = driver();
+    auto audit = [&] { return kr::audit_bootstrap_gate_loop(loop, links, "C1", b, &cap); };
+    const auto base = audit();
+    REQUIRE(base.startup_limit_s);
+    REQUIRE(base.refresh_limit_s);
+    CHECK(*base.startup_limit_s == reference(2.607e-6));
+    CHECK(*base.refresh_limit_s == reference(1.061e-6));
+    b.startup_low_s = .999 * *base.startup_limit_s;
+    CHECK(audit().balance.uvlo);
+    b.startup_low_s = 1.001 * *base.startup_limit_s;
+    CHECK_FALSE(audit().balance.uvlo);
+
+    b = driver();
+    b.quiescent_a = .5e-3;
+    b.leakage_a = .1e-3;
+    b.recovery_c = 10e-9;
     b.skipped_refreshes = 1;
-    auto bad = audit();
-    REQUIRE(bad.hazard);
-    CHECK(bad.hazard->finding_code == "GateLoopHazard");
-    CHECK(bad.hazard->loop_name == loop.name);
-    CHECK(bad.hazard->reason == "bootstrap.uvlo");
-    b = driver();
+    CHECK_FALSE(audit().refresh_limit_s);
+    b.uvlo_v = 6;
+    for (double pump : {0., .004, .02}) {
+        if (pump > 0) b.pump_a = pump;
+        const auto limit = audit().refresh_limit_s;
+        REQUIRE(limit);
+        if (pump == .02) {
+            CHECK(*limit == 0);
+        } else {
+            b.off_min_s = .999 * *limit;
+            CHECK(audit().balance.uvlo);
+            b.off_min_s = 1.001 * *limit;
+            CHECK_FALSE(audit().balance.uvlo);
+        }
+    }
     b.off_min_s = 0;
-    b.leakage_a = .001;
-    bad = audit();
-    REQUIRE(bad.hazard);
-    CHECK(bad.hazard->reasons == std::vector<std::string>{"bootstrap.starvation", "bootstrap.uvlo"});
-    b.pump_a = .001;
-    CHECK_FALSE(audit().hazard);
-    b = driver();
-    SECTION("The gate charge curve is absent") { b.gate_charge.clear(); }
-    SECTION("The bias voltage exceeds the curve") { b.drive_v = 13; }
-    SECTION("The capacitor has a different reference") { links.back().cap_ref = "C2"; }
-    SECTION("The return belongs to another phase") { links.back().switch_net = "SW2"; }
-    SECTION("The return belongs to another driver") { loop.driver_return_pad.ref = "U2"; }
-    SECTION("The supply is ambiguous") { links.push_back({"C1", "U1", "BST2", "SW"}); }
-    SECTION("The return is ground") { links.back().switch_net = loop.return_net = "GND"; }
-    const auto missing = audit();
-    REQUIRE(missing.hazard);
-    unassessed(missing.balance, "bootstrap.unassessed");
+    CHECK_FALSE(audit().refresh_limit_s);
 }
 
 TEST_CASE("797 requires charge balance and ZVS at every operating point", "[zvs][switching_stress]") {
@@ -700,7 +761,8 @@ TEST_CASE("797 requires charge balance and ZVS at every operating point", "[zvs]
     points[1].current_a = 1.14;
     const auto limited = sweep();
     CHECK(limited.verdict == "fail");
-    CHECK(limited.corners[1].current_margin_a < 0);
+    REQUIRE(limited.corners[1].current_margin_a);
+    CHECK(*limited.corners[1].current_margin_a < 0);
     CHECK(limited.corners[1].zvs.diode_j == 0);
 
     points[1] = bridge();
@@ -714,6 +776,8 @@ TEST_CASE("797 requires charge balance and ZVS at every operating point", "[zvs]
     const auto missing = sweep();
     CHECK(missing.verdict == "unresolved");
     unassessed(missing.corners[1].zvs, "zvs.unassessed");
+    CHECK_FALSE(missing.corners[1].minimum_a);
+    CHECK_FALSE(missing.corners[1].current_margin_a);
     CHECK_FALSE(missing.corners[1].dead_time_margin_s);
 }
 
