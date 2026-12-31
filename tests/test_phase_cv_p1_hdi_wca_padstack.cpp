@@ -143,7 +143,8 @@ TEST_CASE("Corner replay preserves signed extrema, zero metrics and statistical 
                      -x[2] * x[0] / 1000, x[2] * (1 + x[0] / 1000), x[3] - .01}};
     };
     const auto result = wca::analyze(params, metrics);
-    REQUIRE(calls == 25);
+    // Check both inward slopes for each parameter at each metric's two vertices.
+    REQUIRE(calls == 25 + 2 * 4 * 5);
     const auto& f = result[0];
     REQUIRE(std::abs(*f.partials[0].normalized + 1) < 2e-8);
     REQUIRE(std::abs(*f.partials[1].normalized + 1) < 2e-8);

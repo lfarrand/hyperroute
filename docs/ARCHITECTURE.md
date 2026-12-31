@@ -9832,3 +9832,38 @@ for the current desktop workflow.
   `thermal_transient_nl.cpp`, `magnetics_mqs_fem.cpp`, and `vibro_acoustic_piezo.cpp`
   implement SBR, fields calculator, `.hremcomp` passive components, nonlinear transient
   thermal FEM, MQS magnetics, and coupled vibro-acoustic piezo screens.
+
+### SPICE tolerance limits and preferred values (item 884)
+
+Use `include/kr/spice_wca_opt.hpp` for a model sweep or a verified fit.
+`src/spice_wca_opt.cpp` checks the model library and the bench cards. It calls
+the isolated ngspice adapter for each model. Use one device name in the bench
+and define it in each candidate. Put `{model}` on a separate line. The runner
+adds the analysis and end cards. Give the output node and a metric for the
+ranking. Equal readings keep model ID order. The table gives each reading and
+its difference from the baseline. The traces keep complex AC samples. The
+runner interpolates transient samples on one time grid before it measures
+overshoot and settling time. Use a unit AC source for gain and a grounded
+voltage source for DC supply power. A missing crossing or an invalid model
+stops the sweep.
+
+`include/kr/spice_wca_optimizer.hpp` and `src/spice_wca_optimizer.cpp` use
+the measurement interface of `MonteCarloYieldEngine`. Give `analyze` up to
+16 nominal values and fractional tolerances. Each sign comes from a symmetric
+difference. Normalization is undefined at a zero reading. The analyzer runs
+all vertices and checks the sign on every edge. It also checks each slope
+just inside both selected corners. If `monotonic` is false, do not use the
+two readings as limits. A sampled check cannot rule out all interior extrema.
+For RSS, each independent tolerance is one standard deviation. Each variance
+is the square of the partial derivative times the square of the absolute
+tolerance. The sigma factor scales the square root of their sum.
+
+Give `optimize_spice` a fixed deck with a `{reference}` for each variable.
+Supply one probe per target. The search minimizes the sum of squared errors
+divided by their respective squared scales. A feasible tuple takes precedence.
+The search tests all combinations of each nearest E12, E24 or E96 value and
+its two neighbours within the limits. The limit is 59049 combinations.
+It then tries adjacent values one coordinate at a time. This is a local search.
+The runner checks the continuous and snapped tuples again with ngspice.
+Inspect `violations` for each result. The snapped tuple passes only if both
+solvers meet every inclusive bound.

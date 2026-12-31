@@ -547,6 +547,7 @@ add_library(kr_core STATIC
   src/search_efficiency_guards.cpp
   src/spice_execution_sandbox.cpp
   src/spice_wca_optimizer.cpp
+  src/spice_wca_opt.cpp
   src/srj_io.cpp
   src/tsv_rc_extract.cpp
   src/undo_toast_lib_repair.cpp
@@ -1620,7 +1621,7 @@ if(KR_BUILD_TESTS)
   endif()
   target_sources(kr_tests PRIVATE tests/test_hdi_lamination.cpp)
   target_sources(kr_tests PRIVATE tests/test_decap_optimizer.cpp)
-  target_sources(kr_tests PRIVATE tests/test_monte_carlo_yield.cpp)
+  target_sources(kr_tests PRIVATE tests/test_monte_carlo_yield.cpp tests/test_spice_wca_opt.cpp)
   target_sources(kr_tests PRIVATE tests/test_fiber_weave.cpp)
   if(MSVC)
     set_property(SOURCE tests/test_fiber_weave.cpp TARGET_DIRECTORY kr_tests APPEND PROPERTY COMPILE_OPTIONS /W4)
