@@ -864,25 +864,14 @@ function(kr_coverage target)
 endfunction()
 kr_coverage(kr_core)
 
+if(KR_ENABLE_GPU_MIS_HIP OR KR_GPU_ESCAPE_MACROS OR KR_GPU2_SCREEN)
+  include(cmake/HyperRouteHip.cmake)
+endif()
 if(KR_ENABLE_GPU_MIS_HIP)
-  find_path(KR_GPU_MIS_ROCM include/hip/hip_runtime.h HINTS ENV HIP_PATH ENV ROCM_PATH /opt/rocm REQUIRED)
-  find_program(KR_GPU_MIS_CLANG NAMES amdclang++ clang++ HINTS
-    "${KR_GPU_MIS_ROCM}/lib/llvm/bin" "${KR_GPU_MIS_ROCM}/llvm/bin" "${KR_GPU_MIS_ROCM}/bin"
-    NO_DEFAULT_PATH REQUIRED)
-  find_library(KR_GPU_MIS_HIP_LIB NAMES amdhip64 HINTS "${KR_GPU_MIS_ROCM}/lib" NO_DEFAULT_PATH REQUIRED)
-  set(kr_gpu_mis_hip_obj "${CMAKE_CURRENT_BINARY_DIR}/gpu_mis_hip-$<CONFIG>${CMAKE_CXX_OUTPUT_EXTENSION}")
-  add_custom_command(OUTPUT "${kr_gpu_mis_hip_obj}"
-    COMMAND "${KR_GPU_MIS_CLANG}" -x hip "--rocm-path=${KR_GPU_MIS_ROCM}" --offload-arch=gfx1201 -std=c++20
-            -O2 -ffp-contract=off "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src"
-            "$<$<BOOL:${MSVC}>:-fms-runtime-lib=dll$<$<CONFIG:Debug>:_dbg>>"
-            -MD -MF "${kr_gpu_mis_hip_obj}.d" -c "${CMAKE_CURRENT_SOURCE_DIR}/src/gpu_mis_hip.hip"
-            -o "${kr_gpu_mis_hip_obj}"
-    DEPENDS src/gpu_mis_hip.hip src/gpu_mis_hip.hpp include/kr/gpu_mis.hpp include/kr/router.hpp
-    DEPFILE "${kr_gpu_mis_hip_obj}.d" COMMAND_EXPAND_LISTS VERBATIM)
-  set_source_files_properties("${kr_gpu_mis_hip_obj}" PROPERTIES EXTERNAL_OBJECT TRUE)
+  kr_hip_object(kr_gpu_mis_hip_obj src/gpu_mis_hip.hip src/gpu_mis_hip.hpp include/kr/gpu_mis.hpp include/kr/router.hpp)
   target_sources(kr_core PRIVATE "${kr_gpu_mis_hip_obj}")
-  target_compile_definitions(kr_core PRIVATE KR_ENABLE_GPU_MIS_HIP=1)
-  target_link_libraries(kr_core PRIVATE "${KR_GPU_MIS_HIP_LIB}")
+  set_property(SOURCE src/gpu_mis.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_ENABLE_GPU_MIS_HIP=1)
+  target_link_libraries(kr_core PRIVATE "${kr_hip_runtime}")
 endif()
 
 option(KR_GPU_PLACER "Build the Vulkan grid placer (item 217)" OFF)
@@ -1455,6 +1444,19 @@ endif()
 
 if(KR_BUILD_TESTS)
   enable_testing()
+  foreach(hip_option KR_ENABLE_GPU_MIS_HIP KR_GPU_ESCAPE_MACROS)
+    foreach(mode IN ITEMS detect missing)
+      set(sdk "${kr_hip_root}")
+      if(mode STREQUAL "missing")
+        set(sdk "${CMAKE_CURRENT_BINARY_DIR}/missing-hip-sdk")
+      endif()
+      add_test(NAME configure_${hip_option}_${mode} COMMAND "${CMAKE_COMMAND}"
+        "-Dsource=${PROJECT_SOURCE_DIR}" "-Dbinary=${CMAKE_CURRENT_BINARY_DIR}/${hip_option}-${mode}"
+        "-Dgenerator=${CMAKE_GENERATOR}" "-Dplatform=${CMAKE_GENERATOR_PLATFORM}" "-Dtoolset=${CMAKE_GENERATOR_TOOLSET}"
+        "-Doption=${hip_option}" "-Dsdk=${sdk}" "-Dmissing=$<STREQUAL:${mode},missing>"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/tests/hip_configure.cmake")
+    endforeach()
+  endforeach()
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
     add_test(NAME python_datasheet_extractor COMMAND "${Python3_EXECUTABLE}"
