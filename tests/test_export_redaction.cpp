@@ -164,7 +164,7 @@ TEST_CASE("Scan the rendered text and certificate before release", "[export-reda
     auto d = board();
     const auto files = release_jobset(d, p, rules(), job);
     CHECK(files.at("bom.csv") == "reference,mpn,value\nR6,PN102,10k\n");
-    for (auto token : {"p N\t102", "p\u00a0N102", "p\u2009N102", "p%C2%A0N102", "p\\u2009N102", "P&#78;102", "P&#x4e;102", "%2550N102", "P\\u004e102",
+    for (auto token : {"p N\t102", "p\xC2\xA0" "N102", "p\xE2\x80\x89" "N102", "p%C2%A0N102", "p\\u2009N102", "P&#78;102", "P&#x4e;102", "%2550N102", "P\\u004e102",
                        "P\\X\\4e102", "P\\x4e102", "\\X2\\0050004E\\X0\\102", "P\\X4\\0000004e\\X0\\102",
                        "\\X2\\FFFF\\X0\\", "\\X2\\005A", "policy_sha256", "jobset-manifest.json", "  \t "}) {
         auto m = rules();
