@@ -181,6 +181,62 @@ TEST_CASE("A via cannot leave its trust box to resolve a drill conflict", "[copp
     CHECK_FALSE(legalize_copper(b, r, opt, stats));
 }
 
+TEST_CASE("Keep the clean branch when a second branch cannot fit", "[copper_legalize]") {
+    Board b = blank(1);
+    b.layers.resize(1);
+    b.nets[0].via = -1;
+    b.vias.clear();
+    pad(b, 0, {1200, 3000});
+    pad(b, 0, {2000, 3000});
+    pad(b, 0, {4800, 3000});
+    for (int y : {0, 3130}) {
+        Keepout wall;
+        wall.shape = Shape::rect(2850, y, 3150, y ? 6000 : 2870);
+        b.keepouts.push_back(wall);
+    }
+    RouteResult r;
+    r.nets.resize(1);
+    r.nets[0].connections = r.connections = 2;
+    RouterOptions opt;
+    relax_rescue(b, r, opt);
+    REQUIRE(r.phases.back().relax_rescue->relaxed_routed == 2);
+    CHECK(r.phases.back().relax_rescue->legal_kept == 1);
+    CHECK(r.connections_routed == 1);
+    CHECK(r.nets[0].wires.size() == 1);
+    CHECK(verify_routes(b, r, opt).empty());
+    CHECK_FALSE(krtest::copper_connected(b, r, 0));
+    std::string reference;
+    for (int threads : {1, 4}) {
+        opt.threads = threads;
+        auto routed = route_board(b, opt);
+        const auto before = session(b, routed);
+        relax_rescue(b, routed, opt);
+        CHECK(session(b, routed) == before);
+        CHECK(verify_routes(b, routed, opt).empty());
+        CHECK_FALSE(krtest::copper_connected(b, routed, 0));
+        if (threads == 1) reference = session(b, routed);
+        else CHECK(session(b, routed) == reference);
+    }
+}
+
+TEST_CASE("A board edge moves only the track", "[copper_legalize]") {
+    Board b = blank(1);
+    RouteResult r;
+    r.nets.resize(1);
+    r.nets[0].wires.push_back({0, 100, {{1800, 530}, {3200, 530}}});
+    const auto before = session(b, r);
+    RouterOptions opt;
+    RelaxRescueTelemetry stats;
+    opt.protected_nets = {"N0"};
+    CHECK_FALSE(legalize_copper(b, r, opt, stats));
+    CHECK(session(b, r) == before);
+    opt.protected_nets.clear();
+    REQUIRE(legalize_copper(b, r, opt, stats));
+    CHECK(r.nets[0].wires[0].pts[0].y >= 560);
+    CHECK(verify_routes(b, r, opt).empty());
+    CHECK(krtest::copper_connected(b, r, 0));
+}
+
 TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / ("kr-rescue-" + std::to_string(std::random_device{}()));
@@ -200,6 +256,9 @@ TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
         CHECK((text.str().find("\"relax_rescue\"") != std::string::npos) == (i == 1));
         if (!i) args.insert(args.end(), {"--relax-rescue", "--legalize-subdivide-um", "200"});
     }
+    args.push_back("--autoroute");
+    CHECK(run_cli(args, out, err) == kExitUsage);
+    args.pop_back();
     args.back() = "0.5";
     CHECK(run_cli(args, out, err) == kExitUsage);
     args.pop_back();
