@@ -2,11 +2,16 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/copper_legalize.hpp"
 #include "kr/geometry.hpp"
+#include "kr/bypass_reserve.hpp"
+#include "kr/copper_connected.hpp"
+#include "existing.hpp"
+#include "obstacles.hpp"
 
 #include <algorithm>
 #include <limits>
 #include <map>
 #include <set>
+#include <stdexcept>
 
 namespace kr {
 namespace {
@@ -34,6 +39,8 @@ struct Mesh {
     std::vector<Node> nodes;
     std::vector<Part> parts;
     std::vector<Index> order;
+    // Board trials index only the contacts within reach of a moving node.
+    std::optional<std::vector<Pair>> contacts;
     explicit Mesh(const Layout& l) {
         // A via and all incident endpoints share one degree of freedom.
         // At fixed joints the entire group is anchored.
@@ -73,6 +80,15 @@ struct Mesh {
     }
     std::vector<Pair> pairs(const Layout& l, Nm margin = 0) const {
         std::vector<Pair> result;
+        if (contacts) {
+            for (const auto& pair : *contacts) {
+                auto [a, b, r] = pair;
+                if (cuts::detail::too_close(nodes[a.a].p, nodes[a.b].p, nodes[b.a].p, nodes[b.b].p,
+                                            r + 2 * margin))
+                    result.push_back(pair);
+            }
+            return result;
+        }
         for (Index i = 0; i < parts.size(); ++i) {
             auto a = parts[i];
             if (!a.width) break;
@@ -90,6 +106,8 @@ struct Mesh {
         return result;
     }
     bool contained(const Layout& l) const {
+        // The board verifier checks all rings and cutouts after the solve.
+        if (contacts) return true;
         for (auto& p : parts)
             if (p.width && (!cuts::detail::inside(l.outline, nodes[p.a].p) ||
                             !cuts::detail::inside(l.outline, nodes[p.b].p)))
@@ -143,8 +161,8 @@ Point move_node(Point p, Vec2 delta, Nm trust) {
     };
     return {add(p.x, delta.x), add(p.y, delta.y)};
 }
-void project_sweep(Mesh& m, const Layout& l, Nm trust) {
-    auto before = m.nodes;
+void project_sweep(Mesh& m, const Layout& l, Nm trust, const std::vector<Node>& origin) {
+    const auto& before = origin;
     for (auto& pair : m.pairs(l)) {
         for (const auto& row : linearize(m, pair, 0)) {
             double weight = 0, residual = double(pair.required) * 0.5 + 2;
@@ -167,16 +185,41 @@ void project_sweep(Mesh& m, const Layout& l, Nm trust) {
 // Dual of min 1/2 ||d||^2 with A d >= b and a box. For a fixed lambda
 // the primal minimizer is clip(A^T lambda). The coordinate gradient is
 // b_i - A_i d and its Lipschitz bound is ||A_i||^2, even at a box face.
-Mesh solve(const Mesh& m, const Layout& l, Nm trust, unsigned sweeps) {
+Mesh solve(const Mesh& m, const Layout& l, Nm trust, unsigned sweeps,
+           const std::vector<Node>& origin, Nm radius) {
     std::vector<Row> rows;
-    for (auto& pair : m.pairs(l, 3 * trust)) {
+    // Limit the solve to the active nodes and the next 12 contacts.
+    // Rebuild the set after each step. The verifier checks the entire board.
+    auto pairs = m.pairs(l, 3 * trust);
+    std::vector<bool> active(m.nodes.size());
+    auto mark = [&](const Pair& pair, std::vector<bool>& nodes) {
+        for (Index i : {pair.a.a, pair.a.b, pair.b.a, pair.b.b})
+            if (!m.nodes[i].fixed) nodes[i] = true;
+    };
+    for (auto& pair : m.pairs(l)) mark(pair, active);
+    auto touches = [&](const Pair& pair) {
+        return active[pair.a.a] || active[pair.a.b] || active[pair.b.a] || active[pair.b.b];
+    };
+    for (int hop = 0; hop < 12; ++hop) {
+        auto next = active;
+        for (auto& pair : pairs)
+            if (touches(pair)) mark(pair, next);
+        if (active == next) break;
+        active.swap(next);
+    }
+    for (auto& pair : pairs) {
+        if (!touches(pair)) continue;
         auto extra = linearize(m, pair, 3 * trust);
         rows.insert(rows.end(), extra.begin(), extra.end());
     }
     std::vector<Vec2> dual(m.nodes.size());
     auto primal = [&](Index i) {
-        auto clip = [&](double v) { return std::clamp(v, -double(trust), double(trust)); };
-        return Vec2{clip(dual[i].x), clip(dual[i].y)};
+        const Vec2 offset = xy(m.nodes[i].p) - xy(origin[i].p);
+        auto clip = [&](double v, double d) {
+            return std::clamp(v, std::max(-double(trust), -double(radius) - d),
+                              std::min(double(trust), double(radius) - d));
+        };
+        return Vec2{clip(dual[i].x, offset.x), clip(dual[i].y, offset.y)};
     };
     for (unsigned it = 0; it < sweeps; ++it)
         for (auto& row : rows) {
@@ -236,6 +279,30 @@ void subdivide(Layout& l, const Mesh& mesh, Nm step) {
         }
         w.path = std::move(path);
     }
+}
+
+void realize(Mesh& m, const Layout& l, const RelaxRescueOptions& opt, RelaxRescueTelemetry& stats) {
+    const auto origin = m.nodes;
+    for (unsigned i = 0; i < opt.pbd_sweeps && !m.pairs(l).empty(); ++i) {
+        Mesh trial = m;
+        project_sweep(trial, l, opt.trust_radius_nm, origin);
+        if (!trial.contained(l) || merit(trial, l) >= merit(m, l)) break;
+        m = std::move(trial);
+    }
+    auto score = merit(m, l);
+    stats.pbd_residual_pairs = score.second;
+    Nm radius = opt.trust_radius_nm;
+    for (unsigned i = 0; i < opt.sqp_steps && score.second && radius; ++i) {
+        Mesh trial = solve(m, l, radius, opt.dual_sweeps, origin, opt.trust_radius_nm);
+        auto next = merit(trial, l);
+        if (trial.contained(l) && next < score) {
+            m = std::move(trial);
+            score = next;
+            radius = std::min(opt.trust_radius_nm, radius * 2);
+        } else
+            radius /= 2;
+    }
+    stats.sqp_residual_pairs = score.second;
 }
 
 bool valid_board(const Layout& l) {
@@ -361,26 +428,7 @@ CopperLegalization legalize_copper(const Layout& input, const RelaxRescueOptions
         subdivide(l, m, 1000 * opt.subdivide_um);
         m = Mesh(l);
     }
-    for (unsigned i = 0; i < opt.pbd_sweeps && !m.pairs(l).empty(); ++i) {
-        Mesh trial = m;
-        project_sweep(trial, l, opt.trust_radius_nm);
-        if (!trial.contained(l) || merit(trial, l) >= merit(m, l)) break;
-        m = std::move(trial);
-    }
-    auto score = merit(m, l);
-    stats.pbd_residual_pairs = score.second;
-    Nm radius = opt.trust_radius_nm;
-    for (unsigned i = 0; i < opt.sqp_steps && score.second && radius; ++i) {
-        Mesh trial = solve(m, l, radius, opt.dual_sweeps);
-        auto next = merit(trial, l);
-        if (trial.contained(l) && next < score) {
-            m = std::move(trial);
-            score = next;
-            radius = std::min(opt.trust_radius_nm, radius * 2);
-        } else
-            radius /= 2;
-    }
-    stats.sqp_residual_pairs = score.second;
+    realize(m, l, opt, stats);
     m.save(l);
     result.certified = copper_violations(l) == 0 && preserved(input, l, true);
     if (result.certified) stats.legal_kept = stats.final_routed = copper_connections(l);
@@ -416,6 +464,200 @@ bool run_relax_rescue_pipeline(Layout& live, const RelaxRoute& route, RelaxRescu
     live = std::move(candidate);
     stats.final_routed = count;
     return true;
+}
+
+
+namespace {
+// Keep the mesh in nanometres. Reject coordinates outside the exact predicates.
+Nm nm(double value) {
+    if (!std::isfinite(value) || std::abs(value) > 1e6) throw std::out_of_range("Copper is outside the mesh.");
+    return std::llround(value * 1000);
+}
+Point point(Vec2 p) { return {nm(p.x), nm(p.y)}; }
+Mask layer_mask(int layer) {
+    if (layer >= 64) throw std::out_of_range("The layer index exceeds 63.");
+    return layer < 0 ? ~Mask{} : Mask{1} << layer;
+}
+
+struct BoardMesh {
+    Layout layout;
+    std::vector<Nm> drills;
+    std::vector<Nm> gaps;
+    std::vector<kr::detail::StaticItem> obstacles;
+    kr::detail::SpatialIndex index;
+    RouterOptions rules;
+    double reach = 0, extra = 0;
+    std::set<std::pair<int, Point>> anchors;
+
+    BoardMesh(const Board& b, const RouteResult& result, const RouterOptions& opt)
+        : rules(kr::detail::with_margin(opt)) {
+        extra = kr::detail::static_extra_margin(b, rules);
+        auto& l = layout;
+        for (Index i = 0; i < result.nets.size(); ++i) {
+            const int net = static_cast<int>(i);
+            const auto& route = result.nets[i];
+            const auto& name = b.nets[i].name;
+            const bool fixed = route.fanout ||
+                std::find(opt.protected_nets.begin(), opt.protected_nets.end(), name) != opt.protected_nets.end();
+            const double gap = kr::detail::routed_clearance(b, net, rules);
+            gaps.push_back(nm(gap));
+            reach = std::max(reach, gap + rules.clearance_margin_um);
+            for (auto& via : route.vias) {
+                auto& v = b.vias.at(static_cast<Index>(via.padstack));
+                auto span = effective_via_span(b, v);
+                Mask mask = 0;
+                for (int z = span.from; z <= span.to; ++z) mask |= layer_mask(z);
+                l.features.push_back({point(via.pos), nm(v.diameter / 2), net + 1, mask, Kind::Via, fixed});
+                drills.push_back(nm(v.drill));
+            }
+            for (auto& w : route.wires) {
+                if (w.pts.size() < 2) throw std::out_of_range("A wire needs two points.");
+                Wire wire{{}, nm(w.width), net + 1, layer_mask(w.layer), fixed};
+                for (auto p : w.pts) wire.path.push_back(point(p));
+                l.wires.push_back(std::move(wire));
+            }
+        }
+        for (auto& pad : b.pads) anchors.emplace(pad.net + 1, point(pad.pos));
+        obstacles = kr::detail::build_static_items(kr::detail::board_as_written(b, result), rules);
+        std::vector<Box> boxes;
+        for (auto& o : obstacles) {
+            boxes.push_back(o.shape.bbox());
+            reach = std::max({reach, o.clearance, o.mask_via_clearance});
+        }
+        reach = std::max({reach, rules.hole_clearance_um, rules.hole_gap(false)});
+        index.build(boxes, 1000);
+    }
+
+    // Freeze the contact list for one trust box. Include neighbours on both
+    // sides of a pinch so that the dual solve can move a ladder as a unit.
+    Mesh build(Nm trust) const {
+        Mesh m(layout);
+        auto& pairs = m.contacts.emplace();
+        std::vector<Box> boxes;
+        for (auto& a : m.parts) {
+            for (Index k : {a.a, a.b})
+                if (anchors.contains({a.net, m.nodes[k].p})) m.nodes[k].fixed = true;
+            Box box;
+            box.add(xy(m.nodes[a.a].p) * 0.001);
+            box.add(xy(m.nodes[a.b].p) * 0.001);
+            boxes.push_back(box.inflated(double(a.width) * 0.0005));
+        }
+        kr::detail::SpatialIndex tracks;
+        tracks.build(boxes, 1000);
+        const Nm margin = 3 * trust;
+        for (Index i = 0; i < m.parts.size(); ++i) {
+            const Part a = m.parts[i];
+            const Point p = m.nodes[a.a].p, q = m.nodes[a.b].p;
+            const bool via = a.owner < drills.size();
+            const Nm drill = via ? drills[a.owner] : 0;
+            const Nm gap = gaps[a.net - 1];
+            const Box area = boxes[i].inflated(reach + double(margin) * 0.001 + 0.01);
+            tracks.query(area, [&](int j) {
+                if (static_cast<Index>(j) <= i) return;
+                auto b = m.parts[j];
+                if (!(a.layers & b.layers)) return;
+                const Nm other = b.owner < drills.size() ? drills[b.owner] : 0;
+                Nm need = 0;
+                if (a.net != b.net) {
+                    need = a.width + b.width + 2 * std::max(gap, gaps[b.net - 1]);
+                    Nm hole = 2 * nm(rules.hole_clearance_um);
+                    if (drill) need = std::max(need, drill + b.width + hole);
+                    if (other) need = std::max(need, other + a.width + hole);
+                }
+                if (drill && other)
+                    need = std::max(need, drill + other + 2 * nm(rules.hole_gap(a.net == b.net)));
+                if (need && cuts::detail::too_close(p, q, m.nodes[b.a].p, m.nodes[b.b].p, need + 2 * margin))
+                    pairs.push_back({a, b, need});
+            });
+            index.query(area, [&](int j) {
+                using K = kr::detail::StaticItem::Kind;
+                const auto& o = obstacles[j];
+                if (!(a.layers & layer_mask(o.layer)) || (via && o.kind == K::WireKeepout) ||
+                    (!via && o.kind == K::ViaKeepout)) return;
+                const bool own = o.net == a.net - 1;
+                if (own && !o.drill) return;
+                double space = std::max(double(gap) * 0.001 + extra,
+                                        o.clearance);
+                if (o.kind == K::Edge || o.rule_area || o.drill) space = o.clearance;
+                if (o.kind == K::MaskKeepout) space = via ? o.mask_via_clearance : o.clearance;
+                const Nm width = nm(2 * o.shape.r);
+                Nm need = own ? 0 : a.width + width + 2 * nm(space);
+                if (o.drill && drill)
+                    need = std::max(need, drill + nm(o.drill) + 2 * nm(rules.hole_gap(own)));
+                if (!need) return;
+                auto edge = [&](Vec2 u, Vec2 v) {
+                    Point x = point(u), y = point(v);
+                    if (!cuts::detail::too_close(p, q, x, y, need + 2 * margin)) return;
+                    Index k = m.nodes.size();
+                    m.nodes.push_back({x, true});
+                    if (x != y) m.nodes.push_back({y, true});
+                    pairs.push_back({a, {k, m.nodes.size() - 1, none, a.layers, 0, width}, need});
+                };
+                const Shape& s = o.shape;
+                if (s.kind == Shape::Kind::Polygon) {
+                    for (Index k = 0; k < s.pts.size(); ++k) edge(s.pts[k], s.pts[(k + 1) % s.pts.size()]);
+                } else {
+                    edge(s.a, s.kind == Shape::Kind::Circle ? s.a : s.b);
+                }
+            });
+        }
+        return m;
+    }
+
+    void save(RouteResult& trial) const {
+        Index vi = 0, wi = 0;
+        for (auto& net : trial.nets) {
+            for (auto& v : net.vias) {
+                Point p = layout.features[vi++].p;
+                if (point(v.pos) != p) v.pos = xy(p) * 0.001;
+            }
+            for (auto& w : net.wires) {
+                auto& path = layout.wires[wi++].path;
+                if (path.size() == w.pts.size() &&
+                    std::equal(path.begin(), path.end(), w.pts.begin(), [](Point a, Vec2 b) { return a == point(b); }))
+                    continue;
+                w.pts.clear();
+                for (auto p : path) w.pts.push_back(xy(p) * 0.001);
+            }
+        }
+    }
+};
+} // namespace
+
+bool legalize_copper(const Board& board, RouteResult& result, const RouterOptions& rules,
+                     RelaxRescueTelemetry& stats, const RelaxRescueOptions& opt) {
+    if (result.nets.size() != board.nets.size() || board.layers.size() > 64 || opt.trust_radius_nm <= 0 ||
+        opt.trust_radius_nm > limit || opt.subdivide_um < 0 || opt.subdivide_um > limit) return false;
+    try {
+        BoardMesh model(board, result, rules);
+        auto mesh = model.build(opt.trust_radius_nm);
+        if (opt.subdivide_um) {
+            subdivide(model.layout, mesh, opt.subdivide_um * 1000);
+            mesh = model.build(opt.trust_radius_nm);
+        }
+        RelaxRescueTelemetry pass;
+        realize(mesh, model.layout, opt, pass);
+        stats.pbd_residual_pairs += pass.pbd_residual_pairs;
+        stats.sqp_residual_pairs += pass.sqp_residual_pairs;
+        mesh.save(model.layout);
+        RouteResult trial = result;
+        model.save(trial);
+        if (!verify_routes(board, trial, rules).empty()) return false;
+        auto before = kr::detail::joined_pad_groups(board, result);
+        auto after = kr::detail::joined_pad_groups(board, trial);
+        std::map<int, int> joined;
+        for (Index i = 0; i < before.size(); ++i)
+            if (before[i] >= 0 && joined.emplace(before[i], after[i]).first->second != after[i]) return false;
+        for (Index i = 0; i < trial.nets.size(); ++i) {
+            const auto& n = trial.nets[i];
+            if (n.complete() && n.connections && !n.fanout && !n.connections_off_board &&
+                !copper_connected(board, trial, static_cast<int>(i), true)) return false;
+        }
+        result = std::move(trial);
+        return true;
+    } catch (const std::out_of_range&) {
+        return false;
+    }
 }
 
 std::string RelaxRescueTelemetry::json() const {

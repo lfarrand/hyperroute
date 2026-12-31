@@ -36,4 +36,12 @@ CopperLegalization legalize_copper(const cuts::Layout&, const RelaxRescueOptions
 using RelaxRoute = std::function<void(cuts::Layout&, unsigned clearance_percent)>;
 bool run_relax_rescue_pipeline(cuts::Layout&, const RelaxRoute&, RelaxRescueTelemetry&,
                                const RelaxRescueOptions& = {});
+struct Board;
+struct RouterOptions;
+struct RouteResult;
+
+// Check the original rules and all pad groups before changing the route.
+bool legalize_copper(const Board&, RouteResult&, const RouterOptions&, RelaxRescueTelemetry&,
+                     const RelaxRescueOptions& = {});
+void relax_rescue(const Board&, RouteResult&, const RouterOptions&, const RelaxRescueOptions& = {});
 } // namespace kr
