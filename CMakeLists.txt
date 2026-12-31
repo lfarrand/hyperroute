@@ -617,6 +617,7 @@ add_library(kr_core STATIC
   src/project_git_sidebar.cpp
   src/regional_stack_si.cpp
   src/rf_feed_poc_audit.cpp
+  src/poc_choke_ladder_audit.cpp
   src/scribble_trunk_router.cpp
   src/session_replay_gpu_backoff.cpp
   src/shared_return_pdn_pcie7.cpp
@@ -1571,6 +1572,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_discrete_antenna_assembly.cpp)
   target_sources(kr_tests PRIVATE tests/test_antenna_tee_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_frontend_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_poc_choke_ladder_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_pns_shove.cpp)
   target_sources(kr_tests PRIVATE tests/test_stackup_dispersion.cpp)
   target_sources(kr_tests PRIVATE tests/test_rf_matching_synth.cpp)

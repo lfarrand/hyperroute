@@ -2364,6 +2364,46 @@ More than four million candidate index, band and harmonic combinations
 leave the mode search unassessed. This screen gives no shielding rating.
 `tests/test_rf_frontend_audit.cpp` contains the offline fixtures.
 
+## Power-over-Coax choke ladders (item 804)
+
+Use `audit_poc_choke_ladder` in `include/kr/poc_choke_ladder_audit.hpp` and
+`src/poc_choke_ladder_audit.cpp` for link acceptance. Read `PocLadderReport::passed()`.
+The lower-level `audit_poc` solver accepts equivalent circuits. It does not check
+the measurement records.
+
+Specify one forward band and one reverse band in MHz. Include both band edges
+in the cable loss range and the common S11 frequency range. Use increasing
+frequencies. In each band, keep each S11 frequency step at or below 5 percent
+of the previous frequency. Supply the complex 50 ohm S11 of each bare choke
+at every frequency in the list. Supply a separate trace for each bias row.
+Start at zero current. Give at least two rows in order of increasing current.
+The rows must cover the winding current. The audit rejects missing samples,
+non-passive data and an absolute complex S11 error above 0.02 against the RLC
+model. These limits are screening assumptions. The caller must verify the
+source of the measurements.
+
+List the stages from the coax to the supply. Put the smallest inductance
+first at zero current and at the operating current.
+Use the winding ESR for the DC resistance. A parallel resistor takes
+part of the line current. The audit interpolates inductance at the remaining
+winding current. It compares that current with the saturation rating.
+It subtracts the cable and winding voltage drops from the supply voltage.
+Each signal port needs a DC blocking capacitor.
+
+Both supply nodes are AC grounds. The cable impedance equals the source
+termination. The two-port calculation uses the actual termination at each
+end. It includes the cable delay and interpolates attenuation in dB. The
+sweep includes 4096 logarithmic intervals, the measured frequencies, cable
+loss points and choke resonances. It adds samples for the cable phase.
+It refines local impedance minima at each end. The coverage estimate weights
+each interval by its logarithmic width. A dip below 1 kOhm at either end
+prevents a pass. The insertion loss and both return losses must also meet
+the specified limits. A sweep cannot prove performance between all samples.
+
+`tests/test_poc_choke_ladder_audit.cpp` includes a separate two-ended ngspice
+deck. Set `KR_TEST_NGSPICE=1` on Linux to run it. The test compares insertion
+loss and both return losses at seven frequencies from 1 MHz to 3 GHz.
+
 ## GNSS patches and millimetre-wave arrays (item 716)
 
 `kr::PatchArraySynthesizer` in `include/kr/patch_array_synth.hpp` and
