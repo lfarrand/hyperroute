@@ -250,6 +250,7 @@ add_library(kr_core STATIC
   src/smt_feeder_planner.cpp
   src/part_heights.cpp
   src/test_access_audit.cpp
+  src/probe_instrument_audit.cpp
   src/bsdl.cpp
   src/dft_coverage.cpp
   src/fmeda_safety.cpp
@@ -1568,6 +1569,7 @@ if(KR_BUILD_TESTS)
   endif()
   add_test(NAME test_hr_asset_format COMMAND test_hr_asset_format)
   target_sources(kr_tests PRIVATE tests/test_connector_pin_function_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_probe_instrument_audit.cpp)
   target_sources(kr_tests PRIVATE tests/test_non_pad_aperture_verify.cpp)
   target_sources(kr_tests PRIVATE tests/test_copper_legalize.cpp)
   target_sources(kr_tests PRIVATE tests/test_antenna_intent.cpp)
