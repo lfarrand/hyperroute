@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <utility>
 
 namespace kr::backpower {
 namespace {
@@ -23,10 +24,15 @@ Pin bind_pin(const ShutdownPin& input, const std::string& net, const std::string
     const auto& spec = check.spec;
     Pin pin;
     pin.name = spec.input.ref + "." + spec.input.pin;
+    const auto missing = [](PinVoltageGap gap) {
+        return gap == PinVoltageGap::PartNotFitted || gap == PinVoltageGap::SupplyPinMissing ||
+               gap == PinVoltageGap::LimitMissing || gap == PinVoltageGap::LimitSourceMissing;
+    };
     if (spec.state != PowerState::Shutdown || blank(spec.input.ref) || blank(spec.input.pin) ||
-        check.input_net != net || check.supply_net != rail || !spec.supply ||
-        std::ranges::find(check.gaps, PinVoltageGap::PartNotFitted) != check.gaps.end() ||
-        !documented(spec.maximum) || !documented(spec.above_supply))
+        !spec.supply || blank(spec.supply->ref) || blank(spec.supply->pin) ||
+        check.input_net != net || check.supply_net != rail || net == rail ||
+        std::ranges::any_of(check.gaps, missing) || !documented(spec.maximum) ||
+        !documented(spec.above_supply))
         return pin;
 
     // A missing relative limit does not prove that the pin has no supply clamp.
@@ -55,6 +61,28 @@ bool isolated(const ShutdownMode& mode, const mcu_cosim::Pin& controller, const 
     };
     return std::ranges::any_of(report->connections, matches) &&
            std::ranges::any_of(report->isolation, matches);
+}
+
+void check_fixed_limits(const Domain& domain, Result& result) {
+    // The solver checks the relative limit on a clamped pin. A lower fixed
+    // maximum can also apply when the switched rail rises. An open FET leaves
+    // a switched pull-up on the device side at the rail voltage.
+    for (std::size_t i = 0; i < domain.buses.size(); ++i) {
+        const auto& bus = domain.buses[i];
+        if (bus.gated && bus.pull != Pull::switched) continue;
+        const double voltage = bus.gated ? result.rail_v : result.lines[i].bus_v;
+        for (const auto& input : bus.pins) {
+            const auto& spec = input.check.spec;
+            if (!spec.maximum.uv || voltage <= *spec.maximum.uv / 1e6) continue;
+            if (!bus.gated) {
+                // The solver checks fixed-only pins and reports a relative excess once.
+                if (!spec.above_supply.uv || voltage > result.rail_v + *spec.above_supply.uv / 1e6)
+                    continue;
+            }
+            result.findings.push_back({"backpower.abs_max_exceeded", spec.input.ref + "." + spec.input.pin,
+                                       {"Reduce the pull-up voltage.", "Use a pin with a higher voltage limit."}});
+        }
+    }
 }
 
 Result solve_mode(const Domain& domain, const ShutdownMode& mode) {
@@ -103,23 +131,9 @@ Result solve_mode(const Domain& domain, const ShutdownMode& mode) {
     if (!drives.empty()) refuse(domain.rail, "Match each MCU sample to a bus line.");
     if (!incomplete.findings.empty()) return incomplete;
 
-    auto result = audit({&state, 1}).front();
-    if (!result.assessed) return result;
-    // The solver checks the relative limit on a clamped pin. A lower fixed
-    // maximum can also apply when the switched rail rises.
-    for (std::size_t i = 0; i < domain.buses.size(); ++i) {
-        const auto& bus = domain.buses[i];
-        if (bus.gated) continue;
-        for (const auto& input : bus.pins) {
-            const auto& spec = input.check.spec;
-            const double voltage = result.lines[i].bus_v;
-            if (spec.maximum.uv && spec.above_supply.uv && voltage > *spec.maximum.uv / 1e6 &&
-                voltage <= result.rail_v + *spec.above_supply.uv / 1e6)
-                result.findings.push_back({"backpower.abs_max_exceeded", spec.input.ref + "." + spec.input.pin,
-                                           {"Reduce the pull-up voltage.", "Isolate the bus."}});
-        }
-    }
-    return result;
+    auto results = audit({&state, 1});
+    if (results.front().assessed) check_fixed_limits(domain, results.front());
+    return std::move(results.front());
 }
 
 }  // namespace

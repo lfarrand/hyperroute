@@ -117,6 +117,8 @@ TEST_CASE("Shutdown rejects missing limits and inconsistent MCU snapshots", "[ba
     reject([](auto& pin, auto&) { pin.check.input_net = "other"; });
     reject([](auto& pin, auto&) { pin.check.supply_net = "other"; });
     reject([](auto& pin, auto&) { pin.check.gaps.push_back(PinVoltageGap::PartNotFitted); });
+    reject([](auto& pin, auto&) { pin.check.gaps.push_back(PinVoltageGap::LimitMissing); });
+    reject([](auto& pin, auto&) { pin.check.spec.supply.reset(); });
     reject([](auto& pin, auto&) { pin.saturation_a = 0; });
     reject([](auto&, auto& drives) { drives[1].sample.mode = "run"; });
     reject([](auto&, auto& drives) { drives[1].sample.timestamp_us++; });
@@ -132,6 +134,12 @@ TEST_CASE("Shutdown keeps the lower of two limits on one pin", "[backpower]") {
     const auto both = run_mode(domain, sleep_mode());
     REQUIRE(both.assessed);
     CHECK(reports(both, "abs_max_exceeded", "U1.SDA"));
+    spec.above_supply.uv = 300000;
+    const auto exceeded = run_mode(domain, sleep_mode());
+    CHECK(std::ranges::count_if(exceeded.findings, [](const auto& finding) {
+        return finding.code == "backpower.abs_max_exceeded" && finding.subject == "U1.SDA";
+    }) == 1);
+    spec.above_supply.uv = 900000;
     spec.maximum.uv = 3300000;
     CHECK_FALSE(reports(run_mode(domain, sleep_mode()), "abs_max_exceeded", "U1.SDA"));
     spec.above_supply.uv.reset();
@@ -179,6 +187,19 @@ TEST_CASE("Shutdown verifies the open FET on the actual pin pair", "[backpower]"
     pin.check.spec.above_supply.source.clear();
     unassessed(run_mode(domain, mode));
     pin.check.spec.above_supply.source = "Table 2";
+    // A second line can still raise the rail behind the open FET.
+    auto coupled = domain;
+    coupled.buses[0].pull = bp::Pull::switched;
+    coupled.buses[0].pins[0].check.spec.maximum = {1500000, "Table 3"};
+    coupled.discharge_ohm.reset();
+    coupled.buses.push_back(sensor_domain().buses.at(1));
+    coupled.buses[1].controller.reset();
+    const auto raised = run_mode(coupled, mode);
+    REQUIRE(raised.assessed);
+    CHECK(raised.rail_v > 1.5);
+    CHECK(raised.lines.at(0).source_a == 0);
+    CHECK(reports(raised, "abs_max_exceeded", "U1.SDA"));
+
     mode.isolation->state = "run";
     unassessed(run_mode(domain, mode));
     mode.isolation->state = "sleep";
