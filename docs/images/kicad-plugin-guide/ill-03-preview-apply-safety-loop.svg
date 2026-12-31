@@ -1,0 +1,103 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 450" width="1120" height="450" role="img" aria-labelledby="title desc">
+  <title id="title">Non-Destructive Preview, DRC Gate, Atomic Undo, and Post-Reload Copper Provenance</title>
+  <desc id="desc">Safety workflow showing snapshot fingerprinting, KiCad DRC gate, single-step Undo, manual pour refill, and five post-reload copper provenance buckets.</desc>
+  <defs>
+    <linearGradient id="bg3" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <style>
+      .t-h1 { font: 700 20px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-sub { font: 400 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .t-h2 { font: 700 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-body { font: 400 11px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #cbd5e1; }
+      .t-mono { font: 600 10.5px 'Cascadia Code', Consolas, monospace; fill: #7dd3fc; }
+      .t-pill { font: 700 10.5px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="450" rx="14" fill="url(#bg3)"/>
+  <text x="32" y="40" class="t-h1">From interactive preview to Undo</text>
+  <text x="32" y="61" class="t-sub">Review the proposed copper and error-level DRC findings before Apply. Refill pours in the editor after accepting the route.</text>
+
+  <!-- Top row: 4 safety stages -->
+  <rect x="28" y="84" width="244" height="148" rx="10" fill="#162542" stroke="#38bdf8" stroke-width="1.3"/>
+  <text x="44" y="108" class="t-h2">1. Snapshot &amp; Fingerprint</text>
+  <text x="44" y="129" class="t-body">• Captures footprints, tracks, vias,</text>
+  <text x="44" y="145" class="t-body">  zones, graphics &amp; project rules.</text>
+  <text x="44" y="163" class="t-body">• Unsaved editor edits included.</text>
+  <text x="44" y="181" class="t-body">• Cancel during routing can leave</text>
+  <text x="44" y="197" class="t-body">  a partial result for review.</text>
+  <text x="44" y="218" class="t-mono">capture_board_state()</text>
+
+  <line x1="272" y1="158" x2="298" y2="158" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-g)"/>
+
+  <rect x="302" y="84" width="244" height="148" rx="10" fill="#162542" stroke="#a78bfa" stroke-width="1.3"/>
+  <text x="318" y="108" class="t-h2">2. Preview + KiCad DRC</text>
+  <text x="318" y="129" class="t-body">• Applies diff to private copy.</text>
+  <text x="318" y="145" class="t-body">• kicad-cli refills zones &amp; runs DRC</text>
+  <text x="318" y="161" class="t-body">  on both before &amp; after boards.</text>
+  <text x="318" y="179" class="t-body">• Separates new and existing errors.</text>
+  <text x="318" y="197" class="t-body">• New DRC errors block Apply.</text>
+  <text x="318" y="218" class="t-mono">classify_drc_findings()</text>
+
+  <line x1="546" y1="158" x2="572" y2="158" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-g)"/>
+
+  <rect x="576" y="84" width="244" height="148" rx="10" fill="#162542" stroke="#f59e0b" stroke-width="1.3"/>
+  <text x="592" y="108" class="t-h2">3. Re-Check Before Apply</text>
+  <text x="592" y="129" class="t-body">• Re-reads live board &amp; rule hashes.</text>
+  <text x="592" y="145" class="t-body">• Rejects stale board inputs or</text>
+  <text x="592" y="161" class="t-body">  changed project and custom rules.</text>
+  <text x="592" y="179" class="t-body">• Checks removals for ambiguity.</text>
+  <text x="592" y="195" class="t-body">• Protects copper without a net.</text>
+  <text x="592" y="218" class="t-mono">compare_board_states()</text>
+
+  <line x1="820" y1="158" x2="846" y2="158" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-g)"/>
+
+  <rect x="850" y="84" width="242" height="148" rx="10" fill="#142b24" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="866" y="108" class="t-h2">4. Apply, then refill</text>
+  <text x="866" y="129" class="t-body">• All tracks, vias &amp; supported zones</text>
+  <text x="866" y="145" class="t-body">  commit in one IPC transaction.</text>
+  <text x="866" y="163" class="t-body">• Undo reverses this commit.</text>
+  <text x="866" y="181" class="t-body">• Press B to refill pours separately.</text>
+  <text x="866" y="197" class="t-body">• Run KiCad DRC on the result.</text>
+  <text x="866" y="218" class="t-mono" fill="#86efac">create_items() → item IDs</text>
+
+  <!-- Bottom panel: Post-Reload Copper Provenance Buckets -->
+  <rect x="28" y="254" width="1064" height="170" rx="12" fill="#0f1b30" stroke="#334155" stroke-width="1.3"/>
+  <text x="46" y="280" class="t-h2">Read-only check after reload · requires a retained job record</text>
+  <text x="46" y="298" class="t-body">Compare footprint, pad and Edge.Cuts UUIDs to identify the board. Then compare each recorded track or via with the current copper.</text>
+
+  <rect x="46" y="314" width="196" height="94" rx="8" fill="#142b24" stroke="#22c55e" stroke-width="1.2"/>
+  <text x="58" y="336" class="t-pill" fill="#86efac">unchanged</text>
+  <text x="58" y="355" class="t-body">Same ID, net, geometry,</text>
+  <text x="58" y="371" class="t-body">layers and dimensions.</text>
+  <text x="58" y="387" class="t-body">Item is unlocked.</text>
+
+  <rect x="254" y="314" width="196" height="94" rx="8" fill="#2b2112" stroke="#f59e0b" stroke-width="1.2"/>
+  <text x="266" y="336" class="t-pill" fill="#fde68a">changed</text>
+  <text x="266" y="355" class="t-body">Same UUID, unlocked,</text>
+  <text x="266" y="371" class="t-body">but width, endpoints,</text>
+  <text x="266" y="387" class="t-body">layer, or drill edited.</text>
+
+  <rect x="462" y="314" width="196" height="94" rx="8" fill="#1e1b33" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="474" y="336" class="t-pill" fill="#ddd6fe">locked</text>
+  <text x="474" y="355" class="t-body">Same ID, now locked,</text>
+  <text x="474" y="371" class="t-body">even if the item</text>
+  <text x="474" y="387" class="t-body">also changed.</text>
+
+  <rect x="670" y="314" width="196" height="94" rx="8" fill="#1c2433" stroke="#64748b" stroke-width="1.2"/>
+  <text x="682" y="336" class="t-pill" fill="#cbd5e1">absent</text>
+  <text x="682" y="355" class="t-body">ID missing and no</text>
+  <text x="682" y="371" class="t-body">matching replacement</text>
+  <text x="682" y="387" class="t-body">found after reload.</text>
+
+  <rect x="878" y="314" width="196" height="94" rx="8" fill="#2d141d" stroke="#f43f5e" stroke-width="1.2"/>
+  <text x="890" y="336" class="t-pill" fill="#fecdd3">uncertain</text>
+  <text x="890" y="355" class="t-body">Examples include missing</text>
+  <text x="890" y="371" class="t-body">anchors, a new ID or a</text>
+  <text x="890" y="387" class="t-body">flagged session import.</text>
+</svg>

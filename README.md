@@ -316,6 +316,9 @@ See docs/USER_GUIDE.md for the step file and the limits of the diagram.
 
 ### From the PCB editor: two plugins
 
+See the illustrated KiCad plug-in guide in `docs/KICAD_PLUGIN_USER_GUIDE.md` or its
+printable edition in `docs/KICAD_PLUGIN_USER_GUIDE.pdf`.
+
 For KiCad 10, select the `hyperroute-kicad-pcm-<tag>-<os>.zip` file for your system.
 Check the signature status and the SHA-256 digest as specified in `docs/USER_GUIDE.md`.
 In the Plugin and Content Manager, select **Install from File**.

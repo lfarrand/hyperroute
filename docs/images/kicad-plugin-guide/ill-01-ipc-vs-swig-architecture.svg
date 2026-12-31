@@ -1,0 +1,117 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1120 470" width="1120" height="470" role="img" aria-labelledby="title desc">
+  <title id="title">KiCad 10 IPC API Plugin vs Legacy SWIG ActionPlugin Architecture</title>
+  <desc id="desc">Comparison of HyperRoute's out-of-process KiCad 10 IPC API plugin with non-destructive preview and single-step undo versus the legacy in-process SWIG ActionPlugin.</desc>
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0b1220"/>
+      <stop offset="100%" stop-color="#111b2e"/>
+    </linearGradient>
+    <marker id="arr-cyan" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arr-amber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#f59e0b"/>
+    </marker>
+    <style>
+      .t-h1 { font: 700 20px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-sub { font: 400 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #94a3b8; }
+      .t-lane { font: 700 13.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f8fafc; }
+      .t-badge { font: 700 10.5px system-ui, -apple-system, 'Segoe UI', sans-serif; }
+      .t-box-h { font: 700 12.5px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #f1f5f9; }
+      .t-box-b { font: 400 11px system-ui, -apple-system, 'Segoe UI', sans-serif; fill: #cbd5e1; }
+      .t-mono { font: 600 10.5px 'Cascadia Code', Consolas, monospace; fill: #7dd3fc; }
+      .t-mono-a { font: 600 10.5px 'Cascadia Code', Consolas, monospace; fill: #fcd34d; }
+    </style>
+  </defs>
+
+  <rect width="1120" height="470" rx="14" fill="url(#bg)"/>
+  <text x="32" y="40" class="t-h1">Two KiCad plug-ins for routing a board</text>
+  <text x="32" y="61" class="t-sub">Use the IPC plug-in for an interactive preview and a single routing Undo step. The SWIG plug-in routes the whole board directly.</text>
+
+  <!-- Lane 1: Modern KiCad 10 IPC API Plugin -->
+  <rect x="28" y="82" width="1064" height="214" rx="12" fill="#0f1b30" stroke="#0284c7" stroke-width="1.5"/>
+  <rect x="44" y="96" width="116" height="22" rx="11" fill="#0369a1"/>
+  <text x="102" y="111" text-anchor="middle" class="t-badge" fill="#e0f2fe">RECOMMENDED</text>
+  <text x="172" y="112" class="t-lane">KiCad 10 IPC API Plug-in (com.github.lfarrand.hyperroute · hyperroute_ipc/)</text>
+
+  <!-- IPC Boxes -->
+  <rect x="44" y="132" width="184" height="146" rx="9" fill="#162542" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="58" y="155" class="t-box-h">1. KiCad 10 PCB Editor</text>
+  <text x="58" y="176" class="t-box-b">• Includes unsaved edits</text>
+  <text x="58" y="193" class="t-box-b">• Six toolbar actions</text>
+  <text x="58" y="210" class="t-box-b">• Saves private temp copy</text>
+  <text x="58" y="227" class="t-box-b">• Original file stays intact</text>
+  <text x="58" y="256" class="t-mono">kipy IPC socket</text>
+
+  <line x1="228" y1="205" x2="254" y2="205" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-cyan)"/>
+
+  <rect x="258" y="132" width="188" height="146" rx="9" fill="#162542" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="272" y="155" class="t-box-h">2. DSN Export Bridge</text>
+  <text x="272" y="176" class="t-box-b">• Background worker thread</text>
+  <text x="272" y="193" class="t-box-b">• Can use pcbnew</text>
+  <text x="272" y="210" class="t-box-b">• SWIG-free option</text>
+  <text x="272" y="227" class="t-box-b">• .kicad_pro and .kicad_dru</text>
+  <text x="272" y="256" class="t-mono">hr_bridge.py / KR_NO_SWIG</text>
+
+  <line x1="446" y1="205" x2="472" y2="205" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-cyan)"/>
+
+  <rect x="476" y="132" width="188" height="146" rx="9" fill="#162542" stroke="#22c55e" stroke-width="1.2"/>
+  <text x="490" y="155" class="t-box-h">3. HyperRoute Engine</text>
+  <text x="490" y="176" class="t-box-b">• Local routing</text>
+  <text x="490" y="193" class="t-box-b">• Live progress &amp; Cancel</text>
+  <text x="490" y="210" class="t-box-b">• Optional private worker</text>
+  <text x="490" y="227" class="t-box-b">• Writes .ses + JSON report</text>
+  <text x="490" y="256" class="t-mono">bin/hyperroute</text>
+
+  <line x1="664" y1="205" x2="690" y2="205" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-cyan)"/>
+
+  <rect x="694" y="132" width="184" height="146" rx="9" fill="#162542" stroke="#a78bfa" stroke-width="1.2"/>
+  <text x="708" y="155" class="t-box-h">4. Preview &amp; DRC Gate</text>
+  <text x="708" y="176" class="t-box-b">• Pure-text DSN/SES diff</text>
+  <text x="708" y="193" class="t-box-b">• kicad-cli zone refill + DRC</text>
+  <text x="708" y="210" class="t-box-b">• New errors block Apply</text>
+  <text x="708" y="227" class="t-box-b">• Rechecks board and rules</text>
+  <text x="708" y="256" class="t-mono">session_copper.py</text>
+
+  <line x1="878" y1="205" x2="904" y2="205" stroke="#38bdf8" stroke-width="2" marker-end="url(#arr-cyan)"/>
+
+  <rect x="908" y="132" width="168" height="146" rx="9" fill="#142b24" stroke="#22c55e" stroke-width="1.4"/>
+  <text x="922" y="155" class="t-box-h">5. Atomic Commit</text>
+  <text x="922" y="176" class="t-box-b">• Single IPC transaction</text>
+  <text x="922" y="193" class="t-box-b">• One routing Undo step</text>
+  <text x="922" y="210" class="t-box-b">• Press B to refill pours</text>
+  <text x="922" y="227" class="t-box-b">• Reads returned item IDs</text>
+  <text x="922" y="256" class="t-mono" fill="#86efac">Check Undo on failure</text>
+
+  <!-- Lane 2: Legacy SWIG ActionPlugin -->
+  <rect x="28" y="314" width="1064" height="132" rx="12" fill="#1b1814" stroke="#b45309" stroke-width="1.3"/>
+  <rect x="44" y="328" width="116" height="22" rx="11" fill="#92400e"/>
+  <text x="102" y="343" text-anchor="middle" class="t-badge" fill="#fef3c7">LEGACY FALLBACK</text>
+  <text x="172" y="344" class="t-lane">Legacy SWIG ActionPlugin (Tools → External Plugins → HyperRoute · hyperroute/action.py)</text>
+
+  <rect x="44" y="362" width="234" height="68" rx="8" fill="#272018" stroke="#d97706" stroke-width="1"/>
+  <text x="58" y="384" class="t-box-h">1. Saves Board File</text>
+  <text x="58" y="402" class="t-box-b">pcbnew.SaveBoard() writes .kicad_pcb</text>
+  <text x="58" y="418" class="t-mono-a">In-process scripting/plugins</text>
+
+  <line x1="278" y1="396" x2="306" y2="396" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+
+  <rect x="310" y="362" width="238" height="68" rx="8" fill="#272018" stroke="#d97706" stroke-width="1"/>
+  <text x="324" y="384" class="t-box-h">2. Whole-Board Route</text>
+  <text x="324" y="402" class="t-box-b">route_live() with --time-limit-s 300</text>
+  <text x="324" y="418" class="t-mono-a">No preview or incremental scope</text>
+
+  <line x1="548" y1="396" x2="576" y2="396" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+
+  <rect x="580" y="362" width="238" height="68" rx="8" fill="#272018" stroke="#d97706" stroke-width="1"/>
+  <text x="594" y="384" class="t-box-h">3. Direct SES Import</text>
+  <text x="594" y="402" class="t-box-b">Imports SES &amp; refills copper pours</text>
+  <text x="594" y="418" class="t-mono-a">Not a single Undo step</text>
+
+  <line x1="818" y1="396" x2="846" y2="396" stroke="#f59e0b" stroke-width="1.8" marker-end="url(#arr-amber)"/>
+
+  <rect x="850" y="362" width="226" height="68" rx="8" fill="#272018" stroke="#d97706" stroke-width="1"/>
+  <text x="864" y="384" class="t-box-h">4. Unrouted Summary</text>
+  <text x="864" y="402" class="t-box-b">Report of remaining opens</text>
+  <text x="864" y="418" class="t-mono-a">File keeps pre-route state</text>
+</svg>
