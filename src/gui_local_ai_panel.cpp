@@ -2538,6 +2538,13 @@ void GuiLocalAiPanel::pins(const GuiPcb& pcb, Vec2 origin) {
                                     s.predictions, s.review.hints);
         s.last_view = cam;
     }
+    if (s.bench && pcb.revision() == s.revision && s.bench->current(*s.ghost)) {
+        for (const auto& f : s.bench->result().findings) {
+            const auto center = xy(origin + cam.screen(f.mm * 1000));
+            draw->AddCircle(center, ImGui::GetFontSize() * .6f, ImGui::GetColorU32(ImGuiCol_Text), 0, 2);
+            draw->AddCircleFilled(center, 2, ImGui::GetColorU32(ImGuiCol_Text));
+        }
+    }
     int n = 0;
     for (const auto& h : s.visible.hints) {
         const auto& r = h.target.region_mm;

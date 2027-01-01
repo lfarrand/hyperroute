@@ -699,6 +699,44 @@ offer a different set. Round 6 and verifier-guided training are planned.
    **Deterministic Fallback** means the rule parser ran. Inspect the parts,
    assumptions and proof before accepting either result.
 
+### Check a bench capture
+
+Open the PCB and its matching root schematic. In the desktop, drop a local `.png`
+or `.csv` file on the window. Put the calibration file beside it. For example, use
+`scan.png.bench` for `scan.png`. Start the calibration file with the SHA-256 digest
+of the capture bytes in lower case, a space, then one of the lines below.
+Use spaces between fields. Use the native KiCad coordinates in mm with Y down.
+
+| Capture | Fields after the digest |
+| --- | --- |
+| FLIR PNG | `thermal F.Cu 0.5 N`, then N marks, ambient C, minimum rise in C and one temperature in C per pixel in row order |
+| Assembly PNG | `optical F.Cu 0.5 N`, then N marks and one or more observations such as `bridge 15 20 35 40` |
+| Scope | `scope F.Cu 0 "GATE" 0 3.3 5` for segment 0, low and high voltage, then probe distance in mm |
+| TDR | `time F.Cu 0 "GATE" 4 50 20 -1` for effective permittivity, nominal ohms, rise time in ps and reference fill index. Use `distance` for a distance axis. Use -1 for no reference. |
+| Near field | `field F.Cu 0 0 0 40` for X and Y offset in mm, angle in degrees and minimum field in dBuV/m |
+
+Replace F.Cu with the measured layer. Use 4 to 128 distinct marks. Each mark has
+four numbers, pixel X and Y from the top left, then PCB X and Y at a pad center or
+an outline vertex. Use more than four marks to check the fit. The maximum allowed
+error is 0.5 mm. Decrease it for small pads. Check the orientation before you use
+the results. For optical observations use `bridge`, `tombstone`, `reversed` or
+`missing` followed by the left, top, right and bottom edges in pixels.
+
+For a scope, TDR or field scan, supply a CSV with the header `time_s,voltage_v`,
+`time_s,z_ohm`, `distance_mm,z_ohm` or `x_mm,y_mm,field_dbuv_m,freq_mhz`.
+For a PNG plot put the same CSV table below the calibration line. Use increasing
+time or distance. Measure from the start of the selected straight segment. Segment
+and filled polygon indices start at zero in file order. Omit keepouts and islands
+when you count fills. Use a single reference fill only when it covers the return path.
+
+In **Bench diagnosis**, check the maximum and RMS error. Select **Probe PCB and
+schematic** to see the pin and net. Check both pads of a bridge. A local model with
+a vision projector can confirm a measured observation. The checks work without it.
+For an unlocked hot trace or impedance step, select **Review Rev B trace width**.
+For ringing at a fitted zero ohm resistor, select **Review 10 ohm link**.
+Review the proposed copy as described below. Other remedies require manual design work.
+Repeat the bench test after a change.
+
 ### Review an AI edit on the desktop
 
 1. Open the board and its matching root sheet. The project must specify the minimum

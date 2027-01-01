@@ -1,17 +1,18 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2027 Lee Farrand
-#include "gui_bench_diag.hpp"
 #include "assisted_fixture.hpp"
+#include "gui_bench_diag.hpp"
 #include "gui_png.hpp"
+#include "imgui_internal.h"
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_local_ai_panel.hpp"
 #include "kr/gui_schematic_editor.hpp"
-#include "imgui_internal.h"
 #include <catch2/catch_test_macros.hpp>
 #include <cstdlib>
 #include <fstream>
 #include <random>
 #include <sstream>
+#include <thread>
 
 namespace {
 using namespace kr;
@@ -87,7 +88,8 @@ struct Bench {
     }
 };
 
-TEST_CASE_METHOD(Bench, "A thermal drop maps to a live trace and a verified private Rev B copy", "[bench825]") {
+TEST_CASE_METHOD(Bench, "A thermal drop maps to a live trace and a verified private Rev B copy",
+                 "[bench825]") {
     thermal();
     BenchReview session;
     session.load(png, doc, editor, review);
@@ -153,8 +155,10 @@ TEST_CASE_METHOD(Bench, "A dropped capture must agree with both open documents",
         REQUIRE_THROWS(session.load(png, doc, editor, review));
     }
     SECTION("Bridge and tombstone") {
-        std::ofstream(png.string() + ".bench") << input_sha256(image) << " optical F.Cu " << marks
-            << "bridge 19 19 21 23.8\ntombstone 19 19 21 23.8\nreversed 19 19 21 21\n";
+        std::ofstream(png.string() + ".bench")
+            << input_sha256(image) << " optical F.Cu " << marks
+            << "bridge 19 19 21 23.8\ntombstone 19 19 21 23.8\nreversed 19 19 21 "
+               "21\n";
         session.load(png, doc, editor, review);
         REQUIRE(session.result().findings.size() == 2);
         CHECK(session.result().findings[0].kind == Kind::Bridge);
@@ -167,7 +171,7 @@ TEST_CASE_METHOD(Bench, "A dropped capture must agree with both open documents",
         signal("x_mm,y_mm,field_dbuv_m,freq_mhz\n0,5,72,200\n", "field F.Cu 30 20 90 40");
         session.load(csv, doc, editor, review);
         REQUIRE(session.result().findings.size() == 1);
-        CHECK(norm(session.result().findings[0].mm - Vec2{25,20}) < 1e-9);
+        CHECK(norm(session.result().findings[0].mm - Vec2{25, 20}) < 1e-9);
     }
     SECTION("Scope and TDR") {
         const auto trace = " F.Cu 0 " + net;
@@ -176,6 +180,7 @@ TEST_CASE_METHOD(Bench, "A dropped capture must agree with both open documents",
         session.load(csv, doc, editor, review);
         REQUIRE(session.result().findings.size() == 1);
         CHECK(session.result().findings[0].kind == Kind::Ringing);
+        CHECK_FALSE(session.edit(0, review));
         CHECK(session.result().findings[0].target.net == net);
         signal("distance_mm,z_ohm\n0,50\n5,40\n", "distance" + trace + " 4 50 15 -1");
         BenchReview tdr;
@@ -189,9 +194,6 @@ TEST_CASE_METHOD(Bench, "A dropped capture must agree with both open documents",
         CHECK(timed.result().findings.at(0).target.net == net);
     }
 }
-} // namespace
-
-namespace {
 using namespace ai_worker_proto;
 TEST_CASE_METHOD(Bench, "Only indices of measured findings can leave the vision worker", "[bench825]") {
     thermal();
@@ -234,6 +236,9 @@ TEST_CASE_METHOD(Bench, "The local panel accepts a drop and opens the two live p
     auto frame = [&] {
         ImGui::NewFrame();
         panel.render(doc, view, hit, GuiThemeId::Dark, 40, true);
+        ImGui::Begin("PCB");
+        panel.pins(view, {0, 0});
+        ImGui::End();
         ImGui::Render();
     };
     thermal();
@@ -252,14 +257,17 @@ TEST_CASE_METHOD(Bench, "The local panel accepts a drop and opens the two live p
     CHECK(ImGui::FindWindowByName("Bench cross-probe"));
     press("Review Rev B trace width");
     CHECK(review.reject());
+    signal("distance_mm,z_ohm\n0,50\n2,72\n", "distance F.Cu 0 " + net + " 4 50 15 -1");
+    panel.drop(csv);
+    frame();
     signal("x_mm,y_mm,field_dbuv_m,freq_mhz\n25,20,72,200\n", "field F.Cu 0 0 0 40");
     panel.drop(csv);
     frame();
     signal("time_s,voltage_v\n0,0\n1e-9,3.3\n2e-9,4\n3e-9,3\n", "scope F.Cu 0 " + net + " 0 3.3 5");
     panel.drop(csv);
     frame();
-    std::ofstream(png.string() + ".bench") << input_sha256(image) << " optical F.Cu " << marks
-        << "bridge 19 19 21 23.8\n";
+    std::ofstream(png.string() + ".bench")
+        << input_sha256(image) << " optical F.Cu " << marks << "bridge 19 19 21 23.8\n";
     panel.drop(png);
     frame();
     press("Probe second pad");
@@ -291,6 +299,9 @@ TEST_CASE_METHOD(Bench, "A sandboxed mtmd worker reads the bench PNG", "[.live-b
     CHECK(worker.loaded());
     CHECK(worker.vision(pack.executable, root).executable.empty());
     std::atomic_bool cancel{false};
+    auto incomplete = pack;
+    incomplete.projector.mmproj_path = (root / "absent.gguf").string();
+    CHECK_FALSE(incomplete.open(cancel).send);
     auto stream = pack.open(cancel);
     REQUIRE(stream.send);
     auto receive = stream.read;
@@ -306,9 +317,91 @@ TEST_CASE_METHOD(Bench, "A sandboxed mtmd worker reads the bench PNG", "[.live-b
     BenchReview session;
     session.load(png, doc, editor, review);
     const auto rows = BenchReview::inspect(stream, cancel, png, input_sha256(image), input_sha256(base.pcb),
-                                            {10000, 10000, 50000, 35000}, session.result().findings);
+                                           {10000, 10000, 50000, 35000}, session.result().findings);
     REQUIRE(done);
     CHECK_FALSE(text.empty());
     for (auto i : rows) CHECK(i == 0);
+}
+TEST_CASE_METHOD(Bench, "A scope plot can replace a fitted series link on a private sheet", "[bench825]") {
+    base.schematic = replace(base.schematic, "\"10k\"", "\"0R\"");
+    std::ofstream(root / "lab.kicad_sch", std::ios::binary) << base.schematic;
+    editor.open(root / "lab.kicad_sch");
+    std::ofstream(png.string() + ".bench")
+        << input_sha256(image) << " scope F.Cu 0 " << net
+        << " 0 3.3 "
+           "5\ntime_s,voltage_v\n0,0\n1e-9,3.3\n2e-9,4\n3e-9,3\n4e-9,3.7\n5e-9,"
+           "3\n";
+    BenchReview session;
+    session.load(png, doc, editor, review);
+    REQUIRE(session.result().findings.size() == 1);
+    const auto proposal = session.edit(0, review);
+    REQUIRE(proposal);
+    CHECK(proposal->domain == GhostDomain::Schematic);
+    CHECK(proposal->replacement == replace(base.schematic, "\"0R\"", "\"10\""));
+    auto p = project();
+    p.paths.clear();
+    review.check(*proposal, p, turn(base));
+    INFO(review.message());
+    REQUIRE(review.preview()->can_accept());
+    REQUIRE(review.accept());
+    CHECK(review.snapshot().schematic == proposal->replacement);
+    REQUIRE(review.undo());
+    CHECK(review.snapshot() == base);
+}
+
+TEST_CASE_METHOD(Bench,
+                 "A PCB and sheet identity mismatch removes both the finding "
+                 "and the proposal",
+                 "[bench825]") {
+    thermal();
+    const auto path = root / "lab.kicad_pcb";
+    std::ofstream(path, std::ios::binary) << replace(base.pcb, "(path \"/", "(path \"/invalid");
+    doc.open(path);
+    BenchReview session;
+    session.load(png, doc, editor, review);
+    CHECK(session.result().findings.empty());
+    CHECK(session.result().proposals.empty());
+}
+
+TEST_CASE_METHOD(Bench, "An absent vision pack cannot change a measured result", "[bench825]") {
+    thermal();
+    BenchReview session;
+    VisionPack unavailable;
+    unavailable.executable = KR_NATIVE_WORKER;
+    session.load(png, doc, editor, review, unavailable);
+    while (session.pending()) {
+        session.poll();
+        std::this_thread::yield();
+    }
+    CHECK(session.result().fallback_mode == FallbackMode::DeterministicGeometryPhysics);
+    REQUIRE(session.result().findings.size() == 1);
+    CHECK_FALSE(session.result().findings[0].corroborated);
+    CHECK(session.edit(0, review));
+}
+
+TEST_CASE_METHOD(Bench, "Three bench replays match with one and four workers", "[bench825]") {
+    thermal();
+    auto run = [&] {
+        GuiDocument local;
+        local.open(root / "lab.kicad_pcb");
+        GuiSchematicEditor sheet_editor;
+        sheet_editor.open(root / "lab.kicad_sch");
+        GuiEnclosureStudio enclosure;
+        GuiGhostReview ghost(local, sheet_editor, enclosure);
+        BenchReview session;
+        session.load(png, local, sheet_editor, ghost);
+        const auto& result = session.result();
+        return std::pair{result.registration->residuals_mm,
+                         input_sha256(result.proposals.at(0).patch.operations +
+                                      session.edit(0, ghost).value().replacement)};
+    };
+    const auto expected = run();
+    for (int i = 0; i < 3; ++i) {
+        for (int threads : {1, 4}) {
+            std::vector<std::future<decltype(run())>> jobs;
+            for (int j = 0; j < threads; ++j) jobs.push_back(std::async(std::launch::async, run));
+            for (auto& job : jobs) CHECK(job.get() == expected);
+        }
+    }
 }
 } // namespace

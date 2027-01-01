@@ -31,6 +31,9 @@ editor before fabrication.
   No Round 5 export qualified for release. Routing needs no model or cloud service.
   The spatial overlays, guided design review and privacy controls have standalone
   implementations and unit tests. Live integration of those features is pending.
+  Drop a local bench PNG or CSV with its calibration file on the open board.
+  The copilot checks the target on the PCB and the root sheet. See "Check a bench
+  capture" in `docs/USER_GUIDE.md` for the file format and Rev B review steps.
   See `docs/AI_USER_GUIDE.md` for the illustrated Local AI guide and
   `docs/AI_USER_GUIDE.pdf` for the printable edition.
 
