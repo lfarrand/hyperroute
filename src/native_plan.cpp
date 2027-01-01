@@ -675,6 +675,7 @@ void route_pairs(const DiffPairsStageParams& p, PlanStageContext& ctx, const Nat
         return open_nets.count(ctx.board.net_index(pair.net_p)) || open_nets.count(ctx.board.net_index(pair.net_n));
     });
     DiffPairRouteOptions opt;
+    opt.staggered_crossover = inputs.diff_staggered_crossover;
     opt.routing_board = &ctx.board;
     opt.routing_options = &ctx.options;
     opt.strategy = p.mode == DiffPairStageMode::Joint ? DiffPairStrategy::Joint : DiffPairStrategy::LeadAndFollow;

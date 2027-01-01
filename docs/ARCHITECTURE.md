@@ -6092,6 +6092,49 @@ The model excludes stubs, pad capacitance and discrete return vias.
 The report uses at least 20% uncertainty for an estimated delay with this
 option. This allowance is an estimate. No hardware measurements support it.
 
+### Staggered vias for a mirrored pair (item 851)
+
+Use `--diff-staggered-crossover` with a joint `diff_pairs` stage in `--plan`.
+Supply the DSN and session paths with `--input` and `--output`.
+Supply the KiCad boards with `--pcb-in` and `--pcb-out`.
+The option is off by default. The checkpoint includes the option when it is on.
+
+The joint search first tries the usual straight and reverse exits.
+It keeps a successful route. On failure, it can use the remaining grid
+expansions for a mirrored pair. The P-to-N vectors at the source and load
+must have a negative dot product. The heading must point towards the load.
+
+The search tries P first and then N first. Both vias are on the same side
+of the centerline. The first leg changes layers before the two diagonal
+tracks cross. The other leg changes layers after the crossing. One search
+step changes the layer and reverses the side index. It keeps the heading.
+Each leg keeps its net and both of its pads.
+
+The cost includes two via charges and both track lengths. Each length
+includes one flare and one diagonal. The extra cost for each uncoupled
+run starts at the first flare and stops at the last flare. The search
+checks the full run across the layer boundary. It uses the trunk width.
+It checks the permitted span and the clearance of both tracks and holes.
+
+Each adjacent reference plane must have one continuous fill under the
+transition. The search checks the fill edges along both tracks. Different
+planes need a common reference net. One stitching via or plated pad must
+connect both fills within reach of both signal vias. The default reach
+is 2.5 mm. Fill the reference zones before routing. Check the board again
+after KiCad fills the zones around the new vias.
+
+The router checks both legs together before it adds copper. It reads the
+proposed board again to check connectivity, local and final skew, return
+paths and coupling limits. It also compares the distances to the two via
+centers. Equal final lengths can hide a large local mismatch. The delay
+check includes the track on each layer, both barrels and package delays.
+A delay limit requires a delay model. If a check fails, neither leg remains.
+
+The two `staggered-*.kicad_pcb` boards in `tests/fixtures` use different
+pad pitches and via windows. The horizontal board uses a ground via.
+The vertical board uses a plated ground pad. Run the Catch2 tests with
+`[item851]` to check both boards. Set `KR_REQUIRE_LIVE=1` to require KiCad.
+
 ## Field mesh preview (item 538)
 
 Call `make_field_mesh` with the native board text and a `FieldMeshRequest`.

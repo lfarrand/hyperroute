@@ -746,6 +746,8 @@ Options:
                          --report, under work.target_failures); routes nothing differently
   --pin-order ORDER      measurement option (plan item 33): pad chaining order within each net:
                          prim (nearest first, default), farthest, or dsn (order in the DSN)
+  --diff-staggered-crossover  Allow a joint diff_pairs plan stage to cross a mirrored pair with two vias.
+                         Keep the direction and the pin assignments (default off).
   --tune-diff-pair NAME  Adjust the skew of a differential pair. Use --output to save the board.
   --pin-swap REF:PADS    Permit pin swaps within one group, for example U1:1,2. Repeat for each group.
                          Use --output to save the board. The JSON report gives the pin changes.
@@ -4483,6 +4485,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     std::vector<std::string> length_group_args;
     bool progress = false;
     RouterOptions opt;
+    bool diff_staggered_crossover = false;
     bool protect_thermal_spokes = false;
     bool rescue = false;
     RelaxRescueOptions rescue_options;
@@ -6501,6 +6504,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         if (a == "--profile-searches") {
             if (!need(v, 0, 10000)) return kExitUsage;
             opt.profile_searches = static_cast<int>(v);
+            continue;
+        }
+        if (a == "--diff-staggered-crossover") {
+            diff_staggered_crossover = true;
             continue;
         }
         if (a == "--inspect-diff-pair") {
@@ -9579,6 +9586,14 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         if (!apply_plan_rules(*parsed_plan)) return kExitUsage;
     }
 
+    if (diff_staggered_crossover &&
+        (!parsed_plan || std::none_of(parsed_plan->stages.begin(), parsed_plan->stages.end(), [](const PlanStage& s) {
+            return s.enabled && s.kind == PlanStageKind::DiffPairs &&
+                   std::get<DiffPairsStageParams>(s.params).mode == DiffPairStageMode::Joint;
+        }))) {
+        err << "error: --diff-staggered-crossover requires a joint diff_pairs stage in --plan.\n";
+        return kExitUsage;
+    }
     const bool needs_native = parsed_plan && needs_native_board(*parsed_plan);
     const bool native_plan = needs_native || (parsed_plan && needs_zone_refill(*parsed_plan) && !pcb_in.empty());
     if (!resume_file.empty()) {
@@ -10931,6 +10946,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 native_inputs.emplace(
                     NativePlanInputs{*pcb_in_doc, std::move(rules), audit.teardrops, companion_pro_bytes,
                                      load_companion_dru_text(pcb_in)});
+                native_inputs->diff_staggered_crossover = diff_staggered_crossover;
                 runner_opt.native = &*native_inputs;
                 if (!native_plan || ckpt) {
                     runner_opt.render_for_pour_check = [&](const RouteResult& result) {
@@ -10979,6 +10995,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 opt_ctx.stop_on_ignored_rule = stop_on_ignored_rule;
                 opt_ctx.clamp_net_class_min = clamp_net_class_min;
                 opt_ctx.add_teardrops = add_teardrops;
+                opt_ctx.diff_staggered_crossover = diff_staggered_crossover;
                 opt_ctx.repair_hygiene = repair_hygiene;
                 if (fab_profile) opt_ctx.fab_profile = fab_profile->id;
                 opt_ctx.rule_floors = floors;

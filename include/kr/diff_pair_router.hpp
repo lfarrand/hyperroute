@@ -84,6 +84,9 @@ struct DiffPairRouteOptions {
     // A plan can supply extra DSN keepouts. Both inputs live through route_diff_pairs().
     const Board* routing_board = nullptr;
     const RouterOptions* routing_options = nullptr;
+
+    // Joint search only. Exchange the sides of a mirrored pair across a layer change.
+    bool staggered_crossover = false;
 };
 
 struct PairedViaRecord {
@@ -100,6 +103,7 @@ struct PairedViaRecord {
     bool return_path_checked = false;
     bool return_path_ok = true;
     std::string return_path_note;
+    bool staggered_crossover = false;
 };
 
 struct CoupledPairMetrics {

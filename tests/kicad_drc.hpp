@@ -77,7 +77,7 @@ inline bool require_live_kicad() {
 #endif
 }
 
-inline void check_kicad_drc(const fs::path& pcb_path) {
+inline void check_kicad_drc_file(const fs::path& pcb_path, bool refill_all) {
     const std::string kicad_cli = find_kicad_cli();
     if (kicad_cli.empty()) {
         if (require_live_kicad()) {
@@ -86,7 +86,8 @@ inline void check_kicad_drc(const fs::path& pcb_path) {
     } else {
         const fs::path drc_json = pcb_path.string() + ".drc.json";
         const std::string cmd =
-            "\"" + kicad_cli + "\" pcb drc --all-track-errors --severity-error --format json --output \"" +
+            "\"" + kicad_cli + "\" pcb drc --all-track-errors " +
+            (refill_all ? "--refill-zones --severity-all " : "--severity-error ") + "--format json --output \"" +
             drc_json.string() + "\" \"" + pcb_path.string() + "\"";
         const int rc = run_cmd_quiet(cmd);
         CHECK(rc == 0);
@@ -99,13 +100,15 @@ inline void check_kicad_drc(const fs::path& pcb_path) {
     }
 }
 
-inline void check_kicad_drc(const std::string& name, const std::string& pcb) {
+inline void check_kicad_drc(const fs::path& pcb_path) { check_kicad_drc_file(pcb_path, false); }
+
+inline void check_kicad_drc(const std::string& name, const std::string& pcb, bool refill_all = false) {
     const auto file = fs::temp_directory_path() / (name + ".kicad_pcb");
     std::ofstream out(file);
     out << pcb;
     out.close();
     REQUIRE(out.good());
-    check_kicad_drc(file);
+    check_kicad_drc_file(file, refill_all);
     fs::remove(file.string() + ".drc.json");
     fs::remove(file);
 }

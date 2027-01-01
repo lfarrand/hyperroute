@@ -17,6 +17,7 @@ struct NativePlanInputs {
     TeardropOptions teardrops;
     std::string project;
     std::string dru_text = {};
+    bool diff_staggered_crossover = false;
 };
 
 // Resolve saved limits against board intent before the pair search.

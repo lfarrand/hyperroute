@@ -1833,6 +1833,80 @@ Vec2 miter_offset(int d0, int d1, double signed_half_pitch) {
     return (n0 + n1) * (signed_half_pitch / denom);
 }
 
+// Both vias sit on the same side of the centre line. The first leg crosses
+// on the new layer. The second leg crosses on the original layer.
+struct StaggeredCrossing {
+    std::array<Vec2, 6> early;
+    std::array<Vec2, 6> late;
+    int steps;
+    double length;
+    double uncoupled;
+};
+
+StaggeredCrossing staggered_crossing(Vec2 start, Vec2 u, Vec2 side, double step, const PairRoutingRules& r,
+                                      const ViaTransitionSpec& vt) {
+    const double h = r.half_pitch_um;
+    const double clearance = r.half_w_um + r.routed_margin_um +
+        std::max(0.5 * vt.size_um + r.clearance_um, 0.5 * vt.drill_um + r.hole_clearance_um);
+    const double offset = std::max(h, clearance - h + 1.0);
+    const double flare = offset - h;
+    const double diagonal = offset + h;
+    const double spacing = std::max(paired_via_pitch(r, vt.size_um, vt.drill_um), diagonal + 2 * clearance);
+    const int steps = static_cast<int>(std::ceil((spacing + 2 * flare) / step));
+    const double run = steps * step;
+    const double lead = (run - spacing) * 0.5 - flare;
+    const Vec2 end = start + u * run;
+    const Vec2 first = start + u * (lead + flare) + side * offset;
+    const Vec2 last = first + u * spacing;
+    const Vec2 a = start + u * ((run - diagonal) * 0.5);
+    const Vec2 b = a + u * diagonal;
+    // Each leg has one flare and one diagonal. Only the equal straight
+    // sections before and after the flares run at the coupled pitch.
+    const double length = run + (kSqrt2 - 1) * (diagonal + flare);
+    return {{{start + side * h, start + side * h + u * lead, first, a + side * offset, b - side * h, end - side * h}},
+            {{start - side * h, a - side * h, b + side * offset, last, end + side * h - u * lead, end + side * h}},
+            steps, length, length - 2 * lead};
+}
+
+// Require one continuous fill on each side of the layer change. A short
+// slot between sample points must also stop a transition.
+bool crossover_return(const NativeBoardContext& board, const DiffPairIntent& intent, int from, int to,
+                      const StaggeredCrossing& x, double reach) {
+    const auto before = board.reference_layers_for(from, intent);
+    const auto after = board.reference_layers_for(to, intent);
+    auto supports = [&](const ZoneObstacle& z) {
+        if (z.net_name.empty() || z.net_name == intent.net_p || z.net_name == intent.net_n) return false;
+        if (!intent.reference_nets.empty() &&
+            std::find(intent.reference_nets.begin(), intent.reference_nets.end(), z.net_name) == intent.reference_nets.end())
+            return false;
+        const auto& poly = z.shape.pts;
+        for (const auto* leg : {&x.early, &x.late}) {
+            if (!point_in_polygon(leg->front(), poly)) return false;
+            for (std::size_t i = 1; i < leg->size(); ++i)
+                for (std::size_t j = 0; j < poly.size(); ++j)
+                    if (segments_intersect((*leg)[i - 1], (*leg)[i], poly[j], poly[(j + 1) % poly.size()])) return false;
+        }
+        return true;
+    };
+    for (const auto& a : board.filled_zones) {
+        if (!layer_list_contains(before, a.layer) || !supports(a)) continue;
+        if (layer_list_contains(after, a.layer)) return true;
+        for (const auto& b : board.filled_zones) {
+            if (!layer_list_contains(after, b.layer) || a.net_name != b.net_name || !supports(b)) continue;
+            auto stitch = [&](Vec2 pos, const std::string& net, const std::vector<int>& span) {
+                return net == a.net_name && layer_list_contains(span, a.layer) && layer_list_contains(span, b.layer) &&
+                       norm(pos - x.early[2]) <= reach && norm(pos - x.late[3]) <= reach &&
+                       point_in_shape(pos, a.shape) && point_in_shape(pos, b.shape);
+            };
+            for (const auto& v : board.static_vias)
+                if (stitch(v.pos, v.net_name, v.span_layers)) return true;
+            for (const auto& p : board.pads)
+                if (p.drill_um > kEpsUm && stitch(p.pos, p.net_name, p.layers)) return true;
+        }
+    }
+    return false;
+}
+
 bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& intent, const PairRoutingRules& r,
                        const DiffPairRouteOptions& options, const GridFrame& gf, RoutedDiffPairResult& out) {
     const double grid_pitch = gf.pitch;
@@ -2004,7 +2078,7 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
     // State tables for deterministic A*
     std::vector<double> g_cost(state_count, std::numeric_limits<double>::infinity());
     std::vector<std::uint32_t> parent(state_count, UINT32_MAX);
-    // move_kind: 0 = launch, 1 = coupled step, 2 = paired via straight, 3 = paired via reverse
+    // 0 launch, 1 coupled, 2 straight via, 3 reverse via, 4 P first, 5 N first
     std::vector<std::uint8_t> move_kind(state_count, 0);
     std::vector<std::uint8_t> via_app_narrow(state_count, 0);
     std::vector<std::uint8_t> via_ext_narrow(state_count, 0);
@@ -2052,6 +2126,8 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
     const double bend_cost = options.bend_cost_factor * r.half_pitch_um;
     const double flare_need = std::max(0.0, r.half_via_pitch_um - r.half_pitch_um);
 
+    const Vec2 travel = (intent.load_p->position_um - intent.source_p->position_um) +
+                        (intent.load_n->position_um - intent.source_n->position_um);
     while (!open.empty() && expansions < options.max_expansions) {
         const PQNode cur = open.top();
         open.pop();
@@ -2125,7 +2201,47 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
             open.push({ng + heuristic(c1, l), ng, nst});
         }
 
-        // 2. Paired-via layer transitions (straight-through and reverse/under-escape).
+        // 2. The staggered edge keeps d and changes only the side bit.
+        // Try either leg first. An obstacle can block just one via site.
+        if (options.staggered_crossover && dot(dir_unit(d), travel) > 0) {
+            const Vec2 u = dir_unit(d);
+            const double step = grid_pitch * (d % 2 ? kSqrt2 : 1.0);
+            for (int l2 : r.allowed_layer_indices) {
+                if (l == l2) continue;
+                const auto vt = evaluate_via_transition(board, intent, r, l, l2);
+                if (!vt.permitted) continue;
+                if (vt.via_type != "through" && vt.via_type != "blind" && vt.via_type != "micro" &&
+                    !(vt.via_type == "buried" && r.allow_blind_buried && vt.span_start > 0 &&
+                      vt.span_end + 1 < n_layers)) continue;
+                for (bool p_first : {true, false}) {
+                    const auto x = staggered_crossing(c0, u, dir_left(d) * (p_first ? s : -s), step, r, vt);
+                    if (intent.budgets.uncoupled_length_limit_um &&
+                        x.uncoupled > *intent.budgets.uncoupled_length_limit_um + kEpsUm) continue;
+                    const int ox = gx + x.steps * kDx[d], oy = gy + x.steps * kDy[d];
+                    if (!gf.in_bounds(ox, oy)) continue;
+                    const auto next = pack(l2, ox, oy, d, 1 - side_idx);
+                    const double ng = cur.g + 2 * (via_base_cost + x.length + options.uncoupled_penalty * x.uncoupled);
+                    if (ng + 1e-7 >= g_cost[next] || ng >= best_goal_total) continue;
+                    auto clear = [&](const auto& leg, std::size_t via, const std::string& net) {
+                        if (!board.via_clear(leg[via], vt.span_layers, vt.size_um * 0.5, vt.drill_um * 0.5,
+                                             net, r, nullptr, nullptr, l, l2)) return false;
+                        for (std::size_t i = 1; i < leg.size(); ++i)
+                            if (!board.segment_clear(i <= via ? l : l2, leg[i - 1], leg[i], r.half_w_um, net, r))
+                                return false;
+                        return true;
+                    };
+                    if (!clear(x.early, 2, p_first ? intent.net_p : intent.net_n) ||
+                        !clear(x.late, 3, p_first ? intent.net_n : intent.net_p)) continue;
+                    if (!crossover_return(board, intent, l, l2, x, options.return_via_max_dist_um)) continue;
+                    g_cost[next] = ng;
+                    parent[next] = cur.st;
+                    move_kind[next] = p_first ? 4 : 5;
+                    open.push({ng + heuristic(gf.to_world(ox, oy), l2), ng, next});
+                }
+            }
+        }
+
+        // 3. Paired-via layer transitions (straight-through and reverse/under-escape).
         if (options.allow_vias && r.allowed_layer_indices.size() > 1) {
             const double step_unit = (kDx[d] != 0 && kDy[d] != 0) ? (grid_pitch * kSqrt2) : grid_pitch;
             const int k_steps = std::max(1, static_cast<int>(std::ceil((flare_need + 1.0) / step_unit)));
@@ -2342,24 +2458,39 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
                 cur_n = en;
             }
         } else {
-            // Paired-via transition (mk == 2 straight, mk == 3 reverse/under-escape).
+            const ViaTransitionSpec vt = evaluate_via_transition(board, intent, r, l0, l1);
             const Vec2 c_via = via_center_at[st_cur];
             const Vec2 u0 = dir_unit(d0);
             const Vec2 nl0 = dir_left(d0);
-            const Vec2 vp = c_via + nl0 * (s0 * r.half_via_pitch_um);
-            const Vec2 vn = c_via - nl0 * (s0 * r.half_via_pitch_um);
+            Vec2 vp, vn;
+            if (mk >= 4) {
+                const bool p_first = mk == 4;
+                const double step = grid_pitch * (d0 % 2 ? kSqrt2 : 1.0);
+                const auto x = staggered_crossing(c0, u0, nl0 * (p_first ? s0 : -s0), step, r, vt);
+                auto emit = [&](const auto& leg, std::size_t via, bool positive) {
+                    auto& segments = positive ? segs_p : segs_n;
+                    const auto& net = positive ? intent.net_p : intent.net_n;
+                    for (std::size_t j = 1; j < leg.size(); ++j)
+                        append_clean_segment(segments, leg[j - 1], leg[j], r.width_um, j <= via ? lname0 : lname1, net);
+                    (positive ? cur_p : cur_n) = leg.back();
+                    (positive ? vp : vn) = leg[via];
+                };
+                emit(x.early, 2, p_first);
+                emit(x.late, 3, !p_first);
+            } else {
+                vp = c_via + nl0 * (s0 * r.half_via_pitch_um);
+                vn = c_via - nl0 * (s0 * r.half_via_pitch_um);
 
-            const double run_len = norm(c_via - c0);
-            const double pre_straight = std::max(0.0, run_len - flare_need);
-            const Vec2 p_knee = c0 + nl0 * (s0 * r.half_pitch_um) + u0 * pre_straight;
-            const Vec2 n_knee = c0 - nl0 * (s0 * r.half_pitch_um) + u0 * pre_straight;
-            const double app_w = via_app_narrow[st_cur] ? r.breakout_width_um : r.width_um;
-            append_clean_segment(segs_p, cur_p, p_knee, r.width_um, lname0, intent.net_p);
-            append_clean_segment(segs_n, cur_n, n_knee, r.width_um, lname0, intent.net_n);
-            append_clean_segment(segs_p, p_knee, vp, app_w, lname0, intent.net_p);
-            append_clean_segment(segs_n, n_knee, vn, app_w, lname0, intent.net_n);
-
-            const ViaTransitionSpec vt = evaluate_via_transition(board, intent, r, l0, l1);
+                const double run_len = norm(c_via - c0);
+                const double pre_straight = std::max(0.0, run_len - flare_need);
+                const Vec2 p_knee = c0 + nl0 * (s0 * r.half_pitch_um) + u0 * pre_straight;
+                const Vec2 n_knee = c0 - nl0 * (s0 * r.half_pitch_um) + u0 * pre_straight;
+                const double app_w = via_app_narrow[st_cur] ? r.breakout_width_um : r.width_um;
+                append_clean_segment(segs_p, cur_p, p_knee, r.width_um, lname0, intent.net_p);
+                append_clean_segment(segs_n, cur_n, n_knee, r.width_um, lname0, intent.net_n);
+                append_clean_segment(segs_p, p_knee, vp, app_w, lname0, intent.net_p);
+                append_clean_segment(segs_n, n_knee, vn, app_w, lname0, intent.net_n);
+            }
             auto make_via = [&](Vec2 pos, const std::string& net_name) {
                 KiCadVia v;
                 v.position_um = pos;
@@ -2386,6 +2517,13 @@ bool search_pair_joint(const NativeBoardContext& board, const DiffPairIntent& in
             rec.center_spacing_um = norm(vp - vn);
             rec.polarity_preserved = true;
             rec.transition_permitted = vt.permitted;
+            if (mk >= 4) {
+                rec.staggered_crossover = true;
+                rec.return_path_checked = true;
+                rec.return_path_note = "Continuous reference copper at both staggered vias.";
+                paired_vias.push_back(std::move(rec));
+                continue;
+            }
             board.check_return_path(c_via, l0, l1, intent, options.return_via_max_dist_um, rec.return_path_checked,
                                     rec.return_path_ok, rec.return_path_note);
             paired_vias.push_back(std::move(rec));
@@ -2442,8 +2580,24 @@ bool route_single_pair_joint(const NativeBoardContext& board, const DiffPairInte
     // 2 * H * tan(22.5 deg) = 0.8284 * H < H <= grid_pitch.
     const double fine_um = (options.grid_pitch_um > 0.0) ? std::max(options.grid_pitch_um, r.half_pitch_um)
                                                          : std::clamp(r.half_pitch_um, 100.0, 500.0);
-    return search_board_then_windows(board, intent, fine_um, 45000.0, out,
-                                     [&](const GridFrame& gf) { return search_pair_joint(board, intent, r, options, gf, out); });
+    // Keep a successful ordinary route. Charge both searches to the same grid budget.
+    const bool mirrored = options.staggered_crossover && options.allow_vias &&
+        dot(intent.source_p->position_um - intent.source_n->position_um,
+            intent.load_p->position_um - intent.load_n->position_um) < 0;
+    auto ordinary = options;
+    ordinary.staggered_crossover = false;
+    return search_board_then_windows(board, intent, fine_um, 45000.0, out, [&](const GridFrame& gf) {
+        const int before = out.expansions;
+        const auto notes = out.notes.size();
+        if (search_pair_joint(board, intent, r, ordinary, gf, out)) return true;
+        const int spent = out.expansions - before;
+        if (!mirrored || spent == 0 || spent >= options.max_expansions) return false;
+        auto retry = options;
+        retry.max_expansions -= spent;
+        ++out.attempts;
+        out.notes.resize(notes);
+        return search_pair_joint(board, intent, r, retry, gf, out);
+    });
 }
 
 // ---------------------------------------------------------------------------
@@ -3414,7 +3568,9 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
                                            std::vector<std::string>& failure_msgs) -> bool {
         const auto& intent = resolved_intents[idx];
         const auto& pr = pair_rules[idx];
-        if (!pr.trunk_limits_active && !intent.budgets.uncoupled_length_limit_um) return true;
+        const bool crossed = std::any_of(cand.paired_vias.begin(), cand.paired_vias.end(),
+                                         [](const auto& v) { return v.staggered_crossover; });
+        if (!crossed && !pr.trunk_limits_active && !intent.budgets.uncoupled_length_limit_um) return true;
         KiCadEditSet cand_edits;
         for (const auto& s : cand.segments_p) cand_edits.add_segments.push_back(s);
         for (const auto& s : cand.segments_n) cand_edits.add_segments.push_back(s);
@@ -3427,6 +3583,35 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
         iopt.return_via_max_distance_um = options.return_via_max_dist_um;
         const DiffPairInspectReport irep = inspect_diff_pair(cand_pcb, intent, &eff_rules_for_check, iopt);
         bool ok = true;
+        if (crossed) {
+            const auto& limits = intent.budgets;
+            if (irep.check_connectivity.status != CheckStatus::Pass ||
+                irep.check_reference_copper.status != CheckStatus::Pass || irep.check_return_vias.status != CheckStatus::Pass)
+                failure_msgs.push_back("The crossover lacks connectivity or return copper.");
+            // Parallel spans can hide an asynchronous via event from the sampled profile.
+            // Match the two actual stations, even when N changes layers first.
+            auto station = [&](Vec2 pos, const char* leg) {
+                for (const auto& t : irep.layer_transitions)
+                    if (t.leg == leg && norm(t.position_um - pos) < 0.01) return t.distance_from_source_um;
+                return std::numeric_limits<double>::infinity();
+            };
+            double peak = irep.peak_local_length_mismatch.abs_value;
+            for (const auto& pair : cand.paired_vias) {
+                if (!pair.staggered_crossover) continue;
+                const double p = station(pair.pos_p_um, "P") + irep.leg_p.source_package_length_um;
+                const double n = station(pair.pos_n_um, "N") + irep.leg_n.source_package_length_um;
+                if (!std::isfinite(p) || !std::isfinite(n))
+                    failure_msgs.push_back("Cannot verify both staggered vias.");
+                peak = std::max(peak, std::abs(p - n));
+            }
+            if (limits.skew_limit_um && (irep.check_length_skew.status != CheckStatus::Pass ||
+                                         peak > *limits.skew_limit_um + kEpsUm))
+                failure_msgs.push_back("The crossover exceeds the local or final length skew limit.");
+            if (limits.skew_limit_ps && (irep.check_delay_skew.status != CheckStatus::Pass ||
+                                         irep.peak_local_delay_skew.abs_value > *limits.skew_limit_ps + 1e-9))
+                failure_msgs.push_back("Cannot verify the crossover within the local and final delay skew limit.");
+            ok = failure_msgs.empty();
+        }
         if (pr.trunk_limits_active && irep.check_trunk_and_breakout.status == CheckStatus::Fail) {
             ok = false;
             for (const auto& f : irep.findings) {
@@ -3434,7 +3619,9 @@ DiffPairBoardRouteResult route_diff_pairs(const KiCadPcb& pcb, const std::vector
             }
             if (failure_msgs.empty()) failure_msgs.push_back(irep.check_trunk_and_breakout.summary);
         }
-        if (intent.budgets.uncoupled_length_limit_um && irep.check_uncoupled_length.status == CheckStatus::Fail) {
+        if (intent.budgets.uncoupled_length_limit_um &&
+            (irep.check_uncoupled_length.status == CheckStatus::Fail ||
+             (crossed && irep.check_uncoupled_length.status != CheckStatus::Pass))) {
             ok = false;
             for (const auto& f : irep.findings) {
                 if (f.check == "uncoupled_length") failure_msgs.push_back(f.summary);

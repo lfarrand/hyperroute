@@ -11,10 +11,15 @@
 #include <string>
 #include <vector>
 
+#include "kr/cli.hpp"
 #include "kr/diff_pair_router.hpp"
 #include "kr/dsn_reader.hpp"
 
+#include "kr/native_board_model.hpp"
+#include "kr/ses_writer.hpp"
 #include "kicad_drc.hpp"
+#include "native_plan.hpp"
+#include "route_checks.hpp"
 
 using namespace kr;
 using Catch::Approx;
@@ -202,7 +207,242 @@ DiffPairIntent make_pair_intent(const std::string& name = "PAIR", const std::str
     return intent;
 }
 
+DiffPairIntent mirrored_pair(bool vertical) {
+    auto pair = make_pair_intent("PAIR", "PAIR_P", "PAIR_N", 200, vertical ? 400 : 300);
+    pair.allowed_layers = {"F.Cu", "B.Cu"};
+    pair.reference_layers = {"In1.Cu", "In2.Cu"};
+    pair.reference_nets = {"GND"};
+    pair.budgets.skew_limit_um = 2000;
+    pair.budgets.skew_limit_ps = 15;
+    pair.budgets.uncoupled_length_limit_um = 2100;
+    return pair;
+}
+
+KiCadPcb crossover_board(bool vertical = false) {
+    const auto name = vertical ? "staggered-vertical" : "staggered-corridor";
+    return read_kicad_pcb_file(repo_path(std::string("tests/fixtures/") + name + ".kicad_pcb"));
+}
+
+void check_refusal(const RoutedDiffPairResult& result) {
+    REQUIRE_FALSE(result.routed);
+    REQUIRE_FALSE(result.refusal_reasons.empty());
+    CHECK(result.segments_p.empty());
+    CHECK(result.segments_n.empty());
+    CHECK(result.vias_p.empty());
+    CHECK(result.vias_n.empty());
+    CHECK(result.paired_vias.empty());
+}
+
 }  // namespace
+
+TEST_CASE("A staggered crossover needs a joint plan stage", "[diff_pair][item851]") {
+    std::ostringstream out, err;
+    CHECK(run_cli({"--input", "pair.dsn", "--output", "pair.ses", "--diff-staggered-crossover"}, out, err) == kExitUsage);
+    CHECK_THAT(err.str(), ContainsSubstring("requires a joint diff_pairs stage"));
+}
+
+TEST_CASE("Staggered vias close two mirrored layouts without changing pins or heading", "[diff_pair][item851]") {
+    const bool vertical = GENERATE(false, true);
+    const auto pcb = crossover_board(vertical);
+    auto pair = mirrored_pair(vertical);
+    DiffPairRouteOptions opt;
+    opt.max_expansions = 30000;
+    CHECK_FALSE(opt.staggered_crossover);
+    for (const auto strategy : {DiffPairStrategy::Joint, DiffPairStrategy::LeadAndFollow}) {
+        opt.strategy = strategy;
+        const auto control = route_diff_pair(pcb, pair, {}, opt);
+        check_refusal(control);
+        CHECK(control.expansions <= opt.max_expansions);
+    }
+
+    opt.strategy = DiffPairStrategy::Joint;
+    opt.staggered_crossover = true;
+    std::string text;
+    const auto result = route_diff_pair(pcb, pair, {}, opt, &text);
+    INFO((result.refusal_reasons.empty() ? "" : result.refusal_reasons.front()));
+    REQUIRE(result.routed);
+    CHECK(result.expansions <= opt.max_expansions);
+    REQUIRE(result.paired_vias.size() == 1);
+    const auto& via = result.paired_vias.front();
+    REQUIRE(via.staggered_crossover);
+    CHECK(via.return_path_checked);
+    CHECK(via.return_path_ok);
+    CHECK(via.transition_permitted);
+    const Vec2 forward = vertical ? Vec2{0, 1} : Vec2{1, 0};
+    CHECK(dot(via.pos_n_um - via.pos_p_um, forward) == Approx(vertical ? -1702.0 : 1654.0));
+    for (const auto* segments : {&result.segments_p, &result.segments_n}) {
+        REQUIRE_FALSE(segments->empty());
+        CHECK(segments->front().layer == "F.Cu");
+        CHECK(segments->back().layer == "B.Cu");
+        for (const auto& seg : *segments) {
+            CHECK(dot(seg.end_um - seg.start_um, forward) > 0);
+            CHECK(seg.net_name == (segments == &result.segments_p ? pair.net_p : pair.net_n));
+        }
+    }
+    const auto& m = result.metrics;
+    CHECK(m.endpoints_connected);
+    CHECK(m.polarity_preserved);
+    CHECK(m.all_via_transitions_permitted);
+    CHECK(m.return_path_gap_count == 0);
+    CHECK(m.unpaired_via_count == 0);
+    CHECK(m.combined_parallel_fraction > 0.8);
+    CHECK(m.max_longest_uncoupled_um <= *pair.budgets.uncoupled_length_limit_um);
+    const double length = (vertical ? 12000 : 16000) + (std::sqrt(2.0) - 1) * (vertical ? 600 : 604);
+    CHECK(m.leg_p_length_um == Approx(length));
+    CHECK(m.leg_n_length_um == Approx(length));
+    REQUIRE(m.signed_delay_skew_ps);
+    CHECK(std::abs(*m.signed_delay_skew_ps) > 0.1);
+    CHECK(std::abs(*m.signed_delay_skew_ps) < *pair.budgets.skew_limit_ps);
+    const auto readback = read_kicad_pcb(text);
+    CHECK(check_pair_atomicity_invariant(readback, {pair}));
+    CHECK(readback.vias_on_net(pair.net_p).size() == 1);
+    CHECK(readback.vias_on_net(pair.net_n).size() == 1);
+    const auto report = inspect_diff_pair(readback, pair);
+    CHECK(report.delay_p.via_delay_ps > 0);
+    CHECK(report.delay_n.via_delay_ps > 0);
+    CHECK(report.check_length_skew.status == CheckStatus::Pass);
+    CHECK(report.check_delay_skew.status == CheckStatus::Pass);
+    CHECK(report.check_uncoupled_length.status == CheckStatus::Pass);
+
+    // Equal final lengths still have a mismatch at the staggered vias.
+    pair.budgets.skew_limit_um = 1;
+    const auto rejected = route_diff_pair(pcb, pair, {}, opt);
+    check_refusal(rejected);
+    CHECK_THAT(rejected.refusal_reasons.front(), ContainsSubstring("length skew"));
+}
+
+TEST_CASE("A staggered crossover passes native verification and KiCad readback", "[diff_pair][item851][live851]") {
+    const bool vertical = GENERATE(false, true);
+    const auto pcb = crossover_board(vertical);
+    KiCadDesignRules rules;
+    auto& defaults = rules.net_classes.emplace_back();
+    defaults.name = "Default";
+    defaults.via_diameter_um = 500;
+    defaults.via_drill_um = 300;
+    const auto model = make_native_board_for_routing(read_kicad_input(pcb.raw_text, "pair"), rules);
+    const auto& board = model.board;
+    NativePlanInputs inputs{pcb, rules, {}, {}};
+    inputs.diff_staggered_crossover = true;
+    DiffPairsStageParams params;
+    auto& spec = params.pair_rules.emplace_back();
+    spec.name = "PAIR";
+    spec.width_um = 200;
+    spec.gap_um = vertical ? 400 : 300;
+    spec.path = {{{"U1-1", "U1-2"}}, {{"U2-1", "U2-2"}}};
+    std::string session, routed;
+    for (int threads : {1, 4}) {
+        auto options = model.options();
+        options.threads = threads;
+        RouteResult copper;
+        copper.nets.resize(board.nets.size());
+        PlanStageContext ctx{board, options, copper};
+        PlanStageOutcome out;
+        std::set<std::string> keep;
+        auto text = pcb.raw_text;
+        apply_native_stage({"pair", PlanStageKind::DiffPairs, true, true, false, params},
+                           ctx, inputs, keep, text, out);
+        INFO(out.error);
+        REQUIRE(out.ok);
+        CHECK(verify_routes(board, copper, options).empty());
+        for (const auto* net : {"PAIR_P", "PAIR_N"}) {
+            const int ni = board.net_index(net);
+            REQUIRE(ni >= 0);
+            CHECK(copper_connected(board, copper, ni));
+            CHECK(copper.nets[ni].vias.size() == 1);
+        }
+        std::ostringstream ses;
+        write_ses(ses, board, copper, "pair.ses", "pair.dsn");
+        if (threads == 1) {
+            session = ses.str();
+            routed = text;
+        } else {
+            CHECK(session == ses.str());
+            CHECK(routed == text);
+        }
+    }
+    krtest::check_kicad_drc(vertical ? "hr_vertical851" : "hr_corridor851", routed, true);
+}
+
+TEST_CASE("The staggered transition respects via, return and phase limits", "[diff_pair][item851]") {
+    auto pcb = crossover_board();
+    auto pair = mirrored_pair(false);
+    DiffPairRouteOptions opt;
+    opt.staggered_crossover = true;
+    SECTION("Same order needs only the ordinary paired transition") {
+        auto text = pcb.raw_text;
+        const auto load = text.find("(at 18 3)");
+        text.replace(text.find("(at 0 -0.25)", load), 12, "(at 0 0.25)");
+        text.replace(text.find("(at 0 0.25)", load), 11, "(at 0 -0.25)");
+        const auto control = read_kicad_pcb(text);
+        const auto ordinary = route_diff_pair(control, pair, {});
+        const auto result = route_diff_pair(control, pair, {}, opt);
+        REQUIRE(ordinary.routed);
+        REQUIRE(result.routed);
+        REQUIRE(result.paired_vias.size() == 1);
+        CHECK_FALSE(result.paired_vias.front().staggered_crossover);
+        CHECK(result.expansions == ordinary.expansions);
+        CHECK(result.metrics.endpoints_connected);
+        CHECK(result.metrics.polarity_preserved);
+    }
+    SECTION("A via keepout blocks only the second drill. The other side stays clear") {
+        auto text = pcb.raw_text;
+        text.insert(text.rfind(')'), R"((zone (net "") (layer "B.Cu")
+            (keepout (tracks allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+            (polygon (pts (xy 10.8 2.65) (xy 10.85 2.65) (xy 10.85 2.75) (xy 10.8 2.75)))))");
+        const auto result = route_diff_pair(read_kicad_pcb(text), pair, {}, opt);
+        REQUIRE(result.routed);
+        REQUIRE(result.paired_vias.size() == 1);
+        CHECK(result.paired_vias.front().pos_n_um.x < result.paired_vias.front().pos_p_um.x);
+        CHECK(result.metrics.polarity_preserved);
+    }
+    SECTION("The ordinary search and the retry share the budget") {
+        opt.max_expansions = 200;
+        const auto result = route_diff_pair(pcb, pair, {}, opt);
+        check_refusal(result);
+        CHECK(result.expansions == opt.max_expansions);
+        CHECK(result.attempts == 2);
+    }
+    SECTION("A hard limit leaves no copper") {
+        SECTION("A prohibited span cannot connect the outer layers") {
+            pair.permitted_transitions.push_back({"F.Cu", "In1.Cu", "through", {}, {}});
+        }
+        SECTION("A slot between the via centres cuts the return plane") {
+            auto text = pcb.raw_text;
+            text.insert(text.find("(xy 0.5 5.5)"), "(xy 9.61 5.5) (xy 9.61 1) (xy 9.6 1) (xy 9.6 5.5) ");
+            pcb = read_kicad_pcb(text);
+        }
+        SECTION("A non-adjacent microvia cannot span the outer layers") {
+            pair.permitted_transitions.push_back({"F.Cu", "B.Cu", "micro", {}, {}});
+        }
+        SECTION("Both possible second via sites are blocked") {
+            auto text = pcb.raw_text;
+            text.insert(text.rfind(')'), R"((zone (net "") (layer "F.Cu")
+                (keepout (tracks allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+                (polygon (pts (xy 10.65 2.35) (xy 11 2.35) (xy 11 3.65) (xy 10.65 3.65)))))");
+            pcb = read_kicad_pcb(text);
+        }
+        SECTION("A buried via cannot connect surface pads") {
+            pair.permitted_transitions.push_back({"F.Cu", "B.Cu", "buried", {}, {}});
+        }
+        SECTION("The selected reference net has no fill") { pair.reference_nets = {"VCC"}; }
+        SECTION("A track keepout cuts both diagonal paths") {
+            auto text = pcb.raw_text;
+            text.insert(text.rfind(')'), R"((zone (net "") (layers "F.Cu" "B.Cu")
+                (keepout (tracks not_allowed) (vias allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+                (polygon (pts (xy 9.95 2.97) (xy 10.05 2.97) (xy 10.05 3.03) (xy 9.95 3.03)))))");
+            pcb = read_kicad_pcb(text);
+        }
+        SECTION("No stitch serves both via sites") { opt.return_via_max_dist_um = 100; }
+        SECTION("No legal layer change") { opt.allow_vias = false; }
+        SECTION("The full uncoupled run exceeds the cap across layers") { pair.budgets.uncoupled_length_limit_um = 1970; }
+        SECTION("The local phase exceeds the cap") { pair.budgets.skew_limit_ps = 1; }
+        const auto result = route_diff_pairs(pcb, {pair}, {}, opt);
+        REQUIRE(result.pairs.size() == 1);
+        check_refusal(result.pairs.front());
+        CHECK(result.edits.empty());
+        CHECK(result.routed_pcb_text == pcb.raw_text);
+    }
+}
 
 TEST_CASE("Strategy names and straight/obstacle coupled routing for Joint and LeadAndFollow", "[diff_pair]") {
     CHECK(std::string(diff_pair_strategy_name(DiffPairStrategy::Joint)) == "joint");
