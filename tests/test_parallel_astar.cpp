@@ -341,7 +341,7 @@ TEST_CASE("parallel_astar: exact path optimality vs serial A* when bend_cost == 
     }
 }
 
-TEST_CASE("parallel_astar: 1t == 2t == 4t == 8t bit-identical in both flat and paged modes", "[parallel_astar]") {
+TEST_CASE("parallel_astar: 1t == 2t == 4t == 8t == auto bit-identical in both flat and paged modes", "[parallel_astar]") {
     const Board b = make_maze_board();
 
     std::string flat_ses;
@@ -350,7 +350,7 @@ TEST_CASE("parallel_astar: 1t == 2t == 4t == 8t bit-identical in both flat and p
     for (bool paged : {false, true}) {
         std::string mode_ses;
         long long mode_exp = -1;
-        for (int t : {1, 2, 4, 8}) {
+        for (int t : {1, 2, 4, 8, 0}) {
             RouterOptions o;
             o.edge_clearance_um = 250;
             o.parallel_astar = true;
