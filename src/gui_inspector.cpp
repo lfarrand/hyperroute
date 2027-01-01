@@ -55,11 +55,12 @@ int quantity(std::string_view s, bool angle = false) {
 }
 
 string decimal(int n) {
-    auto text = std::to_string(1000000 + std::abs(n) % 1000000);
+    const auto magnitude = std::abs(static_cast<std::int64_t>(n));
+    auto text = std::to_string(1000000 + magnitude % 1000000);
     text[0] = '.';
     while (text.back() == '0') text.pop_back();
     if (text.back() == '.') text.clear();
-    return (n < 0 ? "-" : "") + std::to_string(std::abs(n) / 1000000) + text;
+    return (n < 0 ? "-" : "") + std::to_string(magnitude / 1000000) + text;
 }
 
 bool graphic(const string& name) {
@@ -151,7 +152,7 @@ void GuiInspector::load() {
     for (std::size_t i = 1; i < pcb_.root.size(); ++i) {
         const auto& n = pcb_.root.items[i];
         if (n.is_list && graphic(n.head()))
-            objects_[i] = n.head() + (n.head() == "gr_text" ? " " + n.atom_at(1) : "");
+            objects_[i] = n.head() + (n.head() == "gr_text" && n.size() > 1 ? " " + n.items[1].atom : "");
     }
     design_ = current;
 }
@@ -204,6 +205,7 @@ void GuiInspector::add_record(std::size_t i) {
     }
     if (const auto* at = n.find("at"); at && (footprints_.contains(i) || n.head() == "gr_text")) {
         const double angle = at->size() > 3 ? at->number_at(3) : 0;
+        require(std::isfinite(angle), "Invalid rotation.");
         const auto degrees = static_cast<int>(std::round(std::fmod(angle, 360.0) * 1e6));
         put("Rotation", decimal((degrees + 360000000) % 360000000) + " deg");
     }

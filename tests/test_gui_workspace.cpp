@@ -1370,10 +1370,7 @@ TEST_CASE_METHOD(Workspace, "The Properties dock follows canvas tools and select
     REQUIRE(app.commands().properties);
     frame();
     CHECK(context->NavWindow == dock);
-    tool(kr::GuiPcbTool::Pair);
-    tool(kr::GuiPcbTool::Via);
-    tool(kr::GuiPcbTool::Place);
-    const auto set = [&](const char* field, const char* value) {
+    const auto focus_field = [&](const char* field) {
         auto id = std::to_string(static_cast<int>(doc.tool()));
         for (auto index : doc.selection()) id += "/" + std::to_string(index);
         id += ":" + std::to_string(doc.revision());
@@ -1384,10 +1381,23 @@ TEST_CASE_METHOD(Workspace, "The Properties dock follows canvas tools and select
         const auto rect = ImGui::WindowRectRelToAbs(dock, dock->NavRectRel[ImGuiNavLayer_Main]);
         REQUIRE(dock->InnerRect.Contains(rect.GetCenter()));
         click(rect.GetCenter().x, rect.GetCenter().y);
+    };
+    tool(kr::GuiPcbTool::Pair);
+    focus_field("##Angle");
+    const auto options = find_pane("##Combo_")->WorkRect.Min;
+    click(options.x + 10, options.y + 1.5f * ImGui::GetTextLineHeightWithSpacing());
+    CHECK(doc.settings().angle == "90");
+    tool(kr::GuiPcbTool::Via);
+    tool(kr::GuiPcbTool::Place);
+    const auto set = [&](const char* field, const char* value) {
+        focus_field(field);
         io.AddInputCharactersUTF8(value);
         frame();
         key(ImGuiKey_Enter);
     };
+    const auto revision = doc.revision();
+    set("##Grid", "-1mm");
+    CHECK(doc.revision() == revision);
     set("##Grid", "0.5 mm");
     CHECK(doc.settings().grid_nm == 500000);
     set("##Layer", "B.Cu");
@@ -1420,6 +1430,11 @@ TEST_CASE_METHOD(Workspace, "The Properties dock follows canvas tools and select
     const auto top = popup->WorkRect.Min;
     click(top.x + 10, top.y + 5);
     CHECK(doc.selection().empty());
+    tap("##Inspector", "##Objects");
+    const auto start = find_pane("##Combo_")->WorkRect.Min;
+    click(start.x + 10, start.y + 1.5f * ImGui::GetTextLineHeightWithSpacing());
+    CHECK(doc.selection().size() == 1);
+    key(ImGuiKey_Escape);
 }
 
 }  // namespace
