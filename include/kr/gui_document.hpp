@@ -21,6 +21,8 @@ struct GuiDesign {
     std::optional<std::string> rules;
     // The byte offset locates the record in this revision. The key identifies it across revisions.
     std::map<std::size_t, std::string> object_keys;
+    std::string root_sheet = {};
+    std::map<std::string, std::string> sheets = {};
 };
 
 struct GuiSnapshot {
@@ -54,6 +56,8 @@ public:
     bool can_undo() const { return cursor_ != 0; }
     bool can_redo() const { return cursor_ + 1 < history_.size(); }
 
+    void attach_schematic();
+    void apply_project(GuiDesign candidate, std::uint64_t base_revision);
     void stage(const GuiCommand& command);
     void apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision);
     void accept();

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_document.hpp"
+#include "kr/gui_schematic_editor.hpp"
 #include "kr/gui_schematic_view.hpp"
 
 #include "file_set.hpp"
@@ -130,15 +131,19 @@ struct Target {
     }
 };
 
-std::array<Target, 3> targets(const fs::path& board, const GuiDesign* before, const GuiDesign& after) {
+std::vector<Target> targets(const fs::path& board, const GuiDesign* before, const GuiDesign& after) {
     const auto file = [](const std::optional<std::string>& value) { return value ? &*value : nullptr; };
-    return {{
+    std::vector<Target> files{
         {board, before ? &before->board : nullptr, &after.board, {}, {}},
         {fs::path(board).replace_extension(".kicad_pro"), before ? file(before->project) : nullptr,
          file(after.project), {}, {}},
         {fs::path(board).replace_extension(".kicad_dru"), before ? file(before->rules) : nullptr,
          file(after.rules), {}, {}},
-    }};
+    };
+    for (const auto& [name, text] : after.sheets)
+        files.push_back({board.parent_path() / gui_path(name), before ? &before->sheets.at(name) : nullptr,
+                         &text, {}, {}});
+    return files;
 }
 
 bool try_link(GuiDocument::LinkFile& link_file, const fs::path& source, const fs::path& destination) {
@@ -355,6 +360,40 @@ void GuiDocument::check_source() const {
     for (const auto& file : files) file.check();
 }
 
+void GuiDocument::attach_schematic() {
+    if (path_.extension() != ".kicad_pcb" || preview_ || dirty() || can_undo() || can_redo())
+        throw std::logic_error("Open a clean KiCad board first.");
+    check_source();
+    if (!saved_->sheets.empty()) return;
+    const auto sheet = fs::path(path_).replace_extension(".kicad_sch");
+    GuiSchematicEditor editor;
+    editor.open(sheet);
+    auto design = std::make_shared<GuiDesign>(*saved_);
+    design->root_sheet = gui_path_text(sheet.filename());
+    design->sheets = editor.document().files();
+    for (const auto& file : targets(path_, design.get(), *design)) file.check();
+    history_[cursor_] = saved_ = std::move(design);
+    ++revision_;
+}
+
+void GuiDocument::apply_project(GuiDesign candidate, std::uint64_t base_revision) {
+    if (revision_ != base_revision || history_.empty() || preview_)
+        throw std::logic_error("Check the local project revision.");
+    const auto& old = *history_[cursor_];
+    if (candidate.root_sheet != old.root_sheet || candidate.sheets.size() != old.sheets.size())
+        throw std::logic_error("The sheet list changed.");
+    for (const auto& [name, text] : old.sheets)
+        if (!candidate.sheets.contains(name)) throw std::logic_error("A sheet is missing.");
+    candidate.object_keys.clear();
+    preview_ = make_design(std::move(candidate));
+    try {
+        accept();
+    } catch (...) {
+        cancel();
+        throw;
+    }
+}
+
 void GuiDocument::stage(const GuiCommand& command) {
     if (command.base_revision != revision_) throw std::logic_error("The command uses an old revision.");
     if (preview_) throw std::logic_error("Accept or cancel the preview first.");
@@ -379,7 +418,7 @@ void GuiDocument::stage(const GuiCommand& command) {
     }
     preview_ = make_design({pcb.write_with_edits(edits),
                             command.project ? command.project : current.project,
-                            command.rules ? command.rules : current.rules, {}});
+                            command.rules ? command.rules : current.rules, {}, current.root_sheet, current.sheets});
 }
 
 void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision) {
@@ -387,13 +426,7 @@ void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revisi
     if (preview_) throw std::logic_error("Accept or cancel the preview first.");
     const auto& current = *history_[cursor_];
     if (pcb.raw_text == current.board) return;
-    preview_ = make_design({pcb.raw_text, current.project, current.rules, {}});
-    try {
-        accept();
-    } catch (...) {
-        cancel();
-        throw;
-    }
+    apply_project({pcb.raw_text, current.project, current.rules, {}, current.root_sheet, current.sheets}, base_revision);
 }
 
 void GuiDocument::accept() {
@@ -437,6 +470,8 @@ void GuiDocument::save() {
 void GuiDocument::save_as(const fs::path& board) {
     check_source();
     auto path = board_path(board);
+    if (!history_[cursor_]->sheets.empty())
+        throw std::logic_error("Save the shared project in its original folder.");
     auto files = targets(path, nullptr, *history_[cursor_]);
     std::string binary;
     if (path.extension() == ".hr") {

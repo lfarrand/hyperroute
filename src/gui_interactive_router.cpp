@@ -298,7 +298,7 @@ std::string GuiInteractiveRouter::checked_tracks(std::vector<KiCadSegment> track
                                                   zone::IncrementalCopperHealer& healer) const {
     KiCadEditSet edits;
     edits.add_segments = std::move(tracks);
-    healer.update(copper_sample(edits));
+    if (copper_) healer.update(copper_sample(edits));
     if (edits.add_segments.empty()) return source_->board;
     return verify_edits(edits, copper_ ? &healer : nullptr).raw_text;
 }

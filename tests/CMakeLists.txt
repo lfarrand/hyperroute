@@ -442,7 +442,7 @@ add_executable(kr_tests
   test_gui_ai_design_review_board.cpp
 )
 if(KR_HAS_CONCURRENT_LAN)
-  target_sources(kr_tests PRIVATE test_phase_cv_cw_concurrent_lan.cpp test_lan_corouting.cpp)
+  target_sources(kr_tests PRIVATE test_phase_cv_cw_concurrent_lan.cpp test_lan_corouting.cpp test_lan_unified_codesign.cpp)
   target_link_libraries(kr_tests PRIVATE kr_concurrent_lan)
 endif()
 add_executable(kr_test_item202_metal_scoped_gpu test_item202_metal_scoped_gpu.cpp)

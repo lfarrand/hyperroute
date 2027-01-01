@@ -1810,6 +1810,7 @@ void GuiApp::render_lan() {
         try {
             if (!lan_peer_) {
                 ImGui::TextWrapped("Open the same board and rules at each seat. Use a trusted local network.");
+                ImGui::Checkbox("Share sheets and rules", &lan_unified_);
                 ImGui::InputText("IPv4", &lan_address_);
                 ImGui::InputInt("Port", &lan_port_);
                 ImGui::InputText("Token", &lan_token_, ImGuiInputTextFlags_Password);
@@ -1819,7 +1820,15 @@ void GuiApp::render_lan() {
                 const bool join = ImGui::Button("Join");
                 ImGui::EndDisabled();
                 if (host || join) {
+                    if (lan_unified_) {
+                        if (schematic_.dirty()) throw std::logic_error("Save the schematic first.");
+                        document_.attach_schematic();
+                    }
                     auto initial = document_.snapshot();
+                    if (!lan_unified_ && !initial.design->sheets.empty())
+                        throw std::logic_error("Reopen the board for a board-only session.");
+                    lan_scope_ = initial.design->root_sheet;
+                    lan_action_ = 0;
                     std::unique_ptr<lan::Host> server;
                     lan::Secret key;
                     if (host) {
@@ -1855,19 +1864,35 @@ void GuiApp::render_lan() {
                 ImGui::InputText("Part", &lan_part_);
                 ImGui::Checkbox("Lock an area", &lan_area_);
                 if (lan_area_) ImGui::InputInt4("Corners (mm)", lan_corners_);
+                const auto& view = lan_peer_->view();
+                const bool shared = !view.project->sheets.empty();
+                if (shared) {
+                    ImGui::TextWrapped("Project SHA-256 %s", view.project_sha256.c_str());
+                    ImGui::Combo("Edit", &lan_action_,
+                                 "Route\0Symbol value\0Rename net\0Pin label\0Delete label\0Sheet name\0Matrix\0Placement\0");
+                    if (lan_action_ == 7) ImGui::InputInt2("Position (um)", lan_xy_);
+                    else if (lan_action_) {
+                        const bool rule = lan_action_ == 6;
+                        ImGui::InputText(rule ? "Net class" : "Sheet", &lan_scope_);
+                        ImGui::InputText(rule ? "Field" : "Object", &lan_target_);
+                        if (rule) ImGui::InputInt("Limit (um)", &lan_um_);
+                        else if (lan_action_ != 4) ImGui::InputText("New value", &lan_value_);
+                    }
+                }
                 ImGui::BeginDisabled(lan_paused_);
                 const bool lock = ImGui::Button("Lock for 60 s");
                 ImGui::SameLine();
                 const bool release = ImGui::Button("Release");
+                const bool send = shared && lan_action_ && ImGui::Button("Submit edit");
                 ImGui::InputInt("Revision", &lan_undo_);
-                const bool undo = ImGui::Button("Undo my route");
+                const bool undo = ImGui::Button(shared ? "Undo my edit" : "Undo my route");
                 ImGui::EndDisabled();
                 ImGui::SameLine();
                 const bool leave = ImGui::Button("Leave");
-                const auto& view = lan_peer_->view();
                 for (const auto& [actor, seat] : view.seats)
-                    ImGui::TextWrapped("%s  %s  |  Lock %s %s %s", actor.c_str(), seat.selection.c_str(),
-                                       seat.lease.net.c_str(), seat.lease.component.c_str(), seat.lease.region ? "Area" : "");
+                    ImGui::TextWrapped("%s  %s  |  Lock %s %s %s %s %s", actor.c_str(), seat.selection.c_str(),
+                                       seat.lease.net.c_str(), seat.lease.component.c_str(), seat.lease.region ? "Area" : "",
+                                       seat.lease.sheet.c_str(), seat.lease.net_class.c_str());
                 if (lock) {
                     lan::Lease lease{lan_net_, lan_part_, {}};
                     if (lan_area_) {
@@ -1876,16 +1901,35 @@ void GuiApp::render_lan() {
                         };
                         lease.region = {corner(0), corner(2)};
                     }
+                    if (shared && lan_action_ > 0 && lan_action_ < 7) {
+                        lease = {};
+                        (lan_action_ == 6 ? lease.net_class : lease.sheet) = lan_scope_;
+                    }
                     lan_error_ = lan_peer_->acquire(lease, 60s) ? "" : "The lock is not available.";
                 }
                 if (release) lan_peer_->release();
+                if ((send || undo) && lan_peer_->apply(document_))
+                    throw std::logic_error("Check the new revision.");
+                if (send) {
+                    lan::ProjectEdit edit{static_cast<lan::Change>(lan_action_ - 1), lan_scope_, lan_target_, lan_value_};
+                    if (edit.kind == lan::Change::Rule) {
+                        edit.value.clear();
+                        edit.microns = static_cast<unsigned>(std::max(0, lan_um_));
+                    } else if (edit.kind == lan::Change::Place) {
+                        edit.scope = lan_part_;
+                        edit.target.clear();
+                        edit.value.clear();
+                        edit.position = {lan_xy_[0] * 1000LL, lan_xy_[1] * 1000LL};
+                    }
+                    lan_error_ = lan_peer_->edit(view.revision(), edit) ? "" : lan_peer_->conflict();
+                }
                 if (undo) {
                     lan_error_ = lan_undo_ > 0 && lan_peer_->undo(view.revision(), lan_undo_)
-                        ? "" : "Check the owner, lock and revision.";
+                        ? "" : lan_peer_->conflict().empty() ? "Check the owner, lock and revision." : lan_peer_->conflict();
                 }
-                if (lock || release || undo) apply();
+                if (lock || release || undo || send) apply();
                 for (const auto& e : view.log)
-                    ImGui::Text("%d  %s  %s", int(e.revision), e.actor.c_str(), e.undo ? "Undo" : e.route.net.c_str());
+                    ImGui::Text("%d  %s  %s", int(e.revision), e.actor.c_str(), lan::describe(e).c_str());
                 if (leave) {
                     lan_peer_.reset();
                     lan_host_.reset();
@@ -1915,7 +1959,7 @@ void GuiApp::publish_route(const KiCadEditSet& edit) {
     const bool accepted = lan_peer_->submit(lan_peer_->view().revision(), proposal);
     lan_peer_->apply(document_);
     if (!accepted) {
-        lan_error_ = "The host refused the route. Check the lock, revision and clearance.";
+        lan_error_ = lan_peer_->conflict().empty() ? "Check the lock, revision and clearance." : lan_peer_->conflict();
         lan_panel_ = true;
     }
 }

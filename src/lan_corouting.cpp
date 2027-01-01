@@ -51,12 +51,17 @@ Route read_route(Reader& r) {
 void write(Writer& w, const Lease& l) {
     w.text(l.net);
     w.text(l.component);
+    w.text(l.sheet);
+    w.text(l.net_class);
     if (l.region) w.points({l.region->first, l.region->second});
     else w.points({});
 }
 
 Lease read_lease(Reader& r) {
     Lease l{r.text(), r.text(), {}};
+    l.sheet = r.text();
+    l.net_class = r.text();
+    check(label(l.sheet) && label(l.net_class));
     auto p = r.points();
     check(label(l.net) && label(l.component));
     if (!p.empty()) {
@@ -78,11 +83,31 @@ concurrent::Locks locks(const Lease& l) {
 }
 
 std::string genesis(const GuiDesign& design) {
+    if (!design.sheets.empty()) return project_digest(design);
     Writer w;
     w.text(input_sha256(design.board));
     for (const auto* part : {&design.project, &design.rules})
         w.text(*part ? input_sha256(**part) : "");
     return input_sha256(w.data);
+}
+
+void write(Writer& w, const ProjectEdit& edit) {
+    w.number(static_cast<unsigned>(edit.kind));
+    w.text(edit.scope);
+    w.text(edit.target);
+    w.text(edit.value);
+    w.number(edit.microns);
+    w.points({edit.position});
+}
+
+ProjectEdit read_change(Reader& r) {
+    ProjectEdit edit{static_cast<Change>(r.count(static_cast<unsigned>(Change::Place))),
+                     r.text(), r.text(), r.text(), r.number()};
+    const auto position = r.points();
+    check(label(edit.scope) && label(edit.target) && label(edit.value) &&
+          position.size() == 1 && bounded(position.front()));
+    edit.position = position.front();
+    return edit;
 }
 
 void write(Writer& w, const Entry& e) {
@@ -91,6 +116,9 @@ void write(Writer& w, const Entry& e) {
     write(w, e.route);
     w.number(e.undo);
     w.text(e.sha256);
+    w.number(e.change.has_value());
+    if (e.change) write(w, *e.change);
+    w.text(e.project_sha256);
 }
 
 struct Run {
@@ -111,6 +139,8 @@ struct Replica {
     Replica(GuiSnapshot start, int workers)
         : initial(start), threads(std::clamp(workers, 1, 32)), healer(threads) {
         check(initial.design && !initial.design->board.empty());
+        view.project = initial.design;
+        view.project_sha256 = project_digest(*initial.design);
         view.board = initial.design->board;
         view.sha256 = input_sha256(view.board);
         view.log.reserve(max_entries);
@@ -149,10 +179,16 @@ struct Replica {
 
     void append(Entry e, bool replay) {
         check(e.revision == view.revision() + 1 && e.revision <= max_entries);
+        const bool unified = !initial.design->sheets.empty();
+        check(unified || !e.change);
+        auto base = unified ? std::make_shared<GuiDesign>(project_base(*initial.design, view, e, replay)) : nullptr;
+        const GuiSnapshot source{initial.revision, unified ? base : initial.design};
         auto next = active;
         std::optional<GuiInteractiveRouter> verifier;
         const auto pcb = read_kicad_pcb(view.board, UnknownBoardToken::Preserve);
-        if (e.undo) {
+        if (e.change || (e.undo && unified && view.log.at(e.undo - 1).change)) {
+            // The project candidate already contains this edit or its inverse.
+        } else if (e.undo) {
             check(next.contains(e.undo) && view.log.at(e.undo - 1).actor == e.actor);
             const auto& run = next.at(e.undo);
             if (!replay) authorize(e, run, pcb);
@@ -163,7 +199,7 @@ struct Replica {
             const auto& r = e.route;
             check(!r.net.empty() && r.path.size() >= 2 &&
                   route_anchor(pcb, r.layer, um(r.path.front()), 0.0001, r.net).has_value());
-            verifier.emplace(initial, RouteAnchor{r.net, um(r.path.front())}, false, threads);
+            verifier.emplace(source, RouteAnchor{r.net, um(r.path.front())}, false, threads);
             Run run{r, verifier->dimensions(r.layer).width_um};
             if (!replay) authorize(e, run, pcb);
             for (std::size_t i = 1; i < r.path.size(); ++i) {
@@ -197,11 +233,20 @@ struct Replica {
                 s.end_um = um(r.path[i]);
             }
         }
-        if (!verifier) {
-            const auto& first = ordered.empty() ? active.at(e.undo).route : ordered.front()->route;
-            verifier.emplace(initial, RouteAnchor{first.net, um(first.path.front())}, false, threads);
+        if (!verifier && !ordered.empty()) {
+            const auto& first = ordered.front()->route;
+            verifier.emplace(source, RouteAnchor{first.net, um(first.path.front())}, false, threads);
         }
-        auto board = verifier->checked_tracks(std::move(tracks), healer);
+        auto board = verifier ? verifier->checked_tracks(std::move(tracks), healer) : source.design->board;
+        if (unified) {
+            base->board = board;
+            check_regions(*base, threads);
+            const auto digest = project_digest(*base);
+            if (replay) check(e.project_sha256 == digest);
+            if (e.undo && e.undo == view.revision())
+                check(digest == (e.undo == 1 ? project_digest(*initial.design) : view.log[e.undo - 2].project_sha256));
+            e.project_sha256 = digest;
+        }
         auto hash = input_sha256(board);
         if (replay) check(hash == e.sha256);
         if (e.undo && e.undo == view.revision())
@@ -210,6 +255,10 @@ struct Replica {
         Writer record{chain.back()};
         write(record, e);
         chain.push_back(input_sha256(record.data));
+        if (unified) {
+            view.project_sha256 = e.project_sha256;
+            view.project = std::move(base);
+        }
         view.log.push_back(std::move(e));
         view.board.swap(board);
         view.sha256.swap(hash);
@@ -254,6 +303,7 @@ struct Host::State {
         });
     }
 
+    std::string conflict;
     bool dispatch(const std::string& actor, Reader& r, std::uint64_t op, Revision start) {
         auto& view = replica.view;
         if (op == 'P') {
@@ -270,10 +320,22 @@ struct Host::State {
             auto lease = read_lease(r);
             r.finish();
             if (ttl) {
+                for (const auto& [id, seat] : view.seats) {
+                    if (id == actor) continue;
+                    if ((!lease.sheet.empty() && seat.lease.sheet == lease.sheet) ||
+                        (!lease.net_class.empty() && seat.lease.net_class == lease.net_class)) {
+                        conflict = "Lock held by " + id;
+                        return false;
+                    }
+                }
                 concurrent::LockTable table;
                 for (const auto& [id, seat] : view.seats)
                     if (id != actor) table.acquire(id, locks(seat.lease));
-                if (!table.acquire(actor, locks(lease))) return false;
+                const bool domain = !lease.sheet.empty() || !lease.net_class.empty();
+                if (domain && (view.project->sheets.empty() ||
+                               (!lease.sheet.empty() && !view.project->sheets.contains(lease.sheet)))) return false;
+                if ((!domain || lease.region || !lease.net.empty() || !lease.component.empty()) &&
+                    !table.acquire(actor, locks(lease))) return false;
                 leases[actor] = now() + std::chrono::seconds(ttl);
             } else {
                 lease = {};
@@ -282,18 +344,34 @@ struct Host::State {
             view.seats.at(actor).lease = std::move(lease);
             return true;
         }
-        check(op == 'A' || op == 'U');
+        check(op == 'A' || op == 'U' || op == 'E');
         auto expected = r.number();
         Entry e{start + 1, actor, {}, 0, {}};
         if (op == 'A') e.route = read_route(r);
-        else e.undo = r.number();
+        else if (op == 'E') e.change = read_change(r);
+        else {
+            e.undo = r.number();
+            check(e.undo > 0);
+        }
         r.finish();
-        if (start != view.revision() || expected != start || !leases.contains(actor)) return false;
+        if (start != view.revision() || expected != start) {
+            conflict = describe(e) + " is stale. Check revision " + std::to_string(view.revision());
+            for (auto i = std::min<Revision>(start, expected); i < view.revision(); ++i) {
+                const auto& prior = view.log[i];
+                if (conflict.size() > 3000) break;
+                conflict += " | " + prior.actor + " " + describe(prior);
+            }
+            return false;
+        }
+        if (!leases.contains(actor)) {
+            conflict = "Acquire a current lock.";
+            return false;
+        }
         try {
             replica.append(std::move(e), false);
             return true;
-        } catch (const std::exception&) {
-            // A rejected trial must leave the log and the visible board intact.
+        } catch (const std::exception& error) {
+            conflict = std::string(error.what()).substr(0, 1024);
             return false;
         }
     }
@@ -310,7 +388,9 @@ struct Host::State {
         presence[actor] = now() + 5s;
         view.seats.try_emplace(actor);
         Writer reply;
+        conflict.clear();
         reply.number(dispatch(actor, r, op, start));
+        reply.text(conflict);
         reply.number(view.revision() - start);
         for (auto i = start; i < view.log.size(); ++i) write(reply, view.log[i]);
         reply.text(replica.chain.back());
@@ -363,12 +443,12 @@ struct Peer::State {
     Secret key;
     std::uint16_t port;
     std::string address;
-    std::string applied;
+    std::string applied, conflict;
     std::uint64_t local_revision;
 
     State(GuiSnapshot initial, Secret token, std::uint16_t number, std::string ip, int threads)
         : replica(initial, threads), key(token), port(number), address(std::move(ip)),
-          applied(replica.view.sha256), local_revision(initial.revision) {}
+          applied(project_digest(*initial.design)), local_revision(initial.revision) {}
 
     bool request(char op, const Writer& payload) {
         auto& view = replica.view;
@@ -379,11 +459,23 @@ struct Peer::State {
         const auto result = Exchange::request(address, port, key, w.data + payload.data);
         Reader r{result};
         const bool accepted = r.count(1) != 0;
-        for (auto count = r.count(max_entries); count; --count) {
-            Entry e{r.number(), r.text(), read_route(r), r.number(), r.text()};
-            replica.append(std::move(e), true);
+        auto witness = r.text();
+        auto missing = r.count(max_entries);
+        // Do not expose a prefix of a failed replay.
+        std::unique_ptr<Replica> trial;
+        if (missing) {
+            trial = std::make_unique<Replica>(replica.initial, replica.threads);
+            trial->view = view;
+            trial->chain = replica.chain;
+            trial->active = replica.active;
+            for (; missing; --missing) {
+                Entry e{r.number(), r.text(), read_route(r), r.number(), r.text()};
+                if (r.count(1)) e.change = read_change(r);
+                e.project_sha256 = r.text();
+                trial->append(std::move(e), true);
+            }
         }
-        check(r.text() == replica.chain.back());
+        check(r.text() == (trial ? trial->chain : replica.chain).back());
         std::map<std::string, Seat> seats;
         for (auto count = r.count(max_seats); count; --count) {
             auto actor = r.text();
@@ -392,6 +484,12 @@ struct Peer::State {
             seats.emplace(actor, Seat{cursor.front(), r.text(), read_lease(r)});
         }
         r.finish();
+        if (trial) {
+            view = std::move(trial->view);
+            replica.chain.swap(trial->chain);
+            replica.active.swap(trial->active);
+        }
+        conflict.swap(witness);
         view.seats.swap(seats);
         return accepted;
     }
@@ -431,6 +529,15 @@ bool Peer::submit(Revision if_revision, const Route& route) {
     return state_->request('A', w);
 }
 
+const std::string& Peer::conflict() const { return state_->conflict; }
+
+bool Peer::edit(Revision if_revision, const ProjectEdit& edit) {
+    Writer w;
+    w.number(if_revision);
+    write(w, edit);
+    return state_->request('E', w);
+}
+
 bool Peer::undo(Revision if_revision, Revision target) {
     Writer w;
     w.number(if_revision);
@@ -441,13 +548,16 @@ bool Peer::undo(Revision if_revision, Revision target) {
 bool Peer::apply(GuiDocument& document) {
     auto& s = *state_;
     const auto current = document.snapshot();
-    const auto& base = *s.replica.initial.design;
-    check(!document.preview() && current.revision == s.local_revision && current.design->project == base.project &&
-          current.design->rules == base.rules && input_sha256(current.design->board) == s.applied);
-    if (s.applied == view().sha256) return false;
-    document.apply_placement(read_kicad_pcb(view().board, UnknownBoardToken::Preserve), current.revision);
+    check(!document.preview() && current.revision == s.local_revision && project_digest(*current.design) == s.applied);
+    if (!current.design->sheets.empty()) {
+        if (s.applied == view().project_sha256) return false;
+        document.apply_project(*view().project, current.revision);
+    } else {
+        if (current.design->board == view().board) return false;
+        document.apply_placement(read_kicad_pcb(view().board, UnknownBoardToken::Preserve), current.revision);
+    }
     s.local_revision = document.revision();
-    s.applied = view().sha256;
+    s.applied = project_digest(*document.snapshot().design);
     return true;
 }
 }  // namespace kr::lan

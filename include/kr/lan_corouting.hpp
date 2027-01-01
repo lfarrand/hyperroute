@@ -3,7 +3,7 @@
 #pragma once
 
 #include "kr/concurrent_lan_session.hpp"
-#include "kr/gui_document.hpp"
+#include "kr/lan_unified_codesign.hpp"
 
 #include <chrono>
 #include <functional>
@@ -23,6 +23,7 @@ struct Route {
 struct Lease {
     std::string net, component;
     std::optional<std::pair<Point, Point>> region;  // Closed rectangle on all layers.
+    std::string sheet = {}, net_class = {};
 };
 
 struct Seat {
@@ -37,10 +38,14 @@ struct Entry {
     Route route;
     Revision undo;  // Zero for an addition.
     std::string sha256;
+    std::optional<ProjectEdit> change = {};
+    std::string project_sha256 = {};
 };
 
 struct View {
     std::string board, sha256;
+    std::shared_ptr<const GuiDesign> project;
+    std::string project_sha256;
     std::vector<Entry> log;
     std::map<std::string, Seat> seats;
     Revision revision() const { return log.size(); }
@@ -72,6 +77,8 @@ public:
     bool acquire(const Lease&, std::chrono::seconds lifetime);
     void release();
     bool submit(Revision if_revision, const Route&);
+    bool edit(Revision if_revision, const ProjectEdit&);
+    const std::string& conflict() const;
     bool undo(Revision if_revision, Revision target);
     const View& view() const;
     // Apply the checked board only if the local document still matches.
