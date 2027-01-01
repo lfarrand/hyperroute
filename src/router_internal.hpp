@@ -1663,6 +1663,7 @@ private:
     class AiRouteTrace* ai_trace_ = nullptr;
     friend struct ConflictReplayTest;
     friend struct PhaseProfileTest;
+    friend struct SearchEfficiencyTest;
     friend struct TableBoundsTest;
 
     // Shared read-only from pool dispatch through join. Single-cell classes already
@@ -2953,6 +2954,8 @@ private:
     // append-only tree_nodes vector, avoiding repeated full-tree scans in route_connection.
     struct TreeScanState {
         Box box;
+        std::size_t density_synced = 0;
+        std::uint64_t blocked_samples = 0;
         std::size_t goal_synced = 0;  // prefix tree[0..goal_synced) already marked as kFlagGoal
     };
 
@@ -3397,7 +3400,8 @@ private:
         &Ctx::class_edge_misses, &Ctx::disk_lookups, &Ctx::disk_misses,        &Ctx::occ_lookups,   &Ctx::occ_misses,
         &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips,    &Ctx::known_fail_expansions,
         &Ctx::search_nodes, &Ctx::crowded_source_reversals, &Ctx::reachability_checks,
-        &Ctx::reachability_aborts, &Ctx::failed_strict_expansions};
+        &Ctx::reachability_aborts, &Ctx::failed_strict_expansions, &Ctx::search_mem_caps,
+        &Ctx::search_mem_windows, &Ctx::search_mem_refusals};
     static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
     static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
     struct SpecCall {

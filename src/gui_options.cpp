@@ -910,6 +910,13 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("max_scratch_mb", "--max-scratch-mb", "Worker Scratch Memory Budget", C::AdvancedPerf, "Parallelism & Memory", T::Double)
             .unit("MiB").def_dbl(2048.0, 1.0, 1e7)
             .desc("Maximum memory for worker search arrays in MiB (caps active worker count on large boards)."));
+    add(SpecBuilder("crowded_source", "--crowded-source", "Crowded Source", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .desc("Start strict searches at the end with more obstacles."));
+    add(SpecBuilder("reachability_abort", "--reachability-abort", "Check Reachability", C::AdvancedPerf, "Parallelism & Memory", T::BoolFlag)
+            .desc("Check both ends after 100000 strict expansions. Stop if no path exists."));
+    add(SpecBuilder("search_mem_mb", "--search-mem-mb", "Search Memory Limit", C::AdvancedPerf, "Parallelism & Memory", T::Int)
+            .unit("MiB").def_int(0, 0.0, 1e7)
+            .desc("Limit the A* window state in MiB. Zero removes the limit."));
     add(SpecBuilder("batch_size", "--batch-size", "Nets Per Negotiation Batch", C::AdvancedPerf, "Parallelism & Memory", T::Int)
             .adv().def_int(32, 1.0, 4096.0)
             .desc("Maximum nets routed together per non-overlapping batch (1 = strictly sequential)."));

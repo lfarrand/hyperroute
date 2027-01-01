@@ -5705,6 +5705,29 @@ epoch loop (`K = 32` pops/shard within `min_f + 1.5`, canonical `0..7` shard inb
 admissible `global_min_key > best_goal_key` stopping bound, and thread-count-independent
 `1t == 4t == 8t == 32t` determinism).
 
+Item 853 adds three options to the CPU search in `src/router_search.cpp`. All three are off
+by default. For a strict connection, `--crowded-source` samples a square of 9 by 9 points at
+two-cell intervals around each terminal. A sample outside the grid counts as blocked.
+The end with the higher mean count starts the search. A tie keeps the usual direction.
+The router saves the count for the part of the tree that it has already checked.
+
+With `--reachability-abort`, the 100,000th forward expansion of a strict search starts two
+breadth-first searches in the same window. They start at the source and goal sets. They
+share a mark array and fill one queue from opposite ends. The check permits all eight
+directions and ignores bend and via history. For partial vias it permits a jump to any
+layer at the same site. This graph includes all legal paths. If the fronts meet, A* continues.
+If one front becomes empty first, the router can still try a wider window.
+
+`--search-mem-mb` limits the active state for one A* window. Each layer cell already has
+one best heading. The queue can contain older offers for the same cell. The router first
+allows eight queue entries per cell, then four, then one. At capacity the queue keeps
+the lowest key for each cell. If one entry per cell still costs too much, a binary search
+finds the largest uniform margin around the terminals that fits in the original window.
+If the terminals alone exceed the limit, the search stops before it allocates the queue.
+The charge includes node and site records, partial via data, the contract tie queue and
+the reachability check when applicable. A capped search uses the serial queue and the
+geometric lower bound. It does not build extra distance tables.
+
 The optional search contract (plan item 207, `src/search_contract.hpp`) selects one path for
 each search. The [board results](../bench/sweeps/2026-12-28_item207-search-contract-work/README.md)
 compare the work of `--search-contract straight` with the default search. The default stays

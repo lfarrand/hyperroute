@@ -188,6 +188,7 @@ add_executable(kr_tests
   test_paged_grid.cpp
   test_parallel_astar.cpp
   test_search_contract.cpp
+  test_search_efficiency.cpp
   test_portfolio.cpp
   test_portfolio_pareto.cpp
   test_via_price_hull.cpp
