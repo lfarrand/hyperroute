@@ -616,7 +616,7 @@ struct Trial {
     PnsPreview result;
 };
 
-Trial attempt(Gesture& g, Vec2 delta, PnsMode mode) {
+Trial attempt(Gesture& g, Vec2 delta, PnsMode mode, bool insert = false) {
     Trial trial{g.base, {}};
     auto& [next, result] = trial;
     Scene scene = g.original;
@@ -658,9 +658,14 @@ Trial attempt(Gesture& g, Vec2 delta, PnsMode mode) {
         seed = g.root;
         level = 0;
     };
-    if (mode == PnsMode::Walkaround) progress = travel = goal;
+    // A new run already has its final ends. Start with a collision scan.
+    // Use the normal for victim motion. Do not move the new run's net.
+    if (insert) {
+        progress = goal;
+        depth[seed] = 0;
+    } else if (mode == PnsMode::Walkaround) progress = travel = goal;
     else advance();
-    bool detour = false;
+    bool detour = insert;
     for (;;) {
         if (g.steps >= g.rules.max_steps) return reject(Reason::Steps);
         ++g.steps;
@@ -707,7 +712,8 @@ Trial attempt(Gesture& g, Vec2 delta, PnsMode mode) {
             detour = true;
             continue;
         }
-        if (!copper(seed)) return reject(why.kind);
+        if (!copper(seed) || (insert && scene.at(seed).front().net == scene.at(g.root).front().net))
+            return reject(why.kind);
         if (g.blocked.contains(seed)) return reject(g.blocked.at(seed));
         level = depth.contains(seed) ? depth.at(seed) : depth.at(hit->source) + 1;
         if (level == 0 || g.group(seed).contains(hit->source)) return reject(why.kind);
@@ -722,7 +728,7 @@ Trial attempt(Gesture& g, Vec2 delta, PnsMode mode) {
         why = *failure;
         return reject(why.kind);
     }
-    result.applied_um = delta;
+    if (!insert) result.applied_um = delta;
     return trial;
 }
 
@@ -778,6 +784,35 @@ PnsPreview PnsShoveEngine::preview(PnsId selected, Vec2 delta, PnsMode mode) try
     PnsPreview invalid;
     invalid.blocker = PnsBlocker{selected, -1, Reason::Invalid, 0, {}};
     return invalid;
+}
+
+PnsPreview PnsShoveEngine::preview_insert(const FixedWire& wire, PnsMode mode) {
+    cancel();
+    const PnsId id{Kind::Track, current_.board.fixed_wires.size()};
+    PnsPreview invalid;
+    invalid.blocker = PnsBlocker{id, wire.net, Reason::Invalid, 0, {}};
+    auto base = current_;
+    base.board.fixed_wires.push_back(wire);
+    if (wire.locked || !valid_layout(base, rules_)) return invalid;
+    const auto axis = wire.pts.back() - wire.pts.front();
+    if (same(axis, {})) return invalid;
+    const Vec2 normal = Vec2{-axis.y, axis.x} * (flipped_ ? -1 : 1);
+    Gesture g(base, rules_, options_, id, flipped_);
+    if (!g.policy.errors.empty()) return invalid;
+    try {
+        // With fixed ends, hug the obstacle first. Push if the detour cannot fit.
+        auto trial = attempt(g, normal, mode == PnsMode::HugAndPush ? PnsMode::Walkaround : mode, true);
+        if (mode == PnsMode::HugAndPush && !trial.result.legal())
+            trial = attempt(g, normal, PnsMode::PushAndShove, true);
+        if (trial.result.legal()) draft_ = std::move(trial.layout);
+        trial.result.steps = g.steps;
+        trial.result.exact_queries = g.exact_queries;
+        trial.result.pushed_segments = g.pushed_segments;
+        return trial.result;
+    } catch (const WorkLimit&) {
+        invalid.blocker->kind = Reason::WorkLimit;
+        return invalid;
+    }
 }
 
 void PnsShoveEngine::cancel() { draft_.reset(); }
