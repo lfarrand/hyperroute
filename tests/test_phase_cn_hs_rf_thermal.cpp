@@ -12,6 +12,7 @@
 #include <limits>
 #include <numbers>
 #include <numeric>
+#include <sstream>
 #include <stdexcept>
 
 namespace {
@@ -408,7 +409,10 @@ TEST_CASE("802 differential pin with low impedance contact and high impedance es
     for (auto [rise, z] : std::vector<std::pair<double, double>>{{15, 67}, {25, 73}, {50, 83}}) {
         auto e = edge;
         e.rise_ps = rise;
-        within(dip(profile_tdr(x, r, e)).synthetic_ohm, z, 1);
+        const double pin = dip(profile_tdr(x, r, e)).synthetic_ohm;
+        CAPTURE(rise, pin);
+        within(pin, z, 1);
+        CHECK((pin >= 75 && pin <= 105) == (rise == 50));
     }
     x.ambiguous_branch = true;
     CHECK(profile_tdr(x, r, edge).status == "unassessed");
@@ -460,6 +464,27 @@ TEST_CASE("802 single-ended terminal reflection has the declared 10 to 90 rise")
             auto z = p.samples.at(i).synthetic_ohm;
             within((z - 50) / (z + 50), .1 + .008 * (i - 200), .00015);
         }
+    }
+}
+
+TEST_CASE("802 S11 plane offset moves the impedance step to the load") {
+    TdrRoute r{{{{0, 0, "F", "trace"}, 20, 5, 50}}, {20, 0, "F", "pad"}, 50, 75, .03};
+    // A matched line with 200 ps round trip and a 20 ps reference plane offset.
+    std::ostringstream csv;
+    csv << "ghz,s11_re,s11_im\n";
+    for (int i = 0; i <= 8000; ++i) {
+        const double ghz = i / 32.;
+        const auto g = std::polar(.2, -2 * std::numbers::pi * ghz * .220);
+        csv << ghz << ',' << g.real() << ',' << g.imag() << '\n';
+    }
+    const auto bytes = csv.str();
+    auto p = profile_tdr(r, {TdrEdge::Shape::Gaussian, TdrEdge::Levels::TenNinety, 20},
+                         TdrCapture{bytes, 20});
+    REQUIRE(p.status == "assessed");
+    for (int i : {190, 200, 210}) {
+        const auto& sample = p.samples.at(i);
+        within(sample.measured_ohm.value(), sample.synthetic_ohm, .02);
+        CHECK(sample.location->point.object_uuid == "pad");
     }
 }
 

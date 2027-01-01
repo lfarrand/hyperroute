@@ -58,6 +58,7 @@
 #include "kr/dru_rules.hpp"
 #include "kr/diff_channel_audit.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/cascaded_tdr_correlator.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/em3d_contract.hpp"
@@ -354,6 +355,8 @@ Options:
   --insulation-domains FILE  check JSON insulation records between voltage domains (implies --audit-board)
   --copper-overlap FILE  estimate parallel-plate capacitance between overlapping nets on different
                          layers from JSON roles and pair limits (implies --audit-board)
+  --tdr-net FILE         inspect one routed xSignal with a TDR request. Use --pcb-in and
+                         optional --xsignals. Write the profile to standard output as JSON.
   --xsignals FILE        load named xSignals, groups, and discovery specs from JSON for
                          --match-lengths or --audit-board (implies --audit-board with --pcb-in)
   --report-html FILE     write HTML for --spice, --dc-cases, --supply-order or an audit (otherwise implies --audit-board)
@@ -4080,6 +4083,33 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             }
         }
         if (a == "--sim-triage") return run_sim_triage(args, std::cin, out, err);
+        if (a == "--tdr-net") {
+            std::map<std::string, std::string> files;
+            std::set<std::string> allowed{"--pcb-in", "--tdr-net", "--xsignals", "--threads"};
+            for (std::size_t i = 0; i < args.size(); i += 2) {
+                if (!allowed.erase(args[i]) || i + 1 == args.size() || args[i + 1].empty() ||
+                    args[i + 1].starts_with('-')) {
+                    err << "error: invalid or repeated TDR option " << args[i] << '\n';
+                    return kExitUsage;
+                }
+                files.emplace(args[i], args[i + 1]);
+            }
+            double threads = 1;
+            if (!files.contains("--pcb-in") || (files.contains("--threads") &&
+                (!to_double(files.at("--threads"), threads) || threads < 1 || threads > 1024 ||
+                 std::floor(threads) != threads))) {
+                err << "error: use --tdr-net with --pcb-in and an optional thread count from 1 to 1024\n";
+                return kExitUsage;
+            }
+            try {
+                const auto board = read_kicad_pcb_file(files.at("--pcb-in"));
+                out << tdr_json(inspect_tdr(board, files.at(a), files["--xsignals"]));
+                return kExitOk;
+            } catch (const std::exception& e) {
+                err << "error: --tdr-net: " << e.what() << '\n';
+                return kExitError;
+            }
+        }
         if (a == "--fab-price-class") {
             const std::size_t profile = args.front() == a ? 1 : 3;
             const std::size_t board = profile == 1 ? 3 : 1;

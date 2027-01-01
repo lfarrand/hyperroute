@@ -1134,6 +1134,7 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--route-surface` | off | Check each front track for air clearance and creepage. This experiment needs direct DSN input, `--pcb-in` and `--insulation-domains`. Use two nets and one net per domain. See the user guide for the limits. |
 | `--insulation-domains FILE` | off | Check the final copper and conductive hardware on `--pcb-in` against your JSON records for each pair of voltage domains. A mounting hole without an envelope prevents a pass. This option implies `--audit-board`. Each requirement gives pass, fail or unknown in `--audit-json` and `--report-html`. The exit code is 3 for a failure or 2 for an unknown result. See docs/USER_GUIDE.md. |
 | `--copper-overlap FILE` | off | Estimate the parallel-plate capacitance between overlapping copper of named net pairs on different layers of `--pcb-in`, using net roles (`switching`, `quiet`, `driven_shield`) and pair limits in pF from JSON. Implies `--audit-board`. Missing stackup thickness or `epsilon_r`, or unmeasured copper, gives unknown. A failed pair gives exit code 3. An unknown pair gives exit code 2. See docs/USER_GUIDE.md. |
+| `--tdr-net FILE` | off | Read a TDR request for one routed xSignal. Use `--pcb-in`. Add `--xsignals` for external paths. The CLI writes the profile to standard output as JSON. See the TDR section below. |
 | `--xsignals FILE` | off | Read named paths, groups and discovery data from JSON. Use `--match-lengths` to tune paths through series parts. With `--pcb-in`, the audit shows each path, its vias, length, delay and skew. A failed check gives exit code 3. An incomplete check gives exit code 2. |
 | `--report-html FILE` | | Write an offline audit report, supply states for `--supply-order`, current and temperature maps for `--dc-cases`, waveforms for `--spice`, or a 2D and 3D viewer for `--em-cutout`. Use a separate output file. |
 | `--finding-page N=FILE` | | Write one SVG page about finding `N` of the audit of `--pcb-in`: the board with a mark, the copper near the finding, the measured value and the limit. `N.M=FILE` selects joined finding `M`. Repeat the option for more pages. It implies `--audit-board` and does not operate together with a route. See docs/USER_GUIDE.md. |
@@ -1572,6 +1573,64 @@ Use `--no-swig` before `run` to select the Python reader.
 The native and Python readers refuse board versions after `20260206`.
 For a KiCad 11 release candidate file, use its `kicad-cli pcb downgrade --target 10.0 -o copy.kicad_pcb original.kicad_pcb`.
 Check the copy before use. The project still requires KiCad 10.0.9.
+
+## TDR profile for a routed xSignal
+
+Select a named xSignal on the board or in an xSignal file.
+Supply one request for each edge specification.
+
+```text
+hyperroute --pcb-in board.kicad_pcb --xsignals paths.json --tdr-net tdr.json
+```
+
+This example uses a single-ended path and a 15 ps Gaussian edge.
+
+```json
+{
+  "schema_version": 1, "name": "CLK", "planes": ["B.Cu"],
+  "material_reference_hz": 1000000000, "reference_ohm": 50, "load_ohm": 50,
+  "shape": "gaussian", "levels": "10-90", "rise_ps": 15,
+  "velocity_uncertainty_fraction": 0.05
+}
+```
+
+Use the frequency of the dielectric data on a plain KiCad board.
+Specify the return planes adjacent to each signal layer.
+For a differential pair, select one member.
+Use differential impedances for the reference and the load.
+
+Select `gaussian` or `raised_cosine`.
+Set `levels` to `10-90` or `20-80`.
+The filter multiplies a 20–80% rise time by 1.52 for the equivalent 10–90% edge.
+
+To add local models, supply a `blocks` array.
+Use one object per UUID on the selected path.
+For example, use `{"uuid":"PAD_UUID","shunt_pf":0.35}` for a pad.
+For a plane slot, use `{"uuid":"TRACK_UUID","offset_mm":9.75,"slot_mm":0.5,"series_nh":0.8}`.
+
+Measure the offset from the start of the track in the direction of travel.
+Supply the inductance of the slot.
+For a via stub, supply `open_stub_ps`.
+For a fixture, supply `fixture` with a local `.s2p` or differential `.s4p` file name.
+
+For a calibrated capture, add `"capture":"scope.csv","plane_offset_ps":5` to the request.
+Use `time_ps,z_ohm` for a TDR capture at the specified edge.
+Use `ghz,s11_re,s11_im` for S11 data from DC.
+Use the same impedance reference as the model.
+The inspector subtracts the time offset and resolves relative paths from the request folder.
+
+In **All Options**, select **TDR request** under `Length & Delay Matching`.
+Select **Named xSignals JSON** for external paths.
+Open the local board.
+Expand **TDR** in the inspector.
+Select **Load TDR**.
+
+Select a point on the graph or move the slider.
+Select **Center on echo** to show the location on the active layer.
+
+The distance error shows the velocity uncertainty.
+The resolution shows the width of one cell.
+A null measurement means that the capture has no data at that time.
 
 ## Gerber certificate
 

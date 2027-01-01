@@ -10,6 +10,7 @@
 #include "gui_board_search.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
+#include "gui_tdr.hpp"
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
@@ -200,6 +201,7 @@ private:
     std::optional<BoardSearchHit> board_hit_;
     GuiSchematicView schematic_;
     GuiPcb pcb_;
+    GuiTdr tdr_;
     bool board_view_ = false;
     std::string part_value_;
     std::string board_path_input_;

@@ -18,6 +18,9 @@
 #include "kr/audit_report.hpp"
 #include "kr/board_audit.hpp"
 #include "kr/cli.hpp"
+#include "kr/cascaded_tdr_correlator.hpp"
+#include "kr/gui_options.hpp"
+#include "tdr_fixture.hpp"
 #include "kr/diff_pair_router.hpp"
 #include "kr/diff_pair_tuner.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -1496,4 +1499,136 @@ TEST_CASE("xsignal: invalid board properties and unresolved explicit pins stop t
     CHECK(invalid.before_audit.status == "unassessed");
     CHECK(invalid.warnings.size() == 2);
     CHECK_FALSE(route_xsignal_diff_pairs(pcb, cfg, KiCadDesignRules{}, true).ok);
+}
+
+TEST_CASE("802 calibrated TDR maps the same copper for the CLI and inspector", "[802]") {
+    krtest::TdrFiles files;
+    const auto board = read_kicad_pcb_file(files.board.string());
+    auto inspect = [&] { return inspect_tdr(board, files.request, files.paths); };
+    const auto view = inspect();
+    const auto& samples = view.profile.samples;
+    REQUIRE_FALSE(samples.empty());
+    CHECK(samples.front().location->point.object_uuid == "launch");
+    CHECK(samples.back().location->point.object_uuid == "load");
+    CHECK(samples.back().synthetic_ohm < 45);
+    const auto& peak = *std::max_element(samples.begin(), samples.end(), [](const auto& a, const auto& b) {
+        return a.synthetic_ohm < b.synthetic_ohm;
+    });
+    CHECK(peak.synthetic_ohm > 100);
+    CHECK(samples.at(160).measured_ohm.value() == 67);
+    for (const auto* s : {&peak, &samples.at(160)}) {
+        const auto& loc = s->location.value();
+        CHECK(loc.point.layer == "F.Cu");
+        CHECK(loc.point.object_uuid == "track");
+        CHECK(loc.point.x_mm == 15);
+        CHECK(loc.point.y_mm == 5);
+        CHECK(std::abs(loc.distance_mm - 10) <= loc.resolution_mm);
+        CHECK(loc.resolution_mm <= 1.5);
+        CHECK(loc.velocity_error_mm == Catch::Approx(.05 * loc.distance_mm));
+    }
+    CHECK(samples.at(80).location->point.x_mm == Catch::Approx(10.14).margin(.02));
+    GuiOptionState state;
+    state.set_string("tdr_net", files.request.string());
+    REQUIRE(gui_has_validation_errors(gui_validate_state(state)));
+    state.set_string("pcb_in", files.board.string());
+    state.set_string("xsignals", files.paths.string());
+    REQUIRE_FALSE(gui_has_validation_errors(gui_validate_state(state)));
+    const auto args = gui_build_cli_args(state);
+    const auto expected = tdr_json(view);
+    CHECK(expected.find(R"("measured_ohm":67)") != std::string::npos);
+    CHECK(expected.find(R"("measured_ohm":null)") != std::string::npos);
+    for (auto count : {"1", "4"}) {
+        auto cmd = args;
+        cmd.insert(cmd.end(), {"--threads", count});
+        std::ostringstream out, err;
+        const int rc = run_cli(cmd, out, err);
+        INFO(err.str());
+        REQUIRE(rc == 0);
+        CHECK((out.str() == expected));
+    }
+    for (const auto& cmd : std::vector<std::vector<std::string>>{
+            {"--tdr-net"}, {"--tdr-net", "test"}, {"--tdr-net", "test", "--pcb-in", "missing.kicad_pcb"},
+            {"--tdr-net", "test", "--pcb-in", "x", "--threads", "0"},
+            {"--tdr-net", "test", "--pcb-in", "x", "--output", "ignored.ses"}}) {
+        std::ostringstream out, err;
+        CHECK(run_cli(cmd, out, err) != 0);
+        CHECK(out.str().empty());
+        CHECK_FALSE(err.str().empty());
+    }
+
+    const std::string request = R"({"schema_version":1,"name":"CLK","planes":["B.Cu"],
+        "rise_ps":20,"levels":"20-80","shape":"raised_cosine","reference_ohm":50,
+        "load_ohm":50,"material_reference_hz":1e9,"velocity_uncertainty_fraction":0.04,)";
+    std::ofstream(files.dir / "match.s2p") << "# GHz S RI R 50\n0 0 0 1 0 1 0 0 0\n400 0 0 1 0 1 0 0 0\n";
+    std::ofstream(files.dir / "s11.csv") << "ghz,s11_re,s11_im\n0,0,0\n400,0,0\n";
+    std::ofstream(files.request) << request << R"("capture":"s11.csv","plane_offset_ps":0,
+        "blocks":[{"uuid":"launch","fixture":"match.s2p","open_stub_ps":1}]})";
+    const auto s11 = inspect();
+    CHECK(s11.profile.rise_10_90_ps == Catch::Approx(30.4));
+    CHECK(s11.profile.samples.at(20).measured_ohm.value() == Catch::Approx(50));
+    CHECK(tdr_json(s11).find("raised_cosine") != std::string::npos);
+    for (auto bad : {"time_ps,z_ohm\n-1,50\n20,50", "time_ps,z_ohm\n0,-1\n10,50",
+                     "time_ps,z_ohm\n400,50\n450,50", "ghz,s11_re,s11_im\n0,0,0\n400,1,1"}) {
+        std::ofstream(files.dir / "s11.csv") << bad;
+        CHECK_THROWS(inspect());
+    }
+    for (auto bad : {R"("blocks":[{"uuid":"missing"}]})", R"("blocks":[{"uuid":"track","offset_mm":21}]})",
+                     R"("blocks":[{"uuid":"track","fixture":"wrong.s4p"}]})", R"("plane_offset_ps":4})"}) {
+        std::ofstream(files.request) << request << bad;
+        CHECK_THROWS(inspect());
+    }
+    std::ofstream(files.paths) << "{}!";
+    CHECK_THROWS(inspect());
+}
+
+TEST_CASE("802 differential series paths traverse each via gap and a four-port fixture", "[802]") {
+    krtest::TdrFiles files;
+    FourLayerBuilder b;
+    b.add_ic_column("U1", 5, {{10, "DP_A_P"}, {11, "DP_A_N"}});
+    b.add_ic_column("U2", 45, {{10, "DP_B_P"}, {11, "DP_B_N"}});
+    XSignalConfig config;
+    for (int leg : {0, 1}) {
+        const std::string suffix = leg ? "_N" : "_P";
+        const std::string part = leg ? "C2" : "C1";
+        const std::string in = "DP_A" + suffix, out = "DP_B" + suffix;
+        const double y = 10 + leg;
+        b.add_two_pin(part, "100nF", 15, y, in, out);
+        b.add_seg(5, y, 14.2, y, .2, "F.Cu", in);
+        b.add_seg(15.8, y, 20, y, .2, "F.Cu", out);
+        b.add_via(20, y, out);
+        b.add_seg(20, y, 35, y, .2, "B.Cu", out);
+        b.add_via(35, y, out);
+        b.add_seg(35, y, 45, y, .2, "F.Cu", out);
+        auto& path = config.xsignals.emplace_back();
+        path.name = in;
+        path.polarity = leg ? XSignalPolarity::Negative : XSignalPolarity::Positive;
+        path.diff_pair_name = "DP";
+        path.start_pin = leg ? "U1-2" : "U1-1";
+        path.end_pin = leg ? "U2-2" : "U2-1";
+        path.series_components.push_back({part, "capacitor", "1", "2", 8.});
+    }
+    const auto pcb = read_kicad_pcb(b.build());
+    std::ofstream(files.paths) << serialize_xsignal_config_json(config);
+    const auto& via = pcb.vias.front();
+    const auto& cap = pcb.footprints.at(2).pads.front();
+    const std::string through = " 0 0 0 0 1 0 0 0  0 0 0 0 0 0 1 0  1 0 0 0 0 0 0 0  0 0 1 0 0 0 0 0\n";
+    std::ofstream(files.dir / "part.s4p") << "# GHz S RI R 45\n0" << through << "400" << through;
+    std::ofstream(files.request) << R"({"schema_version":1,"name":"DP_A_P","planes":["In1.Cu","In2.Cu"],
+        "rise_ps":15,"levels":"10-90","shape":"gaussian","reference_ohm":90,"load_ohm":90,
+        "material_reference_hz":1e9,"velocity_uncertainty_fraction":0.03,"blocks":[{"uuid":")"
+        << cap.uuid << R"(","fixture":"part.s4p"},{"uuid":")" << via.uuid << R"(","shunt_pf":0.35}]})";
+    const auto view = inspect_tdr(pcb, files.request, files.paths);
+    REQUIRE(view.differential);
+    bool back = false, found = false;
+    for (const auto& s : view.profile.samples) {
+        const auto& p = s.location->point;
+        back |= p.layer == "B.Cu" && p.x_mm > 25 && p.x_mm < 30;
+        found |= p.object_uuid == via.uuid && p.x_mm == 20 && p.y_mm == 10;
+    }
+    CHECK(back);
+    CHECK(found);
+    CHECK(view.profile.samples.back().location->point.x_mm == 45);
+    config.xsignals.pop_back();
+    std::ofstream(files.paths) << serialize_xsignal_config_json(config);
+    CHECK_THROWS(inspect_tdr(pcb, files.request, files.paths));
 }

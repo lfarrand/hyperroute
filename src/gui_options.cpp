@@ -515,6 +515,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("length_report", "--length-report", "Length Matching JSON Report", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
             .out_path().filter("JSON Report (*.json)").hint("lengths.json")
             .desc("Write structured versioned JSON length-matching results to FILE."));
+    add(SpecBuilder("tdr_net", "--tdr-net", "TDR request", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
+            .filter("TDR request (*.json)").hint("tdr.json")
+            .desc("Inspect a routed xSignal with the specified edge and optional calibrated capture."));
     add(SpecBuilder("xsignals", "--xsignals", "Named xSignals JSON", C::DiffPairsLength, "Length & Delay Matching", T::FilePath)
             .filter("xSignals JSON (*.json)").hint("xsignals.json")
             .desc("Load named xSignals, groups, and discovery specs from JSON for length matching or board audit."));
@@ -1922,7 +1925,10 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
         add_err("live_board", "--live-board requires a .hr, .kicad_pcb or .glb file");
     }
 
-    const bool audit_implied = state.value("audit_board").bool_val ||
+    const bool tdr = !state.value("tdr_net").str_val.empty();
+    if (tdr && (pcb_in.empty() || !input.empty() || !output.empty() || !pcb_out.empty()))
+        add_err("tdr_net", "Use --tdr-net with --pcb-in, optional --xsignals and no route output.");
+    const bool audit_implied = tdr || state.value("audit_board").bool_val ||
                                state.value("aging_years").int_val > 0 ||
                                !state.value("audit_json").str_val.empty() ||
                                !state.value("report_html").str_val.empty() ||

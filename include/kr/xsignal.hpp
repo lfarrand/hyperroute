@@ -287,6 +287,15 @@ struct EndpointDelay {
 std::string delay_value(std::optional<double> ps);
 EndpointDelay resolve_endpoint_delay(const KiCadPad& pad, std::optional<double> override_ps = {});
 
+// Optional ordered geometry before the audit groups lengths by net and layer.
+struct XSignalStep {
+    enum class Kind { Trace, Via, Bridge } kind;
+    Vec2 from_um, to_um;
+    std::string layer, to_layer, uuid;
+    double width_um, length_mm, delay_ps;
+    std::string from_pad_uuid, to_pad_uuid;
+};
+
 struct XSignalMeasurement {
     std::string name;
     std::string class_name;
@@ -304,6 +313,7 @@ struct XSignalMeasurement {
     std::vector<std::string> net_names;
     std::vector<XSignalNetSegmentBreakdown> net_segments;
     std::vector<XSignalViaBreakdown> vias;
+    std::vector<XSignalStep> path = {};
     std::vector<XSignalSeriesBreakdown> series_components;
 
     double copper_length_mm = 0.0;
@@ -376,6 +386,7 @@ struct XSignalAuditOptions {
     std::optional<PairDelayCalibration> calibration;
     std::vector<XSignalDiscoverySpec> discoveries;
     SignalTraceProfiles profiles = {};
+    bool retain_path = false;
 };
 
 struct XSignalAuditReport {

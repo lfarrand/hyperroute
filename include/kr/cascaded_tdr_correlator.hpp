@@ -2,12 +2,14 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 #include <complex>
+#include <filesystem>
 #include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 namespace kr {
+struct KiCadPcb;
 struct StackupEstimate;
 struct XSignalMeasurement;
 struct TdrPoint {
@@ -30,6 +32,8 @@ struct TdrSection {
     double shunt_pf = 0, series_nh = 0, open_stub_ps = 0, attenuation_db = 0;
     // Absent means no fixture. A declared but empty or malformed one fails closed.
     std::optional<std::vector<TdrNetworkPoint>> fixture{};
+    double component_ps = 0;  // Matched transit time with no additional board length.
+    std::optional<TdrPoint> trace_end{};  // Actual copper endpoint, independent of pad center.
 };
 TdrSection tdr_trace(TdrPoint start, double length_mm, const StackupEstimate& estimate);
 // Full Touchstone 1.x RI, GHz, reference per physical port. s4p order
@@ -66,4 +70,14 @@ TdrProfile profile_tdr(const TdrRoute&, TdrEdge, std::optional<TdrCapture> captu
 TdrProfile profile_tdr(const XSignalMeasurement&, const TdrRoute&, TdrEdge,
                        std::optional<TdrCapture> capture = {});
 std::optional<TdrLocation> locate_echo(const TdrRoute&, double echo_ps, double rise_ps);
+// The CLI and the native inspector use the same read-only snapshot.
+struct TdrInspector {
+    std::string name;
+    bool differential;
+    double reference_ohm, velocity_uncertainty_fraction, plane_offset_ps;
+    TdrProfile profile;
+};
+TdrInspector inspect_tdr(const KiCadPcb&, const std::filesystem::path& request,
+                         const std::filesystem::path& xsignals = {});
+std::string tdr_json(const TdrInspector&);
 } // namespace kr
