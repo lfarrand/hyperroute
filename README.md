@@ -64,8 +64,8 @@ charts](#benchmarks) for the tested grids and the Linux memory study.
 
 ## Planned work
 
-The plan has **1,047 items across Phases A–DU**, with 764 done as of
-31 December 2026. The time ranges below are planning horizons.
+The plan has **1,047 items across Phases A–DU**, with 802 done as of
+1 January 2027. The time ranges below are planning horizons.
 
 - **Routing and checks.** Address the via drill floor on `polarfire-som`.
   In a separate six-board test KiCad reported 199 new drill violations on that
