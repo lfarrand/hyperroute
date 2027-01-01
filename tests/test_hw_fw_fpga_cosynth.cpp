@@ -2,6 +2,7 @@
 // Copyright (C) 2027 Lee Farrand
 #include "kr/hw_fw_fpga_cosynth.hpp"
 #include "kr/boundary_scan_ict_proof.hpp"
+#include "kr/circuit_crate.hpp"
 
 #include "kicad_drc.hpp"
 #include "kr/input_sha256.hpp"
@@ -187,6 +188,35 @@ TEST_CASE("Bind the repaired schematic to the test chain at sleep entry", "[960]
     CHECK(program.scans.at(0).tdi == "10001");
     CHECK(program.scans.at(2).tdi == "00100");
     CHECK(program.proof.trace.at(4).mask == "001");
+}
+
+TEST_CASE("A signed SPI crate must agree with the firmware handoff", "[crate][960]") {
+    const auto f = fixture();
+    const auto power = supply();
+    const auto result = synthesize(f, power);
+    REQUIRE(result.transaction);
+    crate::Module m;
+    m.name = "spi";
+    m.version = "1.0.0";
+    m.pads = {{"SPI", "U1", "PA1", true, 3300, 3300, 50, 50, 0, 10, 1},
+              {"SPI", "U2", "A3", false, 3300, 3300, 50, 50, 0, 10, 0}};
+    m.thermal = {320000, 320000, 100, 5000, 350000, 1000};
+    m.fab = {1600, 1600, 2, 100, 100, 200, 5000, 5000, 2500};
+    m.files["spi.dtsi"] = result.transaction->after().dtsi;
+    const EcoSeed seed{9, 6, 3};
+    crate::Board board{{}, {{"spi", {5000, 5000, 2500, 0, 0}}}, 300000, 300000, 0,
+                       1600, 2, 100, 100, 200, &power, &f};
+    auto accepted = [&] {
+        crate::Catalog c{{{"spi", eco_public_key(seed)}}, {crate::pack(m, seed)}, {{"spi", "1.0.0"}}};
+        return crate::prove(c, crate::resolve(c), board).passed();
+    };
+    CHECK_FALSE(accepted());
+    board.firmware = &result.transaction->after();
+    CHECK(accepted());
+    // The static bus still has exactly one driver. The MCU drives PA1 in the run phase.
+    m.pads[0].driver = false;
+    m.pads[1].driver = true;
+    CHECK_FALSE(accepted());
 }
 
 TEST_CASE("POR contention has the same witness in the proof and in native SPICE", "[960]") {

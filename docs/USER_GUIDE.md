@@ -486,6 +486,45 @@ These rows do not change the verdict or the exit code. `verdict.reasons` has `op
 The check reads the net list. It does not read the copper: a pin that the router left open has a net with other pins.
 The [review record](#write-a-review-record) also has the messages of KiCad's electrical rules check for the same pins.
 
+## Check circuit crates before layout
+
+Use the C++ library in `kr/circuit_crate.hpp`. Keep the archive and the lock in binary mode.
+The library uses no network service. No command-line option or GUI setting changes.
+
+1. Put the module files and the five boundary contracts in a `kr::crate::Module`.
+2. Call `pack(module, seed)` on a trusted computer. Save the returned bytes as a `.hrcrate` file.
+3. Keep the private seed outside the project. Give the public key to the receiver through an independent channel.
+4. Set `Catalog::trusted_keys` by module name. Supply the local archives and the required root versions.
+5. Call `resolve(catalog)`. Save the exact result as `hr.lock`.
+6. Specify the board limits, one site per module and each return path in `Board`.
+7. Call `prove(catalog, lock, board)` before placement. Stop on an exception or a negative margin.
+8. Call `replay(catalog, board, proof)` before you accept a proof. Continue only if the result is true.
+
+Use a full SemVer version with three numbers from 0 to 1,000,000.
+Examples of ranges are `1.2.3`, `^0.2.1`, `~1.2.3` and `>=1.2.0 <2.0.0`.
+Use one space between comparisons. A prerelease needs an explicit prerelease comparison with the same three numbers.
+Build metadata does not change precedence. Keep one archive per version.
+If the local catalog changes, use `verify_lock` to check the selection again.
+
+Use the same rail, return and bus names for connected ports.
+Use a unique board reference and pad number for each pad.
+Specify the extra inrush above steady current. Include all simultaneous starts.
+Give each receiver its permitted skew. Give the driver the worst skew at the receivers.
+Specify absolute temperature in millikelvins. Specify the trace, space and drill floors in micrometers.
+
+For a project with a power tree, set `Board::power` to the Item 959 tree and intent.
+For a full pad check, also set `Board::firmware` to the Item 960 files for the same revision.
+Include a valid `.hremcomp` or `.hrintent.json` file when the module uses that data.
+
+Each proof row gives the domain, assumption, consumer, contributors, resource, actual value and limit.
+For example, a peak of 1,050 mA on an 800 mA rail gives a margin of -250 mA.
+A larger regulator can correct that failure. It cannot correct a shared return with excessive ground bounce.
+Use a separate return or reduce the current slope. Repeat the check after each change.
+
+A pass applies to the declared envelopes. The publisher must qualify the limits against the actual module.
+The check does not derive field strength from EM samples or check the final copper geometry.
+Do the layout checks and KiCad DRC after routing.
+
 ## Check a fabrication tier
 
 The default route uses strict sizes. A fabrication tier can decrease the width or clearance

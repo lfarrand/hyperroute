@@ -105,6 +105,7 @@ def main(build, host):
     checked([tests, "[golden]"])
     checked([tests, "[msri]"], no_sockets=True)
     checked([tests, "[offline887]"], no_sockets=True)
+    checked([tests, "[crate]"], no_sockets=True)
     checked([sys.executable, "tests/python/test_release_jobset.py"], no_sockets=True)
     checked([tests, "[live_view]"], viewer=True)
     checked([sys.executable, "tests/python/test_live_scene.py"], viewer=True)

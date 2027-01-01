@@ -678,6 +678,7 @@ add_library(kr_core STATIC
   src/placer_hip.cpp
   src/power_domain_backpower.cpp
   src/backpower_audit.cpp
+  src/circuit_crate.cpp
   src/power_tree_smt.cpp
   src/hrproof.cpp
   src/spatial_redundancy.cpp
@@ -1998,6 +1999,10 @@ if(KR_BUILD_TESTS)
     PROPERTIES COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:MSVC>:/W4>")
   target_sources(kr_tests PRIVATE tests/test_emc_system_receiver.cpp)
   target_sources(kr_tests PRIVATE tests/test_backpower_audit.cpp)
+  target_sources(kr_tests PRIVATE tests/test_circuit_crate.cpp)
+  if(MSVC)
+    set_source_files_properties(tests/test_circuit_crate.cpp TARGET_DIRECTORY kr_tests PROPERTIES COMPILE_OPTIONS /W4)
+  endif()
   target_sources(kr_tests PRIVATE tests/test_power_tree_smt.cpp)
   target_sources(kr_tests PRIVATE tests/test_hrproof.cpp)
   add_dependencies(kr_tests hrproof-verify)

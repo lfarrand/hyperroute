@@ -627,6 +627,78 @@ Use the project checks before fabrication if the project adds rules.
 Undo restores the exact input bytes only if the approved revision is current.
 Set `KR_REWORK_KICAD` to the KiCad CLI path to run the live approval test.
 
+## Circuit crates (item 963)
+
+The library API in `include/kr/circuit_crate.hpp` uses only data in memory.
+`src/circuit_crate.cpp` signs each module with Item 687 Ed25519.
+The receiver selects the trusted key by module name before it decodes the contract.
+The module cannot supply its own key.
+
+### Archive and lock formats
+
+The binary archive starts with `HRCRATE1` and LF. Each metadata field ends with LF.
+Each integer uses unsigned decimal with no extra zeros. A Boolean uses 0 or 1.
+The order of fields in each record is the declaration order in the header.
+
+1. Write the module name and version.
+2. Write the dependency count and each name and range in name order.
+3. Write the supply, load and pad lists in that order. Start each list with its count.
+4. Write the thermal, EM and fabrication records.
+5. Write the file count. For each file in name order, write its name, SHA-256 in lowercase hex and byte count.
+6. Append the raw file bytes in the same order without separators.
+7. Sign all preceding bytes. Append the 128 lowercase hex digits of the signature without LF.
+
+The reader checks the signature, file digests and exact canonical form.
+The signed part has a 64 MiB limit. A list or map has up to 64 entries per module.
+Names use 1 to 128 ASCII letters, digits, underscores, periods or hyphens.
+A period cannot start or end a name. The reader never extracts files.
+
+The resolver authenticates all candidates in up to 64 threads.
+It checks up to 128 archives and 100,000 search nodes.
+It selects the first unresolved name in ASCII order and tries versions from highest to lowest.
+Each choice adds all transitive constraints. A cycle or conflict causes a search of the next branch.
+A duplicate version with equal SemVer precedence stops the search.
+The search limit gives an error and no lock.
+`HRLOCK1` starts the lock. Each root line contains `root NAME RANGE`.
+Each selected module has one line with `crate NAME VERSION ARCHIVE_SHA256`.
+Each group uses name order. Each line ends with LF.
+The digest includes the signature. Verification repeats resolution with the supplied catalog.
+
+### Proof before layout
+
+The checker decides a bounded fragment of integer linear arithmetic.
+Each discrete connection must have the specified provider count and pad ownership.
+Each interval must fit inside the receiver window.
+For each upper bound, the checker asks if a demand can exceed the limit.
+Each coefficient of demand is nonnegative. The simultaneous upper endpoints give the exact maximum over the independent intervals.
+Thus a negative margin gives a counterexample. Otherwise the negated inequality has no solution.
+This method needs no external SMT solver.
+
+The maximum input value is 1,000,000 per scalar for the board and module contracts.
+The worst return has at most 8,192 loads. The three products per load give a sum below 2.46 × 10^16.
+All sums fit in signed 64-bit integers. The checker uses no rounding.
+
+- Each rail has one source. The peak includes all steady loads and all extra inrush currents.
+  Each return has its own sum, independent of rail names.
+  Resistance in milliohms times peak milliamperes gives microvolts.
+  Inductance in nanohenries times the sum of slopes in mA/us adds microvolts.
+- Each bus has one driver. The driver must support the total load and receiver count.
+  The driver skew reduces both available time intervals.
+- Junction temperature starts at the higher of ambient and edge temperatures.
+  The checker adds self heat and the heat from all other modules through common copper.
+  Power in mW times thermal resistance in mK/W gives microkelvins.
+- The near and far field bounds each use the sum of all other source magnitudes at the boundary.
+  The site must also supply the specified shield and free space.
+- Each site must contain the full box. The board must meet the thickness interval and all process floors.
+
+The signed files can include Item 939 EM components and Item 840 intent contracts.
+The native readers check these files. The checker applies clearance pins to the board space floor.
+Sequence pins require a power tree. Other intent pins remain inputs to the separate intent review.
+The optional Item 959 check also compares rail names and nominal voltages.
+The optional Item 960 check requires a valid handoff and a released state for each mapped receiver in its trace.
+The checker rejects an unknown native verdict.
+`replay` repeats authentication and all checks. It compares every bound and the lock.
+
 ## Layout certificates (item 962)
 
 `kr::hrproof::compile` in `include/kr/hrproof.hpp` and `src/hrproof.cpp` takes an explicit layout.
