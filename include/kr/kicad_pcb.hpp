@@ -15,8 +15,10 @@
 //    explicitly with std::optional and structured diagnostics — never guessed.
 
 #include <cstddef>
+#include <cstdint>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -500,6 +502,35 @@ inline constexpr int kKiCad1099NightlyBoardVersion = 20261031;
 enum class UnknownBoardToken { Reject, Preserve, Preview };
 KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy = UnknownBoardToken::Reject);
 KiCadPcb read_kicad_pcb_file(const std::string& path);
+
+enum class EditError { None, InvalidCount, InvalidStackup, LayerOccupied, ViaSpan, ReferencePlane, Impedance };
+
+struct LayerConstraints {
+    std::set<std::string> reference_planes;
+    std::string impedance_profile; // Opaque identity of the approved impedance targets.
+};
+
+// Each entry is an explicit approval. stackup is a KiCad (stackup ...) containing
+// just the physical core, from F.Cu to B.Cu inclusive, alternating with dielectrics.
+// Existing surface finishes, masks, stack settings and board thickness stay in force.
+struct ApprovedStack {
+    int copper_layers = 0;
+    std::string stackup;
+    std::optional<int> cost; // Local order price in cents. Zero is a valid quote.
+    std::string impedance_profile;
+    std::set<std::pair<std::string, std::string>> allowed_blind_spans;
+    std::string additional_rules; // KiCad rule expressions, without another version header
+};
+
+struct LayerEdit {
+    EditError error = EditError::None;
+    std::string reason;
+    std::string bytes; // empty on refusal
+};
+
+LayerEdit edit_copper_layers(const KiCadPcb &pcb, const ApprovedStack &approved,
+                             const LayerConstraints &constraints = {});
+
 // Return stable lines for Git textconv. Use a board from the native reader.
 std::string board_facts(const KiCadPcb& pcb);
 void write_kicad_pcb_file(const std::string& path, const KiCadPcb& pcb,

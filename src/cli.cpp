@@ -10,6 +10,7 @@
 #include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
+#include "kr/layer_stack_advisor.hpp"
 #include "kr/cut_capacity.hpp"
 #include "kr/land_pattern_audit.hpp"
 #include "kr/worker_protocol.hpp"
@@ -327,6 +328,9 @@ Options:
   --spp N                samples per pixel (1..256, default 32)
   --view-only            permit only read-only inspection on standard output
   --inspect-hr FILE      verify an entire .hr file and print JSON counts
+  --copper-layers N      Edit a copy of --pcb-in. Give an even count from 2 to 32 and a new --pcb-out.
+  --try-layers LIST      Test approved counts such as 2,4,6 on copies of --pcb-in. Print the first pass.
+  --layer-profiles DIR   Read approved N.stackup files here. Default is the input board directory.
   --pcb-in FILE          optional native .hr or .kicad_pcb input for stackup copper-thickness reporting
                          and lossless zone/track/via write-back with --pcb-out
   --pcb-out FILE         write a lossless native .hr or .kicad_pcb (or import --circuit-json-in to KiCad) containing all
@@ -4182,6 +4186,26 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     std::erase(args, "--view-only");
     if (std::any_of(args.begin(), args.end(), [](const auto& a) { return a == "--srj-in" || a == "--srj-out"; }))
         return run_srj(args, out, err, job, memory);
+    if (std::any_of(args.begin(), args.end(), [](const auto& a) {
+            return a == "--copper-layers" || a == "--try-layers" || a == "--layer-profiles";
+        })) {
+        try {
+            const auto result = run_layer_command(args);
+            if (result.output.empty()) {
+                out << result.bytes;
+                return result.complete ? kExitOk : kExitPartial;
+            }
+            if (!write_atomic_bytes(result.output, result.bytes, {result.input}, "board", err)) return kExitError;
+            if (job) job->artifacts["pcb"] = result.output;
+            return kExitOk;
+        } catch (const std::invalid_argument& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitUsage;
+        } catch (const std::exception& e) {
+            err << "error: " << e.what() << "\n";
+            return kExitError;
+        }
+    }
     if (std::find(args.begin(), args.end(), "--studio-render") != args.end()) return run_studio(args, out, err);
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     if (!args.empty() && (args.front() == "--prompt" || args.front() == "--prompt-out" ||

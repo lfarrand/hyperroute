@@ -404,6 +404,36 @@ Keep high-speed nets out of the operation unless the signal design permits a cha
 Use `impedance_classes`, `differential_nets`, `length_matched_nets` and `delay_matched_nets`
 for design intent that the board and project do not specify.
 
+### Change or test copper layer counts
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --layer-profiles fab --copper-layers 4 --pcb-out copy.kicad_pcb
+hyperroute --pcb-in board.kicad_pcb --layer-profiles fab --try-layers 2,4,6 --threads 4
+```
+
+Use KiCad 10.0.9. Supply one approved file per count, for example
+`fab/4.stackup`. Use a KiCad `(stackup ...)` list. Include only the layers from
+`F.Cu` through `B.Cu`. Alternate copper and numbered dielectric layers.
+Give the thickness in mm for each layer. For each dielectric, give the type
+(`core` or `prepreg`) and the material. Use one ply per gap. The total with
+the original masks must agree with the board thickness to 0.00005 mm.
+The editor keeps the outer layers and adds or removes the last inner layers.
+Use a new output file. The editor checks the input project and rules.
+It writes only the board. Keep the matching project and rules with the copy.
+Use the API for approved blind spans and controlled impedance.
+
+For trials, put extra KiCad rule expressions in `N.rules` without a version
+header. Do not repeat a constraint type from the common rules. The editor
+refuses profiles with extra rules because it cannot publish these rules
+with the board. To compare prices, give the total order price in cents as an integer
+in each `N.cents` file. Supply all prices or none. The trials use increasing
+price, then increasing layer count. The report gives `cost_delta` in cents
+above the lowest quote. Without prices it shows `unassessed`.
+Each trial uses the same limit of 20 passes. The command writes only a report.
+A count of -1 means that the check did not finish. The first complete route
+that passes the copper and KiCad checks gets the label `first_passing_trial`.
+This result applies only to the specified trials and work limit. If no trial
+passes, the command reports `no_verified_trial` and exits with code 2.
 ### Check a project before a KiCad save
 
 ```bash
@@ -1344,6 +1374,9 @@ The terminal reads the last complete progress line in each file.
 | `--auto-stitch` | off | Compute an automatic ground stitching pitch (`2`–`5 mm` from board size) while avoiding foreign copper pours. |
 | `--power-width-fallback` | off | Retry incomplete wide power nets at netclass width, keep the better verified result, and report nets left narrow. |
 | `--obstacle-zones` | off | Treat pre-existing foreign copper pour zones on the board as explicit hard copper obstacles when routing signals so signal tracks never slice through kept zones. |
+| `--copper-layers N` | | Write a new native board with an approved even copper count from 2 to 32. Use `--pcb-in` and `--pcb-out`. |
+| `--try-layers LIST` | | Test approved counts such as `2,4,6` on copies of `--pcb-in`. Stop at the first verified pass. |
+| `--layer-profiles DIR` | Board directory | Read the approved `N.stackup` files for the layer command from this directory. |
 | `--save-hr FILE` | | Convert the board given by `--pcb-in` to a distinct `.hr` file without routing. |
 | `--circuit-json-in FILE` | | Read a tscircuit JSON array offline. Use `--pcb-out BOARD.kicad_pcb`. Check the loss report on standard output or set `--report LOSS.json`. |
 | `--circuit-json-out FILE` | | Write a tscircuit JSON array offline. Use `--pcb-in BOARD.kicad_pcb`. Check the loss report on standard output or set `--report LOSS.json`. |

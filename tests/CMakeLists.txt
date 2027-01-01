@@ -477,6 +477,7 @@ add_executable(kr_tests
   test_native_chains.cpp
   test_phase_cr_intent_review_room.cpp
   test_phase_cs_placement_lb_closure.cpp
+  test_phase_cs_layer_advisor.cpp
   test_phase_cu_pbr_post.cpp
   test_phase_cx_dfm_replay_tutorial.cpp
   test_phase_cy_cx_timemachine_viewonly.cpp
@@ -504,7 +505,6 @@ foreach(_standalone_test IN ITEMS
     items_213_216_amd_gpu
     item862_teardrops_parity
     items_213_216_metal_gpu
-    phase_cs_layer_advisor
     phase_cs_style_session_backoff)
   add_executable(kr_test_${_standalone_test} test_${_standalone_test}.cpp)
   kr_link_core(kr_test_${_standalone_test})

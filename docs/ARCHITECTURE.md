@@ -9287,6 +9287,42 @@ property that the router cannot make. The program checks each path three times: 
 the router margin, with the rules only, and against the other copper of the designer. The
 [ledger](../bench/sweeps/2026-12-22_item227-designer-copper/README.md) has the results.
 
+### Native copper layer changes and trials (item 854)
+
+`include/kr/kicad_pcb.hpp` and `src/kicad_pcb.cpp` apply byte edits to the
+copper table and the physical core. Only even counts from 2 to 32 with the
+KiCad 10 layer IDs are valid. The editor keeps the outer copper, masks,
+finish, setup options and all objects. Through pads and ordinary through
+vias follow the full stack. Explicit layer use, power and mixed layers,
+locked via spans, custom via stacks and locked thickness can prevent a
+change. The API requires explicit span approval for blind or buried vias.
+For controlled impedance, supply the same approved impedance identity on
+both sides and declare the required reference planes. The CLI has no such
+approval and refuses these changes. The editor cannot infer materials,
+lamination schedules or electrical equivalence.
+
+`include/kr/layer_stack_advisor.hpp` and `src/layer_stack_advisor.cpp` use
+an approved physical core for each count. The native reader loads each
+private copy with the project, common rules and extra stack rules. Each
+trial starts with the same source. A rule that names a removed layer
+prevents the trial. The advisor rejects extra rules that can replace a
+common constraint type. It also rejects native model warnings. The input
+referee checks the routed copy against the edited board before KiCad
+checks the route. The order uses local integer quotes and layer counts.
+The airwire metric counts proper crossings between different nets on
+pad-centre minimum spanning trees. It uses integer nm coordinates and
+quadratic work. It is zero for no connections. It does not predict a pass.
+
+`src/native_plan.hpp` and `src/native_plan.cpp` run KiCad 10.0.9 on another
+copy with zone refill and all severities. The layer check counts all
+findings. It cannot subtract baseline errors or repair a route. A truncated
+report cannot prove completion. Only a complete route with connected
+copper, zero internal violations, zero KiCad violations and zero opens can
+pass. The direct edit permits existing opens and checks for an increase.
+The trial command checks the source SHA-256 again before it returns.
+Run `kr_tests "[layer_advisor]"` with KiCad on PATH to include the live
+cases in `tests/test_phase_cs_layer_advisor.cpp`.
+
 ### Blind review of six pairs
 
 `tools/review_time_study.py` (item 285) checks the six inputs and the default routes against

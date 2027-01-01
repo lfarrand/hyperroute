@@ -13,34 +13,6 @@
 
 namespace kr {
 
-enum class EditError { None, InvalidCount, InvalidStackup, LayerOccupied, ViaSpan, ReferencePlane, Impedance };
-
-struct LayerConstraints {
-    std::set<std::string> reference_planes;
-    std::string impedance_profile; // Opaque identity of the approved impedance targets.
-};
-
-// Each entry is an explicit approval. stackup is a KiCad (stackup ...) containing
-// just the physical core, from F.Cu to B.Cu inclusive, alternating with dielectrics.
-// Existing surface finishes, masks, stack settings and board thickness stay in force.
-struct ApprovedStack {
-    int copper_layers = 0;
-    std::string stackup;
-    std::uint64_t cost = 0;
-    std::string impedance_profile;
-    std::set<std::pair<std::string, std::string>> allowed_blind_spans;
-    std::string additional_rules; // KiCad rule expressions, without another version header
-};
-
-struct LayerEdit {
-    EditError error = EditError::None;
-    std::string reason;
-    std::string bytes; // empty on refusal
-};
-
-LayerEdit edit_copper_layers(const KiCadPcb &pcb, const ApprovedStack &approved,
-                             const LayerConstraints &constraints = {});
-
 struct AirwireDensity {
     std::uint64_t crossings = 0, connections = 0;
     double airwire_crossings_per_connection = 0;
@@ -52,16 +24,18 @@ AirwireDensity airwire_density(const KiCadPcb &pcb);
 
 struct LayerTrial {
     int copper_layers = 0;
-    std::uint64_t cost = 0;
+    std::optional<int> cost, cost_delta; // Cents above the lowest approved quote.
+    std::string stack_sha256, rules_sha256;
+    long long expansions = 0;
     std::string reason;
     int connections = 0, routed = 0, vias = 0;
-    int opens = -1, new_drc_errors = -1; // unknown until KiCad has verified this trial
+    int opens = -1, drc_violations = -1, internal_violations = -1; // unknown until KiCad has verified this trial
     std::string kicad_version;
 };
 
 struct LayerAdvice {
     AirwireDensity density;
-    std::string input_sha256;
+    std::string input_sha256, project_sha256;
     std::vector<LayerTrial> trials;
     std::string verdict = "no_verified_trial";
     std::optional<std::size_t> selected;
@@ -74,10 +48,18 @@ struct LayerWork {
     std::string kicad_cli = "kicad-cli";
 };
 
-// Trial order is the caller's cost order. The same pass budget applies to each.
+// Sort by price and then by count. Without prices use the count. The same pass budget applies to each.
 // Read only the input and its companions. Never write back a trial.
 LayerAdvice advise_layer_stack(const std::string &path, const std::vector<ApprovedStack> &approved,
                                const LayerConstraints &constraints = {}, const LayerWork &work = {});
+
+struct LayerCommandResult {
+    std::string input, output, bytes;
+    bool complete = false;
+};
+
+// Only an explicit edit can have an output path.
+LayerCommandResult run_layer_command(const std::vector<std::string> &args);
 
 // Standalone command adapter. Build with KR_LAYER_STACK_ADVISOR_MAIN for a main.
 // BOARD --copper-layers N N.stackup    -> board bytes on stdout

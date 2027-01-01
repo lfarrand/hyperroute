@@ -2778,6 +2778,240 @@ KiCadPcb detail::board_from_records(KiCadPcb pcb, UnknownBoardToken policy) {
 KiCadPcb read_kicad_pcb_file(const std::string& path) { return read_kicad_pcb(read_file(path)); }
 
 namespace {
+using Node = KiCadSExpr;
+
+std::vector<std::string> stack_names(int n) {
+    std::vector<std::string> result{"F.Cu"};
+    for (int i = 1; i <= n - 2; ++i) result.push_back("In" + std::to_string(i) + ".Cu");
+    result.push_back("B.Cu");
+    return result;
+}
+
+bool contains(const std::vector<std::string> &layers, const std::string &name) {
+    return std::find(layers.begin(), layers.end(), name) != layers.end();
+}
+
+std::string occupied(const Node &node, const std::set<std::string> &changed, bool adding) {
+    for (const auto &child : node.items) {
+        if (!child.is_list || child.head() == "stackup") continue;
+        if (child.head() == "layer" || child.head() == "layers" || child.head() == "zone_layer_connections" ||
+            child.head() == "layer_set") {
+            for (const auto &value : child.items) {
+                // Through pads follow the stack. A keepout can cover new layers.
+                const bool through = node.head() == "pad" && node.size() > 2 &&
+                                     (node.items[2].atom == "thru_hole" || node.items[2].atom == "np_thru_hole");
+                const bool keepout = adding && node.head() == "zone" && node.find("keepout");
+                if (changed.contains(value.atom) || (!keepout && (value.atom == "In*.Cu" ||
+                    (value.atom == "*.Cu" && !through))))
+                    return node.head() + " occupies " + value.atom;
+            }
+        }
+        if (auto why = occupied(child, changed, adding); !why.empty()) return why;
+    }
+    return {};
+}
+
+LayerEdit safety(const KiCadPcb &pcb, const ApprovedStack &stack, const LayerConstraints &rules,
+                 const std::vector<std::string> &target, const std::set<std::string> &removed) {
+    for (const auto &plane : rules.reference_planes)
+        if (!contains(target, plane)) return {EditError::ReferencePlane, "required reference plane " + plane, {}};
+    if ((pcb.stackup.dielectric_constraints.value_or(false) && rules.impedance_profile.empty()) ||
+        rules.impedance_profile != stack.impedance_profile)
+        return {EditError::Impedance, "changed impedance target", {}};
+    const bool adding = target.size() > pcb.copper_layer_names().size();
+    if (adding || !removed.empty()) {
+        auto referenced = removed;
+        if (adding) {
+            for (const auto &name : target)
+                if (!pcb.find_layer(name)) referenced.insert(name);
+        }
+        for (const auto &layer : pcb.layers)
+            if (removed.contains(layer.canonical_name)) {
+                if (layer.kind != KiCadLayerKind::Signal)
+                    return {EditError::ReferencePlane, "protected layer " + layer.canonical_name, {}};
+                if (!layer.user_name.empty()) referenced.insert(layer.user_name);
+            }
+        for (const auto &obj : pcb.root.items) {
+            if (obj.head() == "layers") continue;
+            if (auto why = occupied(obj, referenced, adding); !why.empty()) return {EditError::LayerOccupied, why, {}};
+        }
+    }
+    for (const auto &via : pcb.vias) {
+        const auto &a = via.start_layer;
+        const auto &b = via.end_layer;
+        const auto span = a + " to " + b;
+        if (!via.backdrill_start_layer.empty() || via.has_tertiary_drill() || !via.padstack_raw.empty())
+            return {EditError::ViaSpan, "cannot qualify a custom via span", {}};
+        if (via.locked)
+            for (const auto &layer : removed)
+                if (via.spans_layer(layer)) return {EditError::LayerOccupied, "locked via spans " + layer, {}};
+        if (via.via_type == "through" && ((a == "F.Cu" && b == "B.Cu") || (b == "F.Cu" && a == "B.Cu"))) continue;
+        const auto ai = std::find(target.begin(), target.end(), a);
+        const auto bi = std::find(target.begin(), target.end(), b);
+        if (via.via_type == "through" || ai == target.end() || bi == target.end() || ai == bi ||
+            (via.via_type == "micro" && std::abs(ai - bi) != 1) ||
+            (!stack.allowed_blind_spans.contains({a, b}) && !stack.allowed_blind_spans.contains({b, a})))
+            return {EditError::ViaSpan, "prohibited blind/buried via span " + span, {}};
+    }
+    return {};
+}
+
+struct LayerPatch {
+    std::size_t begin, end;
+    std::string bytes;
+};
+
+std::vector<std::string> core_layers(const ApprovedStack &stack, const std::vector<std::string> &target) {
+    const auto root = parse_kicad_sexpr(stack.stackup);
+    if (root.head() != "stackup" || root.size() != 2 * target.size()) return {};
+    std::vector<std::string> result;
+    for (std::size_t i = 1; i < root.size(); ++i) {
+        const auto &node = root.items[i];
+        const bool copper = i % 2;
+        const auto expected = copper ? target[i / 2] : "dielectric " + std::to_string(i / 2);
+        // Accept one physical ply per gap. Reject duplicate and unknown fields.
+        std::set<std::string> seen;
+        for (std::size_t j = 2; j < node.size(); ++j) {
+            const auto &field = node.items[j];
+            const auto &key = field.head();
+            if (field.size() != 2 || !seen.insert(key).second) return {};
+            if (key == "type" || key == "thickness") continue;
+            if (copper) return {};
+            if (key == "material") continue;
+            if (key != "epsilon_r" && key != "loss_tangent") return {};
+            const double value = field.number_at(1);
+            if (!std::isfinite(value) || value < (key == "epsilon_r" ? 1.0 : 0.0)) return {};
+        }
+        const auto *type = node.find("type");
+        const auto *material = node.find("material");
+        const auto *thickness = node.find("thickness");
+        if (node.head() != "layer" || node.atom_at(1) != expected || !type || !thickness ||
+            !(thickness->number_at(1) > 0) || !std::isfinite(thickness->number_at(1)))
+            return {};
+        if (copper ? type->atom_at(1) != "copper"
+                   : (!material || trim_ascii(material->atom_at(1)).empty() || material->atom_at(1) == "Not specified" ||
+                      (type->atom_at(1) != "core" && type->atom_at(1) != "prepreg")))
+            return {};
+        result.push_back(stack.stackup.substr(node.byte_start, node.byte_end - node.byte_start));
+    }
+    return result;
+}
+
+// Keep trivia between records even on a reduction. Never reserialize the enclosing setup.
+void patch_core(const KiCadPcb &pcb, const Node &setup, const ApprovedStack &stack,
+                const std::vector<std::string> &core, std::vector<LayerPatch> &edits) {
+    const auto *old = setup.find("stackup");
+    if (!old) {
+        edits.push_back(
+            {setup.byte_end - 1, setup.byte_end - 1, pcb.newline + pcb.indent + pcb.indent + stack.stackup});
+        return;
+    }
+    std::size_t index = 0;
+    auto insertion = old->byte_end - 1;
+    for (const auto *layer : old->find_all("layer")) {
+        const auto &name = layer->atom_at(1);
+        if (!name.ends_with(".Cu") && !name.starts_with("dielectric ")) continue;
+        edits.push_back({layer->byte_start, layer->byte_end, index < core.size() ? core[index] : ""});
+        insertion = layer->byte_end;
+        ++index;
+    }
+    std::string extra;
+    for (; index < core.size(); ++index) extra += pcb.newline + pcb.indent + pcb.indent + pcb.indent + core[index];
+    if (!extra.empty()) edits.push_back({insertion, insertion, extra});
+}
+
+}  // namespace
+
+LayerEdit edit_copper_layers(const KiCadPcb &pcb, const ApprovedStack &stack, const LayerConstraints &rules) {
+    const int count = stack.copper_layers;
+    if (count < 2 || count > 32 || count % 2)
+        return {EditError::InvalidCount, "expected even copper count in [2,32]", {}};
+    const auto old = pcb.copper_layer_names(), target = stack_names(count);
+    const auto *table = pcb.root.find("layers");
+    const auto *setup = pcb.root.find("setup");
+    const LayerEdit invalid{
+        EditError::InvalidStackup, "missing or inconsistent approved stackup or layer table", {}};
+    if (!table || !setup || pcb.root.find_all("layers").size() != 1 || pcb.root.find_all("setup").size() != 1 ||
+        setup->find_all("stackup").size() > 1 || old.size() > 32 || old.size() % 2 ||
+        old != stack_names(static_cast<int>(old.size())))
+        return invalid;
+    std::set<int> ids;
+    std::size_t pos = 0;
+    for (const auto &layer : pcb.layers) {
+        if (!ids.insert(layer.id).second ||
+            (!layer.user_name.empty() && layer.user_name != layer.canonical_name && contains(target, layer.user_name)))
+            return invalid;
+        if (!layer.is_copper) continue;
+        if (layer.canonical_name != old[pos] ||
+            layer.id != (pos == 0 ? 0 : pos + 1 == old.size() ? 2 : 2 * static_cast<int>(pos) + 2))
+            return invalid;
+        ++pos;
+    }
+    for (int i = static_cast<int>(old.size()) - 1; i <= count - 2; ++i)
+        if (ids.contains(2 * i + 2)) return invalid;
+    if (pcb.stackup.has_stackup) {
+        const auto *prior = setup->find("stackup");
+        if (prior->find_all("dielectric_constraints").size() > 1 ||
+            (prior->find("dielectric_constraints") && !pcb.stackup.dielectric_constraints.has_value()) ||
+            pcb.stackup.copper_layers.size() != old.size()) return invalid;
+        for (std::size_t i = 0; i < old.size(); ++i)
+            if (pcb.stackup.copper_layers[i].canonical_name != old[i]) return invalid;
+    }
+    std::set<std::string> removed;
+    for (const auto &name : old)
+        if (!contains(target, name)) removed.insert(name);
+    auto refusal = safety(pcb, stack, rules, target, removed);
+    if (refusal.error != EditError::None) return refusal;
+    try {
+        const auto core = core_layers(stack, target);
+        if (core.empty()) return invalid;
+        if (const auto *prior = setup->find("stackup")) {
+            for (const auto *layer : prior->find_all("layer")) {
+                const auto &name = layer->atom_at(1);
+                if (!name.ends_with(".Cu") && !name.starts_with("dielectric ")) continue;
+                if (const auto *t = layer->find("thickness"); t && t->size() > 2)
+                    return {EditError::InvalidStackup, "locked thickness", {}};
+            }
+        }
+        std::vector<LayerPatch> edits;
+        for (const auto &node : table->items) {
+            if (!node.is_list) continue;
+            const auto &name = node.atom_at(1);
+            if (removed.contains(name)) edits.push_back({node.byte_start, node.byte_end, {}});
+            if (name == "B.Cu") {
+                std::string extra;
+                for (int i = static_cast<int>(old.size()) - 1; i <= count - 2; ++i)
+                    extra += "(" + std::to_string(2 * i + 2) + " " + quote_kicad_string(target[i]) + " signal)" +
+                             pcb.newline + pcb.indent + pcb.indent;
+                if (!extra.empty()) edits.push_back({node.byte_start, node.byte_start, extra});
+            }
+        }
+        patch_core(pcb, *setup, stack, core, edits);
+        std::sort(edits.begin(), edits.end(), [](const LayerPatch &a, const LayerPatch &b) { return a.begin > b.begin; });
+        auto result = pcb.raw_text;
+        for (const auto &e : edits) result.replace(e.begin, e.end - e.begin, e.bytes);
+        const auto check = read_kicad_pcb(result);
+        if (check.copper_layer_names() != target || check.stackup.copper_layers.size() != target.size())
+            return invalid;
+        // Keep the declared board thickness. Templates cannot silently
+        // change it, including the solder masks already on the board.
+        double thickness = 0;
+        for (const auto &layer : check.stackup.copper_layers) thickness += layer.thickness_um.value_or(0);
+        for (const auto &layer : check.stackup.dielectrics) thickness += layer.thickness_um.value_or(0);
+        for (const auto &layer : check.stackup.solder_masks) thickness += layer.thickness_um.value_or(0);
+        if (check.stackup.board_thickness_um && std::abs(*check.stackup.board_thickness_um - thickness) > 0.05)
+            return {EditError::InvalidStackup, "approved stack thickness differs from board thickness", {}};
+        for (int i = 0; i < count; ++i) {
+            const auto *layer = check.find_layer(target[i]);
+            if (!layer || check.stackup.copper_layers[i].canonical_name != target[i]) return invalid;
+        }
+        return {EditError::None, {}, std::move(result)};
+    } catch (const ParseError &) {
+        return invalid;
+    }
+}
+
+namespace {
 
 // Sort independent fields, but keep the coordinate pairs and the path through a polygon in order.
 // The caller supplies the resolved net name. KiCad can rewrite IDs and cached fills on save.

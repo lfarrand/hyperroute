@@ -48,6 +48,14 @@ inline void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, co
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,
                                          const std::function<bool()>& cancel);
+struct LayerDrc {
+    std::string version;
+    int violations, opens;
+};
+
+// Count all findings, including warnings and pre-existing errors. Do not repair.
+LayerDrc check_layer_copy(const NativePlanInputs& inputs, const std::string& command, const std::string& text);
+
 void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,
                           const std::string& kicad_cli_command, const std::set<std::string>& keep,
                           std::string& text, PlanStageOutcome& out, bool allow_repair = true);

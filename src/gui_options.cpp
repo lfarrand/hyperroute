@@ -208,6 +208,13 @@ std::vector<GuiOptionSpec> build_catalog() {
             .filter("PCB (*.kicad_pcb;*.hr)")
             .hint("board.kicad_pcb")
             .desc("Native .hr or .kicad_pcb for stackup weights, lossless write-back, placement, audits, or DC cases."));
+    add(SpecBuilder("copper_layers", "--copper-layers", "Copper Layers", C::QuickStart, "Board conversion", T::Int)
+            .def_int(2, 2.0, 32.0)
+            .desc("Use an approved even layer count. Write the changed board to a new --pcb-out file."));
+    add(SpecBuilder("try_layers", "--try-layers", "Test Layer Counts", C::QuickStart, "Board conversion", T::String)
+            .hint("2,4,6").desc("Route copies with the approved layer counts. Stop at the first verified pass."));
+    add(SpecBuilder("layer_profiles", "--layer-profiles", "Layer Profile Directory", C::QuickStart, "Board conversion", T::String)
+            .desc("Read the approved stack files for --copper-layers or --try-layers from this directory."));
     add(SpecBuilder("save_hr", "--save-hr", "Save as .hr", C::QuickStart, "Board conversion", T::FilePath)
             .out_path().filter("HyperRoute (*.hr)").hint("board.hr")
             .desc("Convert --pcb-in to a HyperRoute board without routing."));

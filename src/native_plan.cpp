@@ -1860,6 +1860,18 @@ detail::PourCheck check_pour_connections(const Board& board, const NativePlanInp
     return {std::move(summary.refilled_pcb_text), std::move(summary.opens_by_net), summary.version};
 }
 
+LayerDrc check_layer_copy(const NativePlanInputs& inputs, const std::string& command, const std::string& text) {
+    const auto program = resolve_kicad_cli(command);
+    if (program.empty()) throw std::runtime_error("Cannot find KiCad 10.0.9 for the layer check.");
+    ScratchDir scratch;
+    const auto drc = run_kicad_drc_once(program, scratch, "layers", text, inputs, false, {}, nullptr);
+    const auto opens = field(drc, "unconnected_items")->arr_val.size();
+    if (opens >= kMaxListedOpens || !cut_error_list(drc).empty())
+        throw std::runtime_error("KiCad can omit findings at the report limit.");
+    return {field(drc, "kicad_version")->str_val, static_cast<int>(field(drc, "violations")->arr_val.size()),
+            static_cast<int>(opens)};
+}
+
 void verify_native_refill(const VerifyStageParams& params, PlanStageContext& ctx, const NativePlanInputs& inputs,
                           const std::string& kicad_cli_command, const Names& keep, std::string& text,
                           PlanStageOutcome& out, bool allow_repair) {
