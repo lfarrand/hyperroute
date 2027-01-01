@@ -20,7 +20,6 @@
 #include "kr/ai_house_style_learner.hpp"
 #include "kr/ai_hrpack_bundle.hpp"
 #include "kr/native_board_model.hpp"
-#include "kr/ai_flm_npu_provider.hpp"
 #include "kr/ai_bom_datasheet_indexer.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/gui_schematic_editor.hpp"
@@ -474,6 +473,9 @@ struct GuiLocalAiPanel::State {
     bool idle = false;
     void show_plan();
     void show_auto();
+    void show_key();
+    void show_catalog();
+    fs::path choose_file(bool key) const;
     void show_map();
     std::future<pilot::Heatmap> scoring;
     std::optional<pilot::Heatmap> map;
@@ -642,30 +644,16 @@ void GuiLocalAiPanel::State::recommend() {
     hardware = packs::probe_host(registry.parent_path());
     string adapter;
     budgets = planning_host(hardware, adapter);
-    pilot::Hardware machine{budgets};
-    if (native && native->isolated()) {
-        const auto& caps = native->caps;
-        const auto has = [&](const char* name) {
-            return std::find(caps.devices.begin(), caps.devices.end(), name) != caps.devices.end();
-        };
-        machine.metal = has("metal");
-        machine.vulkan = has("vulkan");
-        if (caps.vram_total_bytes) {
-            machine.memory.vram_total_gb = static_cast<double>(caps.vram_total_bytes) / 1e9;
-            machine.memory.vram_3d_reserve_gb = machine.memory.vram_total_gb * .2;
-        }
-        machine.xdna2 = caps.npu.detected && caps.npu.vendor == "AMD";
-        if (machine.xdna2 && host.flm_verified) {
-            try {
-                ai_flm::Provider provider({});
-                machine.flm_trusted = true;
-            } catch (const std::exception&) { machine.flm_trusted = false; }
-        }
-    } else machine.metal = budgets.unified_memory;
+    const auto machine = gui_ai::detected_devices(budgets, native && native->isolated() ? &native->caps : nullptr,
+                                                  host.flm_verified);
     pilot::HardwareAutoPilot choice(machine);
     preset = choice.preset();
     plan.tier = preset->tier;
     recommendation = choice.view().recommendation;
+    if (!preset->archive.empty()) {
+        constexpr const char* processor[]{"Apple graphics", "graphics card", "AMD accelerator", "main processor"};
+        recommendation += " on the " + string(processor[static_cast<unsigned>(preset->backend)]) + ".";
+    }
 }
 
 // The task owns its worker and manager. Only the UI can commit a finished task.
@@ -717,7 +705,10 @@ void GuiLocalAiPanel::State::finish_setup() {
 }
 
 bool GuiLocalAiPanel::setup_busy() const { return state_->loading.valid(); }
-void GuiLocalAiPanel::auto_setup() { state_->show_auto(); }
+void GuiLocalAiPanel::auto_setup() {
+    state_->show_auto();
+    if (!setup_busy() && ImGui::CollapsingHeader("Advanced")) state_->show_key();
+}
 void GuiLocalAiPanel::import_async(const fs::path& path) { state_->start_import(path, false); }
 pilot::Gauges GuiLocalAiPanel::gauges() const {
     return state_->native ? state_->native->gauges() : pilot::Gauges{};
@@ -725,7 +716,7 @@ pilot::Gauges GuiLocalAiPanel::gauges() const {
 
 std::string GuiLocalAiPanel::active_pack() const {
     const auto& s = *state_;
-    if (!s.active || !s.native || !s.native->chat_ready()) return {};
+    if (!verified()) return {};
     return s.pack_id + " " + s.pack_version;
 }
 local_ai_manager::Hardware GuiLocalAiPanel::detected_hardware() const {
@@ -741,12 +732,16 @@ local_ai_manager::Hardware GuiLocalAiPanel::detected_hardware() const {
 std::string GuiLocalAiPanel::npu_summary() const {
     return state_->native ? gui_ai::format_npu_summary(state_->native->caps) : "not probed";
 }
-bool GuiLocalAiPanel::verified() const { return state_->active && state_->native && state_->native->chat_ready(); }
+bool GuiLocalAiPanel::verified() const {
+    return !state_->failed && state_->active && state_->native && state_->native->chat_ready();
+}
 string GuiLocalAiPanel::selection_facts() const { return state_->facts; }
 packs::SelfTestReport GuiLocalAiPanel::self_test() { return state_->test(); }
 bool GuiLocalAiPanel::install(const fs::path& file, bool experimental) {
     if (setup_busy() || state_->mail || !state_->draining.empty()) return false;
     state_->active = false;
+    state_->pack_id.clear();
+    state_->pack_version.clear();
     const auto ok = state_->install(file, experimental);
     state_->failed = !ok;
     state_->message = state_->pack_message;
@@ -2008,17 +2003,22 @@ bool GuiLocalAiPanel::State::install(const fs::path& file, bool allow) try {
             throw std::runtime_error("The pack does not match this computer.");
         if (!allow && !pack.approved()) throw std::runtime_error("Allow experimental packs to install this bundle.");
         // Signed display names are not filesystem names. Bind both reads to the same signed header.
+        const auto same_header = [&](auto id, auto data, auto signature) {
+            return input_sha256(data) == digest && verify(id, data, signature);
+        };
+        bool extracted = false;
         const auto destination = manager->install_bundle(digest, pack, [&](const auto& dir) {
-            ai_hrpack::extract_and_verify_hrpack(file, dir, [&](auto id, auto data, auto signature) {
-                return input_sha256(data) == digest && verify(id, data, signature);
-            }, allow);
+            ai_hrpack::extract_and_verify_hrpack(file, dir, same_header, allow);
+            extracted = true;
         });
+        if (!extracted) ai_hrpack::verify_hrpack_payload(file, same_header);
         const auto status = "Installed HRPK0001 · " + pack.pack_id + " " + pack.version +
                             " · Ed25519 and SHA-256 verified";
         try {
             auto next = std::make_shared<gui_ai::Worker>(host.worker_path, host.fixture_mode);
             if (progress && progress->cancel) return false;
             if (!host.fixture_mode) next->load(destination, pack, use_preset ? preset : std::nullopt);
+            if (progress && progress->cancel) return false;
             probes = next->test();
             if (probes->outcome != packs::Outcome::Pass) throw std::runtime_error("Self-test did not pass");
             candidate = std::move(next);
@@ -2193,7 +2193,11 @@ void GuiLocalAiPanel::State::download() {
             transfer.chunk_sha256.push_back(std::move(hash));
         }
         const auto file = task.registry / (input_sha256(body) + ".hrpack");
-        if (!fs::exists(file)) {
+        if (fs::exists(file)) {
+            const auto saved = ai_hrpack::plan_transfer(file, transfer.chunk_size_bytes);
+            if (saved.size_bytes != transfer.size_bytes || saved.chunk_sha256 != transfer.chunk_sha256)
+                throw std::runtime_error("The saved download does not match the signed list.");
+        } else {
             const auto size = transfer.size_bytes;
             const std::uint64_t width = transfer.chunk_size_bytes;
             ai_hrpack::ResumableTransferState state(file, std::move(transfer));
@@ -2214,6 +2218,15 @@ void GuiLocalAiPanel::State::download() {
     });
 }
 
+fs::path GuiLocalAiPanel::State::choose_file(bool key) const {
+    if (host.choose_file) return host.choose_file(key);
+    string path;
+    if (gui_pick_path_dialog(GuiDialogMode::OpenFile, key ? "Trust public key for this session" : "Local model pack",
+                             key ? "Public key (*.pub)" : "Pack (*.hrpack)", {}, path))
+        return gui_path(path);
+    return {};
+}
+
 void GuiLocalAiPanel::State::show_auto() {
     ImGui::SeparatorText("Local AI Auto-Pilot");
     static const bool offline = pilot::HardwareAutoPilot::verify_micro_pack(pilot::HardwareAutoPilot::embedded_pack());
@@ -2228,17 +2241,14 @@ void GuiLocalAiPanel::State::show_auto() {
     }
     if (!preset) recommend();
     ImGui::TextWrapped("Recommended  %s", recommendation.c_str());
-    const bool isolated = !failed && native && native->isolated();
-    const bool ready = isolated && active && native->chat_ready();
-    ImGui::TextWrapped("%s", ready ? "Pack verified. Local chat is ready." :
-                               failed ? "Setup failed. Local chat is off." : "Local chat is off.");
-    ImGui::TextWrapped("%s", isolated ? "System isolation is active." : "System isolation is not confirmed.");
-    if (!host.verify) ImGui::TextWrapped("Open Local AI setup and select a trusted key in Advanced.");
+    const auto labels = gui_ai::setup_badges(failed, active, native && native->chat_ready(), native && native->isolated());
+    ImGui::TextWrapped("%s", labels.chat);
+    ImGui::TextWrapped("%s", labels.isolation);
+    if (!host.verify) ImGui::TextWrapped("Select a trusted key in Advanced.");
     ImGui::BeginDisabled(!host.verify || mail || !draining.empty());
     if (ImGui::Button("Import .hrpack...")) {
-        string path;
-        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Local model pack", "Pack (*.hrpack)", {}, path))
-            start_import(gui_path(path), false);
+        const auto path = choose_file(false);
+        if (!path.empty()) start_import(path, false);
     }
     if (!preset->archive.empty()) {
         const auto path = registry / "catalog" / preset->archive;
@@ -2313,7 +2323,7 @@ void GuiLocalAiPanel::State::show_setup() {
     if (!manager) refresh_packs();
     ImGui::SeparatorText("Native worker");
     if (native) {
-        ImGui::TextWrapped("%s  /  %s", native->caps.locality.c_str(),
+        ImGui::TextWrapped("%s  /  %s", native->isolated() ? native->caps.locality.c_str() : "Locality not confirmed",
                            host.fixture_mode ? "Fixture mode" : native->isolated() ? "Sandbox verified" : "Sandbox unavailable");
         ImGui::TextWrapped("Text runtime %s · Pack %s · Chat %s",
             native->caps.llamacpp && native->isolated() ? "available" : "unavailable",
@@ -2337,22 +2347,36 @@ void GuiLocalAiPanel::State::show_setup() {
     show_plan();
     if (loading.valid()) return;
     ImGui::SeparatorText("Trusted local catalog");
+    show_key();
+    if (!manager) return;
+    show_catalog();
+}
+
+void GuiLocalAiPanel::State::show_key() {
     if (ImGui::Button("Trust public key...")) {
-        string path;
-        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Trust Ed25519 key for this session", "Public key (*.pub)", {}, path)) {
+        if (auto path = choose_file(true); !path.empty()) {
             active = false;
             pack_id.clear();
             probes.reset();
             host.verify = {};
-            host.trusted_key = gui_path(path);
+            host.trusted_key = path;
             manager.reset();
-            host.verify = gui_ai::TrustedKeyStore::load(host.trusted_key);
-            pack_message.clear();
-            refresh_packs();
+            catalog.clear();
+            installed.clear();
+            try {
+                host.verify = gui_ai::TrustedKeyStore::load(host.trusted_key);
+                pack_message.clear();
+            } catch (const std::exception& e) {
+                pack_message = e.what();
+                failed = true;
+            }
         }
     }
     if (host.verify) ImGui::TextWrapped("Pinned Ed25519 key · %s", gui_path_text(host.trusted_key.filename()).c_str());
     else ImGui::TextWrapped("Select a trusted key_id.pub to verify model signatures.");
+}
+
+void GuiLocalAiPanel::State::show_catalog() {
     ImGui::Checkbox("Allow experimental packs", &experimental);
     constexpr const char* tiers[] = {"Disabled", "Micro-ONNX", "Fast 4B", "Pro 8B", "Pro 14B"};
     if (catalog.empty()) ImGui::TextWrapped("No verified catalog entries");
@@ -2712,7 +2736,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             ImGui::SameLine();
             ImGui::TextWrapped("%s%s", s.step.c_str(), s.mail && std::fmod(ImGui::GetTime(), 1.) < .55 ? " |" : "");
         }
-        if (s.mail && s.native && (verified() || s.host.fixture_mode)) {
+        if (s.native && (verified() || s.host.fixture_mode) && (s.mail || s.step == "Complete")) {
             const auto g = gauges();
             ImGui::TextWrapped("%.1f tokens/s  |  First reply %.1f ms", g.tokens_per_second, g.first_token_ms);
             if (g.vram_total_bytes)

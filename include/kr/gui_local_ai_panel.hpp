@@ -34,6 +34,7 @@ struct GuiLocalAiHost {
     std::shared_ptr<ai_kv_offload::Slot0Manager> slot;
     // Only the application can grant network access or confirm accelerator parity.
     bool network_enabled = false, flm_verified = false;
+    std::function<std::filesystem::path(bool public_key)> choose_file;
     std::function<std::string(std::string_view, std::uint64_t, std::size_t)> read_range;
     std::function<void(const GuiPackPlan&)> configure;
     local_ai_manager::VerifyEd25519 verify;

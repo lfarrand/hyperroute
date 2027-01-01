@@ -8,6 +8,13 @@
 
 namespace kr::gui_ai {
 std::filesystem::path sibling_worker();
+ai_autopilot::Hardware detected_devices(ai_moe::Hardware memory, const ai_worker_proto::Response* caps,
+                                       bool flm_verified);
+struct Badges {
+    const char* chat;
+    const char* isolation;
+};
+Badges setup_badges(bool failed, bool verified, bool qualified, bool isolated);
 std::string format_npu_summary(const ai_worker_proto::Response& caps);
 
 struct TrustedKeyStore {

@@ -142,7 +142,8 @@ void GuiOnboardingWizard::probe(const Host& host) {
     });
     checks_.pack = inspect(host.installed_pack, "Import a trusted .hrpack in Local AI.", [](std::string pack) {
         if (pack.empty()) return Check{Status::Neutral, "Import a trusted .hrpack in Local AI."};
-        return Check{Status::Ready, std::move(pack)};
+        // An installed name is not evidence of a signature or a running worker.
+        return Check{Status::Neutral, "Pack found. Check it in Local AI."};
     });
     checks_.self_test = {Status::Neutral, "Run the optional test with an installed pack."};
     checks_.ipc = plugin(host.ipc_status);
@@ -153,9 +154,11 @@ void GuiOnboardingWizard::run_self_test(const Host& host) {
     checks_.self_test = inspect(host.self_test, "Enable a local pack first.", [](const ai::SelfTestReport& r) {
         for (const auto& p : r.probes) {
             if (p.outcome != ai::Outcome::Pass)
-                return Check{Status::Attention, p.reason.empty() ? "Check the local AI worker." : p.reason};
+                return Check{Status::Attention, "Check the local AI worker."};
         }
-        if (r.outcome == ai::Outcome::Pass && !r.probes.empty())
+        if (r.outcome == ai::Outcome::Pass && r.probes.size() == 3 &&
+            r.probes[0].probe == ai::Probe::Health && r.probes[1].probe == ai::Probe::Grounding &&
+            r.probes[2].probe == ai::Probe::Refusal)
             return Check{Status::Ready, "Local AI self-test passed."};
         return Check{Status::Attention, "Check the pack and worker in Local AI."};
     });

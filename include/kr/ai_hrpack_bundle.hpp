@@ -56,6 +56,8 @@ struct Inspection {
 void create_hrpack(const std::filesystem::path& root, const std::filesystem::path& archive,
                    Metadata metadata, const Sign& sign);
 Inspection inspect_hrpack(const std::filesystem::path& archive, const Verify& verify = {});
+// Check a second import against its signed payload even if the installed copy exists.
+void verify_hrpack_payload(const std::filesystem::path& archive, const Verify& verify);
 Inspection extract_and_verify_hrpack(const std::filesystem::path& archive,
                                       const std::filesystem::path& destination,
                                       const Verify& verify, bool allow_experimental = false);

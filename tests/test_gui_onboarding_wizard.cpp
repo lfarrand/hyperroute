@@ -91,8 +91,8 @@ TEST_CASE("Onboarding rejects malformed state atomically", "[onboarding]") {
     replace("step\":1", "step\":1.5");
     replace("dismissed", "other");
     replace("\"\"", "null");
-    replace("\"\"", R"("/p/\u0000.kicad_pcb")");
-    replace("\"\"", R"("/p/\ud800.kicad_pcb")");
+    replace("\"\"", R"("/p/)" "\\" R"(u0000.kicad_pcb")");
+    replace("\"\"", R"("/p/)" "\\" R"(ud800.kicad_pcb")");
     replace("\"\"", "\"/p/\xc0\x80.kicad_pcb\"");
     replace("\"\"", R"("//server/share/p.kicad_pro")");
     Wizard done;
@@ -138,8 +138,14 @@ TEST_CASE("Local probes are independent and side effects require an explicit act
     CHECK(c.devices.detail.find("GPU integrated") != std::string::npos);
     CHECK(c.devices.detail.find("NPU available") != std::string::npos);
     CHECK(c.devices.detail.find("Fast") != std::string::npos);
-    CHECK(c.pack.detail == "Bundled pack");
+    CHECK(c.pack.status == Status::Neutral);
     CHECK(c.ipc.status == Status::Attention);
+    w.run_self_test(host);
+    CHECK(c.self_test.status == Status::Attention);
+    host.self_test = [] {
+        return ai::SelfTestReport{ai::Outcome::Pass, {{ai::Probe::Health, ai::Outcome::Pass, 1, {}},
+            {ai::Probe::Grounding, ai::Outcome::Pass, 1, {}}, {ai::Probe::Refusal, ai::Outcome::Pass, 1, {}}}};
+    };
     w.run_self_test(host);
     CHECK(c.self_test.status == Status::Ready);
     w.next();
@@ -176,7 +182,7 @@ TEST_CASE("Missing tools, degraded inference and IPC failure never block offline
     CHECK(w.checks().pack.detail.find(".hrpack") != std::string::npos);
     CHECK(w.checks().devices.status == Status::Neutral);
     w.run_self_test(host);
-    CHECK(w.checks().self_test.detail == "No worker");
+    CHECK(w.checks().self_test.status == Status::Attention);
     host.self_test = [] { return ai::SelfTestReport{}; };
     w.run_self_test(host);
     CHECK(w.checks().self_test.status == Status::Attention);
