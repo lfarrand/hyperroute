@@ -14,6 +14,11 @@ on:
     paths:
       - .github/workflows/planner-gate.yml
       - src/router_escape.cpp
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   coldfire-escape-planner:
     runs-on: ubuntu-24.04

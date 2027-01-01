@@ -12,6 +12,11 @@ on:
       - include/kr/wave_replay.hpp
       - src/router_wave.cpp
       - src/wave_replay.cpp
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 jobs:

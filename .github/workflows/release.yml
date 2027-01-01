@@ -47,6 +47,10 @@ on:
       - tests/python/test_pcm_release.py
       - kicad_plugin/**
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 permissions:
   contents: read
 

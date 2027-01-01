@@ -18,6 +18,11 @@ on:
       - src/existing.cpp
       - src/existing.hpp
       - src/router_incremental.cpp
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   coldfire-move-one-part:
     runs-on: ubuntu-24.04
