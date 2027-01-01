@@ -244,11 +244,15 @@ void FdtdExtraction::write_snp(const std::filesystem::path& path, const FdtdExtr
     const auto& ref = straight.network;
     require(network.ports.size() >= 2 && network.ports.size() == ref.ports.size() &&
             network.bins.size() == ref.bins.size(), "Control port or bin count differs");
-    for (std::size_t i = 0; i < network.ports.size(); ++i)
+    for (std::size_t i = 0; i < network.ports.size(); ++i) {
         require(network.ports[i].gap.z0 == ref.ports[i].gap.z0, "Control impedance differs");
+        require(network.ports[i].gap.band == ref.ports[i].gap.band, "Control loss band differs");
+    }
     std::ostringstream out;
     out.imbue(std::locale::classic());
-    out << std::setprecision(17) << R"({"sigma_limit":1.01,"dut":)" << provenance
+    const bool broadband = network.ports.front().gap.band.model == FdtdLoss::djordjevic_sarkar;
+    out << std::setprecision(17) << R"({"sigma_limit":)" << (broadband ? "1.001" : "1.01")
+        << R"(,"dut":)" << provenance
         << R"(,"straight":)" << straight.provenance << R"(,"straight_network":)" << ref.json()
         << R"(,"comparison":[)";
     for (std::size_t k = 0; k < network.bins.size(); ++k) {
@@ -287,7 +291,8 @@ void fdtd_extract_files(const std::string& board, const std::string& spec, const
     sweep.steps = count(obj, "steps");
     sweep.cpml = count(obj, "cpml");
     const auto backend = string_value(obj, "backend");
-    require(backend == "reference" || backend == "planes" || backend == "vulkan" || backend == "metal", "Invalid FDTD backend");
+    require(backend == "reference" || backend == "planes" || backend == "vulkan" || backend == "metal",
+            "Invalid FDTD backend");
     sweep.options.backend = backend == "planes" ? FdtdBackend::planes :
                             backend == "metal" ? FdtdBackend::metal :
                             backend == "vulkan" ? FdtdBackend::vulkan : FdtdBackend::reference;

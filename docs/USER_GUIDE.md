@@ -7173,6 +7173,69 @@ Read `passive_ratings` in `--audit-json` or **Passive part ratings** in `--repor
 - **Part ratings and DC bias.** Supply qualified ratings (`rated_voltage_v`, `max_power_w`, `max_current_a`, `rms_current_a`, `saturation_current_a`) in the local JSON cache (`--part-data`). Typical-only values are not accepted as maximum limits. When a capacitor record includes `dc_bias_capacitance` with a source and qualification, the report interpolates the effective capacitance at the working DC voltage and never extrapolates outside the measured range.
 - **Unknown and unfitted parts.** A missing rating, an unqualified rating, an unknown rail voltage or an unknown current gives `unknown` (`passive_rating.unknown`) and never a pass. The report gives the total `unknown_count`. An unfitted part (`dnp` on the footprint or in `--assembly-variant`) gives `not_fitted` and no finding.
 
+### Set the materials for a 3D field calculation
+
+For a broadband dielectric, use the **FDTD Sweep** file with
+`--fdtd-extract`. Set `loss` to `"djordjevic_sarkar"`. Set `reference_hz`
+to the frequency of the stackup data. The first and last values in `hz`
+set the fit limits. Keep the reference frequency inside these limits.
+Use 4 to 8 poles. The default is 8. If you omit the reference frequency,
+the solver uses the arithmetic centre of the band.
+
+Use `"reference"` for the scalar CPU or `"planes"` for CPU vectors.
+For an Apple GPU, use a build with `KR_FDTD_METAL=ON`. Set `backend`
+to `"metal"` and `disable_gpu` to `false`. The broadband model does
+not support Vulkan. Check the fit over the full band. A single stackup
+measurement cannot verify the material at other frequencies.
+
+Use the [C++ material interface](../include/kr/fdtd_materials.hpp) for
+foil, plating and magnetic data. The following values illustrate the
+units. Replace them with data for your board.
+
+```cpp
+kr::FdtdCopper copper;
+copper.foil = {5.8e7, 35e-6, 1};
+copper.plating = {{1.4e7, 5e-6, 4}, {4.1e7, 0.1e-6, 1}};
+copper.roughness = kr::FdtdRoughness::HammerstadJensen;
+copper.rms_m = 1e-6;
+
+kr::FdtdMaterials materials;
+materials.surfaces[0] = kr::fit_fdtd_surface(copper, 1e8, 40e9);
+mesh.bodies.at(0).magnetic = {{2, {{0.3, 9e-12}}, {{0.2, 1.2e11, 6e10}}}, 0};
+port.band = {1e8, 40e9, kr::FdtdLoss::djordjevic_sarkar, 2e9, 8};
+kr::FdtdMaterialBudget budget;
+auto result = kr::solve_fdtd_material_port(mesh, request, port, materials, &budget);
+```
+
+1. Select the conductor by its mesh index. Give conductivity in S/m,
+   thickness in metres and relative permeability. List the plating
+   layers from the foil outwards. Unlisted conductors remain perfect.
+2. Select `Smooth`, `HammerstadJensen`, `Groisse` or `HuraySnowball`.
+   For Hammerstad-Jensen and Groisse, give the RMS height in metres.
+   For Huray, give each sphere radius in metres and its surface ratio
+   in `snowballs`. Check the sheet fit against `copper.target(hz)`.
+3. Set `magnetic` on a dielectric layer or body. Give the high-frequency
+   relative permeability, Debye poles, Lorentz poles and magnetic
+   conductivity in ohms per metre. For each Debye pole give the strength
+   and time in seconds. For each Lorentz pole give the strength, angular
+   frequency in rad/s and damping rate in 1/s. Omit the poles for a
+   constant permeability. The default relative permeability is one.
+4. Keep explicit electric regions clear of the drive gap. Do not also
+   specify a layer loss tangent in those cells. For an undriven pulse,
+   set `materials.dielectric_band` and call `solve_fdtd_materials`.
+   For a driven run, set the band on the port only.
+5. Use `FdtdOptions::materials` for an accelerated field or network run.
+   Set the backend in the options. For a radiation run, use
+   `FdtdRadiationRequest::materials`. Keep all material inside the
+   Huygens box. Leave `losses_w` empty to use the calculated losses.
+   Check convergence and the power balance before you use the result.
+
+Use a smaller time step and a finer grid to check the result. Keep the
+upper band limit below half the sample rate. The model assumes linear,
+isotropic materials. It excludes hysteresis, saturation and transmission
+through a metal sheet. Use a fresh run for these materials. The local
+checkpoint function rejects the additional pole states.
+
 ### Report supply rail PDN impedance
 
 Calculate the lumped-element impedance `|Z(f)|` of each supply rail at each IC supply pin from the placed decoupling capacitors, their tracks and vias, the regulator model and the power/ground plane pair:

@@ -4744,9 +4744,9 @@ caller adds the energy terms in node order.
 The solver samples material at the cell centre. It uses the outline and
 cutouts for the board layers. A specified body replaces the material in its
 box. Each adjacent cell supplies its share of the area around an edge for
-the relative permittivity. Without port coupling the solver ignores dielectric loss. It holds E
-at zero on copper edges, vertical links and tangential edges of conducting
-walls.
+the relative permittivity. The default pulse calculation ignores dielectric
+loss. It holds E at zero on copper edges, vertical links and tangential
+edges of conducting walls.
 
 Set `cpml` to the number of cells at each end of each axis for open space.
 Allow space for these cells inside the mesh. Keep the board and probes out
@@ -4873,6 +4873,57 @@ overlap. Transfer counts measure logical reads and writes on shared pages.
 An unavailable kernel, device mismatch or memory refusal gives an empty
 result and a reason in `FdtdProfile::refusals`. No route uses these kernels.
 
+## Passive field materials (item 919)
+
+The [material solver](../src/fdtd_materials.cpp) uses the same Yee grid,
+absorbers and vacuum Courant limit as the CPU solver. The high-frequency
+relative permittivity and permeability must each be at least one. Positive
+relaxation times, positive damping and nonnegative pole strengths keep
+the local updates passive. The solver rejects invalid material data.
+The default mesh and port use the original field updates.
+
+- **Metal surfaces.** The solver fits resistance and reactance to a series
+  resistance, an inductance and parallel RL branches in series. The DC
+  resistance uses the conductance of all foil and plating layers. A
+  transfer through each layer gives the smooth surface impedance. The
+  roughness factor changes the resistance. A dispersion integral gives
+  the corresponding change in reactance. This preserves causality when
+  the roughness factor varies with frequency.
+- **Boundary condition.** The solver integrates the tangential electric
+  field into the magnetic curl on each side of a sheet. Each exposed
+  face supplies its area to adjacent tangential H samples. The two sides
+  have independent surface currents. The grid keeps the shared copper
+  edge at zero. The sheet model excludes transmission through the foil.
+- **Magnetic materials.** Each cell supplies its share of the dual length
+  across an H face. The face area times that length gives the volume for
+  stored energy and heat. A body replaces the layer at the cell centre.
+  An explicit cell region takes precedence over the mesh for permeability.
+  The Lorentz denominator is `s² + 2 gamma s + omega²`.
+- **Broadband loss.** The Djordjevic-Sarkar fit samples the relaxation
+  spectrum at the centre of each interval on a logarithmic scale. The
+  solver sets the common pole strength and high-frequency permittivity
+  to match the complex value at the reference frequency. It weights
+  the adjacent cells by their share of the dual area of each E edge.
+
+The midpoint update eliminates the pole currents from the field equation.
+A port uses the resulting effective capacitance on each gap edge. The
+terminal current then corrects the electric field and the Debye states
+at the same step. Each energy check includes the field mass and the
+reversible pole energy. The check includes the initial and final samples.
+The loss monitor sums the energy that each resistive term dissipates.
+For a radiation calculation it also records the loss after two thirds of
+the steps and at the end. Both spectra use the full record length. The
+Huygens balance adds the sheet, magnetic, dielectric and load powers once.
+
+The planes kernel pairs compatible sites on Arm64. Each worker writes a
+separate range. The host sums energy in site order. The
+[Metal kernel](../src/fdtd_materials_metal.mm) uses software binary64.
+It finishes H before E and returns the state to the host for the port
+and energy checks. The material path needs storage for each site, each
+pole and each monitored frequency. The mesh preview excludes this storage.
+The checkpoint format cannot store these additional states. See the
+[material test results](FDTD_MATERIALS.md) for errors and operating limits.
+
 ## Reflection at one port (item 540)
 
 Use `solve_fdtd_port` on a mesh that passed the contact checks. Specify two
@@ -4900,7 +4951,7 @@ standard deviations before the peak. The drive stops eight after it.
 The solver rejects a band or an upper pulse limit of eight spectral
 standard deviations above the carrier that reaches the Nyquist frequency.
 
-The two loss models use the layer data at the band centre. Let D be the
+The two original loss models use the layer data at the band centre. Let D be the
 relative permittivity times the loss tangent. The constant conductivity
 is the centre angular frequency times the vacuum permittivity times D.
 Its effective loss tangent varies as 1/f. The single Debye pole has a
@@ -4908,9 +4959,9 @@ relaxation time equal to the reciprocal of the centre angular frequency.
 Subtract D from the specified relative permittivity for the high frequency
 limit and add a pole of strength 2D. The solver rejects a limit below one.
 This fit matches one material data point. Compare both models over the
-specified band before you use a wide sweep. Copper is a perfect conductor.
-The calculation excludes skin effect, surface roughness and body loss.
-A layer without a loss tangent has zero loss. Check the mesh omissions.
+specified band before you use a wide sweep. The default calculation uses
+perfect conductors and lossless bodies. See [Passive field materials](#passive-field-materials-item-919)
+for other models. Check the mesh omissions.
 
 The solver uses the mean of the two electric voltages about the half step.
 It solves for the circuit current at that half step. Both Fourier sums use

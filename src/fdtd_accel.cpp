@@ -792,7 +792,8 @@ std::optional<Result> run(const FieldMesh& mesh, const FdtdRequest& request, con
         }
         if (options.backend == FdtdBackend::planes || options.backend == FdtdBackend::reference) {
             auto& device = profile.device;
-            std::snprintf(device.name, sizeof device.name, "%s", options.backend == FdtdBackend::planes ? "CPU planes" : "CPU reference");
+            std::snprintf(device.name, sizeof device.name, "%s",
+                          options.backend == FdtdBackend::planes ? "CPU planes" : "CPU reference");
             device.flags.float64 = device.flags.unified_memory = gpu::Flag::Yes;
         }
         auto result = solve(kernel.get());
@@ -841,7 +842,8 @@ std::optional<FdtdResult> run_fdtd(const FieldMesh& mesh, const FdtdRequest& r, 
 
 std::optional<FdtdResult> detail::run_coupled(const FieldMesh& mesh, const FdtdRequest& r, FdtdCoupling* coupling,
                                               const FdtdOptions& options, FdtdProfile& profile) {
-    return run<FdtdResult>(mesh, r, options, profile, coupling ? coupling->drive_band : nullptr, [&](detail::FieldKernel* kernel) {
+    const auto* band = coupling ? coupling->drive_band : nullptr;
+    return run<FdtdResult>(mesh, r, options, profile, band, [&](detail::FieldKernel* kernel) {
         return detail::solve_kernel(mesh, r, coupling, kernel, 0);
     });
 }

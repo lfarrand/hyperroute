@@ -318,8 +318,10 @@ struct Solver final : detail::FieldKernel {
         }
         for (auto& [id, z] : m.surfaces) {
             z.at(0);
-            check(id < mesh.conductors.size() || std::any_of(mesh.copper.begin(), mesh.copper.end(),
-                  [id](const auto& cell) { return cell.conductor == id; }), "Unknown sheet conductor");
+            check(id < mesh.conductors.size() ||
+                      std::any_of(mesh.copper.begin(), mesh.copper.end(),
+                                  [id](const auto& cell) { return cell.conductor == id; }),
+                  "Unknown sheet conductor");
         }
         nodes = mesh.x.size() * mesh.y.size() * mesh.z.size();
     }
@@ -353,16 +355,18 @@ struct Solver final : detail::FieldKernel {
         for (auto cell : grid.mesh.copper) {
             auto it = materials.surfaces.find(cell.conductor);
             if (it == materials.surfaces.end()) continue;
+            const auto& surface = it->second;
+            if (!surface.dc && !surface.inductance_h && surface.branches.empty()) continue;
             Index p{cell.x, cell.y, cell.z};
             for (bool high : {false, true}) {
                 Index cap = p;
                 if (cell.vertical && high) ++cap[2];
-                add(cap, 2, high, it->second);
+                add(cap, 2, high, surface);
                 if (cell.vertical) {
                     for (int d : {0, 1}) {
                         Index wall = p;
                         wall[d] += high;
-                        add(wall, d, high, it->second);
+                        add(wall, d, high, surface);
                     }
                 }
             }
@@ -410,8 +414,14 @@ struct Solver final : detail::FieldKernel {
         // Four cells share an E edge. Two half cells share an H face.
         for (int i = 0; i < (e ? 4 : 2); ++i) {
             Index q = p;
-            if (i & 1) --q[e ? a : d];
-            if (i & 2) --q[b];
+            if (i & 1) {
+                if (!q[e ? a : d]) continue;
+                --q[e ? a : d];
+            }
+            if (i & 2) {
+                if (!q[b]) continue;
+                --q[b];
+            }
             if (q[0] >= grid.mesh.x.size() - 1 || q[1] >= grid.mesh.y.size() - 1 ||
                 q[2] >= grid.mesh.z.size() - 1) continue;
             const FdtdMaterialRegion* region = nullptr;

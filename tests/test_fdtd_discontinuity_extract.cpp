@@ -220,6 +220,20 @@ TEST_CASE("A third terminated launch produces a reciprocal three-port sweep", "[
     CHECK_THROWS_AS(result.network.write_snp(path, "invalid"), std::invalid_argument);
 }
 
+TEST_CASE("A body needs passive magnetic data before the mesh can pass", "[material][native]") {
+    auto r = region().mesh;
+    r.returns = {"GND"};
+    r.bodies.push_back({"J1", "test", {100, 1500, 900, 2500}, -500, 0, 2, {{3}, -1}});
+    auto input = board(Coupon::continuous);
+    auto m = make_field_mesh(input, r);
+    CHECK_FALSE(m.pass);
+    CHECK(m.refusal == "Invalid magnetic conductivity");
+    r.bodies[0].magnetic.conductivity = 100;
+    m = make_field_mesh(input, r);
+    REQUIRE(m.pass);
+    CHECK(m.to_json().find("Use a magnetic box for J1") != std::string::npos);
+}
+
 TEST_CASE("The sweep rejects an invalid broadband fit before it opens a board", "[material][native]") {
     Output f;
     std::ofstream(f.spec) << R"({"loss":"djordjevic_sarkar","hz":[1e8,4e10],"reference_hz":1e9,"poles":9})";

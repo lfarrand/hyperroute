@@ -47,6 +47,35 @@ std::string digest(const FdtdResult& r) {
     return input_sha256(bytes);
 }
 
+TEST_CASE("Plating sets the DC resistance and both link caps carry current", "[material][native]") {
+    FdtdCopper copper;
+    copper.plating = {{1.4e7, 5e-6, 4}, {4.1e7, 0.1e-6, 1}};
+    auto sheet = fit_fdtd_surface(copper, 1e8, 4e10);
+    CHECK(std::abs(sheet.at(0).real() * (5.8e7 * 35e-6 + 1.4e7 * 5e-6 + 4.1e7 * 0.1e-6) - 1) < 1e-13);
+    for (double hz : {1e8, 1e9, 1e10, 4e10}) {
+        auto fitted = sheet.at(hz);
+        CHECK(fitted.real() > 0);
+        CHECK(std::abs(fitted / copper.target(hz) - 1.) < 0.01);
+    }
+    auto m = plates(3);
+    m.z = {0, 500, 1000, 1500};
+    m.copper = {{1, 0, 1, 0, true}};
+    FdtdMaterials materials;
+    materials.surfaces[0] = sheet;
+    auto r = pulse(1);
+    auto heat = [&](unsigned z) {
+        r.initial = {{{1, 0, z, FdtdSite::Hy}, 1}};
+        return solve_fdtd_materials(m, r, materials).budget.conductor_j;
+    };
+    const auto below = heat(2);
+    REQUIRE(below > 0);
+    CHECK(below == heat(0));
+    m.copper.push_back({1, 0, 2, 0, false});
+    CHECK(heat(2) == below);
+    materials.surfaces[4] = sheet;
+    CHECK_THROWS_AS(heat(2), std::invalid_argument);
+}
+
 TEST_CASE("The H face uses both half cells and body precedence on a graded mesh", "[material][native]") {
     auto m = plates();
     m.x[2] = 1000;
@@ -160,6 +189,8 @@ TEST_CASE("The broadband port owns the gap loss once and closes the power budget
     CHECK(plain.json().find("djordjevic_sarkar") != std::string::npos);
     m.layers[0].magnetic = {{1.5, {{0.1, 8e-12}}, {{0.2, 2e11, 5e10}}}, 2000};
     FdtdMaterials materials;
+    materials.surfaces[0] = {};
+    CHECK_FALSE(solve_fdtd_material_port(m, r, p, materials).impedance_sheet);
     materials.surfaces[0] = fit_fdtd_surface({}, 8e9, 24e9);
     FdtdMaterialBudget budget;
     auto ref = solve_fdtd_material_port(m, r, p, materials, &budget);

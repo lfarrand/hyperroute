@@ -147,8 +147,12 @@ void trace(const KiCadPcb& pcb, const FieldMeshRequest& r, FieldMesh& m) {
         require(pcb.find_footprint(b.reference) && !b.material_source.empty() && valid(b.bounds) &&
                 contains(m.crop, b.bounds) && b.top < b.bottom && std::isfinite(b.bottom - b.top) &&
                 b.epsilon_r >= 1 && std::isfinite(b.epsilon_r), "Invalid body " + b.reference);
+        b.magnetic.mu_r.at(0);
+        require(std::isfinite(b.magnetic.conductivity) && b.magnetic.conductivity >= 0,
+                "Invalid magnetic conductivity");
         m.bodies.push_back(b);
-        m.substitutions.push_back("Use a dielectric box for " + b.reference);
+        m.substitutions.push_back((b.magnetic.active() ? "Use a magnetic box for " : "Use a dielectric box for ") +
+                                  b.reference);
     }
     for (const auto& f : pcb.footprints)
         if (std::none_of(r.bodies.begin(), r.bodies.end(), [&](const auto& b) { return f.reference == b.reference; }))
