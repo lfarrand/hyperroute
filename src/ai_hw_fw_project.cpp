@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2027 Lee Farrand
-#include "kr/ai_hw_fw_copilot.hpp"
+#include "kr/ai_bringup_test_gen.hpp"
 
 #include "kr/ai_bom_datasheet_indexer.hpp"
 #include "kr/dsn_reader.hpp"
@@ -39,7 +39,69 @@ std::string read_local(const fs::path& directory, const std::string& name) {
         throw std::invalid_argument("Supply a complete text file.");
     return bytes;
 }
+
+Report inspect_sheet(const ExtractedSchematicNetlist& sheet, const std::string& file, Board& b, bool strict) {
+    std::map<Contact, SchematicComponentPin> pins;
+    b.pulls.clear();
+    for (const auto& part : sheet.components) {
+        if (part.dnp) continue;
+        const auto& ref = part.reference;
+        if (strict && b.fitted.contains(ref) && b.fitted.at(ref) != part.value)
+            return refuse("schematic.bom", file, "Check the fitted part.", {ref, ""});
+        if (ref == b.mcu && (!b.fitted.contains(ref) || b.fitted.at(ref) != part.value))
+            return refuse("schematic.part", file, "Check the exact fitted MCU part.", {ref, ""});
+        for (const auto& pin : part.pins) {
+            Contact c{ref, pin.number};
+            if (!pins.emplace(c, pin).second)
+                return refuse("schematic.duplicate", file, "Check the pin number.", c);
+            if (!b.nets.contains(pin.net_name)) continue;
+            if (pin.electrical_type == "open_collector") b.nets.at(pin.net_name).open_drain = true;
+            if (ref == b.mcu && !b.pins.contains(c))
+                return refuse("schematic.missing", file, "Supply the MCU pin record.", c, pin.net_name);
+        }
+        if (!ref.starts_with('R') || part.pins.size() != 2) continue;
+        for (unsigned i : {0u, 1u}) {
+            const auto& a = part.pins[i];
+            const auto& z = part.pins[1 - i];
+            if (!b.nets.contains(a.net_name) || !b.nets.contains(z.net_name)) continue;
+            auto supply = [&](const std::string& net) {
+                auto kind = b.nets.at(net).kind;
+                return kind == Kind::power || kind == Kind::ground;
+            };
+            if (supply(a.net_name) || !supply(z.net_name)) continue;
+            auto value = parse_passive_value(part.value, ref);
+            if (!value || !value->resistance_ohm)
+                return refuse("pull.unassessed", file, "Supply the resistance.", {ref, a.number});
+            b.fitted.try_emplace(ref, part.value);
+            b.pins.try_emplace(Contact{ref, a.number}, Pin{a.net_name});
+            b.pins.try_emplace(Contact{ref, z.number}, Pin{z.net_name});
+            b.pulls.push_back({{ref, a.number}, {ref, z.number}, *value->resistance_ohm});
+        }
+    }
+    for (auto& [c, pin] : b.pins) {
+        if (!pins.contains(c) || pins.at(c).net_name != pin.net)
+            return refuse("schematic.net", file, "Check the fitted pin and net.", c, pin.net);
+        const auto& name = pins.at(c).name;
+        if (c.ref == b.mcu && !pin.port.empty() && name != pin.port)
+            return refuse("schematic.port", file, "Check the MCU port.", c, pin.net);
+        if (c.ref != b.mcu && pin.signal.empty()) pin.signal = name;
+    }
+    return {};
+}
 } // namespace
+
+Guide generate_project(const BenchProject& project, Board board, const Database& db) {
+    Guide blocked;
+    try {
+        const auto sheet = extract_schematic_netlist_memory(project.root_sheet, project.sheets);
+        const auto status = inspect_sheet(sheet, project.root_sheet, board, true);
+        if (status.findings.empty()) return generate_on_pcb(project.pcb, board, db, project.firmware);
+        for (const auto& f : status.findings) blocked.refusals.push_back(f.code + " " + f.detail);
+    } catch (const std::exception& error) {
+        blocked.refusals.push_back(error.what());
+    }
+    return blocked;
+}
 
 Report analyse_project(const Project& project, Board b, const Database& db) {
     std::string file;
@@ -53,41 +115,8 @@ Report analyse_project(const Project& project, Board b, const Database& db) {
         for (const auto& name : project.child_sheets) sheets.emplace(name, load(name));
         file = project.root_sheet;
         const auto sheet = extract_schematic_netlist_memory(file, sheets);
-        std::map<Contact, SchematicComponentPin> pins;
-        b.pulls.clear();
-        for (const auto& part : sheet.components) {
-            if (part.dnp) continue;
-            const auto& ref = part.reference;
-            if (ref == b.mcu && (!b.fitted.contains(ref) || b.fitted.at(ref) != part.value))
-                return refuse("schematic.part", file, "Check the exact fitted MCU part.", {ref, ""});
-            for (const auto& pin : part.pins) {
-                Contact c{ref, pin.number};
-                if (!pins.emplace(c, pin).second)
-                    return refuse("schematic.duplicate", file, "Check the pin number.", c);
-                if (!b.nets.contains(pin.net_name)) continue;
-                if (pin.electrical_type == "open_collector") b.nets.at(pin.net_name).open_drain = true;
-                if (ref == b.mcu && !b.pins.contains(c))
-                    return refuse("schematic.missing", file, "Supply the MCU pin record.", c, pin.net_name);
-            }
-            if (!ref.starts_with('R') || part.pins.size() != 2) continue;
-            for (unsigned i : {0u, 1u}) {
-                const auto& a = part.pins[i];
-                const auto& z = part.pins[1 - i];
-                if (!b.nets.contains(a.net_name) || !b.nets.contains(z.net_name)) continue;
-                auto supply = [&](const std::string& net) {
-                    auto kind = b.nets.at(net).kind;
-                    return kind == Kind::power || kind == Kind::ground;
-                };
-                if (supply(a.net_name) || !supply(z.net_name)) continue;
-                auto value = parse_passive_value(part.value, ref);
-                if (!value || !value->resistance_ohm)
-                    return refuse("pull.unassessed", file, "Supply the resistance.", {ref, a.number});
-                b.fitted.try_emplace(ref, part.value);
-                b.pins.try_emplace(Contact{ref, a.number}, Pin{a.net_name});
-                b.pins.try_emplace(Contact{ref, z.number}, Pin{z.net_name});
-                b.pulls.push_back({{ref, a.number}, {ref, z.number}, *value->resistance_ohm});
-            }
-        }
+        auto status = inspect_sheet(sheet, file, b, false);
+        if (!status.findings.empty()) return status;
         const auto pcb = read_dsn(load(project.pcb_dsn));
         if (!pcb.pins_not_found.empty())
             return refuse("pcb.missing", file, "Resolve the PCB pins.");
@@ -99,12 +128,6 @@ Report analyse_project(const Project& project, Board b, const Database& db) {
                 return refuse("pcb.duplicate", file, "Select a unique pad.", c);
         }
         for (auto& [c, pin] : b.pins) {
-            if (!pins.contains(c) || pins.at(c).net_name != pin.net)
-                return refuse("schematic.net", project.root_sheet, "Check the fitted pin and net.", c, pin.net);
-            const auto& name = pins.at(c).name;
-            if (c.ref == b.mcu && !pin.port.empty() && name != pin.port)
-                return refuse("schematic.port", project.root_sheet, "Check the MCU port.", c, pin.net);
-            if (c.ref != b.mcu && pin.signal.empty()) pin.signal = name;
             if (!pads.contains(c))
                 return refuse("pcb.missing", file, "Add the pad.", c, pin.net);
             const auto& pad = pcb.pads.at(pads.at(c));

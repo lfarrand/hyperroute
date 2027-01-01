@@ -364,6 +364,28 @@ python3 tools/interface_diff.py unit.kicad_pcb --variants A B --router build/hyp
 Each new directory contains a JSON report, a Markdown summary and a CSV form for the reviewer.
 The tool reads the schematic and the PCB. A pin match does not prove firmware compatibility or electrical function.
 
+### Prepare a board for its first power test
+
+Use the C++ library in `include/kr/ai_bringup_test_gen.hpp`.
+Give `kr::bringup::generate_project` the saved schematic, PCB, firmware,
+fitted parts, rated power tree and pin database. See Item 828 in
+[the architecture guide](docs/ARCHITECTURE.md) for the input limits.
+Stop if the guide has refusals. Open the saved HTML guide locally.
+Select a step to see the probe position and layer. Use
+`kr::bringup::audit_fixture` to check the fixture and get a board copy
+with test pads that passed KiCad 10.0.9 DRC.
+
+Save the generated Python text as `bench.py`. Check it before use.
+
+```bash
+python3 tools/check_bench_script.py bench.py
+python3 bench.py --simulate
+```
+
+Check the commands and the hardware trips on a dummy load first.
+Use independent hardware protection. The operator must verify the probe
+connections and the bus responses.
+
 ### Check a cable between assemblies
 
 Prepare a local JSON manifest as specified in the cable section of docs/USER_GUIDE.md.

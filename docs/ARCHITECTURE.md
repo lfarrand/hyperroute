@@ -11835,6 +11835,60 @@ The map cannot identify a unique fault.
     with power off. Set each input current limit and voltage trip before the
     ramp. Check each rail before the next stage. Stop on any failure. The
     checker does not control instruments or certify safe operation.
+- **Bring-up and fixture checks (Item 828).** Use the library in
+  `include/kr/ai_bringup_test_gen.hpp`. Give `generate_project` a `BenchProject`
+  with the KiCad sheets, PCB and active firmware text from one saved revision.
+  Supply the fitted reference-to-value map, MCU database, approved probe faces,
+  net roles, driver limits and power tree as for Item 822. Set `Pin::accessible`
+  only for a physically accessible face. The project reader in
+  `src/ai_hw_fw_project.cpp` checks the schematic and fitted values.
+  `src/ai_bringup_test_gen.cpp` replaces input coordinates with native PCB
+  coordinates. It checks one pad per selected pin, its net, surface copper,
+  mask opening and board outline. It accepts standard round, oval, rectangular
+  and round-corner pads with no offset or custom stack. A missing contact,
+  rating or firmware assignment stops the guide and the script. Treat
+  `Guide::refusals` as unassessed. The lower level `generate` call trusts
+  prepared pin positions. Use the project call for a finished board.
+  - Save `Guide::html` locally. Select a step to mark its probe in the SVG
+    board view. The view shows pad centres and straight tracks from the front.
+    Check the layer before you put a probe on the board. The view does not
+    show a complete fabrication plot. The pad index counts all PCB pads in
+    file order. It applies only to this revision.
+  - Give `audit_fixture` the board, project and rule bytes, the classified
+    nets and the Item 610 fixture data. Use the default runner for live DRC.
+    The audit uses `audit_test_access` for existing and new targets. Missing
+    body outlines stop placement. Unknown heights use the worst clearance.
+    Use one closed outline. The search checks 33 positions per straight
+    surface trace and tests up to 32 sites per net in clearance order.
+    It rounds to 1 nm. The minimum pad diameter is 1 mm. The minimum edge
+    and copper gaps are 0.5 and 0.25 mm. Larger fixture limits apply.
+    Boxes around zones, keepouts, cutouts, pads, vias, arcs and courtyards
+    can exclude usable space. A search can find no site on a feasible board.
+    Only the complete copy with zero violations and zero opens in KiCad
+    10.0.9 can enter `FixtureAudit::preview`. Check project rules and saved
+    fills first. The audit does not edit the PCB or refill zones.
+  - Save `Guide::python` and check it with `tools/check_bench_script.py`
+    from the same revision. The checker parses the Python syntax tree and
+    compares the control code with the generator. It checks the rail limits
+    and order. It cannot authenticate board data. Use Python 3.10 or later.
+    Run the simulation before you use local USB instruments with PyVISA.
+    Use one single-output supply per input. Check that VOLT:PROT arms OVP
+    and that the supply supports trip queries and exact setpoint readback.
+    The script checks ten voltage increments under the initial current limit.
+    It checks the DC voltage before the next rail. For a sequence capture,
+    use one scope channel per rail. Check the delay command, rising thresholds
+    and trigger settings on the scope. Use channel 1 for ripple and activity.
+    The operator supplies bus traffic and checks protocol results. The script
+    checks signal amplitude and both bus edges. It does not write bus registers.
+    Each exit requests output shutdown in reverse order. Software cannot
+    guarantee shutdown after a cable fault or a process failure. Use independent
+    hardware protection and an emergency disconnect.
+  - `tests/test_ai_bringup_fixture.cpp` checks the fixture and the copy.
+    Set `KR_TEST_BRINGUP=1` to run the live test. The native guide tests in
+    `tests/test_phase_cp_hw_fw_bringup.cpp` also export the scripts when
+    built with `KR_CP_EXPORT`. Set `KR_BENCH_SCRIPT` to the exported
+    `sequence.py` for `tests/python/test_bench_script.py`. Without that
+    variable the tests use the same script template with local fixture data.
 - The read-only cut audit in `src/cut_capacity.cpp` (item 847) checks pad and via
   channels before SQP and on request from the CLI. It orders crossings by exact
   fractions and tests the via cell when a channel is too narrow. It uses disks

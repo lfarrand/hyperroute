@@ -357,6 +357,10 @@ TEST_CASE("CP script guards every enable with explicit current limit, OVP and re
     CHECK(s == e.guide().python);
 #ifdef KR_CP_EXPORT
     std::ofstream("bench.py", std::ios::binary) << s;
+    Example multi;
+    second_rail(multi.board);
+    multi.board.rails[1].requires_rail = "VCC";
+    std::ofstream("sequence.py", std::ios::binary) << multi.guide().python;
     std::ofstream("guide.json", std::ios::binary) << guide.json;
 #endif
 }
@@ -755,5 +759,107 @@ TEST_CASE("822 gives the same evidence with one and four callers", "[item822]") 
 #ifdef KR_CP_EXPORT
     std::ofstream("item822.txt", std::ios::binary) << serial;
 #endif
+}
+
+TEST_CASE("828 resolves the board view from the finished schematic and PCB", "[item828]") {
+    Example e;
+    auto& b = e.board;
+    b.ground = {"J1", "2"};
+    const Contact rx{"U1", "2"};
+    b.pins = {{tx, {"TX", Probe{0, 0, "F.Cu"}, "PA1", "UART1_TX", "VCC"}},
+              {rx, {"RX", Probe{0, 0, "F.Cu"}, "PA2", "UART1_RX", "VCC"}},
+              {connector, {"VCC", Probe{0, 0, "B.Cu"}}}, {b.ground, {"GND", Probe{0, 0, "B.Cu"}}}};
+    b.rails.front().sense = connector;
+    b.fitted = {{"U1", "MCU-A"}, {"J1", "IN"}};
+    b.nets = {{"VCC", {Kind::power}}, {"GND", {Kind::ground}},
+              {"TX", {Kind::uart}}, {"RX", {Kind::uart}}};
+    kr::SchematicProjectSpec spec;
+    spec.project_name = "test";
+    auto& sheet = spec.root_sheet;
+    auto lib = *kr::builtin_schematic_lib_symbol("Device:R");
+    lib.lib_id = "Test:MCU";
+    lib.pins[0].name = "PA1";
+    lib.pins[1].name = "PA2";
+    sheet.lib_symbols.push_back(lib);
+    for (const auto& [ref, value] : b.fitted) {
+        kr::SchematicSymbol symbol;
+        symbol.reference = ref;
+        symbol.value = value;
+        const bool mcu = ref == "U1";
+        const double x = mcu ? 50.8 : 76.2;
+        symbol.x_mm = x;
+        symbol.y_mm = 50.8;
+        symbol.lib_id = mcu ? "Test:MCU" : "Device:R";
+        sheet.symbols.push_back(symbol);
+        sheet.global_labels.push_back({mcu ? "TX" : "VCC", "passive", x, 50.8 - 3.81, 0, 1.27, "left", {}});
+        sheet.global_labels.push_back({mcu ? "RX" : "GND", "passive", x, 50.8 + 3.81, 0, 1.27, "left", {}});
+    }
+    BenchProject project;
+    project.root_sheet = sheet.file_name;
+    project.sheets[sheet.file_name] = kr::generate_schematic_project(spec).front().content;
+    project.firmware = {{"board.h", "#define UART1_TX_PIN PA1\n#define UART1_RX_PIN PA2\n"}};
+    project.pcb = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+ (gr_rect (start 0 0) (end 24 12) (stroke (width 0.1) (type default)) (fill no) (layer "Edge.Cuts"))
+ (footprint "MCU" (layer "F.Cu") (at 4 5 90)
+  (property "Reference" "U1") (property "Value" "MCU-A")
+  (pad "1" smd rect (at 1 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "TX"))
+  (pad "2" smd rect (at -1 0) (size 1 1) (layers "F.Cu" "F.Mask") (net "RX")))
+ (footprint "IN" (layer "B.Cu") (at 21 6)
+  (property "Reference" "J1") (property "Value" "IN")
+  (pad "1" smd circle (at 0 0) (size 1 1) (layers "B.Cu" "B.Mask") (net "VCC"))
+  (pad "2" smd circle (at -3 0) (size 1 1) (layers "B.Cu" "B.Mask") (net "GND")))))";
+    auto run = [&] { return generate_project(project, b, e.db); };
+    auto guide = run();
+    INFO((guide.refusals.empty() ? "" : guide.refusals[0]));
+    REQUIRE(guide.refusals.empty());
+    REQUIRE(guide.steps.size() == 7);
+    const auto pcb = kr::read_kicad_pcb(project.pcb);
+    for (std::size_t i = 0; i < guide.steps.size(); ++i) {
+        const auto& a = guide.steps[i].at;
+        const auto& pin = pcb.find_footprint(a.contact.ref)->pads.at(std::stoul(a.contact.pin) - 1);
+        CHECK(pin.net_name == a.net);
+        CHECK(pin.on_layer(a.probe.layer));
+        CHECK(a.probe.x_mm == pin.position_um.x / 1000);
+        CHECK(a.probe.y_mm == pin.position_um.y / 1000);
+        CHECK(a.probe.pad_index.has_value());
+        auto id = "probe" + std::to_string(i);
+        CHECK(guide.html.find("href='#" + id + "'") != std::string::npos);
+        CHECK(guide.html.find("id='" + id + "'") != std::string::npos);
+    }
+    CHECK(guide.html.find(".probe:target") != std::string::npos);
+    CHECK(guide.html.find("cx='21' cy='6'") != std::string::npos);
+    auto replay = [&] {
+        auto g = run();
+        return g.html + g.markdown + g.json + g.python;
+    };
+    const auto serial = replay();
+    for (int i = 0; i < 3; ++i) {
+        CHECK(replay() == serial);
+        std::vector<std::future<std::string>> jobs;
+        for (int j = 0; j < 4; ++j) jobs.push_back(std::async(std::launch::async, replay));
+        for (auto& job : jobs) CHECK(job.get() == serial);
+    }
+#ifdef KR_CP_EXPORT
+    std::ofstream("guide.html", std::ios::binary) << guide.html;
+    std::ofstream("native.py", std::ios::binary) << guide.python;
+    std::ofstream("replay", std::ios::binary) << serial;
+#endif
+    SECTION("Missing pin") { project.pcb.replace(project.pcb.find("pad \"1\""), 7, "pad \"9\""); }
+    SECTION("Missing connector") { project.pcb.replace(project.pcb.find("J1"), 2, "J9"); }
+    SECTION("Missing test point") { b.rails.front().sense = {"TP99", "1"}; }
+    SECTION("Missing rating") { b.rails.front().ovp_v = 0; }
+    SECTION("Wrong voltage") { b.rails.front().nominal_v = 12; }
+    SECTION("Covered pad") { project.pcb.replace(project.pcb.find("B.Mask"), 6, "B.Paste"); }
+    SECTION("Wrong net") { project.pcb.replace(project.pcb.find("VCC"), 3, "GND"); }
+    SECTION("Unfitted connector") { project.pcb.insert(project.pcb.find("(at 21"), "(attr dnp) "); }
+    SECTION("Unknown BOM part") { b.fitted["U1"] = "MCU-B"; }
+    SECTION("Missing sheet") { project.sheets.clear(); }
+    SECTION("Stale pinout") { project.firmware.front().text.clear(); }
+    auto failed = run();
+    REQUIRE_FALSE(failed.refusals.empty());
+    CHECK(failed.html.empty());
+    CHECK(failed.steps.empty());
+    CHECK(failed.python.empty());
 }
 } // namespace
