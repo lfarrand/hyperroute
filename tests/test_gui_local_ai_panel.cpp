@@ -1115,6 +1115,10 @@ TEST_CASE_METHOD(Workspace, "A dropped folder and the project yield clickable of
     auto index = panel.datasheet_index();
     REQUIRE(index->diagnostics.at(0).code == "invalid_pdf");
     CHECK_FALSE(fs::exists(project / ".hyperroute-memory.json"));
+    panel.drop(vendor);
+    wait([&] { return panel.datasheet_index() != index; });
+    CHECK(panel.datasheet_index()->parsed == 0);
+    CHECK(panel.datasheet_index()->cache_hits == 2);
     CHECK_FALSE(fs::exists(project / (input_sha256(bytes) + ".pdf")));
     auto hits = rag::query(*index, {"VIN", "BX4508", "1"});
     REQUIRE(hits.size() == 1);
@@ -1151,10 +1155,15 @@ TEST_CASE_METHOD(Workspace, "A dropped folder and the project yield clickable of
     CHECK(quoted.contains("theta_JC 7 C/W"));
     std::ofstream(source, std::ios::binary) << "edited";
     CHECK_FALSE(panel.open_citation(pin));
-    CHECK(panel.status().find("source_changed") != std::string::npos);
+    CHECK(panel.status().find("PDF changed") != std::string::npos);
     fs::remove(source);
     CHECK_FALSE(panel.open_citation(pin));
-    CHECK(panel.status().find("missing_or_unreadable_pdf") != std::string::npos);
+    CHECK(panel.status().find("missing or unreadable") != std::string::npos);
+    CHECK_FALSE(panel.citation_preview());
+    panel.drop(vendor);
+    wait([&] { return panel.datasheet_index()->chunks.empty(); });
+    CHECK_FALSE(panel.open_citation(pin));
+    CHECK(panel.status().find("no longer") != std::string::npos);
     panel.drop("//server/share");
     render();
     CHECK(panel.status().find("unsafe") != std::string::npos);
@@ -1208,3 +1217,80 @@ TEST_CASE_METHOD(Workspace, "The schematic alone supplies a project and a local 
     CHECK_FALSE(frame.ctx->OpenPopupStack.empty());
     CHECK(editor.selected()->datasheet == symbol.datasheet);
 }
+
+#if defined(__APPLE__) && defined(__BLOCKS__)
+#ifndef GL_SILENCE_DEPRECATION
+#define GL_SILENCE_DEPRECATION
+#endif
+#include <GLFW/glfw3.h>
+#include "imgui_impl_opengl3.h"
+
+TEST_CASE_METHOD(Workspace, "Core Graphics renders the cited PDF row at the centre of the texture", "[gui_rag]") {
+    Frame frame;
+    if (!glfwInit()) SKIP("No macOS window server");
+    struct Window {
+        bool renderer = false;
+        ~Window() {
+            if (renderer) ImGui_ImplOpenGL3_Shutdown();
+            glfwTerminate();
+        }
+    } window;
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+    glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 2);
+    glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+    glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GL_TRUE);
+    auto* handle = glfwCreateWindow(800, 600, "PDF verification", nullptr, nullptr);
+    if (!handle) SKIP("No macOS OpenGL context");
+    glfwMakeContextCurrent(handle);
+    window.renderer = ImGui_ImplOpenGL3_Init("#version 150");
+    REQUIRE(window.renderer);
+    GuiDocument doc;
+    GuiPcb view;
+    GuiLocalAiPanel panel;
+    std::ofstream(root / "part.pdf", std::ios::binary) << file_bytes(tree({
+        "BT /F1 12 Tf 80 540 Td (First page) Tj ET",
+        "BT /F1 12 Tf 80 540 Td (R_thetaJC 7 C/W) Tj ET"}));
+    panel.drop(root);
+    auto render = [&] {
+        ImGui_ImplOpenGL3_NewFrame();
+        frame.render(panel, doc, view);
+    };
+    const auto timeout = std::chrono::steady_clock::now() + std::chrono::seconds(15);
+    do {
+        render();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    } while (!panel.datasheet_index() && std::chrono::steady_clock::now() < timeout);
+    auto index = panel.datasheet_index();
+    REQUIRE(index);
+    const auto& row = index->chunks.at(1);
+    CHECK(row.citation.page == 2);
+    REQUIRE(panel.open_citation(row.citation));
+    render();
+    render();
+    GLuint texture = 0;
+    for (auto* list : ImGui::GetDrawData()->CmdLists)
+        for (const auto& cmd : list->CmdBuffer)
+            if (cmd.TextureId != ImGui::GetIO().Fonts->TexID && cmd.TextureId)
+                texture = static_cast<GLuint>(cmd.TextureId);
+    REQUIRE(texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    GLint w = 0, h = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &w);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &h);
+    auto zoom = kr::datasheet_rag::zoom_to(row, w, h);
+    REQUIRE(zoom);
+    const auto [left, top, right, bottom] = zoom->project(row.citation);
+    std::vector<unsigned char> rgba(static_cast<std::size_t>(w) * h * 4);
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+    REQUIRE(glGetError() == GL_NO_ERROR);
+    int inside = 0, outside = 0;
+    for (int y = 0; y < h; ++y) for (int x = 0; x < w; ++x) {
+        if (rgba[(y * w + x) * 4] > 128) continue;
+        if (x >= left && x <= right && y >= top && y <= bottom) ++inside;
+        else ++outside;
+    }
+    CHECK(inside > 100);
+    CHECK(outside < inside / 10);
+}
+#endif

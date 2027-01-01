@@ -368,6 +368,7 @@ TEST_CASE("Standalone thermal rows and pad dimensions keep their own evidence", 
     CHECK(find_row(data, "R_thetaJA 20 C/W").typical == 20);
     CHECK(find_row(data, "R_thetaJA 30 C/W").typical == 30);
     CHECK(find_row(data, "R_thetaJC 8 K/W").kind == Kind::ThetaJC);
+    CHECK(find_row(data, "R_thetaJC 8 K/W").unit == "K/W");
     CHECK(query(data, {"thermal resistance"}).size() == 3);
 }
 
