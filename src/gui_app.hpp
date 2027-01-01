@@ -13,6 +13,7 @@
 #include "gui_schematic_view.hpp"
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
+#include "kr/gui_interactive_router.hpp"
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
 #include "kr/gui_local_ai_panel.hpp"
@@ -183,6 +184,11 @@ private:
     std::optional<BoardSearchHit> board_hit_;
     GuiSchematicView schematic_;
     GuiPcb pcb_;
+    bool routing_ = false, route_pair_ = false;
+    int route_mode_ = 0;
+    CanvasRoute route_request_;
+    std::optional<GuiInteractiveRouter> route_;
+    std::string route_status_;
     bool board_view_ = false;
     std::string part_value_;
     std::string board_path_input_;

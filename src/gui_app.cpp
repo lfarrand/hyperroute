@@ -1459,6 +1459,10 @@ void GuiApp::render_sidebar(float width, float height) {
 }
 
 void GuiApp::sync_document_view(bool reset) {
+    route_.reset();
+    route_request_.corners.clear();
+    route_status_.clear();
+    if (reset) routing_ = false;
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     pcb_.load(snapshot, reset);
@@ -1753,7 +1757,27 @@ void GuiApp::render_canvas(float width, float height) {
     if (ImGui::Button("Fit")) pcb_.fit();
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
+    if (ImGui::Checkbox("Route", &routing_) || ImGui::IsKeyPressed(ImGuiKey_Escape) || document_.preview()) {
+        route_.reset();
+        route_request_.corners.clear();
+        route_status_.clear();
+        if (document_.preview()) routing_ = false;
+    }
+    ImGui::SameLine();
+    if (routing_) {
+        ImGui::SetNextItemWidth(150 * ui_scale());
+        ImGui::Combo("##RouteMode", &route_mode_, "Walkaround\0Hug and Push\0Push and Shove\0");
+        route_request_.mode = static_cast<PnsMode>(route_mode_);
+        ImGui::SameLine();
+        ImGui::Checkbox("Gloss", &route_request_.gloss);
+        ImGui::SameLine();
+        ImGui::BeginDisabled(route_.has_value());
+        if (ImGui::Checkbox("Pair", &route_pair_) && route_pair_) route_request_.arc = false;
+        ImGui::SameLine();
+        if (ImGui::Checkbox("Arc", &route_request_.arc) && route_request_.arc) route_pair_ = false;
+        ImGui::EndDisabled();
+        ImGui::TextUnformatted(route_status_.empty() ? "Select a pad, via or track end. Esc cancels." : route_status_.c_str());
+    } else ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (document_.path().empty()) ImGui::TextWrapped("Open a local board to inspect it.");
@@ -1771,7 +1795,9 @@ void GuiApp::render_canvas(float width, float height) {
             (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
         const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
-        if (!lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
+        const bool route_hover = routing_ && !lasso && ImGui::IsItemHovered() && !ImGui::IsKeyDown(ImGuiKey_Space);
+        const bool route_click = route_hover && ImGui::IsItemClicked();
+        if (!routing_ && !lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1835,6 +1861,47 @@ void GuiApp::render_canvas(float width, float height) {
         if (board_hit_ && board_hit_->target.has_position) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
+        }
+        if (routing_ && pcb_.active() < pcb_.layers().size()) {
+            const auto& layer = pcb_.layers()[pcb_.active()];
+            const auto cursor = pcb_.camera().world(pixel);
+            const auto anchor = route_anchor(pcb_.board(), layer, cursor, 10 / pcb_.camera().scale,
+                                             route_ ? route_->start().net : "");
+            const auto target = anchor ? anchor->point : cursor;
+            try {
+                if (!pcb_.visible(pcb_.active())) throw std::invalid_argument("Show the active layer.");
+                if (!route_ && route_click && anchor)
+                    route_.emplace(document_.snapshot(), *anchor, route_pair_);
+                if (route_) {
+                    const auto size_um = route_->dimensions(layer);
+                    route_status_ = route_->start().net + "  " + layer + "  Width " +
+                        std::to_string(size_um.width_um) + " um";
+                    if (size_um.gap_um) route_status_ += "  Gap " + std::to_string(*size_um.gap_um) + " um";
+                    const auto start = route_->start().point;
+                    const auto color = to_imu32(tokens_.accent_secondary_fg);
+                    draw->AddCircle(point(start), 6, color, 0, 2);
+                    if (route_hover && norm(target - start) > 0.001) {
+                        if (route_request_.arc && route_request_.corners.empty()) {
+                            route_status_ += "  Select the arc midpoint.";
+                            if (route_click) route_request_.corners.push_back(cursor);
+                        } else {
+                            const auto& edit = route_->preview(layer, target, route_request_);
+                            auto paint = [&](const KiCadSegment& s) {
+                                capsule(Shape::capsule(s.start_um, s.end_um, s.width_um / 2), color);
+                            };
+                            for (const auto& s : edit.add_segments) paint(s);
+                            for (const auto& a : edit.add_arcs)
+                                for (const auto& s : a.chords()) paint(s);
+                            if (route_click && anchor)
+                                document_action([&] { route_->commit(document_); });
+                            else if (route_click && !route_request_.arc && !route_pair_)
+                                route_request_.corners.push_back(cursor);
+                        }
+                    }
+                }
+            } catch (const std::exception& error) {
+                route_status_ = error.what();
+            }
         }
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
