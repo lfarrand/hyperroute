@@ -2655,20 +2655,20 @@ item's work can be done on a cloud machine.
 | 812 | Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention | CI, PC, Mac | ai_native_worker_main, ai_tool_reasoning_loop, ai_spatial_tools, ai_answer_verifier, tests | 620, 748, 755, 757, 772, 810 | done 2027-01-01 |
 | 813 | v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing | PC, Mac | tools/local_circuit_eval.py, tools/hrpack_registry.py, tools/ai_e2e_hardware_qa.py, tools/ai_release_dossier.py | 625, 634, 749, 766, 776, 778, 779, 810, 812 | open |
 | 814 | Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays | CI, PC, Mac | ai_vlm_board_critique, gui_local_ai_panel, gui_app, gui_schematic_view, tests | 752, 754, 762, 777, 810 | done 2027-01-01 |
-| 815 | Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas | CI, PC | ai_autofix_studio_bridge, ai_remediation_loop, gui_app, gui_local_ai_panel, tests | 736, 746, 754, 774, 784, 812 | open |
+| 815 | Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas | CI, PC | ai_autofix_studio_bridge, ai_remediation_loop, gui_app, gui_local_ai_panel, tests | 736, 746, 754, 774, 784, 812 | done 2027-01-01 |
 | 816 | Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design | CI | ai_watch_review_pack, ai_ambient_coach, ai_prompt_refiner, tools/prompt_studio_ui.py, tests | 750, 751, 772, 775, 784, 812 | done 2027-01-01 |
 | 817 | Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations | CI | ai_bom_datasheet_indexer, gui_local_ai_panel, gui_schematic_editor, tests | 653, 756, 771, 777 | done 2027-01-01 |
 | 818 | Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation | CI, PC, Mac | ai_house_style_learner, ai_project_memory, gui_local_ai_panel, tools/ai_lora_trainer.py, tests | 632, 634, 753, 777, 813 | open |
 | 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | in progress |
 | 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | open |
-| 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | open |
+| 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | done 2027-01-01 |
 | 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | done 2027-01-01 |
 | 823 | Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, spice_sim, capacitor_eol_aging, tests | 642, 771, 799, 812, 817 | done 2027-01-01 |
 | 824 | Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards | CI, PC | ai_remediation_loop, ai_portfolio_selector, ai_autofix_studio_bridge, tests | 280, 627, 746, 786, 812, 815 | open |
 | 825 | Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates | CI, PC, Mac | ai_vlm_board_critique, ai_visual_lasso, inductor_stray_nearfield, cascaded_tdr_correlator, tests | 752, 798, 802, 814, 815 | open |
 | 826 | Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview | CI | ai_copilot_controller, constraint_workbook, gui_app, tests | 598, 654, 748, 812, 819 | open |
 | 827 | Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews | CI | fab_profile_audit, assembly_variant, ai_autofix_studio_bridge, tests | 607, 616, 703, 812, 815 | open |
-| 828 | Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator | CI | ai_engineering_workflows, dft_coverage, ai_spatial_tools, tests | 610, 757, 758, 812, 822 | open |
+| 828 | Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator | CI | ai_engineering_workflows, dft_coverage, ai_spatial_tools, tests | 610, 757, 758, 812, 822 | done 2027-01-01 |
 | 829 | Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card | CI, PC, Mac | ai_project_memory, ai_house_style_learner, ai_provenance_ledger, gui_local_ai_panel, tests | 634, 738, 753, 813, 818 | open |
 | 830 | Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration | CI, Mac | exact_raster, fdtd_metal, studio_gpu_path_tracer_metal, tests | 202, 212, 213, 216, 546 | open |
 | 831 | Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD | CI, Mac | sparse_lu_accelerate, exact_copper_simd_neon, thermal_dc, tests | 296, 297, 573 | open |
@@ -2679,7 +2679,7 @@ item's work can be done on a cloud machine.
 | 836 | Long-tail wave bottleneck elimination: deterministic LPT longest-net-first wave scheduling, intra-net parallel bidirectional bucketed A*, and pre-built per-wave class-occupancy bitplanes | CI, PC | router_wave, router_search, heuristic, tests | 81, 95, 208, 290, 294 | open |
 | 837 | Unified first-run hardware auto-calibrator (--calibrate-hw) selecting verified Class A/B/C/D CPU/GPU backends per board-size threshold with cached host profile and --report provenance | CI, PC, Mac | gpu_capability, cli, tests | 202, 210, 830, 832, 835 | open |
 | 838 | Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews | CI | ai_copilot_controller, ai_autofix_studio_bridge, gui_app, tests | 786, 811, 815, 826 | open |
-| 839 | Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays | CI, PC, Mac | ai_vlm_board_critique, ai_bom_datasheet_indexer, tests | 771, 814, 817, 823 | open |
+| 839 | Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays | CI, PC, Mac | ai_vlm_board_critique, ai_bom_datasheet_indexer, tests | 771, 814, 817, 823 | done 2027-01-01 |
 | 840 | Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance | CI | ai_project_memory, ai_provenance_ledger, ai_watch_review_pack, tests | 815, 816, 822, 826 | open |
 | 841 | Hands-free air-gapped offline lab voice companion (whisper.cpp) for probe-mode canvas zooming and timestamped .hrvault bring-up logging | CI, PC, Mac | ai_native_runtime, ai_engineering_workflows, gui_local_ai_panel, tests | 810, 825, 828, 829 | open |
 | 842 | Glass-Box verification proof strip with one-click raw-evidence jumps and persistent Correct-and-Pin to .hrvault feedback with SQLite VACUUM zero-residual compaction | CI | ai_provenance_ledger, ai_project_memory, gui_local_ai_panel, tests | 588, 812, 829 | open |
@@ -3600,7 +3600,6 @@ Beside the waves: item 7 in a separate visible editor session.
     - **813** v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing (follows 625, 634, 749, 766, 776, 778, 779, 810, 812).
     <!-- 814 -->
     <!-- 815 -->
-    - **815** Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas (follows 736, 746, 754, 774, 784, 812).
     <!-- 816 -->
     <!-- 817 -->
     <!-- 818 -->
@@ -3610,7 +3609,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 820 -->
     - **820** 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure (follows 765, 777, 780, 785, 790, 811, 814, 815).
     <!-- 821 -->
-    - **821** Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs (follows 755, 773, 810).
 
 38. **Wave 38.** Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory.
     <!-- 822 -->
@@ -3624,7 +3622,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 827 -->
     - **827** Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews (follows 607, 616, 703, 812, 815).
     <!-- 828 -->
-    - **828** Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator (follows 610, 757, 758, 812, 822).
     <!-- 829 -->
     - **829** Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card (follows 634, 738, 753, 813, 818).
 
@@ -3650,7 +3647,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 838 -->
     - **838** Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews (follows 786, 811, 815, 826).
     <!-- 839 -->
-    - **839** Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays (follows 771, 814, 817, 823).
     <!-- 840 -->
     - **840** Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance (follows 815, 816, 822, 826).
     <!-- 841 -->
@@ -4705,12 +4701,9 @@ flowchart LR
     %% 805
     %% 809
   %% Lane: Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup
-  subgraph local_ai_lfarrand_llama_cpp_runtime_and_auto_pilot_setup ["Lane: Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup"]
     %% 810
     %% 811
     %% 821
-    i821["821 Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs"]
-  end
   %% Lane: Local AI deterministic tool orchestrator and v8 qualification
   subgraph local_ai_deterministic_tool_orchestrator_and_v8_qualification ["Lane: Local AI deterministic tool orchestrator and v8 qualification"]
     %% 812
@@ -4718,12 +4711,9 @@ flowchart LR
     i813["813 v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing"]
   end
   %% Lane: Canvas-first visual VLM, ghost diff, and quiet co-design
-  subgraph canvas_first_visual_vlm_ghost_diff_and_quiet_co_design ["Lane: Canvas-first visual VLM, ghost diff, and quiet co-design"]
     %% 814
     %% 815
-    i815["815 Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas"]
     %% 816
-  end
   %% Lane: Offline datasheet RAG and workspace house-style memory
   subgraph offline_datasheet_rag_and_workspace_house_style_memory ["Lane: Offline datasheet RAG and workspace house-style memory"]
     %% 817
@@ -4757,7 +4747,6 @@ flowchart LR
   %% Lane: Interactive bring-up test scripts and air-gapped institutional vault
   subgraph interactive_bring_up_test_scripts_and_air_gapped_institutional_vault ["Lane: Interactive bring-up test scripts and air-gapped institutional vault"]
     %% 828
-    i828["828 Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator"]
     %% 829
     i829["829 Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card"]
   end
@@ -4794,7 +4783,6 @@ flowchart LR
     %% 838
     i838["838 Instant canvas Command Bar (Ctrl+K / Cmd+K) and sub-50 ms context-aware radial micro-actions with live hover Ghost Diff previews"]
     %% 839
-    i839["839 Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays"]
     %% 840
     i840["840 Living schematic-to-PCB Design-Intent Contracts (.hrintent.json) with continuous intent-drift guardrails, Ghost Fixes, and ECO changelog provenance"]
   end
@@ -6545,7 +6533,6 @@ flowchart LR
   %% 820 follows 811
   %% 820 follows 814
   %% 820 follows 815
-  i815 --> i820
   %% 821 follows 755
   %% 821 follows 773
   %% 821 follows 810
@@ -6563,13 +6550,11 @@ flowchart LR
   %% 824 follows 786
   %% 824 follows 812
   %% 824 follows 815
-  i815 --> i824
   %% 825 follows 752
   %% 825 follows 798
   %% 825 follows 802
   %% 825 follows 814
   %% 825 follows 815
-  i815 --> i825
   %% 826 follows 598
   %% 826 follows 654
   %% 826 follows 748
@@ -6581,7 +6566,6 @@ flowchart LR
   %% 827 follows 703
   %% 827 follows 812
   %% 827 follows 815
-  i815 --> i827
   %% 828 follows 610
   %% 828 follows 757
   %% 828 follows 758
@@ -6649,7 +6633,6 @@ flowchart LR
   %% 838 follows 786
   %% 838 follows 811
   %% 838 follows 815
-  i815 --> i838
   %% 838 follows 826
   i826 --> i838
   %% 839 follows 771
@@ -6657,7 +6640,6 @@ flowchart LR
   %% 839 follows 817
   %% 839 follows 823
   %% 840 follows 815
-  i815 --> i840
   %% 840 follows 816
   %% 840 follows 822
   %% 840 follows 826
@@ -6666,7 +6648,6 @@ flowchart LR
   %% 841 follows 825
   i825 --> i841
   %% 841 follows 828
-  i828 --> i841
   %% 841 follows 829
   i829 --> i841
   %% 842 follows 588
@@ -6680,12 +6661,10 @@ flowchart LR
   %% 843 follows 819
   i819 --> i843
   %% 844 follows 815
-  i815 --> i844
   %% 844 follows 822
   %% 844 follows 827
   i827 --> i844
   %% 844 follows 828
-  i828 --> i844
   %% 844 follows 829
   i829 --> i844
   %% 847 follows 391
@@ -6743,7 +6722,6 @@ flowchart LR
   %% 862 follows 582
   %% 862 follows 536
   %% 862 follows 815
-  i815 --> i862
   %% 863 follows 598
   %% 863 follows 599
   %% 863 follows 654
@@ -6987,7 +6965,6 @@ flowchart LR
   %% 905 follows 439
   %% 905 follows 785
   %% 905 follows 815
-  i815 --> i905
   %% 905 follows 861
   i861 --> i905
   %% 906 follows 637
@@ -7016,7 +6993,6 @@ flowchart LR
   %% 912 follows 645
   %% 912 follows 751
   %% 912 follows 815
-  i815 --> i912
   %% 912 follows 816
   %% 912 follows 824
   i824 --> i912
@@ -7055,7 +7031,6 @@ flowchart LR
   %% 920 follows 755
   %% 920 follows 812
   %% 920 follows 815
-  i815 --> i920
   %% 920 follows 819
   i819 --> i920
   %% 920 follows 838
@@ -7079,7 +7054,6 @@ flowchart LR
   %% 922 follows 844
   i844 --> i922
   %% 923 follows 815
-  i815 --> i923
   %% 923 follows 824
   i824 --> i923
   %% 923 follows 838
@@ -7104,7 +7078,6 @@ flowchart LR
   %% 925 follows 818
   i818 --> i925
   %% 925 follows 821
-  i821 --> i925
   %% 925 follows 843
   i843 --> i925
   %% 926 follows 558
@@ -7274,7 +7247,6 @@ flowchart LR
   %% 950 follows 949
   %% 951 follows 785
   %% 951 follows 839
-  i839 --> i951
   %% 951 follows 920
   i920 --> i951
   %% 951 follows 922
@@ -7325,7 +7297,6 @@ flowchart LR
   i924 --> i956
   %% 957 follows 737
   %% 957 follows 839
-  i839 --> i957
   %% 957 follows 840
   i840 --> i957
   %% 957 follows 922
@@ -7335,7 +7306,6 @@ flowchart LR
   %% 958 follows 769
   %% 958 follows 811
   %% 958 follows 821
-  i821 --> i958
   %% 958 follows 920
   i920 --> i958
   %% 958 follows 922
@@ -7410,7 +7380,6 @@ flowchart LR
   %% 965 follows 825
   i825 --> i965
   %% 965 follows 828
-  i828 --> i965
   %% 965 follows 956
   i956 --> i965
   %% 966 follows 541
@@ -7483,7 +7452,6 @@ flowchart LR
   %% 972 follows 694
   %% 972 follows 784
   %% 972 follows 828
-  i828 --> i972
   %% 972 follows 942
   i942 --> i972
   %% 973 follows 610
@@ -7528,7 +7496,6 @@ flowchart LR
   %% 976 follows 672
   %% 976 follows 676
   %% 976 follows 828
-  i828 --> i976
   %% 976 follows 893
   %% 976 follows 944
   i944 --> i976
@@ -7601,12 +7568,10 @@ flowchart LR
   %% 981 follows 847
   i847 --> i981
   %% 982 follows 815
-  i815 --> i982
   %% 982 follows 852
   i852 --> i982
   %% 983 follows 426
   %% 983 follows 815
-  i815 --> i983
   %% 983 follows 861
   i861 --> i983
   %% 983 follows 909
@@ -7617,7 +7582,6 @@ flowchart LR
   %% 984 follows 650
   %% 984 follows 741
   %% 984 follows 815
-  i815 --> i984
   %% 985 follows 456
   %% 985 follows 730
   %% 985 follows 771
@@ -7644,7 +7608,6 @@ flowchart LR
   %% 989 follows 619
   %% 989 follows 681
   %% 989 follows 815
-  i815 --> i989
   %% 989 follows 827
   i827 --> i989
   %% 990 follows 264
@@ -7666,7 +7629,6 @@ flowchart LR
   %% 992 follows 665
   %% 993 follows 264
   %% 993 follows 815
-  i815 --> i993
   %% 994 follows 460
   %% 994 follows 489
   %% 994 follows 705
@@ -7951,9 +7913,7 @@ flowchart LR
   %% 1021 follows 780
   %% 1021 follows 810
   %% 1021 follows 815
-  i815 --> i1021
   %% 1021 follows 821
-  i821 --> i1021
   %% 1021 follows 845
   %% 1021 follows 907
   %% 1022 follows 757
@@ -7981,7 +7941,6 @@ flowchart LR
   %% 1023 follows 819
   i819 --> i1023
   %% 1023 follows 821
-  i821 --> i1023
   %% 1023 follows 843
   i843 --> i1023
   %% 1023 follows 925
@@ -7991,7 +7950,6 @@ flowchart LR
   %% 1023 follows 1021
   i1021 --> i1023
   %% 1024 follows 815
-  i815 --> i1024
   %% 1024 follows 820
   i820 --> i1024
   %% 1024 follows 907
@@ -32373,7 +32331,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 815. Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Routed desktop AI PCB, schematic, and Code-Mode 3D enclosure edits through copy-verified `GuiGhostReview` (`include/kr/gui_ghost_review.hpp`, `src/gui_ghost_review.cpp`, `src/ai_ghost_diff_preview.cpp`, `src/ai_autofix_studio_bridge.cpp`, `src/gui_app.cpp`, `src/gui_local_ai_panel.cpp`, `src/gui_schematic_editor.cpp`) with CPU DRC/ERC/SPICE/thermal before-and-after deltas, translucent on-canvas geometry overlays, hard blocking of DRC/ERC/collision regressions and stale revisions, and single-click Accept, Reject, and Undo while retaining View-Only write enforcement (`tests/test_gui_local_ai_panel.cpp`, `tests/test_phase_da_canvas_carousel_quickfill.cpp`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 3).
 
@@ -32487,7 +32447,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 821. Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added preflight Windows `HyperRoute.NativeAI` AppContainer RX ACL inspection and automatic least-privilege repair for worker executables, sibling runtime DLLs, and read-only `.hrpack` files in `src/ai_native_worker_protocol.cpp`, `tools/package_ai_runtime.py` (`--provision-windows-acls`, opt-in `--all-application-packages`), and `.github/workflows/release.yml`, stopping with an actionable path error before launch when repair is denied and verified on fresh extraction and denied-ACL folders (`tests/python/test_package_ai_runtime.py`, `tests/test_ai_native_worker.cpp`).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30; Windows AppContainer sibling-DLL ACL finding caught during live `lfarrand/llama.cpp` StudyPC verification).
 
@@ -32621,7 +32583,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 828. Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added board-linked interactive HTML bring-up guides, pogo-pin fixture coverage audits with KiCad 10.0.9 DRC-checked test-pad placement copies, and fixed-template offline Python/SCPI lab scripts with mandatory `OUTP OFF`, current-limit, and OVP guards before rail enable in `include/kr/ai_bringup_test_gen.hpp`, `src/ai_bringup_test_gen.cpp`, `src/ai_hw_fw_project.cpp`, and `tools/check_bench_script.py` (`tests/test_ai_bringup_fixture.cpp`, `tests/test_phase_cp_hw_fw_bringup.cpp`, `tests/python/test_bench_script.py`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #7).
 
@@ -32823,7 +32787,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 839. Offline mtmd VLM datasheet table, BGA pinout diagram, and derating-curve digitizer with visual bounding-box confirmation overlays
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added offline `mtmd` VLM page-crop datasheet digitization (`src/ai_vlm_datasheet_digitizer.cpp`, `src/ai_digitizer_pdf.hpp`, `src/ai_digitizer_pdf.cpp`, `src/gui_datasheet_digitizer.hpp`, `src/gui_datasheet_digitizer.cpp`, `src/gui_local_ai_panel.cpp`, `src/ai_project_memory.cpp`) with visual bounding-box confirmation overlays, pin-count/unit/SOA sanity checks, fail-closed `unassessed` behavior without `mtmd` weights or preview confirmation, and reversible local index commits (`tests/test_gui_datasheet_digitizer.cpp`, `tests/test_phase_cr_vlm_digitizer_router.cpp`).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, First-Class Local AI UX Wave 2 — Phase CR #2).
 

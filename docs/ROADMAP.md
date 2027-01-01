@@ -6,8 +6,8 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 73 items across Phase CF (**740**, **741**, **743**), Phase CN
-(**802**), Phase CO (**810**, **811**, **812**, **814**, **816**, **817**), Phase CP (**822**, **823**),
+Merge Train 32 completes 77 items across Phase CF (**740**, **741**, **743**), Phase CN
+(**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **821**), Phase CP (**822**, **823**, **828**), Phase CR (**839**),
 Phase CS (**846**, **849**, **850**, **851**, **858**, **859**), Phase CT (**864**, **865**,
 **868**, **869**), Phase CV (**880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **903**),
 Phase CX (**906**, **907**, **908**, **909**, **910**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
@@ -19,7 +19,20 @@ efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
 **867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
-**1,047 items** with **837 done**.
+**1,047 items** with **841 done**.
+
+- **Ghost Diff-Before-Apply, Windows AppContainer ACL preflight, bring-up fixtures & SCPI lab scripts, and offline VLM datasheet digitizer (`815`, `821`, `828`, `839`).**
+  Every desktop AI PCB, schematic, and Code-Mode 3D enclosure edit previews on
+  an isolated copy with CPU DRC, ERC, SPICE, and thermal deltas, hard-blocking
+  regressions with one-click Accept, Reject, and Undo (815). Windows runtime
+  launchers and packagers automatically provision and verify least-privilege
+  `HyperRoute.NativeAI` AppContainer RX access on worker binaries and DLLs and
+  read-only access on staged `.hrpack` files (821). Finished boards emit
+  pad-linked interactive bring-up guides, KiCad 10.0.9 DRC-checked pogo-pin
+  fixture audits, and safety-guarded offline Python/SCPI lab scripts (828).
+  Offline `mtmd` VLM page-crop digitization extracts pinouts, BGA maps,
+  ratings, and curves behind visual bounding-box confirmation and deterministic
+  sanity checks before committing to local project memory (839).
 
 - **Local AI release runtime, Hardware Auto-Pilot, bounded engineering tools, visual lasso, quiet Watch Mode, HW-to-FW copilot, closed-loop PDF subcircuit synthesis, MBE/ReqIF governance, and desktop daily editing (`810`, `811`, `812`, `814`, `816`, `822`, `823`, `903`, `908`).**
   Source-built `lfarrand/llama.cpp`, `mtmd`, and ONNX Runtime `1.23.2` release
