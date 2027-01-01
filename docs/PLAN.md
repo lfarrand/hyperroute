@@ -32871,6 +32871,8 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 **Status:** done 2026-12-31
 
+**Integration check (2027-01-01).** Item 744 adds regional copper rules. Both rescue and board legalization now check the regional stack before they accept a trial. The missing inner foil test reproduced a false connection before the correction. The original session now stays unchanged. The same pads connect on a continuous outer foil. These checks apply to the combined code only. The stop and deadline correction for [draft #516](https://github.com/lfarrand/hyperroute/pull/516) still needs separate integration and verification.
+
 **Result (Merge Train 32, 2026-12-31).** Implemented opt-in `--relax-rescue` and `--legalize-subdivide-um` across `include/kr/copper_legalize.hpp`, `src/copper_legalize.cpp`, `src/router_repair.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, and `tests/test_copper_legalize.cpp`. The pass tries open branches at 60%, 80%, and 100% clearance on route copies, resolves coupled tracks with Gauss-Seidel PBD and bounded trust-region dual SQP, verifies full-clearance `verify_routes()`, pad-group preservation, and `copper_connected()` before acceptance, and records `relax_rescue` counters in `--report`. Closed `+42` net new KiCad `10.0.9` DRC-clean connections across `35` boards (`+32` on the `29` benchmark boards `6,729 -> 6,761`; `+10` on the `6` large boards `13,423 -> 13,433`) with `0` losses, `0` new DRC violations, and `29/29` default-off byte-identical sessions.
 
 **Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #2; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
