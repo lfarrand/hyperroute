@@ -646,3 +646,14 @@ TEST_CASE("A distant pad on the same net cannot stand in for a launch", "[bench8
     CHECK(l.run().findings.empty());
 }
 } // namespace
+
+namespace {
+TEST_CASE("An echo past the last pad cannot snap back onto the board", "[bench825]") {
+    Lab l;
+    l.photo.format = Format::TdrTime;
+    l.photo.tdr_rise_ps = 50;
+    const Sample late[] = {{0, 50}, {4 * 16.1 / 299792458000.0, 78}};
+    l.photo.samples = late;
+    CHECK(l.run().findings.empty());
+}
+} // namespace

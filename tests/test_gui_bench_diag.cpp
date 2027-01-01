@@ -405,3 +405,72 @@ TEST_CASE_METHOD(Bench, "Three bench replays match with one and four workers", "
     }
 }
 } // namespace
+
+namespace {
+TEST_CASE_METHOD(Bench, "Vision receives measured units and rejects incomplete replies", "[bench825]") {
+    thermal();
+    BenchReview session;
+    session.load(png, doc, editor, review);
+    const auto& hot = session.result().findings.at(0);
+    std::vector<Finding> rows;
+    for (auto kind : {Kind::Impedance, Kind::Overshoot, Kind::Field, Kind::Bridge, Kind::Tombstone,
+                      Kind::Reversed, Kind::Missing}) {
+        auto& f = rows.emplace_back();
+        f.target = hot.target;
+        f.kind = kind;
+        f.mm = hot.mm;
+    }
+    rows[0].z_ohm = 68;
+    rows[0].distance_mm = 5;
+    rows[1].overshoot_percent = 20;
+    rows[2].field_dbuv_m = 71;
+    rows[3].other = hot.target;
+    rows[3].other->pin = "2";
+    rows[3].other->net = editor.netlist().components.at(0).pins.at(1).net_name;
+
+    ai_vlm::VisionStream worker;
+    worker.id = "bench";
+    std::atomic_bool cancel{false};
+    worker.send = [&](const Request& request) {
+        const auto decoded = decode_request(encode(request));
+        for (auto expected : {"68 ohm at 5 mm", "20 percent overshoot", "71 dBuV/m", "bridge to R1.2",
+                              "tombstone", "reversed", "missing"})
+            CHECK(decoded.geometry_context.find(expected) != std::string::npos);
+    };
+    auto run = [&] {
+        return BenchReview::inspect(worker, cancel, png, input_sha256(image), input_sha256(base.pcb),
+                                    {10000, 10000, 50000, 35000}, rows);
+    };
+    Response reply;
+    reply.event = Event::done;
+    reply.id = "different";
+    worker.read = [&](auto) { return reply; };
+    CHECK(run().empty());
+    reply.id = worker.id;
+    reply.cancelled = true;
+    CHECK(run().empty());
+    worker.timeout = std::chrono::milliseconds(0);
+    CHECK(run().empty());
+    editor.new_schematic();
+    CHECK_FALSE(session.current(review));
+    CHECK_FALSE(session.edit(0, review));
+}
+
+TEST_CASE_METHOD(Bench, "A measured step outside the selected copper fill identifies a return gap",
+                 "[bench825]") {
+    const auto path = root / "lab.kicad_pcb";
+    const auto pcb = replace(base.pcb, "(segment", R"pcb(
+ (zone (net "GND") (layer "B.Cu")
+  (polygon (pts (xy 11 11) (xy 23 11) (xy 23 34) (xy 11 34)))
+  (filled_polygon (layer "B.Cu") (pts (xy 11 11) (xy 23 11) (xy 23 34) (xy 11 34))))
+ (segment)pcb");
+    std::ofstream(path, std::ios::binary) << pcb;
+    doc.open(path);
+    signal("distance_mm,z_ohm\n0,50\n5,68\n", "distance F.Cu 0 " + net + " 4 50 15 0");
+    BenchReview session;
+    session.load(csv, doc, editor, review);
+    REQUIRE(session.result().findings.size() == 1);
+    CHECK(session.result().findings.front().kind == Kind::ReturnGap);
+    CHECK_FALSE(session.edit(0, review));
+}
+} // namespace
