@@ -1672,3 +1672,15 @@ TEST_CASE("native checkpoint rejects decoupling_loops reserve_before_routing",
     }
     CHECK(found_err);
 }
+
+TEST_CASE("Native checkpoints distinguish effective layer directions and costs", "[native_checkpoint][item909]") {
+    const NativeCheckpointOptionContext context{};
+    RouterOptions opt;
+    const auto baseline = build_native_checkpoint_options_json(opt, context);
+    CHECK(baseline.find("router_profile") == std::string::npos);
+    opt.router_profile = LayerDirectionProfile::project(R"({"via_weight":2,"directions":{"F.Cu":"V"}})");
+    const auto vertical = build_native_checkpoint_options_json(opt, context);
+    CHECK_THAT(vertical, ContainsSubstring(opt.router_profile->json()));
+    opt.router_profile->set_direction("F.Cu=45");
+    CHECK(build_native_checkpoint_options_json(opt, context) != vertical);
+}

@@ -6915,15 +6915,18 @@ TEST_CASE("The grid follows physical layer directions in both thread modes", "[r
             const auto result = route_board(board, options);
             REQUIRE(verify_routes(board, result, options).empty());
             REQUIRE(copper_connected(board, result, 0));
-            double aligned = 0;
+            double aligned = 0, total = 0;
             for (const auto& wire : result.nets[0].wires) {
                 REQUIRE(wire.layer == preferred);
                 for (std::size_t i = 1; i < wire.pts.size(); ++i) {
                     const auto step = wire.pts[i] - wire.pts[i - 1];
+                    total += std::hypot(step.x, step.y);
                     if (step.x * channel.dy == step.y * channel.dx) aligned += std::hypot(step.x, step.y);
                 }
             }
-            CHECK(aligned > 0.9 * std::hypot(2 * dx, 2 * dy));
+            // Each 1600 um through pad can absorb 800 um of the centre-to-centre span.
+            CHECK(total >= std::hypot(2 * dx, 2 * dy) - 1600);
+            CHECK(aligned >= 0.99 * total);
             options.threads = 4;
             const auto parallel = route_board(board, options);
             CHECK(render_ses(board, result) == render_ses(board, parallel));
@@ -6988,4 +6991,44 @@ TEST_CASE("Plan and standalone routing profiles use one strict schema", "[routin
     CHECK(profile.steps(1).cost[0] == 100);
     CHECK(profile.via_cost(100) == 1);
     CHECK_THROWS_AS(profile.via_cost(1e20), std::invalid_argument);
+}
+
+TEST_CASE("Via weight controls escape from an avoided layer with four active workers", "[routing_plan][item909]") {
+    BoardSpec spec;
+    spec.w = 30000;
+    spec.h = 22000;
+    for (int i = 0; i < 4; ++i) {
+        const double y = 3500.0 + i * 5000;
+        const auto id = std::to_string(i);
+        spec.comps.push_back({"SMD1", "A" + id, 4000, y});
+        spec.comps.push_back({"SMD1", "B" + id, 26000, y});
+        spec.nets.push_back({"SIG" + id, {"A" + id + "-1", "B" + id + "-1"}});
+    }
+    const auto board = read_dsn(make_dsn(spec));
+    RouterOptions opt;
+    opt.grid_um = 200;
+    opt.via_cost = 10;
+    opt.cleanup = false;
+    opt.escape_planner = false;
+    for (bool expensive : {true, false}) {
+        CAPTURE(expensive);
+        opt.router_profile = LayerDirectionProfile::project(expensive
+            ? R"({"via_weight":100,"avoidance":{"F.Cu":4},"directions":{"B.Cu":"H"}})"
+            : R"({"via_weight":0.1,"avoidance":{"F.Cu":4},"directions":{"B.Cu":"H"}})");
+        opt.threads = 1;
+        const auto serial = route_board(board, opt);
+        opt.threads = 4;
+        const auto parallel = route_board(board, opt);
+        REQUIRE(serial.workers == 1);
+        REQUIRE(parallel.workers == 4);
+        CHECK(render_ses(board, serial) == render_ses(board, parallel));
+        CHECK(serial.expansions == parallel.expansions);
+        for (const auto* result : {&serial, &parallel}) {
+            CHECK(verify_routes(board, *result, opt).empty());
+            for (int i = 0; i < 4; ++i) {
+                REQUIRE(copper_connected(board, *result, i));
+                CHECK(result->nets[i].vias.size() == (expensive ? 0u : 2u));
+            }
+        }
+    }
 }
