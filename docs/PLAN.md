@@ -2904,6 +2904,17 @@ item's work can be done on a cloud machine.
 | 1059 | Offer automatic software update checks only after opt-in | CI | desktop, tests | 137, 286, 1054 | open |
 | 1060 | Investigate a reduction of at least 24× in full EM solves | CI | field sweeps, macromodels | 999 | open |
 | 1061 | Check physical DRC evidence in every result reader and before Apply | CI, PC | benchmark tools, IPC plugin | 845, 849 | open |
+| 1062 | Calculate demand from each board and assembly variant | CI | assembly_variant, tests | 199, 602 | open |
+| 1063 | Import authorised local quotations and inventory | CI | parts_db_binding, tests | 286, 602, 697 | open |
+| 1064 | Check alternative parts and lifecycle evidence for each build | CI | part_alternatives, part_evidence_compare, tests | 433, 685, 686, 850, 891, 1062, 1063 | open |
+| 1065 | Allocate each physical stock pool once across the build | CI | assembly_stock, tests | 615, 1064 | open |
+| 1066 | Price the selected purchases and check pack constraints | CI | variant_cost, tests | 463, 1065 | open |
+| 1067 | Report build readiness from the command line | CI, PC | CLI, assembly_stock, variant_cost, tests | 286, 1066 | open |
+| 1068 | Show build readiness and supply risk in ActiveBOM | CI, PC | gui_activebom_collab, supply_chain_risk_msri, tests | 433, 677, 869, 902, 1067 | open |
+| 1069 | Control optional supplier access and data use | CI | service_isolation, distributor_stock, tests | 286, 430, 431, 1063 | open |
+| 1070 | Qualify one live supplier stock display for one region | CI, PC | distributor_stock, gui_activebom_collab, tests | 1068, 1069 | open |
+| 1071 | Calculate delivered cost and arrival dates by shipment | CI | variant_cost, panel_build, tests | 619, 827, 989, 1067 | open |
+| 1072 | Compare fixed procurement and shipment scenarios | CI | variant_cost, supply_chain_risk_msri, tests | 902, 1071 | open |
 
 ### Order of work
 
@@ -3000,6 +3011,11 @@ stays in the item table.
 | 73 | Unified desktop UX, GPU 2D renderer, Windows installer, and opt-in frontier LLM adapter | 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059 | Phase DV (items 1048 to 1059, Lee 2027-01-01 desktop UX audit; decisions 55 and 56). Adopt the unified dockable workspace with Altium-style default hotkeys, menus, and saturated layer palette (KiCad and HyperRoute Classic presets selectable), retained GPU 2D rendering, reproducible Windows installer, and explicit off-by-default BYO-key frontier LLM adapter gated by consent and item 893 redaction. |
 | 74 | Certified EM solve reduction | 1060 | Compare with item 999 on the same blind geometries. |
 | 75 | Physical DRC evidence in reports and the editor | 1061 | Check each reader against the same KiCad reports. |
+| 76 | Build demand and local quotations | 1062, 1063 | Resolve fitted demand and authorised supply independently. |
+| 77 | Offline build readiness | 1064, 1065, 1066, 1067 | Check approval before allocation. Price only the selected purchases. |
+| 78 | ActiveBOM build report | 1068 | Show the offline result without changing it. |
+| 79 | Optional supplier access | 1069, 1070 | Qualify one permitted regional display. |
+| 80 | Shipment comparison | 1071, 1072 | Compare complete delivered costs without a live service. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4062,6 +4078,38 @@ Beside the waves: item 7 in a separate visible editor session.
 75. **Wave 75.** Physical DRC evidence in reports and the editor.
     <!-- 1061 -->
     - **1061** Check physical DRC evidence in every result reader and before Apply (follows 845, 849).
+
+76. **Wave 76.** Build demand and local quotations.
+    <!-- 1062 -->
+    - **1062** Calculate demand from each board and assembly variant (follows 602).
+    <!-- 1063 -->
+    - **1063** Import authorised local quotations and inventory (follows 602, 697).
+
+77. **Wave 77.** Offline build readiness.
+    <!-- 1064 -->
+    - **1064** Check alternative parts and lifecycle evidence for each build (follows 433, 685, 686, 850, 891, 1062, 1063).
+    <!-- 1065 -->
+    - **1065** Allocate each physical stock pool once across the build (follows 615, 1064).
+    <!-- 1066 -->
+    - **1066** Price the selected purchases and check pack constraints (follows 463, 1065).
+    <!-- 1067 -->
+    - **1067** Report build readiness from the command line (follows 1066).
+
+78. **Wave 78.** ActiveBOM build report.
+    <!-- 1068 -->
+    - **1068** Show build readiness and supply risk in ActiveBOM (follows 433, 677, 869, 902, 1067).
+
+79. **Wave 79.** Optional supplier access.
+    <!-- 1069 -->
+    - **1069** Control optional supplier access and data use (follows 430, 431, 1063).
+    <!-- 1070 -->
+    - **1070** Qualify one live supplier stock display for one region (follows 1068, 1069).
+
+80. **Wave 80.** Shipment comparison.
+    <!-- 1071 -->
+    - **1071** Calculate delivered cost and arrival dates by shipment (follows 619, 827, 989, 1067).
+    <!-- 1072 -->
+    - **1072** Compare fixed procurement and shipment scenarios (follows 902, 1071).
 
 <!-- plan_graph: end order -->
 
@@ -5283,6 +5331,43 @@ flowchart LR
   subgraph drc_result_readers_and_apply ["Lane: DRC result readers and Apply"]
     %% 1061
     i1061["1061 Check physical DRC evidence in every result reader and before Apply"]
+  end
+  %% Lane: Build demand and local quotations
+  subgraph build_demand_and_local_quotations ["Lane: Build demand and local quotations"]
+    %% 1062
+    i1062["1062 Calculate demand from each board and assembly variant"]
+    %% 1063
+    i1063["1063 Import authorised local quotations and inventory"]
+  end
+  %% Lane: Offline build readiness
+  subgraph offline_build_readiness ["Lane: Offline build readiness"]
+    %% 1064
+    i1064["1064 Check alternative parts and lifecycle evidence for each build"]
+    %% 1065
+    i1065["1065 Allocate each physical stock pool once across the build"]
+    %% 1066
+    i1066["1066 Price the selected purchases and check pack constraints"]
+    %% 1067
+    i1067["1067 Report build readiness from the command line"]
+  end
+  %% Lane: ActiveBOM build report
+  subgraph activebom_build_report ["Lane: ActiveBOM build report"]
+    %% 1068
+    i1068["1068 Show build readiness and supply risk in ActiveBOM"]
+  end
+  %% Lane: Optional supplier access
+  subgraph optional_supplier_access ["Lane: Optional supplier access"]
+    %% 1069
+    i1069["1069 Control optional supplier access and data use"]
+    %% 1070
+    i1070["1070 Qualify one live supplier stock display for one region"]
+  end
+  %% Lane: Shipment comparison
+  subgraph shipment_comparison ["Lane: Shipment comparison"]
+    %% 1071
+    i1071["1071 Calculate delivered cost and arrival dates by shipment"]
+    %% 1072
+    i1072["1072 Compare fixed procurement and shipment scenarios"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -8020,6 +8105,48 @@ flowchart LR
   i999 --> i1060
   %% 1061 follows 845
   %% 1061 follows 849
+  %% 1062 follows 602
+  %% 1063 follows 602
+  %% 1063 follows 697
+  %% 1064 follows 433
+  %% 1064 follows 685
+  %% 1064 follows 686
+  %% 1064 follows 850
+  %% 1064 follows 891
+  %% 1064 follows 1062
+  i1062 --> i1064
+  %% 1064 follows 1063
+  i1063 --> i1064
+  %% 1065 follows 615
+  %% 1065 follows 1064
+  i1064 --> i1065
+  %% 1066 follows 463
+  %% 1066 follows 1065
+  i1065 --> i1066
+  %% 1067 follows 1066
+  i1066 --> i1067
+  %% 1068 follows 433
+  %% 1068 follows 677
+  %% 1068 follows 869
+  %% 1068 follows 902
+  %% 1068 follows 1067
+  i1067 --> i1068
+  %% 1069 follows 430
+  %% 1069 follows 431
+  %% 1069 follows 1063
+  i1063 --> i1069
+  %% 1070 follows 1068
+  i1068 --> i1070
+  %% 1070 follows 1069
+  i1069 --> i1070
+  %% 1071 follows 619
+  %% 1071 follows 827
+  %% 1071 follows 989
+  %% 1071 follows 1067
+  i1067 --> i1071
+  %% 1072 follows 902
+  %% 1072 follows 1071
+  i1071 --> i1072
 ```
 
 <!-- plan_graph: end graph -->
@@ -8528,6 +8655,11 @@ file before the next writer starts. File order does not add a technical prerequi
 | Reproducible Windows installer | `tools/build_release_attestation.py`, `.github/workflows/release.yml`, `CMakeLists.txt` | **1054**, **1059** | Package GUI, CLI, AI worker, and libraries into a reproducible signed Windows installer with clean uninstall and SBOM hooks. |
 | Opt-in BYO-key frontier LLM adapter | `src/gui_local_ai_panel.cpp`, `src/gui_ai_worker.cpp`, `src/export_redaction.cpp` | **1055** | Add an off-by-default BYO-key frontier LLM sidebar adapter gated by explicit consent and item 893 redaction over the verified edit loop. |
 | DRC result readers and Apply | `tools/kicad_roundtrip.py`, `tools/drc_physical_compare.py`, `tools/bench_repeat.py`, `tools/hard_regions.py`, `tools/gap_report.py`, `kicad_plugin/hyperroute_ipc/route_preview.py` | **1061** | Keep an unknown result distinct from a clean result in each consumer. |
+| Build demand and local quotations | `src/assembly_variant.cpp`, `tools/part_evidence_compare.py` | **1062**, **1063** | Resolve fitted demand and authorised supply independently. |
+| Offline build readiness | `tools/part_alternatives.py`, `src/assembly_stock.cpp`, `src/variant_cost.cpp`, `src/cli.cpp` | **1064**, **1065**, **1066**, **1067** | Check approval before allocation. Price only the selected purchases. |
+| ActiveBOM build report | `src/gui_activebom_collab_panel.cpp` | **1068** | Show the offline result without changing it. |
+| Optional supplier access | `tools/service_isolation.py`, `tools/distributor_stock.py` | **1069**, **1070** | Qualify one permitted regional display. |
+| Shipment comparison | `src/variant_cost.cpp`, `src/supply_chain_risk_msri.cpp` | **1071**, **1072** | Compare complete delivered costs without a live service. |
 
 ### Scope and dependency record
 
@@ -37068,6 +37200,122 @@ Keep board data local. Use the existing CPU checks for every proposed edit and r
 **Tests.** Replay missing severity data, null counts, missing reports, unchanged findings, new warnings and new errors. Check each list one below and at its measured limit, on input and output. Check a full connection score with incomplete evidence. Hide warnings and try Apply. Check that the board stays unchanged. Include a clean control that can apply. Keep the original step 18 video expansion failure.
 
 **Done when.** All readers agree on the same fixtures. No unknown result counts as zero, passes a gate or permits Apply. Repeat all 29 boards on the PC. Record and resolve each new physical finding, including those on coldfire, video and the incremental Q1 case on pic_programmer. Require zero new violations. Do not use these counts for a speed claim.
+
+## Supply chain logistics (items 1062 to 1072)
+
+Lee requested this module on 2027-01-01. Items 1062 to 1067 deliver the offline report. Items 1062 and 1063 can start together. Supplier approval does not block offline work. Item 974 covers full automatic qualification separately.
+
+**Planning estimates in person-days.** Allow 5 to 8 for items 1062 and 1063 and 10 to 16 for items 1064 to 1067. Allow 5 to 9 for item 1068, 6 to 12 for items 1069 and 1070 after approval, and 12 to 22 for items 1071 and 1072. The total of 38 to 67 assumes clean inputs and one engineer familiar with the code. It excludes legal review, supplier delays, data cleanup and enterprise integration.
+
+### 1062. Calculate demand from each board and assembly variant
+
+**Status:** open
+
+**Depends on.** 199, 602.
+
+**Scope.** Import a versioned build list and KiCad 10.0.9 bills of materials (BOMs). Record board revision, variant, quantity, destination, need date and assessment time in UTC. Count fitted references, manual placements, declared spares and attrition. Exclude do-not-populate parts. Require a recorded decision for each fitted part excluded from the BOM.
+
+**Done when.** Export two variants with and without the filter. Keep manual parts. Reject duplicate references, revision conflicts and quantity overflow. Trace each unit to its source. Twelve boards with two parts and eight with one fitted and one omitted part require 32 pieces.
+
+### 1063. Import authorised local quotations and inventory
+
+**Status:** open
+
+**Depends on.** 286, 602, 697.
+
+**Scope.** Read versioned UTF-8 CSV and JSON with separate offers and price breaks. Record source, reuse rights, seller approval, region, stock pool, SKU, currency, sales unit, pack rules, observation time and expiry. Map the full manufacturer number and suffix to a reviewed case, footprint revision and pin map. Keep shipping form separate.
+
+**Done when.** Equivalent files give identical records. Reject missing rights, duplicate keys, invalid units, ambiguous aliases and changed suffixes. Flag unmapped parts. Keep private stock separate. Test import and reload without DNS or socket calls.
+
+### 1064. Check alternative parts and lifecycle evidence for each build
+
+**Status:** open
+
+**Depends on.** 433, 685, 686, 850, 891, 1062, 1063.
+
+**Scope.** Match exact parts first. List potential replacements with dated drawings, pin functions, polarity, land pattern, terminal fit, height, electrical limits, tolerances, thermal margins and compliance. Show affected builds, change notices, last purchase dates and end-of-life warnings. Record the engineer, scope, revision and expiry of each approval. Link item 974 evidence when available.
+
+**Done when.** Reject swapped pins, reversed polarity, poor fit, inadequate ratings, missing evidence and expired approvals. Flag obsolete parts even with stock. Conflicting notices require review. Only an explicitly selected scenario can use approved alternatives. Keep design and release files unchanged.
+
+### 1065. Allocate each physical stock pool once across the build
+
+**Status:** open
+
+**Depends on.** 615, 1064.
+
+**Scope.** Apply the existing allocator across all boards and variants. Group duplicate feeds and pack listings by physical inventory. Select one compatible offer per shared pool. Count only authorised, current stock for the destination. Separate inbound stock and estimates from available units. Keep unverified pools out of the allocation.
+
+**Done when.** For demand of 32, a pool of 30 leaves two uncovered. A duplicate listing adds nothing. Another approved pool of ten covers the gap. Test restricted stock, stale and future observations, expiry boundaries, confirmed zero and exhausted search. Allocations plus gaps equal demand in either input order.
+
+### 1066. Price the selected purchases and check pack constraints
+
+**Status:** open
+
+**Depends on.** 463, 1065.
+
+**Scope.** Use one currency and destination. Convert to pieces. Apply the minimum order and valid increments to each positive allocation. Check the rounded order against stock. Reject unsupported rules. Price each order once at its applicable quantity break. Show surplus, missing charges and optional larger purchases separately.
+
+**Done when.** Test zero, overflow, mixed currencies, non-divisible minima and both sides of every price break. For 30 pieces at GBP 0.20 and ten at GBP 0.25, report GBP 8.50 and eight spare. Reject a pack larger than stock. Never rank an incomplete cost as cheapest.
+
+### 1067. Report build readiness from the command line
+
+**Status:** open
+
+**Depends on.** 286, 1066.
+
+**Scope.** Produce a versioned local JSON report and a readable summary. Show each shortage, affected board, variant, reference, evidence and next action. Report stock coverage, arrival confidence, cost completeness and engineering review separately. Distinguish confirmed dates from estimates. State that quotations do not reserve stock and manual pack choices can cost more.
+
+**Done when.** Only approved, covered lines with confirmed on-time delivery qualify as ready. Test missing and late dates, expired quotes, unknown stock and incomplete costs. Replay the 32-piece example with reversed inputs and fixed time. Require identical bytes and zero network attempts. Document options and run end-to-end CLI tests.
+
+### 1068. Show build readiness and supply risk in ActiveBOM
+
+**Status:** open
+
+**Depends on.** 433, 677, 869, 902, 1067.
+
+**Scope.** Add a read-only view of the same report. Link shortages to references, supplier evidence, engineering decisions and common-source risks. Show data age and manual refresh instructions. Keep approval and purchase actions outside the view.
+
+**Done when.** Match the CLI for complete, empty, stale, failed and partial reports. Test filtering, evidence links, keyboard access and reload. Filters cannot hide a blocking condition from the build verdict. Opening the view creates no network request or design change.
+
+### 1069. Control optional supplier access and data use
+
+**Status:** open
+
+**Depends on.** 286, 430, 431, 1063.
+
+**Scope.** Keep live checks off by default. Record written permissions per supplier, account, region and use for display, comparison, retention and export. Preview each exact part request and obtain consent. Isolate credentials, enforce quotas and restrict destinations. Keep board files, BOMs, project identifiers and customer details local.
+
+**Done when.** Test denied consent, missing or expired rights, revoked keys, changed origins, timeouts and rate limits with a test service. Verify the transmitted fields and inspect logs, caches and exports. Denied requests send nothing. Display-only results never enter saved reports.
+
+### 1070. Qualify one live supplier stock display for one region
+
+**Status:** open
+
+**Depends on.** 1068, 1069.
+
+**Scope.** Start with DigiKey UK if written approval covers this use. Confirm production access, API terms, charges, quotas, attribution, currency and exact order code. Show stock, packaging and time for one part. Keep Mouser, Farnell, LCSC and other sources disabled until each passes the same review.
+
+**Done when.** Compare an authorised live response with a known regional quotation. Verify packaging, seller, shared stock and missing results. Record permitted evidence only. A failed or denied lookup remains unknown. Keep this item open without permission or live proof. Never submit an order.
+
+### 1071. Calculate delivered cost and arrival dates by shipment
+
+**Status:** open
+
+**Depends on.** 619, 827, 989, 1067.
+
+**Scope.** Group orders by seller and shipment. Use dated local rates, origin, destination, tariff code, delivery terms and exchange rates. Account once for handling, reels, freight, insurance, duty, brokerage and tax. Separate recoverable VAT, cash required and net cost. Check feeder and strip constraints.
+
+**Done when.** Reconcile a single shipment and a split shipment by hand and by test. Check included duties, currency rounding, missing rates, late arrivals and partial deliveries. Show known subtotals and mark unknown charges incomplete. No live supplier access is necessary.
+
+### 1072. Compare fixed procurement and shipment scenarios
+
+**Status:** open
+
+**Depends on.** 902, 1071.
+
+**Scope.** Compare declared batch sizes, pack choices, approved second sources and shipment splits against the same demand and need date. Show break-even quantities, surplus, supplier concentration, delivery risk and total cost. Keep each scenario independent. State which choices were evaluated.
+
+**Done when.** Verify a price break that offsets extra units and one that does not. Test a cheaper late shipment, duplicate stock and an incomplete total. Rank only feasible complete options with deterministic ties. Report when none qualifies. Make no global optimum claim or purchase.
 
 ## 5. Findings for later stages, and left out on purpose
 

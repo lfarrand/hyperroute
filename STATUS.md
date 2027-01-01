@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**1 January 2027 · Supply chain logistics.** [Items 1062 to 1072](docs/PLAN.md#supply-chain-logistics-items-1062-to-1072) are open. Start with local build demand and authorised quotations. Keep supplier checks optional and require engineering approval for substitutes.
+
 **1 January 2027 · Items 744 and 846.** The combined code now rejects rescue tracks across a missing foil. Both publication paths passed the regional regression. The 48 selected native tests include the golden sessions. Keep [#516](https://github.com/lfarrand/hyperroute/pull/516) in draft. The separate correction for cancellation and deadlines still needs a test with the combined code.
 
 **1 January 2027 · PR audit through [#518](https://github.com/lfarrand/hyperroute/pull/518).** The inventory contains 514 descriptions across all states. Item 1061 tracks consistent physical DRC evidence in result readers and the IPC editor. The current DRC failures still block #518. Item 830 stays open until the full CLI uses the selected backend and records fallbacks. Lee kept the CPU as the default. The M5 worker will test larger GPU workloads and reduce synchronisation overhead.
@@ -73,15 +75,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1061.
+- Items in the plan: 1072.
 
 - Done: 892.
 
-- Not done: 169.
+- Not done: 180.
 
 - In progress: 45.
 
-- Open: 123.
+- Open: 134.
 
 - Blocked: 1.
 
@@ -3089,6 +3091,38 @@ Beside the waves: item 7 in a separate visible editor session.
 75. **Wave 75.** Physical DRC evidence in reports and the editor.
     <!-- 1061 -->
     - **1061** Check physical DRC evidence in every result reader and before Apply (follows 845, 849).
+
+76. **Wave 76.** Build demand and local quotations.
+    <!-- 1062 -->
+    - **1062** Calculate demand from each board and assembly variant (follows 602).
+    <!-- 1063 -->
+    - **1063** Import authorised local quotations and inventory (follows 602, 697).
+
+77. **Wave 77.** Offline build readiness.
+    <!-- 1064 -->
+    - **1064** Check alternative parts and lifecycle evidence for each build (follows 433, 685, 686, 850, 891, 1062, 1063).
+    <!-- 1065 -->
+    - **1065** Allocate each physical stock pool once across the build (follows 615, 1064).
+    <!-- 1066 -->
+    - **1066** Price the selected purchases and check pack constraints (follows 463, 1065).
+    <!-- 1067 -->
+    - **1067** Report build readiness from the command line (follows 1066).
+
+78. **Wave 78.** ActiveBOM build report.
+    <!-- 1068 -->
+    - **1068** Show build readiness and supply risk in ActiveBOM (follows 433, 677, 869, 902, 1067).
+
+79. **Wave 79.** Optional supplier access.
+    <!-- 1069 -->
+    - **1069** Control optional supplier access and data use (follows 430, 431, 1063).
+    <!-- 1070 -->
+    - **1070** Qualify one live supplier stock display for one region (follows 1068, 1069).
+
+80. **Wave 80.** Shipment comparison.
+    <!-- 1071 -->
+    - **1071** Calculate delivered cost and arrival dates by shipment (follows 619, 827, 989, 1067).
+    <!-- 1072 -->
+    - **1072** Compare fixed procurement and shipment scenarios (follows 902, 1071).
 
 <!-- plan_graph: end order -->
 
