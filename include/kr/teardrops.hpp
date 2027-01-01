@@ -59,9 +59,6 @@ enum class TeardropSkipReason {
 const char* teardrop_anchor_kind_name(TeardropAnchorKind kind);
 const char* teardrop_skip_reason_name(TeardropSkipReason reason);
 
-enum class TeardropStyle { Zone, Arc, Track };
-enum class TeardropAction { Add, Update, Remove };
-
 struct TeardropOptions {
     // KiCad 8/9/10 native teardrop parameters
     double best_length_ratio = 0.5;
@@ -91,28 +88,7 @@ struct TeardropOptions {
 
     // Deterministic curve tessellation segments per side when curved_edges == true
     int curved_edge_steps = 4;
-    bool only_when_needed = true;
-    bool td_onpadinzone = false;
-    bool adjust_to_fit = false;
-    bool asymmetric = false;
-    bool force_fit = false;
-    bool enable_npth = false;
-    bool enable_tees = true;
-    bool enable_width_changes = true;
-    bool include_protected = false;
-    TeardropStyle style = TeardropStyle::Zone;
-    TeardropAction action = TeardropAction::Add;
-    bool absolute = false;
-    double length_mm = 0.5, width_mm = 1.0;
-    double min_length_mm = 0, min_width_mm = 0;
-    std::string net, net_class, footprint, selected, layer, via_type, pad_shape;
-    std::optional<Box> region_um;
-    std::vector<std::string> protected_nets;
-    std::vector<std::string> explicit_keys;
 };
-
-// Read comma-separated settings. Reject unknown keys and invalid dimensions.
-TeardropOptions parse_teardrop_options(std::string_view settings, TeardropOptions base = {});
 
 struct GeneratedTeardrop {
     TeardropAnchorKind anchor_kind = TeardropAnchorKind::Pad;
@@ -130,9 +106,6 @@ struct GeneratedTeardrop {
     double track_width_um = 0.0;
     bool used_two_segments = false;
     bool curved = false;
-    bool shrunk = false, asymmetric = false;
-    std::vector<KiCadArc> sides;
-    std::size_t source_offset = 0;
     std::vector<Vec2> polygon_um;  // KiCad board frame (um, Y-down)
 };
 
@@ -163,7 +136,6 @@ struct TeardropPlanResult {
     int skipped_too_short = 0;
     int skipped_existing = 0;
     int skipped_disabled = 0;
-    std::vector<std::size_t> removed_zones;
     std::vector<GeneratedTeardrop> generated;
     std::vector<SkippedTeardropJunction> skipped;
     std::vector<std::string> notes;  // for example, a board edge that is not complete
@@ -188,9 +160,6 @@ std::string format_kicad_teardrop_zone(const GeneratedTeardrop& td,
 TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
                                   const TeardropOptions& opt = {},
                                   const KiCadDesignRules* rules = nullptr);
-
-KiCadEditSet teardrop_edits(const KiCadPcb& pcb, const TeardropOptions& opt,
-                            const KiCadDesignRules* rules, TeardropPlanResult& plan);
 
 // Losslessly apply planned teardrops (pad/via `(teardrops ...)` blocks and/or
 // clearance-verified teardrop copper zones) onto `pcb`, preserving all unrelated

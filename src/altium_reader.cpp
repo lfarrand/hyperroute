@@ -1936,12 +1936,15 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
             const int li = layer_idx(reg.layer);
             if (li < 0) continue;
             const int new_net = remap_net(reg.net_index);
-            Plane pl;
-            pl.net = new_net;
-            pl.layer = li;
-            pl.outline = reg.outline_um;
-            pl.windows = reg.voids_um;
-            board.planes.push_back(std::move(pl));
+            // A fillet is fixed copper. It cannot supply a reference plane.
+            if (!reg.is_teardrop) {
+                Plane pl;
+                pl.net = new_net;
+                pl.layer = li;
+                pl.outline = reg.outline_um;
+                pl.windows = reg.voids_um;
+                board.planes.push_back(std::move(pl));
+            }
 
             // Protect actual filled copper islands from foreign nets while leaving voids open.
             if (!reg.is_split_plane && new_net >= 0) {
@@ -1953,7 +1956,7 @@ Board build_routing_board(const AltiumBoard& ab, const InputFacts& facts, std::s
                 for (const auto& v : reg.voids_um) {
                     if (v.size() >= 3) ko.shape.holes.push_back(Shape::polygon(v));
                 }
-                ko.name = "Altium poured copper";
+                ko.name = reg.is_teardrop ? "Altium teardrop" : "Altium poured copper";
                 board.keepouts.push_back(std::move(ko));
             }
         }

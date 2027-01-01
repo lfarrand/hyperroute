@@ -1549,6 +1549,9 @@ void GuiApp::render_document() {
         if (ImGui::Button("Redo")) document_action([&] { document_.redo(); });
         ImGui::EndDisabled();
         ImGui::BeginDisabled(staged);
+        const auto before_drops = document_.revision();
+        ghost_.teardrop_dialog();
+        if (document_.revision() != before_drops) sync_document_view(false);
         if (ImGui::Button("Save board")) document_action([&] { document_.save(); });
         if (ImGui::GetItemRectSize().x + gap + calc_button_width("Save As") <= ImGui::GetContentRegionAvail().x)
             ImGui::SameLine();
