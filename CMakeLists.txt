@@ -544,6 +544,7 @@ add_library(kr_core STATIC
   src/ip_export_redactor.cpp
   src/export_redaction.cpp
   src/ipc4761_dfsc_altfit.cpp
+  src/ipc4761_dfsc_audit.cpp
   src/keymap_presets.cpp
   src/large_board_scaling.cpp
   src/layer_direction_profile.cpp
