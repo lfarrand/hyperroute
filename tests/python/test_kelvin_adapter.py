@@ -782,7 +782,18 @@ class ClassificationEvaluationAndSuiteTests(unittest.TestCase):
             board = _write_sample_board(os.path.join(d, "src"), "tiny")
             stripped = _write_sample_board(d, "tiny")
             template = "python other_routers.py run-kelvin --provenance {report} {pcb} {pcb_out}"
-            drc = {"kicad_version": "10.0.9", "signatures": [], "violation_types": {}}
+            drc = {
+                "kicad_version": "10.0.9",
+                "signatures": [],
+                "violation_types": {},
+                "physical_report": {
+                    "kicad_version": "10.0.9",
+                    "coordinate_units": "mm",
+                    "included_severities": ["error", "warning"],
+                    "violations": [],
+                    "unconnected_items": [],
+                },
+            }
 
             def route(cmd, timeout):
                 Path(d, "tiny.routed.kicad_pcb").write_text(SAMPLE_ROUTED, encoding="utf-8")

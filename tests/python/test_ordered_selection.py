@@ -201,6 +201,9 @@ class OrderedSelectionTests(unittest.TestCase):
         with patch.object(job.rt, "new_violations", return_value=["clearance"]), \
                 self.assertRaisesRegex(ValueError, "DRC"):
             self.route()
+        with patch.object(job.rt, "new_violations", return_value=None), \
+                self.assertRaisesRegex(ValueError, "incomplete"):
+            self.route()
         self.live.board.begin_commit.assert_not_called()
 
     def test_refuse_zone_edit_missing_from_editor_fingerprint(self):

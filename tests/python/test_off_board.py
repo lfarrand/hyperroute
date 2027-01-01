@@ -470,7 +470,7 @@ class Pipeline(unittest.TestCase):
         self.assertEqual([p["pad"] for p in r["off_board"]["pads"]], ["X-1", "U1-MP"])
         self.assertNotIn("router_agrees", r["off_board"])
         self.assertNotIn("router", r)
-        self.assertEqual(self.asked, [("b.kicad_pcb", False), ("b.routed.kicad_pcb", False)])
+        self.assertEqual(self.asked, [("b.kicad_pcb", False), ("b.routed.kicad_pcb", True)])
 
     def test_hyperroute_is_checked_against_kicad(self):
         self.as_hyperroute(["U1-MP@1", "X-1"])
@@ -494,7 +494,16 @@ class Pipeline(unittest.TestCase):
         self.assertEqual(new[0]["score"], r["score"])
         self.assertEqual(new[0]["off_board"]["router_agrees"], True)
         self.assertEqual(new[1], {"board": "no boards kept"})
-        self.assertEqual(self.asked, [("b.kicad_pcb", False), ("b.routed.kicad_pcb", False)])
+        self.assertEqual(self.asked, [("b.kicad_pcb", False), ("b.routed.kicad_pcb", True)])
+
+
+def _clean_drc_report():
+    return {
+        "coordinate_units": "mm",
+        "included_severities": ["error", "warning"],
+        "violations": [],
+        "unconnected_items": [],
+    }
 
 
 def row(board, routed, conns, off=None, label="hyperroute", **extra):
@@ -502,7 +511,9 @@ def row(board, routed, conns, off=None, label="hyperroute", **extra):
              "unconnected": conns - routed}
     if off is not None:
         score["off_board"] = off
+    clean = {"physical_report": _clean_drc_report(), "violations": 0, "signatures": []}
     return dict({"board": board, "label": label, "score": score, "route_seconds": 1.5, "new_violations": [],
+                 "unrouted_baseline": clean, "drc": clean,
                  "copper": {"vias": 4, "track_mm": 9.5}}, **extra)
 
 
@@ -627,7 +638,9 @@ class Gate(unittest.TestCase):
     BASE = {"m": {"routed": 160, "kicad": 160, "expansions": 100, "seconds": 2.0}}
 
     def result(self, **off_board):
+        clean = {"physical_report": _clean_drc_report(), "violations": 0, "signatures": []}
         return {"board": "m", "score": {"routed": 160, "connections": 160, "off_board": 40}, "route_seconds": 1.0,
+                "unrouted_baseline": clean, "drc": clean,
                 "router": {"connections_routed": 160, "connections": 160, "connections_off_board": 40, "expansions": 100,
                            "seconds": 1.0}, "off_board": dict({"connections": 40, "pads": []}, **off_board)}
 

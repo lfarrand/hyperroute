@@ -853,8 +853,8 @@ class LiveGraphicKeepouts(unittest.TestCase):
             base = json.load(f)
         with open(routed_drc_path, encoding="utf-8") as f:
             routed = json.load(f)
-        base_vs = base.get("violations", [])
-        routed_vs = routed.get("violations", [])
+        base_vs = [v for v in base.get("violations", []) if v.get("severity", "error") == "error"]
+        routed_vs = [v for v in routed.get("violations", []) if v.get("severity", "error") == "error"]
         for v in routed_vs:
             for item in v.get("items", []):
                 desc = item.get("description", "")
@@ -864,8 +864,8 @@ class LiveGraphicKeepouts(unittest.TestCase):
         base_types = collections.Counter(v.get("type") for v in base_vs)
         routed_types = collections.Counter(v.get("type") for v in routed_vs)
         self.assertEqual(routed_types, base_types)
-        base_sigs = collections.Counter(kr.violation_signature(v) for v in base_vs)
-        routed_sigs = collections.Counter(kr.violation_signature(v) for v in routed_vs)
+        base_sigs = collections.Counter(kr.uuid_violation_signature(v) for v in base_vs)
+        routed_sigs = collections.Counter(kr.uuid_violation_signature(v) for v in routed_vs)
         gained = routed_sigs - base_sigs
         lost = base_sigs - routed_sigs
         self.assertEqual(sum(gained.values()), sum(lost.values()), f"asymmetric DRC diff: gained={gained} lost={lost}")

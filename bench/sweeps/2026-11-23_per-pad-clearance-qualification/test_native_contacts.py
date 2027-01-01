@@ -169,14 +169,23 @@ class TestPhysicalControls(unittest.TestCase):
             stripped = Path(path)
             report = td / "esp_prog.unrouted.drc.json"
             rt.drc(path, str(report))
-            # The pinned Nov-23 Windows control was captured on KiCad 10.0.8; verify the live
-            # report is from 10.0.8 or 10.0.9 and normalize only kicad_version to the pinned
-            # control so every violation witness, unconnected count, pad UUID, and DRC setting
-            # is still authenticated identically.
+            # The pinned Nov-23 Windows control was captured on KiCad 10.0.8 with
+            # --severity-error; verify the live report is from 10.0.8 or 10.0.9 and
+            # covers errors, then project kicad_version and warning rows to
+            # the pinned error-only control so every error violation witness, unconnected
+            # count, pad UUID, and DRC setting is still authenticated identically.
             doc = json.loads(report.read_text(encoding="utf-8"))
             self.assertIn(doc.get("kicad_version"), ("10.0.8", "10.0.9"))
+            self.assertIn("error", doc.get("included_severities", []))
+            changed = False
             if doc["kicad_version"] != "10.0.8":
                 doc["kicad_version"] = "10.0.8"
+                changed = True
+            if doc.get("included_severities") != ["error"]:
+                doc["included_severities"] = ["error"]
+                doc["violations"] = [v for v in doc.get("violations", []) if v.get("severity") == "error"]
+                changed = True
+            if changed:
                 report.write_text(json.dumps(doc), encoding="utf-8")
             def validate(saved=None):
                 return validate_inputs("esp_prog", stripped, report, [], saved, graphic_export=True)

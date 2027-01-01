@@ -779,7 +779,7 @@ class LiveKiCad10ReloadProvenanceTest(unittest.TestCase):
         # 10. Confirm live KiCad 10.0.9 DRC has zero errors on the applied board and bytes never moved.
         drc_out = os.path.join(self.d, "applied.drc.json")
         drc_res = rp._run_kicad_drc(applied_path, drc_out, refill=False, kicad_cli=KICAD_CLI)
-        self.assertEqual(drc_res["violations"], [])
+        self.assertEqual([v for v in drc_res["violations"] if v.get("severity", "error") == "error"], [])
         self.assertEqual(_file_sha256(applied_path), sha_applied)
 
 
