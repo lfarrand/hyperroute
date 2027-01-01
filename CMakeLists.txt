@@ -249,6 +249,7 @@ add_library(kr_core STATIC
   src/bsdl.cpp
   src/dft_coverage.cpp
   src/fmeda_safety.cpp
+  src/fmeda_physical_dependence.cpp
   src/test_program_gen.cpp
   src/test_point_inserter.cpp
   src/prog_recovery_access.cpp

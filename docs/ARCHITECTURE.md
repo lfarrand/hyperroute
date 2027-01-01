@@ -2115,6 +2115,71 @@ checks undetected plus common FIT against the high-demand upper limits of
 10,000, 1,000, 100 and 10 FIT for SIL 1 through 4. A system PFH calculation,
 independence review and certification remain separate engineering work.
 
+## Physical dependence in a safety function (item 1007)
+
+Use [kr::dfa::assess](../include/kr/fmeda_physical_dependence.hpp) once for each
+function and its safety mechanism. The [analysis](../src/fmeda_physical_dependence.cpp)
+runs offline. It uses the Item 672 worksheet and returns separate ISO 26262
+and IEC 61508 estimates. It gives no ASIL, SIL or certification.
+
+Give one goal and two references in the fitted safety BOM. Use the order of
+the pair in `beta_ccf`. Give the current and evidence revisions, the source of
+each rate, the coverage test record and the results of each diagnostic test.
+The diagnostic names the other reference and its output net. Give a complete
+proof test interval for each channel. The temperature fractions must agree
+with the periods of the repeated Item 1003 mission cycle.
+
+Use the signal pad as the location of each channel in the BOM and as the
+centre of its plated hole. Board dimensions are in micrometres. Field and
+hole coordinates are in mm in the same frame. Give one supply, one return,
+all timing inputs and one signal per channel. Each signal must have one
+fixed planar wire from a round pad to a round connector contact. The screen
+cannot assess a branch, a plane or a via on that signal. The caller must
+verify the layout revision, the limits and the field measurements.
+
+The dossier identifies the two contacts and the source of the physical evidence.
+It records the following paths when the checks find them.
+
+| Check | Condition |
+| --- | --- |
+| Power | The channels share a supply or return net, or transfer impedance times the current step reaches the supply margin. |
+| Timing | Clock, reset or supervisor inputs share a net or a source reference. |
+| Heat | Both signal pads are in the specified circular hot spot. |
+| Strain | In one Item 942 load stage, the peak absolute strain component near each pad reaches the limit. The record gives both cells. |
+| Electromagnetic coupling | The sum of the inductive and capacitive bounds reaches the noise margin. Use magnitudes in SI units for `M × dI/dt + C × dV/dt × Z`. |
+| Local damage | The channels share a package or connector, the connector gap permits a bridge, or the projected copper gap is within the strike distance. In each corridor, 0 is the signal pad, 1 is the contact and segments start at 2. |
+| Migration | Item 1003 finds a continuous glass bundle path or a wet ionic film with sufficient bias time. A fibre path counts even before CAF starts. The check needs the moisture and stress histories. It uses no life estimate. |
+
+Give a source for the background beta, including zero. For each active check
+give one initiating event, its source and its positive beta increment. The
+increment must cover all findings for that check. Use the same ID and data
+for one event that acts through several paths. Use distinct IDs only for
+disjoint events. Each ID adds its rate once. Missing evidence, an event without
+a witness, a conflict or a total beta of one or more prevents both estimates.
+Read `unassessed` for the cause.
+
+For each event, multiply beta by the smaller multiple-point rate. Subtract
+the sum of these common rates from both channels in proportion to their
+mode rates. For each first fault, multiply its remaining latent FIT by half
+its proof test interval in hours and by the other remaining multiple-point
+FIT. Divide by a billion. Add both orders, the common FIT, single-point FIT
+and residual FIT to get PMHF. SPFM and LFM use the original mode rates.
+
+The separate IEC 61508 high-demand screen uses its own proof test and repair
+times. Detected multiple-point faults have the repair time as exposure.
+Latent and perceived faults also have half the IEC proof test interval.
+The safe fraction includes safe and automatically detected modes. The
+dangerous undetected rate includes single-point, residual, latent and
+perceived modes. The hazard estimate uses the same two fault orders and
+direct and common rates. Divide the result in FIT by a billion for the
+rate per hour. Both screens assume rare faults, constant mission rates,
+complete periodic tests and uniform fault times within each interval.
+
+The [two-channel tests](../tests/test_fmeda_physical_dependence.cpp) use
+100 and 200 FIT. The 60 latent FIT give 0.00036 dual FIT. The two channels
+give 80% SPFM, 75% LFM and 60.00036 FIT PMHF. A single event with beta 0.1
+adds 6 common FIT and reduces the dual term to 0.0003078 FIT.
+
 ## System fixture and receiver (item 667)
 
 `kr::EmcSystemReceiverModel` in `include/kr/emc_system_receiver.hpp` and
