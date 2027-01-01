@@ -6622,6 +6622,96 @@ signal rules, original constraint bytes and both maps. `apply` verifies the
 source, checks the permutation and verifies the result before returning a new
 snapshot. The inverse restores all three views. The caller owns file publication.
 
+## Pad ownership and handoff (item 960)
+
+Use `include/kr/hw_fw_fpga_cosynth.hpp` and `src/hw_fw_fpga_cosynth.cpp`
+before routing. This library has no CLI option. It does not start a tool,
+load a program or use the network. Give it one MCU, one FPGA and the
+complete set of signal pads on both devices. The signal name is the board
+net name. Each device can have one pad per signal. Supply a separate
+Item 256 swap contract. A mux entry alone gives no permission to move a net.
+
+### Local input profile
+
+Use the example in `tests/test_hw_fw_fpga_cosynth.cpp`. The reader accepts
+the following restricted formats. It rejects unknown syntax. Do not give
+it a complete vendor project. Use LF and ASCII identifiers of at most 64
+characters. Each pin manifest can contain at most 1 MiB. Supply all views
+in ascending order by device reference and signal name.
+
+- Use a CMSIS-SVD 1.3 device with 8-bit address units, a 32-bit width and
+  one GPIO peripheral. Use decimal numbers and one aligned register per
+  MCU pad. The register name is the pad ID. The two low bits of
+  `resetValue` select release, push-pull low, push-pull high or open-drain
+  low, in that order. The next two bits select no pull, pull-up or
+  pull-down. The value 3 in the pull field is invalid. This register
+  layout is specific to this profile.
+- Supply `krPins` in `vendorExtensions`. Give each bank a rail and a
+  voltage of 1800, 2500 or 3300 mV. Each pad specifies a bank and a strap
+  of `high`, `low` or `none`. FPGA pads use the same reset code. For each
+  signal give the voltage and the bootloader, runtime and sleep drives.
+  Use `Z`, `L`, `H` or `OD`. Give each permitted mux a pad, AF (0 to 15),
+  DMA, timer, clock region, SERDES and integer escape cost (0 to 1000000).
+  Use `_` for an unused resource. FPGA sites determine their resource
+  tuples. The limits are 128 pads and 64 choices per signal.
+- Give the Zephyr pinctrl nodes with literal `STM32_PINMUX` entries and
+  four `kr,resources` strings. The Rust HAL manifest has one typed
+  constant per signal. Both must select the same pad, AF and resources.
+- Give each FPGA port a PACKAGE_PIN and IOSTANDARD in XDC, a LOCATE and
+  IOBUF in LPF, and a matching `set_io` in PCF. Use one command per line.
+  Supply a schematic map with one reference, pad and net per row. Unknown
+  terminals on a shared net, extra commands and conflicting records stop
+  the operation with an exception.
+
+### Proof and publication
+
+`prove` checks the rail names and voltages. It calls Item 959
+(`include/kr/power_tree_smt.hpp` and `src/power_tree_smt.cpp`) with the
+supplied tree and intent. Each phase assumes the specified nominal bank
+supply. The power proof covers the supplied corners and fault scenarios.
+The pad proof covers POR, bootloader, runtime and sleep. It checks each
+pair of drivers in each phase and both orders of a handoff. Insert a
+release phase between owners. Two push-pull drivers always fail. An
+open drain can share a low level. A strap needs a pull of the correct
+polarity at POR. The model keeps each pad pull in all four phases.
+
+`synthesize` uses finite domains and branch and bound. A resource is
+exclusive within its device and resource class. The search minimizes
+total escape cost and breaks ties by signal, pad, AF and resource IDs.
+The search order is serial. The worker count goes to the native solvers.
+A node limit applies to the power proof, choice trials, phase checks and
+bus checks. An incomplete search returns `Unknown` without a transaction.
+A complete search with no legal assignment returns `Fail`.
+
+The transaction checks the Item 260 record in both directions. It reads
+the new files again before it returns them. `apply` and `revert` check the
+whole revision. `Files::sha256` hashes a fixed list of names and file
+digests. `publish` writes a new directory with the board, map, record,
+contract and pin files. For a physical pin swap, use `publish_project`
+with an Item 501 approval and a trusted verifier. This adds the KiCad
+sheets and requires the project checks before one directory rename.
+Keep the source revision. Reserve the destination and its `.staging`
+sibling for this call. Use the returned approval for the inverse.
+
+### Virtual time
+
+`simulate` advances all nets by the same integer quantum. The local
+`Step` callback can connect an MCU model and a compiled Verilator model.
+At the left edge it reads the previous bus voltages. After POR it can
+release a scheduled output. A different drive or a missing pad fails
+the model check. With no callback, the phase table drives the pins.
+The host supplies any compiled device models. No wall clock sets a step.
+
+Each bus starts at 0 V. Item 639 solves a native backward Euler transient
+with the last capacitor voltage and one resistor per active driver or
+pull. The default quantum is 100 ns. The bus has 20 pF, 25 ohm drivers
+and 10 kilohm pulls. The direct current is the smaller of the currents
+that the strong outputs supply and sink. It excludes pull and charge
+current. At the last POR sample a high strap needs at least 70 percent
+of the supply. A low strap permits at most 30 percent. Use 1 to 4096
+steps per phase and 1 to 1000000 ns per step. This lumped model does
+not measure sub-step glitches, package inductance or physical hardware.
+
 ## Wide bus swaps before routing (item 899)
 
 `include/kr/wide_bus_swizzle.hpp` and `src/wide_bus_swizzle.cpp` provide
