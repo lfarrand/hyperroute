@@ -2915,6 +2915,18 @@ item's work can be done on a cloud machine.
 | 1070 | Qualify one live supplier stock display for one region | CI, PC | distributor_stock, gui_activebom_collab, tests | 1068, 1069 | open |
 | 1071 | Calculate delivered cost and arrival dates by shipment | CI | variant_cost, panel_build, tests | 619, 827, 989, 1067 | open |
 | 1072 | Compare fixed procurement and shipment scenarios | CI | variant_cost, supply_chain_risk_msri, tests | 902, 1071 | open |
+| 1073 | Validate a local foundry process design kit | CI, PC | PDK, service isolation, tests | 286, 669, 906 | open |
+| 1074 | Capture hierarchical analog IC schematics with PDK devices | CI, PC | schematic editor, netlist, tests | 657, 1073 | open |
+| 1075 | Simulate the schematic at process, voltage and temperature corners | CI, PC | SPICE, test benches, tests | 404, 513, 884, 906, 1074 | open |
+| 1076 | Place and route custom analog IC cells | CI, PC | IC layout, connectivity, tests | 1074 | open |
+| 1077 | Write and verify GDSII and OASIS layout streams | CI, PC | IC layout, stream exchange, tests | 1076 | open |
+| 1078 | Check IC geometry with process design rules | CI, PC | IC verification, DRC, tests | 1077 | open |
+| 1079 | Compare extracted IC devices and connectivity with the schematic | CI, PC | IC verification, LVS, tests | 1074, 1077 | open |
+| 1080 | Extract on-chip resistance and capacitance at process corners | CI, PC | IC extraction, SPICE, tests | 403, 1079 | open |
+| 1081 | Repeat analog specifications with extracted parasitics | CI, PC | SPICE, comparison, tests | 1075, 1080 | open |
+| 1082 | Verify on-chip electromigration and supply voltage drop | CI, PC | power integrity, IC reliability, tests | 898, 1080, 1081 | open |
+| 1083 | Apply metal fill and repeat all affected checks | CI, PC | IC fill, verification, tests | 1078, 1079, 1081, 1082 | open |
+| 1084 | Prepare a foundry signoff record and tapeout package | CI, PC | IC release, evidence, tests | 1073, 1083 | open |
 
 ### Order of work
 
@@ -3016,6 +3028,11 @@ stays in the item table.
 | 78 | ActiveBOM build report | 1068 | Show the offline result without changing it. |
 | 79 | Optional supplier access | 1069, 1070 | Qualify one permitted regional display. |
 | 80 | Shipment comparison | 1071, 1072 | Compare complete delivered costs without a live service. |
+| 81 | Analog IC devices and schematics | 1073, 1074 | Keep process data separate from PCB and package models. |
+| 82 | Analog IC simulation and layout | 1075, 1076, 1077 | Start circuit simulation and custom layout in parallel after capture. |
+| 83 | Process verification and extraction | 1078, 1079, 1080 | Run DRC and LVS independently. Extract only matched connectivity. |
+| 84 | Extracted analog performance and reliability | 1081, 1082 | Reuse the same test benches and current waveforms. |
+| 85 | Metal fill and foundry handoff | 1083, 1084 | Keep the silicon deliverable separate from software releases. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4110,6 +4127,40 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1071** Calculate delivered cost and arrival dates by shipment (follows 619, 827, 989, 1067).
     <!-- 1072 -->
     - **1072** Compare fixed procurement and shipment scenarios (follows 902, 1071).
+
+81. **Wave 81.** Analog IC devices and schematics.
+    <!-- 1073 -->
+    - **1073** Validate a local foundry process design kit (follows 669, 906).
+    <!-- 1074 -->
+    - **1074** Capture hierarchical analog IC schematics with PDK devices (follows 657, 1073).
+
+82. **Wave 82.** Analog IC simulation and layout.
+    <!-- 1075 -->
+    - **1075** Simulate the schematic at process, voltage and temperature corners (follows 513, 884, 906, 1074).
+    <!-- 1076 -->
+    - **1076** Place and route custom analog IC cells (follows 1074).
+    <!-- 1077 -->
+    - **1077** Write and verify GDSII and OASIS layout streams (follows 1076).
+
+83. **Wave 83.** Process verification and extraction.
+    <!-- 1078 -->
+    - **1078** Check IC geometry with process design rules (follows 1077).
+    <!-- 1079 -->
+    - **1079** Compare extracted IC devices and connectivity with the schematic (follows 1074, 1077).
+    <!-- 1080 -->
+    - **1080** Extract on-chip resistance and capacitance at process corners (follows 1079).
+
+84. **Wave 84.** Extracted analog performance and reliability.
+    <!-- 1081 -->
+    - **1081** Repeat analog specifications with extracted parasitics (follows 1075, 1080).
+    <!-- 1082 -->
+    - **1082** Verify on-chip electromigration and supply voltage drop (follows 898, 1080, 1081).
+
+85. **Wave 85.** Metal fill and foundry handoff.
+    <!-- 1083 -->
+    - **1083** Apply metal fill and repeat all affected checks (follows 1078, 1079, 1081, 1082).
+    <!-- 1084 -->
+    - **1084** Prepare a foundry signoff record and tapeout package (follows 1073, 1083).
 
 <!-- plan_graph: end order -->
 
@@ -5368,6 +5419,45 @@ flowchart LR
     i1071["1071 Calculate delivered cost and arrival dates by shipment"]
     %% 1072
     i1072["1072 Compare fixed procurement and shipment scenarios"]
+  end
+  %% Lane: Analog IC devices and schematics
+  subgraph analog_ic_devices_and_schematics ["Lane: Analog IC devices and schematics"]
+    %% 1073
+    i1073["1073 Validate a local foundry process design kit"]
+    %% 1074
+    i1074["1074 Capture hierarchical analog IC schematics with PDK devices"]
+  end
+  %% Lane: Analog IC simulation and layout
+  subgraph analog_ic_simulation_and_layout ["Lane: Analog IC simulation and layout"]
+    %% 1075
+    i1075["1075 Simulate the schematic at process, voltage and temperature corners"]
+    %% 1076
+    i1076["1076 Place and route custom analog IC cells"]
+    %% 1077
+    i1077["1077 Write and verify GDSII and OASIS layout streams"]
+  end
+  %% Lane: Process verification and extraction
+  subgraph process_verification_and_extraction ["Lane: Process verification and extraction"]
+    %% 1078
+    i1078["1078 Check IC geometry with process design rules"]
+    %% 1079
+    i1079["1079 Compare extracted IC devices and connectivity with the schematic"]
+    %% 1080
+    i1080["1080 Extract on-chip resistance and capacitance at process corners"]
+  end
+  %% Lane: Extracted analog performance and reliability
+  subgraph extracted_analog_performance_and_reliability ["Lane: Extracted analog performance and reliability"]
+    %% 1081
+    i1081["1081 Repeat analog specifications with extracted parasitics"]
+    %% 1082
+    i1082["1082 Verify on-chip electromigration and supply voltage drop"]
+  end
+  %% Lane: Metal fill and foundry handoff
+  subgraph metal_fill_and_foundry_handoff ["Lane: Metal fill and foundry handoff"]
+    %% 1083
+    i1083["1083 Apply metal fill and repeat all affected checks"]
+    %% 1084
+    i1084["1084 Prepare a foundry signoff record and tapeout package"]
   end
   %% Boards, editor, power, release and demos
     %% 144
@@ -8147,6 +8237,49 @@ flowchart LR
   %% 1072 follows 902
   %% 1072 follows 1071
   i1071 --> i1072
+  %% 1073 follows 669
+  %% 1073 follows 906
+  %% 1074 follows 657
+  %% 1074 follows 1073
+  i1073 --> i1074
+  %% 1075 follows 513
+  %% 1075 follows 884
+  %% 1075 follows 906
+  %% 1075 follows 1074
+  i1074 --> i1075
+  %% 1076 follows 1074
+  i1074 --> i1076
+  %% 1077 follows 1076
+  i1076 --> i1077
+  %% 1078 follows 1077
+  i1077 --> i1078
+  %% 1079 follows 1074
+  i1074 --> i1079
+  %% 1079 follows 1077
+  i1077 --> i1079
+  %% 1080 follows 1079
+  i1079 --> i1080
+  %% 1081 follows 1075
+  i1075 --> i1081
+  %% 1081 follows 1080
+  i1080 --> i1081
+  %% 1082 follows 898
+  %% 1082 follows 1080
+  i1080 --> i1082
+  %% 1082 follows 1081
+  i1081 --> i1082
+  %% 1083 follows 1078
+  i1078 --> i1083
+  %% 1083 follows 1079
+  i1079 --> i1083
+  %% 1083 follows 1081
+  i1081 --> i1083
+  %% 1083 follows 1082
+  i1082 --> i1083
+  %% 1084 follows 1073
+  i1073 --> i1084
+  %% 1084 follows 1083
+  i1083 --> i1084
 ```
 
 <!-- plan_graph: end graph -->
@@ -8660,6 +8793,11 @@ file before the next writer starts. File order does not add a technical prerequi
 | ActiveBOM build report | `src/gui_activebom_collab_panel.cpp` | **1068** | Show the offline result without changing it. |
 | Optional supplier access | `tools/service_isolation.py`, `tools/distributor_stock.py` | **1069**, **1070** | Qualify one permitted regional display. |
 | Shipment comparison | `src/variant_cost.cpp`, `src/supply_chain_risk_msri.cpp` | **1071**, **1072** | Compare complete delivered costs without a live service. |
+| Analog IC devices and schematics | `src/schematic_editor.cpp`, `src/package_codesign.cpp` | **1073**, **1074** | Keep process data separate from PCB and package models. |
+| Analog IC simulation and layout | `src/spice_execution_sandbox.cpp`, `src/spice_wca_opt.cpp`, `src/schematic_writer.cpp` | **1075**, **1076**, **1077** | Start circuit simulation and custom layout in parallel after capture. |
+| Process verification and extraction | `src/pex_extract.cpp`, `src/package_codesign.cpp` | **1078**, **1079**, **1080** | Run DRC and LVS independently. Extract only matched connectivity. |
+| Extracted analog performance and reliability | `src/spice_sim.cpp`, `src/multidomain_pdn_gen7.cpp` | **1081**, **1082** | Reuse the same test benches and current waveforms. |
+| Metal fill and foundry handoff | `tools/release_manifest.py`, `docs/PLAN.md` | **1083**, **1084** | Keep the silicon deliverable separate from software releases. |
 
 ### Scope and dependency record
 
@@ -37317,9 +37455,137 @@ Lee requested this module on 2027-01-01. Items 1062 to 1067 deliver the offline 
 
 **Done when.** Verify a price break that offsets extra units and one that does not. Test a cheaper late shipment, duplicate stock and an incomplete total. Rank only feasible complete options with deterministic ties. Report when none qualifies. Make no global optimum claim or purchase.
 
+## Analog IC design from schematic to tapeout (items 1073 to 1084)
+
+**Source.** Lee requested the eight stages in the EDA Atlas analog IC design chart on 2027-01-01. The chart names examples of tools. It does not require a specific vendor.
+
+**Boundary.** Make the IC workflow optional. Keep the KiCad 10.0.9 PCB workflow independent. Existing schematic, SPICE, board extraction, package and power tools provide interfaces and tests. They do not establish foundry approval. Use separate IC modules and licensed local adapters. The file lanes name integration points. Do not put design data in the software release.
+
+**Work order.** After kit validation and schematic capture, circuit simulation and layout can proceed together. After stream export, run DRC and LVS in parallel. Extraction can start after LVS. Close all checks before final handoff. Repeat checks after each applicable change without creating a cycle in the plan.
+
+### 1073. Validate a local foundry process design kit
+
+**Status:** open
+
+**Depends on.** 286, 669, 906.
+
+**Scope.** Register a process design kit (PDK) by foundry, process, revision and metal stack. Map device libraries, symbols, parameterised cells, model corners, layer purposes, grid, rule decks and supported tool versions. Record checksums and permitted use. Keep licensed assets and designs local.
+
+**Done when.** Load a redistributable test kit offline. Detect missing or changed files, incompatible units, mismatched revisions and unauthorised tools. State which stages are unavailable. Never copy restricted data to a report or distribution.
+
+### 1074. Capture hierarchical analog IC schematics with PDK devices
+
+**Status:** open
+
+**Depends on.** 657, 1073.
+
+**Scope.** Place and connect process devices. Preserve terminal order, bulk connections, units, width, length, fingers, multiplicity, hierarchical parameters, named supplies and stable instance identities. Export simulator and layout comparison netlists from one revision.
+
+**Done when.** Round-trip a differential pair with a current mirror and a hierarchical test cell. Compare connectivity and parameters with an independent reference. Detect a floating bulk, wrong terminal order, invalid dimension and missing model before simulation.
+
+### 1075. Simulate the schematic at process, voltage and temperature corners
+
+**Status:** open
+
+**Depends on.** 404, 513, 884, 906, 1074.
+
+**Scope.** Bind each test bench to the exact device models and required process, supply and temperature combinations. Run operating point, DC, AC, transient and noise checks as specified. Record limits, tolerances, seeds, tool versions and per-corner results. Use an authorised simulator for unsupported models.
+
+**Done when.** Check gain, bandwidth, phase margin, offset, noise, settling and supply current against reference results where applicable. Catch one deliberately failing corner. A missing model, skipped corner or failed convergence blocks a pass.
+
+### 1076. Place and route custom analog IC cells
+
+**Status:** open
+
+**Depends on.** 1074.
+
+**Scope.** Use a dedicated layout editor or a verified local adapter. Bind schematic instances to PDK cells. Support hierarchical placement, matching, symmetry, common-centroid arrays, dummies, guard rings, well ties, contacts, vias and metal routing on the process grid. Track changes between schematic and layout.
+
+**Done when.** Place and route a matched pair and mirror. Reopen the layout and compare shapes, transforms, terminals and hierarchy. Detect an omitted contact, unmatched instance and broken symmetry. Preserve the schematic and PCB files.
+
+### 1077. Write and verify GDSII and OASIS layout streams
+
+**Status:** open
+
+**Depends on.** 1076.
+
+**Scope.** Support both formats through local readers and writers or qualified adapters. Map layers and datatypes, cell names, database units, labels, arrays and transforms. Select the top cell and format required by the foundry.
+
+**Done when.** Read each export with an independent reader. Compare geometry, grid, hierarchy, labels and top cell. Reject lost precision, unknown layers, missing references and damaged files. Bind all subsequent checks to the exact stream hash.
+
+### 1078. Check IC geometry with process design rules
+
+**Status:** open
+
+**Depends on.** 1077.
+
+**Scope.** Run the applicable design rule check (DRC) deck on the selected stream. Include width, spacing, enclosure, wells, density and antenna rules where required. Map findings to cell, rule, layer and coordinates. Identify checks that require final fill.
+
+**Done when.** Detect seeded violations and verify a clean control. Record deck version, coverage, exclusions and approved waivers. A capped report, unsupported rule or incomplete run cannot qualify the layout.
+
+### 1079. Compare extracted IC devices and connectivity with the schematic
+
+**Status:** open
+
+**Depends on.** 1074, 1077.
+
+**Scope.** Extract devices and nets from geometry. Run layout versus schematic (LVS) with the approved device mapping, parameter tolerances, reduction and terminal permutation rules. Link each discrepancy to both views.
+
+**Done when.** Detect opens, shorts, wrong bulk ties, missing devices, parameter changes and swapped ports. Accept only permitted equivalences. Reject unverified black boxes, unmatched hierarchy and incomplete reports.
+
+### 1080. Extract on-chip resistance and capacitance at process corners
+
+**Status:** open
+
+**Depends on.** 403, 1079.
+
+**Scope.** Use process extraction decks on the verified layout. Preserve device identities, terminals, distributed metal and via resistance, capacitance to reference nodes and coupling between nets. Export an extracted netlist with units, node mapping and corner identity.
+
+**Done when.** Compare a line, via chain and coupled pair with independent reference values within declared tolerances. Detect missing coupling, duplicate devices, disconnected nodes and wrong units. Record extraction limits and reject stale maps.
+
+### 1081. Repeat analog specifications with extracted parasitics
+
+**Status:** open
+
+**Depends on.** 1075, 1080.
+
+**Scope.** Run the original test benches and limits on extracted circuits. Use the permitted combinations of device and interconnect corners. Show schematic and extracted measurements, margins and the nets that account for each change.
+
+**Done when.** Reproduce a passing control and a circuit that fails only after extraction. Check for double-counted parasitics and omitted corners. Block approval if the bench, limits, model set or layout revision changed without a new baseline.
+
+### 1082. Verify on-chip electromigration and supply voltage drop
+
+**Status:** open
+
+**Depends on.** 898, 1080, 1081.
+
+**Scope.** Map device currents from each required load case to the extracted supply and return network. Apply pad and package boundary conditions. Check voltage drop and current density in metal, contacts and vias against process limits for temperature, lifetime and duty cycle. Include peak, average, RMS and dynamic checks as required.
+
+**Done when.** Verify a known resistor network, overloaded via and transient supply droop against independent results. Identify each failing segment. Missing current paths, ratings or waveforms block approval. Static voltage drop alone cannot qualify electromigration.
+
+### 1083. Apply metal fill and repeat all affected checks
+
+**Status:** open
+
+**Depends on.** 1078, 1079, 1081, 1082.
+
+**Scope.** Generate foundry-compliant fill on a copy. Respect sensitive nets, exclusion zones and density windows. Export the final stream again. Invalidate earlier results and repeat DRC, LVS, extraction, post-layout simulation, electromigration, voltage drop and all other required checks on that stream.
+
+**Done when.** Use a fixture where fill changes coupling enough to fail a limit. Verify the failed check blocks release. Correct the layout and repeat the checks. Every result must reference the final geometry and current inputs. A waiver must match its exact rule and revision.
+
+### 1084. Prepare a foundry signoff record and tapeout package
+
+**Status:** open
+
+**Depends on.** 1073, 1083.
+
+**Scope.** Collect the exact GDSII or OASIS stream, top cell, process revision, approved tool and deck versions, reports, exceptions, approvals and checksums. Validate the foundry checklist and submission format. Keep the package local for an authorised person to review and submit.
+
+**Done when.** Run an end-to-end test from a synthetic schematic through final fill and archive readback. Reject a stale report, altered stream, unresolved violation, expired waiver or missing approval. Label demonstrations as such. Require foundry-approved evidence and human acceptance for production signoff. Never submit automatically.
+
 ## 5. Findings for later stages, and left out on purpose
 
-- **Wall-clock solver gating, naive device bypass, unverified AI solver mutations, and IC-only flows (2026-12-29, [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md) and [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md)).** Wall-clock adaptive `R_est` gating (`t_refac_ms / t_solve_ms`) for stale-LU right-preconditioned GMRES (`L2-K`) is excluded because elapsed-time dispatch breaks determinism (and forced `L2-K` tripled Newton iterations on `OpenYield 16×16`). Naive MOSFET `bypass=1` is excluded after controlled A/B tests showed `+6.7%` slowdown and `3.25e-4 V` RMS error. Unverified AI-generated runtime or per-circuit solver patches are excluded in favor of deterministic phase profiling, transient operation checks, and verified cross-engine checks (items 635, 636, 637, 640). Resistance clamping (`RESMIN`), Metal FP64 sparse LU emulation, `OpenSUSI/TR-1um` IC PDK flows, 7nm FinFET `BSIM-CMG` OSDI, and ARM64 NEON `BSIM4v5` compact models stay outside HyperRoute's PCB/package EDA scope. Low-rank (`L2-W`) and Krylov (`L2-K`) factor reuse remain deferred pending measured item 590 workload evidence and strictly deterministic non-time budgets.
+- **Wall-clock solver gating, naive device bypass, unverified AI solver mutations, and IC-only flows (2026-12-29, [Neon review](research/jun1okamura-n7e5442a74fbd-neon-2026-12-29/NOTES.md) and [Codex review](research/jun1okamura-n7e5442a74fbd-codex-2026-12-29/NOTES.md)).** Wall-clock adaptive `R_est` gating (`t_refac_ms / t_solve_ms`) for stale-LU right-preconditioned GMRES (`L2-K`) is excluded because elapsed-time dispatch breaks determinism (and forced `L2-K` tripled Newton iterations on `OpenYield 16×16`). Naive MOSFET `bypass=1` is excluded after controlled A/B tests showed `+6.7%` slowdown and `3.25e-4 V` RMS error. Unverified AI-generated runtime or per-circuit solver patches are excluded in favor of deterministic phase profiling, transient operation checks, and verified cross-engine checks (items 635, 636, 637, 640). Resistance clamping (`RESMIN`), Metal FP64 sparse LU emulation, `OpenSUSI/TR-1um` IC PDK flows, 7nm FinFET `BSIM-CMG` OSDI, and ARM64 NEON `BSIM4v5` compact models stay outside HyperRoute's PCB/package EDA scope. Low-rank (`L2-W`) and Krylov (`L2-K`) factor reuse remain deferred pending measured item 590 workload evidence and strictly deterministic non-time budgets. The 2027-01-01 request adds a separate analog IC workflow in items 1073 to 1084. The exclusions above still apply to the PCB and package tools.
 
 - **Bounded shove with its own expansion budget (item 233, 2026-12-25, removed).** Tested `--shove` with a dedicated `2,000,000`-expansion budget (`240,000` per probe, shared repair budget untouched) across all 35 boards (`8` KiCad `10.0.9` demos, `21` KRT boards, and `6` `bench/corpus/large` boards; `PC in use, functional/expansion counts only`, ordinary pages, uncapped runs; [sweep](../bench/sweeps/2026-12-25_item233-bounded-shove-budget/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`192` attempts, `0` recoveries, `192` rollbacks, `2,029,533` shove expansions), `3,924/4,688` -> `3,924/4,688` on KRT (`196` attempts, `0` recoveries, `196` rollbacks, `16,436,199` shove expansions), and `13,421/14,444` -> `13,421/14,444` on the 6 large boards (`42` attempts, `0` recoveries, `42` rollbacks, `6,976,079` shove expansions), total `20,150/21,967` -> `20,150/21,967` (`+0` net KiCad-clean connections, `0` losses, `0/35` new KiCad `10.0.9` DRC violations, `430` attempts, `0` recoveries, `430` rollbacks, `25,441,811` shove expansions, `35/35` byte-identical `.ses` files). Because `0 < 10`, the Kill criterion removed `--shove` cleanly. Fixed-offset lateral slides of 1 or 2 straight runs do not clear the multi-blocker pin-field congestion that stays after negotiation, endgame, rip-up repair, and witnessed repair. Revisit only with a topological push-and-shove engine (or a different board class where single-corridor lateral shifts are shown to close at least 10 clean connections on a full multi-board corpus).
 - **Transactional bounded shove as a default repair move (item 129, 2026-12-20, not kept).** Tested `--shove` across all 29 benchmark boards (`8` KiCad `10.0.9` demos and `21` KRT boards, `PC in use`, ordinary pages; [sweep](../bench/sweeps/2026-12-20_item129-bounded-shove/README.md)): `2,805/2,835` -> `2,805/2,835` on the demos (`70` attempts, `0` verified recoveries, `70` rollbacks, `56,074` shove expansions on `interf_u` and `StickHub`) and `3,940/4,688` -> `3,940/4,688` on KRT (`0` attempts because the shared repair allowance was already exhausted or no legal terminal existed), total `6,745/7,523` -> `6,745/7,523` (`+0` net KiCad-clean connections, `0` losses, `0/29` new KiCad `10.0.9` DRC violations, `29/29` byte-identical `.ses`). This triggered the Kill gate (`0 < 10`), so `--shove` stays off by default. Per `AGENTS.md`, this does not rule out bounded shove on larger boards: it targets larger designs with sparse single-open corridors and remaining or dedicated shove budget. Measure it on item 132's large-board corpus or with an independent shove budget before revisiting.

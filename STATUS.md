@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**1 January 2027 · Analog IC design.** [Items 1073 to 1084](docs/PLAN.md#analog-ic-design-from-schematic-to-tapeout-items-1073-to-1084) are open. Start with process kit validation. PCB checks do not qualify a chip for manufacture.
+
 **1 January 2027 · Supply chain logistics.** [Items 1062 to 1072](docs/PLAN.md#supply-chain-logistics-items-1062-to-1072) are open. Start with local build demand and authorised quotations. Keep supplier checks optional and require engineering approval for substitutes.
 
 **1 January 2027 · Items 744 and 846.** The combined code now rejects rescue tracks across a missing foil. Both publication paths passed the regional regression. The 48 selected native tests include the golden sessions. Keep [#516](https://github.com/lfarrand/hyperroute/pull/516) in draft. The separate correction for cancellation and deadlines still needs a test with the combined code.
@@ -75,15 +77,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1072.
+- Items in the plan: 1084.
 
 - Done: 892.
 
-- Not done: 180.
+- Not done: 192.
 
 - In progress: 45.
 
-- Open: 134.
+- Open: 146.
 
 - Blocked: 1.
 
@@ -3123,6 +3125,40 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1071** Calculate delivered cost and arrival dates by shipment (follows 619, 827, 989, 1067).
     <!-- 1072 -->
     - **1072** Compare fixed procurement and shipment scenarios (follows 902, 1071).
+
+81. **Wave 81.** Analog IC devices and schematics.
+    <!-- 1073 -->
+    - **1073** Validate a local foundry process design kit (follows 669, 906).
+    <!-- 1074 -->
+    - **1074** Capture hierarchical analog IC schematics with PDK devices (follows 657, 1073).
+
+82. **Wave 82.** Analog IC simulation and layout.
+    <!-- 1075 -->
+    - **1075** Simulate the schematic at process, voltage and temperature corners (follows 513, 884, 906, 1074).
+    <!-- 1076 -->
+    - **1076** Place and route custom analog IC cells (follows 1074).
+    <!-- 1077 -->
+    - **1077** Write and verify GDSII and OASIS layout streams (follows 1076).
+
+83. **Wave 83.** Process verification and extraction.
+    <!-- 1078 -->
+    - **1078** Check IC geometry with process design rules (follows 1077).
+    <!-- 1079 -->
+    - **1079** Compare extracted IC devices and connectivity with the schematic (follows 1074, 1077).
+    <!-- 1080 -->
+    - **1080** Extract on-chip resistance and capacitance at process corners (follows 1079).
+
+84. **Wave 84.** Extracted analog performance and reliability.
+    <!-- 1081 -->
+    - **1081** Repeat analog specifications with extracted parasitics (follows 1075, 1080).
+    <!-- 1082 -->
+    - **1082** Verify on-chip electromigration and supply voltage drop (follows 898, 1080, 1081).
+
+85. **Wave 85.** Metal fill and foundry handoff.
+    <!-- 1083 -->
+    - **1083** Apply metal fill and repeat all affected checks (follows 1078, 1079, 1081, 1082).
+    <!-- 1084 -->
+    - **1084** Prepare a foundry signoff record and tapeout package (follows 1073, 1083).
 
 <!-- plan_graph: end order -->
 
