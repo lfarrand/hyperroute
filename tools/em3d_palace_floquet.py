@@ -116,7 +116,9 @@ def configuration(fragment, mesh, domains, pec=()):
     return {"Problem": {"Type": "Driven", "Output": "out"},
             "Model": {"Mesh": "cell.msh", "L0": 1.0}, "Domains": domains,
             "Boundaries": boundaries,
-            "Solver": {"Order": 2, "Driven": {"Samples": [{"Type": "Point", "Freq": [ghz]}]}}}
+            # Resolve the fields more accurately than the outgoing power check.
+            "Solver": {"Order": 2, "Linear": {"Tol": 1e-11, "MaxIts": 300, "MaxSize": 100},
+                       "Driven": {"Samples": [{"Type": "Point", "Freq": [ghz]}]}}}
 
 
 def read_ports(stream, boundaries):
@@ -153,6 +155,10 @@ def read_ports(stream, boundaries):
                 deg = float(values[f"arg({key}) (deg.)"])
                 require(db < 1 and math.isfinite(deg), "Invalid propagating wave")
                 wave = cmath.rect(10 ** (db / 20), math.radians(deg))
+                # Opposite port normals reverse the oblique TE basis in Palace.
+                # Use the same transverse electric field direction at both ports.
+                if port == 2 and pol == "TE" and (kx + gx or ky + gy):
+                    wave = -wave
                 power += abs(wave)**2
                 parts.extend((wave.real, wave.imag))
             waves.append((m, n, pol, *parts))
@@ -169,8 +175,10 @@ def run(fragment, mesh, domains, palace="palace", pec=()):
         folder = Path(directory)
         (folder / "cell.msh").write_text(mesh, encoding="ascii", newline="\n")
         (folder / "cell.json").write_text(json.dumps(config, allow_nan=False), encoding="ascii")
-        subprocess.run([str(Path(binary).resolve()), "cell.json"], cwd=folder, check=True,
-                       capture_output=True, timeout=1800)
+        proc = subprocess.run([str(Path(binary).resolve()), "cell.json"], cwd=folder, check=True,
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=1800)
+        # Palace can write a complete table and exit with code zero after a failed solve.
+        require(b"did not converge" not in proc.stdout.lower(), "Palace did not converge")
         with (folder / "out/port-floquet-S.csv").open(newline="") as stream:
             waves, power = read_ports(stream, config["Boundaries"])
     return {"status": "ok", "outgoing_power": power, "waves": waves}

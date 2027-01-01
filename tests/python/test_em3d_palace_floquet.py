@@ -3,11 +3,14 @@
 # Copyright (C) 2027 Lee Farrand
 """Offline checks for periodic mesh pairs and the Palace Floquet table."""
 
+import cmath
 import contextlib
 import io
 import json
 import math
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -20,14 +23,14 @@ import em3d_palace_floquet as em
 DOMAINS = {"Materials": [{"Attributes": [7], "Permittivity": 1.0}]}
 
 
-def fixture(offset=0., pol="TE", order=1, angle=0.):
+def fixture(offset=0., pol="TE", order=1, angle=0., ghz=29.9792458):
     dx = .01
     dy = math.sqrt(dx**2 - offset**2)
     pairs = [{"DonorAttributes": [1], "ReceiverAttributes": [2], "Translation": [dx, 0, 0]},
              {"DonorAttributes": [3], "ReceiverAttributes": [4], "Translation": [offset, dy, 0]}]
-    kx = math.tau / dx * math.sin(math.radians(angle))
+    kx = math.tau * ghz * 1e9 / 299792458 * math.sin(math.radians(angle))
     periodic = {"BoundaryPairs": pairs, "FloquetWaveVector": [kx, 0, 0],
-                "FloquetReferenceFrequency": 29.9792458}
+                "FloquetReferenceFrequency": ghz}
     ports = [{"Index": 1, "Attributes": [5], "Excitation": True,
               "IncidentPolarization": pol, "MaxOrder": order},
              {"Index": 2, "Attributes": [6], "MaxOrder": order}]
@@ -90,6 +93,7 @@ class FloquetTest(unittest.TestCase):
             config = em.configuration(fragment, mesh, DOMAINS, [8])
             boundaries = config["Boundaries"]
             self.assertEqual(boundaries["PEC"]["Attributes"], [8])
+            self.assertLess(config["Solver"]["Linear"]["Tol"], 1e-8)
             self.assertEqual(config["Solver"]["Driven"]["Samples"][0]["Freq"], [29.9792458])
             basis = ("TE", "TM") if pol in ("TE", "TM") else ("RHC", "LHC")
             waves, power = em.read_ports(io.StringIO(table(basis)), boundaries)
@@ -104,10 +108,64 @@ class FloquetTest(unittest.TestCase):
         waves, power = em.read_ports(io.StringIO(data), boundaries)
         self.assertEqual([w[0] for w in waves], [-1, -1, 0, 0])
         self.assertAlmostEqual(power, .8)
+        for _, _, pol, _, reflection, _, transmission in waves:
+            self.assertAlmostEqual(reflection, math.sqrt(.1))
+            self.assertAlmostEqual(transmission, -reflection if pol == "TE" else reflection)
         for invalid in (table(), data.replace("-10", "-5"), data.replace("29.9792458", "12"),
                         data.replace("90", "nan"), data + "1,2,3\n"):
             with self.assertRaises(ValueError):
                 em.read_ports(io.StringIO(invalid), boundaries)
+
+    @unittest.skipUnless(os.environ.get("KR_PALACE_LIVE") == "1", "Opt-in offline solver qualification")
+    def test_live_slab(self):
+        # Place 1 mm of air between each port and the 3 mm slab.
+        with tempfile.TemporaryDirectory() as directory:
+            folder = Path(directory)
+            (folder / "cell.geo").write_text("""SetFactory("OpenCASCADE");
+p=0.01;
+Point(1)={0,0,0}; Point(2)={p,0,0}; Point(3)={p,p,0}; Point(4)={0,p,0};
+Line(1)={1,2}; Line(2)={2,3}; Line(3)={3,4}; Line(4)={4,1};
+Curve Loop(1)={1,2,3,4}; Plane Surface(1)={1};
+Transfinite Curve{1:4}=5; Transfinite Surface{1}; Recombine Surface{1};
+a[]=Extrude{0,0,.001}{Surface{1};Layers{2};Recombine;};
+b[]=Extrude{0,0,.003}{Surface{a[0]};Layers{6};Recombine;};
+c[]=Extrude{0,0,.001}{Surface{b[0]};Layers{2};Recombine;};
+Physical Surface(1)={a[5],b[5],c[5]};
+Physical Surface(2)={a[3],b[3],c[3]};
+Physical Surface(3)={a[2],b[2],c[2]};
+Physical Surface(4)={a[4],b[4],c[4]};
+Physical Surface(5)={c[0]};
+Physical Surface(6)={1};
+Physical Volume(7)={a[1],c[1]};Physical Volume(8)={b[1]};
+""")
+            subprocess.run(["gmsh", "-3", "-nt", "1", "cell.geo", "-format", "msh2"],
+                           cwd=folder, check=True, capture_output=True, timeout=30)
+            mesh = (folder / "cell.msh").read_text()
+        domains = {"Materials": [*DOMAINS["Materials"], {"Attributes": [8], "Permittivity": 4.3}]}
+        k = math.tau * 1e10 / 299792458
+        for pol in ("TE", "TM"):
+            for angle in range(0, 61, 5):
+                with self.subTest(pol=pol, angle=angle):
+                    fragment, _ = fixture(pol=pol, angle=angle, ghz=10.)
+                    result = em.run(fragment, mesh, domains)
+                    self.assertEqual(result["status"], "ok", result)
+                    wave, = [w for w in result["waves"] if w[:3] == (0, 0, pol)]
+                    ct = math.cos(math.radians(angle))
+                    q = math.sqrt(3.3 + ct**2)
+                    rho = (ct-q)/(ct+q) if pol == "TE" else (q-4.3*ct)/(q+4.3*ct)
+                    phase = cmath.exp(-1j*k*q*.003)
+                    scale = cmath.exp(-1j*k*ct*.002)/(1-rho**2*phase**2)
+                    reflection = rho*(1-phase**2)*scale
+                    transmission = (1-rho**2)*phase*scale
+                    self.assertLess(abs(complex(*wave[3:5])/reflection - 1), .005)
+                    self.assertLess(abs(complex(*wave[5:])/transmission - 1), .005)
+
+    def test_unconverged_solve(self):
+        fragment, mesh = fixture()
+        failure = subprocess.CompletedProcess([], 0, stdout=b"GMRES solver did NOT converge")
+        with patch.object(em.subprocess, "run", return_value=failure):
+            with self.assertRaisesRegex(ValueError, "did not converge"):
+                em.run(fragment, mesh, DOMAINS, sys.executable)
 
     def test_command(self):
         fragment, mesh = fixture()
@@ -125,6 +183,7 @@ class FloquetTest(unittest.TestCase):
                 self.assertEqual((cwd / config["Model"]["Mesh"]).read_text(), mesh)
                 (cwd / "out").mkdir()
                 (cwd / "out/port-floquet-S.csv").write_text(table())
+                return subprocess.CompletedProcess(command, 0, stdout=b"GMRES solver converged")
 
             with patch.object(em.subprocess, "run", solve), contextlib.redirect_stdout(io.StringIO()) as log:
                 self.assertEqual(em.main(args), 0)
