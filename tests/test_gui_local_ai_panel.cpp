@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
 #include "assisted_fixture.hpp"
+#include "optimizer_fixture.hpp"
 #include "kr/ai_remediation_loop.hpp"
 #include "test_environment.hpp"
 #include <future>
@@ -1434,6 +1435,63 @@ TEST_CASE_METHOD(GhostWindow, "Use the panel controls to verify, accept and undo
     press("Undo");
     CHECK(app.pcb().board().raw_text == base.pcb);
     CHECK(review.snapshot().sha256() == base.sha256());
+}
+
+TEST_CASE_METHOD(GhostWindow, "Compare copies in the editor and apply one complete path", "[824]") {
+    const auto base = optimizer_fixture::board();
+    load(base);
+    app.show_local_board();
+    frame(true);
+    auto o = optimizer_fixture::options(pareto::Goal::CloseRemainingOpens);
+    review.request_optimization(o);
+    auto& inputs = review.inputs();
+    inputs.limits = optimizer_fixture::project();
+    inputs.decks[0] = inputs.limits.models(base).spice_deck;
+    inputs.loads[0] = "U1 0.4 U2 0.3";
+    auto press = [&](const std::string& button) {
+        auto* window = ImGui::FindWindowByName("Review AI edit");
+        REQUIRE(window);
+        ImGui::ActivateItemByID(window->GetID(button.c_str()));
+        frame(true);
+    };
+    frame(true);
+    press("Compare copies");
+    INFO(review.message());
+    REQUIRE(review.gallery());
+    REQUIRE_FALSE(review.gallery()->front.empty());
+    REQUIRE(review.snapshot().sha256() == base.sha256());
+    frame(true);
+    SECTION("A reload invalidates the gallery") {
+        load(base);
+        frame(true);
+        CHECK_FALSE(review.accept());
+        CHECK(review.reject());
+        CHECK_FALSE(review.gallery());
+    }
+    SECTION("Revise the inputs") {
+        press("Change inputs");
+        CHECK_FALSE(review.gallery());
+        CHECK(review.reject());
+    }
+    SECTION("Reject the selected path") {
+        press("Preview path " + std::to_string(review.gallery()->front.front().path + 1));
+        REQUIRE(review.preview());
+        frame(true, true);
+        press("Reject");
+    }
+    SECTION("Accept the selected path") {
+        const auto c = review.gallery()->front.front();
+        press("Preview path " + std::to_string(c.path + 1));
+        REQUIRE(review.preview());
+        REQUIRE(review.preview()->can_accept());
+        frame(true, true);
+        press("Accept");
+        REQUIRE(review.snapshot().pcb == c.edit.replacement);
+        press("Undo");
+        CHECK_FALSE(review.undo());
+    }
+    CHECK(review.snapshot().sha256() == base.sha256());
+    CHECK(app.pcb().board().raw_text == base.pcb);
 }
 
 TEST_CASE("The ghost strokes keep contrast after alpha blending", "[815]") {

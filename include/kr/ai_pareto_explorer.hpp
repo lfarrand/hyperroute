@@ -63,6 +63,9 @@ struct Score {
     double emc_risk_score = 0, max_temp_c = 0;
     int via_count = 0;
     double wirelength_mm = 0, est_cost_usd = 0;
+    double si_peak = 0, power_squares = 0, bypass_mm = 0;
+    int unassessed_emc = 0;
+    Score operator-(const Score& before) const;
     bool operator==(const Score&) const = default;
 };
 

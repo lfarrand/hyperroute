@@ -2,7 +2,7 @@
 // Copyright (C) 2027 Lee Farrand
 #pragma once
 
-#include "kr/ai_ghost_diff_preview.hpp"
+#include "kr/ai_board_optimizer.hpp"
 #include "kr/gui_document.hpp"
 #include "kr/gui_theme.hpp"
 
@@ -25,6 +25,8 @@ public:
     };
     Inputs& inputs() { return inputs_; }
     GhostDesign snapshot() const;
+    void request_optimization(pareto::Optimization = {});
+    const auto& gallery() const { return gallery_; }
     void request(GhostDomain, std::string replacement);
     void check(const GhostEdit&, GhostProject, ai_provenance::ReviewTurn);
     const GhostDiffPreview* preview() const { return preview_.get(); }
@@ -52,6 +54,11 @@ private:
     bool busy_ = false, show_before_ = true, show_after_ = true;
     bool same_source() const;
     bool current() const;
+    std::optional<pareto::Optimization> optimizer_;
+    std::optional<pareto::Comparison> gallery_;
+    GhostProject limits() const;
+    void compare();
+    void draw_gallery();
     void check_inputs();
     void canvas(GuiThemeId);
 };
