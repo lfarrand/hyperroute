@@ -9390,7 +9390,7 @@ Open a board in All Options. Select **Hazard Explorer** in the board controls.
 Drag the dock divider up for more space. Select **Inspect board**.
 The worker reads the accepted document, including unsaved edits.
 The panel blocks review during a preview or after a revision change.
-Inspect each accepted revision in sequence.
+The panel repeats native checks after each accepted edit.
 
 Use **Group and filter** to select the group fields.
 Enter exact values for the filters. Select a row to see its witness.
@@ -9399,7 +9399,7 @@ The yellow arrow joins two witness points. A ring marks a single point.
 The diagram uses a plan view. The value can include depth.
 The panel shows no diagram when the checker gives no position.
 
-Enter an author and a note. Select **Post comment** or **Reply**.
+Enter an author and a note. Select **Post comment**. Select **Reply** to answer a comment.
 For a bulk waiver, use filters or flag rows and select **Flagged only**.
 Check the match count. Enter the reason in the note field.
 Select **Waive all matches**. Use **Undo review** or **Redo review** for one action.

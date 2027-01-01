@@ -14,6 +14,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
+#include <utility>
 
 namespace {
 using namespace kr;
@@ -45,7 +46,7 @@ Revision sample(bool reverse) {
     reports.audit.without_code.emplace_back("unknown", 2);
     reports.add(dfx::Finding{dfx::Defect::AcidTrap, "track", "", "F.Cu", 25, 5, 8, 60}, "CLK");
     reports.add(dfx::Finding{dfx::Defect::StarvedThermal, "pad", "", "F.Cu", 25, 5, 1, 4}, "CLK");
-    reports.add({edrc::Finding{"flight", "CLK", "pin", "long", 190, 100, false}}, f);
+    reports.add(edrc::Finding{"flight", "CLK", "pin", "long", 190, 100, false}, f);
     reports.add({"via", dfsc::AssessmentStatus::Fail, {"tent", "cap"}}, Domain::IPC4761, f);
     reports.add({"R1", dfsc::AssessmentStatus::Unassessed, {}}, Domain::DFSC, f);
     reports.add({"ok", dfsc::AssessmentStatus::Pass, {}}, Domain::DFSC, f);
@@ -93,7 +94,7 @@ TEST_CASE("Cockpit retains every joined member and native checker witness", "[ha
     for (int pass = 0; pass < 3; ++pass) {
         Cockpit replay;
         replay.load(sample(pass % 2));
-        CHECK(replay.review().audit_json() == e.audit_json());
+        CHECK(std::as_const(replay).review().audit_json() == e.audit_json());
     }
     Reports bad;
     CHECK_THROWS(bad.add({"x", dfsc::AssessmentStatus::Fail, {}}, Domain::PI, {}));
@@ -158,6 +159,46 @@ TEST_CASE("Revision diff retains new hazards and isolates waiver changes", "[haz
     CHECK(e.at(id).review.comments.back().revision == "A");
     CHECK(e.at(id).review.comments.back().parent == "1");
     CHECK_FALSE(e.undo());
+}
+
+TEST_CASE("Three review replays keep every new ID at a shared witness", "[hazard][897]") {
+    S baseline;
+    for (int pass = 0; pass < 3; ++pass) {
+        Cockpit c;
+        auto r = sample(pass == 1);
+        c.load(r);
+        auto& e = c.review();
+        const auto id = r.findings.front().id;
+        const auto fixed = r.findings.back().id;
+        const auto unchanged = r.findings.at(1).id;
+        e.comment(id, {"root", "", "Lee", "verify", "100"});
+        e.comment(id, {"reply", "root", "Sam", "done", "101"});
+        e.flag(id, true);
+        e.waive({id, unchanged}, "Sam", "reviewed", "102");
+        REQUIRE(e.undo());
+        REQUIRE(e.redo());
+        r.name = "B";
+        r.findings.pop_back();
+        r.findings.front().required += 1;
+        for (int i = 0; i < 100; ++i) {
+            auto extra = r.findings.front();
+            extra.id = "new/" + std::to_string(i);
+            r.findings.push_back(std::move(extra));
+        }
+        std::rotate(r.findings.begin(), r.findings.begin() + pass, r.findings.end());
+        c.load(r);
+        REQUIRE(c.changes().size() == r.findings.size() + 1);
+        CHECK(c.changes().at(id) == Change::WaiverInvalidated);
+        CHECK(c.changes().at(fixed) == Change::Fixed);
+        CHECK(c.changes().at(unchanged) == Change::Persisting);
+        for (int i = 0; i < 100; ++i) {
+            const auto key = "new/" + std::to_string(i);
+            CHECK(c.changes().at(key) == Change::New);
+            CHECK(e.at(key).review.status == Status::Open);
+        }
+        if (pass == 0) baseline = e.audit_json();
+        else CHECK(e.audit_json() == baseline);
+    }
 }
 
 TEST_CASE("Supplementary checker input uses stable domain scoped IDs and rejects partial reports", "[hazard][897]") {
