@@ -7325,8 +7325,9 @@ The batch router and its session writer do not use the tile cache.
 
 `tests/test_incremental_copper_healer.cpp` compares each update with a
 full native refill. The optional `[heal878_latency]` test measures the
-update only. `tests/fixtures/interactive-878.kicad_pcb` supplies the two
-layers for the canvas, file, Undo, Redo and KiCad DRC tests.
+update only. `tests/fixtures/interactive-878.kicad_pcb` supplies the
+base board for the canvas, file, Undo, Redo and KiCad DRC tests. The DRC
+test checks two and four layers before and after a KiCad refill.
 
 `include/kr/loop_removal.hpp` and `src/loop_removal.cpp` find the old path
 between the two new ends on the same net and layer. Each old track or
