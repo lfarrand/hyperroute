@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/routing_plan.hpp"
+#include "kr/teardrops.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/version.hpp"
 
@@ -2951,6 +2952,16 @@ void parse_length_match_params(const JsonValue& obj, const std::string& path, Le
     }
 }
 
+void read_teardrop_settings(const JsonValue& value, const std::string& path, std::string& text,
+                            std::vector<PlanValidationError>& errors) {
+    if (!read_string(value, path, text, errors)) return;
+    try {
+        parse_teardrop_options(text);
+    } catch (const std::invalid_argument& e) {
+        push_err(errors, path, e.what(), &value);
+    }
+}
+
 void parse_cleanup_hygiene_params(const JsonValue& obj, const std::string& path, CleanupHygieneStageParams& out,
                                   std::vector<PlanValidationError>& errors) {
     for (std::size_t oi = 0; oi < obj.obj_keys.size(); ++oi) {
@@ -2963,11 +2974,13 @@ void parse_cleanup_hygiene_params(const JsonValue& obj, const std::string& path,
             read_bool(v, kp, out.via_reduce, errors);
         } else if (k == "teardrops") {
             read_bool(v, kp, out.teardrops, errors);
+        } else if (k == "teardrop_options") {
+            read_teardrop_settings(v, kp, out.teardrop_options, errors);
         } else if (k == "drop_dangling") {
             read_bool(v, kp, out.drop_dangling, errors);
         } else {
             push_unknown_key(errors, kp, v, "cleanup_hygiene parameter", k,
-                             {"cleanup", "via_reduce", "teardrops", "drop_dangling"});
+                             {"cleanup", "via_reduce", "teardrops", "teardrop_options", "drop_dangling"});
         }
     }
 }
@@ -5224,6 +5237,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
     bool route_drop_dangling = false;
     bool route_enabled_flag = false;
     bool matching_add_teardrops = false;
+    std::string matching_drop_options;
     bool matching_enabled_flag = false;
     bool verify_refill = false;
 
@@ -5649,6 +5663,8 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             read_bool(ov, okp, b, res.errors);
                         } else if (ok == "add_teardrops") {
                             read_bool(ov, okp, matching_add_teardrops, res.errors);
+                        } else if (ok == "teardrop_options") {
+                            read_teardrop_settings(ov, okp, matching_drop_options, res.errors);
                         } else if (ok == "max_drill_mm") {
                             if (read_double(ov, okp, d, res.errors) && (!std::isfinite(d) || d < 0.0)) {
                                 push_err(res.errors, okp, "max_drill_mm must be >= 0", &ov);
@@ -5659,7 +5675,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
                             push_unknown_key(res.errors, okp, ov, "matching_audit option", ok,
                                              {"match_lengths", "time_matching", "length_groups",
                                               "impedance_audit", "si_audit", "hygiene_audit",
-                                              "html_selective_color", "add_teardrops", "max_drill_mm",
+                                              "html_selective_color", "add_teardrops", "teardrop_options", "max_drill_mm",
                                               "html_audit_report"});
                         }
                     }
@@ -5697,6 +5713,7 @@ void parse_plugin_routing_plan_object(const JsonValue& root, PlanParseResult& re
         cp.cleanup = true;
         cp.drop_dangling = route_enabled_flag && route_drop_dangling;
         cp.teardrops = matching_enabled_flag && matching_add_teardrops;
+        cp.teardrop_options = matching_drop_options;
         PlanStage st;
         st.id = "cleanup_hygiene";
         st.kind = PlanStageKind::CleanupHygiene;
@@ -6741,6 +6758,8 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
                 const auto& p = std::get<CleanupHygieneStageParams>(st.params);
                 os << "        \"cleanup\": " << (p.cleanup ? "true" : "false") << ",\n";
                 os << "        \"via_reduce\": " << (p.via_reduce ? "true" : "false") << ",\n";
+                if (!p.teardrop_options.empty())
+                    os << "        \"teardrop_options\": " << json_escape(p.teardrop_options) << ",\n";
                 os << "        \"teardrops\": " << (p.teardrops ? "true" : "false") << ",\n";
                 os << "        \"drop_dangling\": " << (p.drop_dangling ? "true" : "false") << "\n";
                 break;
@@ -7041,6 +7060,8 @@ std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
     os << "        \"impedance_audit\": false,\n";
     os << "        \"si_audit\": false,\n";
     os << "        \"hygiene_audit\": false,\n";
+    if (!cp.teardrop_options.empty())
+        os << "        \"teardrop_options\": " << json_escape(cp.teardrop_options) << ",\n";
     os << "        \"add_teardrops\": " << ((cleanup_enabled && cp.teardrops) ? "true" : "false") << ",\n";
     os << "        \"max_drill_mm\": 0,\n";
     os << "        \"html_audit_report\": \"\",\n";

@@ -761,6 +761,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("converter_input_cap_mm", "--converter-input-cap-mm", "Buck Input Cap Distance", C::AuditsSignoff, "Signal Integrity & Repairs", T::Double)
             .adv().unit("mm").def_dbl(5.0, 0.0, 1000.0)
             .desc("Max copper path from step-down converter input pin to ceramic input cap (0 = off)."));
+    add(SpecBuilder("teardrop_options", "--teardrop-options", "Teardrop Properties", C::AuditsSignoff, "Signal Integrity & Repairs", T::String)
+            .desc("Enter comma-separated settings such as style=Arc,adjust_to_fit=yes. Select Add Teardrops."));
     add(SpecBuilder("add_teardrops", "--add-teardrops", "Add Clearance-Checked Teardrops", C::AuditsSignoff, "Signal Integrity & Repairs", T::BoolFlag)
             .desc("Apply native KiCad 8/9/10 teardrops behind ImprovementGate when writing --pcb-out."));
     add(SpecBuilder("repair_hygiene", "--repair-hygiene", "Repair Stub & Via Hygiene", C::AuditsSignoff, "Signal Integrity & Repairs", T::BoolFlag)
@@ -1941,6 +1943,8 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (!pcb_out.empty() && pcb_in.empty()) {
         add_err("pcb_out", "--pcb-out requires --pcb-in");
     }
+    if (!state.value("teardrop_options").str_val.empty() && !state.value("add_teardrops").bool_val)
+        add_err("teardrop_options", "Select Add Teardrops to use these properties.");
     if ((state.value("add_teardrops").bool_val || state.value("repair_hygiene").bool_val) &&
         (pcb_in.empty() || pcb_out.empty())) {
         add_err("pcb_out", "--add-teardrops and --repair-hygiene require both --pcb-in and --pcb-out");

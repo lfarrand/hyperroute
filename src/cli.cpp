@@ -379,6 +379,7 @@ Options:
   --supply-order FILE    check supply events on --pcb-in with optional protection checks from --plan
   --add-teardrops        apply clearance-verified native KiCad 8/9/10 teardrops gated by
                          ImprovementGate when writing --pcb-out (requires --pcb-in and --pcb-out)
+  --teardrop-options LIST  set comma-separated key=value pairs for --add-teardrops
   --repair-hygiene       apply safe deterministic hygiene repairs gated by ImprovementGate when
                          writing --pcb-out (requires --pcb-in and --pcb-out)
   --return-via-mm N      set the advisory return distance in mm (default 2.5, implies --audit-board)
@@ -4458,6 +4459,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     bool time_matching = false;
     bool audit_board_flag = false;
     bool add_teardrops = false;
+    TeardropOptions drop_options;
     bool repair_hygiene = false;
     double max_drill_mm = 6.3;
     ViaStubOptions via_stubs;
@@ -5437,6 +5439,19 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             }
             finding_pages.emplace_back(*number, value.substr(equals + 1));
             audit_board_flag = true;
+            continue;
+        }
+        if (a == "--teardrop-options") {
+            if (i + 1 >= args.size() || args[i + 1].empty()) {
+                err << "error: --teardrop-options needs key=value pairs\n";
+                return kExitUsage;
+            }
+            try {
+                drop_options = parse_teardrop_options(args[++i], drop_options);
+            } catch (const std::invalid_argument& e) {
+                err << "error: " << e.what() << "\n";
+                return kExitUsage;
+            }
             continue;
         }
         if (a == "--add-teardrops") {
@@ -9531,6 +9546,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     auto apply_cli_rule_floors_to_audit = [&](bool include_router_defaults,
                                               KiCadDesignRules& dr,
                                               UnifiedAuditOptions& uopt) {
+        uopt.teardrops = drop_options;
         auto raise_opt = [](std::optional<double>& dst, double val) {
             if (val > 0.0) dst = dst ? std::max(*dst, val) : val;
         };
@@ -9666,6 +9682,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
 
     const bool audit_or_mutate = audit_board_flag || !audit_json_path.empty() ||
                                  !report_html_path.empty() || add_teardrops || repair_hygiene;
+    if (!add_teardrops && !drop_options.explicit_keys.empty()) {
+        err << "error: --teardrop-options requires --add-teardrops\n";
+        return kExitUsage;
+    }
     if ((add_teardrops || repair_hygiene) && (pcb_in.empty() || pcb_out.empty())) {
         err << "error: --add-teardrops and --repair-hygiene require both --pcb-in and --pcb-out\n";
         return kExitUsage;

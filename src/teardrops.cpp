@@ -744,7 +744,7 @@ void collect_routed_arcs(const KiCadPcb& pcb, std::vector<RoutedArcObstacle>& ou
 }
 
 bool zone_is_teardrop(const KiCadPcb& pcb, const KiCadZone& z) {
-    if (z.name.find("teardrop") != std::string::npos) return true;
+    if (z.name == "$teardrop_padvia$" || z.name == "$teardrop_trackend$") return true;
     if (z.top_level_index > 0 && z.top_level_index < pcb.root.size()) {
         const auto& node = pcb.root.items[z.top_level_index];
         if (const auto* attr = node.find("attr")) {
@@ -864,6 +864,43 @@ std::vector<Vec2> build_teardrop_polygon(Vec2 anchor_pt, Vec2 u, double base_wid
 // ---------------------------------------------------------------------------
 // Clearance guard against every same-layer foreign copper / hole / keepout / edge
 // ---------------------------------------------------------------------------
+
+// Construct the two flanks in the frame of the entry. The fill uses the same
+// chords that the clearance check uses. The outline retains the circular arcs.
+bool make_flanks(GeneratedTeardrop& td, Vec2 u, double left, double right, const TeardropOptions& opt) {
+    const double t = td.track_width_um / 2, length = td.length_um;
+    const Vec2 normal{-u.y, u.x};
+    td.polygon_um = {td.anchor_pos_um};
+    td.sides.clear();
+    for (int sign : {-1, 1}) {
+        const double b = (sign < 0 ? right : left) / 2;
+        if (b <= t || length <= b) return false;
+        const Vec2 n = normal * sign;
+        if (opt.style == TeardropStyle::Track) {
+            // Common external tangent to the two end circles.
+            const double x = (b - t) / length;
+            const auto radial = u * x + n * std::sqrt(1 - x * x);
+            const auto start = td.anchor_pos_um + radial * b, end = td.tip_pos_um + radial * t;
+            td.polygon_um.push_back(sign < 0 ? start : end);
+            td.polygon_um.push_back(sign < 0 ? end : start);
+        } else {
+            // |centre| = R + b and centre.y = R + t. The tangent at the tip is parallel to u.
+            const double r = (length * length + t * t - b * b) / (2 * (b - t));
+            const auto center = td.tip_pos_um + n * (r + t);
+            const auto start = td.anchor_pos_um + (center - td.anchor_pos_um) * (b / (r + b));
+            const auto end = td.tip_pos_um + n * t;
+            const auto bisector = (start - center) + (end - center);
+            KiCadArc arc;
+            arc.start_um = sign < 0 ? start : end;
+            arc.mid_um = center + bisector * (r / norm(bisector));
+            arc.end_um = sign < 0 ? end : start;
+            td.sides.push_back(arc);
+            td.polygon_um.push_back(arc.start_um);
+            for (const auto& chord : arc.chords()) td.polygon_um.push_back(chord.end_um);
+        }
+    }
+    return true;
+}
 
 // Extract local (clearance <mm>) override from a pad or footprint AST node (0 if absent/inherit).
 double read_local_clearance_um(const KiCadSExpr* node) {
@@ -1183,7 +1220,8 @@ struct ClearanceContext {
     };
 
     CheckOutcome check_polygon(const Shape& poly, const Box& pbox,
-                               std::string_view layer, std::string_view net_name) const {
+                               std::string_view layer, std::string_view net_name,
+                               const std::vector<GeneratedTeardrop>& pending) const {
         const double base_clr = net_clearance_um(pcb, rules, net_name, layer, opt.min_clearance_um);
         const std::vector<std::string> td_classes =
             (rules && !net_name.empty()) ? rules->net_classes_for_net(net_name) : std::vector<std::string>{};
@@ -1225,6 +1263,16 @@ struct ClearanceContext {
             out_req_um = req_base + opt.clearance_margin_um;
             return true;
         };
+
+        for (const auto& td : pending) {
+            if (td.layer != layer || td.net_name == net_name) continue;
+            double gap;
+            if (!resolve_pair_clr(td.net_name, "Zone", 0, gap))
+                return {false, TeardropSkipReason::UnsupportedCustomRule, 0, 0, dru_refusal};
+            const auto distance = dist_shape_shape(poly, Shape::polygon(td.polygon_um));
+            if (distance < gap)
+                return {false, TeardropSkipReason::ClearanceForeignZone, gap, distance, "new teardrop"};
+        }
 
         // 1. Foreign-net pads (same layer, including custom pad primitives and local clearance overrides)
         //    and foreign / NPTH drill holes (all layers).
@@ -1889,8 +1937,140 @@ std::vector<std::optional<double>> routed_copper_distances_to_pads(
 // Public enum name helpers
 // ---------------------------------------------------------------------------
 
+namespace {
+const std::map<std::string, bool TeardropOptions::*> switches = {
+    {"curved_edges", &TeardropOptions::curved_edges},
+    {"allow_two_segments", &TeardropOptions::allow_two_segments},
+    {"prefer_zone_connections", &TeardropOptions::prefer_zone_connections},
+    {"only_when_needed", &TeardropOptions::only_when_needed},
+    {"td_onpadinzone", &TeardropOptions::td_onpadinzone},
+    {"adjust_to_fit", &TeardropOptions::adjust_to_fit},
+    {"asymmetric", &TeardropOptions::asymmetric}, {"force_fit", &TeardropOptions::force_fit},
+    {"pads", &TeardropOptions::enable_pads}, {"vias", &TeardropOptions::enable_vias},
+    {"smd", &TeardropOptions::enable_smd_pads}, {"pth", &TeardropOptions::enable_thru_hole_pads},
+    {"npth", &TeardropOptions::enable_npth}, {"tees", &TeardropOptions::enable_tees},
+    {"width_changes", &TeardropOptions::enable_width_changes},
+    {"include_protected", &TeardropOptions::include_protected}
+};
+const std::map<std::string, double TeardropOptions::*> dimensions = {
+    {"best_length_ratio", &TeardropOptions::best_length_ratio},
+    {"best_width_ratio", &TeardropOptions::best_width_ratio},
+    {"filter_ratio", &TeardropOptions::filter_ratio},
+    {"min_width_mm", &TeardropOptions::min_width_mm}, {"max_width_mm", &TeardropOptions::max_width_mm},
+    {"min_length_mm", &TeardropOptions::min_length_mm}, {"max_length_mm", &TeardropOptions::max_length_mm},
+    {"length_mm", &TeardropOptions::length_mm}, {"width_mm", &TeardropOptions::width_mm}
+};
+
+TeardropOptions target_options(const TeardropOptions& opt, const KiCadDesignRules* rules,
+                               const KiCadSExpr* target, const std::string& group) {
+    auto result = opt;
+    const auto assign = [&](const std::string& key, double value) {
+        if (std::find(opt.explicit_keys.begin(), opt.explicit_keys.end(), key) != opt.explicit_keys.end()) return;
+        if (auto it = dimensions.find(key); it != dimensions.end()) result.*it->second = value;
+        if (auto it = switches.find(key); it != switches.end()) result.*it->second = value != 0;
+    };
+    if (rules) {
+        const auto it = rules->teardrop_defaults.find(group);
+        if (it != rules->teardrop_defaults.end())
+            for (const auto& [key, value] : it->second) assign(key, value);
+    }
+    if (target) {
+        for (const auto* key : {"best_length_ratio", "best_width_ratio", "filter_ratio", "max_width", "max_length"})
+            if (const auto* v = target->find(key))
+                assign(std::string(key).starts_with("max_") ? std::string(key) + "_mm" : key, v->number_at(1));
+        for (const auto* key : {"curved_edges", "allow_two_segments", "prefer_zone_connections",
+                                "only_when_needed", "td_onpadinzone"})
+            if (const auto* v = target->find(key)) assign(key, v->atom_at(1) == "yes");
+    }
+    return result;
+}
+
+bool protected_signal(const TeardropOptions& opt, const KiCadDesignRules* rules,
+                      const std::string& net, const std::vector<std::string>& classes) {
+    if (opt.include_protected) return false;
+    for (const auto& mask : opt.protected_nets)
+        if (glob_match(mask, net)) return true;
+    for (const auto& name : classes) {
+        auto* nc = rules ? rules->find_net_class(name) : nullptr;
+        if (nc && !nc->tuning_profile.empty()) return true;
+        const auto upper = to_upper_ascii(name);
+        for (const char* token : {"IMPEDANCE", "OHM", "DIFF", "MATCH", "HIGH SPEED", "HIGH_SPEED"})
+            if (upper.find(token) != std::string::npos) return true;
+    }
+    // A rule can select nets with an expression. Fail closed when the scope is uncertain.
+    if (rules)
+        for (const auto& rule : rules->custom_rules)
+            for (const auto& c : rule.constraints)
+                if (c.kind == "length" || c.kind == "skew" || c.kind == "diff_pair_gap" ||
+                    c.kind == "diff_pair_uncoupled" || c.kind == "impedance") return true;
+    return false;
+}
+} // namespace
+
+TeardropOptions parse_teardrop_options(std::string_view settings, TeardropOptions o) {
+    static const std::map<std::string, std::string TeardropOptions::*> scopes = {
+        {"net", &TeardropOptions::net}, {"net_class", &TeardropOptions::net_class},
+        {"footprint", &TeardropOptions::footprint}, {"selected", &TeardropOptions::selected},
+        {"layer", &TeardropOptions::layer}, {"via_type", &TeardropOptions::via_type},
+        {"pad_shape", &TeardropOptions::pad_shape}
+    };
+    while (!settings.empty()) {
+        const auto end = settings.find(',');
+        const auto item = settings.substr(0, end);
+        const auto eq = item.find('=');
+        const std::string key(item.substr(0, eq));
+        const std::string bad = "Invalid teardrop setting: " + key;
+        if (eq == item.npos || eq + 1 == item.size() || end + 1 == settings.size())
+            throw std::invalid_argument(bad);
+        std::string value(item.substr(eq + 1));
+        if (auto it = switches.find(key); it != switches.end()) {
+            if (value == "true" || value == "yes") o.*it->second = true;
+            else if (value == "false" || value == "no") o.*it->second = false;
+            else throw std::invalid_argument(bad);
+        } else if (auto d = dimensions.find(key); d != dimensions.end()) {
+            const bool mil = key.ends_with("_mm") && value.ends_with("mil");
+            if (mil) value.resize(value.size() - 3);
+            else if (key.ends_with("_mm") && value.ends_with("mm")) value.resize(value.size() - 2);
+            double v;
+            if (!parse_number_strict(value, v) || v < 0 || v > 100000 || (key.ends_with("_ratio") && v > 1))
+                throw std::invalid_argument(bad);
+            o.*d->second = mil ? v * 0.0254 : v;
+        } else if (auto s = scopes.find(key); s != scopes.end()) o.*s->second = value;
+        else if (key == "protect") o.protected_nets.push_back(value);
+        else if (key == "region") {
+            Box b;
+            char a, c, d;
+            std::istringstream in(value);
+            in.imbue(std::locale::classic());
+            if (!(in >> b.x0 >> a >> b.y0 >> c >> b.x1 >> d >> b.y1) || !in.eof() ||
+                a != ':' || c != ':' || d != ':' || b.empty()) throw std::invalid_argument(bad);
+            o.region_um = Box{b.x0 * 1000, b.y0 * 1000, b.x1 * 1000, b.y1 * 1000};
+        } else if (key == "style") {
+            if (value == "Arc") o.style = TeardropStyle::Arc;
+            else if (value == "Track") o.style = TeardropStyle::Track;
+            else if (value == "Zone" || value == "SolidRegion") o.style = TeardropStyle::Zone;
+            else throw std::invalid_argument(bad);
+        } else if (key == "action") {
+            if (value == "Add") o.action = TeardropAction::Add;
+            else if (value == "Update") o.action = TeardropAction::Update;
+            else if (value == "Remove") o.action = TeardropAction::Remove;
+            else throw std::invalid_argument(bad);
+        } else if (key == "sizing" && (value == "AbsoluteDimension" || value == "PercentageOfDiameter"))
+            o.absolute = value == "AbsoluteDimension";
+        else throw std::invalid_argument(bad);
+        o.explicit_keys.push_back(key);
+        if (end == settings.npos) break;
+        settings.remove_prefix(end + 1);
+    }
+    if (o.min_width_mm > o.max_width_mm || o.min_length_mm > o.max_length_mm)
+        throw std::invalid_argument("The minimum teardrop dimension exceeds the maximum.");
+    return o;
+}
+
 const char* teardrop_anchor_kind_name(TeardropAnchorKind kind) {
     switch (kind) {
+        case TeardropAnchorKind::Tee: return "tee";
+        case TeardropAnchorKind::WidthChange: return "width_change";
         case TeardropAnchorKind::Pad: return "pad";
         case TeardropAnchorKind::Via: return "via";
     }
@@ -1985,9 +2165,16 @@ std::string format_kicad_teardrop_zone(const GeneratedTeardrop& td,
                                  ? deterministic_zone_uuid(td.net_name, "teardrop|" + td.layer, 0)
                                  : td.zone_uuid;
 
-    auto emit_pts = [&](std::ostringstream& os) {
+    const bool track = td.anchor_kind == TeardropAnchorKind::Tee || td.anchor_kind == TeardropAnchorKind::WidthChange;
+    auto emit_pts = [&](std::ostringstream& os, bool outline) {
         os << ind3 << "(pts" << nl;
-        for (std::size_t i = 0; i < td.polygon_um.size(); ++i) {
+        if (outline && !td.sides.empty()) {
+            const auto xy = [](Vec2 p) { return format_mm(p.x) + " " + format_mm(p.y); };
+            os << ind4 << "(xy " << xy(td.anchor_pos_um) << ")" << nl;
+            for (const auto& side : td.sides)
+                os << ind4 << "(arc (start " << xy(side.start_um) << ") (mid " << xy(side.mid_um)
+                   << ") (end " << xy(side.end_um) << "))" << nl;
+        } else for (std::size_t i = 0; i < td.polygon_um.size(); ++i) {
             if (i % 4 == 0) os << ind4;
             else os << " ";
             os << "(xy " << format_mm(td.polygon_um[i].x) << " " << format_mm(td.polygon_um[i].y) << ")";
@@ -2006,12 +2193,12 @@ std::string format_kicad_teardrop_zone(const GeneratedTeardrop& td,
     }
     os << ind2 << "(layer " << quote_kicad_string(td.layer) << ")" << nl;
     os << ind2 << "(uuid " << quote_kicad_string(uuid) << ")" << nl;
-    os << ind2 << "(name \"$teardrop_padvia$\")" << nl;
+    os << ind2 << (track ? "(name \"$teardrop_trackend$\")" : "(name \"$teardrop_padvia$\")") << nl;
     os << ind2 << "(hatch none 0.1)" << nl;
     os << ind2 << "(priority " << priority << ")" << nl;
     os << ind2 << "(attr" << nl;
     os << ind3 << "(teardrop" << nl;
-    os << ind4 << "(type padvia)" << nl;
+    os << ind4 << (track ? "(type trackend)" : "(type padvia)") << nl;
     os << ind3 << ")" << nl;
     os << ind2 << ")" << nl;
     os << ind2 << "(connect_pads yes" << nl;
@@ -2023,11 +2210,11 @@ std::string format_kicad_teardrop_zone(const GeneratedTeardrop& td,
     os << ind3 << "(island_removal_mode 1)" << nl;
     os << ind2 << ")" << nl;
     os << ind2 << "(polygon" << nl;
-    emit_pts(os);
+    emit_pts(os, true);
     os << ind2 << ")" << nl;
     os << ind2 << "(filled_polygon" << nl;
     os << ind3 << "(layer " << quote_kicad_string(td.layer) << ")" << nl;
-    emit_pts(os);
+    emit_pts(os, false);
     os << ind2 << ")" << nl;
     os << ind << ")";
     return os.str();
@@ -2038,8 +2225,12 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
                                   const KiCadDesignRules* rules) {
     TeardropPlanResult res;
     res.options = opt;
-
-    if (!opt.emit_zones || pcb.segments.empty()) {
+    auto options = opt;
+    for (const auto& pair : discover_diff_pairs_by_name(pcb)) {
+        options.protected_nets.push_back(pair.net_p);
+        options.protected_nets.push_back(pair.net_n);
+    }
+    if (!opt.emit_zones) {
         return res;
     }
 
@@ -2089,13 +2280,47 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
         segs_by_ln[{seg.layer, seg.net_name}].push_back(&seg);
     }
 
+    std::map<const KiCadSegment*, const KiCadArc*> arcs;
+    for (const auto& arc : pcb.arcs) {
+        arcs.emplace(&arc, &arc);
+        segs_by_ln[{arc.layer, arc.net_name}].push_back(&arc);
+    }
+
     auto evaluate_junction = [&](TeardropAnchorKind kind, const std::string& fp_ref,
                                  const std::string& pad_num, const std::string& anchor_uuid,
                                  const std::string& net_name, int net_id,
                                  const std::string& layer, Vec2 anchor_pt,
                                  double diam_perp_um, double radius_along_um,
-                                 const KiCadSegment& seg, Vec2 far_pt, bool enabled) {
+                                 const KiCadSegment& seg, Vec2 far_pt, bool enabled,
+                                 const KiCadSExpr* target, const std::string& group, std::size_t source_offset) {
         ++res.junctions_evaluated;
+        const auto classes = rules ? rules->net_classes_for_net(net_name) : std::vector<std::string>{};
+        const auto* block = target ? target->find("teardrops") : nullptr;
+        const auto* flag = block ? block->find("enabled") : nullptr;
+        const auto opt = target_options(options, rules, block, group);
+        enabled &= (!flag || flag->atom_at(1) != "no") &&
+                   (opt.net.empty() || glob_match(opt.net, net_name)) &&
+                   net_class_list_matches(opt.net_class, classes) &&
+                   layer_pattern_matches(pcb, opt.layer, layer) &&
+                   (opt.footprint.empty() || (!fp_ref.empty() && glob_match(opt.footprint, fp_ref))) &&
+                   (opt.selected.empty() || opt.selected == anchor_uuid || opt.selected == seg.uuid) &&
+                   (!opt.region_um || opt.region_um->contains(anchor_pt)) &&
+                   !protected_signal(opt, rules, net_name, classes);
+        if (enabled && opt.prefer_zone_connections && !opt.td_onpadinzone) {
+            for (const auto& zone : pcb.zones) {
+                if (zone.is_keepout || zone.net_name != net_name || !zone.on_layer(layer) ||
+                    zone_is_teardrop(pcb, zone) || zone.connect_pads_mode == "no") continue;
+                bool inside = zone.filled_polygons.empty() && zone.contains(anchor_pt);
+                for (const auto& fill : zone.filled_polygons)
+                    inside |= fill.layer == layer && point_in_polygon(anchor_pt, fill.pts_um);
+                if (inside) {
+                    record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer, anchor_pt,
+                                TeardropSkipReason::Disabled, 0, 0, "same-net zone connection");
+                    return;
+                }
+            }
+        }
+
         if (!enabled) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, TeardropSkipReason::Disabled, 0.0, 0.0, "target toggle disabled");
@@ -2103,15 +2328,35 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
         }
 
         const Vec2 dv = far_pt - anchor_pt;
-        const double seg_len = norm(dv);
-        if (seg_len <= 1.0) {
+        const KiCadArc* arc = arcs.contains(&seg) ? arcs.at(&seg) : nullptr;
+        const double seg_len = arc ? arc->length_um() : norm(dv);
+        if (seg_len <= 1.0 || norm(dv) <= 1) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, TeardropSkipReason::TooShort, 0.0, 0.0, "zero-length segment");
             return;
         }
-        const Vec2 u = dv * (1.0 / seg_len);
-
-        if (diam_perp_um <= 1.0 || seg.width_um / diam_perp_um >= opt.filter_ratio) {
+        const Vec2 u = dv * (1.0 / norm(dv));
+        std::optional<std::size_t> replace;
+        if (opt.action != TeardropAction::Add) {
+            for (const auto& zone : pcb.zones) {
+                if (!zone_is_teardrop(pcb, zone) || zone.net_name != net_name || !zone.on_layer(layer) ||
+                    zone.outline_um.empty() || norm(zone.outline_um.front() - anchor_pt) > kConnectTolUm) continue;
+                const auto& node = pcb.root.items[zone.top_level_index];
+                if (node_has_locked_yes(node) || zone.layers.size() != 1) continue;
+                Vec2 direction{};
+                for (auto point : zone.outline_um) direction = direction + (point - anchor_pt);
+                if (dot(direction, u) > 0.7 * norm(direction)) {
+                    replace = zone.top_level_index;
+                    break;
+                }
+            }
+            if (!replace) return;
+            if (opt.action == TeardropAction::Remove) {
+                res.removed_zones.push_back(*replace);
+                return;
+            }
+        }
+        if (diam_perp_um <= 1.0 || (opt.only_when_needed && seg.width_um / diam_perp_um >= opt.filter_ratio)) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, TeardropSkipReason::FilterRatio, 0.0, 0.0,
                         "track width ratio >= filter_ratio");
@@ -2119,10 +2364,9 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
         }
 
         const double max_w = std::max(0.0, opt.max_width_mm) * 1000.0;
-        const double desired_base_w = std::min({diam_perp_um * opt.best_width_ratio,
-                                                max_w,
-                                                diam_perp_um * 0.96});
-        if (desired_base_w <= seg.width_um + 2.0) {
+        const double width = opt.absolute ? opt.width_mm * 1000 : diam_perp_um * opt.best_width_ratio;
+        const double desired_base_w = std::min({std::max(width, opt.min_width_mm * 1000), max_w, diam_perp_um * 0.96});
+        if (desired_base_w <= seg.width_um + 2.0 || desired_base_w < opt.min_width_mm * 1000) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, TeardropSkipReason::FilterRatio, 0.0, 0.0,
                         "base width does not exceed track width");
@@ -2130,7 +2374,8 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
         }
 
         const double max_l = std::max(0.0, opt.max_length_mm) * 1000.0;
-        const double desired_protrusion = std::min(diam_perp_um * opt.best_length_ratio, max_l);
+        const double requested = opt.absolute ? opt.length_mm * 1000 : diam_perp_um * opt.best_length_ratio;
+        const double desired_protrusion = std::min(std::max(requested, opt.min_length_mm * 1000), max_l);
         if (desired_protrusion <= 10.0) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, TeardropSkipReason::TooShort, 0.0, 0.0, "desired length <= 10 um");
@@ -2140,7 +2385,7 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
         double avail_len = seg_len;
         bool used_two = false;
         const double desired_total = radius_along_um + desired_protrusion;
-        if (avail_len < desired_total && opt.allow_two_segments) {
+        if (!arc && avail_len < desired_total && opt.allow_two_segments) {
             const double cont = find_continuation_length(pcb, seg, far_pt, u, kConnectTolUm);
             if (cont > 1.0) {
                 avail_len += cont;
@@ -2150,39 +2395,77 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
 
         const double total_len = std::min(desired_total, avail_len);
         const double actual_protrusion = total_len - radius_along_um;
-        if (actual_protrusion < 15.0) {
+        if (actual_protrusion < std::max(15.0, opt.min_length_mm * 1000)) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, TeardropSkipReason::TooShort, 0.0, 0.0,
                         "segment too short past anchor boundary");
             return;
         }
 
-        const Vec2 tip_pos = anchor_pt + u * total_len;
-        if (clr_ctx.has_existing_teardrop_at(layer, net_name, anchor_pt, tip_pos)) {
+        if (!replace && clr_ctx.has_existing_teardrop_at(layer, net_name, anchor_pt, anchor_pt + u * total_len)) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, TeardropSkipReason::ExistingTeardrop, 0.0, 0.0,
                         "teardrop zone already present at junction");
             return;
         }
 
-        auto poly_pts = build_teardrop_polygon(anchor_pt, u, desired_base_w, seg.width_um,
-                                               total_len, opt.curved_edges, opt.curved_edge_steps);
-        if (poly_pts.size() < 4) {
-            record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
-                        anchor_pt, TeardropSkipReason::InvalidGeometry, 0.0, 0.0,
-                        "degenerate teardrop polygon");
-            return;
+        GeneratedTeardrop td;
+        td.anchor_pos_um = anchor_pt;
+        td.track_width_um = seg.width_um;
+        td.source_offset = source_offset;
+        td.curved = opt.style == TeardropStyle::Arc || (opt.style == TeardropStyle::Zone && opt.curved_edges);
+        ClearanceContext::CheckOutcome check;
+        auto try_fit = [&](double scale, int side) {
+            const double length = std::max(opt.min_length_mm * 1000, actual_protrusion * scale);
+            if (length < 15 || length > actual_protrusion) return false;
+            const double along = radius_along_um + length;
+            td.tip_pos_um = anchor_pt + u * along;
+            if (arc) {
+                const double fraction = along / seg_len;
+                td.tip_pos_um = arc->point_at(norm(anchor_pt - arc->start_um) < norm(anchor_pt - arc->end_um)
+                                               ? fraction : 1 - fraction);
+            }
+            td.length_um = norm(td.tip_pos_um - anchor_pt);
+            if (td.length_um <= radius_along_um) return false;
+            const auto axis = (td.tip_pos_um - anchor_pt) * (1 / td.length_um);
+            const double reduced = std::max(opt.min_width_mm * 1000,
+                                            seg.width_um + (desired_base_w - seg.width_um) * scale);
+            const double left = side < 0 ? desired_base_w : reduced;
+            const double right = side > 0 ? desired_base_w : reduced;
+            td.base_width_um = (left + right) / 2;
+            td.shrunk = scale < 1;
+            td.asymmetric = left != right;
+            if (opt.style == TeardropStyle::Zone) {
+                td.polygon_um = build_teardrop_polygon(anchor_pt, axis, std::max(left, right), seg.width_um,
+                                                       td.length_um, opt.curved_edges, opt.curved_edge_steps);
+                if (td.asymmetric) {
+                    const Vec2 n{-axis.y, axis.x};
+                    for (auto& point : td.polygon_um) {
+                        const double y = dot(point - anchor_pt, n);
+                        if (y * side > 0 && std::abs(y) > seg.width_um / 2)
+                            point = point - n * ((std::abs(y) - seg.width_um / 2) * side *
+                                                 (desired_base_w - reduced) / (desired_base_w - seg.width_um));
+                    }
+                }
+            } else if (!make_flanks(td, axis, left, right, opt)) return false;
+            if (td.polygon_um.size() < 4) return false;
+            const auto shape = Shape::polygon(td.polygon_um);
+            check = clr_ctx.check_polygon(shape, shape.bbox(), layer, net_name, res.generated);
+            return check.ok;
+        };
+        bool fit = try_fit(1, 0);
+        const int steps = opt.force_fit ? 32 : opt.adjust_to_fit ? 8 : 1;
+        for (int i = steps - 1; !fit && i > 0; --i) {
+            const double scale = static_cast<double>(i) / steps;
+            fit = (opt.asymmetric && (try_fit(scale, 1) || try_fit(scale, -1))) || try_fit(scale, 0);
         }
-
-        const Shape poly_shape = Shape::polygon(poly_pts);
-        const Box poly_box = poly_shape.bbox();
-        const auto check = clr_ctx.check_polygon(poly_shape, poly_box, layer, net_name);
-        if (!check.ok) {
+        if (!fit) {
             record_skip(kind, fp_ref, pad_num, anchor_uuid, net_name, layer,
                         anchor_pt, check.reason, check.required_um, check.observed_um, check.detail);
             return;
         }
-
+        if (replace) res.removed_zones.push_back(*replace);
+        const auto tip_pos = td.tip_pos_um;
         // Deterministic RFC-4122 UUIDv5 keyed on junction geometry and net/layer identity.
         std::ostringstream key;
         key << "teardrop|" << layer << "|" << teardrop_anchor_kind_name(kind) << "|"
@@ -2190,7 +2473,6 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
             << format_mm(anchor_pt.x) << "," << format_mm(anchor_pt.y) << "|"
             << format_mm(tip_pos.x) << "," << format_mm(tip_pos.y);
 
-        GeneratedTeardrop td;
         td.anchor_kind = kind;
         td.footprint_ref = fp_ref;
         td.pad_number = pad_num;
@@ -2200,27 +2482,24 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
         td.net_id = net_id;
         td.layer = layer;
         td.anchor_pos_um = anchor_pt;
-        td.tip_pos_um = tip_pos;
-        td.length_um = total_len;
-        td.base_width_um = desired_base_w;
-        td.track_width_um = seg.width_um;
         td.used_two_segments = used_two;
-        td.curved = opt.curved_edges;
-        td.polygon_um = std::move(poly_pts);
-
         res.generated.push_back(std::move(td));
         ++res.teardrops_generated;
         if (kind == TeardropAnchorKind::Pad) ++res.pad_teardrops_generated;
-        else ++res.via_teardrops_generated;
+        else if (kind == TeardropAnchorKind::Via) ++res.via_teardrops_generated;
     };
 
     // 1. Evaluate all pad-to-track junctions.
     for (const auto& fp : pcb.footprints) {
         for (const auto& pad : fp.pads) {
-            if (pad.net_name.empty() || pad.pad_type == "np_thru_hole") continue;
+            if (pad.net_name.empty() || (pad.pad_type == "np_thru_hole" && !opt.enable_npth)) continue;
+            const KiCadSExpr* node = nullptr;
+            for (const auto* pad_node : pcb.root.items[fp.top_level_index].find_all("pad"))
+                if (pad_node->byte_start == pad.byte_start && pcb.uses_named_nets) node = pad_node;
             const bool is_pth = (pad.pad_type == "thru_hole");
             const bool is_smd = (pad.pad_type == "smd" || pad.pad_type == "connect");
-            const bool pad_enabled = opt.enable_pads &&
+            const bool pad_enabled = opt.enable_pads && !fp.locked && !pad.locked &&
+                                     (opt.pad_shape.empty() || opt.pad_shape == pad.pad_shape) &&
                                      ((is_pth && opt.enable_thru_hole_pads) ||
                                       (is_smd && opt.enable_smd_pads) ||
                                       (!is_pth && !is_smd));
@@ -2249,7 +2528,8 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
 
                     evaluate_junction(TeardropAnchorKind::Pad, fp.reference, pad.pad_number, pad.uuid,
                                       pad.net_name, pad.net_id, layer, anchor_pt,
-                                      diam_perp, rad_along, *seg, far_pt, pad_enabled);
+                                      diam_perp, rad_along, *seg, far_pt, pad_enabled, node,
+                                      pad.pad_shape == "circle" ? "td_round_shape" : "td_rect_shape", pad.byte_start);
                 }
             }
         }
@@ -2275,10 +2555,49 @@ TeardropPlanResult plan_teardrops(const KiCadPcb& pcb,
 
                 evaluate_junction(TeardropAnchorKind::Via, "", "", via.uuid,
                                   via.net_name, via.net_id, layer, via.position_um,
-                                  via.size_um, via_r, *seg, far_pt, opt.enable_vias);
+                                  via.size_um, via_r, *seg, far_pt,
+                                  opt.enable_vias && !via.locked && (opt.via_type.empty() || opt.via_type == via.via_type ||
+                                  (opt.via_type == "blind_buried" && (via.via_type == "blind" || via.via_type == "buried"))),
+                                  &pcb.root.items[via.top_level_index], "td_round_shape", via.byte_start);
             }
         }
     }
+
+    // An endpoint on a transverse span is a tee. Two opposite half-spans also form a tee.
+    for (const auto& [ln, entries] : segs_by_ln) {
+        for (const auto* branch : entries) {
+            if (branch->length_um() < 1 || arcs.contains(branch)) continue;
+            for (const auto end : {false, true}) {
+                const auto p = end ? branch->end_um : branch->start_um;
+                const auto far = end ? branch->start_um : branch->end_um;
+                const auto axis = (far - p) * (1 / branch->length_um());
+                double plus = 0, minus = 0, wide = 0;
+                for (const auto* other : entries) {
+                    if (branch == other || arcs.contains(other) || other->length_um() < 1) continue;
+                    const auto a = other->start_um - p, b = other->end_um - p;
+                    const double along = dot((b - a) * (1 / other->length_um()), axis);
+                    if (std::abs(along) < 0.01 && dist_point_segment(p, other->start_um, other->end_um) < 1) {
+                        const Vec2 n{-axis.y, axis.x};
+                        plus = std::max({plus, dot(n, a), dot(n, b)});
+                        minus = std::max({minus, -dot(n, a), -dot(n, b)});
+                    } else if (std::abs(along) > 0.999 && std::min(norm(a), norm(b)) < 1 &&
+                               dot(a + b, axis) < 0) wide = std::max(wide, other->width_um);
+                }
+                const double span = std::min({plus, minus, branch->width_um * 2});
+                const bool tee = span > branch->width_um;
+                if (!tee && wide <= branch->width_um) continue;
+                const double diameter = tee ? 2 * span : wide;
+                evaluate_junction(tee ? TeardropAnchorKind::Tee : TeardropAnchorKind::WidthChange,
+                                  "", "", branch->uuid, ln.net_name, branch->net_id, ln.layer, p,
+                                  diameter, diameter / 2, *branch, far,
+                                  tee ? options.enable_tees : options.enable_width_changes,
+                                  nullptr, "td_track_end", 0);
+            }
+        }
+    }
+
+    std::sort(res.removed_zones.begin(), res.removed_zones.end());
+    res.removed_zones.erase(std::unique(res.removed_zones.begin(), res.removed_zones.end()), res.removed_zones.end());
 
     // Deterministic canonical ordering across platforms/runs.
     std::sort(res.generated.begin(), res.generated.end(),
@@ -2303,8 +2622,19 @@ std::string apply_teardrops_to_pcb_text(const KiCadPcb& pcb,
                                         const TeardropOptions& opt,
                                         const KiCadDesignRules* rules,
                                         TeardropPlanResult* out_plan) {
-    TeardropPlanResult plan = plan_teardrops(pcb, opt, rules);
+    TeardropPlanResult plan;
+    auto edits = teardrop_edits(pcb, opt, rules, plan);
+    if (out_plan) *out_plan = std::move(plan);
+    return pcb.write_with_edits(edits);
+}
+
+KiCadEditSet teardrop_edits(const KiCadPcb& pcb, const TeardropOptions& opt,
+                            const KiCadDesignRules* rules, TeardropPlanResult& plan) {
+    plan = plan_teardrops(pcb, opt, rules);
     KiCadEditSet edits;
+    edits.remove_top_level_indices = plan.removed_zones;
+    std::set<std::size_t> affected;
+    for (const auto& td : plan.generated) affected.insert(td.source_offset);
 
     // 1. Optional lossless pad & via `(teardrops ...)` parameter emission/update on unlocked elements.
     if (opt.emit_pad_via_params) {
@@ -2317,7 +2647,7 @@ std::string apply_teardrops_to_pcb_text(const KiCadPcb& pcb,
 
                 std::vector<BytePatch> local_patches;
                 for (const auto* padn : fp_node.find_all("pad")) {
-                    if (padn->size() < 4) continue;
+                    if (padn->size() < 4 || !affected.contains(padn->byte_start) || padn->find("teardrops")) continue;
                     const std::string& ptype = padn->atom_at(2);
                     if (ptype == "np_thru_hole") continue;
                     const bool is_pth = (ptype == "thru_hole");
@@ -2344,10 +2674,10 @@ std::string apply_teardrops_to_pcb_text(const KiCadPcb& pcb,
 
         if (opt.enable_vias) {
             for (const auto& via : pcb.vias) {
-                if (via.locked) continue;  // preserve locked vias verbatim
+                if (via.locked || !affected.contains(via.byte_start)) continue;
                 if (via.top_level_index == 0 || via.top_level_index >= pcb.root.size()) continue;
                 const auto& via_node = pcb.root.items[via.top_level_index];
-                if (node_has_locked_yes(via_node)) continue;
+                if (node_has_locked_yes(via_node) || via_node.find("teardrops")) continue;
 
                 BytePatch patch;
                 if (build_teardrop_param_patch(via_node, via_node.byte_start, pcb.raw_text,
@@ -2375,8 +2705,7 @@ std::string apply_teardrops_to_pcb_text(const KiCadPcb& pcb,
         }
     }
 
-    if (out_plan) *out_plan = plan;
-    return pcb.write_with_edits(edits);
+    return edits;
 }
 
 // ---------------------------------------------------------------------------

@@ -15,6 +15,7 @@
 //    explicitly with std::optional and structured diagnostics — never guessed.
 
 #include <cstddef>
+#include <map>
 #include <memory>
 #include <optional>
 #include <string>
@@ -618,6 +619,7 @@ struct KiCadPlacementRule {
 
 struct KiCadDesignRules {
     KiCadBoardRules board_rules;
+    std::map<std::string, std::map<std::string, double>> teardrop_defaults;
     std::vector<KiCadNetClass> net_classes;
     std::vector<KiCadNetClassPattern> netclass_patterns;
     std::vector<std::pair<std::string, std::vector<std::string>>> netclass_assignments;

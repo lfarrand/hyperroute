@@ -1248,7 +1248,13 @@ void apply_native_stage(const RoutingPlan& plan, const PlanStage& stage, PlanSta
         const auto* cleanup = std::get_if<CleanupHygieneStageParams>(&stage.params);
         if (!cleanup || !cleanup->teardrops) return;
         TeardropPlanResult result;
-        text = apply_teardrops_to_pcb_text(read_kicad_pcb(text), inputs.teardrops, &inputs.rules, &result);
+        auto options = parse_teardrop_options(cleanup->teardrop_options, inputs.teardrops);
+        options.protected_nets.insert(options.protected_nets.end(), keep.begin(), keep.end());
+        for (const auto& prior : plan.stages)
+            if (const auto* match = std::get_if<LengthMatchStageParams>(&prior.params); prior.enabled && match)
+                for (const auto& group : match->groups)
+                    options.protected_nets.insert(options.protected_nets.end(), group.net_patterns.begin(), group.net_patterns.end());
+        text = apply_teardrops_to_pcb_text(read_kicad_pcb(text), options, &inputs.rules, &result);
         out.note += ", teardrops=" + std::to_string(result.teardrops_generated) +
                     ", junctions=" + std::to_string(result.junctions_evaluated);
     }

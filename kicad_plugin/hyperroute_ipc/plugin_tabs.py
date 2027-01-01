@@ -117,6 +117,7 @@ PLAN_STAGE_IDS = (
 # `tools/check_options.py`).
 SUPPORTED_CLI_OPTIONS = frozenset({
     "--add-teardrops",
+    "--teardrop-options",
     "--allow-partial-vias",
     "--audit-board",
     "--audit-json",
@@ -580,6 +581,7 @@ class MatchingAuditTabSettings:
     si_audit: bool = False
     hygiene_audit: bool = False
     add_teardrops: bool = False
+    teardrop_options: str = ""
     max_drill_mm: float = 0.0
     html_audit_report: str = ""
     html_selective_color: bool = True
@@ -592,6 +594,7 @@ class MatchingAuditTabSettings:
         _check_bool(self.si_audit, "matching_audit.si_audit")
         _check_bool(self.hygiene_audit, "matching_audit.hygiene_audit")
         _check_bool(self.add_teardrops, "matching_audit.add_teardrops")
+        _check_str(self.teardrop_options, "matching_audit.teardrop_options")
         self.max_drill_mm = _check_float(self.max_drill_mm, "matching_audit.max_drill_mm", minimum=0.0)
         _check_str(self.html_audit_report, "matching_audit.html_audit_report")
         _check_bool(self.html_selective_color, "matching_audit.html_selective_color")
@@ -872,6 +875,7 @@ TAB_SPECIFICATIONS = (
             FieldSpec("si_audit", "Run signal-integrity reference/return audit", "bool"),
             FieldSpec("hygiene_audit", "Run copper/mask/silk hygiene audit", "bool"),
             FieldSpec("add_teardrops", "Add teardrops", "bool"),
+            FieldSpec("teardrop_options", "Teardrop settings (key=value,key=value)", "str"),
             FieldSpec("max_drill_mm", "Max drill diameter (0 = off)", "float", unit="mm"),
             FieldSpec("html_audit_report", "Selective-color HTML audit report path", "str"),
             FieldSpec("html_selective_color", "Selective-color highlighting in HTML audit", "bool"),
@@ -1537,6 +1541,8 @@ def build_cli_args(
             args += ["--report-html", ma.html_audit_report]
         if matching_active and ma.add_teardrops:
             args.append("--add-teardrops")
+            if ma.teardrop_options:
+                args += ["--teardrop-options", ma.teardrop_options]
         if repair_hygiene:
             args.append("--repair-hygiene")
         if matching_active and ma.max_drill_mm > 0.0:

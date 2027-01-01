@@ -211,6 +211,7 @@ struct CleanupHygieneStageParams {
     bool via_reduce = false;
     bool teardrops = false;
     bool drop_dangling = false;
+    std::string teardrop_options = {};
 
     bool operator==(const CleanupHygieneStageParams&) const = default;
 };
