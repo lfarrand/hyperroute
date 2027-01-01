@@ -48,6 +48,7 @@ struct Triangle {
     float metalness, roughness, reflectance, transmission;
     uint material;
     float coat;
+    uint pad0, pad1;
 };
 struct Params {
     V centre, right, down, eye;
@@ -218,9 +219,9 @@ V narrow(Vec3 v) {
 struct Finish {
     V colour;
     float metalness = 0, roughness = 0.5f;
-    uint material = 0;
+    uint material = 0, pad0 = 0;
     V n0{}, n1{}, n2{};
-    float reflectance = .04f, transmission = 0, coat = 0;
+    float reflectance = .04f, transmission = 0, coat = 0, pad1 = 0;
 };
 
 Finish finish(const Scene3DPrimitive& obj) {
@@ -331,7 +332,7 @@ struct Index {
         if (tris.size() >= 10000000) throw std::length_error("Studio triangle budget exceeded");
         if (dot(normal, normal) > 0)
             tris.push_back({v, u, w, f.colour, f.n0, f.n1, f.n2, f.metalness, f.roughness,
-                            f.reflectance, f.transmission, f.material, f.coat});
+                            f.reflectance, f.transmission, f.material, f.coat, 0, 0});
     }
 
     void extrude(const Scene3DPrimitive& obj) {
