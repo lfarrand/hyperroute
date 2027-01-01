@@ -4873,6 +4873,43 @@ overlap. Transfer counts measure logical reads and writes on shared pages.
 An unavailable kernel, device mismatch or memory refusal gives an empty
 result and a reason in `FdtdProfile::refusals`. No route uses these kernels.
 
+## Offline material properties (item 940)
+
+The [material library](../include/kr/multiphysics_materials.hpp) stores each
+property in a rectangular grid. The [reader and resolver](../src/multiphysics_materials.cpp)
+use only data in memory. The reader accepts one version, `kr.materials.v1`.
+The writer sorts the keys of the material and property maps. It writes
+`process_form`. The reader also accepts the old key `form`. It rejects a
+record that contains both keys.
+
+Each record has a process form, a source and a redistribution licence.
+Each property has a unit and an absolute uncertainty. The reader checks
+the axis order, grid size and physical limits before use. A Prony series
+must have one positive time constant for each weight. All weights use
+the same grid and interpolation rule. Their sum must be less than one
+at each grid point. A CTE curve that crosses the glass transition must
+have a point at the transition temperature. Both segments use that point.
+
+The frequency index changes first. The temperature index changes next.
+The cure index changes last. The resolver interpolates each frequency row
+and then interpolates between temperatures. For a log-log property, it
+uses the logarithms of both coordinates and values. It uses linear
+interpolation between cure states. An empty axis means that the property
+is independent of that coordinate. One point specifies one coordinate.
+
+A selection keeps a copy of the record and its context. The four solver
+interfaces check the units and reject extrapolation. Without a selection,
+they use their original input data.
+
+| Solver | Use of a selected record |
+| --- | --- |
+| [Thermal DC](../src/thermal_dc.cpp) | Use the selected temperature for thermal conductivity. Use 20 C for the electrical reference of a filled via. Use each cell temperature for electrical conductivity. |
+| [Stackup](../src/stackup_dispersion.cpp) | Read Dk and Df at each trace frequency. Do not apply a second dispersion model. Reject scalar manifest export if a record is active. |
+| [Board mechanics](../src/board_reliability_mech.cpp) | Check the reference temperature and both faces of each ply. Use the mean face temperature for its isotropic modulus, Poisson ratio and CTE. |
+| [FDTD](../src/fdtd_materials.cpp) | Check Dk and Df at both band limits. Fit the passive model at the reference frequency. Use the same model for each cell of the region. |
+
+See the [data limits and calculation checks](MULTIPHYSICS_MATERIALS.md).
+
 ## Passive field materials (item 919)
 
 The [material solver](../src/fdtd_materials.cpp) uses the same Yee grid,

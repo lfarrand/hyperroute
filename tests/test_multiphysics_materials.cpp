@@ -47,6 +47,14 @@ TEST_CASE("940 checks the ledger and the bounds of every record", "[materials]")
         bad.license = " ";
         CHECK_THROWS_AS(materials_json({{id, bad}}), std::invalid_argument);
     }
+    auto label = coupon();
+    label.source = "A \\ \"source\" \xc2\xb5 \xe2\x82\xac \xf0\x9f\x8c\x90";
+    const auto labelled = materials_json({{"coupon", label}});
+    CHECK(read_materials_json(labelled).at("coupon").source == label.source);
+    for (const auto* text : {"\t", "\x80", "\xe0", "\xc3!", "\xed\xa0\x80", "\xf4\x90\x80\x80"}) {
+        label.source = text;
+        CHECK_THROWS_AS(materials_json({{"coupon", label}}), std::invalid_argument);
+    }
     auto old = materials_json({{"Cu", db.at("Cu")}});
     old.erase(old.find("process_form"), 8);
     CHECK(read_materials_json(old).at("Cu").form == "bulk");
@@ -109,6 +117,13 @@ TEST_CASE("940 checks all three coordinates and keeps the transition continuous"
     REQUIRE(over.value);
     CHECK(*over.value == 5.25);
     CHECK(over.warning == "extrapolated_outside_measured_range");
+    CHECK_FALSE(resolve_property(m, "E", {600, {}, "cured", true, 1}).value);
+    auto narrow = m;
+    const double near = std::nextafter(1e20, 0.);
+    narrow.properties.at("D_m").values = {1e20, near};
+    const auto y = resolve_property(narrow, "D_m", {350, {}, "cured"}).value.value();
+    CHECK(y >= near);
+    CHECK(y <= 1e20);
 }
 
 TEST_CASE("940 thermal DC selects a copper curve and retains its provenance", "[materials]") {

@@ -7173,6 +7173,66 @@ Read `passive_ratings` in `--audit-json` or **Passive part ratings** in `--repor
 - **Part ratings and DC bias.** Supply qualified ratings (`rated_voltage_v`, `max_power_w`, `max_current_a`, `rms_current_a`, `saturation_current_a`) in the local JSON cache (`--part-data`). Typical-only values are not accepted as maximum limits. When a capacitor record includes `dc_bias_capacitance` with a source and qualification, the report interpolates the effective capacitance at the working DC voltage and never extrapolates outside the measured range.
 - **Unknown and unfitted parts.** A missing rating, an unqualified rating, an unknown rail voltage or an unknown current gives `unknown` (`passive_rating.unknown`) and never a pass. The report gives the total `unknown_count`. An unfitted part (`dnp` on the footprint or in `--assembly-variant`) gives `not_fitted` and no finding.
 
+### Select material data for a calculation
+
+Use the [C++ library](../include/kr/multiphysics_materials.hpp) to read or
+write `kr.materials.v1` data offline. The CLI and GUI settings stay the same.
+Call `baseline_materials()` for 19 material records. Check the source,
+process form and uncertainty before you use a value. The bounds are
+engineering estimates. The licence covers the compilation. It does not
+give permission to distribute the source documents.
+
+For example, read the electrical conductivity of plated copper at 40 C.
+
+```cpp
+const auto db = kr::baseline_materials();
+const auto& copper = db.at("Cu-plated");
+kr::PropertyContext condition{313.15, {}, "plated"};
+const auto sigma = kr::resolve_property(copper, "sigma", condition);
+if (!sigma.value) throw std::invalid_argument(sigma.diagnostic);
+kr::ThermalDcMaterials thermal;
+thermal.select_copper({copper, condition});
+```
+
+Use kelvin, hertz and a cure fraction from 0 to 1. Specify `bulk`, `plated`
+or `cured` to check the process form. An empty form accepts the form of
+the record. The result contains the unit and the absolute half-width
+`plus_minus`. If there is no value, use the diagnostic to correct the input.
+
+| Diagnostic | Action |
+| --- | --- |
+| `missing_temperature`, `missing_frequency`, `missing_cure` | Supply the missing coordinate. |
+| `out_of_measured_range` | Check the units and the limits of each axis. |
+| `process_form_mismatch` | Select the correct process form. |
+| `property_absent` | Supply a record that contains the property. |
+
+For a separate estimate, you can set `allow_extrapolation` to `true`.
+Include the warning `extrapolated_outside_measured_range` in your report.
+The solvers always reject data outside the specified range. They throw
+`std::invalid_argument` for a failed lookup or a unit mismatch.
+
+- For thermal DC, specify a temperature for `k` in W/(m K). The solver
+  holds this value constant. It reads `sigma` in S/m at each cell
+  temperature. The record must also cover 293.15 K for the via model.
+  The copper curves use estimates from the models in the source field.
+- For a stackup, set `Laminate::record` to the result of
+  `kr::select_material(db.at("FR-4"), {300, {}, "cured"})`.
+  The trace supplies the frequency. Save the library with
+  `materials_json()`. A scalar stackup file cannot retain the curves.
+- For a mechanical calculation, set `MechLayer::matrix_record` to a
+  selection with `E` in Pa, `nu` as a ratio and `CTE` in 1/K.
+  Use a record that covers the reference temperature and both ply faces.
+- For a field calculation, set `FdtdMaterialRegion::dielectric` to a
+  selection with Dk and Df as ratios. Leave `electric` empty. Specify
+  a Djordjevic-Sarkar band within both frequency ranges. The fit uses
+  one reference point. Check its accuracy over the full band.
+
+To load a local file, pass its text to `read_materials_json()`. The
+[analytical epoxy example](../examples/materials.json) shows the cure
+axis, a continuous CTE curve, moisture data and two Prony terms.
+Use these synthetic values only to test calculations. For a product,
+supply measured data for the applicable process and lot.
+
 ### Set the materials for a 3D field calculation
 
 For a broadband dielectric, use the **FDTD Sweep** file with

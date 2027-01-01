@@ -23,11 +23,40 @@ void require(bool ok, const char* reason) {
 }
 
 bool label(std::string_view s) {
-    return s.find_first_not_of(' ') != s.npos &&
-           std::none_of(s.begin(), s.end(), [](unsigned char c) { return c < 32; });
+    // The JSON reader passes literal bytes through. Reject malformed UTF-8
+    // before it can enter a citation or the canonical JSON.
+    if (s.find_first_not_of(' ') == s.npos) return false;
+    while (!s.empty()) {
+        const auto c = static_cast<unsigned char>(s.front());
+        s.remove_prefix(1);
+        if (c < 32) return false;
+        if (c < 128) continue;
+        if (c < 0xc2 || c > 0xf4) return false;
+        const unsigned n = c < 0xe0 ? 1 : c < 0xf0 ? 2 : 3;
+        if (s.size() < n) return false;
+        unsigned cp = c & (63u >> n);
+        for (unsigned char part : s.substr(0, n)) {
+            if ((part & 192) != 128) return false;
+            cp = cp * 64 + (part & 63);
+        }
+        if ((n == 2 && cp < 2048) || (n == 3 && cp < 65536) ||
+            (cp >= 0xd800 && cp <= 0xdfff) || cp > 0x10ffff) return false;
+        s.remove_prefix(n);
+    }
+    return true;
 }
 
 std::size_t extent(const Axis& a) { return std::max<std::size_t>(1, a.size()); }
+
+bool physical(std::string_view name, double value) {
+    if (name == "Dk") return value >= 1;
+    if (name == "Df" || name == "sigma") return value >= 0;
+    if (name == "nu") return value > -1 && value < 0.5;
+    if (name.starts_with("Prony.g.")) return value > 0 && value < 1;
+    if (name == "k" || name == "cp" || name == "E" || name == "D_m" || name == "C_sat" ||
+        name.starts_with("Prony.tau.")) return value > 0;
+    return true;
+}
 
 void validate(const MultiphysicsMaterial& m) {
     require(label(m.source) && label(m.license), "missing source or redistribution license");
@@ -56,11 +85,7 @@ void validate(const MultiphysicsMaterial& m) {
         require(std::isfinite(p.plus_minus) && p.plus_minus >= 0, "invalid uncertainty");
         for (double y : p.values) {
             require(std::isfinite(y) && (!p.log_log || y > 0), "invalid ordinate");
-            if (name == "Dk") require(y >= 1, "invalid Dk");
-            if (name == "Df") require(y >= 0, "invalid Df");
-            if (name == "k" || name == "cp" || name == "E" || name == "D_m" || name == "C_sat")
-                require(y > 0, "nonpositive property");
-            if (name == "sigma") require(y >= 0, "negative conductivity");
+            require(physical(name, y), "invalid material property");
         }
     }
     for (const auto& [name, p] : m.properties) {
@@ -77,7 +102,8 @@ void validate(const MultiphysicsMaterial& m) {
                 first_weight = &p;
                 weights.resize(p.values.size());
             }
-            require(first_weight->temperature_k == p.temperature_k &&
+            require(first_weight->log_log == p.log_log &&
+                    first_weight->temperature_k == p.temperature_k &&
                     first_weight->frequency_hz == p.frequency_hz &&
                     first_weight->cure_fraction == p.cure_fraction, "inconsistent Prony grids");
             for (std::size_t i = 0; i < weights.size(); ++i) {
@@ -85,14 +111,11 @@ void validate(const MultiphysicsMaterial& m) {
                 require(weights[i] < 1, "no equilibrium modulus");
             }
         }
-        for (double value : p.values)
-            require(value > 0 && (!weight || value <= 1), "invalid Prony value");
     }
     if (m.properties.contains("Tg")) {
         const auto& tg = m.properties.at("Tg");
         require(tg.temperature_k.empty() && tg.frequency_hz.empty() && tg.cure_fraction.empty() &&
-                tg.unit == "K" &&
-                tg.values.front() > 0, "Tg must be a scalar in K");
+                tg.unit == "K" && tg.values.front() > 0, "Tg must be a scalar in K");
         if (m.properties.contains("CTE")) {
             const auto& t = m.properties.at("CTE").temperature_k;
             const double transition = tg.values.front();
@@ -243,7 +266,10 @@ ResolvedProperty resolve_property(const MultiphysicsMaterial& m, std::string_vie
     auto mix = [&](double a, double b, double s) {
         if (s == 0 || a == b) return a;
         if (s == 1) return b;
-        return p.log_log ? std::exp(std::lerp(std::log(a), std::log(b), s)) : std::lerp(a, b, s);
+        if (!p.log_log) return std::lerp(a, b, s);
+        const double y = std::exp(std::lerp(std::log(a), std::log(b), s));
+        // Roundoff in exp(log(y)) can move a sample past a nearby endpoint.
+        return s > 0 && s < 1 ? std::clamp(y, std::min(a, b), std::max(a, b)) : y;
     };
     auto sample = [&](std::size_t row) {
         const auto offset = row * extent(p.frequency_hz);
@@ -254,7 +280,8 @@ ResolvedProperty resolve_property(const MultiphysicsMaterial& m, std::string_vie
         return mix(sample(offset + rows.lo), sample(offset + rows.hi), rows.fraction);
     };
     const double value = std::lerp(plane(planes.lo), plane(planes.hi), planes.fraction);
-    if (!std::isfinite(value) || (p.log_log && value <= 0)) return fail("out_of_measured_range");
+    if (!std::isfinite(value) || (p.log_log && value <= 0) || !physical(name, value))
+        return fail("out_of_measured_range");
     result.value = value;
     result.unit = p.unit;
     result.plus_minus = p.plus_minus;
@@ -290,7 +317,7 @@ MultiphysicsMaterials baseline_materials() {
         auto& m = db[id];
         m.form = form;
         m.source = source;
-        m.license = "AGPL-3.0-or-later compilation; facts only; assumed +/- bounds";
+        m.license = "AGPL-3.0-or-later compilation. Source documents excluded. Assumed +/- bounds.";
         return m.properties;
     };
     auto scalar = [](const char* unit, double value, double allowance) {
