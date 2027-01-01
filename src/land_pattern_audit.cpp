@@ -9,6 +9,7 @@
 #include <cmath>
 #include <iterator>
 #include <map>
+#include <optional>
 
 namespace kr {
 namespace {
@@ -162,8 +163,9 @@ LandPatternRegistry read_land_pattern_directory(const std::filesystem::path& dir
     if (!bom_datasheet::local_path(directory) || !fs::is_directory(directory))
         throw std::invalid_argument("expected a local drawing directory");
     std::vector<fs::path> paths;
+    const auto allow_path = fs::absolute(brands).lexically_normal();
     for (const auto& entry : fs::directory_iterator(directory)) {
-        if (entry.path().extension() == ".json" && entry.path().lexically_normal() != brands.lexically_normal())
+        if (entry.path().extension() == ".json" && fs::absolute(entry.path()).lexically_normal() != allow_path)
             paths.push_back(entry.path());
     }
     std::sort(paths.begin(), paths.end());
@@ -194,7 +196,8 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
     for (const auto& r : registry.records) {
         if (fp.mpn.empty() || r.order_code != fp.mpn || !matches(select.package, r.package) ||
             !matches(select.brand, r.brand) || !matches(select.drawing_revision, r.drawing_revision) ||
-            !matches(select.datum, r.datum) || !matches(select.side, r.side))
+            !matches(select.datum, r.datum) || !matches(select.side, r.side) ||
+            !matches(select.units, r.units) || !matches(select.source_sha256, r.source_sha256))
             continue;
         if (record) {
             report(LandIssue::AmbiguousReference, "order_code", "unique", fp.mpn, origin);
@@ -214,8 +217,10 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
     result.datum = r.datum;
     result.side = r.side;
     result.units = r.units;
-    if (r.brand.empty() || r.package.empty() || r.drawing_revision.empty() || r.datum.empty() ||
-        (r.side != "Front" && r.side != "Back") || r.units != "nm" || r.pads.empty())
+    const auto valid_limit = [](Nm value) { return value >= 0 && value <= extent; };
+    if (!valid_limit(r.center_tol_nm) || !valid_limit(r.size_tol_nm) || !valid_limit(r.drill_tol_nm) ||
+        !valid_limit(r.slot_tol_nm) || r.brand.empty() || r.package.empty() || r.drawing_revision.empty() ||
+        r.datum.empty() || (r.side != "Front" && r.side != "Back") || r.units != "nm" || r.pads.empty())
         report(LandIssue::MissingReference, "drawing", "complete record", "incomplete", origin);
     else if (!registry.trusted_brands.contains(r.brand)) {
         result.status = AuditStatus::Untrusted;
@@ -228,9 +233,17 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
     if (!result.findings.empty()) return result;
 
     Pads drawing, board;
-    for (const auto& pad : r.pads)
-        if (!drawing.emplace(pad.pad_number, pad).second)
+    for (const auto& pad : r.pads) {
+        // Callers can construct a registry directly, without the JSON reader.
+        if (pad.pad_number.empty() || pad.x_nm < -extent || pad.x_nm > extent ||
+            pad.y_nm < -extent || pad.y_nm > extent || pad.size_x <= 0 || pad.size_x > extent ||
+            pad.size_y <= 0 || pad.size_y > extent || !valid_limit(pad.drill) ||
+            !valid_limit(pad.slot_length) || !valid_limit(pad.slot_width) ||
+            (pad.slot_angle_deg != 0 && pad.slot_angle_deg != 90))
+            report(LandIssue::InvalidGeometry, "drawing", "valid pad", pad.pad_number, origin);
+        else if (!drawing.emplace(pad.pad_number, pad).second)
             report(LandIssue::DuplicatePadNumber, "drawing", "unique", pad.pad_number, origin);
+    }
     if (!result.findings.empty()) return result;
     result.status = AuditStatus::Mismatch;
     result.blocking = true;
@@ -239,7 +252,8 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
             const auto observed = observe(pad);
             if (!board.emplace(pad.pad_number, observed).second)
                 report(LandIssue::DuplicatePadNumber, "board", "unique", pad.pad_number, observed);
-            if (pad.pad_type == "smd" && pad.has_layer_list && !pad.on_layer(fp.layer))
+            if (pad.pad_type == "smd" && pad.has_layer_list &&
+                (pad.copper_layers.size() != 1 || !pad.on_layer(fp.layer)))
                 report(LandIssue::InvalidGeometry, "layer", fp.layer, "wrong copper side", observed);
             if (nm(pad.drill_offset_um.x) || nm(pad.drill_offset_um.y))
                 report(LandIssue::InvalidGeometry, "drill_offset", "concentric", "offset", observed);
@@ -307,18 +321,79 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
         if (p.slot_length && q.slot_length)
             check(LandIssue::SlotOrientation, "slot_angle_deg", q.slot_angle_deg, p.slot_angle_deg, 0);
     }
+    // Do not certify pin identity when the tolerance also admits another pin.
     if (result.findings.empty()) {
+        std::multimap<Nm, const PatternPad*> by_x;
+        for (const auto& entry : board) by_x.emplace(entry.second.x_nm, &entry.second);
+        for (const auto& [id, pad] : drawing) {
+            const auto q = a.transform(pad);
+            const auto end = by_x.upper_bound(q.x_nm + r.center_tol_nm);
+            for (auto it = by_x.lower_bound(q.x_nm - r.center_tol_nm); it != end; ++it) {
+                const auto& other = *it->second;
+                if (id != other.pad_number && std::abs(q.y_nm - other.y_nm) <= r.center_tol_nm) {
+                    report(LandIssue::AmbiguousAlignment, "pad_number", id, other.pad_number, other);
+                    result.status = AuditStatus::Unknown;
+                    result.blocking = strict_mode;
+                    return result;
+                }
+            }
+        }
         result.status = AuditStatus::Ok;
         result.blocking = false;
     }
     return result;
 }
 
+namespace {
+// The general KiCad reader takes the first MPN. For a trust decision all
+// populated order-code aliases must agree. Only explicit drawing fields filter
+// a lookup. A library nickname or a component value cannot select a drawing.
+std::optional<LandPatternSelection> board_selection(const KiCadPcb& pcb, const KiCadFootprint& fp) {
+    LandPatternSelection selection;
+    if (fp.top_level_index >= pcb.root.size()) return selection;
+    for (const auto* prop : pcb.root.items[fp.top_level_index].find_all("property")) {
+        if (prop->size() < 3 || prop->items[1].is_list || prop->items[2].is_list) continue;
+        const auto& key = prop->items[1].atom;
+        const auto& value = prop->items[2].atom;
+        if (value.empty()) continue;
+        if (key == "MPN" || key == "mpn" || key == "Manufacturer_Part_Number" ||
+            key == "Manufacturer Part Number" || key == "Mfr_Part_Number" || key == "Mfr Part Number" ||
+            key == "PartNumber" || key == "Part Number") {
+            if (value != fp.mpn) return std::nullopt;
+            continue;
+        }
+        std::string* filter = nullptr;
+        if (key == "Manufacturer") filter = &selection.brand;
+        if (key == "Package") filter = &selection.package;
+        if (key == "Drawing Revision") filter = &selection.drawing_revision;
+        if (key == "Land Pattern Datum") filter = &selection.datum;
+        if (key == "Land Pattern Side") filter = &selection.side;
+        if (key == "Land Pattern Units") filter = &selection.units;
+        if (key == "Land Pattern SHA256") filter = &selection.source_sha256;
+        if (!filter) continue;
+        if (!filter->empty() && *filter != value) return std::nullopt;
+        *filter = value;
+    }
+    return selection;
+}
+} // namespace
+
 std::vector<LandPatternAudit> audit_land_patterns(const KiCadPcb& pcb, const LandPatternRegistry& registry,
                                                   bool strict_mode) {
     std::vector<LandPatternAudit> results;
-    for (const auto& fp : pcb.footprints)
-        results.push_back(audit_land_pattern(fp, registry, strict_mode));
+    for (const auto& fp : pcb.footprints) {
+        if (const auto selection = board_selection(pcb, fp)) {
+            results.push_back(audit_land_pattern(fp, registry, strict_mode, *selection));
+        } else {
+            auto& row = results.emplace_back();
+            row.refdes = fp.reference;
+            row.order_code = fp.mpn;
+            row.blocking = strict_mode;
+            const auto x = nm(fp.position_um.x), y = nm(fp.position_um.y);
+            row.findings.push_back({LandIssue::AmbiguousReference, "properties", "consistent", "conflicting",
+                                    x, y, {fp.layer, fp.reference, {}, x, y, 0, 0}});
+        }
+    }
     std::stable_sort(results.begin(), results.end(),
                      [](const auto& a, const auto& b) { return a.refdes < b.refdes; });
     return results;

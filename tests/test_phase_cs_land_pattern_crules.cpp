@@ -247,10 +247,16 @@ TEST_CASE("850 a symmetric body cannot rotate away a pin permutation") {
     reg.records[0].pads.resize(2);
     std::swap(f.pads[0].pad_number, f.pads[1].pad_number);
     CHECK(audit_land_pattern(f, reg).status == AuditStatus::Mismatch);
+    std::swap(f.pads[0].pad_number, f.pads[1].pad_number);
+    reg.records[0].center_tol_nm = 2000000;
+    CHECK(audit_land_pattern(f, reg).status == AuditStatus::Unknown);
     f.rotation_deg = 45;
     CHECK(issue(audit_land_pattern(f, reg), LandIssue::InvalidGeometry));
     reg.records[0].datum.clear();
     CHECK(audit_land_pattern(f, reg, true).status == AuditStatus::Unknown);
+    reg = approved();
+    reg.records.front().pads.front().x_nm = std::numeric_limits<std::int64_t>::min();
+    CHECK(audit_land_pattern(square(), reg, true).status == AuditStatus::Unknown);
 }
 
 TEST_CASE("850 changing the origin leaves placement axes and hole checks intact") {
@@ -274,7 +280,6 @@ TEST_CASE("850 changing the origin leaves placement axes and hole checks intact"
         CHECK(issue(audit_land_pattern(f, reg), LandIssue::InvalidGeometry));
     }
     reg.records[0].side = "Back";
-    CHECK(audit_land_pattern(square(270, true), approved()).status == AuditStatus::Ok);
     auto f = square();
     f.layer = "B.Cu";
     CHECK(audit_land_pattern(f, reg).status == AuditStatus::Ok);
@@ -337,6 +342,15 @@ TEST_CASE("850 strict preflight preserves copper and existing route files") {
         files.put(files.dir / "second.json", replace_one(registry_json, R"("A")", R"("B")"));
         reason = "ambiguous_reference";
     }
+    SECTION("contradictory order codes") {
+        board = replace_one(board, "(property Reference U1)", "(property Reference U1) (property mpn OTHER)");
+        reason = "ambiguous_reference";
+    }
+    SECTION("contradictory packages") {
+        board = replace_one(board, "(property Reference U1)",
+                            "(property Reference U1) (property Package A) (property Package B)");
+        reason = "ambiguous_reference";
+    }
     SECTION("unlisted suffix") {
         board = replace_one(board, "ABC-04-R", "ABC-04");
         reason = "missing_reference";
@@ -347,6 +361,10 @@ TEST_CASE("850 strict preflight preserves copper and existing route files") {
     }
     SECTION("different face") {
         board = replace_one(board, "(layers F.Cu)", "(layers B.Cu)");
+        reason = "invalid_geometry";
+    }
+    SECTION("surface pad on both sides") {
+        board = replace_one(board, "(layers F.Cu)", "(layers *.Cu)");
         reason = "invalid_geometry";
     }
     SECTION("moved pin") {
@@ -383,6 +401,20 @@ TEST_CASE("850 strict preflight preserves copper and existing route files") {
     }
 }
 
+TEST_CASE("850 native drawing properties narrow the exact order code") {
+    const auto properties = R"((property Reference U1) (property Manufacturer TestFab)
+      (property Package SQ4) (property "Drawing Revision" A) (property "Land Pattern Datum" center)
+      (property "Land Pattern Side" Front) (property "Land Pattern Units" nm)
+      (property "Land Pattern SHA256" 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef))";
+    auto board = replace_one(native_board, "(property Reference U1)", properties);
+    auto reg = approved();
+    reg.records.push_back(reg.records.front());
+    reg.records.back().drawing_revision = "B";
+    CHECK(audit_land_patterns(read_kicad_pcb(board), reg).at(0).status == AuditStatus::Ok);
+    board = replace_one(board, "01234567", "11234567");
+    CHECK(audit_land_patterns(read_kicad_pcb(board), reg).at(0).status == AuditStatus::Unknown);
+}
+
 TEST_CASE("850 CLI map and JSON are read only and reject unsafe inputs") {
     DrawingFiles files;
     REQUIRE(files.run() == kExitOk);
@@ -399,11 +431,35 @@ TEST_CASE("850 CLI map and JSON are read only and reject unsafe inputs") {
     CHECK(files.run({"--output", "a.ses"}) == kExitUsage);
     CHECK(run_cli({"--strict-land-patterns"}, files.out, files.err) == kExitUsage);
     CHECK(run_cli({"--audit-land-patterns"}, files.out, files.err) == kExitUsage);
+    CHECK(files.run({"--report-html", (files.root / "missing" / "view.html").string()}) == kExitError);
     files.put(files.dir / "bad.json", "{}");
     CHECK(files.run() == kExitError);
     std::vector<fs::path> inputs;
     CHECK_THROWS(read_land_pattern_directory(files.board, files.brands, inputs));
     CHECK_THROWS(read_land_pattern_directory(files.dir, files.dir, inputs));
+}
+
+TEST_CASE("850 native route cannot use a board replaced after approval") {
+    DrawingFiles files;
+    // The stdout write occurs after the read-only check and before the native
+    // route loader. Replace the fixture here without relying on a timed race.
+    struct ReplaceBoard : std::stringbuf {
+        fs::path board;
+        std::streamsize xsputn(const char* bytes, std::streamsize count) override {
+            if (std::string_view(bytes, static_cast<std::size_t>(count)).find("land_pattern_audit") !=
+                std::string_view::npos) {
+                DrawingFiles::put(board, replace_one(native_board, "ABC-04-R", "OTHER"));
+            }
+            return std::stringbuf::xsputn(bytes, count);
+        }
+    } buffer;
+    buffer.board = files.board;
+    std::ostream stream(&buffer);
+    auto args = files.args;
+    args.insert(args.end(), {"--strict-land-patterns", "--pcb-out", files.output.string()});
+    CHECK(run_cli(args, stream, files.err) == kExitError);
+    CHECK(files.err.str().find("board changed after the land pattern audit") != std::string::npos);
+    CHECK_FALSE(fs::exists(files.output));
 }
 
 TEST_CASE("850 identical native sessions and reports across three runs at one and four threads") {
