@@ -2685,6 +2685,63 @@ The host drives playback one tick at a time. Reduced motion leaves manual steppi
 The engine emits RGBA frames, an SVG preview and JSON telemetry without a GUI or a solver.
 `tests/test_em3d_field_slices.cpp` checks registration, pairing, playback and corrupt inputs.
 
+## Offline 3D field calculator (item 938)
+
+`include/kr/em3d_field_calc.hpp` and `src/em3d_field_calc.cpp` use peak complex E, H and J
+in SI units. The 3D record is separate from the slice magnitudes. Those magnitudes have no
+phase. To use a saved solve, call `field_dump` in `tools/em3d_field_dump.py` and save the
+returned bytes. The converter needs NumPy. For VTU and VTK it also needs meshio.
+
+- For a Palace mesh, supply linear tetrahedra and a map of field names. For example, use
+  `vtk_fields={"E": ("Er", "Ei"), "H": ("Hr", "Hi")}` if the export uses those names.
+  Give the real and imaginary parts at all nodes or at all cells. Set `metres_per_unit`
+  to the length of one mesh unit in metres.
+- For FDTD, put the increasing node coordinates `x_m`, `y_m`, `z_m` and complex arrays
+  `E`, `H` and optional `J` in an NPZ file. Index each field by Z, Y, X, component.
+  Use collocated node values or cell values. Align staggered samples before export.
+  The calculator refuses a J expression if there is no J array.
+- Give one material row per cell in source order (X first for FDTD). The columns are
+  permittivity in F/m, permeability in H/m, conductivity in S/m, sheet resistance in ohms
+  and loss tangent. Supply the `calibrated` and `absorbing` masks as cell data or as flat
+  arguments. In an NPZ file, index the masks by Z, Y, X. Mark every absorbing cell,
+  including the perfectly matched layer (PML). A separate `pml` mask also excludes cells.
+  Extra masks can only restrict use. A point or integral that touches a marked or
+  uncalibrated cell fails in full.
+- Supply `pose_id`, `run_id`, `frequency_hz`, `board_sha256` and `domains`. Each domain
+  is a list of pieces such as `{"cell":0,"vertices":[[0,0,0],[1,0,0]]}`. Split paths and
+  faces at cell boundaries. Use two local points for a directed line, three for a triangle
+  in right-hand order and none for a full cell. Use fractions along the box axes or the
+  last three barycentric coordinates of the tetrahedron. Keep the same domain indices
+  when you reuse a recipe on another mesh.
+
+`decode_em_field_dump` checks the SHA-256 of the JSON header and little-endian binary64
+cells. Add recipes to `EmFieldBundle::recipes` before you call `encode_em_field_slices`.
+An empty recipe list leaves the v1 files unchanged. After you load the bundle, call
+`EmFieldSliceViewerEngine::evaluate_recipe(index, dump)` at the matching cursor.
+The board, pose, run and frequency must agree. For a point query, also give the cell
+index and local coordinates. Use `evaluate_em` for a record without the viewer.
+
+`em_recipe_json` and `read_em_recipe` use canonical JSON. For example,
+`{"expression":"IntegrateSurface(0,Poynting)","si":[1,2,-3,0]}` gives watts.
+The parser checks scalar and vector operations and integer exponents of kg, m, s and A
+before it reads a field. It accepts arithmetic, `dot`, `cross`, `conj`, `real` (`re`),
+`imag` (`im`), `mag` and scalar `phase` in radians. The parser limits a recipe to 4096
+bytes, 256 nodes and 48 levels. The evaluator stops after 16 million node visits.
+It cannot call code or open files. Integrals cannot nest.
+
+| Expression | Result |
+| --- | --- |
+| `IntegrateLine(0,E)/IntegrateLine(1,H)` | Coax impedance in ohms for a radial path and a closed current loop |
+| `IntegrateSurface(0,Poynting)` | Signed flux of `0.5*real(cross(E,conj(H)))` in W |
+| `IntegrateSurface(1,SurfaceLoss)` | Sheet loss in W from the tangential H field and sheet resistance |
+| `IntegrateVolume(2,We+Wm)` | Mean stored energy in J from the peak fields |
+| `omega*IntegrateVolume(2,We+Wm)/(IntegrateVolume(2,DielectricLoss)+IntegrateSurface(1,SurfaceLoss))` | Unloaded Q when these are all internal losses |
+
+`DielectricLoss` includes conductivity and loss tangent. Do not count the same loss twice.
+The calculator uses fixed quadrature. Refine the mesh to check convergence.
+`tests/test_em3d_field_calc.cpp` checks the analytical examples. The slice tests and
+`tests/python/test_em3d_field_dump.py` check the same two saved files by digest.
+
 ## Simulation triage and sweep budget (item 565)
 
 `include/kr/em3d_regime.hpp` and `src/em3d_regime.cpp` select a method for one net, loop or connector.

@@ -75,11 +75,13 @@ TEST_CASE("Coax TEM radial voltage and closed azimuthal current", "[calc]") {
     for (int i = 0; i < count; ++i) {
         double dr = (b - a) / count, rho = a + (i + .5) * dr;
         auto c = box({dr, dr, dr});
+        for (auto& p : c.geometry_m) p[0] += a + i * dr;
         c.fields[0].e[0] = 1 / (rho * std::log(b / a));
         r.domains[0].push_back({r.cells.size(), {{}, {1, 0, 0}}});
         r.cells.push_back(c);
         double t = 2 * pi * i / count, u = 2 * pi * (i + 1) / count;
         auto m = box({2 * a, 2 * a, a});
+        m.geometry_m = {{-a, -a, 0}, {a, a, a}};
         m.fields[0].h = {-std::sin((t + u) / 2) / (2 * pi * a * z0),
                          std::cos((t + u) / 2) / (2 * pi * a * z0), 0};
         r.domains[1].push_back({r.cells.size(),
@@ -103,6 +105,10 @@ TEST_CASE("TE101 rectangular cavity energies and dielectric Q", "[calc]") {
         for (int iz = 0; iz < n; ++iz) {
             double x = (ix + .5) * pi / n, zp = (iz + .5) * pi / n;
             auto c = box({w / n, h, d / n});
+            for (auto& p : c.geometry_m) {
+                p[0] += ix * w / n;
+                p[2] += iz * d / n;
+            }
             c.epsilon = eps;
             c.mu = mu;
             c.loss_tangent = .002;
@@ -201,7 +207,7 @@ TEST_CASE("Check every piece and every point before use", "[calc][em3d]") {
     CHECK(evaluate_em(r, line).value[0] == C(3, 4));
     CHECK(calc(r, "real(IntegrateLine(0,E))", volts) == 3);
     CHECK(calc(r, "imag(IntegrateLine(0,E))", volts) == 4);
-    CHECK(calc(r, "phase(IntegrateLine(0,E))") == std::atan2(4., 3.));
+    CHECK(std::abs(calc(r, "phase(IntegrateLine(0,E))") - std::atan2(4., 3.)) < 1e-14);
     CHECK_THROWS_AS(evaluate_em(r, {"IntegrateLine(1,E)", volts}), std::invalid_argument);
     CHECK_THROWS_AS(evaluate_em(r, {"IntegrateSurface(2,Poynting)", watts}), std::invalid_argument);
     CHECK_THROWS_AS(evaluate_em(r, {"IntegrateVolume(0,1)", volume.expected}), std::invalid_argument);
