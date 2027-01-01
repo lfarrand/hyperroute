@@ -9,6 +9,7 @@
 
 #include "gui_board_search.hpp"
 #include "gui_history_panel.hpp"
+#include "gui_project_files_panel.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_tdr.hpp"
@@ -176,6 +177,7 @@ private:
     GuiOptionState state_;
     GuiDocument document_;
     GuiHistoryPanel history_panel_;
+    GuiProjectFilesPanel project_files_;
     bool sync_quick_document(const std::string& path);
     bool opening_quick_board_ = false;
     GuiLocalAiPanel local_ai_;

@@ -10971,6 +10971,33 @@ The map cannot identify a unique fault.
   FMU export, MSRI risk, ReqIF governance, Git sidebar, KiCad 11 schema preservation,
   power-layer routing guards, EM3D eigenmode/meshing/waveports/flex, field datasets,
   multiphysics specs, and interactive physics playback.
+- **Project Files and local Git (Item 914).** The left sidebar in All Options contains
+  the Project Files panel. `src/gui_project_files_panel.hpp` and
+  `src/gui_project_files_panel.cpp` show the file tree below Local Board.
+  The panel selects the new folder when you open a board in another folder.
+  `src/project_files.hpp` and `src/project_files.cpp` scan the folder every two seconds
+  while the panel is open. The scan sorts relative paths and skips links and Windows
+  junctions. A category filter shows paths relative to the project.
+  Use **Refresh** after an external Git change.
+  `include/kr/project_git_sidebar.hpp` and `src/project_git_sidebar.cpp` accept only
+  local actions. Select a repository root with a local `.git` directory.
+  **Diff** shows separate file statistics for the index and the work tree.
+  **Compare to HEAD** uses the Time Machine object index for the selected file on disk.
+  It reports other differences if the bytes differ without an object change.
+  This summary does not replace the full Item 321 visual report.
+  A branch change requires a clean board, no board preview and no unsaved schematic edits.
+  The host reloads the editors after a successful switch.
+  Git cannot use a transport or a lazy fetch. Linux restricts sockets with seccomp.
+  Windows requires a fixed drive and the native Git for Windows executable from the build configuration.
+  Windows blocks child processes. The controller ignores global and system Git settings.
+  It refuses configuration includes, shared object stores and linked work trees.
+  Set the author name and email in the local repository.
+  Other platforms refuse Git actions if process isolation is unavailable.
+  **Install merge driver** registers `hyperroute-kicad` for boards and schematics in
+  `.gitattributes` and `.git/config`. Supply the local `hyperroute-merge` executable on
+  `PATH` before a merge. Git gives it the base file, our file and their file.
+  The installer supplies no merge engine. **Remove merge driver** removes the managed entries.
+  `tests/test_project_files.cpp` checks these controls with temporary repositories.
 - **Apple Metal backends, escape/placement closure, Studio PBR, Time Machine, and
   continuum physics (Items 94, 211, 213, 216, 829, 838–844, 855–856, 862, 872–873,
   907, 911–913, 918, 936–939, 944–946):** `metal_explain_unrouted.mm`,

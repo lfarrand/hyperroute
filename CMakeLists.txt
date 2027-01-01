@@ -644,6 +644,7 @@ add_library(kr_core STATIC
   src/sleep_leakage.cpp
   src/power_layer_route_guard.cpp
   src/project_git_sidebar.cpp
+  src/project_files.cpp
   src/regional_stack_si.cpp
   src/rf_feed_poc_audit.cpp
   src/poc_choke_ladder_audit.cpp
@@ -718,6 +719,14 @@ file(GENERATE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/generated/kr/troubleshooting.i
 set(KR_BUILD_COMMIT "" CACHE STRING
     "Override the build commit in --version and JSON reports (empty: detect from Git, or unknown without Git)")
 find_program(KR_GIT_EXECUTABLE git)
+if(WIN32 AND KR_GIT_EXECUTABLE)
+  # The Git for Windows launcher starts another process. The offline policy forbids that.
+  execute_process(COMMAND "${KR_GIT_EXECUTABLE}" --exec-path
+    OUTPUT_VARIABLE kr_git_bin OUTPUT_STRIP_TRAILING_WHITESPACE)
+  file(TO_CMAKE_PATH "${kr_git_bin}" kr_git_bin)
+  set_property(SOURCE src/project_git_sidebar.cpp APPEND PROPERTY
+    COMPILE_DEFINITIONS "KR_LOCAL_GIT_EXE=\"${kr_git_bin}/git.exe\"")
+endif()
 set(KR_VERSION_HEADER "${CMAKE_CURRENT_BINARY_DIR}/generated/kr/version.hpp")
 set(KR_BUILD_COMMIT_ARGS
   "-DKR_SOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}"
@@ -1266,6 +1275,7 @@ if(KR_BUILD_GUI)
     src/gui_order_check_panel.cpp
     src/gui_activebom_collab_panel.cpp
     src/gui_output_job_panel.cpp
+    src/gui_project_files_panel.cpp
     src/gui_multiboard_systems_page.cpp
     src/gui_onboarding_wizard.cpp
     src/gui_enclosure_studio.cpp

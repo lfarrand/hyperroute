@@ -2,16 +2,27 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/project_git_sidebar.hpp"
 
+#include "kr/gui_document.hpp"
+#include "kr/design_time_machine.hpp"
+#include "project_files.hpp"
+#include "gui_runner.hpp"
+
 #include <algorithm>
 #include <cerrno>
-#include <cstdlib>
 #include <cstdio>
 #include <cstddef>
 #include <fstream>
 #include <iterator>
+#include <memory>
+#include <type_traits>
 #include <utility>
 
-#ifdef __linux__
+#ifdef _WIN32
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
+#elif defined(__linux__)
 #include <fcntl.h>
 #include <linux/filter.h>
 #include <linux/seccomp.h>
@@ -24,29 +35,6 @@
 namespace kr {
 namespace {
 namespace fs = std::filesystem;
-using Kind = ProjectFileKind;
-
-Kind classify(std::string name) {
-    for (auto& c : name)
-        if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
-    auto ext = fs::path(name).extension().string();
-    if (ext == ".kicad_sch") return Kind::Schematic;
-    if (ext == ".kicad_pcb") return Kind::Board;
-    if (ext == ".kicad_dru" || ext == ".kicad_pro") return Kind::Rules;
-    if (ext == ".hrjob") return Kind::Jobset;
-    if (ext == ".drl" || ext == ".xln" || ext == ".exc" || ext == ".drill") return Kind::Drill;
-    if (ext == ".gbr" || ext == ".ger" || ext == ".gerber" || ext == ".gbrjob" || ext == ".gm1" ||
-        ext == ".gko" ||
-        (ext.size() == 4 && ext.starts_with(".g") &&
-         (ext[2] == 't' || ext[2] == 'b' || ext[2] == 'p' || ext[2] == 'l')))
-        return Kind::Gerber;
-    if (ext == ".bom" || name.find("bom") != std::string::npos) return Kind::Bom;
-    if (ext == ".pos" || ext == ".cpl" || name.find("cpl") != std::string::npos ||
-        name.find("pickplace") != std::string::npos || name.find("pnp") != std::string::npos)
-        return Kind::Cpl;
-    return Kind::Other;
-}
-
 LocalGitResult refuse(const std::string& reason) { return {-1, reason}; }
 
 #ifdef __linux__
@@ -60,14 +48,124 @@ sock_filter rules[] = {BPF_STMT(BPF_LD | BPF_W | BPF_ABS, offsetof(seccomp_data,
 
 #endif
 
+#if defined(_WIN32) && defined(KR_LOCAL_GIT_EXE)
+// Pass literal argv through the Windows C runtime. Never start cmd.exe or the Git launcher.
+std::wstring quoted_arg(const std::string& value) {
+    std::wstring out = L"\"";
+    std::size_t slashes = 0;
+    for (auto c : gui_path(value).wstring()) {
+        if (c == L'\\') {
+            ++slashes;
+            continue;
+        }
+        out.append(c == L'"' ? 2 * slashes + 1 : slashes, L'\\');
+        out += c;
+        slashes = 0;
+    }
+    out.append(2 * slashes, L'\\');
+    return out + L'"';
+}
+
+LocalGitResult windows_git(const std::vector<std::string>& command) {
+    const auto exe = gui_path(KR_LOCAL_GIT_EXE);
+    if (!project_files::local(exe) || !fs::is_regular_file(exe)) return refuse("Local Git is unavailable.");
+    std::wstring line;
+    for (const auto& arg : command) {
+        if (!line.empty()) line += L' ';
+        line += quoted_arg(arg);
+    }
+    // No inherited Git configuration, transport, credentials or trace settings.
+    wchar_t system[MAX_PATH]{};
+    const auto size = GetWindowsDirectoryW(system, MAX_PATH);
+    if (!size || size >= MAX_PATH) return refuse("Cannot find Windows.");
+    std::wstring env;
+    for (const auto* setting : {L"GIT_ALLOW_PROTOCOL=", L"GIT_CONFIG_GLOBAL=NUL",
+                                L"GIT_CONFIG_NOSYSTEM=1", L"GIT_NO_LAZY_FETCH=1",
+                                L"GIT_TERMINAL_PROMPT=0", L"LC_ALL=C"})
+        env.append(setting).push_back(0);
+    env.append(L"SystemRoot=").append(system).push_back(0);
+
+    SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
+    HANDLE read_end{}, write_end{};
+    if (!CreatePipe(&read_end, &write_end, &sa, 0)) return refuse("Cannot open the Git pipe.");
+    using Handle = std::unique_ptr<void, decltype(&CloseHandle)>;
+    Handle reader(read_end, CloseHandle), writer(write_end, CloseHandle);
+    Handle input(CreateFileW(L"NUL", GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, &sa,
+                             OPEN_EXISTING, 0, nullptr), CloseHandle);
+    SIZE_T bytes = 0;
+    InitializeProcThreadAttributeList(nullptr, 2, 0, &bytes);
+    std::vector<unsigned char> storage(bytes);
+    auto* list = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
+    if (!bytes || !InitializeProcThreadAttributeList(list, 2, 0, &bytes))
+        return refuse("Cannot prepare the offline Git policy.");
+    using Attributes = std::unique_ptr<std::remove_pointer_t<LPPROC_THREAD_ATTRIBUTE_LIST>,
+                                       decltype(&DeleteProcThreadAttributeList)>;
+    Attributes attributes(list, DeleteProcThreadAttributeList);
+    DWORD policy = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
+    HANDLE handles[] = {input.get(), writer.get()};
+    if (!UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY, &policy,
+                                   sizeof(policy), nullptr, nullptr) ||
+        !UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST, handles,
+                                   sizeof(handles), nullptr, nullptr))
+        return refuse("Cannot prevent Git helpers.");
+    STARTUPINFOEXW start{};
+    start.StartupInfo.cb = sizeof(start);
+    start.StartupInfo.dwFlags = STARTF_USESTDHANDLES;
+    start.StartupInfo.hStdInput = input.get();
+    start.StartupInfo.hStdOutput = start.StartupInfo.hStdError = writer.get();
+    start.lpAttributeList = list;
+    PROCESS_INFORMATION process{};
+    if (!CreateProcessW(exe.c_str(), line.data(), nullptr, nullptr, TRUE,
+                        DETACHED_PROCESS | CREATE_UNICODE_ENVIRONMENT | EXTENDED_STARTUPINFO_PRESENT,
+                        env.data(), system, &start.StartupInfo, &process))
+        return refuse("Cannot start local Git. Windows error " + std::to_string(GetLastError()));
+    CloseHandle(process.hThread);
+    Handle child(process.hProcess, CloseHandle);
+    writer.reset();
+    std::string output;
+    char buffer[8192];
+    DWORD n = 0, code = 0;
+    while (ReadFile(reader.get(), buffer, sizeof buffer, &n, nullptr)) output.append(buffer, n);
+    if (GetLastError() != ERROR_BROKEN_PIPE || WaitForSingleObject(child.get(), INFINITE) != WAIT_OBJECT_0 ||
+        !GetExitCodeProcess(child.get(), &code))
+        return refuse("Cannot read the Git result.");
+    if (code && output.empty() && code != 1) return refuse("Git exit code " + std::to_string(code));
+    return {static_cast<int>(code), std::move(output)};
+}
+#endif
+
 LocalGitResult git(const fs::path& root, std::vector<std::string> args) {
-    if (!fs::exists(root / ".git")) return refuse("Select a local repository root");
-#ifdef __linux__
+    const auto repo = root / ".git";
+    if (!project_files::local(repo) || !fs::is_directory(repo))
+        return refuse("Select a local repository root.");
+    for (auto item : {"config", "config.worktree", "commondir", "HEAD", "index", "refs", "objects",
+                      "objects/info", "objects/info/alternates"})
+        if (project_files::linked(repo / item)) return refuse("Git metadata must not contain links.");
+    if (fs::exists(repo / "commondir") || fs::exists(repo / "objects/info/alternates") ||
+        fs::exists(repo / "config.worktree"))
+        return refuse("Select a self-contained repository.");
+
+    // A Git include can open an external file before Git checks the transport policy.
+    std::ifstream config(repo / "config", std::ios::binary);
+    if (!config) return refuse("Cannot read the local Git configuration.");
+    for (std::string line; std::getline(config, line);) {
+        for (auto& c : line)
+            if (c >= 'A' && c <= 'Z') c += 'a' - 'A';
+        if (line.find("[include") != std::string::npos)
+            return refuse("Offline Git refuses configuration includes.");
+    }
+    if (!config.eof()) return refuse("Cannot read the local Git configuration.");
+    config.close();
+#if defined(__linux__) || (defined(_WIN32) && defined(KR_LOCAL_GIT_EXE))
     std::vector<std::string> command{"git",
                                      "--no-pager",
                                      "--literal-pathspecs",
                                      "-C",
-                                     root.string(),
+                                     gui_generic_path(root),
+                                     "--git-dir=.git", "--work-tree=.",
+                                     "-c", "core.attributesFile=/dev/null",
+                                     "-c", "core.excludesFile=/dev/null",
+                                     "-c", "core.untrackedCache=false",
                                      "-c",
                                      "core.hooksPath=/dev/null",
                                      "-c",
@@ -81,12 +179,16 @@ LocalGitResult git(const fs::path& root, std::vector<std::string> args) {
                                      "-c",
                                      "protocol.allow=never"};
     command.insert(command.end(), args.begin(), args.end());
+#endif
+#if defined(_WIN32) && defined(KR_LOCAL_GIT_EXE)
+    return windows_git(command);
+#elif defined(__linux__)
     std::vector<char*> argv, env;
     for (auto& s : command) argv.push_back(s.data());
     argv.push_back(nullptr);
     std::vector<std::string> settings{"PATH=/usr/bin:/bin", "GIT_ALLOW_PROTOCOL=", "GIT_NO_LAZY_FETCH=1",
+                                      "GIT_CONFIG_GLOBAL=/dev/null", "GIT_CONFIG_NOSYSTEM=1",
                                       "GIT_TERMINAL_PROMPT=0", "LC_ALL=C"};
-    if (const auto* home = std::getenv("HOME")) settings.emplace_back(std::string("HOME=") + home);
     for (auto& s : settings) env.push_back(s.data());
     env.push_back(nullptr);
 
@@ -136,7 +238,12 @@ bool replace_attributes(const fs::path& path, const std::string& bytes, bool rem
     if (remove) return fs::remove(path, ec);
     auto tmp = path;
     tmp += ".lock";
-    auto* out = std::fopen(tmp.string().c_str(), "wbx");
+#ifdef _WIN32
+    std::FILE* out = nullptr;
+    if (_wfopen_s(&out, tmp.c_str(), L"wbx")) return false;
+#else
+    auto* out = std::fopen(tmp.c_str(), "wbx");
+#endif
     if (!out) return false;
     bool written = std::fwrite(bytes.data(), 1, bytes.size(), out) == bytes.size();
     if (std::fclose(out) == 0 && written) {
@@ -148,69 +255,84 @@ bool replace_attributes(const fs::path& path, const std::string& bytes, bool rem
 }
 }  // namespace
 
-std::vector<ProjectEntry> project_tree(const fs::path& root) {
-    std::vector<ProjectEntry> entries;
-    for (fs::recursive_directory_iterator it(root), end; it != end; ++it) {
-        const auto name = it->path().filename().string();
-        if (it->is_symlink() || name == ".git" || name == "build" || name == "out" || name == "CMakeFiles" ||
-            name == "__pycache__" || name == ".cache" || name.starts_with("build-") ||
-            name.starts_with("cmake-build-") || name.starts_with("~") || name.ends_with("~") ||
-            name.ends_with(".tmp")) {
-            it.disable_recursion_pending();
-            continue;
-        }
-        entries.push_back(
-            {it->path().lexically_relative(root), it->is_directory() ? Kind::Directory : classify(name)});
-    }
-    std::sort(entries.begin(), entries.end(), [](const auto& a, const auto& b) {
-        return a.relative_path.generic_string() < b.relative_path.generic_string();
-    });
-    return entries;
-}
-
 ProjectGitSidebar::ProjectGitSidebar(fs::path root) : root_(fs::absolute(root)) {}
 
-LocalGitResult ProjectGitSidebar::run(std::string_view action, const std::string& argument,
-                                      bool dirty) const {
+LocalGitResult ProjectGitSidebar::run(std::string_view action, const std::string& argument) const {
     if (argument.find('\0') != std::string::npos) return refuse("Invalid argument");
+    if (action == "short-status")
+        return git(root_, {"status", "--short", "--branch", "--ignore-submodules=all"});
     if (action == "status")
         return git(root_, {"status", "--porcelain=v2", "--branch", "--ignore-submodules=all"});
     if (action == "diff" || action == "staged-diff")
         return git(root_, {"diff", "--no-ext-diff", "--no-textconv", "--stat",
                            action == "diff" ? "--no-color" : "--cached", "--"});
     if (action == "branch") return git(root_, {"branch", "--list", "--format=%(refname:short)"});
-    if (action == "checkout") {
-        if (dirty) return refuse("Save or discard unsaved edits before switching branches");
-        if (argument.starts_with('-') ||
-            !git(root_, {"show-ref", "--verify", "--quiet", "refs/heads/" + argument}).ok())
-            return refuse("Expected an existing local branch");
-        return git(root_, {"switch", "--no-guess", "--no-recurse-submodules", "--", argument});
+    if (action == "add" || action == "stage" || action == "summary") {
+        const auto path = gui_path(argument);
+        if (argument.empty() || path.has_root_path() || argument.find(':') != std::string::npos ||
+            std::find(path.begin(), path.end(), "..") != path.end() ||
+            std::find(path.begin(), path.end(), ".git") != path.end() ||
+            !project_files::local(root_ / path) || fs::is_directory(root_ / path))
+            return refuse("Select one local project file.");
+        if (action != "summary") return git(root_, {"add", "--", argument});
+        auto head = git(root_, {"cat-file", "blob", "HEAD:" + gui_generic_path(path)});
+        if (!head.ok()) return head;
+        auto& before = head.output;
+        std::ifstream in(root_ / path, std::ios::binary);
+        if (!in) return refuse("Cannot read the project file.");
+        std::string after{std::istreambuf_iterator<char>(in), {}};
+        if (before == after) return {0, "Identical to HEAD."};
+        auto revision = [&](std::string bytes) {
+            history::Project project;
+            if (path.extension() == ".kicad_pcb") project.board = std::move(bytes);
+            else if (path.extension() == ".kicad_sch") project.schematic = std::move(bytes);
+            else if (path.extension() == ".kicad_pro") project.project = std::move(bytes);
+            else if (path.extension() == ".kicad_dru") project.rules = std::move(bytes);
+            else throw std::invalid_argument("No design comparison for this file type.");
+            return history::Revision(std::move(project));
+        };
+        try {
+            auto diff = history::compare(revision(std::move(before)), revision(std::move(after)));
+            return {0, diff.overlays.empty() ? "Other file data differs." : diff.summary};
+        } catch (const std::exception& e) {
+            return refuse("File differs. No design comparison. " + std::string(e.what()));
+        }
     }
-    if (action == "add" || action == "stage") return git(root_, {"add", "--", argument});
     if (action == "commit") return git(root_, {"commit", "--no-gpg-sign", "-m", argument});
     return refuse("Offline Git refuses remote or unsupported subcommand: " + std::string(action));
 }
 
+LocalGitResult ProjectGitSidebar::switch_branch(const std::string& branch, const GuiDocument& document,
+                                                 bool schematic_dirty) const {
+    if (document.dirty() || document.preview() || schematic_dirty)
+        return refuse("Save or discard unsaved edits before you switch branches.");
+    if (branch.starts_with('-') || branch.find('\0') != std::string::npos ||
+        !git(root_, {"show-ref", "--verify", "--quiet", "refs/heads/" + branch}).ok())
+        return refuse("Select an existing local branch.");
+    return git(root_, {"switch", "--no-guess", "--no-recurse-submodules", "--", branch});
+}
+
 LocalGitResult ProjectGitSidebar::set_merge_driver(bool install, const std::string& executable) const {
-    if (executable.empty() ||
+    if (executable.empty() || executable.starts_with("//") ||
         executable.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789/._+-") !=
             std::string::npos)
         return refuse("Expected a local merge executable name or path");
-    const std::string key = "merge.hyperroute.driver";
+    const std::string key = "merge.hyperroute-kicad.driver";
     const auto driver = executable + " %O %A %B";
     const auto current = git(root_, {"config", "--local", "--get-all", key});
     if (current.exit_code != 1 && !current.ok()) return current;
     if (current.ok() && current.output != driver + "\n") return refuse("Existing merge driver differs");
     const auto path = root_ / ".gitattributes";
-    if (fs::is_symlink(path)) return refuse("Refusing symlinked attributes");
+    if (project_files::linked(path)) return refuse("Refusing symlinked attributes");
     const bool existed = fs::exists(path);
     if (existed && !fs::is_regular_file(path)) return refuse("Expected a regular attributes file");
     std::ifstream in(path, std::ios::binary);
     if (existed && !in) return refuse("Cannot read attributes");
     const std::string original{std::istreambuf_iterator<char>(in), {}};
+    in.close();
     const std::string marker = "# BEGIN hyperroute semantic merge";
     const std::string block =
-        "\n*.kicad_pcb merge=hyperroute\n*.kicad_sch merge=hyperroute\n# END hyperroute semantic merge\n";
+        "\n*.kicad_pcb merge=hyperroute-kicad\n*.kicad_sch merge=hyperroute-kicad\n# END hyperroute semantic merge\n";
     std::string next = original;
     bool remove = false;
     auto pos = original.find(marker);

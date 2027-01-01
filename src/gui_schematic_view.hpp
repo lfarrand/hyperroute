@@ -34,6 +34,11 @@ public:
         split_ = false;
     }
     bool dirty() const { return editor_.dirty(); }
+    void reload_after_checkout() {
+        if (dirty() || editor_.path().empty()) return;
+        request_ = Request::Reload;
+        replace_document();
+    }
     void request_close() { closing_ = true; }
     auto& editor() { return editor_; }
     const auto& editor() const { return editor_; }
