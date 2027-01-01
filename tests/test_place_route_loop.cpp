@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_string.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
@@ -24,6 +25,7 @@
 #include "kr/cli.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
+#include "kr/placement_compare.hpp"
 #include "fixtures.hpp"
 #include "kicad_drc.hpp"
 #include "route_checks.hpp"
@@ -3104,4 +3106,201 @@ TEST_CASE("Corrected branches retain capacity in KiCad's refilled board", "[plac
         }
     }
     fs::remove_all(dir);
+}
+
+namespace {
+std::string role_board(double cap_x, double angle = 0, bool reverse = false, double left = 10) {
+    TestPartDecl ic;
+    ic.ref = "U1";
+    ic.value = "IC";
+    ic.footprint = "IC";
+    ic.x_mm = left;
+    ic.locked = true;
+    ic.crtyd_hy_mm = 3;
+    auto second = ic;
+    second.ref = "U2";
+    second.x_mm = 40;
+    second.uuid_num = 2;
+    TestPartDecl cap;
+    cap.ref = "C1";
+    cap.value = "100nF";
+    cap.footprint = "Cap";
+    cap.uuid_num = 3;
+    cap.x_mm = cap_x;
+    cap.angle_deg = angle;
+    std::vector<TestPartDecl> parts{ic, second, cap};
+    if (reverse) std::reverse(parts.begin(), parts.end());
+    auto board = make_kicad_board(52, 25, {{1, "+5V_PWR"}, {2, "GND"}, {3, "unused"}}, parts);
+    // The IC classifier needs four copper pins.
+    for (int i : {1, 2}) {
+        const auto end = board.find("\n\t)\n", board.find(make_uuid(i * 10 + 6)));
+        board.insert(end, "\n\t\t(pad \"3\" smd rect (at -1.6 2) (size 1 1) (layers \"F.Cu\") (uuid \"" +
+                         make_uuid(i * 10 + 7) + "\"))\n\t\t(pad \"4\" smd rect (at 1.6 2) (size 1 1) "
+                         "(layers \"F.Cu\") (uuid \"" + make_uuid(i * 10 + 8) + "\"))");
+    }
+    return board;
+}
+}  // namespace
+
+TEST_CASE("Reference placement fixes the denominator across revisions and weight trials", "[855]") {
+    const auto a = read_kicad_pcb(role_board(18));
+    const auto b = read_kicad_pcb(role_board(32, 0, true));
+    const auto scores = compare_placements(a, b, {}, false);
+    CHECK(scores.roles.denominator == 1);
+    CHECK(scores.roles.fixed_role_delta == 14000000);
+    CHECK(scores.roles.free_role_delta == 0);
+    CHECK(scores.candidate.fixed.lower_bound == 60000000 * PlacementAB::weight_scale);
+    CHECK(scores.candidate.fixed.achieved_hpwl == scores.candidate.fixed.lower_bound);
+    const auto rotated = read_kicad_pcb(role_board(32, 90));
+    for (const auto mode : {NetWeightTrial::Mode::Equal, NetWeightTrial::Mode::Half, NetWeightTrial::Mode::Double}) {
+        const auto result = compare_placements(a, rotated, {}, true, NetWeightTrial{mode, RegionNetRole::GroundRail}, 4);
+        CHECK(result.roles.denominator == 1);
+        CHECK(result.candidate.fixed.weights_used == result.reference.fixed.weights_used);
+        CHECK(result.candidate.any.lower_bound <= result.candidate.fixed.lower_bound);
+        CHECK(result.candidate.fixed.lower_bound <= result.candidate.fixed.achieved_hpwl);
+    }
+    const auto reject = [&](const std::string& text) {
+        CHECK_THROWS_AS(compare_placements(a, read_kicad_pcb(text), {}), std::invalid_argument);
+    };
+    reject(role_board(32, 0, false, 11));
+    reject(role_board(32, 45));
+    reject(role_board(10));
+    for (auto token : {"(end 52 25)", "(end 2.6 3)", "(pad \"1\"", "(net 1 \"+5V_PWR\")"}) {
+        auto changed = role_board(32);
+        const auto at = changed.rfind(token);
+        REQUIRE(at != std::string::npos);
+        changed.replace(at, std::string(token).size(),
+                        token[1] == 'p' ? "(pad \"9\"" : token[1] == 'n' ? "(net 2 \"GND\")" : "(end 3 3)");
+        reject(changed);
+    }
+}
+
+TEST_CASE("Reference placement rejects invalid command combinations", "[855]") {
+    std::ostringstream out, err;
+    CHECK(run_cli({"--roles-from"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--roles-from", "a.kicad_pcb"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--roles-from", "a.kicad_pcb", "--pcb-in", "b.kicad_pcb", "--place-only"}, out, err) == kExitUsage);
+    CHECK(run_cli({"--roles-from", "a.kicad_pcb", "--pcb-in", "missing.kicad_pcb"}, out, err) == kExitError);
+    CHECK(out.str().empty());
+}
+
+TEST_CASE("KiCad checks both placements and the comparison repeats byte for byte", "[855][live]") {
+    if (!krtest::require_live_kicad() && krtest::find_kicad_cli().empty()) SKIP("KiCad is unavailable");
+    namespace fs = std::filesystem;
+    const auto text = role_board(18);
+    const auto dir = fs::temp_directory_path() / ("kr-roles-" + std::to_string(reinterpret_cast<std::uintptr_t>(&text)));
+    REQUIRE(fs::create_directory(dir));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+    } cleanup{dir};
+    const auto a = dir / "a.kicad_pcb", b = dir / "b.kicad_pcb";
+    REQUIRE((std::ofstream(a) << text).good());
+    for (const auto& revision : {role_board(32), role_board(30, 90, true)}) {
+        REQUIRE((std::ofstream(b) << revision).good());
+        std::string expected;
+        for (int threads : {1, 1, 1, 4}) {
+            std::ostringstream out, err;
+            const int status = run_cli({"--roles-from", a.string(), "--pcb-in", b.string(),
+                                        "--threads", std::to_string(threads)}, out, err);
+            INFO(err.str());
+            INFO(out.str());
+            REQUIRE(status == kExitOk);
+            CHECK_THAT(out.str(), ContainsSubstring("\"new_violations\":0"));
+            CHECK_THAT(out.str(), ContainsSubstring("\"denominator\":1"));
+            CHECK_THAT(out.str(), ContainsSubstring("\"gap\":{\"numerator\":"));
+            if (expected.empty()) expected = out.str();
+            CHECK(out.str() == expected);
+        }
+    }
+    // Put the same ground track on both boards. It touches the supply pad
+    // only after the capacitor moves. No courtyard changes.
+    auto track = [](std::string board) {
+        board.insert(board.rfind(')'), "(segment (start 30.4 9) (end 30.4 11) (width 0.3) "
+                                       "(layer \"F.Cu\") (net 2) (uuid \"" + make_uuid(999) + "\"))\n");
+        return board;
+    };
+    REQUIRE((std::ofstream(a) << track(text)).good());
+    REQUIRE((std::ofstream(b) << track(role_board(32))).good());
+    std::ostringstream out, err;
+    const std::vector<std::string> args{"--pcb-in", b.string(), "--roles-from", a.string(), "--place-weights", "equal"};
+    const auto status = run_cli(args, out, err);
+    INFO(err.str());
+    INFO(out.str());
+    CHECK(status == kExitDrcFailed);
+    CHECK(out.str().find("\"new_violations\":0") == std::string::npos);
+    REQUIRE((std::ofstream(dir / "b.kicad_pro") << "{}").good());
+    CHECK(run_cli(args, out, err) == kExitError);
+    CHECK_THAT(err.str(), ContainsSubstring("rule revision changed"));
+}
+
+TEST_CASE("Role comparison leaves default placement and report bytes unchanged", "[855]") {
+    const auto board = read_kicad_pcb(role_board(18));
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::All;
+    options.threads = 1;
+    const auto first = run_place_only(board, options);
+    INFO(first.error);
+    REQUIRE(first.ok);
+    const auto candidate = read_kicad_pcb(first.placed_pcb_text);
+    const auto comparison = compare_placements(board, candidate, {});
+    CHECK(comparison.roles.denominator == 1);
+    options.threads = 4;
+    const auto again = run_place_only(board, options);
+    REQUIRE(again.ok);
+    CHECK(again.placed_pcb_text == first.placed_pcb_text);
+    CHECK(again.placer.report.to_json() == first.placer.report.to_json());
+}
+
+TEST_CASE("Integer HPWL bounds hold on the KRT boards and installed demos", "[855][placement]") {
+    namespace fs = std::filesystem;
+    std::set<fs::path> paths;
+    for (const auto& file : fs::directory_iterator(fs::path(KR_SOURCE_DIR) / "bench/corpus/krt"))
+        if (file.path().extension() == ".kicad_pcb") paths.insert(file.path());
+    REQUIRE(paths.size() == 21);
+    for (const char* root : {"/usr/share/kicad/demos", "/usr/local/share/kicad/demos",
+                             "C:/Program Files/KiCad/10.0/share/kicad/demos",
+                             "/Applications/KiCad/KiCad.app/Contents/SharedSupport/demos"}) {
+        if (!fs::is_directory(root)) continue;
+        for (const char* file : {"ecc83/ecc83-pp", "stickhub/StickHub", "interf_u/interf_u",
+                                "pic_programmer/pic_programmer", "multichannel/multichannel_mixer",
+                                "complex_hierarchy/complex_hierarchy", "video/video",
+                                "kit-dev-coldfire-xilinx_5213/kit-dev-coldfire-xilinx_5213"}) {
+            const auto path = fs::path(root) / (std::string(file) + ".kicad_pcb");
+            if (fs::exists(path)) paths.insert(path);
+        }
+        break;
+    }
+    for (const auto& path : paths) {
+        CAPTURE(path);
+        const auto pcb = read_kicad_pcb_file(path.string());
+        PlacementSnapshot snapshot;
+        // Start each local frame at its actual angle. Fix extra terminals
+        // to exercise nonzero bounds even on boards without locked parts.
+        std::size_t index = 0;
+        for (const auto& fp : pcb.footprints) {
+            auto& part = snapshot.parts[std::to_string(++index)];
+            part.pose.origin = {std::llround(fp.position_um.x * 1000), std::llround(fp.position_um.y * 1000)};
+            part.locked = fp.locked || index % 5 == 1;
+            for (const auto& pad : fp.pads) {
+                if (pad.net_name.empty() || pad.copper_layers.empty()) continue;
+                const auto x = std::llround(pad.position_um.x * 1000) - part.pose.origin.x;
+                const auto y = std::llround(pad.position_um.y * 1000) - part.pose.origin.y;
+                part.pins[std::to_string(part.pins.size())] = {pad.net_name, {x, y}};
+                snapshot.weights[pad.net_name] = 1 + static_cast<PlacementNm>(pad.net_name.size() % 5);
+            }
+        }
+        const auto fixed = placement_lower_bound(snapshot, RotationModel::Fixed);
+        const auto any = placement_lower_bound(snapshot, RotationModel::Any);
+        if (path.filename() == "qfn_underpad_coupling.kicad_pcb") {
+            // Each signal ends at one pad. The foreign track has no terminal.
+            CHECK(fixed.unconstrained);
+            CHECK(fixed.achieved_hpwl == 0);
+            CHECK_FALSE(any.gap);
+        } else {
+            CHECK_FALSE(fixed.unconstrained);
+        }
+        CHECK(any.lower_bound <= fixed.lower_bound);
+        CHECK(fixed.lower_bound <= placement_hpwl(snapshot));
+    }
 }

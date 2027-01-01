@@ -78,12 +78,17 @@ struct PlacementBound {
     struct Ratio {
         PlacementNm numerator, denominator;
     };
-    std::optional<Ratio> gap;  // achieved / lower_bound, absent at zero
+    std::optional<Ratio> gap;  // (achieved - lower_bound) / lower_bound. Absent at zero.
+    // Flow on each forward arc in net, reference and pin order.
+    std::vector<PlacementNm> flow_x, flow_y;
 };
 // A bound on weighted pin HPWL only. Fixed keeps each current orientation.
 // Any relaxes each pin independently within its allowed offset envelope.
 // Invalid weights and out-of-range arithmetic throw, never wrap.
 PlacementBound placement_lower_bound(const PlacementSnapshot& board, RotationModel model);
+
+// Rebuild the two networks. Check capacity, flow balance and cost without a solve.
+bool verify_placement_bound(const PlacementSnapshot& board, RotationModel model, const PlacementBound& bound);
 
 struct PlacementPinId {
     std::string ref, pin;
@@ -120,6 +125,7 @@ struct PlacementCertificate {
     std::optional<PlacementNm> hpwl;  // absent if no feasible placement found
     std::uint64_t explored_leaves = 0, pruned_branches = 0;
     bool search_complete = false;
+    bool operator==(const PlacementCertificate&) const = default;
 };
 // Include each current pose. Prefer the legal incumbent on ties, then
 // canonical refdes/pose order. Completion proves only this finite domain.

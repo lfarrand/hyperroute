@@ -998,6 +998,28 @@ use, so these are quality checks only.
 
 ## Placement and signal checks
 
+### Compare two placed boards (item 855)
+
+```bash
+hyperroute --roles-from a.kicad_pcb --pcb-in b.kicad_pcb --place-weights inferred --threads 4
+```
+
+Use two legal placements of one board. Keep the same component references,
+pad identities, nets, faces, courtyards, keepouts and locked poses. Use quarter
+turns. The command uses the project and rules of A for both copies. If B has
+companion files, use the same contents. KiCad 10.0.9 checks both copies. Exit
+code 3 indicates new DRC errors or warnings. Open connections have a separate
+check during routing. The command does not write either input.
+
+Use the same weight mode to compare different placers. The JSON gives B minus A.
+`fixed_role_delta_nm` keeps the supply pin of each reference bypass capacitor.
+`free_role_delta_nm` selects the nearest eligible pin again. Both sums use the
+same number of pairs (`denominator`). Zero means there are no such pairs.
+Divide `primal`, `dual` and `hpwl_delta` by `weight_scale` for weighted nanometres.
+The fixed bound keeps the current rotations. The any bound permits quarter
+turns. Each `gap` is the exact fraction `(primal - dual) / dual`, or `null` for
+a zero bound. These bounds apply only to half-perimeter wire length.
+
 ### Compare placement trials (item 552)
 
 Run `python tools/placement_eval.py trials --pcb board.kicad_pcb --candidates moves.json --router PATH --workers 4`.
@@ -1781,6 +1803,7 @@ The terminal reads the last complete progress line in each file.
 | `--place-rounds N` | 4 | Maximum bounded closed-loop place-route-verify correction rounds (`1..20`; requires `--place missing\|all` or `--floorplan`). |
 | `--place-report FILE` | | Write the deterministic JSON report to `FILE` atomically. For `--reuse-layout`, the report gives the revision delta. For `--place-only`, it gives the placer JSON report. For `--place missing\|all` or `--floorplan`, it gives the closed-loop result with simulated temperatures. |
 | `--placer-gpu` | off | Try eight grid starts with `--place missing\|all` or `--floorplan`. Use one routing round. Omit copper pours, automatic planes, time limits, `--place-only`, `--reuse-layout` and `--layout-templates`. |
+| `--roles-from FILE` | | Compare the placed board in `--pcb-in` with this reference board. Use KiCad 10.0.9. The command writes JSON to standard output. Only `--place-weights` and `--threads` are optional. |
 | `--place-only` | off | With `--place missing\|all` or `--floorplan`, run placement and legality checks without routing or thermal simulation. |
 | `--stop-on-ignored-rule` | off | With `--pcb-in` and placement, routing or an audit, stop before the job if it does not apply a copper or placement rule of the `.kicad_dru` file in full. Without this option, the job writes a warning for each such rule. |
 | `--bypass-loops FILE` | | With `--place missing\|all` or `--floorplan`, read `decoupling_loops` from a routing plan or a JSON file (plan item 205). On each legal placement, try each loop that sets `reserve_before_routing` and misses its limit. Keep the ordinary route if the trial fails a check. Do not use this option with `--place-only`. |

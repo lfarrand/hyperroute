@@ -673,6 +673,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("place", "--place", "Closed-Loop Placement Mode", C::PlacementFloorplan, "Placement Engine", T::EnumChoice)
             .choices({"off", "missing", "all"}, "off")
             .desc("Place unlocked components on --pcb-in: off, missing (off-board parts), or all."));
+    add(SpecBuilder("roles_from", "--roles-from", "Reference Placement", C::PlacementFloorplan, "Placement Engine", T::FilePath)
+            .filter("KiCad Board (*.kicad_pcb)").hint("reference.kicad_pcb")
+            .desc("Compare --pcb-in with this placement. Use only --place-weights and --threads with this check."));
     add(SpecBuilder("place_only", "--place-only", "Placement Only (Skip Routing)", C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
             .desc("Run placement and legality checks without routing or thermal simulation."));
     add(SpecBuilder("placer_fast_legalize", "--placer-fast-legalize", "Skip Blocked Sites",

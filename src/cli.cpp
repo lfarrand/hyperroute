@@ -4,6 +4,7 @@
 #include "kr/studio_post_stage.hpp"
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
+#include "kr/placement_compare.hpp"
 #include "kr/cli.hpp"
 #include "ci_card.hpp"
 #include "kr/capacitor_aging_audit.hpp"
@@ -738,6 +739,7 @@ Options:
   --place-report FILE    write the placement report or the layout reuse delta as JSON
   --check-heights FILE   Check the part heights against a JSON plan. Write JSON to standard output.
   --place-heights FILE   With --place missing|all, keep tall parts and parts of unknown height out of restricted areas.
+  --roles-from FILE      compare --pcb-in with a reference placement and run KiCad DRC on both
   --place-only           run placement and legality checks without routing or thermal solve
   --placer-gpu           route eight grid starts for one round and keep the best legal route
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
@@ -1454,6 +1456,51 @@ std::string json_str(const std::string& s) {
             o << c;
     }
     o << '"';
+    return o.str();
+}
+
+std::string placement_ab_json(const PlacementAB& ab, const std::string& mode, std::size_t added) {
+    std::ostringstream o;
+    o.imbue(std::locale::classic());
+    const auto& r = ab.reference.fixed;
+    o << R"({"kicad_version":"10.0.9","new_violations":)" << added
+      << R"(,"role_revision":"decoupling-328-v1","denominator":)" << ab.roles.denominator
+      << R"(,"fixed_role_delta_nm":)" << ab.roles.fixed_role_delta
+      << R"(,"free_role_delta_nm":)" << ab.roles.free_role_delta
+      << R"(,"weight_mode":)" << json_str(mode) << R"(,"weight_scale":)" << PlacementAB::weight_scale
+      << R"(,"weights":{)";
+    bool first = true;
+    for (const auto& [name, w] : r.weights_used) {
+        if (!first) o << ',';
+        first = false;
+        o << json_str(name) << ':' << w;
+    }
+    auto names = [&](const auto& list) {
+        for (std::size_t i = 0; i < list.size(); ++i) o << (i ? "," : "") << json_str(list[i]);
+    };
+    o << R"(},"zero_weight":[)";
+    names(r.zero_weight);
+    o << R"(],"omitted":[)";
+    names(r.omitted);
+    auto bound = [&](const PlacementBound& b) {
+        o << R"({"dual":)" << b.lower_bound << R"(,"gap":)";
+        if (b.gap)
+            o << R"({"numerator":)" << b.gap->numerator << R"(,"denominator":)" << b.gap->denominator << '}';
+        else o << "null";
+        o << '}';
+    };
+    auto arm = [&](const PlacementScores& scores) {
+        o << R"({"primal":)" << scores.fixed.achieved_hpwl << R"(,"fixed":)";
+        bound(scores.fixed);
+        o << R"(,"any":)";
+        bound(scores.any);
+        o << '}';
+    };
+    o << R"(],"reference":)";
+    arm(ab.reference);
+    o << R"(,"candidate":)";
+    arm(ab.candidate);
+    o << R"(,"hpwl_delta":)" << ab.candidate.fixed.achieved_hpwl - r.achieved_hpwl << "}\n";
     return o.str();
 }
 
@@ -4580,6 +4627,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     std::string commutation_loops_path;
     std::string verify_against_input, eco_in_file, swap_was_is_file;
     bool no_verify_against_input = false;
+    std::string roles_from;
     std::string floorplan_file, place_report_path, floorplan_svg, floorplan_out, bypass_loops_file, layout_templates_file;
     bool draw_floorplan_signals = true;
     std::string_view preview_conflict;
@@ -6386,6 +6434,14 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             placer_gpu = true;
             continue;
         }
+        if (a == "--roles-from") {
+            if (i + 1 >= args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --roles-from needs a reference board.\n";
+                return kExitUsage;
+            }
+            roles_from = args[++i];
+            continue;
+        }
         if (a == "--place-only") {
             place_only = true;
             continue;
@@ -7162,6 +7218,40 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
+    }
+    if (!roles_from.empty()) {
+        std::set<std::string> seen;
+        for (std::size_t i = 0; i < args.size(); i += 2) {
+            const auto& flag = args[i];
+            if (i + 1 == args.size() || !seen.insert(flag).second ||
+                (flag != "--pcb-in" && flag != "--roles-from" && flag != "--place-weights" && flag != "--threads")) {
+                err << "error: Use --roles-from with --pcb-in and optional --place-weights and --threads only.\n";
+                return kExitUsage;
+            }
+        }
+        if (lower_extension(roles_from) != ".kicad_pcb" || lower_extension(pcb_in) != ".kicad_pcb") {
+            err << "error: --roles-from requires two .kicad_pcb files.\n";
+            return kExitUsage;
+        }
+        try {
+            const auto reference = read_kicad_pcb_file(roles_from);
+            const auto candidate = read_kicad_pcb_file(pcb_in);
+            const NativePlanInputs inputs{reference, load_kicad_design_rules(roles_from), {},
+                                          load_companion_project(roles_from).value_or(""),
+                                          load_companion_dru_text(roles_from)};
+            const auto project = load_companion_project(pcb_in);
+            const auto dru = load_companion_dru_text(pcb_in);
+            if ((project && *project != inputs.project) || (!dru.empty() && dru != inputs.dru_text))
+                throw std::invalid_argument("project or rule revision changed");
+            const auto scores = compare_placements(reference, candidate, inputs.rules, place_weights_inferred,
+                                                    net_weight_trial, opt.threads);
+            const auto added = new_placement_violations(inputs, candidate.raw_text);
+            out << placement_ab_json(scores, place_weights_mode, added);
+            return added ? kExitDrcFailed : kExitOk;
+        } catch (const std::exception& e) {
+            err << "error: --roles-from: " << detail::single_line(e.what()) << "\n";
+            return kExitError;
+        }
     }
     if (!land_dir.empty() || !land_brands.empty() || land_strict) {
         if (land_conflict || land_dir.empty() || land_brands.empty() || lower_extension(pcb_in) != ".kicad_pcb" ||

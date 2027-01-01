@@ -728,6 +728,7 @@ add_library(kr_core STATIC
   src/negotiable_escape_corridors.cpp
   src/placement_closure.cpp
   src/placement_lower_bound.cpp
+  src/placement_compare.cpp
   src/studio_component_pbr.cpp
   src/studio_post_stage.cpp
   src/studio_photo.cpp

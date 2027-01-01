@@ -94,18 +94,23 @@ class Dual {
         I capacity, cost;
     };
     std::vector<std::vector<Arc>> graph{3};  // source, sink, fixed origin
+    std::vector<std::pair<std::size_t, std::size_t>> forward;
+    I supply = 0;
     std::size_t node() {
         graph.emplace_back();
         return graph.size() - 1;
     }
     void arc(std::size_t u, std::size_t v, I capacity, I cost) {
+        forward.emplace_back(u, graph[u].size());
         graph[u].push_back({v, graph[v].size(), capacity, cost});
         graph[v].push_back({u, graph[u].size() - 1, 0, neg(cost)});
     }
     // Successive shortest augmenting paths. Label correction handles signed
     // costs including residual arcs. The initial graph is acyclic and a
     // shortest augmentation preserves absence of negative residual cycles.
-    I solve(I remaining) {
+public:
+    I solve(std::vector<I>& flow) {
+        I remaining = supply;
         I value = 0;
         const auto count = graph.size();
         std::vector<std::pair<std::size_t, std::size_t>> parent(count);
@@ -144,12 +149,34 @@ class Dual {
             value = add(value, product(neg(distance[1].value()), amount));
             remaining -= amount;
         }
+        for (const auto& [u, i] : forward) {
+            const auto& e = graph[u][i];
+            flow.push_back(graph[e.to][e.reverse].capacity);
+        }
         return value;
     }
 
-public:
-    I axis(const Nets& nets, RotationModel model, I Point::* coord) {
-        I supply = 0;
+    bool verify(const std::vector<I>& flow, I claimed) const {
+        if (flow.size() != forward.size() || claimed < 0) return false;
+        std::vector<I> balance(graph.size());
+        balance[0] = supply;
+        balance[1] = neg(supply);
+        I cost = 0;
+        for (std::size_t k = 0; k < flow.size(); ++k) {
+            auto [u, i] = forward[k];
+            const auto& e = graph[u][i];
+            const I f = flow[k];
+            if (f < 0 || f > e.capacity) return false;
+            balance[u] = add(balance[u], neg(f));
+            balance[e.to] = add(balance[e.to], f);
+            cost = add(cost, product(f, e.cost));
+        }
+        return cost == neg(claimed) && std::all_of(balance.begin(), balance.end(), [](I v) { return !v; });
+    }
+
+    Dual(const Nets& nets, RotationModel model, I Point::* coord) {
+        if (model != RotationModel::Fixed && model != RotationModel::Any)
+            throw std::invalid_argument("invalid rotation model");
         std::map<const Part*, std::size_t> nodes;
         for (const auto& [name, n] : nets) {
             if (!n.weight || n.pins.size() < 2) continue;
@@ -179,7 +206,6 @@ public:
                 arc(x, h, n.weight, neg(e.low.*coord));
             }
         }
-        return solve(supply);
     }
 };
 
@@ -195,8 +221,8 @@ PlacementNm placement_distance(Point a, Point b) { return add(span(a.x, b.x), sp
 
 PlacementNm placement_hpwl(const Board& board) { return hpwl(collect(board, {})); }
 
-PlacementBound placement_lower_bound(const Board& board, RotationModel model) {
-    const auto nets = collect(board, {});
+namespace {
+PlacementBound describe(const Nets& nets) {
     PlacementBound result;
     for (const auto& [name, n] : nets) {
         if (!n.weight)
@@ -208,10 +234,42 @@ PlacementBound placement_lower_bound(const Board& board, RotationModel model) {
     }
     result.unconstrained = result.weights_used.empty();
     result.achieved_hpwl = hpwl(nets);
-    result.x = Dual{}.axis(nets, model, &Point::x);
-    result.y = Dual{}.axis(nets, model, &Point::y);
+    return result;
+}
+}  // namespace
+
+bool verify_placement_bound(const Board& board, RotationModel model, const PlacementBound& r) {
+    try {
+        const auto nets = collect(board, {});
+        const auto expected = describe(nets);
+        if (r.weights_used != expected.weights_used || r.omitted != expected.omitted ||
+            r.zero_weight != expected.zero_weight || r.unconstrained != expected.unconstrained ||
+            r.achieved_hpwl != expected.achieved_hpwl || r.lower_bound != add(r.x, r.y) ||
+            r.lower_bound < 0 || r.lower_bound > r.achieved_hpwl)
+            return false;
+        if (r.gap.has_value() != (r.lower_bound != 0) ||
+            (r.gap && (r.gap->numerator != r.achieved_hpwl - r.lower_bound ||
+                       r.gap->denominator != r.lower_bound)))
+            return false;
+        return Dual(nets, model, &Point::x).verify(r.flow_x, r.x) &&
+               Dual(nets, model, &Point::y).verify(r.flow_y, r.y);
+    } catch (const std::overflow_error&) {
+        return false;
+    } catch (const std::invalid_argument&) {
+        return false;
+    }
+}
+
+PlacementBound placement_lower_bound(const Board& board, RotationModel model) {
+    const auto nets = collect(board, {});
+    auto result = describe(nets);
+    result.x = Dual(nets, model, &Point::x).solve(result.flow_x);
+    result.y = Dual(nets, model, &Point::y).solve(result.flow_y);
     result.lower_bound = add(result.x, result.y);
-    if (result.lower_bound) result.gap = PlacementBound::Ratio{result.achieved_hpwl, result.lower_bound};
+    if (result.lower_bound > 0)
+        result.gap = PlacementBound::Ratio{result.achieved_hpwl - result.lower_bound, result.lower_bound};
+    if (!verify_placement_bound(board, model, result))
+        throw std::logic_error("invalid placement dual certificate");
     return result;
 }
 
@@ -225,6 +283,8 @@ std::string topology(const Board& b) {
         for (const auto& [id, pin] : p.pins) {
             field(id);
             field(pin.identity);
+            field(std::to_string(pin.local.x));
+            field(std::to_string(pin.local.y));
             field(pin.net);
             field(std::to_string(static_cast<int>(pin.function)));
         }
@@ -285,6 +345,15 @@ PlacementComparison compare_placement_roles(const FrozenRoleMap& frozen, const B
                                             const PlacementRoleRules& rules) {
     if (rules != frozen.rules || topology(b) != frozen.topology) return {};
     auto fresh = infer(b, rules);
+    if (frozen.reference_cost < 0 || frozen.targets.size() != fresh.size()) return {};
+    for (const auto& [id, target] : rules.overrides)
+        if (!frozen.targets.contains(id) || frozen.targets.at(id) != target) return {};
+    // A saved assignment must still bind compatible pins on the same net.
+    try {
+        infer(b, {rules.revision, frozen.targets});
+    } catch (const std::invalid_argument&) {
+        return {};
+    }
     return {RoleMapStatus::Ok, frozen.targets.size(), role_cost(b, frozen.targets) - frozen.reference_cost,
             role_cost(b, fresh) - frozen.reference_cost, std::move(fresh)};
 }

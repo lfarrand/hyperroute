@@ -6165,6 +6165,62 @@ Pins and nets stay with their parts. The `bus_swap_eco` array in `PlacerReport::
 lists each exchange in order with both references, old and new positions in micrometres
 (Y up), and total counts. The standalone refiner returns both arrays in `PlacerRefineStats`.
 
+## Placement certificates and fixed roles (item 855)
+
+`include/kr/placement_lower_bound.hpp` and `src/placement_lower_bound.cpp` use signed
+64-bit integers for nanometres, weights and costs. An overflow stops the check.
+For each axis, give each net a low endpoint L and a high endpoint H. For a pin
+with local offset in [a,b] and origin X, require H >= X + a, X >= L - b and
+H >= L. Use one common origin for all locked pins. Include their absolute
+coordinates in their offsets. The fixed model keeps each current orientation.
+The any model takes the range of all permitted rotations and faces of each pin
+separately. It can give a smaller bound. Both models omit overlap, the outline,
+keepouts and routing cost.
+
+For an inequality v >= u + k, put an arc from u to v with cost -k. Send the
+net weight from L to H. The solver uses successive shortest paths with signed
+residual costs. The verifier builds the networks again and checks every flow,
+capacity, balance and cost. Multiply each inequality by its nonnegative flow
+and add the results. The terms at each free origin cancel. The sum on the
+left is the weighted span. Thus the negative flow cost cannot exceed the span
+of any feasible placement. The zero-cost direct arc permits a zero span.
+Integer supplies and the network incidence matrix give an integer optimum.
+A failed check gives no bound.
+
+`include/kr/placement_compare.hpp` and `src/placement_compare.cpp` compare two
+legal KiCad placements. They check the board records, footprint records, fixed
+poses and local pin identities. The command accepts unique references, one
+pose per footprint, quarter turns and the same face in both files. Give pads
+with the same number distinct UUIDs. Keep local geometry and board records
+unchanged. The check allows a new order of board and footprint records and
+new text positions. It can refuse an equivalent file if a number has a
+different spelling. It rounds pin coordinates to nanometres and reference
+weights to millionths once. The integer certificate applies to this objective.
+With two workers, each board has one worker. With four workers, each board
+uses one worker per rotation model. The order of the report is fixed.
+
+The native adapter uses the item 328 capacitor and supply pin facts. For each
+eligible capacitor pin it selects the nearest supply pin on that net. It uses
+Manhattan distance and breaks ties by pin identity. The snapshot API also
+accepts crystal and protection roles and explicit pin overrides. A change to
+the rule revision, overrides, local pin coordinates, identities, functions or
+nets invalidates a frozen map. In `src/native_plan.cpp`, KiCad 10.0.9 fills the
+zones on separate copies with the same reference project and rules. Each old
+error or warning cancels at most one finding with the same type, severity,
+description and items at the same reported positions. A truncated report
+stops the check. Open connections are separate from placement DRC.
+
+The window in `src/placement_closure.cpp` selects up to six movable parts near
+the failed escape. For two to six parts, the local solver includes the current
+poses and all specified grid points with permitted orientations. It removes
+unassigned parts before each partial legality and HPWL check. Adding a part
+cannot shrink a net box or remove a collision between assigned parts. The
+solver keeps the legal incumbent on a tie, then uses reference and pose order.
+The trace gives the selected poses, leaf and prune counts and completion flag.
+A leaf limit can leave a legal trial, with no proof of optimality. A complete
+search proves the minimum only for the given poses and snapshot constraints.
+The route verifier must still accept the trial.
+
 ## Local placement proposals
 
 The default placer and router do not call `propose_ai_placement`. The caller supplies

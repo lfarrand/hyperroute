@@ -1860,6 +1860,40 @@ bool clean_swap_drc(const NativePlanInputs& inputs, const std::string& text, con
     return field(report, "violations")->arr_val.empty() && field(report, "unconnected_items")->arr_val.empty();
 }
 
+std::size_t new_placement_violations(const NativePlanInputs& reference, const std::string& candidate) {
+    const auto program = resolve_kicad_cli("kicad-cli");
+    if (program.empty()) throw std::runtime_error("Cannot find KiCad 10.0.9 for the placement check.");
+    ScratchDir scratch;
+    // Keep the full reported position and item identity. One old finding can
+    // cancel only one identical finding. Open connections are a separate list.
+    using Item = std::tuple<std::string, std::string, double, double>;
+    using Finding = std::tuple<std::string, std::string, std::string, std::vector<Item>>;
+    auto findings = [&](const std::string& tag, const std::string& text) {
+        const auto report = run_kicad_drc_once(program, scratch, tag, text, reference, false, {}, nullptr);
+        if (auto reason = cut_error_list(report); !reason.empty()) throw std::runtime_error(reason);
+        std::multiset<Finding> result;
+        for (const auto& v : field(report, "violations")->arr_val) {
+            std::vector<Item> items;
+            for (const auto& item : field(v, "items")->arr_val) {
+                const auto& pos = *field(item, "pos");
+                const auto* uuid = field(item, "uuid");
+                items.emplace_back(uuid ? uuid->str_val : "", field(item, "description")->str_val,
+                                   field(pos, "x")->num_val, field(pos, "y")->num_val);
+            }
+            std::sort(items.begin(), items.end());
+            result.emplace(field(v, "type")->str_val, field(v, "severity")->str_val,
+                           v.obj_val.at("description").str_val, std::move(items));
+        }
+        return result;
+    };
+    auto baseline = findings("reference", reference.pcb.raw_text);
+    std::size_t added = 0;
+    for (const auto& finding : findings("candidate", candidate)) {
+        if (auto it = baseline.find(finding); it != baseline.end()) baseline.erase(it);
+        else ++added;
+    }
+    return added;
+}
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,
                                          const std::function<bool()>& cancel) {

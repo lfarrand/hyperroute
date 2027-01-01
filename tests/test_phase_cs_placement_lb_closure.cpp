@@ -50,7 +50,7 @@ TEST_CASE("LP dual weights a chain and an anchored star on both axes", "[placeme
     CHECK(r.lower_bound == 36);
     CHECK(r.weights_used == b.weights);
     REQUIRE(r.gap);
-    CHECK(r.gap->numerator == 66);
+    CHECK(r.gap->numerator == 30);
     CHECK(r.gap->denominator == 36);
     c.pose.origin = {8, 1};
     CHECK(placement_hpwl(b) == 36);
@@ -69,6 +69,35 @@ TEST_CASE("LP dual weights a chain and an anchored star on both axes", "[placeme
     c.pins["1"].local.x = 2;
     CHECK(placement_lower_bound(b, Model::Any).x == 40);
     CHECK(placement_lower_bound(b, Model::Fixed).x == 48);
+}
+
+TEST_CASE("Reject corrupt flow, cost, weights and gap in a placement certificate", "[855]") {
+    auto b = board();
+    pin(put(b, "L", -10, 5, true), "1", "n");
+    pin(put(b, "R", 10, 0, true), "1", "n");
+    pin(put(b, "M", 30), "1", "n");
+    b.weights["n"] = 3;
+    const auto good = placement_lower_bound(b, Model::Fixed);
+    REQUIRE(verify_placement_bound(b, Model::Fixed, good));
+    auto reject = [&](auto edit) {
+        auto bad = good;
+        edit(bad);
+        CHECK_FALSE(verify_placement_bound(b, Model::Fixed, bad));
+    };
+    reject([](auto& r) { r.flow_y.pop_back(); });
+    reject([](auto& r) { r.flow_x.front() = -1; });
+    reject([](auto& r) { r.flow_y.front() = 4; });
+    reject([](auto& r) { r.flow_x.front() = 2; });
+    reject([](auto& r) { ++r.x; --r.y; });
+    reject([](auto& r) { ++r.lower_bound; });
+    reject([](auto& r) { ++r.achieved_hpwl; });
+    reject([](auto& r) { r.x = std::numeric_limits<I>::max(); });
+    reject([](auto& r) { r.gap.reset(); });
+    reject([](auto& r) { ++r.gap->numerator; });
+    reject([](auto& r) { r.weights_used.clear(); });
+    CHECK_FALSE(verify_placement_bound(b, static_cast<Model>(42), good));
+    b.weights["n"] = -1;
+    CHECK_FALSE(verify_placement_bound(b, Model::Fixed, good));
 }
 
 TEST_CASE("LP reports omitted nets and handles floating components and large integers", "[855]") {
@@ -201,6 +230,19 @@ TEST_CASE("Frozen roles preserve targets, pin membership and overrides", "[855]"
     auto changed = b;
     std::swap(changed.parts["C1"].pins["1"].net, changed.parts["CL"].pins["a"].net);
     CHECK(compare_placement_roles(forced, changed, rules).status == stale);
+    changed = b;
+    changed.parts["D"].pins["a"].local.x += 1;
+    CHECK(compare_placement_roles(forced, changed, rules).status == stale);
+    auto damaged = forced;
+    damaged.targets.at({"C1", "1"}) = {"U1", "p"};
+    CHECK(compare_placement_roles(damaged, b, rules).status == stale);
+    damaged = forced;
+    damaged.targets.at({"D", "a"}) = {"Y", "a"};
+    CHECK(compare_placement_roles(damaged, b, rules).status == stale);
+    damaged.targets.at({"D", "a"}).pin = "missing";
+    CHECK(compare_placement_roles(damaged, b, rules).status == stale);
+    damaged.targets.clear();
+    CHECK(compare_placement_roles(damaged, b, rules).status == stale);
     changed = b;
     changed.parts["D"].pins["a"].identity = "other pad";
     CHECK(compare_placement_roles(forced, changed, rules).status == stale);
@@ -534,6 +576,16 @@ TEST_CASE("Window commits a certified simultaneous HPWL improvement only after v
         return ClosureScore{2, placement_hpwl(c) == 10 ? 0u : 2u};
     });
     CHECK(r.trace.at(0).arm == Arm::Window);
+    REQUIRE(r.trace.at(0).window);
+    CHECK(r.trace.at(0).window->search_complete);
+    CHECK(r.trace.at(0).window->explored_leaves > 0);
+    o.window_leaves = 0;
+    const auto capped = run_placement_closure(b, o, session, [](const Snapshot&, std::string_view) {
+        return ClosureScore{2, 2};
+    });
+    REQUIRE(capped.trace.at(0).window);
+    CHECK_FALSE(capped.trace.at(0).window->search_complete);
+    CHECK_FALSE(capped.trace.at(0).routed);
     CHECK(r.trace.at(0).accepted);
     CHECK(r.score.opens == 0);
     CHECK(r.board.parts.at("A").pose.origin == P{3, 0});

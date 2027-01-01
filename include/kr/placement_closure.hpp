@@ -62,6 +62,7 @@ struct ClosureStep {
     ClosureArm arm;
     unsigned scale;
     bool routed = false, accepted = false;
+    std::optional<PlacementCertificate> window{};
     bool operator==(const ClosureStep&) const = default;
 };
 struct ClosureResult {

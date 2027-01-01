@@ -92,6 +92,8 @@ inline void apply_native_stage(const PlanStage& stage, PlanStageContext& ctx, co
 }
 // Require an empty KiCad report for the exact proposed bytes.
 bool clean_swap_drc(const NativePlanInputs&, const std::string&, const std::function<bool()>&);
+// Check both placements with the same project and rule files. Count errors and warnings.
+std::size_t new_placement_violations(const NativePlanInputs& reference, const std::string& candidate);
 // Check a copy without repair or changes to the output board.
 detail::PourCheck check_pour_connections(const Board& board, const NativePlanInputs& inputs,
                                          const std::string& command, const std::string& text,

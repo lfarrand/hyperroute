@@ -129,7 +129,8 @@ bool replace_part(Snapshot& b, const ClosureOptions& options, PlacementFootprint
     return true;
 }
 
-bool propose(Snapshot& b, const ClosureOptions& o, Arm arm, Count pull, unsigned scale) {
+bool propose(Snapshot& b, const ClosureOptions& o, Arm arm, Count pull, unsigned scale,
+             std::optional<PlacementCertificate>& window) {
     std::vector<std::pair<I, std::string>> near;
     for (const auto& [ref, p] : b.parts)
         if (!p.locked) near.emplace_back(placement_distance(p.pose.origin, o.escape), ref);
@@ -187,9 +188,9 @@ bool propose(Snapshot& b, const ClosureOptions& o, Arm arm, Count pull, unsigned
                 grid[ref].push_back(translate(b.parts.at(ref).pose.origin, step));
             if (grid.size() == 6) break;
         }
-        const auto cert = certify_placement_group(b, grid, o.window_leaves);
+        window = certify_placement_group(b, grid, o.window_leaves);
         bool changed = false;
-        for (const auto& [ref, next] : cert.poses) {
+        for (const auto& [ref, next] : window->poses) {
             auto& current = b.parts.at(ref).pose;
             changed |= current != next;
             current = next;
@@ -282,7 +283,7 @@ ClosureResult run_placement_closure(const Snapshot& board, const ClosureOptions&
         ClosureStep step{arm, scale};
         auto candidate = result.board;
         Count pull = h.trials++ - o.prior[index].trials;
-        if (propose(candidate, o, arm, pull, scale) && constraints(candidate, o)) {
+        if (propose(candidate, o, arm, pull, scale, step.window) && constraints(candidate, o)) {
             step.routed = true;
             auto session = route(candidate);
             if (session) {
