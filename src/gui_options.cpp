@@ -667,6 +667,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     add(SpecBuilder("audit_board", "--audit-board", "Run Whole-Board Audit", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
             .desc("Run read-only impedance, SI, hygiene, fab-drill, open-pin, and decoupling audit on --pcb-in."));
+    add(SpecBuilder("audit_land_patterns", "--audit-land-patterns", "Land Pattern Directory", C::AuditsSignoff, "Board Audit & Reports", T::DirPath)
+            .desc("Check --pcb-in against reviewed drawings. Add --pcb-out to route."));
+    add(SpecBuilder("trusted_brands", "--trusted-brands", "Approved Manufacturers", C::AuditsSignoff, "Board Audit & Reports", T::FilePath)
+            .filter("JSON (*.json)").desc("Read the approved manufacturer list for --audit-land-patterns."));
+    add(SpecBuilder("strict_land_patterns", "--strict-land-patterns", "Require Verified Land Patterns", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
+            .desc("Stop before routing if any footprint lacks a verified match."));
     add(SpecBuilder("audit_cuts", "--audit-cuts", "Audit Planar Cut Capacity", C::AuditsSignoff, "Board Audit & Reports", T::BoolFlag)
             .desc("Check saved copper with --pcb-in or --input without routing, or check final copper after routing."));
     add(SpecBuilder("cut_max_gap_mm", "--cut-max-gap-mm", "Cut Audit Max Gap", C::AuditsSignoff, "Board Audit & Reports", T::Double)
@@ -1984,6 +1990,19 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (state.value("protect_thermal_spokes").bool_val && pcb_in.empty())
         add_err("protect_thermal_spokes", "--protect-thermal-spokes requires --pcb-in.");
     const bool estimate_mode = state.value("estimate").bool_val;
+    const bool land_mode = !state.value("audit_land_patterns").str_val.empty();
+    if (land_mode || !state.value("trusted_brands").str_val.empty() || state.value("strict_land_patterns").bool_val) {
+        if (!land_mode || state.value("trusted_brands").str_val.empty() || lower_ext(pcb_in) != ".kicad_pcb" ||
+            (!output.empty() && pcb_out.empty()))
+            add_err("audit_land_patterns", "Select a KiCad board, a drawing directory and a manufacturer list. Add --pcb-out to route.");
+        for (const auto& spec : catalog) {
+            if (state.is_modified(spec.id) && spec.id != "audit_land_patterns" && spec.id != "trusted_brands" &&
+                spec.id != "strict_land_patterns" && spec.id != "pcb_in" && spec.id != "pcb_out" &&
+                spec.id != "report" && spec.id != "report_html" && spec.id != "threads" &&
+                spec.id != "output" && spec.id != "require_complete")
+                add_err(spec.id, "This option is incompatible with --audit-land-patterns.");
+        }
+    }
     const bool audit_cuts_mode = state.value("audit_cuts").bool_val;
     const bool cuts_only = audit_cuts_mode && output.empty() && pcb_out.empty();
     if (state.is_modified("cut_max_gap_mm") && !audit_cuts_mode)
@@ -2002,7 +2021,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
             add_err("pcb_in", "Select a native --pcb-in (.kicad_pcb) board for this workflow");
         } else if (native_input_op && input.empty()) {
             add_err("input", "Select --input board file for this native operation");
-        } else if (!estimate_mode && !cuts_only && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
+        } else if (!estimate_mode && !cuts_only && !land_mode && !audit_implied && !dc_mode && !pex_mode && !place_active && !native_input_op &&
                    !(input.empty() && !pcb_in.empty() && !pcb_out.empty())) {
             if (input.empty()) {
                 add_warn("input", "Select a Specctra .dsn file in --input before running a route");

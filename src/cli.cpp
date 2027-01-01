@@ -9,6 +9,7 @@
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/cut_capacity.hpp"
+#include "kr/land_pattern_audit.hpp"
 #include "kr/worker_protocol.hpp"
 #include "kr/ai_route_trace.hpp"
 #include "kr/ai_routing_guidance.hpp"
@@ -826,6 +827,10 @@ Options:
   --spice-schematic FILE Read the circuit from a KiCad schematic.
   --spice-pex FILE       Connect the .subckt ports to the schematic pins.
   --spice-ibis FILE      Read local input and output buffers for native .tran with PEX.
+  --audit-land-patterns DIR
+                         check --pcb-in pads against reviewed drawings. Add --pcb-out to route.
+  --trusted-brands FILE  read approved manufacturer names for --audit-land-patterns
+  --strict-land-patterns stop before routing if any footprint lacks a verified match
   --audit-cuts           check input copper without routing, or check the final route after --output
                          or --pcb-out. Write cut_audit to --report or stdout. Samples are advisory.
   --cut-max-gap-mm N     set the maximum gap for --audit-cuts in mm (default 2.0)
@@ -4255,6 +4260,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool autoroute = false;
     bool require_complete = false;
     bool estimate_only = false;
+    std::string land_dir, land_brands, land_report, land_input_sha;
+    bool land_strict = false, land_conflict = false;
     bool audit_cuts = false, cut_gap_set = false;
     cuts::Options cut_options;
     bool portfolio_pareto = false;
@@ -4340,6 +4347,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     bool trial_conflict = false;
     for (std::size_t i = 0; i < args.size(); ++i) {
         const std::string& a = args[i];
+        if (a != "--audit-land-patterns" && a != "--trusted-brands" && a != "--strict-land-patterns" &&
+            a != "--pcb-in" && a != "--pcb-out" && a != "--report" && a != "--report-html" &&
+            a != "--threads" && a != "--output" && a != "--require-complete")
+            land_conflict = true;
         if (a == "--test-access" || a == "--dft-coverage") {
             if (!test_access_file.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
                 err << "error: Give one file for " << a << ".\n";
@@ -6213,6 +6224,19 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             opt.profile_endgame = true;
             continue;
         }
+        if (a == "--audit-land-patterns" || a == "--trusted-brands") {
+            auto& path = a == "--audit-land-patterns" ? land_dir : land_brands;
+            if (!path.empty() || ++i == args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: Give one path for " << a << ".\n";
+                return kExitUsage;
+            }
+            path = args[i];
+            continue;
+        }
+        if (a == "--strict-land-patterns") {
+            land_strict = true;
+            continue;
+        }
         if (a == "--audit-cuts") {
             audit_cuts = true;
             continue;
@@ -6644,6 +6668,44 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: " << message << "\n";
         report_unknown_option(args, i, report, message, err);
         return kExitUsage;
+    }
+    if (!land_dir.empty() || !land_brands.empty() || land_strict) {
+        if (land_conflict || land_dir.empty() || land_brands.empty() || lower_extension(pcb_in) != ".kicad_pcb" ||
+            (!output.empty() && pcb_out.empty())) {
+            err << "error: Use --audit-land-patterns DIR --trusted-brands FILE with --pcb-in board.kicad_pcb."
+                   " Add --pcb-out to route.\n";
+            return kExitUsage;
+        }
+        try {
+            const auto registry = read_land_pattern_directory(land_dir, land_brands, list_file_inputs);
+            auto paths = list_file_inputs;
+            paths.insert(paths.end(), {pcb_in, fs::path(pcb_in).replace_extension(".kicad_pro"),
+                                       fs::path(pcb_in).replace_extension(".kicad_dru"), pcb_out, output});
+            if (!check_no_path_alias(report, "--report", paths, err)) return kExitUsage;
+            paths.emplace_back(report);
+            if (!check_no_path_alias(report_html_path, "--report-html", paths, err)) return kExitUsage;
+            const auto pcb = read_kicad_pcb_file(pcb_in);
+            const auto results = audit_land_patterns(pcb, registry, land_strict);
+            const bool stop = land_strict && std::any_of(results.begin(), results.end(),
+                                                         [](const auto& a) { return a.blocking; });
+            land_report = land_pattern_json(results, land_strict);
+            if (!report_html_path.empty() &&
+                !write_atomic_bytes(report_html_path, land_pattern_html(land_report), paths, "viewer", err))
+                return kExitError;
+            const auto json = "{\"land_pattern_audit\":" + land_report + "}\n";
+            if (report.empty()) out << json;
+            if (stop || pcb_out.empty()) {
+                if (!report.empty() && !write_atomic_bytes(report, json, paths, "report", err)) return kExitError;
+                return stop ? kExitDrcFailed : kExitOk;
+            }
+            // The native loader also reads project rules. Require the same board snapshot.
+            land_input_sha = input_sha256(pcb.raw_text);
+            report_html_path.clear();
+            audit_board_flag = false;
+        } catch (const std::exception& ex) {
+            err << "error: --audit-land-patterns: " << ex.what() << "\n";
+            return kExitError;
+        }
     }
     if (cut_gap_set && !audit_cuts) {
         err << "error: --cut-max-gap-mm requires --audit-cuts\n";
@@ -9926,6 +9988,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     if (native_pcb_only) {
         try {
             auto native_model = load_native_board_for_routing(pcb_in);
+            if (!land_input_sha.empty() && input_sha256(native_model.pcb.raw_text) != land_input_sha)
+                throw std::invalid_argument("board changed after the land pattern audit");
             const RouterOptions native_opt = native_model.options();
             if (!edge_clearance_set) opt.edge_clearance_um = native_opt.edge_clearance_um;
             if (!hole_clearance_set) opt.hole_clearance_um = native_opt.hole_clearance_um;
@@ -11609,6 +11673,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (!via_spans.empty()) r << ",\n  \"via_spans\": " << board.via_span_rules.drill_pairs.size();
         r << ",\n  \"version\": " << json_str(KR_VERSION)
           << ",\n  \"commit\": " << json_str(KR_BUILD_COMMIT);
+        if (!land_report.empty()) r << ",\n  \"land_pattern_audit\": " << land_report;
         if (audit_cuts) r << ",\n  \"cut_audit\": " << cut_report;
         r << "\n}\n";
         if (!write_atomic_bytes(report, r.str(), route_protected_inputs, "report", err)) return kExitError;

@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/land_pattern_audit.hpp"
+#include "kr/ai_bom_datasheet_indexer.hpp"
+#include "kr/dsn_reader.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "rule_json.hpp"
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <map>
 
 namespace kr {
@@ -70,7 +73,7 @@ PatternPad observe(const KiCadPad& p) {
 struct Alignment {
     bool mirror;
     int degrees;
-    Nm dx = 0, dy = 0, worst = 0;
+    Nm dx = 0, dy = 0;
     std::size_t outside = 0;
     PatternPad transform(PatternPad p) const {
         if (mirror) p.y_nm = -p.y_nm;
@@ -84,7 +87,6 @@ struct Alignment {
         p.y_nm += dy;
         return p;
     }
-    auto rank() const { return std::pair{outside, worst}; }
 };
 // Each named pin votes for an origin. The median resists a single bad pin.
 // Using a centroid could hide a tol+1 error on small packages.
@@ -105,7 +107,6 @@ Alignment fit(const Pads& drawing, const Pads& board, Alignment a, Nm tol) {
     a.dy = median(ys);
     for (std::size_t i = 0; i < xs.size(); ++i) {
         auto delta = std::max(std::abs(xs[i] - a.dx), std::abs(ys[i] - a.dy));
-        a.worst = std::max(a.worst, delta);
         a.outside += delta > tol;
     }
     return a;
@@ -144,6 +145,36 @@ LandPatternRegistry load_land_patterns(std::string_view json, std::set<std::stri
     return registry;
 }
 
+LandPatternRegistry read_land_pattern_directory(const std::filesystem::path& directory,
+                                                const std::filesystem::path& brands,
+                                                std::vector<std::filesystem::path>& inputs) {
+    namespace fs = std::filesystem;
+    auto read_local = [&](const fs::path& path) {
+        if (!bom_datasheet::local_path(path) || !fs::is_regular_file(path))
+            throw std::invalid_argument("expected a local regular file: " + path.string());
+        inputs.push_back(path);
+        return read_file(path.string());
+    };
+    const auto allow = parse(read_local(brands), {"schema_version", "trusted_brands"});
+    LandPatternRegistry registry;
+    for (const auto& brand : get(allow, "trusted_brands", Kind::Array).arr_val)
+        registry.trusted_brands.insert(text(brand));
+    if (!bom_datasheet::local_path(directory) || !fs::is_directory(directory))
+        throw std::invalid_argument("expected a local drawing directory");
+    std::vector<fs::path> paths;
+    for (const auto& entry : fs::directory_iterator(directory)) {
+        if (entry.path().extension() == ".json" && entry.path().lexically_normal() != brands.lexically_normal())
+            paths.push_back(entry.path());
+    }
+    std::sort(paths.begin(), paths.end());
+    for (const auto& path : paths) {
+        auto file = load_land_patterns(read_local(path), {});
+        registry.records.insert(registry.records.end(), std::make_move_iterator(file.records.begin()),
+                                std::make_move_iterator(file.records.end()));
+    }
+    return registry;
+}
+
 LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternRegistry& registry,
                                     bool strict_mode, const LandPatternSelection& select) {
     LandPatternAudit result;
@@ -161,7 +192,7 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
     const LandPatternRecord* record = nullptr;
     auto matches = [](const auto& filter, const auto& value) { return filter.empty() || filter == value; };
     for (const auto& r : registry.records) {
-        if (r.order_code != fp.mpn || !matches(select.package, r.package) ||
+        if (fp.mpn.empty() || r.order_code != fp.mpn || !matches(select.package, r.package) ||
             !matches(select.brand, r.brand) || !matches(select.drawing_revision, r.drawing_revision) ||
             !matches(select.datum, r.datum) || !matches(select.side, r.side))
             continue;
@@ -177,7 +208,16 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
     }
     const auto& r = *record;
     result.source_sha256 = r.source_sha256;
-    if (!registry.trusted_brands.contains(r.brand)) {
+    result.brand = r.brand;
+    result.package = r.package;
+    result.drawing_revision = r.drawing_revision;
+    result.datum = r.datum;
+    result.side = r.side;
+    result.units = r.units;
+    if (r.brand.empty() || r.package.empty() || r.drawing_revision.empty() || r.datum.empty() ||
+        (r.side != "Front" && r.side != "Back") || r.units != "nm" || r.pads.empty())
+        report(LandIssue::MissingReference, "drawing", "complete record", "incomplete", origin);
+    else if (!registry.trusted_brands.contains(r.brand)) {
         result.status = AuditStatus::Untrusted;
         report(LandIssue::UntrustedBrand, "brand", "allowlisted", r.brand, origin);
     } else if (!r.reviewed)
@@ -195,9 +235,15 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
     result.status = AuditStatus::Mismatch;
     result.blocking = true;
     try {
-        for (const auto& pad : fp.pads)
-            if (!board.emplace(pad.pad_number, observe(pad)).second)
-                report(LandIssue::DuplicatePadNumber, "board", "unique", pad.pad_number, observe(pad));
+        for (const auto& pad : fp.pads) {
+            const auto observed = observe(pad);
+            if (!board.emplace(pad.pad_number, observed).second)
+                report(LandIssue::DuplicatePadNumber, "board", "unique", pad.pad_number, observed);
+            if (pad.pad_type == "smd" && pad.has_layer_list && !pad.on_layer(fp.layer))
+                report(LandIssue::InvalidGeometry, "layer", fp.layer, "wrong copper side", observed);
+            if (nm(pad.drill_offset_um.x) || nm(pad.drill_offset_um.y))
+                report(LandIssue::InvalidGeometry, "drill_offset", "concentric", "offset", observed);
+        }
     } catch (const std::invalid_argument& ex) {
         report(LandIssue::InvalidGeometry, "pad", "orthogonal, finite", ex.what(), origin);
     }
@@ -205,16 +251,19 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
         report(LandIssue::InvalidGeometry, "layer", "F.Cu or B.Cu", fp.layer, origin);
     if (!result.findings.empty()) return result;
     const bool mirror = (fp.layer == "B.Cu") != (r.side == "Back");
-    std::vector<Alignment> legal;
-    bool reflected_fit = false;
-    for (int degrees = 0; degrees < 360; degrees += 90) {
-        if (select.rotation_deg != -1 && select.rotation_deg != degrees) continue;
-        legal.push_back(fit(drawing, board, {mirror, degrees}, r.center_tol_nm));
-        if (!fit(drawing, board, {!mirror, degrees}, r.center_tol_nm).outside) reflected_fit = true;
+    // A pin permutation on a symmetric package can look like a perfect rotation.
+    // Take the axes from the placement, never from a best fit to the pin labels.
+    int degrees = select.rotation_deg;
+    if (degrees == -1) {
+        if (std::fmod(fp.rotation_deg, 90) != 0) {
+            report(LandIssue::InvalidGeometry, "rotation", "quarter turn", "unsupported", origin);
+            return result;
+        }
+        degrees = (360 - static_cast<int>(std::fmod(fp.rotation_deg, 360))) % 360;
     }
-    if (legal.empty()) throw std::invalid_argument("invalid datum rotation");
-    std::stable_sort(legal.begin(), legal.end(), [](auto a, auto b) { return a.rank() < b.rank(); });
-    const auto& a = legal.front();
+    if (degrees < 0 || degrees >= 360 || degrees % 90)
+        throw std::invalid_argument("invalid datum rotation");
+    const auto a = fit(drawing, board, {mirror, degrees}, r.center_tol_nm);
     result.rotation_deg = a.degrees;
     result.mirrored = mirror;
     result.translation_x_nm = a.dx;
@@ -226,15 +275,19 @@ LandPatternAudit audit_land_pattern(const KiCadFootprint& fp, const LandPatternR
         if (!drawing.contains(id)) report(LandIssue::ExtraPad, "pad_number", "absent", id, p);
     for (const auto& [id, p] : drawing)
         if (!board.contains(id)) report(LandIssue::MissingPad, "pad_number", id, "absent", a.transform(p));
-    if (result.findings.empty() && a.outside && reflected_fit)
-        report(LandIssue::MirroredPinOrder, "handedness", fp.layer, "reflected", origin);
-    else if (legal.size() > 1 && (a.rank() == legal[1].rank() || legal[1].outside == 0)) {
-        report(LandIssue::AmbiguousAlignment, "rotation", "unique", "tie", origin);
-        if (result.findings.size() == 1) {
-            result.status = AuditStatus::Unknown;
-            result.blocking = strict_mode;
-        }
+    if (result.findings.empty() && select.rotation_deg == -1 && drawing.size() == 1) {
+        report(LandIssue::AmbiguousAlignment, "rotation", "independent datum", "one pad", origin);
+        result.status = AuditStatus::Unknown;
+        result.blocking = strict_mode;
         return result;
+    }
+    if (result.findings.empty() && a.outside) {
+        for (int turn = 0; turn < 360; turn += 90) {
+            if (!fit(drawing, board, {!mirror, turn}, r.center_tol_nm).outside) {
+                report(LandIssue::MirroredPinOrder, "handedness", fp.layer, "reflected", origin);
+                break;
+            }
+        }
     }
     for (const auto& [id, p] : board) {
         if (!drawing.contains(id)) continue;
@@ -269,5 +322,111 @@ std::vector<LandPatternAudit> audit_land_patterns(const KiCadPcb& pcb, const Lan
     std::stable_sort(results.begin(), results.end(),
                      [](const auto& a, const auto& b) { return a.refdes < b.refdes; });
     return results;
+}
+
+namespace {
+std::string quoted_text(std::string_view value) {
+    constexpr char hex[] = "0123456789abcdef";
+    std::string out = "\"";
+    for (unsigned char c : value) {
+        if (c < 32 || c == '<' || c == '>' || c == '&') {
+            out += "\\u00";
+            out += hex[c >> 4];
+            out += hex[c & 15];
+        } else {
+            if (c == '"' || c == '\\') out += '\\';
+            out += static_cast<char>(c);
+        }
+    }
+    return out + '"';
+}
+
+std::string finding_json(const LandFinding& f) {
+    static constexpr const char* issues[] = {
+        "missing_reference", "ambiguous_reference", "unreviewed", "invalid_digest", "untrusted_brand",
+        "duplicate_pad_number", "ambiguous_alignment", "mirrored_pin_order", "pad_count", "missing_pad",
+        "extra_pad", "center", "size", "pad_type", "drill", "slot", "slot_orientation", "invalid_geometry"};
+    static_assert(std::size(issues) == static_cast<unsigned>(LandIssue::InvalidGeometry) + 1);
+    using std::to_string;
+    const auto& h = f.highlight;
+    return "{\"issue\":" + quoted_text(issues[static_cast<unsigned>(f.issue)]) +
+           ",\"field\":" + quoted_text(f.field) + ",\"expected\":" + quoted_text(f.expected) +
+           ",\"observed\":" + quoted_text(f.observed) + ",\"highlight\":{\"layer\":" + quoted_text(h.layer) +
+           ",\"refdes\":" + quoted_text(h.refdes) + ",\"pad_number\":" + quoted_text(h.pad_number) +
+           ",\"x_nm\":" + to_string(h.x_nm) + ",\"y_nm\":" + to_string(h.y_nm) +
+           ",\"width_nm\":" + to_string(h.width_nm) + ",\"height_nm\":" + to_string(h.height_nm) + "}}";
+}
+} // namespace
+
+std::string land_pattern_json(const std::vector<LandPatternAudit>& results, bool strict_mode) {
+    static constexpr const char* states[] = {"ok", "unknown", "untrusted", "mismatch"};
+    using std::to_string;
+    std::string out = "{\"schema_version\":1,\"strict\":";
+    out += strict_mode ? "true" : "false";
+    out += ",\"footprints\":[";
+    for (const auto& a : results) {
+        if (out.back() != '[') out += ',';
+        out += "{\"refdes\":" + quoted_text(a.refdes) + ",\"order_code\":" + quoted_text(a.order_code) +
+               ",\"brand\":" + quoted_text(a.brand) + ",\"package\":" + quoted_text(a.package) +
+               ",\"drawing_revision\":" + quoted_text(a.drawing_revision) + ",\"datum\":" + quoted_text(a.datum) +
+               ",\"side\":" + quoted_text(a.side) + ",\"units\":" + quoted_text(a.units) +
+               ",\"source_sha256\":" + quoted_text(a.source_sha256) +
+               ",\"status\":" + quoted_text(states[static_cast<unsigned>(a.status)]) +
+               ",\"blocking\":" + (strict_mode && a.blocking ? "true" : "false") +
+               ",\"rotation_deg\":" + to_string(a.rotation_deg) + ",\"mirrored\":" + (a.mirrored ? "true" : "false") +
+               ",\"translation_x_nm\":" + to_string(a.translation_x_nm) +
+               ",\"translation_y_nm\":" + to_string(a.translation_y_nm) + ",\"findings\":[";
+        for (const auto& f : a.findings) {
+            if (out.back() != '[') out += ',';
+            out += finding_json(f);
+        }
+        out += "]}";
+    }
+    return out + "]}";
+}
+
+std::string land_pattern_html(std::string_view json) {
+    // Keep board text out of the markup, even for a literal closing script tag.
+    std::string page = R"HTML(<!doctype html><meta charset="utf-8"><title>Land pattern audit</title>
+<style>body{font:16px system-ui;margin:3%;color:#163043}svg{width:100%;height:360px;background:#eef4f8}
+rect{fill:#ba4219;fill-opacity:.6}rect:hover{fill:#163043}li{margin:.5em}h2{font-size:1em}</style>
+<h1>Land pattern audit</h1><p>Board coordinates in nm. X increases to the right. Y increases down.</p>
+<svg id="map" aria-label="Finding locations"></svg><main></main>
+<script type="application/json" id="audit">)HTML";
+    for (char c : json) {
+        if (c == '<') page += "\\u003c";
+        else page += c;
+    }
+    return page + R"HTML(</script><script>
+const audit=JSON.parse(document.querySelector('#audit').textContent);
+const map=document.querySelector('#map'), main=document.querySelector('main');
+for(const a of audit.footprints){
+  const title=document.createElement('h2');
+  title.textContent=[a.refdes,a.order_code,a.status].join(' / ');
+  main.append(title);
+  const list=document.createElement('ul');
+  main.append(list);
+  for(const f of a.findings){
+    const h=f.highlight, row=document.createElement('li');
+    row.textContent=[h.layer,h.pad_number,f.issue,f.field,'expected '+f.expected,'found '+f.observed,
+                     '('+h.x_nm+', '+h.y_nm+')'].join(' / ');
+    list.append(row);
+    const box=document.createElementNS(map.namespaceURI,'rect');
+    const w=h.width_nm||300000, d=h.height_nm||300000;
+    box.setAttribute('x',h.x_nm-w/2);
+    box.setAttribute('y',h.y_nm-d/2);
+    box.setAttribute('width',w);
+    box.setAttribute('height',d);
+    box.onclick=()=>row.scrollIntoView({block:'center'});
+    row.onmouseenter=()=>box.style.fill='#163043';
+    row.onmouseleave=()=>box.style.fill='';
+    map.append(box);
+  }
+}
+if(map.childElementCount){
+  const b=map.getBBox(), m=Math.max(b.width,b.height)/20;
+  map.setAttribute('viewBox',[b.x-m,b.y-m,b.width+2*m,b.height+2*m].join(' '));
+}else map.remove();
+</script>)HTML";
 }
 } // namespace kr
