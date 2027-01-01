@@ -4897,7 +4897,7 @@ uses the logarithms of both coordinates and values. It uses linear
 interpolation between cure states. An empty axis means that the property
 is independent of that coordinate. One point specifies one coordinate.
 
-A selection keeps a copy of the record and its context. The four solver
+A selection keeps a copy of the record and its context. The five solver
 interfaces check the units and reject extrapolation. Without a selection,
 they use their original input data.
 
@@ -4906,9 +4906,84 @@ they use their original input data.
 | [Thermal DC](../src/thermal_dc.cpp) | Use the selected temperature for thermal conductivity. Use 20 C for the electrical reference of a filled via. Use each cell temperature for electrical conductivity. |
 | [Stackup](../src/stackup_dispersion.cpp) | Read Dk and Df at each trace frequency. Do not apply a second dispersion model. Reject scalar manifest export if a record is active. |
 | [Board mechanics](../src/board_reliability_mech.cpp) | Check the reference temperature and both faces of each ply. Use the mean face temperature for its isotropic modulus, Poisson ratio and CTE. |
+| [Package mechanics](../src/package_micromech_fem.cpp) | Integrate free strain through the temperature knots. Resolve stiffness and relaxation at each stage. |
 | [FDTD](../src/fdtd_materials.cpp) | Check Dk and Df at both band limits. Fit the passive model at the reference frequency. Use the same model for each cell of the region. |
 
 See the [data limits and calculation checks](MULTIPHYSICS_MATERIALS.md).
+
+## Package stress and bow (item 942)
+
+Use the [C++ interface](../include/kr/package_micromech_fem.hpp) offline.
+The [solver](../src/package_micromech_fem.cpp) uses mm, N, MPa, seconds and
+degrees C. It solves small strain problems. It excludes chemical cure kinetics,
+fracture prediction and fatigue-life certification.
+
+Use tri3 or tri6 for plane stress, plane strain and axisymmetric sections.
+Use tet4 or tet10 for solids. Put the corner nodes first. Use the edge order
+01, 12, 20, 03, 13, 23 for the other nodes. Use only the first three edges
+for a triangle. Call `elevate` before you set the supports and loads.
+The band matrix has a limit of 100 million entries. Number adjacent nodes
+close together. A singular system or an invalid input gives an empty history.
+Read `Report::unassessed` for the cause.
+
+### Material data
+
+Set `Material::record` to a selection from item 940. Specify the process form
+in the selection. Supply the stage temperature or a nodal temperature field.
+The solver checks the bond temperature, the nodes and the integration points.
+It rejects missing properties, wrong units and values outside the measured range.
+A record replaces the direct input constants. Use direct constants in MPa
+for analytical tests. These tests use 0 C if you omit the final temperature.
+
+* Use `E` in Pa and `nu` for isotropic records. For orthotropy, supply
+  `C11`, `C12`, `C13`, `C22`, `C23`, `C33`, `C44`, `C55` and `C66` in Pa.
+  For anisotropy, supply all 21 upper triangle entries. Use the order
+  xx, yy, zz, xy, yz, xz and engineering shear strain. In an axisymmetric
+  section, x is radial, y is axial and z is circumferential.
+* Supply `CTE` or `CTE_x`, `CTE_y`, `CTE_z` in 1/K. For equal x and y
+  values, use `CTE_xy` and `CTE_z`. You can replace `CTE_z` with
+  `CTE_z_below_Tg`, `CTE_z_above_Tg` and `Tg` in K. The solver integrates
+  each interval from the bond temperature. Use `Stage::swelling` for
+  prescribed isotropic free strain at each local node of each element.
+* Use `Prony.g.N` and `Prony.tau.N` for the fraction and time in seconds
+  of each Maxwell branch. The default relaxes only isotropic shear.
+  Set `Relaxation::proportional` to relax the full stiffness matrix.
+  For a WLF shift, supply `WLF.C1` in 1 and `WLF.C2` and `WLF.Tref` in K.
+  A uniform temperature step precedes each hold. Branch strains decay
+  with the shifted time constants. Divide a hold into steps to resolve
+  stress redistribution. Workers prepare independent material data.
+  Assembly and elimination always use the same order.
+
+### Cells and output
+
+Use `free_strip` with `bump` for a rectangular C4 or BGA joint, with
+`die_underfill` for a die on a substrate, or with `stack` for a glass core.
+Include each bond as a layer of finite thickness. Set its `birth` to the
+stage index. Set `activation_c` for each stage that adds material. First
+bring the existing layers to this temperature in the preceding stage.
+The new layer follows the displaced surface. Its initial strain becomes
+its stress-free reference. The old layers keep their strain history.
+Set explicit supports to hold the assembly. Leave them empty in the
+next input stage to release it onto the strip rollers. Use `bow` with
+the three strip indices to get the signed midspan displacement.
+
+Use `via` with a positive bore for a plated hole or zero for a filled TSV.
+Set the sector count to zero for a circular axisymmetric cell. A positive
+count gives a cyclic 3D sector. Set `ViaOptions::pitch_strain` for an
+imposed change in pitch divided by the original pitch. In 3D this selects
+a square array. The solver uses mirror symmetry on a 45 degree wedge.
+Use isotropic materials and equal pitch strain in both directions.
+Set the outer radius to half the pitch. Specify the top pad radius and
+thickness together. Use `ring` with a positive end offset. It gives the
+volume means of radial, hoop and axial stress inside the selected band.
+Protrusion is the difference in axial movement between the top of the
+inner rim and the outer rim. Never use a corner stress maximum as a verdict.
+
+Each state gives the nodal reactions and the force and moment sums about
+the origin. The free residual uses the equations after periodic ties.
+For a full ring, radial forces and moments cancel. Check the
+[package tests](../tests/test_package_micromech_fem.cpp) and the
+[NAFEMS cases](../tests/test_phase_dc_mech_moisture_gasket.cpp) for examples.
 
 ## Passive field materials (item 919)
 
