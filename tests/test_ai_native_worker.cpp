@@ -251,7 +251,7 @@ TEST_CASE("Native worker refuses malformed frames and grammar without poisoning 
           R"({"protocol_version":1,"op":"shutdown","op":"self_test"})",
           R"({"protocol_version":1,"op":"cancel"})", R"({"protocol_version":1,"op":"load_model","kv_slots":0})",
           R"({"protocol_version":1,"op":"load_model","context_size":131072,"kv_slots":3})",
-          R"({"protocol_version":1,"op":"load_model","pack_path":"a\u0000b"})",
+          R"({"protocol_version":1,"op":"load_model","pack_path":"a)" "\\" R"(u0000b"})",
           R"({"protocol_version":1,"op":"onnx_score","features":[1e80]})"}) {
         worker.send_line(frame);
         REQUIRE(receive(worker).error == "invalid_request");

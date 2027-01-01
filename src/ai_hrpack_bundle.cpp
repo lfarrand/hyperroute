@@ -382,23 +382,24 @@ Inspection read_header(std::istream& in, std::uint64_t size, const Verify& verif
 
 // The same loop fingerprints source files, copies them into the archive and
 // verifies extraction. A changed source between passes cannot be published.
-void stream_file(std::istream& in, File& file, std::uint32_t width, std::ostream* out) {
+void stream_file(std::istream& in, File& file, std::uint32_t width, std::ostream* out,
+                 bool verify_only = false) {
     FileHash whole;
     auto remaining = file.size_bytes;
     for (std::size_t i = 0; remaining; ++i) {
         const auto bytes = read_bytes(in, std::min<std::uint64_t>(remaining, width));
         whole.update(bytes);
         const auto hash = input_sha256(bytes);
-        if (out) {
+        if (out || verify_only) {
             if (hash != file.chunk_sha256.at(i))
                 throw std::runtime_error(file.path + " chunk " + to_string(i) + " SHA-256 mismatch");
-            *out << bytes;
+            if (out) *out << bytes;
         } else {
             file.chunk_sha256.push_back(hash);
         }
         remaining -= bytes.size();
     }
-    if (out) require(whole.finish() == file.sha256, file.path + " whole-file SHA-256 mismatch");
+    if (out || verify_only) require(whole.finish() == file.sha256, file.path + " whole-file SHA-256 mismatch");
     else file.sha256 = whole.finish();
 }
 
@@ -455,6 +456,13 @@ void create_hrpack(const fs::path& root, const fs::path& archive, Metadata metad
 Inspection inspect_hrpack(const fs::path& archive, const Verify& verify) {
     auto in = open_input(archive);
     return read_header(in, fs::file_size(archive), verify);
+}
+
+void verify_hrpack_payload(const fs::path& archive, const Verify& verify) {
+    auto in = open_input(archive);
+    auto info = read_header(in, fs::file_size(archive), verify);
+    require(info.signature == SignatureStatus::Verified, "Ed25519 signature not verified");
+    for (auto& file : info.files) stream_file(in, file, info.metadata.chunk_size_bytes, nullptr, true);
 }
 
 Inspection extract_and_verify_hrpack(const fs::path& archive, const fs::path& destination,

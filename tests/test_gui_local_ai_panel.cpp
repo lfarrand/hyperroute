@@ -363,6 +363,7 @@ TEST_CASE_METHOD(Workspace, "Native sandbox worker streams and accepts Esc cance
     }
     INFO(panel.status());
     CHECK(panel.transcript()->buffer().find(input_sha256(power_board)) != std::string::npos);
+    CHECK(panel.gauges().tokens_per_second > 0);
     panel.ask("VIN");
     Frame frame;
     ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, true);
@@ -459,6 +460,13 @@ TEST_CASE_METHOD(Workspace, "Import verified binary HRPK0001 including multi-chu
     GuiLocalAiPanel reopened(host);
     reopened.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
     REQUIRE_FALSE(reopened.install(archive));
+    std::fstream changed(archive, std::ios::in | std::ios::out | std::ios::binary);
+    changed.seekp(-1, std::ios::end);
+    changed.put('z').flush();
+    CHECK_FALSE(reopened.install(archive));
+    CHECK(reopened.status().find("SHA-256 mismatch") != std::string::npos);
+    changed.seekp(-1, std::ios::end);
+    changed.put('x').flush();
     std::fstream(dest, std::ios::binary | std::ios::in | std::ios::out).put('z');
     CHECK_FALSE(reopened.install(archive));
     CHECK(reopened.status().find("SHA-256 mismatch") != std::string::npos);
@@ -1112,6 +1120,10 @@ TEST_CASE_METHOD(Workspace, "First run and setup show only plain controls until 
     GuiDocument doc;
     GuiPcb pcb;
     GuiLocalAiPanel panel;
+    std::ofstream(path, std::ios::binary) << power_board;
+    doc.open(path);
+    pcb.load(doc.snapshot(), true);
+    panel.sync(doc, pcb);
     panel.initialize_async(root / "prefs", gui_path(KR_NATIVE_WORKER));
     REQUIRE(panel.setup_busy());
     auto draw = [&] { panel.render(doc, pcb, frame.hit, GuiThemeId::Dark, 50, true); };
@@ -1273,6 +1285,14 @@ TEST_CASE_METHOD(Workspace, "A signed download resumes in the panel and cannot e
         plain_setup(text);
         CHECK(text.find("Setup failed") != text.npos);
     }
+    // A completed transfer must still agree with the signed list on the next click.
+    for (const auto& entry : fs::directory_iterator(root / "local-ai"))
+        if (entry.path().extension() == ".hrpack") std::ofstream(entry.path(), std::ios::app) << "bad";
+    ImGui::ActivateItemByID(ImGui::FindWindowByName("Download")->GetID(label));
+    visible_labels(draw);
+    REQUIRE(panel.setup_busy());
+    poll_setup(panel);
+    CHECK_FALSE(panel.verified());
     REQUIRE(offsets.size() == plan.chunk_sha256.size() + 1);
     CHECK(offsets[0] == 0);
     CHECK(offsets[1] == 128);
@@ -1306,3 +1326,158 @@ TEST_CASE("The native stream reports live gauges and stops after the first token
     CHECK_FALSE(worker.chat_ready());
 }
 } // namespace
+
+TEST_CASE("Only verified packs and qualified isolated workers show ready", "[gui_local_ai_panel][autopilot]") {
+    using namespace kr;
+    for (bool failed : {false, true})
+        for (bool verified : {false, true})
+            for (bool qualified : {false, true})
+                for (bool sandbox : {false, true}) {
+                    const auto labels = gui_ai::setup_badges(failed, verified, qualified, sandbox);
+                    const bool ready = !failed && verified && qualified && sandbox;
+                    CHECK((std::string_view(labels.chat).find("ready") != std::string_view::npos) == ready);
+                    CHECK((std::string_view(labels.isolation).find("active") != std::string_view::npos) ==
+                          (!failed && sandbox));
+                    plain_setup(labels.chat);
+                    plain_setup(labels.isolation);
+                }
+    ai_worker_proto::Response caps;
+    caps.devices = {"metal", "vulkan"};
+    caps.vram_total_bytes = 10'000'000'000;
+    caps.npu.detected = true;
+    caps.npu.vendor = "AMD";
+    CHECK_FALSE(gui_ai::detected_devices({16}, &caps, false).metal);
+    caps.sandbox_enforced = true;
+    const auto hardware = gui_ai::detected_devices({16}, &caps, false);
+    CHECK(hardware.metal);
+    CHECK(hardware.vulkan);
+    CHECK(hardware.xdna2);
+    CHECK_FALSE(hardware.flm_trusted);
+    CHECK(hardware.memory.vram_total_gb == 10);
+    CHECK(hardware.memory.vram_3d_reserve_gb == 2);
+    gui_ai::Worker worker(gui_path(KR_NATIVE_WORKER), true);
+    worker.load({}, {}, ai_autopilot::HardwareAutoPilot({{8}}).preset());
+    auto unsupported = ai_autopilot::HardwareAutoPilot({{8}}).preset();
+    unsupported.backend = ai_autopilot::Backend::FastFlowLM;
+    CHECK_THROWS(worker.load({}, {}, unsupported));
+    worker.caps.locality.clear();
+    CHECK_THROWS(worker.test());
+    CHECK_FALSE(worker.chat_ready());
+}
+
+TEST_CASE_METHOD(Workspace, "A local setup click checks the selected key and pack on each attempt",
+                 "[gui_local_ai_panel][autopilot]") {
+    using namespace kr;
+    Frame frame;
+    GuiDocument doc;
+    GuiPcb view;
+    const auto key = root / "test.pub";
+    std::ofstream(key) << "-----BEGIN PUBLIC KEY-----\n"
+        "MCowBQYDK2VwAyEAaAuxPxUhXgPayS2XYCjwHrhbDnMDTOUtn9ordAON/ts=\n-----END PUBLIC KEY-----\n";
+    const auto catalog = root / "local-ai" / "catalog";
+    fs::create_directories(catalog);
+    for (auto name : {"Lite.hrpack", "Fast.hrpack", "Pro.hrpack", "MoE.hrpack"})
+        std::ofstream(catalog / name) << "unsigned";
+    bool key_selected = false, pack_selected = false, configured = false;
+    GuiLocalAiHost host;
+    host.fixture_mode = true;
+    host.choose_file = [&](bool select_key) {
+        if (select_key) key_selected = true;
+        else pack_selected = true;
+        return select_key ? key : catalog / "Lite.hrpack";
+    };
+    host.configure = [&](const auto& plan) { configured = plan.precision == ai_kv_quant::KvQuantType::FP16; };
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    panel.toggle();
+    auto draw = [&] { panel.render(doc, view, frame.hit, GuiThemeId::Dark, 50, true); };
+    for (int i = 0; i < 3; ++i) visible_labels(draw);
+    ImGui::ActivateItemByID(ImGui::FindWindowByName("Local copilot")->GetID("Pack manager"));
+    visible_labels(draw);
+    visible_labels(draw);
+    auto* setup = ImGui::FindWindowByName("Local AI setup & pack manager");
+    REQUIRE(setup);
+    auto click = [&](const char* label) {
+        ImGui::ActivateItemByID(setup->GetID(label));
+        visible_labels(draw);
+        poll_setup(panel);
+        visible_labels(draw);
+    };
+    click("Advanced");
+    click("Trust public key...");
+    CHECK(key_selected);
+    click("Use plan");
+    CHECK(configured);
+    click("Import .hrpack...");
+    CHECK(pack_selected);
+    CHECK_FALSE(panel.verified());
+    click("Install recommended pack");
+    CHECK_FALSE(panel.verified());
+    CHECK(visible_labels(draw).find("Setup failed") != std::string::npos);
+    click("Open copilot");
+    CHECK(panel.open());
+}
+
+TEST_CASE_METHOD(Workspace, "Bad download lists fail before a transfer can start", "[gui_local_ai_panel][autopilot]") {
+    using namespace kr;
+    Frame frame;
+    const auto catalog = root / "local-ai" / "catalog";
+    fs::create_directories(catalog);
+    GuiLocalAiHost host;
+    host.network_enabled = true;
+    host.fixture_mode = true;
+    host.verify = [](auto, auto, auto signature) { return signature == "trusted"; };
+    GuiLocalAiPanel panel(host);
+    panel.initialize_async(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    poll_setup(panel);
+    auto draw = [&] {
+        ImGui::Begin("Bad list");
+        panel.auto_setup();
+        ImGui::End();
+    };
+    for (std::string suffix : {"", "20 20\ninvalid", "20 20\n0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+                               "bad signature"}) {
+        for (std::string name : {"Lite.hrpack", "Fast.hrpack", "Pro.hrpack", "MoE.hrpack"}) {
+            std::ofstream out(catalog / (name + ".download"), std::ios::binary);
+            out << "id\n" << (suffix == "bad signature" ? "wrong" : "trusted") << "\nHRDOWNLOAD1\n"
+                << name << "\nhttps://localhost:999999/model\n" << suffix;
+        }
+        visible_labels(draw);
+        auto labels = visible_labels(draw);
+        const auto* button = "Download or resume recommended pack";
+        if (labels.find(button) == labels.npos) SKIP("This host has no HTTPS client.");
+        ImGui::ActivateItemByID(ImGui::FindWindowByName("Bad list")->GetID(button));
+        visible_labels(draw);
+        REQUIRE(panel.setup_busy());
+        poll_setup(panel);
+        CHECK_FALSE(panel.verified());
+        CHECK(visible_labels(draw).find("Setup failed") != std::string::npos);
+    }
+}
+
+TEST_CASE_METHOD(Workspace, "The streaming display and Escape operate during a frame", "[gui_local_ai_panel][autopilot]") {
+    using namespace kr;
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    GuiLocalAiHost host;
+    host.fixture_mode = true;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    panel.toggle();
+    Frame frame;
+    auto draw = [&] { panel.render(doc, view, frame.hit, GuiThemeId::Dark, 50, true); };
+    for (int i = 0; i < 3; ++i) visible_labels(draw);
+    bool saw_gauges = false;
+    for (int i = 0; i < 5 && !saw_gauges; ++i) {
+        panel.ask("VIN");
+        const auto labels = visible_labels(draw);
+        saw_gauges = labels.find("tokens/s") != labels.npos && labels.find("First reply") != labels.npos &&
+                     labels.find("Graphics memory") != labels.npos;
+        panel.stop();
+    }
+    CHECK(saw_gauges);
+    CHECK_FALSE(panel.verified());
+}

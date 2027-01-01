@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "gui_ai_worker.hpp"
+#include "kr/ai_flm_npu_provider.hpp"
 
 #include <algorithm>
 #include <array>
@@ -22,6 +23,34 @@ using namespace ai_worker_proto;
 using namespace std::chrono_literals;
 namespace fs = std::filesystem;
 namespace lm = local_ai_manager;
+
+Badges setup_badges(bool failed, bool verified, bool qualified, bool isolated) {
+    if (failed) return {"Setup failed. Local chat is off.", "System isolation is not confirmed."};
+    return {verified && qualified && isolated ? "Pack verified. Local chat is ready." : "Local chat is off.",
+            isolated ? "System isolation is active." : "System isolation is not confirmed."};
+}
+
+ai_autopilot::Hardware detected_devices(ai_moe::Hardware memory, const Response* caps, bool flm_verified) {
+    ai_autopilot::Hardware machine{memory};
+    if (!caps || !caps->sandbox_enforced || caps->fixture) return machine;
+    const auto has = [&](const char* name) {
+        return std::find(caps->devices.begin(), caps->devices.end(), name) != caps->devices.end();
+    };
+    machine.metal = has("metal");
+    machine.vulkan = has("vulkan");
+    if (caps->vram_total_bytes) {
+        machine.memory.vram_total_gb = static_cast<double>(caps->vram_total_bytes) / 1e9;
+        machine.memory.vram_3d_reserve_gb = machine.memory.vram_total_gb * .2;
+    }
+    machine.xdna2 = caps->npu.detected && caps->npu.vendor == "AMD";
+    if (machine.xdna2) {
+        try {
+            ai_flm::Provider provider({});
+            machine.flm_trusted = flm_verified;
+        } catch (const std::exception&) { machine.flm_trusted = false; }
+    }
+    return machine;
+}
 
 std::string format_npu_summary(const Response& caps) {
     if (caps.npu.detected) {
@@ -163,6 +192,8 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack,
                   std::optional<ai_autopilot::Preset> preset) {
     if (preset) {
         using enum ai_autopilot::Backend;
+        if (preset->backend == FastFlowLM)
+            throw std::runtime_error("Use the verified AMD provider for this pack.");
         model_.backend = preset->backend == Metal ? "metal" : preset->backend == Vulkan ? "vulkan" : "cpu";
         model_.n_cpu_moe = preset->cpu_expert_layers;
     }
