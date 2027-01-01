@@ -1,0 +1,113 @@
+{
+  "before_env": [
+    "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+    "CPU: Apple M1 Max",
+    "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+    "Memory: 64.0 GiB",
+    "Slot: exclusive=yes, load_avg=4.21/16.03/26.58",
+    "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=apsd,caffeinate,Amphetamine",
+    "Thermal: state=nominal, throttled=no",
+    "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+    "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+  ],
+  "runs": [
+    {
+      "arm": "A",
+      "round": 1,
+      "ns": 510258208,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": 6e-06
+    },
+    {
+      "arm": "B",
+      "round": 1,
+      "ns": 6398459,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": -0.0
+    },
+    {
+      "arm": "B",
+      "round": 2,
+      "ns": 7603000,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": -1e-06
+    },
+    {
+      "arm": "A",
+      "round": 2,
+      "ns": 509923291,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": 6e-06
+    },
+    {
+      "arm": "A",
+      "round": 3,
+      "ns": 511972667,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": 5e-06
+    },
+    {
+      "arm": "B",
+      "round": 3,
+      "ns": 6077958,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": -0.0
+    },
+    {
+      "arm": "B",
+      "round": 4,
+      "ns": 6637125,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": 0.0
+    },
+    {
+      "arm": "A",
+      "round": 4,
+      "ns": 504930459,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": 3e-06
+    },
+    {
+      "arm": "A",
+      "round": 5,
+      "ns": 483960083,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": 3e-06
+    },
+    {
+      "arm": "B",
+      "round": 5,
+      "ns": 5693083,
+      "sha256": "1e69f4a7a3c82ff6a8b5b83656a26bab20e76c315b3d73eed0298b3db6c651cc",
+      "drift_s": -1e-06
+    }
+  ],
+  "before": {
+    "source": "ac",
+    "power_mode": "automatic",
+    "low_power_mode": false,
+    "thermal_state": "nominal",
+    "cpu_speed_limit": null,
+    "throttled": false
+  },
+  "drift_s": 2.7e-05,
+  "after": {
+    "source": "ac",
+    "power_mode": "automatic",
+    "low_power_mode": false,
+    "thermal_state": "nominal",
+    "cpu_speed_limit": null,
+    "throttled": false
+  },
+  "after_env": [
+    "Host: Darwin arm64 (macOS 27.3.1 (26C91)), model MacBookPro18,2",
+    "CPU: Apple M1 Max",
+    "Cores: active=10, logical=10, physical=10, levels=[Performance=8, Efficiency=2], performance=8, efficiency=2",
+    "Memory: 64.0 GiB",
+    "Slot: exclusive=yes, load_avg=3.87/15.57/26.29",
+    "Power: source=ac, battery=80%, mode=automatic, low_power=off, sleep_prevented_by=apsd,caffeinate,Amphetamine",
+    "Thermal: state=nominal, throttled=no",
+    "Thermal notes: Note: No thermal warning level has been recorded; Note: No performance warning level has been recorded; Note: No CPU power status has been recorded",
+    "KiCad: kicad-cli=10.0.9, pcbnew=yes, pcbnew_version=10.0.9"
+  ]
+}

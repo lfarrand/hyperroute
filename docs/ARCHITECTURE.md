@@ -8967,9 +8967,22 @@ library against the source definitions.
   against CPU reference answers (item 202); `metal_scoped_kernels_cpu.cpp` and
   `metal_scoped_kernels.mm` provide opt-in conflict compaction, tile occupancy, and
   all-hit box traversal; `placer_vulkan.cpp` requires a uniquely addressable discrete
-  Vulkan compute device for grid placement (item 217); `metal4_timeline_bvh_refit_cpu.cpp`
-  and `metal4_timeline_bvh_refit.mm` implement Metal 4 timeline BVH refit with CPU
-  fallback (item 830); `apple_silicon_cpu_squeeze.cpp` tunes Apple Silicon QoS,
+  Vulkan compute device for grid placement (item 217). The opt-in item 830 API in
+  `metal4_timeline_bvh_refit.hpp` accepts batches of directed candidate edges.
+  `metal4_timeline_bvh_refit.mm` compacts active indices and writes both dispatch
+  sizes on the GPU. An indirect command buffer counts hits per source cell.
+  A 16 by 16 dense layer scores the first 256 occupancy bits on the same timeline.
+  Only the integer counts and ordered edges are Class A. Scores are advice.
+  Apple7 and later use SIMD-group matrices. Apple10 with Metal 4 can use a
+  cooperative tensor. A Metal 4 batch shares a command allocator and a residency
+  set. Earlier systems use fences and events. The caller waits once per batch.
+  `metal4_timeline_bvh_refit_cpu.cpp` provides the scalar path and the software
+  BVH for Apple7/8 and non-Apple hosts. Apple9 and later with ray tracing can
+  refit a fixed set of copper bounds in place. Verification builds a separate
+  tree for each snapshot. The exact CPU clearance check decides each conflict.
+  The [M1 Max screen](../bench/sweeps/2027-01-01_item830-m1max-metal/README.md)
+  uses `screen.cpp` to compare per-wave and batched submissions.
+  `apple_silicon_cpu_squeeze.cpp` tunes Apple Silicon QoS,
   performance-core counts, and NEON clearance masks (item 831); `zen5_avx512_accel.cpp`
   and `wave_longtail_accel.cpp` add runtime-dispatched AVX-512 clearance and wave
   long-tail acceleration (items 833–836).
