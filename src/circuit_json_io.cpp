@@ -419,6 +419,9 @@ struct Import {
             }
             try {
                 auto end = xy(point(p));
+                if (last && xy(point(*last)) == end && kind == "wire" &&
+                    text(*last, "route_type", "wire") == "wire")
+                    report.add(e.key, "Zero-length wire");
                 if (last && xy(point(*last)) != end) {
                     const auto& wire = kind == "wire" ? p : *last;
                     auto copper = layer(e, wire);

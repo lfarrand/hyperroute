@@ -312,18 +312,25 @@ class Writer:
                 self.report(e, f"Unsupported route element {kind}")
                 last = None
                 continue
-            if last and last.get("width") and point.get("width") and last["width"] != point["width"]:
-                self.report(e, "Variable wire width", "constant width per segment")
-            if last and xy(last) != xy(point):
-                wire = point if kind == "wire" else last
-                layer = self.layer(e, wire["layer"])
-                if last.get("layer", wire["layer"]) != wire["layer"]:
-                    self.report(e, "Layer change without via", "segment on destination layer")
-                self.lines.append(f'(segment (start {xy(last)}) (end {xy(point)}) '
-                                  f'(width {number(wire["width"])}) (layer "{layer}") {self.net(e)})')
-            if kind == "via":
-                self.via(e, point)
-            last = point
+            try:
+                end = xy(point)
+                if last and last.get("width") and point.get("width") and last["width"] != point["width"]:
+                    self.report(e, "Variable wire width", "constant width per segment")
+                if last and xy(last) == end and kind == "wire" and last.get("route_type", "wire") == "wire":
+                    self.report(e, "Zero-length wire")
+                if last and xy(last) != end:
+                    wire = point if kind == "wire" else last
+                    layer = self.layer(e, wire["layer"])
+                    if last.get("layer", wire["layer"]) != wire["layer"]:
+                        self.report(e, "Layer change without via", "segment on destination layer")
+                    self.lines.append(f'(segment (start {xy(last)}) (end {end}) '
+                                      f'(width {number(wire["width"])}) (layer "{layer}") {self.net(e)})')
+                if kind == "via":
+                    self.via(e, point)
+                last = point
+            except (KeyError, TypeError, ValueError) as exc:
+                self.report(e, f"Incomplete route point: {exc}")
+                last = None
 
     def graphic(self, e):
         if e["type"] == "pcb_silkscreen_text":

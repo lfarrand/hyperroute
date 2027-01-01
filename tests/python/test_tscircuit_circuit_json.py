@@ -209,6 +209,16 @@ class CircuitJson(unittest.TestCase):
                     for axis in "xy":
                         self.assertAlmostEqual(of(rows(), kind)[0][axis], of(data, kind)[0][axis], delta=0.001)
 
+    def test_report_each_bad_route_point(self):
+        data = rows()
+        data[10]["route"] = [dict(x=1, y=1), dict(x=1, y=1), {}, dict(route_type="jumper")]
+        text, losses = bridge.circuit_json_to_kicad(data)
+        self.assertNotIn("(segment ", text)
+        self.assertEqual([e["element_id"] for e in losses], ["r", "r", "r"])
+        self.assertIn("Zero-length", losses[0]["reason"])
+        self.assertIn("Incomplete", losses[1]["reason"])
+        self.assertIn("jumper", losses[2]["reason"])
+
     def test_loss_ledger(self):
         data = rows()
         data[0]["num_layers"] = 3
