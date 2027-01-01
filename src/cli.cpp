@@ -6,6 +6,7 @@
 #include "kr/placement_io.hpp"
 #include "kr/placement_compare.hpp"
 #include "kr/cli.hpp"
+#include "kr/semantic_merge_driver.hpp"
 #include "ci_card.hpp"
 #include "kr/capacitor_aging_audit.hpp"
 #include "cli_route.hpp"
@@ -169,7 +170,11 @@ Quick start:
 
 Usage:
   hyperroute session [idle_timeout_ms]
-  hyperroute ci-card --card-base A --card-head B --card-out DIR [--card-repo REPO] [--threads N]
+  hyperroute merge-driver --base A --ours B --theirs C --out FILE [--report JSON] [--threads N]
+    [--companion-base A2 --companion-ours B2 --companion-theirs C2 --companion-out FILE2]
+    [--merge-project FILE.kicad_pro]
+    Check the merge with KiCad 10.0.9. Exit 1 for a conflict or 2 for an incomplete check.
+)" R"(  hyperroute ci-card --card-base A --card-head B --card-out DIR [--card-repo REPO] [--threads N]
     Compare local directories A and B. With --card-repo, use local Git revisions.
     Read ci-card.json in each root. Write a private review to a new directory.
     Exit 0 for clean, 1 for regressed or 2 for incomplete.
@@ -4313,6 +4318,42 @@ int run_srj(const std::vector<std::string>& args, std::ostream& out, std::ostrea
 static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::ostream& err,
                         JobResult* job, MemoryRoute* memory = nullptr) {
     std::erase(args, "--view-only");
+    if (!args.empty() && args.front() == "merge-driver") {
+        merge::Paths files, other;
+        std::string project, report;
+        unsigned threads = 1;
+        std::set<std::string> seen;
+        for (std::size_t i = 1; i < args.size(); ++i) {
+            const auto& a = args[i];
+            if (++i == args.size() || args[i].empty() || args[i].starts_with('-') || !seen.insert(a).second) {
+                err << "Supply one value per merge option.\n";
+                return 2;
+            }
+            const auto& value = args[i];
+            if (a == "--base") files.base = value;
+            else if (a == "--ours") files.ours = value;
+            else if (a == "--theirs") files.theirs = value;
+            else if (a == "--out") files.out = value;
+            else if (a == "--companion-base") other.base = value;
+            else if (a == "--companion-ours") other.ours = value;
+            else if (a == "--companion-theirs") other.theirs = value;
+            else if (a == "--companion-out") other.out = value;
+            else if (a == "--merge-project") project = value;
+            else if (a == "--report") report = value;
+            else if (a == "--threads") {
+                const auto end = value.data() + value.size();
+                const auto parsed = std::from_chars(value.data(), end, threads);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || !threads || threads > 1024) {
+                    err << "Use a thread count from 1 to 1024.\n";
+                    return 2;
+                }
+            } else {
+                err << "Unknown merge option " << a << '\n';
+                return 2;
+            }
+        }
+        return merge::run(files, other, project, report, threads, out, err);
+    }
     if (!args.empty() && args.front() == "ci-card") {
         card::Options request;
         std::set<std::string> seen;

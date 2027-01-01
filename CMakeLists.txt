@@ -678,6 +678,7 @@ add_library(kr_core STATIC
   src/placer_hip.cpp
   src/power_domain_backpower.cpp
   src/backpower_audit.cpp
+  src/semantic_merge_driver.cpp
   src/circuit_crate.cpp
   src/power_tree_smt.cpp
   src/hrproof.cpp

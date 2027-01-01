@@ -486,6 +486,75 @@ These rows do not change the verdict or the exit code. `verdict.reasons` has `op
 The check reads the net list. It does not read the copper: a pin that the router left open has a net with other pins.
 The [review record](#write-a-review-record) also has the messages of KiCad's electrical rules check for the same pins.
 
+## Merge KiCad revisions offline
+
+Install HyperRoute and KiCad CLI 10.0.9 on the local computer.
+Put both programs on the search path.
+Use a flat schematic with one symbol per reference.
+Give each symbol and footprint a permanent UUID.
+
+### Set the Git driver
+
+Add these lines to `.gitattributes`.
+
+```gitattributes
+*.kicad_pcb merge=hyperroute
+*.kicad_sch merge=hyperroute
+```
+
+Run these commands at the root of the repository in Git Bash.
+Replace `unit.kicad_pro` with the path to the fixed project file.
+
+```sh
+git config --local merge.hyperroute.name 'HyperRoute KiCad merge'
+git config --local merge.hyperroute.driver 'hyperroute merge-driver --base %O --ours %A --theirs %B --out %A --merge-project unit.kicad_pro'
+git config --local merge.hyperroute.recursive binary
+```
+
+Git supplies one file at a time. The driver reads the file type from the root of the syntax tree.
+Git can omit the driver for a change on only one branch.
+Use the paired command below to check the complete design before you accept the merge.
+The single-file command cannot certify schematic parity.
+
+### Check a board and its schematic together
+
+Keep the project rules fixed across the three revisions.
+Put the optional `.kicad_dru` file next to the project file with the same stem.
+Create the output directory before you start.
+
+```sh
+hyperroute merge-driver --base base/unit.kicad_pcb --ours left/unit.kicad_pcb \
+  --theirs right/unit.kicad_pcb --out merged/unit.kicad_pcb \
+  --companion-base base/unit.kicad_sch --companion-ours left/unit.kicad_sch \
+  --companion-theirs right/unit.kicad_sch --companion-out merged/unit.kicad_sch \
+  --merge-project unit.kicad_pro --report merged/check.json
+```
+
+In the desktop application, select **Semantic Merge** under **Audits & Sign-Off**.
+Supply the same paths. Use a different path for the report.
+Without `--merge-project`, the driver compares the project files and rule files beside all three inputs.
+If these files differ, specify one fixed project.
+If all three inputs lack a project, KiCad uses its default rules.
+
+- Exit 0 means that the checks passed. Review the reference changes and the copper repairs.
+- Exit 1 means that the driver found a conflict. Read `conflict` and `witness` in the JSON report.
+- Exit 2 means that the checks are incomplete. Correct the input or the local tool installation.
+
+On a conflict, the driver keeps the design files intact.
+It writes the conflict marker to standard output and to the optional report.
+The marker identifies a field or a rule and the affected objects.
+For copper, `copper_box_nm` gives the lower and upper corners in nanometers.
+The `library_warnings` list identifies library link problems from the input branches.
+
+For a reproducible regression, the witness lists the smallest set of edits from both branches for that rule.
+The search can take exponential time.
+
+The CLI checks the KiCad rules. Use the C++ interface for additional project contracts.
+Set `kr::merge::Options::guarantees` to a function that checks each supplied design.
+Return a stable identifier for each failed SI or project rule.
+For circuit crates, return `kr::merge::failures(kr::crate::prove(catalog, lock, board))` for that revision.
+Stop with an exception if the revision lacks the necessary evidence.
+
 ## Check circuit crates before layout
 
 Use the C++ library in `kr/circuit_crate.hpp`. Keep the archive and the lock in binary mode.

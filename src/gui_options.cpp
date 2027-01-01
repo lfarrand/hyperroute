@@ -760,6 +760,24 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 6. Audits & Electrical Sign-Off
     // -----------------------------------------------------------------------
+    add(SpecBuilder("merge_base", "--base", "Base", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Read the common ancestor."));
+    add(SpecBuilder("merge_ours", "--ours", "Ours", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Read the current revision."));
+    add(SpecBuilder("merge_theirs", "--theirs", "Theirs", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Read the other revision."));
+    add(SpecBuilder("merge_out", "--out", "Out", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Write the verified result."));
+    add(SpecBuilder("merge_other_base", "--companion-base", "Companion Base", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Read the common companion file."));
+    add(SpecBuilder("merge_other_ours", "--companion-ours", "Companion Ours", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Read the current companion file."));
+    add(SpecBuilder("merge_other_theirs", "--companion-theirs", "Companion Theirs", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Read the other companion file."));
+    add(SpecBuilder("merge_other_out", "--companion-out", "Companion Out", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Write the verified companion file."));
+    add(SpecBuilder("merge_project", "--merge-project", "Merge Project", C::AuditsSignoff, "Semantic Merge", T::FilePath)
+            .desc("Read the fixed KiCad project and its optional rule file."));
     add(SpecBuilder("card_base", "--card-base", "Base Directory or Revision", C::AuditsSignoff, "Hardware Change Card", T::String)
             .desc("Read ci-card.json from the base directory or local Git revision."));
     add(SpecBuilder("card_head", "--card-head", "Candidate Directory or Revision", C::AuditsSignoff, "Hardware Change Card", T::String)
@@ -1845,6 +1863,12 @@ std::vector<GuiFilterMatch> gui_filter_options(const GuiOptionState& state,
     return matches;
 }
 
+static bool gui_merge_mode(const GuiOptionState& state) {
+    for (const auto* id : {"merge_base", "merge_ours", "merge_theirs", "merge_out", "merge_other_base", "merge_other_ours", "merge_other_theirs", "merge_other_out", "merge_project"})
+        if (!state.value(id).str_val.empty()) return true;
+    return false;
+}
+
 static bool gui_card_mode(const GuiOptionState& state) {
     for (const auto* id : {"card_base", "card_head", "card_repo", "card_out"})
         if (!state.value(id).str_val.empty()) return true;
@@ -1869,6 +1893,18 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
 
     if (state.value("ai_npus").bool_val) {
         if (state.modified_count() != 1) add_err("ai_npus", "Use --ai-npus alone");
+        return issues;
+    }
+    if (gui_merge_mode(state)) {
+        for (const auto* id : {"merge_base", "merge_ours", "merge_theirs", "merge_out"})
+            if (state.value(id).str_val.empty()) add_err(id, "Supply all four merge paths.");
+        unsigned count = 0;
+        for (const auto* id : {"merge_other_base", "merge_other_ours", "merge_other_theirs", "merge_other_out"})
+            if (!state.value(id).str_val.empty()) ++count;
+        if (count && count != 4) add_err("merge_other_out", "Supply all four companion paths.");
+        if (state.modified_count() > 4u + count + state.value("merge_project").is_set +
+            state.value("report").is_set + state.value("threads").is_set)
+            add_err("merge_out", "Use only merge options, the report and the thread count.");
         return issues;
     }
     if (gui_card_mode(state)) {
@@ -2313,7 +2349,8 @@ bool gui_has_validation_errors(const std::vector<GuiValidationIssue>& issues) {
 
 std::vector<std::string> gui_build_cli_args(const GuiOptionState& state) {
     std::vector<std::string> args;
-    if (gui_card_mode(state)) args.push_back("ci-card");
+    if (gui_merge_mode(state)) args.push_back("merge-driver");
+    else if (gui_card_mode(state)) args.push_back("ci-card");
     for (const auto& spec : gui_option_catalog()) {
         const auto& val = state.value(spec.id);
         if (spec.id == "doctor") {
@@ -2502,7 +2539,7 @@ bool gui_parse_cli_args(const std::vector<std::string>& args,
         }
     }
 
-    if (start < args.size() && args[start] == "ci-card") ++start;
+    if (start < args.size() && (args[start] == "ci-card" || args[start] == "merge-driver")) ++start;
     for (std::size_t i = start; i < args.size(); ++i) {
         const std::string& a = args[i];
         if (a == "--doctor") {

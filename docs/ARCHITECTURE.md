@@ -627,6 +627,29 @@ Use the project checks before fabrication if the project adds rules.
 Undo restores the exact input bytes only if the approved revision is current.
 Set `KR_REWORK_KICAD` to the KiCad CLI path to run the live approval test.
 
+## Semantic Git merge (item 964)
+
+`include/kr/semantic_merge_driver.hpp` defines the paired design, the contract function and the result.
+`src/semantic_merge_driver.cpp` reads the KiCad syntax trees and orders the two inputs by their bytes.
+The driver reserves all original names before it allocates new references, UUIDs and numeric net codes.
+It changes symbol instances and footprint paths in the same revision.
+It treats a sequence without stable identities as one value.
+
+The driver checks the candidate in a private directory with KiCad CLI 10.0.9.
+It checks the electrical rules, board rules, open connections and, for pairs, schematic parity.
+It requests a zone refill for boards with zones.
+The report lists library link warnings from the input branches.
+The driver rejects all parity errors and warnings.
+
+For a copper conflict, the driver gives the affected joints and adjacent segments to the Item 846 solver.
+The solver retains the topology and fixes the boundary joints.
+The driver checks the complete result again before it publishes the files in one transaction.
+
+The driver keeps common edits fixed during replay.
+It examines subsets in order of size and requires an edit from each branch.
+The first subset that reproduces the rule and object identifiers proves the minimum for that failure.
+`tests/test_semantic_merge_driver.cpp` checks the CLI, desktop options, contract replay and live KiCad fixtures.
+
 ## Circuit crates (item 963)
 
 The library API in `include/kr/circuit_crate.hpp` uses only data in memory.

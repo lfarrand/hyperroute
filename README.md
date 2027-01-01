@@ -1296,6 +1296,18 @@ Use `python3 tools/panel_build.py --help` for a row of rectangular KiCad 10 boar
 The tool adds rails, fiducials, tool holes and either perforated tabs or straight score lines.
 Supply the shop limits and a new output name. See "Build a panel" in `docs/USER_GUIDE.md`.
 
+## Merge a KiCad design offline
+
+Use KiCad CLI 10.0.9. To merge a single board, run the command below.
+
+```sh
+hyperroute merge-driver --base old.kicad_pcb --ours a.kicad_pcb --theirs b.kicad_pcb --out merged.kicad_pcb --report merge.json
+```
+
+Use all four companion paths for schematic parity and reference allocation.
+The driver returns 0 for a verified result, 1 for a conflict and 2 for an incomplete check.
+See "Merge KiCad revisions offline" in `docs/USER_GUIDE.md` for the local Git configuration and paired command.
+
 ## Review a hardware change offline
 
 Use `ci-card` to compare two directories or two commits in a local Git repository.
@@ -1558,6 +1570,15 @@ The terminal reads the last complete progress line in each file.
 | `--verify-against-input FILE` | | Compare a native `.kicad_pcb` against reference input `FILE`. Checks component references, copper layers, 2D rigid pad poses, pad geometry and drills, courtyards, locks, outline, cutouts, net partitions, and multilayer zone-family semantic signatures. Use standalone with `--pcb-in` (read-only) or before `--pcb-out` write-back. |
 | `--eco-in FILE` | | Read an item 70 or item 125 ECO JSON file that lists permitted pin swaps or equal-part swaps for `--verify-against-input`. |
 | `--no-verify-against-input` | off | Disable the automatic input board check before `--pcb-out` write-back in `--autoroute` and `--plan`. |
+| `--base FILE` | | Read the common ancestor. Use with `merge-driver`. |
+| `--ours FILE` | | Read the current revision. Use with `merge-driver`. |
+| `--theirs FILE` | | Read the other revision. Use with `merge-driver`. |
+| `--out FILE` | | Write the verified result. Use with `merge-driver`. |
+| `--companion-base FILE` | | Read the common companion file. Use with `merge-driver`. |
+| `--companion-ours FILE` | | Read the current companion file. Use with `merge-driver`. |
+| `--companion-theirs FILE` | | Read the other companion file. Use with `merge-driver`. |
+| `--companion-out FILE` | | Write the verified companion file. Use with `merge-driver`. |
+| `--merge-project FILE` | | Read the fixed KiCad project and its optional rule file. Use with `merge-driver`. |
 | `--card-base A` | | Set the base directory or local revision for `ci-card`. |
 | `--card-head B` | | Set the candidate directory or local revision for `ci-card`. |
 | `--card-repo DIR` | | Read both revisions from this local Git repository. Omit for directories. |
