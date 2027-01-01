@@ -8,6 +8,7 @@
 #include "test_environment.hpp"
 
 #include <catch2/generators/catch_generators.hpp>
+#include <cmath>
 
 namespace {
 using namespace kr;
@@ -87,8 +88,27 @@ TEST_CASE_METHOD(Files, "Heal both copper layers and commit the route in one ste
     CHECK_FALSE(router.copper());
     const auto after = read_kicad_pcb(doc.snapshot().design->board);
     REQUIRE(after.zones.size() == 1);
-    for (const auto* layer : {"F.Cu", "B.Cu"}) CHECK_FALSE(after.filled_polygons_on_layer(layer).empty());
+    for (std::size_t i = 0; i < h.fills().size(); ++i) {
+        const auto polys = after.filled_polygons_on_layer(h.board().zones[i].layer);
+        REQUIRE(polys.size() == 1);
+        REQUIRE(h.fills()[i].islands.size() == 1);
+        const auto& pts = polys[0]->pts_um;
+        std::int64_t twice_area = 0;
+        auto a = pts.back();
+        for (auto b : pts) {
+            twice_area += std::llround(a.x * 1000) * std::llround(b.y * 1000) -
+                          std::llround(a.y * 1000) * std::llround(b.x * 1000);
+            a = b;
+        }
+        CHECK(static_cast<std::uint64_t>(twice_area) == h.fills()[i].islands[0].twice_area_nm2);
+    }
     check(text);
+    if (!krtest::find_kicad_cli().empty()) {
+        const auto cmd = "\"" + krtest::find_kicad_cli() +
+            "\" pcb drc --refill-zones --severity-all --exit-code-violations --output \"" +
+            (dir / "refilled.rpt").string() + "\" \"" + file.string() + "\"";
+        CHECK(krtest::run_cmd_quiet(cmd) == 0);
+    }
 }
 
 TEST_CASE_METHOD(Files, "The canvas commits the run, Gloss and pruning in one step", "[canvas866]") {
