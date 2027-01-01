@@ -624,6 +624,98 @@ Use the project checks before fabrication if the project adds rules.
 Undo restores the exact input bytes only if the approved revision is current.
 Set `KR_REWORK_KICAD` to the KiCad CLI path to run the live approval test.
 
+## Layout certificates (item 962)
+
+`kr::hrproof::compile` in `include/kr/hrproof.hpp` and `src/hrproof.cpp` takes an explicit layout.
+It returns the complete certificate or throws `std::invalid_argument` for a failed check.
+Write the result to a binary file without a final newline.
+Use `hrproof-verify FILE.hrproof` to check the file offline.
+Exit code 0 indicates success. Exit code 1 indicates a file error or a failed check.
+
+The count of 457 physical lines includes comments and blank lines.
+`src/hrproof_verify_main.cpp` contains 411 lines. `src/hrproof_wide.hpp` contains 46 lines.
+The two files need only the C++20 standard library. The compiler also uses the integer product helpers in the header.
+
+### Input limits and trust
+
+Supply the complete conductor model, component links and applicable IEC 62368 or IEC 60664 limits.
+The checker does not select standard tables, assess a product or check the model against a PCB.
+Keep the approved SHA-256 value separately. The file digest detects damage.
+A person can replace a model and calculate a new digest. The file alone cannot authenticate the model.
+
+Version 1 accepts a rectangular board with a fixed thickness and rectangular copper regions on either outer face.
+All coordinates start at the board corner. Each positive board dimension and distance limit is at most 500,000,000 nm.
+Use 2 to 32 nets and 1 to 32 barrier rules.
+
+The limits are 64 copper regions, 16 rectangular unplated through slots and 32 two-terminal components.
+Supply a minimum slot width, even for a board without slots.
+Use 1 to 64 compiler threads. The file limit is 1 MiB.
+Use unique net names and unique component references of 1 to 64 ASCII letters, digits or characters from `_+.-`.
+
+Each copper edge moves out by the sum of the etch, registration and mask error limits.
+Each slot has a guaranteed inner rectangle and an outer envelope from the milling error on each edge.
+The shorter side of the inner rectangle must meet the minimum slot width.
+
+All envelopes must stay inside the board. Slot envelopes must stay clear of copper and other slot envelopes.
+Different nets must stay separate. The checker gives no credit for coatings.
+
+Version 1 excludes inner copper, vias, curved walls, component bodies and changes in board thickness.
+The proof gives conservative lower bounds. It can reject a safe layout.
+
+### File and proof rules
+
+The file contains canonical ASCII JSON with sorted keys, decimal integers and no whitespace.
+The outer keys are `proof` and `sha256`. The digest covers the exact bytes of the proof object.
+The input array order defines each index. Indices start at zero.
+
+The board row gives width, height, thickness and minimum slot width.
+The tolerance row gives etch, registration, mask and milling limits.
+Each rectangle gives the low X and Y coordinates, then the high X and Y coordinates.
+Each copper row adds the net index before the rectangle and Z after it.
+
+Each component row gives the reference, two net indices and the normal link state (1 for closed).
+Each barrier row gives two net indices and the required clearance and creepage.
+
+The verifier enumerates all copper pairs on different nets in index order.
+Each pair row gives two indices, two nearest XYZ points, a normal, twice the plane offset and the clearance bound.
+
+The remaining fields give the potential mode, axial slope, tent slope, squared divisor, two terminal values and the creepage bound.
+The difference of the points gives the normal. The verifier checks the two extreme projections on the expanded rectangles.
+
+The plane bisects the gap. The verifier checks the integer floor of the gap with squared distances.
+
+The potential is continuous on the board faces and walls. Its gradient norm is at most one.
+Thus the difference between the terminal values bounds the length of every surface path from below.
+The verifier checks these fields and selects the largest squared bound. The first mode wins a tie.
+
+- Mode 0 uses the dot product with the plane normal.
+
+- Mode 1 applies to opposite faces. Use minus the distance to the nearest possible wall on the first face.
+  Use the board thickness plus that distance on the other face.
+  The distance uses the maximum coordinate difference. It is zero at each possible rim.
+  On each wall the potential increases by one unit per unit of depth from the first face.
+
+- Modes `2 + 2i` and `3 + 2i` use the X and Y axes of slot `i`.
+  The terminals must lie on opposite sides of the guaranteed hole.
+  The tent height is the distance to the nearer transverse end inside the slot span and zero outside.
+  Use the axial term minus the tent term on the first side and plus the tent term on the second side.
+  The hole excludes each point where the two signs differ at the transition.
+  The field stays constant with depth.
+
+The slot slopes are the signed axial gap and the sum of the minimum terminal tent heights.
+
+Divide the field by the square root of the sum of the squared slopes. Mode 1 uses a divisor of one.
+The verifier compares squared terminal differences with squared distances times the squared divisor.
+The coordinate limits keep each factor in signed 64 bits. The exact products use 128 bits.
+
+The first case gives the normal state. Each component adds an open case and a short case in that order.
+All other links retain their normal states. Closed links merge domains at zero cost.
+
+Each case lists the clearance and creepage bounds for every barrier in rule order.
+The compiler uses Floyd-Warshall. The verifier uses Dijkstra on the complete net graph for each metric.
+
+Both include paths through floating conductors and reject a short across a barrier.
+The scope excludes simultaneous faults and analog component models.
 ## Power and reset sequences (item 959)
 
 The library entry point is `kr::power_tree::check` in `include/kr/power_tree_smt.hpp`.
