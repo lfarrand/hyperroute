@@ -381,6 +381,9 @@ struct GuiLocalAiPanel::State {
     std::optional<bom_datasheet::Index> datasheets;
     string scan_summary;
     const GuiSchematicEditor* schematic = nullptr;
+    GuiGhostReview* ghost = nullptr;
+    double width_mm = 0;
+    string cutout;
     void finish_index();
     void show_index();
     void live_review(GuiDocument&);
@@ -684,8 +687,6 @@ void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb, const std::optio
         return;
     }
     if (!s.board && doc.path().empty() && s.watched.empty()) return;
-    const auto placement_undo = same ? s.placement.committed : 0;
-    const auto bridge_undo = same ? s.engineering.committed : 0;
     invalidate_board();
     if (doc.path().empty()) return;
     s.watched = doc.path();
@@ -734,8 +735,6 @@ void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb, const std::optio
         board->nets.try_emplace(via.net_name, mm(via.position_um));
     }
     s.engineering.reset(snapshot, b);
-    if (placement_undo == snapshot.revision) s.placement.committed = placement_undo;
-    if (bridge_undo == snapshot.revision) s.engineering.committed = bridge_undo;
     s.review = audit(b, board->board_sha256);
     for (const auto& f : s.review.rows) {
         auto& finding = board->findings[f.finding_id];
@@ -801,6 +800,11 @@ bool GuiLocalAiPanel::preview(GuiDocument& doc, const GuiPcb& pcb, std::size_t r
     s.repair.reset();
     try {
         s.repair = std::make_unique<Repair>(doc, pcb.board(), s.board->board_sha256, s.review, row);
+        if (s.ghost) {
+            s.ghost->request(GhostDomain::Copper, pcb.board().write_with_edits(s.repair->command.edits));
+            s.message = s.ghost->message();
+            return true;
+        }
         s.message = "Board-wide preview only. DFM and connectivity checked. DRC, ERC and SI unavailable.";
         return true;
     } catch (const std::exception& e) { s.message = e.what(); return false; }
@@ -808,6 +812,7 @@ bool GuiLocalAiPanel::preview(GuiDocument& doc, const GuiPcb& pcb, std::size_t r
 
 bool GuiLocalAiPanel::apply(GuiDocument& doc) {
     auto& s = *state_;
+    if (s.ghost && s.owner == &doc) return s.ghost->accept();
     if (!s.repair || &doc != &s.repair->doc || doc.path() != s.watched || doc.revision() != s.revision)
         s.message = "Stale or unavailable board.";
     else
@@ -817,6 +822,7 @@ bool GuiLocalAiPanel::apply(GuiDocument& doc) {
 
 bool GuiLocalAiPanel::undo(GuiDocument& doc) {
     auto& s = *state_;
+    if (s.ghost && s.owner == &doc) return s.ghost->undo();
     if (!s.repair || &doc != &s.repair->doc || !s.repair->fix->undo()) {
         s.message = "Undo refused. The board has changed.";
         return false;
@@ -1249,6 +1255,27 @@ void GuiLocalAiPanel::State::finish_pdf() {
     notice_until = ImGui::GetTime() + 8;
 }
 
+void GuiLocalAiPanel::bind_review(GuiGhostReview& review) { state_->ghost = &review; }
+
+bool GuiLocalAiPanel::widen(const GuiPcb& pcb, std::size_t index, double width_mm) {
+    auto& s = *state_;
+    const auto& b = pcb.board();
+    if (!s.ghost || !s.owner || s.owner->revision() != pcb.revision() || index >= b.segments.size() ||
+        !std::isfinite(width_mm) || width_mm > 1000 || s.owner->snapshot().design->board != b.raw_text) return false;
+    const auto& trace = b.segments[index];
+    if (trace.locked || width_mm * 1000 <= trace.width_um) return false;
+    const auto* width = b.root.items.at(trace.top_level_index).find("width");
+    if (!width || width->items.size() != 2) return false;
+    const auto& atom = width->items[1];
+    std::ostringstream value;
+    value.imbue(std::locale::classic());
+    value << std::fixed << std::setprecision(6) << width_mm;
+    auto bytes = b.raw_text;
+    bytes.replace(atom.byte_start, atom.byte_end - atom.byte_start, value.str());
+    s.ghost->request(GhostDomain::Copper, std::move(bytes));
+    return s.ghost->message().empty();
+}
+
 void GuiLocalAiPanel::set_schematic(const GuiSchematicEditor& editor) { state_->schematic = &editor; }
 
 void GuiLocalAiPanel::index_project(const GuiDocument& doc, const GuiPcb& pcb) {
@@ -1423,10 +1450,7 @@ void GuiLocalAiPanel::State::live_review(GuiDocument& doc) {
             message = "Exported " + gui_path_text(gui_ai::write_review(input, gui_path(folder)));
         }
     }
-    if (placement.selected && (!doc.preview() || placement.revision != revision ||
-                               input_sha256(doc.preview()->board) != placement.preview_hash)) placement.selected = 0;
-    placement.draw(doc);
-    if (placement.selected && placement.revision == revision) focus_board = true;
+    if (ghost) placement.draw(doc, *ghost);
 }
 
 void GuiLocalAiPanel::State::show_pdf() {
@@ -1940,21 +1964,6 @@ void GuiLocalAiPanel::pins(const GuiPcb& pcb, Vec2 origin) {
     if (s.anchor) draw->AddRect(xy(origin + cam.screen(*s.anchor)), ImGui::GetIO().MousePos,
                                 ImGui::GetColorU32(ImGuiCol_Text), 0, 0, 2);
     if (!s.board || s.revision == 0) return;
-    if (s.placement.selected && s.placement.revision == s.revision) {
-        const auto& card = s.placement.moves.at(s.placement.selected - 1);
-        for (const auto& change : card.changes) {
-            auto part = s.placement.board.parts.at(change.part);
-            part.pos_um = change.after.pos_um;
-            part.angle_deg = change.after.angle_deg;
-            const auto box = placer_part_courtyard_world(part);
-            const auto a = xy(origin + cam.screen({box.x0, -box.y1}));
-            const auto b = xy(origin + cam.screen({box.x1, -box.y0}));
-            draw->AddLine(xy(origin + cam.screen({change.before.pos_um.x, -change.before.pos_um.y})),
-                          xy(origin + cam.screen({part.pos_um.x, -part.pos_um.y})), ImGui::GetColorU32(ImGuiCol_Text), 2);
-            draw->AddRectFilled(a, b, ImGui::GetColorU32(ImGuiCol_NavCursor, .3f));
-            draw->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_NavCursor), 0, 0, 2);
-        }
-    }
     if (!s.last_view || s.last_view->scale != cam.scale || s.last_view->size.x != cam.size.x ||
         s.last_view->size.y != cam.size.y || s.last_view->center.x != cam.center.x || s.last_view->center.y != cam.center.y) {
         auto a = mm(cam.world({0, 0})), b = mm(cam.world(cam.size));
@@ -2133,7 +2142,21 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         s.show_index();
         s.show_pdf();
         if (s.board && s.revision == doc.revision()) {
-            s.engineering.draw(doc, [&](const string& id, bool net) {
+            if (s.ghost) {
+                if (const auto* pick = pcb.selected(); pick && pick->kind == GuiPcbKind::Segment) {
+                    ImGui::InputDouble("Width (mm)", &s.width_mm);
+                    if (ImGui::Button("Preview wider trace") && !widen(pcb, pick->index, s.width_mm))
+                        s.message = "Select an unlocked trace and increase its width.";
+                }
+                ImGui::InputText("Cutout", &s.cutout);
+                if (ImGui::Button("Preview Code Mode cutout")) {
+                    try {
+                        auto script = s.ghost->snapshot().enclosure;
+                        s.ghost->request(GhostDomain::Enclosure, script + "\n" + s.cutout);
+                    } catch (const std::exception& e) { s.message = e.what(); }
+                }
+            }
+            s.engineering.draw(doc, s.ghost, [&](const string& id, bool net) {
                 if (doc.preview() || doc.revision() != s.revision) return;
                 BoardSearchHit next;
                 auto& target = next.target;
@@ -2206,7 +2229,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         if (s.repair) {
             ImGui::SeparatorText("Preview");
             ImGui::TextWrapped("%s", s.repair->summary.c_str());
-            ImGui::TextWrapped("Preview only. DRC, ERC and SI unavailable.");
+            if (!s.ghost) ImGui::TextWrapped("Preview only. DRC, ERC and SI unavailable.");
             if (ImGui::Button("Discard")) s.repair.reset();
         }
         ImGui::SeparatorText("Attach evidence");

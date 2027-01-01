@@ -4,6 +4,7 @@
 
 #include "kr/ai_provenance_ledger.hpp"
 #include "kr/verification_scorecard.hpp"
+#include "kr/enclosure_code_mode.hpp"
 
 #include <array>
 #include <compare>
@@ -44,6 +45,7 @@ struct GhostProject {
     double min_voltage = 0, max_voltage = 0, thermal_cell_um = 0;
     // Regenerate solver inputs from each private revision. No pass/fail callbacks.
     std::function<GhostModels(const GhostDesign&)> models;
+    EnclosureCodeOptions enclosure{};
 };
 
 enum class GhostKind { Component, Courtyard, Ratline, Segment, Via, Symbol, Wire, Label, Bounds, Surface };

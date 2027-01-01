@@ -16,6 +16,7 @@
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
 #include "kr/gui_local_ai_panel.hpp"
+#include "kr/gui_ghost_review.hpp"
 #include "kr/gui_multiboard_systems_page.hpp"
 #include "kr/gui_onboarding_wizard.hpp"
 #include "kr/gui_order_check_panel.hpp"
@@ -73,6 +74,10 @@ public:
         return paths;
     }
     GuiOptionState& state() { return state_; }
+    GuiGhostReview& ghost() { return ghost_; }
+    GuiLocalAiPanel& copilot() { return local_ai_; }
+    GuiSchematicEditor& sheet() { return schematic_.editor(); }
+    GuiEnclosureStudio& enclosure() { return enclosure_studio_; }
     const GuiPcb& pcb() const { return pcb_; }
     const auto& board_hit() const { return board_hit_; }
     GuiProcessRunner& runner() { return runner_; }
@@ -182,6 +187,7 @@ private:
     std::uint64_t board_results_generation_ = 0;
     std::optional<BoardSearchHit> board_hit_;
     GuiSchematicView schematic_;
+    GuiGhostReview ghost_{document_, schematic_.editor(), enclosure_studio_};
     GuiPcb pcb_;
     bool board_view_ = false;
     std::string part_value_;

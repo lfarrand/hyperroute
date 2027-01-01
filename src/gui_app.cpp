@@ -102,6 +102,9 @@ bool write_text_file(const std::string& path, const std::string& content, std::s
 }  // namespace
 
 GuiApp::GuiApp() {
+    local_ai_.bind_review(ghost_);
+    schematic_.review_sheet = [this](std::string bytes) { ghost_.request(GhostDomain::Schematic, std::move(bytes)); };
+    schematic_.review = &ghost_;
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
     tokens_ = gui_theme_tokens(active_theme_id_);
@@ -710,6 +713,8 @@ void GuiApp::render_frame() {
     const auto revision = document_.revision();
     local_ai_.set_schematic(schematic_.editor());
     local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
+    if (!schematic_.review_visible) ghost_.draw(active_theme_id_);
+    schematic_.review_visible = false;
     if (document_.revision() != revision) {
         sync_document_view(false);
     }
@@ -1836,6 +1841,7 @@ void GuiApp::render_canvas(float width, float height) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
+        ghost_.overlay(pcb_, {origin.x, origin.y}, active_theme_id_);
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
     }

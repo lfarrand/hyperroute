@@ -327,6 +327,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `ai_device_select` | Item 622. `include/kr/ai_device_select.hpp` and `src/ai_device_select.cpp` check local AI devices against the CPU before use. See the startup procedure below. |
 | `ai_flm_npu_provider` | Item 791. `include/kr/ai_flm_npu_provider.hpp` and `src/ai_flm_npu_provider.cpp` provide an optional AMD-signed FastFlowLM (`flm`) loopback-only (`127.0.0.1`) XDNA2 NPU local LLM provider with WinVerifyTrust publisher checks, strict grammar/citation validation, and a roofline backend selector across discrete GPU, Apple Metal, XDNA2 NPU, integrated Vulkan, and CPU. |
 | `local_ai_model_manager` | Item 733. `src/local_ai_model_manager.cpp` recommends a tier from local hardware, checks signed Model Packs and file digests, and runs three offline probes before atomically switching the active pack. |
+| `gui_ghost_review` | Item 815. `include/kr/gui_ghost_review.hpp` and `src/gui_ghost_review.cpp` connect the three desktop editors to `GhostDiffPreview`. [Operating limits](#desktop-ai-edit-review). |
 | `gui_local_ai_panel` | Item 754. `src/gui_local_ai_panel.cpp` and `include/kr/gui_local_ai_panel.hpp` connect the desktop setup sheet and copilot to local pack checks, board queries, evidence, project PDFs, canvas hints and visual review. The panel indexes a live revision and shows selected pad, net, layer, peers and rule sources before inference. Stop or Esc cancels the current turn. Board replacement or close discards its evidence. A DFM-only hygiene preview cannot approve a repair while DRC, ERC or SI checks are missing. Items 777b and 781a add project datasheet indexing, cited page previews and regeneration. The pack sheet separates the four-tier memory budget and a 4096-token GQA estimate from worker capabilities. Only a trusted host can supply parity evidence, apply a runtime plan or report slot residency. |
 | `order_file_gate` | Item 789. `include/kr/order_file_gate.hpp` and `src/order_file_gate.cpp` bind per-file fabrication and assembly order approvals to exact reviewed SHA-256 bytes, diff against prior signed/unsigned manifests without inheriting approvals, detect live on-disk hash drift, and export verified approved directories or stored ZIP packages with a canonical `order-approval-manifest.json`. |
 | `gui_order_check_panel` | Item 789. `include/kr/gui_order_check_panel.hpp` and `src/gui_order_check_panel.cpp` render the interactive ImGui Order File Check and Approval Gate panel (file inventory, category/change badges, 1024-byte header preview, release diff, per-file checkboxes, live drift refresh, and gated package export), hosted from `src/gui_app.cpp`. |
@@ -9643,3 +9644,33 @@ for the current desktop workflow.
   `thermal_transient_nl.cpp`, `magnetics_mqs_fem.cpp`, and `vibro_acoustic_piezo.cpp`
   implement SBR, fields calculator, `.hremcomp` passive components, nonlinear transient
   thermal FEM, MQS magnetics, and coupled vibro-acoustic piezo screens.
+
+## Desktop AI edit review
+
+The desktop owns the board, the root sheet and the Code Mode script. The AI can propose
+a replacement for one document at a time. The placement cards, cleanup, bridge and trace
+tools prepare private board text. The schematic coach runs its commands on a copy.
+The editor does not put a candidate in the normal **Accept** queue. Carousel scores can
+rank alternatives. Only a native review can release a candidate for publication.
+
+`AiRemediationLoop::stage_ghost` checks the digest of the three original documents.
+`AutoFix::preview_edit` measures both copies. The CPU compares the identities and
+multiplicity of faults, checks connectivity and checks all declared and detected pairs.
+The electrical rule check uses the native single-sheet lint graph. The design rule check
+uses the native board grader, placement rules and pad clearance. Use KiCad for final sign-off.
+The voltage margin is the least distance from any real probe sample to either voltage
+limit. The temperature is the maximum from the steady thermal DC solution. Both results
+depend on the models and thermal grid that the engineer supplies. The editor does not
+extract device models or infer power from geometry.
+
+The desktop requires a matching open root sheet and board with project clearance rules.
+Child sheets, missing solver inputs and incomplete path checks block publication. The
+Code Mode compiler checks one closed manifold, wall thickness and the component envelopes
+at the active studio settings. Its limits include 65,536 script bytes, 256 operations
+and 100,000 triangles. A collision blocks publication even if it was present before.
+The review canvas shows the changed mesh triangles. Drag to rotate the view.
+
+The editor thread repeats the checks before **Accept**. It compares the live revision
+and bytes again after the solver returns. The board and sheet use their normal history.
+The review retains the original script for one **Undo**. Reject discards the candidate.
+A later edit invalidates the review. These actions do not write the project files.

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/gui_document.hpp"
+#include "kr/ai_ghost_diff_preview.hpp"
 
 #include <cstddef>
 #include <cstdint>
@@ -38,10 +39,16 @@ struct GhostPlan {
     std::string title;
     std::vector<PlanStep> steps;
 };
+struct NativeReview {
+    GhostDesign design;
+    GhostProject project;
+    ai_provenance::ReviewTurn turn;
+};
 struct GhostCandidate {
     GhostPlan plan;
     DeltaBadges badges;
     std::optional<GuiDesign> preview;
+    std::unique_ptr<GhostDiffPreview> review;
 };
 struct LocalAiTransaction {
     static constexpr std::string_view tag = "Local AI";
@@ -56,7 +63,7 @@ struct LocalAiTransaction {
 class GhostCarousel {
 public:
     using Verify = std::function<DeltaBadges(const GuiDesign&, const GuiDesign&)>;
-    GhostCarousel(GuiDocument&, std::vector<GhostPlan>, Verify);
+    GhostCarousel(GuiDocument&, std::vector<GhostPlan>, Verify, std::optional<NativeReview> = {});
     const std::vector<GhostCandidate>& candidates() const { return candidates_; }
     const GhostCandidate& current() const { return candidates_[selected_]; }
     bool key(std::string_view);
@@ -72,6 +79,8 @@ private:
     GuiDocument& document_;
     GuiSnapshot base_;
     Verify verify_;
+    std::optional<NativeReview> native_;
+    ai_provenance::ReviewLedger ledger_;
     std::vector<GhostCandidate> candidates_;
     std::size_t selected_ = 0;
     bool evaluating_ = false;

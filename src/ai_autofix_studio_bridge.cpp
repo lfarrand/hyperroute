@@ -102,6 +102,12 @@ Status compare(const Audit& audit, Attempt& attempt) {
 
 }  // namespace
 
+GhostDiffPreview AutoFix::preview_edit(const GhostDesign& live, const GhostEdit& edit,
+                                       const GhostProject& project, ai_provenance::ReviewTurn turn,
+                                       ai_provenance::ReviewLedger& ledger) {
+    return {live, edit, project, std::move(turn), ledger};
+}
+
 bool AutoFix::verify(const std::string& sha, std::vector<Finding>& results) {
     bool valid = true;
     for (auto discipline : audit_.request.active) {

@@ -6,19 +6,16 @@
 #include "kr/ai_watch_review_pack.hpp"
 #include "kr/ai_routing_guidance.hpp"
 #include <future>
+#include "kr/gui_ghost_review.hpp"
 
 namespace kr::gui_ai {
 struct PlacementCards {
     PlacerBoard board;
     std::vector<AiRoutingGuidance::GhostMove> moves;
-    std::uint64_t revision = 0, committed = 0;
-    std::string preview_hash;
-    std::size_t selected = 0;
+    std::uint64_t revision = 0;
     void suggest(const GuiSnapshot&, AiRoutingGuidance::PlacementProgress* = nullptr);
-    void preview(GuiDocument&, std::size_t);
-    bool apply(GuiDocument&);
-    bool undo(GuiDocument&);
-    void draw(GuiDocument&);
+    std::string preview(const GuiDocument&, std::size_t) const;
+    void draw(const GuiDocument&, GuiGhostReview&);
 };
 
 struct LiveWatch {
@@ -51,11 +48,11 @@ struct Engineering {
     std::map<ai_workflows::Discipline, BoardCheck> checks;
     std::optional<ai_workflows::RepairReport> repairs;
     std::map<std::string, GuiCommand> changes;
-    std::string tool, result, detail, note, cli, focus, preview_hash;
+    std::string tool, result, detail, note, cli;
     std::optional<std::string> project, rules;
     int input_mv = 0;
     bool verified = false, editing = false;
-    std::uint64_t revision = 0, committed = 0;
+    std::uint64_t revision = 0;
     void reset(const GuiSnapshot&, const KiCadPcb&);
     static int action_for(std::string_view);
     void run(int action);
@@ -65,7 +62,7 @@ struct Engineering {
     void unblock(const GuiSnapshot&);
     void preview_insert();
     bool stage_insert();
-    void draw(GuiDocument&, const std::function<void(const std::string&, bool)>& jump,
+    void draw(GuiDocument&, GuiGhostReview*, const std::function<void(const std::string&, bool)>& jump,
               const std::function<void()>& live_review = {});
 };
 }

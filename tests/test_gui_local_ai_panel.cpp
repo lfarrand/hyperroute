@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#include "assisted_fixture.hpp"
+#include "kr/ai_remediation_loop.hpp"
+#include "test_environment.hpp"
+#include <future>
 #include "gui_ai_engineering.hpp"
 #include "gui_ai_worker.hpp"
 #include "gui_pdf_fixture.hpp"
@@ -907,7 +911,7 @@ TEST_CASE_METHOD(Workspace, "Watch debounces the board and exports a verified re
     CHECK(read("manifest.json") == pack.manifest);
 }
 
-TEST_CASE_METHOD(Workspace, "Ghost placement is revision bound with private preview and one undo", "[gui_cl]") {
+TEST_CASE_METHOD(Workspace, "Ghost placement cannot enter generic board history before CPU review", "[gui_cl]") {
     std::ofstream(path, std::ios::binary) << power_board;
     GuiDocument doc;
     doc.open(path);
@@ -930,19 +934,17 @@ TEST_CASE_METHOD(Workspace, "Ghost placement is revision bound with private prev
     doc.open(path);
     cards.suggest(doc.snapshot());
     REQUIRE_FALSE(cards.moves.empty());
-    cards.preview(doc, 0);
-    REQUIRE(doc.preview());
-    CHECK(doc.preview()->board != unrouted);
+    const auto replacement = cards.preview(doc, 0);
+    CHECK(replacement != unrouted);
+    CHECK_FALSE(doc.preview());
     CHECK_FALSE(doc.dirty());
-    REQUIRE(cards.apply(doc));
-    CHECK(doc.dirty());
-    REQUIRE(cards.undo(doc));
+    CHECK_FALSE(doc.can_undo());
     CHECK(doc.snapshot().design->board == unrouted);
+    doc.open(path);
     CHECK_THROWS(cards.preview(doc, 0));
-    CHECK_FALSE(cards.undo(doc));
 }
 
-TEST_CASE_METHOD(Workspace, "Coach verifies a live pin and applies a single reversible patch", "[gui_cl]") {
+TEST_CASE_METHOD(Workspace, "Coach verifies a live pin and prepares a private patch", "[gui_cl]") {
     SchematicProjectSpec spec;
     spec.project_name = "support";
     spec.root_sheet.file_name = "support.kicad_sch";
@@ -971,12 +973,13 @@ TEST_CASE_METHOD(Workspace, "Coach verifies a live pin and applies a single reve
     REQUIRE_FALSE(coach.advice.findings.empty());
     REQUIRE(coach.advice.findings.front().patch);
     auto patch = *coach.advice.findings.front().patch;
-    REQUIRE(editor.apply_coach(coach.intent, patch));
-    CHECK(editor.dirty());
-    CHECK_FALSE(editor.apply_coach(coach.intent, patch));
-    editor.undo();
+    const auto base = editor.document().files();
+    auto candidate = editor.prepare_coach(coach.intent, patch);
+    CHECK(candidate != base.begin()->second);
+    CHECK(editor.document().files() == base);
     CHECK_FALSE(editor.dirty());
-    CHECK_FALSE(editor.apply_coach(coach.intent, patch));
+    ++patch.revision;
+    CHECK_THROWS(editor.prepare_coach(coach.intent, patch));
     coach.question = "U99";
     coach.update(editor, true);
     CHECK(coach.advice.citations.empty());
@@ -1076,3 +1079,260 @@ TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and X
     CHECK_FALSE(worker.has_warm_prefix());
     REQUIRE_THROWS(worker.stream(req, board_hash, [](const auto&) {}));
 }
+
+namespace {
+using namespace kr::assisted_fixture;
+struct GhostWindow : Workspace {
+    ImGuiContext* ctx = ImGui::CreateContext();
+    GuiApp app;
+    GuiGhostReview& review = app.ghost();
+    GhostWindow() {
+        auto& io = ImGui::GetIO();
+        io.IniFilename = nullptr;
+        io.DisplaySize = {1440, 920};
+        io.Fonts->AddFontDefault();
+        io.Fonts->Build();
+        app.initialize({}, {}, false);
+    }
+    ~GhostWindow() { ImGui::DestroyContext(ctx); }
+    void load(const GhostDesign& base) {
+        std::ofstream(path, std::ios::binary) << base.pcb;
+        std::ofstream(root / "example.kicad_pro") << project().project_json;
+        std::ofstream(root / "example.kicad_sch", std::ios::binary) << base.schematic;
+        const auto ok = app.open_quick_board(path.string());
+        INFO(app.board_error());
+        REQUIRE(ok);
+        app.sheet().open(root / "example.kicad_sch");
+        if (!base.enclosure.empty()) app.enclosure().edit(base.enclosure, app.pcb().board());
+        REQUIRE(review.snapshot() == base);
+    }
+    void frame(bool dark, bool expect_geometry = false) {
+        app.set_theme_mode(dark ? GuiThemeMode::Dark : GuiThemeMode::Light);
+        app.sync_theme();
+        ImGui::NewFrame();
+        app.render_frame();
+        ImGui::Render();
+        if (!expect_geometry) return;
+        const auto* window = ImGui::FindWindowByName("Review AI edit");
+        REQUIRE(window);
+        const auto palette = ghost_palette(dark);
+        const auto color = review.preview()->can_accept() ? palette.after : palette.blocked;
+        const auto wanted = IM_COL32(color[0], color[1], color[2], color[3]);
+        int hits = 0;
+        for (const auto& v : window->DrawList->VtxBuffer) if (v.col == wanted) ++hits;
+        CHECK(hits > 2);
+    }
+};
+
+TEST_CASE_METHOD(GhostWindow, "The desktop checks all native documents before publication", "[815][gui_local_ai_panel]") {
+    auto base = design();
+    auto edit = widen(base);
+    SECTION("Capacitor move") {
+        edit = {GhostDomain::Placement, base.sha256(), replace(base.pcb, "(at 38 9)", "(at 39 10)")};
+    }
+    SECTION("Trace and via") {
+        edit.replacement = replace(edit.replacement, "(at 41 7)", "(at 42 7)");
+    }
+    SECTION("Pull-up") { edit = {GhostDomain::Schematic, base.sha256(), sheet(true)}; }
+    SECTION("Protection diode") {
+        SchematicProjectSpec spec;
+        auto& diode = spec.root_sheet.symbols.emplace_back();
+        diode.lib_id = "Device:D";
+        diode.reference = "D1";
+        diode.value = "TVS";
+        diode.x_mm = diode.y_mm = 50.8;
+        for (double x : {46.99, 54.61}) {
+            const auto end = x < 50 ? 30.48 : 67.31;
+            spec.root_sheet.wires.push_back({x, 50.8, end, 50.8, 0, "default", {}});
+            spec.root_sheet.labels.push_back({x < 50 ? "RESET" : "GND", end, 50.8, 0, 1.27, "left bottom", {}});
+        }
+        auto bytes = generate_schematic_project(spec).front().content;
+        bytes = replace(bytes, "(at 53.34 52.07", "(at 57.15 58.42");
+        edit = {GhostDomain::Schematic, base.sha256(), bytes};
+    }
+    SECTION("Cutout") {
+        base.enclosure = "box(0,0,0,50,65,2)";
+        edit = {GhostDomain::Enclosure, base.sha256(), base.enclosure + "\nslot(8,8,-1,8,2,4)"};
+    }
+    load(base);
+    const auto hashes = [](const GhostDesign& d) {
+        return std::array{input_sha256(d.pcb), input_sha256(d.schematic), input_sha256(d.enclosure)};
+    };
+    const auto before = hashes(base);
+    const auto after = AiRemediationLoop::stage_ghost(base, edit);
+    auto limits = project();
+    const auto solver = limits.models;
+    int calls = 0;
+    limits.models = [&](const GhostDesign& d) {
+        CHECK(review.snapshot() == base);
+        CHECK(d == (calls++ % 2 ? after : base));
+        return solver(d);
+    };
+    review.request(edit.domain, edit.replacement);
+    frame(true);
+    CHECK_FALSE(review.accept());
+    review.check(edit, limits, turn(base));
+    const auto& d = review.preview()->delta();
+    INFO(d.json());
+    REQUIRE(review.preview()->can_accept());
+    REQUIRE(d.complete);
+    CHECK(d.drc_before == 0);
+    CHECK(d.drc_after == 0);
+    CHECK(d.erc_before == 0);
+    CHECK(d.erc_after == 0);
+    CHECK(d.spice_margin_delta == d.after.at("spice_margin_v") - d.before.at("spice_margin_v"));
+    CHECK(d.thermal_delta_c == d.after.at("peak_c") - d.before.at("peak_c"));
+    if (edit.domain == GhostDomain::Schematic) {
+        CHECK(std::abs(d.spice_margin_delta - .5) < 1e-9);
+        CHECK(d.thermal_delta_c > 0);
+    }
+    frame(false, true);
+    frame(true, true);
+    CHECK(hashes(review.snapshot()) == before);
+    REQUIRE(review.reject());
+    CHECK_FALSE(review.accept());
+    CHECK(hashes(review.snapshot()) == before);
+    review.check(edit, limits, turn(base));
+    const bool accepted = review.accept();
+    INFO(review.message());
+    REQUIRE(accepted);
+    CHECK(calls == 6);
+    CHECK(hashes(review.snapshot()) == hashes(after));
+    CHECK_FALSE(review.reject());
+    frame(true);
+    REQUIRE(review.undo());
+    CHECK_FALSE(review.undo());
+    CHECK(hashes(review.snapshot()) == before);
+    CHECK_FALSE(app.sheet().dirty());
+}
+
+TEST_CASE_METHOD(GhostWindow, "The desktop refuses new faults and missing evidence", "[815][gui_local_ai_panel]") {
+    auto base = design();
+    base.enclosure = "box(0,0,0,50,65,2)";
+    auto edit = widen(base);
+    auto p = project();
+    std::string reason;
+    SECTION("Pad clearance") {
+        edit = {GhostDomain::Placement, base.sha256(), replace(base.pcb, "(at 38 9)", "(at 18 10)")};
+        reason = "DRC";
+    }
+    SECTION("ERC") {
+        auto bytes = base.schematic;
+        bytes.insert(bytes.rfind(')'), "(wire(pts(xy 25.4 25.4)(xy 50.8 25.4))(uuid w))");
+        edit = {GhostDomain::Schematic, base.sha256(), bytes};
+        reason = "ERC";
+    }
+    SECTION("Collision") {
+        edit = {GhostDomain::Enclosure, base.sha256(), "box(0,0,0,50,65,10)"};
+        reason = "touches";
+    }
+    SECTION("Unchanged collision") {
+        base.enclosure = "box(0,0,0,50,65,10)";
+        edit = {GhostDomain::Enclosure, base.sha256(), base.enclosure + "\nslot(8,8,-1,8,2,12)"};
+        reason = "touches";
+    }
+    SECTION("Non-manifold") {
+        edit = {GhostDomain::Enclosure, base.sha256(), base.enclosure + "\nbox(50,65,2,2,2,2)"};
+        reason = "manifold";
+    }
+    SECTION("Thin") {
+        edit = {GhostDomain::Enclosure, base.sha256(), "box(0,0,0,50,65,.25)"};
+        reason = "thin";
+    }
+    SECTION("Deleted case") {
+        edit = {GhostDomain::Enclosure, base.sha256(), {}};
+        reason = "empty";
+    }
+    SECTION("No solver") { p.models = {}; reason = "solver"; }
+    SECTION("Old proposal") {
+        edit.base_sha256 = input_sha256("old");
+        p.models = [](const GhostDesign&) -> GhostModels { FAIL("A stale proposal reached the solver"); return {}; };
+        reason = "different design";
+    }
+    load(base);
+    review.check(edit, p, turn(base));
+    INFO(review.message());
+    CHECK(review.message().find(reason) != std::string::npos);
+    CHECK_FALSE(review.preview()->can_accept());
+    CHECK_FALSE(review.accept());
+    const auto& d = review.preview()->delta();
+    if (reason == "DRC") CHECK(d.drc_after > d.drc_before);
+    if (reason == "ERC") CHECK(d.erc_after > d.erc_before);
+    if (!d.complete) CHECK(review.preview()->geometry().after.empty());
+    frame(true);
+    frame(false, d.complete && !review.preview()->geometry().after.empty());
+    REQUIRE(review.reject());
+    CHECK(review.snapshot().sha256() == base.sha256());
+}
+
+TEST_CASE_METHOD(GhostWindow, "The panel widens real KiCad copper and invalidates old evidence", "[815]") {
+    auto base = design();
+    base.pcb = R"pcb(
+(kicad_pcb (version 20260206) (generator "pcbnew")
+ (general (thickness 1.6))
+ (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+ (setup (stackup
+    (layer "F.Cu" (type "copper")(thickness 0.035))
+    (layer "dielectric 1" (type "core")(thickness 1.53)(epsilon_r 4.2))
+    (layer "B.Cu" (type "copper")(thickness 0.035))))
+ (gr_rect (start 10 10) (end 50 35) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+ (footprint "U3" (layer "F.Cu") (at 20 20)
+  (property "Reference" "U3" (at 0 -2) (layer "F.SilkS") (hide yes))
+  (pad "1" smd rect (at 0 0) (size 1 1) (layers "F.Cu") (net "OUT"))
+  (pad "2" smd rect (at 10 0) (size 1 1) (layers "F.Cu") (net "OUT")))
+ (segment (start 20 20) (end 30 20) (width 0.21) (layer "F.Cu") (net "OUT"))
+)
+)pcb";
+    load(base);
+    app.copilot().toggle();
+    frame(true);
+    auto& panel = app.copilot();
+    auto p = project();
+    p.paths.clear();
+    CHECK_FALSE(panel.widen(app.pcb(), 0, .1));
+    CHECK_FALSE(panel.widen(app.pcb(), 1, .3));
+    REQUIRE(panel.widen(app.pcb(), 0, .24));
+    frame(false);
+    CHECK(review.snapshot() == base);
+    auto edit = widen(base);
+    review.check(edit, p, turn(base));
+    INFO(review.message());
+    REQUIRE(review.preview()->can_accept());
+    SECTION("Model change") {
+        bool stale = false;
+        p.models = [&](const auto& d) { return stale ? GhostModels{} : project().models(d); };
+        review.check(edit, p, turn(base));
+        stale = true;
+        CHECK_FALSE(review.accept());
+        CHECK(review.snapshot() == base);
+    }
+    SECTION("Edit during solve") {
+        bool interrupt = false;
+        p.models = [&](const auto& d) {
+            if (interrupt) app.enclosure().edit("box(0,0,0,60,60,2)", app.pcb().board());
+            return project().models(d);
+        };
+        review.check(edit, p, turn(base));
+        interrupt = true;
+        CHECK_FALSE(review.accept());
+        CHECK(review.snapshot().pcb == base.pcb);
+    }
+    SECTION("Live case change") {
+        app.enclosure().edit("box(0,0,0,60,60,2)", app.pcb().board());
+        CHECK_FALSE(review.accept());
+        CHECK_FALSE(review.undo());
+        CHECK(review.snapshot().pcb == base.pcb);
+    }
+    SECTION("Export the accepted revision for the independent KiCad check") {
+        REQUIRE(review.accept());
+        const auto result = review.snapshot().pcb;
+        REQUIRE(result == edit.replacement);
+        if (const auto target = krtest::environment("KR_GHOST_DRC_DIR")) {
+            std::ofstream out(fs::path(*target) / "accepted.kicad_pcb", std::ios::binary);
+            REQUIRE(out << result);
+        }
+        REQUIRE(review.undo());
+        CHECK(review.snapshot().sha256() == base.sha256());
+    }
+}
+} // namespace

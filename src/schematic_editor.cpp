@@ -226,6 +226,17 @@ bool SchematicEditor::redo(const std::optional<SheetImpact>& confirmed) {
     return restore(redo_, undo_, confirmed);
 }
 
+void SchematicEditor::replace_root(const std::string& bytes) {
+    const SchematicEditor check(root_, {{root_, bytes}}, settings_);
+    auto& current = files_.at(root_);
+    require(files_.size() == 1 && uuid(parse_kicad_sexpr(bytes)) == uuid(parse_kicad_sexpr(current)),
+            "The edit must keep the same root sheet.");
+    undo_.push_back({root_, current});
+    current = bytes;
+    redo_.clear();
+    invalidate();
+}
+
 void SchematicEditor::invalidate() {
     ++revision_;
     markers_.clear();

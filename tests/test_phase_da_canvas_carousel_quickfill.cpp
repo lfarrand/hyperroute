@@ -6,6 +6,7 @@
 #include "kr/input_sha256.hpp"
 #include "gui_pdf_fixture.hpp"
 #include "test_environment.hpp"
+#include "assisted_fixture.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
@@ -164,11 +165,29 @@ std::string bytes(const fs::path& path) {
 
 struct Board : Workspace {
     kr::GuiDocument doc;
+    NativeReview native() const {
+        kr::GhostDesign d{doc.snapshot().design->board, kr::assisted_fixture::sheet(false), {}};
+        auto p = kr::assisted_fixture::project();
+        p.paths.clear();
+        p.max_parallel_mm = 10;
+        return {d, p, kr::assisted_fixture::turn(d)};
+    }
     Board() {
         const auto path = dir / "design.kicad_pcb";
+        std::ofstream(dir / "design.kicad_pro") << kr::assisted_fixture::project().project_json;
         std::ofstream(path, std::ios::binary) << R"((kicad_pcb
   (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
-  (net 1 "PWR") (net 2 "SENSE")
+  (setup (stackup
+    (layer "F.Cu" (type "copper")(thickness 0.035))
+    (layer "dielectric 1" (type "core")(thickness 0.15)(epsilon_r 4.2))
+    (layer "B.Cu" (type "copper")(thickness 0.035))))
+  (net 1 "PWR") (net 2 "SENSE") (net 3 "GND")
+  (zone (net 3)(layer "B.Cu")
+    (polygon (pts (xy -1 -1)(xy 9 -1)(xy 9 9)(xy -1 9)))
+    (filled_polygon (layer "B.Cu")(pts (xy -1 -1)(xy 9 -1)(xy 9 9)(xy -1 9))))
+  (gr_rect (start -2 -2)(end 10 10)(stroke(width 0.05)(type default))(fill no)(layer "Edge.Cuts"))
+  (footprint "Load"(layer "F.Cu")(at 7 7)(property "Reference" "U3")
+    (pad "1" smd rect(at 0 0)(size 1 1)(layers "F.Cu")(net 2)))
   (segment (start 1 2) (end 5 2) (width 0.2) (layer "F.Cu") (net 2))
 ))";
         doc.open(path);
@@ -249,6 +268,7 @@ TEST_CASE("Carousel orders verified copies deterministically and cycles without 
     CHECK_FALSE(carousel.key("4"));
     CHECK_FALSE(board.doc.preview());
     CHECK_FALSE(board.doc.dirty());
+    CHECK_FALSE(carousel.apply());
     alternatives.pop_back();
     GhostCarousel two(board.doc, alternatives, measure);
     CHECK_FALSE(two.key("3"));
@@ -322,7 +342,7 @@ TEST_CASE("Checked steps share one Local AI history entry with byte-identical Un
     GhostCarousel carousel(doc, plans(), [&](auto& a, auto& b) {
         ++checks;
         return measure(a, b);
-    });
+    }, board.native());
     CHECK(checks == 3);
     CHECK_FALSE(carousel.toggle(9, false));
     CHECK_FALSE(carousel.tweak(9, 0));
@@ -335,10 +355,13 @@ TEST_CASE("Checked steps share one Local AI history entry with byte-identical Un
     CHECK(checks == 3);
     CHECK_FALSE(carousel.tweak(0, 0.6));
     CHECK_FALSE(carousel.tweak(1, 0.25));
-    REQUIRE(carousel.tweak(2, 3));
+    CHECK_FALSE(carousel.tweak(2, 3));
     CHECK(checks == 4);
     CHECK(carousel.current().badges.via_delta == 3);
-    REQUIRE(carousel.toggle(1, false));
+    const bool copper_only = carousel.toggle(1, false);
+    REQUIRE(carousel.current().review);
+    INFO(carousel.current().review->refusal());
+    REQUIRE(copper_only);
     REQUIRE(carousel.toggle(2, false));
     CHECK_FALSE(carousel.toggle(0, false));
     CHECK_FALSE(carousel.apply());
@@ -346,6 +369,9 @@ TEST_CASE("Checked steps share one Local AI history entry with byte-identical Un
     REQUIRE(carousel.toggle(2, true));
     CHECK_FALSE(doc.preview());
     CHECK_FALSE(doc.can_undo());
+    REQUIRE(carousel.current().review);
+    INFO(carousel.current().review->refusal());
+    REQUIRE(carousel.current().review->can_accept());
     const int previous = checks;
     REQUIRE(carousel.apply());
     CHECK(checks == previous + 1);
@@ -522,7 +548,8 @@ std::string replay() {
     if (!canvas.request(CanvasSurface::CommandBar, true) ||
         !dispatch_chip(index, sheet, [&](const auto& target) { output += target.pcb_3d.label(); }))
         throw std::runtime_error("No probe");
-    GhostCarousel carousel(board.doc, plans(), measure);
+    GhostCarousel carousel(board.doc, plans(), measure, board.native());
+    if (!carousel.toggle(1, false)) throw std::runtime_error(carousel.current().review ? carousel.current().review->refusal() : "No review");
     for (const auto& c : carousel.candidates()) output += c.plan.title + std::to_string(c.badges.via_delta);
     if (!carousel.apply()) throw std::runtime_error("No commit");
     output += board.doc.snapshot().design->board;

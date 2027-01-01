@@ -1182,6 +1182,7 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_ghost_review.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_multiboard_systems_page.cpp
@@ -1528,6 +1529,7 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_solder_thermal_jumper_audit.cpp)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
+      src/gui_ghost_review.cpp
       src/gui_local_ai_panel.cpp
       src/gui_order_check_panel.cpp
       src/gui_multiboard_systems_page.cpp

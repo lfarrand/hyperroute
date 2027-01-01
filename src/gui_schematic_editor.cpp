@@ -733,12 +733,17 @@ void GuiSchematicEditor::submit(Commands commands, std::string next_label) {
     execute(Action::Apply, doc_->preview(gesture_.file));
 }
 
-bool GuiSchematicEditor::apply_coach(const SchematicIntent& intent, const SchematicPatchProposal& patch) {
-    if (pending_ || intent.root != root_ || patch.revision != doc_->revision() ||
-        !apply_schematic_patch(*doc_, intent, patch)) return false;
+std::string GuiSchematicEditor::prepare_coach(const SchematicIntent& intent, const SchematicPatchProposal& patch) const {
+    auto copy = *doc_;
+    if (pending_ || intent.root != root_ || patch.revision != copy.revision() ||
+        !apply_schematic_patch(copy, intent, patch)) throw std::invalid_argument("The sheet changed. Check it again.");
+    return copy.files().at(root_);
+}
+
+void GuiSchematicEditor::replace_root(const std::string& bytes) {
+    doc_->replace_root(bytes);
     activate(Tool::Select);
     refresh();
-    return true;
 }
 
 void GuiSchematicEditor::undo() { execute(Action::Undo, doc_->preview_undo()); }
