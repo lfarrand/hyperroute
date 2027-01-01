@@ -74,6 +74,8 @@ TEST_CASE("Shared RL neck and series decoupler give the analytical two-port matr
     CHECK_THROWS(port_impedance(net, taps, 0));
     CHECK_THROWS(port_impedance(net, {taps[0], taps[0]}, 1));
     CHECK_THROWS(shared_return({1, {{1, 0, 0, 1e-9}}}, {{"a", 1, 1}}));
+    // This ratio loses significant digits in the voltage across the short link.
+    CHECK_THROWS(shared_return({2, {{1, 0, 1}, {1, 2, 1e-13}}}, {{"a", 2, 1}}));
 }
 
 TEST_CASE("Inductive ground bounce follows R I plus L dI/dt on both sides of ramp corners", "[item898]") {
@@ -89,6 +91,10 @@ TEST_CASE("Inductive ground bounce follows R I plus L dI/dt on both sides of ram
                   CHECK(row[1].droop_mv == Approx(bounce).margin(1e-8));
               });
     CHECK(count == 90);
+    // A rounded sum of start and rise must still fit at the last sample.
+    const Network r{1, {{0, 1, .01}}};
+    CHECK(transient(r, {{"tap", 1, 0, 1, .2, .1}}, .01, 30).worst.mv == Approx(10));
+    CHECK_THROWS(transient(r, {{"tap", 1, 0, 1, .2, .1}}, .01, 29));
 }
 
 Network bga() {
@@ -102,7 +108,8 @@ const std::vector<Port> groups{{"A", 3, 5, 1.5, 5e-9}, {"B", 4, 6, 1., 8e-9}};
 #ifndef _WIN32
 TEST_CASE("Live ngspice checks both BGA droop and ground waveforms", "[item898][ngspice]") {
     if (!std::getenv("KR_TEST_NGSPICE")) SKIP("Set KR_TEST_NGSPICE=1 with ngspice installed");
-    // Use only this fixed deck. Solve at 1 ps and resample at 100 ps.
+    // Use only this fixed deck. Use Gear 2 to damp voltage ringing at ramp corners.
+    // Limit the step to 2 ps and resample at 100 ps.
     auto* pipe = popen(R"deck(ngspice -n -b <<'END_DECK'
 Two pin groups with a common plane and return
 Vreg in 0 1
@@ -131,8 +138,9 @@ Lcb ncb cb .08n
 Cb cb 6 80n
 Ia 3 5 PWL(0 0 5n 1.5)
 Ib 4 6 PWL(0 0 8n 1)
+.options method=gear maxord=2
 .control
-tran 100p 50n 0 1p
+tran 100p 50n 0 2p
 let da = 1000*(1-v(3,5))
 let dbb = 1000*(1-v(4,6))
 let ga = 1000*v(5)
@@ -174,3 +182,163 @@ END_DECK
     CHECK(worst < .001);
 }
 #endif
+
+RoutedPairLeg routed_leg() {
+    const auto pcb = read_kicad_pcb(R"pcb((kicad_pcb (version 20260206) (generator "pcbnew")
+      (general (thickness 1.6))
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal))
+      (footprint "Source" (layer "F.Cu") (at 1 1)
+        (property "Reference" "U1")
+        (pad "1" smd rect (at 0 0) (size .3 .3) (layers "F.Cu") (net "D_P"))
+        (pad "2" smd rect (at 0 1) (size .3 .3) (layers "F.Cu") (net "D_N")))
+      (footprint "Load" (layer "B.Cu") (at 6 1)
+        (property "Reference" "U2")
+        (pad "1" smd rect (at 0 0) (size .3 .3) (layers "B.Cu") (net "D_P"))
+        (pad "2" smd rect (at 0 1) (size .3 .3) (layers "B.Cu") (net "D_N")))
+      (segment (start 1 1) (end 3 1) (width .2) (layer "F.Cu") (net "D_P") (uuid "s1"))
+      (via (at 3 1) (size .6) (drill .3) (layers "F.Cu" "B.Cu") (net "D_P") (uuid "v1"))
+      (segment (start 3 1) (end 6 1) (width .2) (layer "B.Cu") (net "D_P") (uuid "s2"))
+      (segment (start 1 2) (end 3 2) (width .2) (layer "F.Cu") (net "D_N") (uuid "n1"))
+      (via (at 3 2) (size .6) (drill .3) (layers "F.Cu" "B.Cu") (net "D_N") (uuid "vn"))
+      (segment (start 3 2) (end 6 2) (width .2) (layer "B.Cu") (net "D_N") (uuid "n2"))
+    ))pcb");
+    DiffPairIntent pair;
+    pair.name = "D";
+    pair.net_p = "D_P";
+    pair.net_n = "D_N";
+    return inspect_routed_diff_pair(pcb, pair).leg_p;
+}
+
+TEST_CASE("Pre-layout trial locates planted timing and stackup errors on routed copper", "[item898]") {
+    auto leg = routed_leg();
+    REQUIRE(leg.complete);
+    const Budget total{10, 50, 2, 85, 8};
+    std::vector<PlannedSection> plan{{"F.Cu", "", {1, 10, 1, 85, 5}},
+                                     {"F.Cu", "In1.Cu", {1, 4, 1, 85, 3}},
+                                     {"In1.Cu", "", {2, 20, 1, 85, 5}}};
+    std::vector<Section> models{{"s1", Kind::Trace, .75, 6, .5, 85},
+                                {"v1", Kind::Via, 1, 6, -1, 80},
+                                {"s2", Kind::Trace, .5, 5, 0, 85}};
+    const auto trial = compare_layout(total, plan, leg, models);
+    CHECK_FALSE(trial.order_changed);
+    CHECK(trial.layer_changes == std::vector<std::string>{"v1", "s2"});
+    CHECK(trial.measured.at(2).delay_ps == 15);
+    CHECK(trial.electrical.delay_ps == 33);
+    CHECK(trial.electrical.signed_skew_ps == 0);
+    const auto& errors = trial.electrical.overruns;
+    REQUIRE(errors.size() == 4);
+    CHECK(errors[0].id == "s1");
+    CHECK(errors[0].metric == "loss_db");
+    CHECK(errors[0].excess == .5);
+    CHECK(errors[1].metric == "delay_ps");
+    CHECK(errors[1].excess == 2);
+    CHECK(errors[2].id == "v1");
+    CHECK(errors[2].metric == "delay_ps");
+    CHECK(errors[2].excess == 2);
+    CHECK(errors[3].metric == "impedance_error_ohm");
+    CHECK(errors[3].excess == 2);
+    std::swap(models[0], models[2]);
+    CHECK(compare_layout(total, plan, leg, models).order_changed);
+    CHECK_THROWS(compare_layout(total, {}, leg, models));
+    leg.unused_via_count = 1;
+    CHECK_THROWS(compare_layout(total, plan, leg, models));
+    leg.unused_via_count = 0;
+    leg.spans.at(0).layer.clear();
+    CHECK_THROWS(compare_layout(total, plan, leg, models));
+}
+
+TEST_CASE("PDN7 boundaries require independent complete S-parameter models", "[item898]") {
+    for (auto link : {Link::Pcie7, Link::Cei224G, Link::Ddr5Cudimm}) {
+        const auto& p = profile(link);
+        CAPTURE(p.name);
+        CHECK(p.mask.source.table.starts_with("HyperRoute PDN7 r1"));
+        CHECK_FALSE(p.mask.source.revision.empty());
+        CHECK(p.modulation == (link == Link::Ddr5Cudimm ? "NRZ" : "PAM4"));
+        CHECK(p.mask.knots.back().ghz == p.gt_s / (link == Link::Ddr5Cudimm ? 2 : 4));
+        ChannelMeasurement m;
+        m.name = "lane";
+        m.impedance_ohm = *p.mask.impedance_ohm + *p.mask.tolerance_ohm;
+        m.signed_skew_ps = -*p.mask.skew_ps;
+        Model pkg{"package", p.mask.knots}, ch{"channel", p.mask.knots};
+        for (auto& point : pkg.samples) point.insertion_db = 0;
+        auto report = assess_report(link, pkg, ch, m);
+        REQUIRE(report.status == "pass");
+        REQUIRE(report.channel_checks.size() == 8);
+        CHECK(report.channel_checks.back().margin == 0);
+        CHECK(format_protocol_report_json(report).find(p.mask.source.revision) != std::string::npos);
+        CHECK(format_protocol_report_html(report).find(p.mask.source.table) != std::string::npos);
+        for (auto* model : {&pkg, &ch}) {
+            const auto original = *model;
+            for (auto& point : model->samples) {
+                const auto knot = point;
+                *point.insertion_db += .01;
+                CHECK(assess(link, pkg, ch, m) == Status::Fail);
+                point = knot;
+                *point.return_db -= .01;
+                CHECK(assess(link, pkg, ch, m) == Status::Fail);
+                point.insertion_db.reset();
+                CHECK(assess(link, pkg, ch, m) == Status::Unassessed);
+                point = knot;
+                point.return_db = std::numeric_limits<double>::infinity();
+                CHECK(assess(link, pkg, ch, m) == Status::Unassessed);
+                point = knot;
+            }
+            model->id = "  ";
+            CHECK(assess(link, pkg, ch, m) == Status::Unassessed);
+            *model = original;
+            model->samples[1].ghz = model->samples[0].ghz;
+            CHECK(assess(link, pkg, ch, m) == Status::Unassessed);
+            *model = original;
+            model->samples.clear();
+            CHECK(assess(link, pkg, ch, m) == Status::Unassessed);
+            *model = original;
+        }
+        CHECK(assess(link, pkg, pkg, m) == Status::Unassessed);
+        *m.impedance_ohm += .001;
+        CHECK(assess(link, pkg, ch, m) == Status::Fail);
+        m.impedance_ohm = p.mask.impedance_ohm;
+        *m.signed_skew_ps -= .001;
+        CHECK(assess(link, pkg, ch, m) == Status::Fail);
+        CHECK(assess(link, {}, ch, m) == Status::Unassessed);
+        CHECK(assess(link, pkg, {}, m) == Status::Unassessed);
+        pkg.samples[0].insertion_db = ch.samples[0].insertion_db = std::numeric_limits<double>::max();
+        CHECK(assess(link, pkg, ch, m) == Status::Unassessed);
+    }
+}
+
+TEST_CASE("Three serial and four-worker analyses have identical output bytes", "[item898]") {
+    auto run = [] {
+        std::ostringstream out;
+        out.imbue(std::locale::classic());
+        out << std::hexfloat;
+        for (const auto& row : shared_return(bga(), {{"cpu", 5, 1.5}, {"io", 6, 1}})) {
+            out << row.rail << row.total_mv;
+            for (const auto& [id, mv] : row.contribution_mv) out << id << mv;
+        }
+        for (const auto& row : port_impedance(bga(), groups, 3e6))
+            for (auto z : row) out << z;
+        const auto result = transient(bga(), groups, 5e-12, 4000, [&](double time, std::span<const Sample> row) {
+            out << time;
+            for (auto sample : row) out << sample.ground_mv << sample.droop_mv;
+        });
+        const auto& p = profile(Link::Pcie7);
+        ChannelMeasurement m;
+        m.impedance_ohm = 85;
+        m.signed_skew_ps = 0;
+        out << format_protocol_report_json(assess_report(p.link, {"p", p.mask.knots}, {"c", p.mask.knots}, m));
+        const auto trial = compare_route({1, 10, 1, 85, 5}, routed_leg(),
+                                         {{"s1", Kind::Trace, 1, 6, .5, 85}, {"v1", Kind::Via, 1, 6, -1, 80},
+                                          {"s2", Kind::Trace, .5, 5, 0, 85}});
+        for (const auto& over : trial.overruns) out << over.id << over.metric << over.excess;
+        out << result.worst.group << result.worst.mv << result.worst.time_s;
+        return out.str();
+    };
+    const auto expected = run();
+    for (int repeat = 0; repeat < 3; ++repeat) {
+        CHECK((run() == expected));
+        std::array<std::future<std::string>, 4> jobs;
+        for (auto& job : jobs) job = std::async(std::launch::async, run);
+        for (auto& job : jobs) CHECK((job.get() == expected));
+    }
+}
+} // namespace

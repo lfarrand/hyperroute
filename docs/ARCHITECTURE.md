@@ -616,6 +616,90 @@ The manifest preserves the tool diameter, barrel and tolerance contract,
 selective internal land removal, thermal counts and angles, and machining
 details that the board editor or CAM attributes may omit.
 
+## Shared returns and interface trials (item 898)
+
+Use the offline C++ API in `include/kr/multidomain_pdn_gen7.hpp`.
+`src/multidomain_pdn_gen7.cpp` implements the four checks.
+`include/kr/shared_return_pdn_pcie7.hpp` keeps the old include path.
+See `tests/test_multidomain_pdn_gen7.cpp` for the circuit and route examples.
+
+### Return voltage and pin groups
+
+Use node 0 for the ideal incremental reference.
+Give each shared neck, path around a slot, plane strip and via its own branch.
+Connect the branches at the physical junctions.
+Each branch has series R, L and C in ohms, henries and farads.
+Zero omits the component.
+Use at most 1,024 non-reference nodes and 1,024 transient or AC ports.
+
+- `shared_return` opens capacitors and shorts inductors at DC.
+  Give each remaining branch positive resistance.
+  Connect each node to the reference through a DC path.
+  The solver factors the nodal conductance matrix once.
+  It applies one rail current at a time.
+  Each tap reports the total and each rail contribution in mV.
+  Use zero current for a quiet observation tap.
+- `extracted_return` uses the original node indices of a `dc_drop::Network`.
+  Select the reference index explicitly.
+  The DC extractor checks the fill and calculates copper resistance at ambient temperature.
+  Use `thermal_return` for a balanced `DcNetSolveResult` with one return tap per supply.
+  For distributed loads, supply the individual tap currents with unique names.
+- `port_impedance` drives each supply and ground pair with one differential ampere.
+  Read the complex transfer impedance in ohms by observer row and driver column.
+  Select a positive frequency in Hz.
+  The AC solver rejects singular networks and zero branch impedance.
+- `transient` starts at zero incremental voltage and current.
+  Each load ramps to its final current and holds it.
+  The solver uses trapezoidal integration with two backward Euler half steps after slope changes.
+  Align ramp corners with the time grid.
+  Use at most ten million steps.
+  Halve the step to check convergence.
+  The observer receives signed droop (ground minus supply) and ground voltage in mV at each step.
+  The peak includes the unloaded state.
+
+Use linear lumped models below the first distributed resonance.
+The solver excludes mutual inductance, regulator control loops and thermal feedback.
+On POSIX, set `KR_TEST_NGSPICE=1` to run the live ngspice waveform test with `[item898]`.
+
+### Layout comparison
+
+Call `inspect_routed_diff_pair` to extract the route.
+Give `compare_layout` one complete, unbranched leg.
+Bind each planned section to one routed UUID in planned order.
+Supply the measured trace coefficients per mm and the via values per transition at one frequency.
+The comparison joins split spans and arc chords before it applies the local budgets.
+It reports order changes, layer and via span changes, and the measured sections.
+Each overrun gives the UUID, metric, actual value, limit and excess.
+An empty UUID identifies an end-to-end overrun.
+The comparison sums signed skew before it checks the absolute limit.
+It rejects missing or extra bindings.
+It does not infer electrical coefficients from geometry.
+
+### HyperRoute PDN7 revision 1
+
+The references identify the interface and rate.
+The limits below are HyperRoute engineering allocations.
+A pass covers only these checks.
+It gives no certificate of compliance.
+
+| Interface and reference | Rate | GHz | Maximum combined insertion loss (dB) | Minimum return loss per model (dB) | Maximum skew (ps) | Target and tolerance (ohms) |
+|---|---|---|---|---|---|---|
+| [PCI-SIG PCI Express 7.0 v1.0](https://pcisig.com/specifications/pcie-70-specification-version-03-now-available-members) | 128 GT/s PAM4 | 16, 32 | 18, 36 | 10, 6 | 1 | 85 ± 8.5 |
+| [OIF-FD-CEI-224G-01.0](https://www.oiforum.com/wp-content/uploads/OIF-FD-CEI-224G-01.0.pdf) | 224 Gb/s PAM4 | 28, 56 | 14, 28 | 10, 6 | 0.8 | 100 ± 10 |
+| [JEDEC PC5-6400 CUDIMM raw card C0](https://www.jedec.org/content/pc5-6400-cudimm-0) | 6,400 MT/s NRZ DQ | 1.6, 3.2 | 3, 6 | 12, 8 | 10 | 40 ± 4 |
+
+Give `assess_report` separate package and channel model IDs.
+Include both packages in the package model.
+Supply positive loss magnitudes from Sdd21 and Sdd11 for PAM4.
+Use S21 and S11 for single-ended DQ.
+Zero loss is valid.
+Use strictly increasing frequencies with a sample at each listed frequency.
+Supply route impedance and signed skew separately.
+Missing or invalid evidence gives `unassessed` before any limit check.
+Use the item 652 JSON or HTML exporter for the margins.
+The screen adds insertion losses in dB.
+It omits reflection interactions, equalization, receiver training and clock driver timing.
+
 ## Protocol compliance kits (item 652)
 
 Each kit checks one interface type offline. The result is an engineering screen.
@@ -9525,7 +9609,7 @@ for the current desktop workflow.
   `cset_xnet_templates.cpp`, `dynamic_phase_hud.cpp`, `dynamic_copper_healer.cpp`,
   `live_dfx_engine.cpp`, `dfa_4way_matrix.cpp`, `si_canvas_heatmaps.cpp`,
   `cad_console_strokes.cpp`, `context_properties_dock.cpp`, `scribble_trunk_router.cpp`,
-  `topological_sketch_router.cpp`, `shared_return_pdn_pcie7.cpp`,
+  `topological_sketch_router.cpp`, `multidomain_pdn_gen7.cpp`,
   `widebus_swizzle_opt.cpp`, `multiboard_system_matcher.cpp`,
   `thermal_bci_rom_fmu_idf.cpp`, `supply_chain_risk_msri.cpp`,
   `mbe_reqif_library_gov.cpp`, `project_git_sidebar.cpp`, `kicad11_schema_preserve.cpp`,
