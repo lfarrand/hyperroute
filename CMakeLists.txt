@@ -14,11 +14,14 @@ option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 8
 option(KR_ENABLE_GPU_MIS_HIP "Build optional HIP GPU MIS and fixed-point scoring backend for RX 9070 XT (item 83)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
-option(KR_APPLE_CPU_TRIAL "Test the Apple arm64 worker layout and Accelerate kernels (item 831)" OFF)
+# Item 831 did not clear the timing gate. Keep the candidate out of release builds.
+option(KR_APPLE_CPU_TRIAL "Test Arm64 worker alignment and Apple CPU kernels (item 831)" OFF)
 set(KR_NEON_DEFAULT OFF)
-if(KR_APPLE_CPU_TRIAL AND APPLE AND (CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|aarch64)$" OR
-                                    CMAKE_OSX_ARCHITECTURES MATCHES "arm64"))
-  set(KR_NEON_DEFAULT ON)
+if(KR_APPLE_CPU_TRIAL)
+  if((APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES "(^|;)arm64($|;)") OR
+     (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|ARM64|aarch64)$"))
+    set(KR_NEON_DEFAULT ON)
+  endif()
 endif()
 option(KR_EXACT_SIMD_NEON "Use Arm64 NEON for exact clearance and raster checks" ${KR_NEON_DEFAULT})
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
@@ -910,7 +913,7 @@ endif()
 if(APPLE AND CMAKE_OSX_ARCHITECTURES AND NOT CMAKE_OSX_ARCHITECTURES MATCHES "x86_64")
   set(KR_ARCH_X86_64 FALSE)
 endif()
-if(KR_APPLE_CPU_TRIAL AND APPLE)
+if(KR_APPLE_CPU_TRIAL)
   # All users of the worker types must use the same layout.
   target_compile_definitions(kr_core PUBLIC KR_APPLE_CPU_TRIAL=1)
 endif()

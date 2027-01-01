@@ -174,7 +174,7 @@ class WorkerPool {
         bool started = false;
         // Written by the worker inside a run, read by the caller between runs (run() waits for
         // every worker under done_m_ before it returns, which orders the two).
-#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+#if defined(KR_APPLE_CPU_TRIAL) && (defined(__aarch64__) || defined(_M_ARM64))
         alignas(detail::wave_line)
 #endif
         long long tasks = 0;

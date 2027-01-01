@@ -20,12 +20,11 @@
 #include "kr/ses_writer.hpp"
 #include "route_checks.hpp"
 #include "scheduler.hpp"
-#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__APPLE__) && defined(__aarch64__)
 #include "parallel_astar.hpp"
 #include <barrier>
 #include <pthread/qos.h>
 #endif
-
 
 using namespace kr;
 using krtest::BoardSpec;
@@ -123,9 +122,14 @@ PoolTotals pool_totals(const RouteResult& r) {
 }
 }  // namespace
 
-#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+#if defined(KR_APPLE_CPU_TRIAL) && defined(__APPLE__) && defined(__aarch64__)
 TEST_CASE("Apple wave workers use interactive QoS and preserve caller priority", "[pool][apple_wave]") {
-    STATIC_REQUIRE(alignof(detail::ShardedSearchState::Shard) == 128);
+    using Shard = detail::ShardedSearchState::Shard;
+    STATIC_REQUIRE(detail::KR_CACHE_LINE_SIZE == 128);
+    STATIC_REQUIRE(alignof(Shard) == 128);
+    const auto shards = std::make_unique<Shard[]>(2);
+    for (int i : {0, 1})
+        CHECK(reinterpret_cast<std::uintptr_t>(&shards[i].heap) % 128 == 0);
     REQUIRE(detail::default_wave_threads() == static_cast<int>(cq::performance_cores()));
     const auto caller = qos_class_self();
     WorkerPool pool(2);
@@ -138,13 +142,29 @@ TEST_CASE("Apple wave workers use interactive QoS and preserve caller priority",
     CHECK(worker == QOS_CLASS_USER_INTERACTIVE);
     CHECK(qos_class_self() == caller);
 
+    detail::SingleCcdPool search(2);
+    {
+        detail::SingleCcdPool::ActiveGuard active(&search, 2);
+        worker = QOS_CLASS_UNSPECIFIED;
+        search.dispatch([](void* out, int tid, int) {
+            if (tid != 0) *static_cast<qos_class_t*>(out) = qos_class_self();
+        }, &worker);
+    }
+    CHECK(worker == QOS_CLASS_USER_INTERACTIVE);
+    CHECK(qos_class_self() == caller);
+
     const auto board = grid_board();
     auto options = opts();
     options.threads = 0;
     options.batch_size = 16;
     const auto automatic = route_board(board, options);
     check_sound(board, automatic);
-    CHECK(pool_totals(automatic).workers_used <= cq::performance_cores());
+    CHECK(automatic.workers == std::min(static_cast<int>(cq::performance_cores()), 13));
+    options.threads = 8;
+    const auto explicit_count = route_board(board, options);
+    check_sound(board, explicit_count);
+    CHECK(explicit_count.workers == 8);
+    CHECK(session(board, automatic) == session(board, explicit_count));
     options.threads = 1;
     CHECK(session(board, automatic) == session(board, route_board(board, options)));
 }

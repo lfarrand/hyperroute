@@ -11,8 +11,19 @@
 #endif
 
 namespace kr::detail {
+#if defined(__aarch64__) || defined(_M_ARM64)
+inline constexpr std::size_t KR_CACHE_LINE_SIZE = 128;
+#else
+inline constexpr std::size_t KR_CACHE_LINE_SIZE = 64;
+#endif
+
+#ifdef KR_APPLE_CPU_TRIAL
+inline constexpr std::size_t wave_line = KR_CACHE_LINE_SIZE;
+#else
+inline constexpr std::size_t wave_line = 64;
+#endif
+
 #if defined(KR_APPLE_CPU_TRIAL) && defined(__APPLE__) && defined(__aarch64__)
-inline constexpr std::size_t wave_line = 128;
 
 // Read the core count once. The caller can still set an explicit thread count.
 inline int default_wave_threads() {
@@ -23,7 +34,6 @@ inline int default_wave_threads() {
 // Only change the priority of threads that the pool owns.
 inline void start_wave_worker() { cq::set_wave_qos(); }
 #else
-inline constexpr std::size_t wave_line = 64;
 inline int default_wave_threads() { return static_cast<int>(std::max(1u, std::thread::hardware_concurrency())); }
 inline void start_wave_worker() {}
 #endif

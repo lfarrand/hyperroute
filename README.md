@@ -164,6 +164,13 @@ ctest --test-dir build -C Release --output-on-failure --parallel 8
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
+To test the Arm64 CPU changes, use a new build directory.
+Pass `-DKR_APPLE_CPU_TRIAL=ON` to CMake. This trial enables NEON clearance
+and raster checks by default on Arm64. Pass `-DKR_EXACT_SIMD_NEON=OFF`
+to disable those checks. On Apple Silicon, the trial uses the fastest core
+group for the automatic worker limit. Use `--threads N` to override it.
+Standard builds leave both options off.
+
 The default build does not download an AI SDK. The release workflow builds the
 Local AI worker from the pinned lfarrand/llama.cpp source. Each release archive
 includes the worker, the CPU and GPU libraries, mtmd, ONNX Runtime and two CLI tools.

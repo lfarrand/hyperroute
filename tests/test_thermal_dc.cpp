@@ -33,6 +33,7 @@
 #include "kr/ses_writer.hpp"
 #include "kr/sexpr.hpp"
 #include "kr/thermal_dc.hpp"
+#include "apple_vector.hpp"
 #include "dc_cases.hpp"
 #include "strict_json.hpp"
 #include "kr/via_spans.hpp"
@@ -2739,6 +2740,22 @@ TEST_CASE("A heat source that only touches the board edge has no overlap", "[the
     CHECK(r.q_out_w == Approx(0.001));
     REQUIRE(r.parts.size() == 1);
     CHECK(r.parts.front().max_temp_c == r.thermal_result.temp_at(0, 5, 5));
+}
+
+TEST_CASE("Multigrid prolongation preserves repeated parents and the tile tail", "[apple_wave][thermal_dc]") {
+    const std::vector<double> error{0.125, -0.25, 1.5, -2.75, 0.375};
+    for (std::size_t n : {256, 257, 511, 512, 513}) {
+        std::vector<double> fine(n), expected(n);
+        std::vector<unsigned long> indices(n);
+        for (std::size_t i = 0; i < n; ++i) {
+            const auto parent = (i / 2) % error.size();
+            indices[i] = static_cast<unsigned long>(parent + 1);
+            fine[i] = static_cast<double>(i) / 13;
+            expected[i] = fine[i] + error[parent];
+        }
+        detail::prolongate(fine, indices, error);
+        CHECK(fine == expected);
+    }
 }
 
 TEST_CASE("Both multigrid methods resolve a copper to laminate transition", "[thermal_dc][item96][accuracy]") {

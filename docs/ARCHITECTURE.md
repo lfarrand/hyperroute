@@ -8546,21 +8546,37 @@ showed that the four scans used 2.78% of active samples. NEON checks four vertic
 wide tracks or vias at a time. It keeps the scalar callback order. Queries outside the 32-bit
 limits use the scalar reference.
 
-Item 831 adds an Apple arm64 trial. Set `KR_APPLE_CPU_TRIAL=ON` in a new build
-directory. This selects NEON by default in that build. Set `KR_EXACT_SIMD_NEON=OFF`
-to isolate the worker changes. The release default stays off until both Macs pass
-the timing test. The NEON raster path checks four circle cells at a time. It uses
-64-bit squares and keeps the strict and closed tests separate.
+Item 831 keeps both build options off in standard builds. The M5 Max trial
+did not meet the timing conditions. The M4 Pro check is open.
+Set `KR_APPLE_CPU_TRIAL=ON` in a fresh Arm64 build to enable both options.
+Set `KR_EXACT_SIMD_NEON=OFF` to use scalar clearance and raster checks.
+Set `KR_APPLE_CPU_TRIAL=OFF` to disable the worker and solver changes.
+The NEON raster path checks four circle cells at a time. It uses 64-bit
+squares. It keeps strict clearance and closed contact tests separate.
+Unpacked shapes and partial vectors use the scalar path.
 
-`src/apple_wave.hpp` sets the trial alignment to 128 bytes for each search context,
-open list, worker counter block and parallel A* shard. The default worker limit
-comes from `hw.perflevel0.physicalcpu`. An explicit thread count still applies.
+`src/apple_wave.hpp` sets `KR_CACHE_LINE_SIZE` to 128 bytes on Arm64 and
+64 bytes elsewhere. The trial aligns each Arm64 search context, open list,
+worker counter block and parallel A* shard. On Apple Silicon, the automatic
+worker limit comes from `hw.perflevel0.physicalcpu`. If the query fails, the
+pool uses the hardware thread count. An explicit thread count overrides
+the automatic limit. Batch, job, memory and shard limits still apply.
 Only pool threads request interactive QoS. The caller keeps its priority.
+macOS can still move a worker between cores.
 
-For thermal multigrid, Accelerate adds coarse corrections to grids with no fixed
-rows. Both Gauss-Seidel sweeps keep their order. The separate SPICE trial solves
-one sparse system per port. Accelerate selects the dense matrix kernel for
-`D - C X` at run time. The router does not use the Schur result.
+`src/apple_vector.hpp` uses Accelerate on Apple Silicon. Thermal multigrid
+adds coarse corrections to grids with at least 256 rows and no fixed rows.
+Both Gauss-Seidel sweeps keep their order. The analytical placer applies the
+star matrix to each pin coordinate vector. It sums pins in order. For nets
+with at least 256 pins, vDSP subtracts the mean and applies two scale factors.
+Smaller nets and other systems use scalar arithmetic.
+
+The separate SPICE trial in `src/sparse_lu_accelerate.cpp` reuses one real
+sparse factorization for all port columns. It passes the solutions to
+`src/apple_silicon_cpu_squeeze.cpp` for the dense update `D - C X`.
+Accelerate selects the matrix kernel at run time. The interface does not
+identify the instruction set. Other systems use the portable product.
+The trial does not change the SPICE waveform or any routing decision.
 
 On Arm64 the active level reads `neon` when enabled. An explicit scalar override selects the
 reference. The scalar scan rejects distant coordinates before squaring their differences.

@@ -1,0 +1,58 @@
+arm
+Filters: [golden],[apple_wave],[exact_simd],[exact_raster],[parallel_astar],[item96],[sparse_lu_accelerate],"CQ wave*","CQ dense*","Reference-free coordinate*","Part bounds apply*"
+Randomness seeded to: 482121153
+Performance cores 6
+Schur max error 8.88178e-16 smoother max error 0
+===============================================================================
+All tests passed (378339 assertions in 62 test cases)
+
+
+off
+Filters: [golden],[apple_wave],[exact_simd],[exact_raster],[parallel_astar],[item96],[sparse_lu_accelerate],"CQ wave*","CQ dense*","Reference-free coordinate*","Part bounds apply*"
+Randomness seeded to: 936500464
+Performance cores 6
+Schur max error 8.88178e-16 smoother max error 0
+===============================================================================
+All tests passed (211002 assertions in 62 test cases)
+
+
+default
+Filters: [golden],[apple_wave],[exact_simd],[exact_raster],[parallel_astar],[item96],[sparse_lu_accelerate],"CQ wave*","CQ dense*","Reference-free coordinate*","Part bounds apply*"
+Randomness seeded to: 2640287803
+Performance cores 6
+Schur max error 8.88178e-16 smoother max error 0
+===============================================================================
+All tests passed (210961 assertions in 61 test cases)
+
+
+asan
+Filters: [golden],[apple_wave],[exact_simd],[exact_raster],[parallel_astar],[item96],[sparse_lu_accelerate],"CQ wave*","CQ dense*","Reference-free coordinate*","Part bounds apply*"
+Randomness seeded to: 4186210744
+Performance cores 6
+Schur max error 8.88178e-16 smoother max error 0
+===============================================================================
+All tests passed (378339 assertions in 62 test cases)
+
+
+tsan
+Filters: [golden],[apple_wave],[exact_simd],[exact_raster],[parallel_astar],[item96],[sparse_lu_accelerate],"CQ wave*","CQ dense*","Reference-free coordinate*","Part bounds apply*"
+Randomness seeded to: 3258973486
+Performance cores 6
+Schur max error 8.88178e-16 smoother max error 0
+===============================================================================
+All tests passed (378339 assertions in 62 test cases)
+
+
+coverage
+Filters: [golden],[apple_wave],[exact_simd],[exact_raster],[parallel_astar],[item96],[sparse_lu_accelerate],"CQ wave*","CQ dense*","Reference-free coordinate*","Part bounds apply*"
+Randomness seeded to: 1491048121
+Performance cores 6
+Schur max error 8.88178e-16 smoother max error 0
+===============================================================================
+All tests passed (378339 assertions in 62 test cases)
+
+
+router_search.cpp 2438                 local_want = parallel_search_threads(opt_.threads);
+src 127 128
+tests 121 121
+all 248 249

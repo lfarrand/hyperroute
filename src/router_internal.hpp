@@ -1257,7 +1257,7 @@ private:
         bool forbid_on = false;
         bool forbid_any = false;  // something is barred in this series (see may_mark_unreachable)
         // Align the open list and each context in the worker array.
-#if defined(KR_APPLE_CPU_TRIAL) && defined(__aarch64__)
+#if defined(KR_APPLE_CPU_TRIAL) && (defined(__aarch64__) || defined(_M_ARM64))
         alignas(detail::wave_line)
 #endif
         detail::RadixHeap heap;  // open list (detail::heap_key)

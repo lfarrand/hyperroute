@@ -1,0 +1,4762 @@
+{
+  "StickHub": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 4.3e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "StickHub",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 1.0626,
+        "cpu_s": 1.5295,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 1.03705,
+        "expansions": 8840897,
+        "searches": 3906,
+        "connections_routed": 222,
+        "connections": 226,
+        "stopped_early": false,
+        "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+        "drift_s": 4e-06,
+        "full_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      {
+        "round": 1,
+        "board": "StickHub",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 1.0594,
+        "cpu_s": 1.5279,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 1.03293,
+        "expansions": 8840897,
+        "searches": 3906,
+        "connections_routed": 222,
+        "connections": 226,
+        "stopped_early": false,
+        "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+        "drift_s": 6e-06,
+        "full_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      {
+        "round": 2,
+        "board": "StickHub",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 1.0585,
+        "cpu_s": 1.5227,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 1.03287,
+        "expansions": 8840897,
+        "searches": 3906,
+        "connections_routed": 222,
+        "connections": 226,
+        "stopped_early": false,
+        "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+        "drift_s": 4e-06,
+        "full_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      {
+        "round": 2,
+        "board": "StickHub",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 1.0734,
+        "cpu_s": 1.5514,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 1.04718,
+        "expansions": 8840897,
+        "searches": 3906,
+        "connections_routed": 222,
+        "connections": 226,
+        "stopped_early": false,
+        "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+        "drift_s": 4e-06,
+        "full_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      {
+        "round": 3,
+        "board": "StickHub",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 1.068,
+        "cpu_s": 1.5339,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 1.04127,
+        "expansions": 8840897,
+        "searches": 3906,
+        "connections_routed": 222,
+        "connections": 226,
+        "stopped_early": false,
+        "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+        "drift_s": 6e-06,
+        "full_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      {
+        "round": 3,
+        "board": "StickHub",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 1.0643,
+        "cpu_s": 1.5292,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 1.03864,
+        "expansions": 8840897,
+        "searches": 3906,
+        "connections_routed": 222,
+        "connections": 226,
+        "stopped_early": false,
+        "session_sha256": "3eaa59b4ff475383029ee06acd0bcbf489e36f209d42d638a497c46e0c8ed529",
+        "drift_s": 5e-06,
+        "full_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      }
+    ]
+  },
+  "cap_chain": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": -3e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "cap_chain",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0093,
+        "cpu_s": 0.008,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00302671,
+        "expansions": 3252,
+        "searches": 4,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+        "drift_s": -1e-06,
+        "full_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      {
+        "round": 1,
+        "board": "cap_chain",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0093,
+        "cpu_s": 0.008,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00298238,
+        "expansions": 3252,
+        "searches": 4,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+        "drift_s": 0.0,
+        "full_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      {
+        "round": 2,
+        "board": "cap_chain",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0094,
+        "cpu_s": 0.0081,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00312567,
+        "expansions": 3252,
+        "searches": 4,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+        "drift_s": -0.0,
+        "full_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      {
+        "round": 2,
+        "board": "cap_chain",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0095,
+        "cpu_s": 0.0082,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00306829,
+        "expansions": 3252,
+        "searches": 4,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+        "drift_s": 1e-06,
+        "full_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      {
+        "round": 3,
+        "board": "cap_chain",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0093,
+        "cpu_s": 0.0081,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00303921,
+        "expansions": 3252,
+        "searches": 4,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+        "drift_s": -0.0,
+        "full_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      {
+        "round": 3,
+        "board": "cap_chain",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0092,
+        "cpu_s": 0.008,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00304638,
+        "expansions": 3252,
+        "searches": 4,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "e47d30e3761c0c978463745b3cf39a356d2ce19fa074775a5f9097581558ac31",
+        "drift_s": -1e-06,
+        "full_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      }
+    ]
+  },
+  "complex_hierarchy": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 6e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "complex_hierarchy",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1733,
+        "cpu_s": 0.2495,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.161995,
+        "expansions": 1029658,
+        "searches": 551,
+        "connections_routed": 112,
+        "connections": 112,
+        "stopped_early": false,
+        "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+        "drift_s": 1e-06,
+        "full_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      {
+        "round": 1,
+        "board": "complex_hierarchy",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1722,
+        "cpu_s": 0.247,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.160711,
+        "expansions": 1029658,
+        "searches": 551,
+        "connections_routed": 112,
+        "connections": 112,
+        "stopped_early": false,
+        "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+        "drift_s": 1e-06,
+        "full_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      {
+        "round": 2,
+        "board": "complex_hierarchy",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1733,
+        "cpu_s": 0.2488,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.16184,
+        "expansions": 1029658,
+        "searches": 551,
+        "connections_routed": 112,
+        "connections": 112,
+        "stopped_early": false,
+        "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+        "drift_s": 1e-06,
+        "full_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      {
+        "round": 2,
+        "board": "complex_hierarchy",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1746,
+        "cpu_s": 0.2504,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.163287,
+        "expansions": 1029658,
+        "searches": 551,
+        "connections_routed": 112,
+        "connections": 112,
+        "stopped_early": false,
+        "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+        "drift_s": 2e-06,
+        "full_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      {
+        "round": 3,
+        "board": "complex_hierarchy",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1732,
+        "cpu_s": 0.2486,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.161876,
+        "expansions": 1029658,
+        "searches": 551,
+        "connections_routed": 112,
+        "connections": 112,
+        "stopped_early": false,
+        "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+        "drift_s": 2e-06,
+        "full_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      {
+        "round": 3,
+        "board": "complex_hierarchy",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1725,
+        "cpu_s": 0.2475,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.161222,
+        "expansions": 1029658,
+        "searches": 551,
+        "connections_routed": 112,
+        "connections": 112,
+        "stopped_early": false,
+        "session_sha256": "76cb6a891b3eb42b6e4814eee0d1484f56e0d847b29bf1527b2e06261cf04edb",
+        "drift_s": 1e-06,
+        "full_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      }
+    ]
+  },
+  "ecc83-pp": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 1e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "ecc83-pp",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.015,
+        "cpu_s": 0.016,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00810521,
+        "expansions": 51955,
+        "searches": 35,
+        "connections_routed": 20,
+        "connections": 20,
+        "stopped_early": false,
+        "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+        "drift_s": -1e-06,
+        "full_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      {
+        "round": 1,
+        "board": "ecc83-pp",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0151,
+        "cpu_s": 0.0159,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00805192,
+        "expansions": 51955,
+        "searches": 35,
+        "connections_routed": 20,
+        "connections": 20,
+        "stopped_early": false,
+        "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+        "drift_s": 1e-06,
+        "full_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      {
+        "round": 2,
+        "board": "ecc83-pp",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0148,
+        "cpu_s": 0.0159,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00799683,
+        "expansions": 51955,
+        "searches": 35,
+        "connections_routed": 20,
+        "connections": 20,
+        "stopped_early": false,
+        "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+        "drift_s": -1e-06,
+        "full_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      {
+        "round": 2,
+        "board": "ecc83-pp",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.015,
+        "cpu_s": 0.0159,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00799692,
+        "expansions": 51955,
+        "searches": 35,
+        "connections_routed": 20,
+        "connections": 20,
+        "stopped_early": false,
+        "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+        "drift_s": 0.0,
+        "full_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      {
+        "round": 3,
+        "board": "ecc83-pp",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0153,
+        "cpu_s": 0.016,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0080365,
+        "expansions": 51955,
+        "searches": 35,
+        "connections_routed": 20,
+        "connections": 20,
+        "stopped_early": false,
+        "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+        "drift_s": -0.0,
+        "full_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      {
+        "round": 3,
+        "board": "ecc83-pp",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0155,
+        "cpu_s": 0.0162,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00812829,
+        "expansions": 51955,
+        "searches": 35,
+        "connections_routed": 20,
+        "connections": 20,
+        "stopped_early": false,
+        "session_sha256": "db4ccc615c964edc533f8c6633b4f81e93dc80db9eff6a6f85e5b6f066c729ab",
+        "drift_s": -0.0,
+        "full_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      }
+    ]
+  },
+  "esp_prog": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 5e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "esp_prog",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 0.107,
+        "cpu_s": 0.1351,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0991783,
+        "expansions": 882569,
+        "searches": 310,
+        "connections_routed": 45,
+        "connections": 46,
+        "stopped_early": false,
+        "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+        "drift_s": 0.0,
+        "full_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      {
+        "round": 1,
+        "board": "esp_prog",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 0.1069,
+        "cpu_s": 0.135,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0983552,
+        "expansions": 882569,
+        "searches": 310,
+        "connections_routed": 45,
+        "connections": 46,
+        "stopped_early": false,
+        "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+        "drift_s": -1e-06,
+        "full_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      {
+        "round": 2,
+        "board": "esp_prog",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 0.1059,
+        "cpu_s": 0.1341,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0978467,
+        "expansions": 882569,
+        "searches": 310,
+        "connections_routed": 45,
+        "connections": 46,
+        "stopped_early": false,
+        "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+        "drift_s": 0.0,
+        "full_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      {
+        "round": 2,
+        "board": "esp_prog",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 0.1066,
+        "cpu_s": 0.1346,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0989085,
+        "expansions": 882569,
+        "searches": 310,
+        "connections_routed": 45,
+        "connections": 46,
+        "stopped_early": false,
+        "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+        "drift_s": 1e-06,
+        "full_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      {
+        "round": 3,
+        "board": "esp_prog",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 0.1096,
+        "cpu_s": 0.1349,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0985233,
+        "expansions": 882569,
+        "searches": 310,
+        "connections_routed": 45,
+        "connections": 46,
+        "stopped_early": false,
+        "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+        "drift_s": 0.0,
+        "full_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      {
+        "round": 3,
+        "board": "esp_prog",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 0.106,
+        "cpu_s": 0.134,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0983087,
+        "expansions": 882569,
+        "searches": 310,
+        "connections_routed": 45,
+        "connections": 46,
+        "stopped_early": false,
+        "session_sha256": "c25af9e7a8af127b21d03da8026ff4a5b5db19bbf34daebe41d8a7f3e370d260",
+        "drift_s": 1e-06,
+        "full_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      }
+    ]
+  },
+  "fb_t2q_fresh": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.000559,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "fb_t2q_fresh",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 13.3499,
+        "cpu_s": 47.2054,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.3331,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 7e-05,
+        "full_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      {
+        "round": 1,
+        "board": "fb_t2q_fresh",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 13.3936,
+        "cpu_s": 47.3724,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.3764,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 6.9e-05,
+        "full_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_fresh",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 13.3301,
+        "cpu_s": 47.2829,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.3106,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 7e-05,
+        "full_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_fresh",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 13.3863,
+        "cpu_s": 47.4211,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.3695,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 7e-05,
+        "full_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_fresh",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 13.3899,
+        "cpu_s": 47.4961,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.3729,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 7e-05,
+        "full_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_fresh",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 13.8135,
+        "cpu_s": 49.3093,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.7965,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 7.2e-05,
+        "full_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      }
+    ]
+  },
+  "fb_t2q_human": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.000962,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "fb_t2q_human",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 10.2611,
+        "cpu_s": 43.9427,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 10.2441,
+        "expansions": 127439869,
+        "searches": 7663,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "534e45dd7db95c9718f60db4540f0ec2607d8341f99b047273d897286ed8371c",
+        "drift_s": 4.8e-05,
+        "full_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      {
+        "round": 1,
+        "board": "fb_t2q_human",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 10.2416,
+        "cpu_s": 43.8402,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 10.2247,
+        "expansions": 127439869,
+        "searches": 7663,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "534e45dd7db95c9718f60db4540f0ec2607d8341f99b047273d897286ed8371c",
+        "drift_s": 4.9e-05,
+        "full_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_human",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 10.1782,
+        "cpu_s": 43.6576,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 10.1609,
+        "expansions": 127439869,
+        "searches": 7663,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "534e45dd7db95c9718f60db4540f0ec2607d8341f99b047273d897286ed8371c",
+        "drift_s": 4.8e-05,
+        "full_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_human",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 10.6336,
+        "cpu_s": 45.7605,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 10.6166,
+        "expansions": 127439869,
+        "searches": 7663,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "534e45dd7db95c9718f60db4540f0ec2607d8341f99b047273d897286ed8371c",
+        "drift_s": 5.1e-05,
+        "full_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_human",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 10.3257,
+        "cpu_s": 44.176,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 10.3087,
+        "expansions": 127439869,
+        "searches": 7663,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "534e45dd7db95c9718f60db4540f0ec2607d8341f99b047273d897286ed8371c",
+        "drift_s": 4.9e-05,
+        "full_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_human",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 10.1794,
+        "cpu_s": 43.5438,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 10.1621,
+        "expansions": 127439869,
+        "searches": 7663,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "534e45dd7db95c9718f60db4540f0ec2607d8341f99b047273d897286ed8371c",
+        "drift_s": 0.000613,
+        "full_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      }
+    ]
+  },
+  "fb_t2q_pairs": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "fair",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.000549,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "fb_t2q_pairs",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 12.96,
+        "cpu_s": 45.2925,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.9433,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 6.7e-05,
+        "full_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      {
+        "round": 1,
+        "board": "fb_t2q_pairs",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 12.9235,
+        "cpu_s": 45.2668,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.9065,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 6.8e-05,
+        "full_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_pairs",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 12.969,
+        "cpu_s": 45.648,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.9507,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 6.8e-05,
+        "full_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_pairs",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 13.2155,
+        "cpu_s": 46.7128,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.1987,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 7e-05,
+        "full_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_pairs",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 13.2781,
+        "cpu_s": 46.8302,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.2612,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 6.9e-05,
+        "full_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_pairs",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 13.2912,
+        "cpu_s": 47.0673,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 13.2732,
+        "expansions": 155665937,
+        "searches": 8237,
+        "connections_routed": 115,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "9a1c0bd52ffff5392f6eaf36d9c7ce0f8d36ed270abc39f63f417b359f61f180",
+        "drift_s": 6.9e-05,
+        "full_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      }
+    ]
+  },
+  "fb_t2q_pairs2": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.000352,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "fb_t2q_pairs2",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 9.3153,
+        "cpu_s": 35.3977,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 9.29861,
+        "expansions": 117590150,
+        "searches": 6240,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "a17199d45fe33fd9b17e03047b9c9a89bab9defdc3421845901f9516b46265cb",
+        "drift_s": 4.4e-05,
+        "full_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      {
+        "round": 1,
+        "board": "fb_t2q_pairs2",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 9.2355,
+        "cpu_s": 35.1842,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 9.21928,
+        "expansions": 117590150,
+        "searches": 6240,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "a17199d45fe33fd9b17e03047b9c9a89bab9defdc3421845901f9516b46265cb",
+        "drift_s": 4.4e-05,
+        "full_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_pairs2",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 9.2828,
+        "cpu_s": 35.2838,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 9.26552,
+        "expansions": 117590150,
+        "searches": 6240,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "a17199d45fe33fd9b17e03047b9c9a89bab9defdc3421845901f9516b46265cb",
+        "drift_s": 4.4e-05,
+        "full_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      {
+        "round": 2,
+        "board": "fb_t2q_pairs2",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 9.3887,
+        "cpu_s": 35.6766,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 9.37212,
+        "expansions": 117590150,
+        "searches": 6240,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "a17199d45fe33fd9b17e03047b9c9a89bab9defdc3421845901f9516b46265cb",
+        "drift_s": 4.4e-05,
+        "full_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_pairs2",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 9.3563,
+        "cpu_s": 35.6381,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 9.34002,
+        "expansions": 117590150,
+        "searches": 6240,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "a17199d45fe33fd9b17e03047b9c9a89bab9defdc3421845901f9516b46265cb",
+        "drift_s": 4.5e-05,
+        "full_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      {
+        "round": 3,
+        "board": "fb_t2q_pairs2",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 9.3323,
+        "cpu_s": 35.5714,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 9.31583,
+        "expansions": 117590150,
+        "searches": 6240,
+        "connections_routed": 118,
+        "connections": 139,
+        "stopped_early": false,
+        "session_sha256": "a17199d45fe33fd9b17e03047b9c9a89bab9defdc3421845901f9516b46265cb",
+        "drift_s": 4.2e-05,
+        "full_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      }
+    ]
+  },
+  "flat_hierarchy": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 3.6e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "flat_hierarchy",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 1.0024,
+        "cpu_s": 1.37,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.981697,
+        "expansions": 5283367,
+        "searches": 1046,
+        "connections_routed": 127,
+        "connections": 127,
+        "stopped_early": false,
+        "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+        "drift_s": -1e-06,
+        "full_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      {
+        "round": 1,
+        "board": "flat_hierarchy",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.9767,
+        "cpu_s": 1.3434,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.955908,
+        "expansions": 5283367,
+        "searches": 1046,
+        "connections_routed": 127,
+        "connections": 127,
+        "stopped_early": false,
+        "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+        "drift_s": 4e-06,
+        "full_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      {
+        "round": 2,
+        "board": "flat_hierarchy",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.978,
+        "cpu_s": 1.344,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.95724,
+        "expansions": 5283367,
+        "searches": 1046,
+        "connections_routed": 127,
+        "connections": 127,
+        "stopped_early": false,
+        "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+        "drift_s": 2e-06,
+        "full_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      {
+        "round": 2,
+        "board": "flat_hierarchy",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.9887,
+        "cpu_s": 1.3568,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.966844,
+        "expansions": 5283367,
+        "searches": 1046,
+        "connections_routed": 127,
+        "connections": 127,
+        "stopped_early": false,
+        "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+        "drift_s": 5e-06,
+        "full_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      {
+        "round": 3,
+        "board": "flat_hierarchy",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.9826,
+        "cpu_s": 1.3505,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.961736,
+        "expansions": 5283367,
+        "searches": 1046,
+        "connections_routed": 127,
+        "connections": 127,
+        "stopped_early": false,
+        "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+        "drift_s": 5e-06,
+        "full_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      {
+        "round": 3,
+        "board": "flat_hierarchy",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.9824,
+        "cpu_s": 1.3504,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.96083,
+        "expansions": 5283367,
+        "searches": 1046,
+        "connections_routed": 127,
+        "connections": 127,
+        "stopped_early": false,
+        "session_sha256": "4b195c91bff0f70840dca758a6b372dd9e0e18903bde02036964abe0ee41419f",
+        "drift_s": 4e-06,
+        "full_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      }
+    ]
+  },
+  "glasgow_revC": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.000758,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "glasgow_revC",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 17.9982,
+        "cpu_s": 52.6096,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 17.8864,
+        "expansions": 233218779,
+        "searches": 33259,
+        "connections_routed": 807,
+        "connections": 879,
+        "stopped_early": false,
+        "session_sha256": "2961bd7f78923e5690e7dd9fcebfb3168018efe7291ae831c185dd07f58f87f3",
+        "drift_s": 9.4e-05,
+        "full_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      {
+        "round": 1,
+        "board": "glasgow_revC",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 17.9337,
+        "cpu_s": 52.4763,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 17.8244,
+        "expansions": 233218779,
+        "searches": 33259,
+        "connections_routed": 807,
+        "connections": 879,
+        "stopped_early": false,
+        "session_sha256": "2961bd7f78923e5690e7dd9fcebfb3168018efe7291ae831c185dd07f58f87f3",
+        "drift_s": 9.4e-05,
+        "full_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      {
+        "round": 2,
+        "board": "glasgow_revC",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 18.4446,
+        "cpu_s": 54.2008,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 18.3331,
+        "expansions": 233218779,
+        "searches": 33259,
+        "connections_routed": 807,
+        "connections": 879,
+        "stopped_early": false,
+        "session_sha256": "2961bd7f78923e5690e7dd9fcebfb3168018efe7291ae831c185dd07f58f87f3",
+        "drift_s": 9.6e-05,
+        "full_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      {
+        "round": 2,
+        "board": "glasgow_revC",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 18.0916,
+        "cpu_s": 52.9881,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 17.9792,
+        "expansions": 233218779,
+        "searches": 33259,
+        "connections_routed": 807,
+        "connections": 879,
+        "stopped_early": false,
+        "session_sha256": "2961bd7f78923e5690e7dd9fcebfb3168018efe7291ae831c185dd07f58f87f3",
+        "drift_s": 9.4e-05,
+        "full_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      {
+        "round": 3,
+        "board": "glasgow_revC",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 18.07,
+        "cpu_s": 52.9434,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 17.9576,
+        "expansions": 233218779,
+        "searches": 33259,
+        "connections_routed": 807,
+        "connections": 879,
+        "stopped_early": false,
+        "session_sha256": "2961bd7f78923e5690e7dd9fcebfb3168018efe7291ae831c185dd07f58f87f3",
+        "drift_s": 9.4e-05,
+        "full_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      {
+        "round": 3,
+        "board": "glasgow_revC",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 18.0506,
+        "cpu_s": 52.92,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 17.9391,
+        "expansions": 233218779,
+        "searches": 33259,
+        "connections_routed": 807,
+        "connections": 879,
+        "stopped_early": false,
+        "session_sha256": "2961bd7f78923e5690e7dd9fcebfb3168018efe7291ae831c185dd07f58f87f3",
+        "drift_s": 9.4e-05,
+        "full_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      }
+    ]
+  },
+  "haasoscope_pro_max_test": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.004466,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "haasoscope_pro_max_test",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 145.672,
+        "cpu_s": 534.3556,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 145.576,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000743,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 1,
+        "board": "haasoscope_pro_max_test",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 102.3774,
+        "cpu_s": 476.1587,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.286,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.00052,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 2,
+        "board": "haasoscope_pro_max_test",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 102.5303,
+        "cpu_s": 477.3664,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.468,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000523,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 2,
+        "board": "haasoscope_pro_max_test",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 111.2865,
+        "cpu_s": 516.7298,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 111.221,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000567,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 3,
+        "board": "haasoscope_pro_max_test",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 102.5468,
+        "cpu_s": 477.1306,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.483,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000523,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 3,
+        "board": "haasoscope_pro_max_test",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 102.7467,
+        "cpu_s": 478.2849,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.683,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000524,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      }
+    ]
+  },
+  "interf_u": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 9.3e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "interf_u",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 2.458,
+        "cpu_s": 6.0995,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 2.44197,
+        "expansions": 32889047,
+        "searches": 6062,
+        "connections_routed": 198,
+        "connections": 200,
+        "stopped_early": false,
+        "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+        "drift_s": 1.2e-05,
+        "full_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      {
+        "round": 1,
+        "board": "interf_u",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 2.4521,
+        "cpu_s": 6.0874,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 2.43599,
+        "expansions": 32889047,
+        "searches": 6062,
+        "connections_routed": 198,
+        "connections": 200,
+        "stopped_early": false,
+        "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+        "drift_s": 1.1e-05,
+        "full_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      {
+        "round": 2,
+        "board": "interf_u",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 2.4299,
+        "cpu_s": 6.0198,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 2.41367,
+        "expansions": 32889047,
+        "searches": 6062,
+        "connections_routed": 198,
+        "connections": 200,
+        "stopped_early": false,
+        "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+        "drift_s": 1.2e-05,
+        "full_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      {
+        "round": 2,
+        "board": "interf_u",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 2.4613,
+        "cpu_s": 6.1185,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 2.44532,
+        "expansions": 32889047,
+        "searches": 6062,
+        "connections_routed": 198,
+        "connections": 200,
+        "stopped_early": false,
+        "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+        "drift_s": 1.1e-05,
+        "full_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      {
+        "round": 3,
+        "board": "interf_u",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 2.4353,
+        "cpu_s": 6.0271,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 2.41906,
+        "expansions": 32889047,
+        "searches": 6062,
+        "connections_routed": 198,
+        "connections": 200,
+        "stopped_early": false,
+        "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+        "drift_s": 1e-05,
+        "full_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      {
+        "round": 3,
+        "board": "interf_u",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 2.4485,
+        "cpu_s": 6.0766,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 2.43225,
+        "expansions": 32889047,
+        "searches": 6062,
+        "connections_routed": 198,
+        "connections": 200,
+        "stopped_early": false,
+        "session_sha256": "e1d82c435c762a627b27a1cfdbbb01478613619da4dbff31e7bdf7527040c59b",
+        "drift_s": 1.1e-05,
+        "full_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      }
+    ]
+  },
+  "kit-dev-coldfire-xilinx_5213": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.00086,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 20.2946,
+        "cpu_s": 70.3053,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 20.2063,
+        "expansions": 251654514,
+        "searches": 15586,
+        "connections_routed": 534,
+        "connections": 534,
+        "stopped_early": false,
+        "session_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "drift_s": 0.000103,
+        "full_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      {
+        "round": 1,
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 20.3347,
+        "cpu_s": 70.5255,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 20.2455,
+        "expansions": 251654514,
+        "searches": 15586,
+        "connections_routed": 534,
+        "connections": 534,
+        "stopped_early": false,
+        "session_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "drift_s": 0.000105,
+        "full_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      {
+        "round": 2,
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 20.3804,
+        "cpu_s": 70.7144,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 20.2921,
+        "expansions": 251654514,
+        "searches": 15586,
+        "connections_routed": 534,
+        "connections": 534,
+        "stopped_early": false,
+        "session_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "drift_s": 0.000107,
+        "full_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      {
+        "round": 2,
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 21.2016,
+        "cpu_s": 73.2906,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 21.1116,
+        "expansions": 251654514,
+        "searches": 15586,
+        "connections_routed": 534,
+        "connections": 534,
+        "stopped_early": false,
+        "session_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "drift_s": 0.00011,
+        "full_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      {
+        "round": 3,
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 20.7584,
+        "cpu_s": 72.2237,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 20.6682,
+        "expansions": 251654514,
+        "searches": 15586,
+        "connections_routed": 534,
+        "connections": 534,
+        "stopped_early": false,
+        "session_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "drift_s": 0.000109,
+        "full_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      {
+        "round": 3,
+        "board": "kit-dev-coldfire-xilinx_5213",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 20.6984,
+        "cpu_s": 72.01,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 20.6074,
+        "expansions": 251654514,
+        "searches": 15586,
+        "connections_routed": 534,
+        "connections": 534,
+        "stopped_early": false,
+        "session_sha256": "dd8dfaaf8f52caecf75bfbe57d64f36407c2eca78373d7913e0499ce0dc9b273",
+        "drift_s": 0.000108,
+        "full_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      }
+    ]
+  },
+  "lvds_converter_dualclk": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 7e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "lvds_converter_dualclk",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1682,
+        "cpu_s": 0.2274,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.159376,
+        "expansions": 1547820,
+        "searches": 347,
+        "connections_routed": 54,
+        "connections": 54,
+        "stopped_early": false,
+        "session_sha256": "0460373ef0dd941d0cd64f8ef63cc55aa1f6fbdbcb08624ee9cf6a536fac0377",
+        "drift_s": 1e-06,
+        "full_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      {
+        "round": 1,
+        "board": "lvds_converter_dualclk",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1706,
+        "cpu_s": 0.2271,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.158827,
+        "expansions": 1547820,
+        "searches": 347,
+        "connections_routed": 54,
+        "connections": 54,
+        "stopped_early": false,
+        "session_sha256": "0460373ef0dd941d0cd64f8ef63cc55aa1f6fbdbcb08624ee9cf6a536fac0377",
+        "drift_s": 1e-06,
+        "full_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      {
+        "round": 2,
+        "board": "lvds_converter_dualclk",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1668,
+        "cpu_s": 0.2259,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.158529,
+        "expansions": 1547820,
+        "searches": 347,
+        "connections_routed": 54,
+        "connections": 54,
+        "stopped_early": false,
+        "session_sha256": "0460373ef0dd941d0cd64f8ef63cc55aa1f6fbdbcb08624ee9cf6a536fac0377",
+        "drift_s": 1e-06,
+        "full_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      {
+        "round": 2,
+        "board": "lvds_converter_dualclk",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1769,
+        "cpu_s": 0.2376,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.167809,
+        "expansions": 1547820,
+        "searches": 347,
+        "connections_routed": 54,
+        "connections": 54,
+        "stopped_early": false,
+        "session_sha256": "0460373ef0dd941d0cd64f8ef63cc55aa1f6fbdbcb08624ee9cf6a536fac0377",
+        "drift_s": 1e-06,
+        "full_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      {
+        "round": 3,
+        "board": "lvds_converter_dualclk",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1692,
+        "cpu_s": 0.2291,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.160467,
+        "expansions": 1547820,
+        "searches": 347,
+        "connections_routed": 54,
+        "connections": 54,
+        "stopped_early": false,
+        "session_sha256": "0460373ef0dd941d0cd64f8ef63cc55aa1f6fbdbcb08624ee9cf6a536fac0377",
+        "drift_s": 1e-06,
+        "full_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      {
+        "round": 3,
+        "board": "lvds_converter_dualclk",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1672,
+        "cpu_s": 0.2271,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.15867,
+        "expansions": 1547820,
+        "searches": 347,
+        "connections_routed": 54,
+        "connections": 54,
+        "stopped_early": false,
+        "session_sha256": "0460373ef0dd941d0cd64f8ef63cc55aa1f6fbdbcb08624ee9cf6a536fac0377",
+        "drift_s": 1e-06,
+        "full_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      }
+    ]
+  },
+  "multichannel_mixer-unrouted": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 1.6e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "multichannel_mixer-unrouted",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.3962,
+        "cpu_s": 0.7656,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.382971,
+        "expansions": 4342918,
+        "searches": 1202,
+        "connections_routed": 160,
+        "connections": 160,
+        "stopped_early": false,
+        "session_sha256": "74072440fddc2f3cb21cfac25637a4b5be73049a62cca7b99c016a62c727dc0c",
+        "drift_s": 1e-06,
+        "full_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      {
+        "round": 1,
+        "board": "multichannel_mixer-unrouted",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.3943,
+        "cpu_s": 0.7624,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.380906,
+        "expansions": 4342918,
+        "searches": 1202,
+        "connections_routed": 160,
+        "connections": 160,
+        "stopped_early": false,
+        "session_sha256": "74072440fddc2f3cb21cfac25637a4b5be73049a62cca7b99c016a62c727dc0c",
+        "drift_s": 1e-06,
+        "full_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      {
+        "round": 2,
+        "board": "multichannel_mixer-unrouted",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.3939,
+        "cpu_s": 0.7649,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.380545,
+        "expansions": 4342918,
+        "searches": 1202,
+        "connections_routed": 160,
+        "connections": 160,
+        "stopped_early": false,
+        "session_sha256": "74072440fddc2f3cb21cfac25637a4b5be73049a62cca7b99c016a62c727dc0c",
+        "drift_s": 1e-06,
+        "full_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      {
+        "round": 2,
+        "board": "multichannel_mixer-unrouted",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.3958,
+        "cpu_s": 0.7653,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.382632,
+        "expansions": 4342918,
+        "searches": 1202,
+        "connections_routed": 160,
+        "connections": 160,
+        "stopped_early": false,
+        "session_sha256": "74072440fddc2f3cb21cfac25637a4b5be73049a62cca7b99c016a62c727dc0c",
+        "drift_s": 1e-06,
+        "full_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      {
+        "round": 3,
+        "board": "multichannel_mixer-unrouted",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.3985,
+        "cpu_s": 0.7674,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.384994,
+        "expansions": 4342918,
+        "searches": 1202,
+        "connections_routed": 160,
+        "connections": 160,
+        "stopped_early": false,
+        "session_sha256": "74072440fddc2f3cb21cfac25637a4b5be73049a62cca7b99c016a62c727dc0c",
+        "drift_s": 1e-06,
+        "full_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      {
+        "round": 3,
+        "board": "multichannel_mixer-unrouted",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.3927,
+        "cpu_s": 0.7603,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.379518,
+        "expansions": 4342918,
+        "searches": 1202,
+        "connections_routed": 160,
+        "connections": 160,
+        "stopped_early": false,
+        "session_sha256": "74072440fddc2f3cb21cfac25637a4b5be73049a62cca7b99c016a62c727dc0c",
+        "drift_s": 2e-06,
+        "full_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      }
+    ]
+  },
+  "orangecrab_ext_pll": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "fair",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.00049,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "orangecrab_ext_pll",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 12.5769,
+        "cpu_s": 53.9721,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.5315,
+        "expansions": 220780953,
+        "searches": 21259,
+        "connections_routed": 547,
+        "connections": 740,
+        "stopped_early": false,
+        "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+        "drift_s": 6.6e-05,
+        "full_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      {
+        "round": 1,
+        "board": "orangecrab_ext_pll",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 12.5212,
+        "cpu_s": 53.642,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.4758,
+        "expansions": 220780953,
+        "searches": 21259,
+        "connections_routed": 547,
+        "connections": 740,
+        "stopped_early": false,
+        "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+        "drift_s": 6.5e-05,
+        "full_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      {
+        "round": 2,
+        "board": "orangecrab_ext_pll",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 12.9231,
+        "cpu_s": 55.5592,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.8775,
+        "expansions": 220780953,
+        "searches": 21259,
+        "connections_routed": 547,
+        "connections": 740,
+        "stopped_early": false,
+        "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+        "drift_s": 6.8e-05,
+        "full_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      {
+        "round": 2,
+        "board": "orangecrab_ext_pll",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 12.6248,
+        "cpu_s": 54.2111,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.579,
+        "expansions": 220780953,
+        "searches": 21259,
+        "connections_routed": 547,
+        "connections": 740,
+        "stopped_early": false,
+        "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+        "drift_s": 6.6e-05,
+        "full_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      {
+        "round": 3,
+        "board": "orangecrab_ext_pll",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 12.792,
+        "cpu_s": 55.1136,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.7464,
+        "expansions": 220780953,
+        "searches": 21259,
+        "connections_routed": 547,
+        "connections": 740,
+        "stopped_early": false,
+        "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+        "drift_s": 6.6e-05,
+        "full_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      {
+        "round": 3,
+        "board": "orangecrab_ext_pll",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 12.7644,
+        "cpu_s": 54.9378,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 12.7186,
+        "expansions": 220780953,
+        "searches": 21259,
+        "connections_routed": 547,
+        "connections": 740,
+        "stopped_early": false,
+        "session_sha256": "b54107887c7b933546f2c84ddbe8a09fb116e7f98ebacbd0d65db668ac34e6c1",
+        "drift_s": 6.6e-05,
+        "full_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      }
+    ]
+  },
+  "pic_programmer": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 1.9e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "pic_programmer",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.4494,
+        "cpu_s": 0.6535,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.433836,
+        "expansions": 3247439,
+        "searches": 1047,
+        "connections_routed": 125,
+        "connections": 125,
+        "stopped_early": false,
+        "session_sha256": "b69ba62d89eafc6263c2b31bcf92fe7c684e167703479e98e4bb6205c19c8ced",
+        "drift_s": 2e-06,
+        "full_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      {
+        "round": 1,
+        "board": "pic_programmer",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.4454,
+        "cpu_s": 0.6495,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.430131,
+        "expansions": 3247439,
+        "searches": 1047,
+        "connections_routed": 125,
+        "connections": 125,
+        "stopped_early": false,
+        "session_sha256": "b69ba62d89eafc6263c2b31bcf92fe7c684e167703479e98e4bb6205c19c8ced",
+        "drift_s": 2e-06,
+        "full_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      {
+        "round": 2,
+        "board": "pic_programmer",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.4431,
+        "cpu_s": 0.6472,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.427668,
+        "expansions": 3247439,
+        "searches": 1047,
+        "connections_routed": 125,
+        "connections": 125,
+        "stopped_early": false,
+        "session_sha256": "b69ba62d89eafc6263c2b31bcf92fe7c684e167703479e98e4bb6205c19c8ced",
+        "drift_s": 2e-06,
+        "full_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      {
+        "round": 2,
+        "board": "pic_programmer",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.4484,
+        "cpu_s": 0.6538,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.433108,
+        "expansions": 3247439,
+        "searches": 1047,
+        "connections_routed": 125,
+        "connections": 125,
+        "stopped_early": false,
+        "session_sha256": "b69ba62d89eafc6263c2b31bcf92fe7c684e167703479e98e4bb6205c19c8ced",
+        "drift_s": 2e-06,
+        "full_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      {
+        "round": 3,
+        "board": "pic_programmer",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.4534,
+        "cpu_s": 0.6598,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.437995,
+        "expansions": 3247439,
+        "searches": 1047,
+        "connections_routed": 125,
+        "connections": 125,
+        "stopped_early": false,
+        "session_sha256": "b69ba62d89eafc6263c2b31bcf92fe7c684e167703479e98e4bb6205c19c8ced",
+        "drift_s": 2e-06,
+        "full_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      {
+        "round": 3,
+        "board": "pic_programmer",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.4527,
+        "cpu_s": 0.6589,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.437375,
+        "expansions": 3247439,
+        "searches": 1047,
+        "connections_routed": 125,
+        "connections": 125,
+        "stopped_early": false,
+        "session_sha256": "b69ba62d89eafc6263c2b31bcf92fe7c684e167703479e98e4bb6205c19c8ced",
+        "drift_s": 2e-06,
+        "full_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      }
+    ]
+  },
+  "qfn_csi_underpad_diff": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 3e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "qfn_csi_underpad_diff",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1395,
+        "cpu_s": 0.162,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.132028,
+        "expansions": 1511886,
+        "searches": 37,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+        "drift_s": 1e-06,
+        "full_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      {
+        "round": 1,
+        "board": "qfn_csi_underpad_diff",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1391,
+        "cpu_s": 0.1615,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.131896,
+        "expansions": 1511886,
+        "searches": 37,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+        "drift_s": 1e-06,
+        "full_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      {
+        "round": 2,
+        "board": "qfn_csi_underpad_diff",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1416,
+        "cpu_s": 0.1636,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.133737,
+        "expansions": 1511886,
+        "searches": 37,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+        "drift_s": 1e-06,
+        "full_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      {
+        "round": 2,
+        "board": "qfn_csi_underpad_diff",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1449,
+        "cpu_s": 0.1672,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.137035,
+        "expansions": 1511886,
+        "searches": 37,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+        "drift_s": 0.0,
+        "full_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      {
+        "round": 3,
+        "board": "qfn_csi_underpad_diff",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1401,
+        "cpu_s": 0.1624,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.132673,
+        "expansions": 1511886,
+        "searches": 37,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+        "drift_s": 0.0,
+        "full_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      {
+        "round": 3,
+        "board": "qfn_csi_underpad_diff",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1402,
+        "cpu_s": 0.1624,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.132942,
+        "expansions": 1511886,
+        "searches": 37,
+        "connections_routed": 4,
+        "connections": 4,
+        "stopped_early": false,
+        "session_sha256": "c10228942541cd812b256f3484c44a1ba04a950e7af97a0d8ad3ed289887f07c",
+        "drift_s": 3e-06,
+        "full_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      }
+    ]
+  },
+  "qfn_diffpair_escape": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 1e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "qfn_diffpair_escape",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.009,
+        "cpu_s": 0.0069,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00252771,
+        "expansions": 4,
+        "searches": 1,
+        "connections_routed": 1,
+        "connections": 1,
+        "stopped_early": false,
+        "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+        "drift_s": -0.0,
+        "full_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      {
+        "round": 1,
+        "board": "qfn_diffpair_escape",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0095,
+        "cpu_s": 0.0074,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00259283,
+        "expansions": 4,
+        "searches": 1,
+        "connections_routed": 1,
+        "connections": 1,
+        "stopped_early": false,
+        "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+        "drift_s": -0.0,
+        "full_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      {
+        "round": 2,
+        "board": "qfn_diffpair_escape",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0086,
+        "cpu_s": 0.0067,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00249179,
+        "expansions": 4,
+        "searches": 1,
+        "connections_routed": 1,
+        "connections": 1,
+        "stopped_early": false,
+        "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+        "drift_s": -1e-06,
+        "full_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      {
+        "round": 2,
+        "board": "qfn_diffpair_escape",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.009,
+        "cpu_s": 0.0069,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.0025445,
+        "expansions": 4,
+        "searches": 1,
+        "connections_routed": 1,
+        "connections": 1,
+        "stopped_early": false,
+        "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+        "drift_s": -0.0,
+        "full_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      {
+        "round": 3,
+        "board": "qfn_diffpair_escape",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.009,
+        "cpu_s": 0.007,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.002557,
+        "expansions": 4,
+        "searches": 1,
+        "connections_routed": 1,
+        "connections": 1,
+        "stopped_early": false,
+        "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+        "drift_s": 1e-06,
+        "full_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      {
+        "round": 3,
+        "board": "qfn_diffpair_escape",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0087,
+        "cpu_s": 0.0069,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00257704,
+        "expansions": 4,
+        "searches": 1,
+        "connections_routed": 1,
+        "connections": 1,
+        "stopped_early": false,
+        "session_sha256": "161ee78f642c1e563e4ef797aec867d0512fedb0bd18d9cd14ad082cc73aadb6",
+        "drift_s": -0.0,
+        "full_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      }
+    ]
+  },
+  "qfn_interior_pads": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 2e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "qfn_interior_pads",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0092,
+        "cpu_s": 0.0073,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00284383,
+        "expansions": 38,
+        "searches": 3,
+        "connections_routed": 3,
+        "connections": 3,
+        "stopped_early": false,
+        "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+        "drift_s": -1e-06,
+        "full_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      {
+        "round": 1,
+        "board": "qfn_interior_pads",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0094,
+        "cpu_s": 0.0075,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00289508,
+        "expansions": 38,
+        "searches": 3,
+        "connections_routed": 3,
+        "connections": 3,
+        "stopped_early": false,
+        "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+        "drift_s": -1e-06,
+        "full_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      {
+        "round": 2,
+        "board": "qfn_interior_pads",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0092,
+        "cpu_s": 0.0074,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00295288,
+        "expansions": 38,
+        "searches": 3,
+        "connections_routed": 3,
+        "connections": 3,
+        "stopped_early": false,
+        "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+        "drift_s": -1e-06,
+        "full_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      {
+        "round": 2,
+        "board": "qfn_interior_pads",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0091,
+        "cpu_s": 0.0073,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00289396,
+        "expansions": 38,
+        "searches": 3,
+        "connections_routed": 3,
+        "connections": 3,
+        "stopped_early": false,
+        "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+        "drift_s": -1e-06,
+        "full_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      {
+        "round": 3,
+        "board": "qfn_interior_pads",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.009,
+        "cpu_s": 0.0072,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00288,
+        "expansions": 38,
+        "searches": 3,
+        "connections_routed": 3,
+        "connections": 3,
+        "stopped_early": false,
+        "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+        "drift_s": -2e-06,
+        "full_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      {
+        "round": 3,
+        "board": "qfn_interior_pads",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0094,
+        "cpu_s": 0.0074,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00291129,
+        "expansions": 38,
+        "searches": 3,
+        "connections_routed": 3,
+        "connections": 3,
+        "stopped_early": false,
+        "session_sha256": "949f6fa61885bc21110a7e23b6bc0c8f44711fb2a15265a995450bc5d875df2a",
+        "drift_s": 0.0,
+        "full_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      }
+    ]
+  },
+  "qfn_underpad_coupling": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": -1e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "qfn_underpad_coupling",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0097,
+        "cpu_s": 0.0069,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00216558,
+        "expansions": 0,
+        "searches": 0,
+        "connections_routed": 0,
+        "connections": 0,
+        "stopped_early": false,
+        "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+        "drift_s": -1e-06,
+        "full_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      {
+        "round": 1,
+        "board": "qfn_underpad_coupling",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.009,
+        "cpu_s": 0.0068,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00214337,
+        "expansions": 0,
+        "searches": 0,
+        "connections_routed": 0,
+        "connections": 0,
+        "stopped_early": false,
+        "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+        "drift_s": -1e-06,
+        "full_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      {
+        "round": 2,
+        "board": "qfn_underpad_coupling",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.009,
+        "cpu_s": 0.0068,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00207187,
+        "expansions": 0,
+        "searches": 0,
+        "connections_routed": 0,
+        "connections": 0,
+        "stopped_early": false,
+        "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+        "drift_s": 0.0,
+        "full_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      {
+        "round": 2,
+        "board": "qfn_underpad_coupling",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0099,
+        "cpu_s": 0.0078,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00217412,
+        "expansions": 0,
+        "searches": 0,
+        "connections_routed": 0,
+        "connections": 0,
+        "stopped_early": false,
+        "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+        "drift_s": 1e-06,
+        "full_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      {
+        "round": 3,
+        "board": "qfn_underpad_coupling",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.0086,
+        "cpu_s": 0.0063,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.002148,
+        "expansions": 0,
+        "searches": 0,
+        "connections_routed": 0,
+        "connections": 0,
+        "stopped_early": false,
+        "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+        "drift_s": -1e-06,
+        "full_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      {
+        "round": 3,
+        "board": "qfn_underpad_coupling",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.0084,
+        "cpu_s": 0.0063,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.00209092,
+        "expansions": 0,
+        "searches": 0,
+        "connections_routed": 0,
+        "connections": 0,
+        "stopped_early": false,
+        "session_sha256": "79f21e7192b4685b752a0af17246980db8ddcb1d23fde26c1098fd5327c382a6",
+        "drift_s": -0.0,
+        "full_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      }
+    ]
+  },
+  "rp2350_fpga_eensy_prePlane": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.000194,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "rp2350_fpga_eensy_prePlane",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 5.0309,
+        "cpu_s": 19.4436,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 5.00696,
+        "expansions": 98788999,
+        "searches": 14958,
+        "connections_routed": 193,
+        "connections": 241,
+        "stopped_early": false,
+        "session_sha256": "cacb17b1208e01d3dbf1870f3dbd734d9b8e354271cad9eb070db509c5b85f56",
+        "drift_s": 2.5e-05,
+        "full_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      {
+        "round": 1,
+        "board": "rp2350_fpga_eensy_prePlane",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 5.055,
+        "cpu_s": 19.5487,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 5.0302,
+        "expansions": 98788999,
+        "searches": 14958,
+        "connections_routed": 193,
+        "connections": 241,
+        "stopped_early": false,
+        "session_sha256": "cacb17b1208e01d3dbf1870f3dbd734d9b8e354271cad9eb070db509c5b85f56",
+        "drift_s": 2.4e-05,
+        "full_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      {
+        "round": 2,
+        "board": "rp2350_fpga_eensy_prePlane",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 5.0695,
+        "cpu_s": 19.619,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 5.04524,
+        "expansions": 98788999,
+        "searches": 14958,
+        "connections_routed": 193,
+        "connections": 241,
+        "stopped_early": false,
+        "session_sha256": "cacb17b1208e01d3dbf1870f3dbd734d9b8e354271cad9eb070db509c5b85f56",
+        "drift_s": 2.5e-05,
+        "full_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      {
+        "round": 2,
+        "board": "rp2350_fpga_eensy_prePlane",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 5.09,
+        "cpu_s": 19.7329,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 5.06536,
+        "expansions": 98788999,
+        "searches": 14958,
+        "connections_routed": 193,
+        "connections": 241,
+        "stopped_early": false,
+        "session_sha256": "cacb17b1208e01d3dbf1870f3dbd734d9b8e354271cad9eb070db509c5b85f56",
+        "drift_s": 2.5e-05,
+        "full_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      {
+        "round": 3,
+        "board": "rp2350_fpga_eensy_prePlane",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 5.0981,
+        "cpu_s": 19.6944,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 5.07377,
+        "expansions": 98788999,
+        "searches": 14958,
+        "connections_routed": 193,
+        "connections": 241,
+        "stopped_early": false,
+        "session_sha256": "cacb17b1208e01d3dbf1870f3dbd734d9b8e354271cad9eb070db509c5b85f56",
+        "drift_s": 2.4e-05,
+        "full_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      {
+        "round": 3,
+        "board": "rp2350_fpga_eensy_prePlane",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 5.1079,
+        "cpu_s": 19.8078,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 5.08353,
+        "expansions": 98788999,
+        "searches": 14958,
+        "connections_routed": 193,
+        "connections": 241,
+        "stopped_early": false,
+        "session_sha256": "cacb17b1208e01d3dbf1870f3dbd734d9b8e354271cad9eb070db509c5b85f56",
+        "drift_s": 2.1e-05,
+        "full_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      }
+    ]
+  },
+  "sonde_u": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 4e-06,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "sonde_u",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1467,
+        "cpu_s": 0.206,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.136101,
+        "expansions": 1221785,
+        "searches": 310,
+        "connections_routed": 66,
+        "connections": 66,
+        "stopped_early": false,
+        "session_sha256": "61c5ac5af804093619582e5d9502e7e0bef2a6fa403bd304414807744f9050d4",
+        "drift_s": 1e-06,
+        "full_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      {
+        "round": 1,
+        "board": "sonde_u",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1446,
+        "cpu_s": 0.2032,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.134398,
+        "expansions": 1221785,
+        "searches": 310,
+        "connections_routed": 66,
+        "connections": 66,
+        "stopped_early": false,
+        "session_sha256": "61c5ac5af804093619582e5d9502e7e0bef2a6fa403bd304414807744f9050d4",
+        "drift_s": -0.0,
+        "full_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      {
+        "round": 2,
+        "board": "sonde_u",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.1447,
+        "cpu_s": 0.2033,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.134683,
+        "expansions": 1221785,
+        "searches": 310,
+        "connections_routed": 66,
+        "connections": 66,
+        "stopped_early": false,
+        "session_sha256": "61c5ac5af804093619582e5d9502e7e0bef2a6fa403bd304414807744f9050d4",
+        "drift_s": -0.0,
+        "full_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      {
+        "round": 2,
+        "board": "sonde_u",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1449,
+        "cpu_s": 0.2041,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.134885,
+        "expansions": 1221785,
+        "searches": 310,
+        "connections_routed": 66,
+        "connections": 66,
+        "stopped_early": false,
+        "session_sha256": "61c5ac5af804093619582e5d9502e7e0bef2a6fa403bd304414807744f9050d4",
+        "drift_s": 1e-06,
+        "full_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      {
+        "round": 3,
+        "board": "sonde_u",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.1453,
+        "cpu_s": 0.2041,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.135221,
+        "expansions": 1221785,
+        "searches": 310,
+        "connections_routed": 66,
+        "connections": 66,
+        "stopped_early": false,
+        "session_sha256": "61c5ac5af804093619582e5d9502e7e0bef2a6fa403bd304414807744f9050d4",
+        "drift_s": -0.0,
+        "full_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      {
+        "round": 3,
+        "board": "sonde_u",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.146,
+        "cpu_s": 0.2058,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.135806,
+        "expansions": 1221785,
+        "searches": 310,
+        "connections_routed": 66,
+        "connections": 66,
+        "stopped_early": false,
+        "session_sha256": "61c5ac5af804093619582e5d9502e7e0bef2a6fa403bd304414807744f9050d4",
+        "drift_s": 4e-06,
+        "full_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      }
+    ]
+  },
+  "splitflap_driver": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 3.3e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "splitflap_driver",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.8277,
+        "cpu_s": 1.9846,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.806309,
+        "expansions": 9764432,
+        "searches": 2554,
+        "connections_routed": 201,
+        "connections": 201,
+        "stopped_early": false,
+        "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+        "drift_s": 4e-06,
+        "full_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      {
+        "round": 1,
+        "board": "splitflap_driver",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.8171,
+        "cpu_s": 1.9654,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.795714,
+        "expansions": 9764432,
+        "searches": 2554,
+        "connections_routed": 201,
+        "connections": 201,
+        "stopped_early": false,
+        "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+        "drift_s": 4e-06,
+        "full_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      {
+        "round": 2,
+        "board": "splitflap_driver",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.8209,
+        "cpu_s": 1.976,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.799267,
+        "expansions": 9764432,
+        "searches": 2554,
+        "connections_routed": 201,
+        "connections": 201,
+        "stopped_early": false,
+        "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+        "drift_s": 4e-06,
+        "full_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      {
+        "round": 2,
+        "board": "splitflap_driver",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.8294,
+        "cpu_s": 1.9932,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.80802,
+        "expansions": 9764432,
+        "searches": 2554,
+        "connections_routed": 201,
+        "connections": 201,
+        "stopped_early": false,
+        "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+        "drift_s": 4e-06,
+        "full_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      {
+        "round": 3,
+        "board": "splitflap_driver",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.8316,
+        "cpu_s": 1.9907,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.810078,
+        "expansions": 9764432,
+        "searches": 2554,
+        "connections_routed": 201,
+        "connections": 201,
+        "stopped_early": false,
+        "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+        "drift_s": 5e-06,
+        "full_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      {
+        "round": 3,
+        "board": "splitflap_driver",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.8217,
+        "cpu_s": 1.9693,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.800184,
+        "expansions": 9764432,
+        "searches": 2554,
+        "connections_routed": 201,
+        "connections": 201,
+        "stopped_early": false,
+        "session_sha256": "bca1b8a4a8bbd547a9860948fab479045a901b5ee30feb86501ab197b1024100",
+        "drift_s": 3e-06,
+        "full_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      }
+    ]
+  },
+  "tigard": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 4.2e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "tigard",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.9931,
+        "cpu_s": 2.5352,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.960245,
+        "expansions": 16395620,
+        "searches": 2303,
+        "connections_routed": 311,
+        "connections": 311,
+        "stopped_early": false,
+        "session_sha256": "96f619d68f3d68c2749a8d85c563d130a39d6c6dacd2a2d2c73b8c3a1eea56c4",
+        "drift_s": 4e-06,
+        "full_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      {
+        "round": 1,
+        "board": "tigard",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.9875,
+        "cpu_s": 2.5142,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.956109,
+        "expansions": 16395620,
+        "searches": 2303,
+        "connections_routed": 311,
+        "connections": 311,
+        "stopped_early": false,
+        "session_sha256": "96f619d68f3d68c2749a8d85c563d130a39d6c6dacd2a2d2c73b8c3a1eea56c4",
+        "drift_s": 5e-06,
+        "full_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      {
+        "round": 2,
+        "board": "tigard",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 0.9873,
+        "cpu_s": 2.5158,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.955554,
+        "expansions": 16395620,
+        "searches": 2303,
+        "connections_routed": 311,
+        "connections": 311,
+        "stopped_early": false,
+        "session_sha256": "96f619d68f3d68c2749a8d85c563d130a39d6c6dacd2a2d2c73b8c3a1eea56c4",
+        "drift_s": 4e-06,
+        "full_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      {
+        "round": 2,
+        "board": "tigard",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.9923,
+        "cpu_s": 2.5239,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.960485,
+        "expansions": 16395620,
+        "searches": 2303,
+        "connections_routed": 311,
+        "connections": 311,
+        "stopped_early": false,
+        "session_sha256": "96f619d68f3d68c2749a8d85c563d130a39d6c6dacd2a2d2c73b8c3a1eea56c4",
+        "drift_s": 5e-06,
+        "full_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      {
+        "round": 3,
+        "board": "tigard",
+        "variant": "base",
+        "returncode": 0,
+        "wall_s": 0.9973,
+        "cpu_s": 2.5392,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.965583,
+        "expansions": 16395620,
+        "searches": 2303,
+        "connections_routed": 311,
+        "connections": 311,
+        "stopped_early": false,
+        "session_sha256": "96f619d68f3d68c2749a8d85c563d130a39d6c6dacd2a2d2c73b8c3a1eea56c4",
+        "drift_s": 5e-06,
+        "full_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      {
+        "round": 3,
+        "board": "tigard",
+        "variant": "arm",
+        "returncode": 0,
+        "wall_s": 1.0225,
+        "cpu_s": 2.585,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.990375,
+        "expansions": 16395620,
+        "searches": 2303,
+        "connections_routed": 311,
+        "connections": 311,
+        "stopped_early": false,
+        "session_sha256": "96f619d68f3d68c2749a8d85c563d130a39d6c6dacd2a2d2c73b8c3a1eea56c4",
+        "drift_s": 4e-06,
+        "full_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      }
+    ]
+  },
+  "ulx3s": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.000437,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 21.5127,
+        "cpu_s": 96.7192,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 21.4606,
+        "expansions": 502891487,
+        "searches": 21824,
+        "connections_routed": 693,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+        "drift_s": 4.3e-05,
+        "full_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      {
+        "round": 1,
+        "board": "ulx3s",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 21.5173,
+        "cpu_s": 96.7288,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 21.465,
+        "expansions": 502891487,
+        "searches": 21824,
+        "connections_routed": 693,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+        "drift_s": 9.7e-05,
+        "full_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 21.573,
+        "cpu_s": 97.0176,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 21.5211,
+        "expansions": 502891487,
+        "searches": 21824,
+        "connections_routed": 693,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+        "drift_s": 0.00011,
+        "full_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      {
+        "round": 2,
+        "board": "ulx3s",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 21.636,
+        "cpu_s": 97.3866,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 21.5841,
+        "expansions": 502891487,
+        "searches": 21824,
+        "connections_routed": 693,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+        "drift_s": 0.000114,
+        "full_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 22.0769,
+        "cpu_s": 98.8893,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 22.0245,
+        "expansions": 502891487,
+        "searches": 21824,
+        "connections_routed": 693,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+        "drift_s": 0.000117,
+        "full_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      {
+        "round": 3,
+        "board": "ulx3s",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 21.6134,
+        "cpu_s": 97.3103,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 21.5457,
+        "expansions": 502891487,
+        "searches": 21824,
+        "connections_routed": 693,
+        "connections": 831,
+        "stopped_early": false,
+        "session_sha256": "d260eba1756ca12ac17a8c1917de9b2fb8818a282e1962305bce7334d8db8e0b",
+        "drift_s": 0.000115,
+        "full_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      }
+    ]
+  },
+  "watchy": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 2.1e-05,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "watchy",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 0.5397,
+        "cpu_s": 1.1201,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.520953,
+        "expansions": 7190299,
+        "searches": 1534,
+        "connections_routed": 178,
+        "connections": 192,
+        "stopped_early": false,
+        "session_sha256": "4474f85a950b5e32bbc95ce377b3e115082f7715d1ef485ed0eafc00c0a68dfb",
+        "drift_s": 2e-06,
+        "full_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      {
+        "round": 1,
+        "board": "watchy",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 0.5367,
+        "cpu_s": 1.1136,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.517974,
+        "expansions": 7190299,
+        "searches": 1534,
+        "connections_routed": 178,
+        "connections": 192,
+        "stopped_early": false,
+        "session_sha256": "4474f85a950b5e32bbc95ce377b3e115082f7715d1ef485ed0eafc00c0a68dfb",
+        "drift_s": 2e-06,
+        "full_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      {
+        "round": 2,
+        "board": "watchy",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 0.5382,
+        "cpu_s": 1.1167,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.519383,
+        "expansions": 7190299,
+        "searches": 1534,
+        "connections_routed": 178,
+        "connections": 192,
+        "stopped_early": false,
+        "session_sha256": "4474f85a950b5e32bbc95ce377b3e115082f7715d1ef485ed0eafc00c0a68dfb",
+        "drift_s": 2e-06,
+        "full_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      {
+        "round": 2,
+        "board": "watchy",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 0.541,
+        "cpu_s": 1.1188,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.522089,
+        "expansions": 7190299,
+        "searches": 1534,
+        "connections_routed": 178,
+        "connections": 192,
+        "stopped_early": false,
+        "session_sha256": "4474f85a950b5e32bbc95ce377b3e115082f7715d1ef485ed0eafc00c0a68dfb",
+        "drift_s": 2e-06,
+        "full_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      {
+        "round": 3,
+        "board": "watchy",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 0.5408,
+        "cpu_s": 1.1225,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.521849,
+        "expansions": 7190299,
+        "searches": 1534,
+        "connections_routed": 178,
+        "connections": 192,
+        "stopped_early": false,
+        "session_sha256": "4474f85a950b5e32bbc95ce377b3e115082f7715d1ef485ed0eafc00c0a68dfb",
+        "drift_s": 2e-06,
+        "full_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      {
+        "round": 3,
+        "board": "watchy",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 0.5392,
+        "cpu_s": 1.1179,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 0.52032,
+        "expansions": 7190299,
+        "searches": 1534,
+        "connections_routed": 178,
+        "connections": 192,
+        "stopped_early": false,
+        "session_sha256": "4474f85a950b5e32bbc95ce377b3e115082f7715d1ef485ed0eafc00c0a68dfb",
+        "drift_s": 3e-06,
+        "full_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      }
+    ]
+  }
+}

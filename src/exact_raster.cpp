@@ -8,8 +8,12 @@
 #include <limits>
 #include <stdexcept>
 
-#if defined(KR_EXACT_SIMD_NEON) && defined(__aarch64__)
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <arm64_neon.h>
+#else
 #include <arm_neon.h>
+#endif
 #endif
 
 namespace kr::raster {
@@ -72,12 +76,13 @@ bool hit(const Params& p, const Table<Point>& points, exact::Point q, Test test)
     }
     return inside;
 }
-#if defined(KR_EXACT_SIMD_NEON) && defined(__aarch64__)
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
 // pack() limits each difference to 31 magnitude bits. Widen before the square.
 void circle_mask(const Params& p, Point centre, Test test, Mask& out) {
     const auto r2 = std::uint64_t{p.radius} * p.radius;
     const bool closed = test == Test::Closed;
-    const int32x4_t lanes = {0, 1, 2, 3};
+    constexpr int32_t offsets[] = {0, 1, 2, 3};
+    const auto lanes = vld1q_s32(offsets);
     for (unsigned y = 0; y < p.ny; ++y) {
         const auto dy = static_cast<std::int64_t>(y * p.pitch) - centre.y;
         const auto dy2 = static_cast<std::uint64_t>(dy * dy);
@@ -134,7 +139,7 @@ Mask mask(Audit& audit, Grid g, const Shape& s, Test test, double clearance) {
         return out;
     }
     audit.cpu_cells += out.size();
-#if defined(KR_EXACT_SIMD_NEON) && defined(__aarch64__)
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
     if (packed && s.kind == Shape::Kind::Circle) {
         circle_mask(p, points.front(), test, out);
         return out;
