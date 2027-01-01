@@ -41,6 +41,8 @@ public:
     const KiCadEditSet& preview(const std::string& layer, Vec2 end, const CanvasRoute& request);
     const zone::IncrementalCopperHealer* copper() const { return draft_ ? copper_.get() : nullptr; }
     void commit(GuiDocument& document);
+    // Check the complete set of session tracks against the initial board.
+    std::string checked_tracks(std::vector<KiCadSegment> tracks, zone::IncrementalCopperHealer& healer) const;
 
 private:
     std::uint64_t revision_;
@@ -52,6 +54,7 @@ private:
     std::string mate_;
     int threads_;
     std::optional<KiCadEditSet> draft_;
+    KiCadPcb verify_edits(KiCadEditSet& edits, const zone::IncrementalCopperHealer* healer) const;
     zone::Board copper_sample(const KiCadEditSet& edits) const;
     std::unique_ptr<zone::IncrementalCopperHealer> copper_;
     zone::Board fixed_copper_;

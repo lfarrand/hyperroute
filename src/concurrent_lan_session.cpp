@@ -34,6 +34,11 @@
 #include <mutex>
 #include <stdexcept>
 #include <utility>
+#include "lan_exchange.hpp"
+#include <thread>
+#ifndef _WIN32
+#include <poll.h>
+#endif
 
 namespace kr::concurrent {
 namespace {
@@ -649,3 +654,70 @@ bool LanPeer::release() { return request("U"); }
 bool LanPeer::publish(const Revision& rev) { return request("E" + rev.encode()); }
 
 } // namespace kr::concurrent
+
+namespace kr::concurrent {
+struct Exchange::State {
+    Socket listener;
+    std::uint16_t port;
+    std::jthread worker;
+};
+
+std::string Exchange::id(const Secret& key) {
+    require(valid_key(key));
+    const auto tag = hmac_sha256(key, "KR co-routing seat v1");
+    return {reinterpret_cast<const char*>(tag.data()), tag.size()};
+}
+
+Exchange::Exchange(const std::string& address, Lookup lookup, Handle handle)
+    : state_(std::make_unique<State>()) {
+    auto local = endpoint(address, 0);
+    state_->listener.init(::socket(AF_INET, SOCK_STREAM, 0));
+    const auto fd = state_->listener.fd;
+    socklen_t length = sizeof local;
+    require(::bind(fd, reinterpret_cast<sockaddr*>(&local), length) == 0 &&
+            ::listen(fd, 16) == 0 && getsockname(fd, reinterpret_cast<sockaddr*>(&local), &length) == 0);
+    state_->port = ntohs(local.sin_port);
+    state_->worker = std::jthread([fd, lookup, handle](std::stop_token stop) {
+        while (!stop.stop_requested()) {
+#ifdef _WIN32
+            WSAPOLLFD wait{fd, POLLRDNORM, 0};
+            if (WSAPoll(&wait, 1, 50) <= 0) continue;
+#else
+            pollfd wait{fd, POLLIN, 0};
+            if (::poll(&wait, 1, 50) <= 0) continue;
+#endif
+            try {
+                Channel channel;
+                sockaddr_in remote{};
+                socklen_t len = sizeof remote;
+                channel.socket.init(::accept(fd, reinterpret_cast<sockaddr*>(&remote), &len));
+                char ip[INET_ADDRSTRLEN];
+                require(inet_ntop(AF_INET, &remote.sin_addr, ip, sizeof ip) && allowed_address(ip));
+                channel.socket.deadline(2);
+                const auto seat = channel.socket.read(32);
+                channel.handshake(lookup(seat), true);
+                const auto message = channel.read();
+                channel.send(handle(seat, message));
+            } catch (const std::exception&) {
+                // Close this channel. Keep the listener available for the next seat.
+            }
+        }
+    });
+}
+Exchange::~Exchange() = default;
+std::uint16_t Exchange::port() const { return state_->port; }
+
+std::string Exchange::request(const std::string& address, std::uint16_t port,
+                              const Secret& key, std::string_view message) {
+    auto remote = endpoint(address, port);
+    const auto seat = id(key);
+    require(port != 0);
+    Channel channel;
+    channel.socket.init(::socket(AF_INET, SOCK_STREAM, 0));
+    require(::connect(channel.socket.fd, reinterpret_cast<sockaddr*>(&remote), sizeof remote) == 0);
+    channel.socket.write(seat);
+    channel.handshake(key, false);
+    channel.send(message);
+    return channel.read();
+}
+}  // namespace kr::concurrent

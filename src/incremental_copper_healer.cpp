@@ -78,9 +78,11 @@ Ring outline(const Island& island) {
         Point a{};
         for (const auto& [y, delta] : events) {
             const Point b{x, y};
-            if (down && up) bridges.emplace_back(a, b);
-            else if (down) edge(a, b);
-            else if (up) edge(b, a);
+            // Rounded tile ends can overlap by one nm. Cancel opposite
+            // edges in pairs. Keep each excess edge to close its tile.
+            if (down && down == up) bridges.emplace_back(a, b);
+            for (int i = up; i < down; ++i) edge(a, b);
+            for (int i = down; i < up; ++i) edge(b, a);
             down += delta[0];
             up += delta[1];
             a = b;
