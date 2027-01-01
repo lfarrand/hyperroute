@@ -259,16 +259,20 @@ struct Strips {
             add(e);
         }
     }
-    std::vector<Index> query(Point a, Point b) const {
+    bool query(Point a, Point b, std::vector<Index>& ids, Index* remaining) const {
         const auto [x0, x1] = std::minmax(a.x, b.x);
         const auto [y0, y1] = std::minmax(a.y, b.y);
-        std::vector<Index> ids;
-        for (auto it = bins.lower_bound(x0 / pitch); it != bins.end() && it->first <= x1 / pitch; ++it)
+        for (auto it = bins.lower_bound(x0 / pitch); it != bins.end() && it->first <= x1 / pitch; ++it) {
+            if (remaining) {
+                if (it->second.size() > *remaining) return false;
+                *remaining -= it->second.size();
+            }
             for (const auto& e : it->second)
                 if (e.x1 >= x0 && e.x0 <= x1 && e.y1 >= y0 && e.y0 <= y1 &&
                     it->first == std::max(e.x0, x0) / pitch)
                     ids.push_back(e.id);
-        return ids;
+        }
+        return true;
     }
 };
 
@@ -328,6 +332,8 @@ void channel(const Layout& l, Index i, Index j, Mask layer, Nm distance,
     if (!runs.empty() && runs.back().first == right.net) runs.pop_back();
     if (runs.empty()) return;
     Pinch cut{i, j, layer, {}, 0};
+    cut.immutable = left.fixed && right.fixed &&
+        std::all_of(stack.begin(), stack.end(), [&](Hit h) { return l.wires[h.wire].fixed; });
     const Nm need = left.radius + right.radius + l.packed_width(left.net, right.net, runs);
     for (const auto& run : runs) cut.nets.push_back(run.first);
     if (need > distance) {
@@ -562,6 +568,64 @@ void partition(const Layout& l, const Partition& line, const std::vector<Index>&
     });
     if (!result.tightest || result.tightest->slack > info.slack) result.tightest = std::move(info);
 }
+
+// Charge the solver for candidate pairs, strip entries and segment visits.
+// An exhausted check supplies no evidence. The independent CLI audit has no cap.
+struct CutBudget {
+    Index remaining;
+    const std::function<bool()>& stopped;
+    bool spend(Index units) {
+        if (units > remaining) return false;
+        remaining -= units;
+        return true;
+    }
+};
+
+bool planar_cuts(const Layout& l, const Options& opt, Audit& result, CutBudget* budget) {
+    if (budget) {
+        if (!budget->spend(l.features.size()) || budget->stopped()) return false;
+        for (const auto& f : l.features)
+            if (!budget->spend(2 + static_cast<Index>(2 * f.radius / Strips::pitch))) return false;
+        for (const auto& w : l.wires) {
+            if (!budget->spend(w.path.size())) return false;
+            const auto ends = std::minmax_element(w.path.begin(), w.path.end(),
+                [](Point a, Point b) { return a.x < b.x; });
+            if (!budget->spend(2 + static_cast<Index>((ends.second->x - ends.first->x) / Strips::pitch)))
+                return false;
+        }
+    }
+    const Strips strips(l);
+    for (Index i = 0; i < l.features.size(); ++i) {
+        const auto& a = l.features[i];
+        if (a.kind == Kind::Hole) continue;
+        if (budget && (!budget->spend(l.features.size() - i - 1) || budget->stopped())) return false;
+        for (Index j = i + 1; j < l.features.size(); ++j) {
+            const auto& b = l.features[j];
+            const Mask common = a.layers & b.layers;
+            if (b.kind == Kind::Hole || a.p == b.p || !common) continue;
+            const Nm square = squared(a.p, b.p), d = root(square);
+            if (d + (d * d != square) - a.radius - b.radius > opt.max_gap_nm) continue;
+            std::vector<Index> candidates;
+            if (!strips.query(a.p, b.p, candidates, budget ? &budget->remaining : nullptr)) return false;
+            if (budget) {
+                const auto count = static_cast<Index>(std::popcount(common));
+                for (Index id : candidates) {
+                    if (!budget->spend(count)) return false;
+                    if (id < l.features.size()) continue;
+                    const auto& wire = l.wires[id - l.features.size()];
+                    if (!(common & wire.layer)) continue;
+                    // Each loop can visit each obstacle along its path.
+                    const Index cost = l.features.size() + 1;
+                    if (wire.path.size() > budget->remaining / cost ||
+                        !budget->spend(wire.path.size() * cost)) return false;
+                }
+            }
+            layers(common, [&](Mask bit) { channel(l, i, j, bit, d, candidates, result); });
+        }
+    }
+    return true;
+}
+
 } // namespace
 
 static Audit check_cuts(const Layout& l, const Options& opt, const Terminals& terminals) {
@@ -576,19 +640,7 @@ static Audit check_cuts(const Layout& l, const Options& opt, const Terminals& te
             return result;
         }
     }
-    const Strips strips(l);
-    for (Index i = 0; i < l.features.size(); ++i) {
-        auto& a = l.features[i];
-        if (a.kind == Kind::Hole) continue;
-        for (Index j = i + 1; j < l.features.size(); ++j) {
-            auto& b = l.features[j];
-            if (b.kind == Kind::Hole || a.p == b.p || !(a.layers & b.layers)) continue;
-            Nm square = squared(a.p, b.p), d = root(square);
-            if (d + (d * d != square) - a.radius - b.radius > opt.max_gap_nm) continue;
-            const auto candidates = strips.query(a.p, b.p);
-            layers(a.layers & b.layers, [&](Mask bit) { channel(l, i, j, bit, d, candidates, result); });
-        }
-    }
+    planar_cuts(l, opt, result, nullptr);
     std::set<Index> seen;
     for (auto& cut : result.overfull)
         for (auto id : {cut.a, cut.b})
@@ -765,10 +817,9 @@ void bottleneck(std::ostream& out, const Bottleneck& b) {
     }
     out << "]}";
 }
-} // namespace
 
-std::string audit_json(const Board& b, const RouteResult& route, const RouterOptions& rules, const Options& opt) {
-    if (b.layers.empty() || b.layers.size() > 64) return R"({"status":"unsupported_layers"})";
+Model board_model(const Board& b, const RouteResult& route, const RouterOptions& rules,
+                  const std::vector<bool>& fixed_nets = {}) {
     Model model;
     auto& l = model.layout;
     l.layers = ~Mask{0} >> (64 - b.layers.size());
@@ -797,14 +848,88 @@ std::string audit_json(const Board& b, const RouteResult& route, const RouterOpt
     }
     for (Index i = 0; i < route.nets.size(); ++i) {
         const auto& net = route.nets[i];
-        for (const auto& w : net.wires) model.wire(static_cast<int>(i), w.layer, w.width, w.pts, false);
+        const bool locked = !fixed_nets.empty() && fixed_nets[i];
+        for (const auto& w : net.wires) model.wire(static_cast<int>(i), w.layer, w.width, w.pts, locked);
         for (const auto& v : net.vias) {
             const auto& stack = b.vias.at(v.padstack);
-            model.via(stack, effective_via_span(b, stack), static_cast<int>(i), v.pos, false);
+            model.via(stack, effective_via_span(b, stack), static_cast<int>(i), v.pos, locked);
         }
         model.skipped += net.arcs.size();
     }
     join_segments(l.wires);
+    return model;
+}
+} // namespace
+
+std::optional<detail::BoardCheck> detail::board_precheck(
+    const Board& b, const RouteResult& route, const RouterOptions& rules, const Options& opt,
+    const std::vector<bool>& fixed, Index budget, const std::function<bool()>& stopped) {
+    if (!budget || b.layers.empty() || b.layers.size() > 64 || fixed.size() != route.nets.size() ||
+        b.nets.size() != route.nets.size() || opt.max_gap_nm < 0) return std::nullopt;
+    // Bound conversion before copying paths or joining degree-two vertices.
+    CutBudget work{budget, stopped};
+    if (stopped() || !work.spend(b.nets.size()) || !work.spend(b.pads.size()) ||
+        !work.spend(b.fixed_vias.size()) || !work.spend(b.fixed_wires.size()) ||
+        b.boundaries.size() > 1 || (!b.boundaries.empty() && !work.spend(b.boundaries.front().size())))
+        return std::nullopt;
+    for (const auto& pad : b.pads) {
+        if (!work.spend(pad.copper.size())) return std::nullopt;
+        for (const auto& c : pad.copper)
+            if (c.shape.kind != Shape::Kind::Circle || !c.shape.holes.empty()) return std::nullopt;
+    }
+    for (const auto& w : b.fixed_wires)
+        if (!work.spend(w.pts.size())) return std::nullopt;
+    for (const auto& [source, part] : route.fixed_wire_kept_parts) {
+        const auto id = static_cast<Index>(source);
+        if (id >= b.fixed_wires.size() || id >= route.fixed_wire_removed.size() ||
+            !route.fixed_wire_removed[id] || !work.spend(1) || !work.spend(part.pts.size()))
+            return std::nullopt;
+    }
+    for (const auto& net : route.nets) {
+        if (!net.arcs.empty() || !work.spend(net.vias.size()) || !work.spend(net.wires.size()))
+            return std::nullopt;
+        for (const auto& w : net.wires)
+            if (!work.spend(w.pts.size())) return std::nullopt;
+    }
+    auto model = board_model(b, route, rules, fixed);
+    auto& l = model.layout;
+    if (model.skipped || model.reduced || validate(l) != Status::Ok) return std::nullopt;
+    Audit audit;
+    if (!planar_cuts(l, opt, audit, &work)) return std::nullopt;
+    BoardCheck check{audit.overfull.size(), {}};
+    std::set<Index> vias;
+    for (const auto& cut : audit.overfull) {
+        if (cut.immutable)
+            for (int net : cut.nets) check.fixed_candidates.insert(net - 1);
+        for (Index id : {cut.a, cut.b})
+            if (l.features[id].kind == Kind::Via && l.features[id].fixed) vias.insert(id);
+    }
+    // A probe assumes fixed blockers. Remove movable wires. With another
+    // movable via the cell is uncertain. Keep the completed planar count.
+    if (vias.empty() || !opt.probe_boxes ||
+        std::any_of(l.features.begin(), l.features.end(), [](const Feature& f) { return !f.fixed; }))
+        return check;
+    std::erase_if(l.wires, [](const Wire& w) { return !w.fixed; });
+    const Index n = l.features.size();
+    Index cost = n + l.outline.size() + l.net_clearance.size();
+    for (const auto& w : l.wires) cost += w.path.size();
+    for (Index id : vias) {
+        // Reserve the convexity test and the blocker visits for each box.
+        if (stopped()) return std::nullopt;
+        if (n > work.remaining / n || !work.spend(n * n) || !work.spend(cost)) break;
+        const Index boxes = std::min(opt.probe_boxes, work.remaining / cost);
+        if (!boxes) break;
+        work.spend(boxes * cost);
+        if (via_room(l, id, boxes).room == Room::NoRoomVia)
+            check.fixed_candidates.insert(l.features[id].net - 1);
+    }
+    return check;
+}
+
+std::string audit_json(const Board& b, const RouteResult& route, const RouterOptions& rules, const Options& opt) {
+    if (b.layers.empty() || b.layers.size() > 64) return R"({"status":"unsupported_layers"})";
+    const auto model = board_model(b, route, rules);
+    const auto& l = model.layout;
     const auto audit = check_cuts(l, opt, model.terminals);
     if (audit.status != Status::Ok) return R"({"status":"invalid_input"})";
     std::ostringstream out;

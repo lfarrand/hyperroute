@@ -5492,6 +5492,19 @@ void relax_rescue(const Board& board, RouteResult& live, const RouterOptions& op
     };
     const auto original = live.connections_routed;
     stats.relaxed_routed = stats.legal_kept = original;
+    bool all_cuts_checked = true;
+    const auto legalize_trial = [&](RouteResult& trial) {
+        RouterOptions rules = opt;
+        rules.cancel = stop;
+        rules.time_limit_s = 0; // The phase stop function owns the original deadline.
+        const auto previous = stats.cut_overfull_count.value_or(0);
+        const bool legal = legalize_copper(board, trial, rules, stats, options);
+        // Count rejected trials too. One incomplete audit makes the total unknown.
+        all_cuts_checked &= stats.cut_overfull_count.has_value();
+        if (all_cuts_checked) *stats.cut_overfull_count += previous;
+        else stats.cut_overfull_count.reset();
+        return legal;
+    };
     std::vector<int> best;
     for (const auto& net : live.nets) best.push_back(net.connections_routed);
     // The slot search adds branches to the existing trees. It never rips up a live net.
@@ -5531,7 +5544,7 @@ void relax_rescue(const Board& board, RouteResult& live, const RouterOptions& op
                     dst.connections_routed += count;
                     if (dst.complete()) dst.issues.clear();
                     if (percent < 100 && !verify_routes(board, trial, opt).empty() &&
-                        !legalize_copper(board, trial, opt, stats, options)) return false;
+                        !legalize_trial(trial)) return false;
                     const bool improves = rescue_improves(board, opt, live, trial);
                     if (stop() || !improves) return false;
                     live = std::move(trial);

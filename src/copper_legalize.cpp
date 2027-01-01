@@ -419,12 +419,20 @@ CopperLegalization legalize_copper(const Layout& input, const RelaxRescueOptions
     stats.cut_overfull_count = result.audit.overfull.size();
     Mesh m(l);
     stats.pbd_residual_pairs = stats.sqp_residual_pairs = m.pairs(l).size();
-    // A movable endpoint can widen a channel. Only immutable pinches
-    // and proven empty via cells veto the current topology.
-    for (auto& cut : result.audit.overfull)
-        if (anchored(l.features[cut.a]) && anchored(l.features[cut.b])) return result;
-    for (auto& p : result.audit.probes)
-        if (p.room == Room::NoRoomVia) return result;
+    // A crossing can move even when both pads are fixed.
+    for (const auto& cut : result.audit.overfull)
+        if (cut.immutable) return result;
+    for (const auto& probe : result.audit.probes) {
+        if (probe.room != Room::NoRoomVia) continue;
+        // The probe held every blocker fixed. Repeat it without movable
+        // wires. A second movable via makes the fixed-cell proof uncertain.
+        if (std::any_of(l.features.begin(), l.features.end(), [&](const Feature& f) {
+                return &f != &l.features[probe.via] && !anchored(f);
+            })) continue;
+        auto fixed = l;
+        std::erase_if(fixed.wires, [](const Wire& w) { return !w.fixed; });
+        if (via_room(fixed, probe.via, opt.cuts.probe_boxes).room == Room::NoRoomVia) return result;
+    }
     if (opt.subdivide_um && stats.pbd_residual_pairs) {
         subdivide(l, m, 1000 * opt.subdivide_um);
         m = Mesh(l);
@@ -483,6 +491,7 @@ Mask layer_mask(int layer) {
 struct BoardMesh {
     Layout layout;
     std::vector<Nm> drills;
+    std::vector<bool> fixed_nets;
     std::vector<Nm> gaps;
     std::vector<kr::detail::StaticItem> obstacles;
     kr::detail::SpatialIndex index;
@@ -500,6 +509,7 @@ struct BoardMesh {
             const auto& name = b.nets[i].name;
             const bool fixed = route.fanout ||
                 std::find(opt.protected_nets.begin(), opt.protected_nets.end(), name) != opt.protected_nets.end();
+            fixed_nets.push_back(fixed);
             const double gap = kr::detail::routed_clearance(b, net, rules);
             gaps.push_back(nm(gap));
             reach = std::max(reach, gap + rules.clearance_margin_um);
@@ -627,17 +637,47 @@ struct BoardMesh {
 
 bool legalize_copper(const Board& board, RouteResult& result, const RouterOptions& rules,
                      RelaxRescueTelemetry& stats, const RelaxRescueOptions& opt) {
-    // A caller can reuse telemetry from a layout audit. Board rescue does not run that audit.
+    // A skipped or incomplete check must not inherit a count from another trial.
     stats.cut_overfull_count.reset();
     if (result.nets.size() != board.nets.size() || board.layers.size() > 64 || opt.trust_radius_nm <= 0 ||
         opt.trust_radius_nm > limit || opt.subdivide_um < 0 || opt.subdivide_um > limit) return false;
     try {
+        const auto deadline = kr::detail::router_deadline(rules);
+        bool cancelled = false;
+        const auto stopped = [&] {
+            cancelled = cancelled || (rules.cancel && rules.cancel()) ||
+                        (deadline && kr::detail::router_clock_now(rules) > *deadline);
+            return cancelled;
+        };
+        if (stopped()) return false;
         BoardMesh model(board, result, rules);
+        // The mesh contains only routed wires and vias. Check the original
+        // board and the trial together, before subdivision adds free nodes.
+        auto audit = cuts::detail::board_precheck(board, result, rules, opt.cuts,
+                                                  model.fixed_nets, opt.cut_work_limit, stopped);
+        if (stopped()) return false;
+        if (audit) {
+            stats.cut_overfull_count = audit->overfull;
+            const auto& candidates = audit->fixed_candidates;
+            if (!candidates.empty()) {
+                // Confirm the conflict under the original rules and the
+                // verifier's tolerance. Only immutable copper can veto a trial.
+                const auto fixed = [&](int net) {
+                    if (net < 0) return true;
+                    const auto& n = result.nets.at(net);
+                    return model.fixed_nets.at(net) || (n.vias.empty() && n.wires.empty());
+                };
+                for (const auto& v : verify_routes(board, result, rules))
+                    if (v.clearance && (candidates.contains(v.net_a) || candidates.contains(v.net_b)) &&
+                        fixed(v.net_a) && fixed(v.net_b)) return false;
+            }
+        }
         auto mesh = model.build(opt.trust_radius_nm);
         if (opt.subdivide_um) {
             subdivide(model.layout, mesh, opt.subdivide_um * 1000);
             mesh = model.build(opt.trust_radius_nm);
         }
+        if (stopped()) return false;
         RelaxRescueTelemetry pass;
         realize(mesh, model.layout, opt, pass);
         stats.pbd_residual_pairs += pass.pbd_residual_pairs;
@@ -657,6 +697,7 @@ bool legalize_copper(const Board& board, RouteResult& result, const RouterOption
             if (n.complete() && n.connections && !n.fanout && !n.connections_off_board &&
                 !copper_connected(board, trial, static_cast<int>(i), true)) return false;
         }
+        if (stopped()) return false;
         result = std::move(trial);
         return true;
     } catch (const std::out_of_range&) {

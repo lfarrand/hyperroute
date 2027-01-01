@@ -4,8 +4,10 @@
 #include "kr/exact_geometry.hpp"
 
 #include <cstddef>
+#include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <utility>
 
 namespace kr {
@@ -71,6 +73,7 @@ struct Pinch {
     Mask layer;
     std::vector<int> nets;
     Nm shortfall_nm; // ceiling of the exact deficit
+    bool immutable = false; // Both ends and every crossing are fixed.
 };
 enum class Room { Feasible, NoRoomVia, Unknown };
 struct Probe {
@@ -105,6 +108,14 @@ Probe via_room(const Layout&, Index via, Index budget = 4096);
 std::string audit_json(const Board&, const RouteResult&, const RouterOptions&, const Options& = {});
 
 namespace detail {
+// Only complete planar checks supply a count. The board sample cannot veto a trial.
+struct BoardCheck {
+    Index overfull;
+    std::set<int> fixed_candidates; // Zero-based board nets. Confirm each conflict with the verifier.
+};
+std::optional<BoardCheck> board_precheck(const Board&, const RouteResult&, const RouterOptions&,
+                                         const Options&, const std::vector<bool>& fixed, Index budget,
+                                         const std::function<bool()>& stopped);
 Status validate(const Layout&);
 bool inside(const std::vector<Point>& ring, Point p);
 // Strictly less than twice the required distance, including odd track widths.

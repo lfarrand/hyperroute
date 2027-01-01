@@ -12,6 +12,8 @@ struct RelaxRescueOptions {
     cuts::Nm trust_radius_nm = 100'000;
     cuts::Nm subdivide_um = 0;
     unsigned pbd_sweeps = 4, sqp_steps = 12, dual_sweeps = 512;
+    // Limit the extra cut work per Board trial. The solver can still try an unchecked trial.
+    cuts::Index cut_work_limit = 2'000'000;
 };
 struct RelaxRescueTelemetry {
     std::size_t relaxed_routed = 0, pbd_residual_pairs = 0, sqp_residual_pairs = 0;

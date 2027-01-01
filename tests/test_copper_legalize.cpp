@@ -15,6 +15,7 @@
 #include <fstream>
 #include <random>
 #include <sstream>
+#include <utility>
 
 namespace {
 using namespace kr;
@@ -62,6 +63,13 @@ TEST_CASE("Only a completed layout audit reports a cut count", "[copper_legalize
     layout.wires.push_back({{{225000, -400000}, {225000, 400000}}, 100000, 3, 1});
     result = legalize_copper(layout);
     REQUIRE(result.audit.overfull.size() == 1);
+    CHECK_FALSE(result.audit.overfull.front().immutable);
+    layout.wires.front().fixed = true;
+    const auto fixed = legalize_copper(layout);
+    REQUIRE(fixed.audit.overfull.size() == 1);
+    CHECK(fixed.audit.overfull.front().immutable);
+    CHECK_FALSE(fixed.certified);
+    CHECK(fixed.layout == layout);
     CHECK(result.telemetry.cut_overfull_count == 1);
     CHECK(result.telemetry.json().find("\"cut_overfull_count\":1,") != std::string::npos);
 
@@ -70,6 +78,156 @@ TEST_CASE("Only a completed layout audit reports a cut count", "[copper_legalize
     REQUIRE(result.audit.status == cuts::Status::UnsupportedShape);
     CHECK_FALSE(result.telemetry.cut_overfull_count.has_value());
     CHECK(result.telemetry.json().find("\"cut_overfull_count\":null,") != std::string::npos);
+}
+
+TEST_CASE("Board pre-check distinguishes a fixed crossing from a movable one", "[copper_legalize]") {
+    auto b = blank(1);
+    pad(b, -1, {2775, 3000}, 100);
+    pad(b, -1, {3225, 3000}, 100);
+    RouteResult r;
+    r.nets.resize(1);
+    r.nets[0].wires.push_back({0, 100, {{3000, 2700}, {3000, 3300}}});
+    const auto original = session(b, r);
+    RouterOptions opt;
+    opt.protected_nets = {"N0"};
+    RelaxRescueTelemetry stats;
+    RelaxRescueOptions solve;
+    REQUIRE_FALSE(verify_routes(b, r, opt).empty());
+
+    SECTION("Reject the immutable pinch before either solver runs") {
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.cut_overfull_count == 1);
+        CHECK(stats.pbd_residual_pairs == 0);
+        CHECK(stats.sqp_residual_pairs == 0);
+        CHECK(session(b, r) == original);
+    }
+    SECTION("The verifier accepts a shortfall within its tolerance") {
+        b.pads.clear();
+        pad(b, -1, {2750, 3000}, 100);
+        pad(b, -1, {3250, 3000}, 100);
+        opt.clearance_margin_um = opt.routed_margin_um = 0;
+        r.nets[0].wires[0].width = 100.001;
+        const auto before = session(b, r);
+        REQUIRE(verify_routes(b, r, opt).empty());
+        CHECK(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.cut_overfull_count == 1);
+        CHECK(session(b, r) == before);
+    }
+    SECTION("A fixed pad pair cannot freeze a movable wire") {
+        opt.protected_nets.clear();
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.cut_overfull_count == 1);
+        CHECK(stats.pbd_residual_pairs > 0);
+        CHECK(session(b, r) == original);
+    }
+    SECTION("The CLI sample and partition settings do not control the solver") {
+        solve.cuts.partitions.push_back({{1, 1}, {1, 1}, "invalid report partition"});
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.cut_overfull_count == 1);
+        CHECK(stats.pbd_residual_pairs == 0);
+    }
+    SECTION("Fixed copper that the trial removes cannot block a cut") {
+        b.fixed_vias.push_back({0, 0, {3000, 3000}});
+        r.fixed_via_removed = {1};
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.cut_overfull_count == 1);
+        CHECK(stats.pbd_residual_pairs == 0);
+    }
+    SECTION("A small gap limit produces a measured zero") {
+        solve.cuts.max_gap_nm = 249999;
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.cut_overfull_count == 0);
+        CHECK(stats.sqp_residual_pairs > 0);
+    }
+    SECTION("Skipped shapes cannot supply a veto or a count") {
+        auto shape = Shape::circle({4500, 4500}, 100);
+        shape.holes.push_back(Shape::circle({4500, 4500}, 10));
+        b.pads[0].copper.push_back({1, shape});
+        stats.cut_overfull_count = 8;
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK_FALSE(stats.cut_overfull_count.has_value());
+        CHECK(stats.sqp_residual_pairs > 0);
+        CHECK(session(b, r) == original);
+    }
+    SECTION("A bounded check never reports a partial count") {
+        b.fixed_wires.push_back({0, 0, 100, {{3000, 1700}, {3000, 2700}}, true});
+        r.fixed_wire_removed = {1};
+        r.fixed_wire_kept_parts.push_back({0, {0, 0, 100, {{3000, 2200}, {3000, 2700}}, true}});
+        const auto before = session(b, r);
+        bool complete = false;
+        for (std::size_t budget = 0; budget <= 128; ++budget) {
+            CAPTURE(budget);
+            solve.cut_work_limit = budget;
+            stats = {};
+            CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+            CHECK(session(b, r) == before);
+            if (stats.cut_overfull_count) {
+                CHECK(stats.cut_overfull_count == 1);
+                CHECK(stats.sqp_residual_pairs == 0);
+                complete = true;
+            } else {
+                CHECK_FALSE(complete);
+                CHECK(stats.sqp_residual_pairs > 0);
+            }
+        }
+        CHECK(complete);
+    }
+    SECTION("A one-shot cancellation during the audit leaves the trial untouched") {
+        int calls = 0;
+        opt.cancel = [&] { return ++calls == 2; };
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK_FALSE(stats.cut_overfull_count.has_value());
+        CHECK(stats.pbd_residual_pairs == 0);
+        CHECK(session(b, r) == original);
+    }
+}
+
+TEST_CASE("A fixed via has no room between four pads", "[copper_legalize]") {
+    auto b = blank(2);
+    for (int d : {-230, 230}) {
+        pad(b, -1, {3000. + d, 3000}, 100);
+        pad(b, -1, {3000, 3000. + d}, 100);
+    }
+    RouteResult r;
+    r.nets.resize(2);
+    r.nets[0].vias.push_back({0, {3000, 3000}});
+    r.nets[1].wires.push_back({0, 100, {{3120, 2950}, {3120, 3050}}});
+    RouterOptions opt;
+    opt.protected_nets = {"N0"};
+    const auto original = session(b, r);
+    REQUIRE(cuts::audit_json(b, r, opt).find("\"no_room\"") != std::string::npos);
+    RelaxRescueTelemetry stats;
+    RelaxRescueOptions solve;
+    SECTION("A movable wire does not supply the proof") {
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.pbd_residual_pairs == 0);
+    }
+    SECTION("An unknown cell does not block the solver") {
+        solve.cuts.probe_boxes = 0;
+        CHECK_FALSE(legalize_copper(b, r, opt, stats, solve));
+        CHECK(stats.pbd_residual_pairs > 0);
+    }
+    CHECK(stats.cut_overfull_count > 0);
+    CHECK(session(b, r) == original);
+}
+
+TEST_CASE("A movable via can widen a Board cut", "[copper_legalize]") {
+    auto b = blank(2);
+    pad(b, -1, {2700, 3000}, 100);
+    RouteResult r;
+    r.nets.resize(2);
+    r.nets[0].wires.push_back({0, 100, {{2970, 2000}, {2970, 4000}}});
+    r.nets[1].vias.push_back({0, {3220, 3000}});
+    RouterOptions opt;
+    opt.protected_nets = {"N0"};
+    RelaxRescueTelemetry stats;
+    REQUIRE_FALSE(verify_routes(b, r, opt).empty());
+    RelaxRescueOptions solve;
+    solve.trust_radius_nm = 150000;
+    REQUIRE(legalize_copper(b, r, opt, stats, solve));
+    CHECK(stats.cut_overfull_count == 1);
+    CHECK(r.nets[1].vias.front().pos.x > 3220);
+    CHECK(verify_routes(b, r, opt).empty());
 }
 
 TEST_CASE("SQP moves all twelve tracks inside the original trust box", "[copper_legalize]") {
@@ -101,7 +259,7 @@ TEST_CASE("SQP moves all twelve tracks inside the original trust box", "[copper_
     stats = {};
     stats.cut_overfull_count = 1;
     REQUIRE(legalize_copper(b, r, opt, stats, solve));
-    CHECK_FALSE(stats.cut_overfull_count.has_value());
+    CHECK(stats.cut_overfull_count == 0);
     CHECK(stats.pbd_residual_pairs > 0);
     CHECK(stats.sqp_residual_pairs == 0);
     CHECK(verify_routes(b, r, opt).empty());
@@ -136,6 +294,14 @@ TEST_CASE("A BGA escape bends between fixed pads and a drill", "[copper_legalize
         CHECK(b.pads[2].pos.y == 3230);
         CHECK(b.boundaries[0][0].y == 0);
         CHECK(b.fixed_wires[0].pts[0].y == 3600);
+        CHECK(verify_routes(b, r, opt).empty());
+        CHECK(krtest::copper_connected(b, r, 0));
+    }
+    SECTION("A complete planar audit supplies a measured count in the rescue phase") {
+        b.fixed_wires.clear();
+        relax_rescue(b, r, opt, solve);
+        REQUIRE(r.connections_routed == 1);
+        CHECK(r.phases.back().relax_rescue->cut_overfull_count == 0);
         CHECK(verify_routes(b, r, opt).empty());
         CHECK(krtest::copper_connected(b, r, 0));
     }
@@ -379,6 +545,49 @@ TEST_CASE("The CLI reports a cancel request at rescue entry", "[copper_legalize]
     fs::remove_all(dir);
 }
 
+TEST_CASE("The CLI audit cannot change the Board check on rejected rescue trials", "[copper_legalize]") {
+    namespace fs = std::filesystem;
+    const auto dir = fs::temp_directory_path() / ("kr-pinch-" + std::to_string(std::random_device{}()));
+    REQUIRE(fs::create_directory(dir));
+    krtest::BoardSpec spec;
+    spec.layers = 1;
+    spec.with_via = false;
+    spec.h = 4200;
+    spec.comps = {{"TP1", "P1", 3000, 2100}, {"TP1", "P2", 16000, 2100},
+                  {"TP1", "P3", 10000, 1000}, {"TP1", "P4", 10000, 3200}};
+    spec.nets = {{"N", {"P1-1", "P2-1"}}};
+    std::ofstream(dir / "test.dsn") << krtest::make_dsn(spec);
+    std::string baseline;
+    for (bool audit : {false, true}) {
+        std::vector<std::string> args{"--input", (dir / "test.dsn").string(), "--output", (dir / "test.ses").string(),
+                                      "--report", (dir / "report.json").string(), "--relax-rescue",
+                                      "--legalize-subdivide-um", "200"};
+        if (audit) args.insert(args.end(), {"--audit-cuts", "--cut-max-gap-mm", "0.1"});
+        std::ostringstream out, err;
+        REQUIRE(run_cli(args, out, err) == kExitPartial);
+        std::ifstream ses(dir / "test.ses", std::ios::binary);
+        const std::string bytes(std::istreambuf_iterator<char>{ses}, {});
+        REQUIRE_FALSE(bytes.empty());
+        if (!audit) baseline = bytes;
+        else CHECK(bytes == baseline);
+        std::ifstream report(dir / "report.json");
+        std::ostringstream text;
+        text << report.rdbuf();
+        detail::JsonValue root;
+        std::string error;
+        REQUIRE(detail::StrictJsonParser(text.str()).parse(root, error));
+        CHECK(root.obj_val.contains("cut_audit") == audit);
+        const auto& phases = root.obj_val.at("phases").arr_val;
+        REQUIRE_FALSE(phases.empty());
+        for (const auto* fields : {&std::as_const(root).obj_val, &phases.back().obj_val}) {
+            const auto& stats = fields->at("relax_rescue").obj_val;
+            CHECK(stats.at("cut_overfull_count").int_val == 2);
+            CHECK(stats.at("final_routed").int_val == 0);
+        }
+    }
+    fs::remove_all(dir);
+}
+
 TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
     namespace fs = std::filesystem;
     const auto dir = fs::temp_directory_path() / ("kr-rescue-" + std::to_string(std::random_device{}()));
@@ -390,8 +599,14 @@ TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
     std::ostringstream out, err;
     std::vector<std::string> args{"--input", (dir / "test.dsn").string(), "--output", (dir / "test.ses").string(),
                                   "--report", (dir / "report.json").string()};
+    std::string baseline;
     for (int i = 0; i < 2; ++i) {
         REQUIRE(run_cli(args, out, err) == kExitOk);
+        std::ifstream ses(dir / "test.ses", std::ios::binary);
+        const std::string bytes(std::istreambuf_iterator<char>{ses}, {});
+        REQUIRE_FALSE(bytes.empty());
+        if (!i) baseline = bytes;
+        else CHECK(bytes == baseline);
         std::ifstream report(dir / "report.json");
         std::ostringstream text;
         text << report.rdbuf();
