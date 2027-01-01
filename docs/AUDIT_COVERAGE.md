@@ -75,6 +75,65 @@ The radial pair gives -42.425 microvolts.
 Rotation puts both junctions on one isotherm.
 The model then gives zero differential offset.
 
+## Land pattern audit
+
+Use a native KiCad board. Keep the drawing files and the manufacturer list under local review.
+Do not use a PDF extraction as an approval.
+
+```sh
+hyperroute --pcb-in board.kicad_pcb --audit-land-patterns drawings --trusted-brands brands.json \
+  --report pads.json --report-html pads.html
+```
+
+Put the approved manufacturer names in `brands.json`.
+
+```json
+{"schema_version":1,"trusted_brands":["Example"]}
+```
+
+Put one or more JSON files in `drawings`. The reader checks each top-level `.json` file.
+It rejects redirected paths and malformed files. Keep reports outside this directory.
+This example uses a dummy digest. It has no approval.
+
+```json
+{"schema_version":1,"records":[{
+  "order_code":"EX-02-R","package":"P2","drawing_revision":"A","datum":"center",
+  "side":"Front","units":"nm","brand":"Example","reviewed":false,
+  "source_sha256":"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+  "center_tol_nm":5000,"size_tol_nm":10000,"drill_tol_nm":2000,"slot_tol_nm":3000,
+  "pads":[
+    {"pad_number":"1","pad_type":"smd","x_nm":-1000000,"y_nm":0,"size_x":600000,"size_y":800000},
+    {"pad_number":"2","pad_type":"smd","x_nm":1000000,"y_nm":0,"size_x":600000,"size_y":800000}
+  ]
+}]}
+```
+
+Check the source SHA-256 against the manufacturer drawing during review.
+Check the order code, package, revision, datum, side, dimensions and tolerances.
+Set `reviewed` to `true` only after approval.
+The program checks the 64 hexadecimal digits. It does not open or authenticate the source PDF.
+
+- The order code must match the KiCad MPN exactly. Keep the suffix.
+  The optional KiCad fields `Manufacturer`, `Package`, `Drawing Revision`, `Land Pattern Datum`,
+  `Land Pattern Side`, `Land Pattern Units` and `Land Pattern SHA256` narrow the selection.
+  Conflicting fields or multiple matches give `unknown`. An unlisted brand gives `untrusted`.
+- Use integer nanometres. Set X to the right and Y down. Use `Front` or `Back` for the drawing face.
+  Use the axes of the unrotated footprint. A change of face reverses Y before rotation.
+  The check supports quarter turns. It uses the median offset of matching pad numbers on each axis.
+  A common translation changes only the origin. The check cannot verify absolute body position.
+- Give each pad a unique number. Use `smd`, `thru_hole` or `np_thru_hole`.
+  For a round hole, add `"drill":300000`. For a slot, add `"slot_length":500000`,
+  `"slot_width":200000` and `"slot_angle_deg":0`. Use 90 for a vertical slot.
+  Use concentric holes. The check compares width and height. It does not compare contour details.
+  A difference equal to the tolerance passes. A difference of one more nanometre fails.
+  One pad or overlapping pin matches cannot establish a unique registration.
+- Read `land_pattern_audit.footprints` in the JSON report. Each finding gives the field,
+  expected value, observed value and a `highlight` in board coordinates.
+  The HTML map shows these locations. Select a marker to find the row.
+- Omit `--pcb-out` for a read-only check. Add `--pcb-out routed.kicad_pcb` for native routing.
+  Add `--strict-land-patterns` to require `ok` for every footprint.
+  A missing reference, ambiguous match, untrusted drawing or mismatch stops the run with code 3.
+  The check leaves the input and any existing route files intact. Without strict mode, findings are advisory.
 ## Evidence by check
 
 Run `python3 tests/python/test_checks.py` from the repository root.
@@ -405,7 +464,8 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Optocoupler aging `audit_optocoupler` | `support_circuit_audit:An aged optocoupler` | Same | API Fault | At 50% LED loss, the 1 kΩ load prevents saturation. The 10 kΩ load permits saturation if the rise time meets the limit. |
 | Versioned fabrication process profile provenance `audit_process_profile` | `item263_process_profile_provenance:A micron either side` | `item263_process_profile_provenance:All service and reference profiles` | JSON `item263_process_profile_provenance:JSON and text contain` | Requires dated supplier URLs and confirmed applicability conditions before clearing a fabrication limit. |
 | Regional rigid-flex stackup and live SI transitions `audit_regional_stack` | `phase_cf_si_screens_regional_stacks:Regional map rejects` | `phase_cf_si_screens_regional_stacks:Regional copper follows` | API Fault | Validates per-region rigid island and flex tail foil continuity, bend lands and stiffener transitions. |
-| Land pattern registration and component protection rules `audit_land_pattern` `audit_land_patterns` `input.fuse` `input.tvs` | `phase_cs_land_pattern_crules:850 one nanometre beyond` | `phase_cs_land_pattern_crules:857 advisory safety` | API Fault | Checks footprint land registration against IPC/datasheet geometry and verifies input fuse and TVS placement order. |
+| Land pattern registration `audit_land_pattern` `audit_land_patterns` | `phase_cs_land_pattern_crules:850 strict preflight` | `phase_cs_land_pattern_crules:850 rigid registration` | JSON/HTML Fault | Check named pads against one reviewed drawing. See [Land pattern audit](#land-pattern-audit). |
+| Component protection rules `input.fuse` `input.tvs` | `phase_cs_land_pattern_crules:857 advisory safety` | Same | API Fault | Check input fuse and TVS placement order. |
 | Topological cut capacity and routability legalization `audit_cuts` `audit_json` | `cut_capacity:The cut report uses the final copper` | `phase_cs_legalize_cuts:PIC programmer routed demo` | JSON `cut_capacity:The CLI adds the audit` | Bounds crossing demand against physical cut capacity and via room without modifying fixed copper; board crossing samples stay advisory. |
 | NPU ONNX Runtime operator placement qualification `audit_npu_nodes` | `item641_npu_ort_qual:641 strict placement requires` | `item641_npu_ort_qual:641 parity bounds apply` | API Fault | Verifies strict NPU execution-provider assignment and precision parity without silently falling back to CPU. |
 | Offline specialist SI/EMC review rules `si.crosstalk_mv` `si.esd_return_um` `si.impedance_error_mohm` `si.return_gap_um` `si.skew_ps` | `phase_cr_intent_review_room:Four specialist passes use typed limits` | `phase_cr_intent_review_room:Triage rechecks copies` | API Fault | Evaluates typed SI/EMC specialist review limits against grounded local telemetry and invalidates stale waivers on board edits. |

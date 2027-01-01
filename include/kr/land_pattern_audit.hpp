@@ -59,6 +59,7 @@ struct LandPatternSelection {
     // Empty filters leave that axis unspecified. Multiple candidates never pass.
     std::string package, drawing_revision, datum, brand, side;
     int rotation_deg = -1; // clockwise. -1 uses the KiCad placement angle
+    std::string units, source_sha256;
 };
 struct LandOverlay {
     std::string layer, refdes, pad_number;
