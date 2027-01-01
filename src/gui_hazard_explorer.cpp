@@ -68,8 +68,11 @@ S geometry(const Shape& s) {
     return out + "]]";
 }
 
+} // namespace
+
 S label(Domain d) {
-    return std::array{"DRC", "LiveDFx", "IPC4761", "DFSC", "Electrical", "Clearance3D", "SI", "PI"}
+    return std::array{"DRC", "LiveDFx", "IPC4761", "DFSC", "Electrical", "Clearance3D", "SI", "PI",
+                      "EMC", "Insulation", "DFM", "DFA", "DFT"}
         .at(static_cast<std::size_t>(d));
 }
 S label(Severity s) {
@@ -82,6 +85,7 @@ S label(Change c) {
     return std::array{"New", "Fixed", "Persisting", "WaiverInvalidated"}.at(static_cast<std::size_t>(c));
 }
 
+namespace {
 struct Evidence {
     Box bounds;
     S digest;
@@ -117,9 +121,11 @@ S fingerprint(const Finding& f, const Revision& r, const std::vector<Evidence>& 
               "," + quote(f.net) + "," + quote(f.component) + "," + quote(f.layer) + "," +
               quote(f.rule) + "," + quote(rule.definition) + "," + box(f.footprint) + "," +
               point(f.from) + "," + point(f.to) + "," + number(f.measured) + "," +
-              number(f.required) + "," + quote(f.unit) + "]";
+              number(f.required) + "," + quote(f.unit) + "," + quote(f.detail) + "," +
+              std::to_string(f.located) + "," + std::to_string(f.has_measurement) + "," +
+              std::to_string(f.has_limit) + "," + quote(r.common_evidence) + "]";
     for (const auto& item : objects)
-        if (intersects(item.bounds, f.footprint)) input += item.digest;
+        if (!f.located || intersects(item.bounds, f.footprint)) input += item.digest;
     return input_sha256(input);
 }
 
@@ -132,8 +138,8 @@ bool match(const std::set<T>& allowed, const T& value) {
 Diagram Row::diagram(double margin_um) const {
     require(std::isfinite(margin_um) && margin_um >= 0);
     return {finding.footprint.inflated(margin_um), finding.from, finding.to,
-            number(finding.measured) + " " + finding.unit + " measured, " +
-            number(finding.required) + " " + finding.unit + " required"};
+            (finding.has_measurement ? number(finding.measured) + " " + finding.unit + " measured" : "No measurement") +
+            (finding.has_limit ? ", " + number(finding.required) + " " + finding.unit + " required" : "")};
 }
 
 Diff Explorer::refresh(const Revision& revision) {
@@ -153,7 +159,8 @@ Diff Explorer::refresh(const Revision& revision) {
         require(prev->second.finding.domain == f.domain);
         row.review = prev->second.review;
         changes[f.id] = Change::Persisting;
-        if (row.review.status == Status::Waived && row.review.waiver->fingerprint != row.fingerprint) {
+        if (row.review.status == Status::Waived &&
+            (revision.continuity_lost || row.review.waiver->fingerprint != row.fingerprint)) {
             row.review.status = Status::Invalidated;
             changes[f.id] = Change::WaiverInvalidated;
         }
@@ -221,29 +228,39 @@ void Explorer::comment(const S& id, Comment entry) {
         if (c.id == entry.parent) parent = true;
     }
     require(parent);
+    entry.revision = revision_;
     review.comments.push_back(entry);
     Edit edit;
     edit.after.emplace(id, std::move(review));
     apply(std::move(edit), "{\"action\":\"comment\",\"comment\":" + quote(entry.id) + ",\"id\":" + quote(id) +
           ",\"parent\":" + quote(entry.parent) + ",\"reviewer\":" + quote(entry.reviewer) +
-          ",\"revision\":" + quote(revision_) + ",\"text\":" + quote(entry.text) + "}");
+          ",\"revision\":" + quote(revision_) + ",\"text\":" + quote(entry.text) +
+          ",\"timestamp\":" + quote(entry.timestamp) + "}");
 }
 
-void Explorer::waive(const std::set<S>& ids, S reviewer, S reason) {
+void Explorer::flag(const S& id, bool flagged) {
+    Edit edit;
+    auto& review = edit.after[id] = at(id).review;
+    review.flagged = flagged;
+    apply(std::move(edit), S("{\"action\":\"flag\",\"flagged\":") + (flagged ? "true" : "false") +
+          ",\"id\":" + quote(id) + ",\"revision\":" + quote(revision_) + "}");
+}
+
+void Explorer::waive(const std::set<S>& ids, S reviewer, S reason, S timestamp) {
     require(!ids.empty() && !reviewer.empty() && !reason.empty());
     Edit edit;
     S event = "{\"action\":\"waive\",\"items\":[";
     for (const auto& id : ids) {
         const auto& row = at(id);
         Review review = row.review;
-        review.waiver = Waiver{reviewer, reason, row.fingerprint, revision_};
+        review.waiver = Waiver{reviewer, reason, row.fingerprint, revision_, timestamp};
         review.status = Status::Waived;
         edit.after.emplace(id, std::move(review));
         if (event.back() != '[') event += ",";
         event += "{\"fingerprint\":" + quote(row.fingerprint) + ",\"id\":" + quote(id) + "}";
     }
     apply(std::move(edit), event + "],\"reason\":" + quote(reason) + ",\"reviewer\":" + quote(reviewer) +
-          ",\"revision\":" + quote(revision_) + "}");
+          ",\"revision\":" + quote(revision_) + ",\"timestamp\":" + quote(timestamp) + "}");
 }
 
 bool Explorer::undo() {

@@ -12,7 +12,7 @@
 
 namespace kr::hazard {
 
-enum class Domain { DRC, LiveDFx, IPC4761, DFSC, Electrical, Clearance3D, SI, PI };
+enum class Domain { DRC, LiveDFx, IPC4761, DFSC, Electrical, Clearance3D, SI, PI, EMC, Insulation, DFM, DFA, DFT };
 enum class Severity { Info, Warning, Error, Critical };
 enum class Status { Open, Waived, Invalidated };
 enum class Change { New, Fixed, Persisting, WaiverInvalidated };
@@ -29,6 +29,8 @@ struct Finding {
     Vec2 from, to;
     double measured = 0, required = 0;
     std::string unit;
+    std::string detail{};
+    bool located = true, has_measurement = true, has_limit = true;
 };
 struct Diagram {
     Box zoom;
@@ -58,17 +60,23 @@ struct Revision {
     std::map<std::string, Copper> copper;
     std::map<std::string, Placement> placements;
     std::map<std::string, Rule> rules;
+    // Global constraints and board records with no reliable local bounds.
+    std::string common_evidence{};
+    bool continuity_lost = false;  // A skipped revision could hide a change followed by a revert.
 };
 struct Comment {
     std::string id, parent, reviewer, text;
+    std::string timestamp{}, revision{};
 };
 struct Waiver {
     std::string reviewer, reason, fingerprint, revision;
+    std::string timestamp{};
 };
 struct Review {
     std::vector<Comment> comments;
     std::optional<Waiver> waiver;
     Status status = Status::Open;
+    bool flagged = false;
 };
 struct Row {
     Finding finding;
@@ -86,6 +94,11 @@ struct Filter {
 using Groups = std::map<std::vector<std::string>, std::vector<std::string>>;
 using Diff = std::map<std::string, Change>;
 
+std::string label(Domain domain);
+std::string label(Severity severity);
+std::string label(Status status);
+std::string label(Change change);
+
 class Explorer {
 public:
     // A board refresh is a history boundary. Edits on the old board cannot
@@ -94,7 +107,9 @@ public:
     const Row& at(const std::string& id) const { return rows_.at(id); }
     Groups group(const std::vector<Dimension>& by, const Filter& filter = {}) const;
     void comment(const std::string& id, Comment entry);
-    void waive(const std::set<std::string>& ids, std::string reviewer, std::string reason);
+    void waive(const std::set<std::string>& ids, std::string reviewer, std::string reason,
+               std::string timestamp = {});
+    void flag(const std::string& id, bool flagged);
     bool undo();
     bool redo();
     std::string audit_json() const;

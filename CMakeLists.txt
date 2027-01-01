@@ -518,6 +518,7 @@ add_library(kr_core STATIC
   src/gui_ai_trust_persistence.cpp
   src/gui_constraint_matrix.cpp
   src/gui_hazard_explorer.cpp
+  src/hazard_explorer_cockpit.cpp
   src/hdi_via_structures.cpp
   src/ip_export_redactor.cpp
   src/ipc4761_dfsc_altfit.cpp
