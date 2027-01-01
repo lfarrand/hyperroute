@@ -26,7 +26,7 @@ def digest(path):
 
 
 def exclusive():
-    ab._check_slot(["kernel-base", "kernel-arm", "kr_tests"])
+    ab._check_slot(["kernel-base", "kernel-arm", "kr_tests", "hd_tests", "ctest", "hyperdrc", "mutate"])
     ps = subprocess.check_output(["ps", "-A", "-o", "pcpu=,comm="], text=True)
     for line in ps.splitlines():
         cpu, command = line.split(None, 1)

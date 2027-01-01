@@ -6347,7 +6347,9 @@ showed that the four scans used 2.78% of active samples. NEON checks four vertic
 wide tracks or vias at a time. It keeps the scalar callback order. Queries outside the 32-bit
 limits use the scalar reference.
 
-Item 831 tests two build options. This candidate enables both on Arm64.
+Item 831 keeps both build options off in standard builds. The M5 Max trial
+did not meet the timing conditions. The M4 Pro check is open.
+Set `KR_APPLE_CPU_TRIAL=ON` in a fresh Arm64 build to enable both options.
 Set `KR_EXACT_SIMD_NEON=OFF` to use scalar clearance and raster checks.
 Set `KR_APPLE_CPU_TRIAL=OFF` to disable the worker and solver changes.
 The NEON raster path checks four circle cells at a time. It uses 64-bit

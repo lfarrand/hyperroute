@@ -13,13 +13,16 @@ option(KR_GPU2_SCREEN "Build the synthetic BGA screen for the RX 9070 XT (item 8
 option(KR_ENABLE_GPU_MIS_HIP "Build optional HIP GPU MIS and fixed-point scoring backend for RX 9070 XT (item 83)" OFF)
 option(KR_COVERAGE "Instrument for coverage (GCC/Clang)" OFF)
 option(KR_WERROR "Treat warnings as errors" OFF)
-set(KR_ARM64_DEFAULT OFF)
-if((APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES "(^|;)arm64($|;)") OR
-   (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|ARM64|aarch64)$"))
-  set(KR_ARM64_DEFAULT ON)
+# Item 831 did not clear the timing gate. Keep the candidate out of release builds.
+option(KR_APPLE_CPU_TRIAL "Test Arm64 worker alignment and Apple CPU kernels (item 831)" OFF)
+set(KR_NEON_DEFAULT OFF)
+if(KR_APPLE_CPU_TRIAL)
+  if((APPLE AND CMAKE_OSX_ARCHITECTURES MATCHES "(^|;)arm64($|;)") OR
+     (NOT CMAKE_OSX_ARCHITECTURES AND CMAKE_SYSTEM_PROCESSOR MATCHES "^(arm64|ARM64|aarch64)$"))
+    set(KR_NEON_DEFAULT ON)
+  endif()
 endif()
-option(KR_APPLE_CPU_TRIAL "Use arm64 worker alignment and Apple CPU kernels (item 831)" ${KR_ARM64_DEFAULT})
-option(KR_EXACT_SIMD_NEON "Use Arm64 NEON for exact clearance and raster checks" ${KR_ARM64_DEFAULT})
+option(KR_EXACT_SIMD_NEON "Use Arm64 NEON for exact clearance and raster checks" ${KR_NEON_DEFAULT})
 option(KR_FUZZ "Build the libFuzzer harness (Clang only)" OFF)
 option(KR_REPRODUCIBLE_BUILD "Use deterministic compiler and linker flags for reproducible binaries" OFF)
 # Plan item 32: build experiments that must leave every route as it is. None is part of the

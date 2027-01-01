@@ -1,0 +1,168 @@
+{
+  "timing": {
+    "warmup": 1,
+    "before": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    },
+    "drift_s": 1e-05,
+    "after": {
+      "source": "ac",
+      "power_mode": "automatic",
+      "low_power_mode": false,
+      "thermal_state": "nominal",
+      "cpu_speed_limit": null,
+      "throttled": false
+    }
+  },
+  "runs": [
+    {
+      "kernel": "schur",
+      "round": 1,
+      "variant": "base",
+      "seconds": 0.174017292,
+      "calls": 64,
+      "squared_norm": 6143.894361827262
+    },
+    {
+      "kernel": "prolongate",
+      "round": 1,
+      "variant": "base",
+      "seconds": 0.059710083,
+      "calls": 1024,
+      "squared_norm": 137475884883.2559
+    },
+    {
+      "kernel": "star",
+      "round": 1,
+      "variant": "base",
+      "seconds": 0.023824542,
+      "calls": 65536,
+      "squared_norm": 2048.3122520525044
+    },
+    {
+      "kernel": "schur",
+      "round": 1,
+      "variant": "arm",
+      "seconds": 0.001571333,
+      "calls": 64,
+      "squared_norm": 6143.894361827262
+    },
+    {
+      "kernel": "prolongate",
+      "round": 1,
+      "variant": "arm",
+      "seconds": 0.095090542,
+      "calls": 1024,
+      "squared_norm": 137475884883.2559
+    },
+    {
+      "kernel": "star",
+      "round": 1,
+      "variant": "arm",
+      "seconds": 0.047884833,
+      "calls": 65536,
+      "squared_norm": 2048.3122520525044
+    },
+    {
+      "kernel": "schur",
+      "round": 2,
+      "variant": "arm",
+      "seconds": 0.001579958,
+      "calls": 64,
+      "squared_norm": 6143.894361827262
+    },
+    {
+      "kernel": "prolongate",
+      "round": 2,
+      "variant": "arm",
+      "seconds": 0.094460625,
+      "calls": 1024,
+      "squared_norm": 137475884883.2559
+    },
+    {
+      "kernel": "star",
+      "round": 2,
+      "variant": "arm",
+      "seconds": 0.048010916,
+      "calls": 65536,
+      "squared_norm": 2048.3122520525044
+    },
+    {
+      "kernel": "schur",
+      "round": 2,
+      "variant": "base",
+      "seconds": 0.174033875,
+      "calls": 64,
+      "squared_norm": 6143.894361827262
+    },
+    {
+      "kernel": "prolongate",
+      "round": 2,
+      "variant": "base",
+      "seconds": 0.059625,
+      "calls": 1024,
+      "squared_norm": 137475884883.2559
+    },
+    {
+      "kernel": "star",
+      "round": 2,
+      "variant": "base",
+      "seconds": 0.023773875,
+      "calls": 65536,
+      "squared_norm": 2048.3122520525044
+    },
+    {
+      "kernel": "schur",
+      "round": 3,
+      "variant": "base",
+      "seconds": 0.173946917,
+      "calls": 64,
+      "squared_norm": 6143.894361827262
+    },
+    {
+      "kernel": "prolongate",
+      "round": 3,
+      "variant": "base",
+      "seconds": 0.059520875,
+      "calls": 1024,
+      "squared_norm": 137475884883.2559
+    },
+    {
+      "kernel": "star",
+      "round": 3,
+      "variant": "base",
+      "seconds": 0.023744333,
+      "calls": 65536,
+      "squared_norm": 2048.3122520525044
+    },
+    {
+      "kernel": "schur",
+      "round": 3,
+      "variant": "arm",
+      "seconds": 0.001486291,
+      "calls": 64,
+      "squared_norm": 6143.894361827262
+    },
+    {
+      "kernel": "prolongate",
+      "round": 3,
+      "variant": "arm",
+      "seconds": 0.094430958,
+      "calls": 1024,
+      "squared_norm": 137475884883.2559
+    },
+    {
+      "kernel": "star",
+      "round": 3,
+      "variant": "arm",
+      "seconds": 0.048066333,
+      "calls": 65536,
+      "squared_norm": 2048.3122520525044
+    }
+  ]
+}

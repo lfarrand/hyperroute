@@ -74,6 +74,13 @@ ctest --test-dir build -C Release --output-on-failure --parallel 8
 
 The binary is `build/hyperroute` (`build\Release\hyperroute.exe` with Visual Studio).
 
+To test the Arm64 CPU changes, use a new build directory.
+Pass `-DKR_APPLE_CPU_TRIAL=ON` to CMake. This trial enables NEON clearance
+and raster checks by default on Arm64. Pass `-DKR_EXACT_SIMD_NEON=OFF`
+to disable those checks. On Apple Silicon, the trial uses the fastest core
+group for the automatic worker limit. Use `--threads N` to override it.
+Standard builds leave both options off.
+
 Prebuilt Windows x86-64 release archives (`hyperroute.exe`, manual plugin, and KiCad PCM package)
 require the Microsoft Visual C++ Redistributable for Visual Studio (x64) (`MSVCP140.dll`,
 `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`) installed on the target system.
