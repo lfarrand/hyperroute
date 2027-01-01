@@ -88,6 +88,7 @@ add_library(kr_core STATIC
   src/fdtd_multiport_tdr.cpp
   src/fdtd_discontinuity_extract.cpp
   src/kicad_pcb.cpp
+  src/circuit_json_io.cpp
   src/hr_format.cpp
   src/legacy_ascii_pcb_import.cpp
   src/zone_polygon_editor.cpp
