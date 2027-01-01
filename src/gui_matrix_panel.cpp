@@ -57,6 +57,7 @@ void GuiMatrixPanel::sync(const GuiDocument &document) {
     const auto design = document.path().empty() ? nullptr : document.current_design();
     if (design == design_) return;
     design_ = design;
+    draft_.data.clear();
     result_ = {};
     draft_.kind = Draft::None;
     refresh();
@@ -87,6 +88,10 @@ GuiMatrixPanel::Result GuiMatrixPanel::evaluate(Model base, const GuiSnapshot &s
             r.change = m.preview_rule(draft.rule);
         } else if (draft.kind == Draft::Remove) {
             r.change = m.preview_rule({draft.rule.id, "", "", ""});
+        } else if (draft.kind == Draft::Sets) {
+            r.change = m.preview_sets(CSetDocument::from_json(draft.data));
+        } else if (draft.kind == Draft::Reset) {
+            r.change = m.reset_to_template(draft.target, draft.field);
         } else if (draft.kind == Draft::Paste) {
             r.change = m.paste(draft.data, draft.data.find('\t') == std::string::npos ? ',' : '\t', draft.layer);
         } else {
@@ -231,7 +236,77 @@ void GuiMatrixPanel::trace() {
     ImGui::TextWrapped("%s", detail_.c_str());
 }
 
-void GuiMatrixPanel::render(GuiDocument &document) {
+void GuiMatrixPanel::sets(ImFont *bold) {
+    const auto &saved = result_.base->workbook().sets().document();
+    if (draft_.kind == Draft::None && draft_.data.empty()) draft_.data = saved.to_json();
+    if (ImGui::Button("Copy sets")) ImGui::SetClipboardText(draft_.data.c_str());
+    ImGui::SameLine();
+    bool changed = false;
+    if (ImGui::Button("Paste sets")) {
+        if (auto data = ImGui::GetClipboardText()) {
+            draft_.data = data;
+            changed = true;
+        }
+    }
+    if (saved.empty()) {
+        ImGui::SameLine();
+        if (ImGui::Button("Start with a class")) {
+            CSetDocument example;
+            example.templates["Trace"] = {CSetKind::PCSet, "", {{CSetField::MinWidthUm, 200.}}};
+            example.bindings[{CSetScope::NetClass, "Default", CSetKind::PCSet}] = {"Trace", {}};
+            draft_.data = example.to_json();
+            changed = true;
+        }
+    }
+    ImGui::TextWrapped("Edit templates, bindings and approved pin pairs in JSON. Use fields in a binding for local values.");
+    if (ImGui::InputTextMultiline("##Sets", &draft_.data, {-1, 7 * ImGui::GetFontSize()}) || changed) {
+        draft_.kind = Draft::Sets;
+        refresh();
+    }
+    const auto model = result_.next ? result_.next : result_.base;
+    const auto &library = model->workbook().sets();
+    ImGui::BeginChild("##SetDiff", {0, 12 * ImGui::GetFontSize()});
+    int index = 0;
+    for (const auto &[target, binding] : library.document().bindings) {
+        ImGui::Text("%s %s  /  %s", cset_scope_name(target.scope).c_str(), target.name.c_str(), binding.name.c_str());
+        for (const auto &[field, cell] : library.resolve(target)) {
+            ImGui::PushID(index++);
+            if (cell.blue()) ImGui::PushStyleColor(ImGuiCol_Text, ImVec4(0.25f, 0.65f, 1.f, 1.f));
+            if (cell.bold() && bold) ImGui::PushFont(bold);
+            ImGui::Text("%s  %s  |  %s  %s", cset_field_name(field).c_str(), cset_value_text(cell.effective).c_str(),
+                        cell.baseline ? cell.source.c_str() : "No template value",
+                        cell.baseline ? cset_value_text(*cell.baseline).c_str() : "");
+            if (cell.bold() && bold) ImGui::PopFont();
+            if (cell.blue()) ImGui::PopStyleColor();
+            if (cell.overridden) {
+                ImGui::SameLine();
+                ImGui::BeginDisabled(draft_.kind != Draft::None || busy());
+                if (ImGui::SmallButton("Reset to template")) {
+                    draft_.target = target;
+                    draft_.field = field;
+                    draft_.kind = Draft::Reset;
+                    refresh();
+                }
+                ImGui::EndDisabled();
+            }
+            ImGui::PopID();
+        }
+    }
+    const auto &found = model->workbook().xnets();
+    for (const auto &path : found.paths) {
+        ImGui::Text("XNet %s", path.name().c_str());
+        for (size_t i = 0; i < path.hops.size(); ++i) {
+            const auto &hop = path.hops[i];
+            ImGui::TextWrapped("%s  %s %s-%s  %s  SHA-256 %s", path.nets[i].c_str(), hop.ref.c_str(),
+                               hop.in_pin.c_str(), hop.out_pin.c_str(), path.nets[i + 1].c_str(),
+                               path.mapping_sha256[i].c_str());
+        }
+    }
+    for (const auto &[ref, reason] : found.refused) ImGui::TextWrapped("Refused %s  %s", ref.c_str(), reason.c_str());
+    ImGui::EndChild();
+}
+
+void GuiMatrixPanel::render(GuiDocument &document, ImFont *bold) {
     sync(document);
     if (worker_.valid() && worker_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         auto ready = worker_.get();
@@ -262,10 +337,12 @@ void GuiMatrixPanel::render(GuiDocument &document) {
         ImGui::EndDisabled();
         sync(document);
         if (result_.base) {
-            constexpr std::string_view clearance = "Clearance", query_page = "Custom Query Expression";
-            for (const auto *page : {clearance.data(), "Physical and pairs", query_page.data()}) {
+            constexpr std::string_view clearance = "Clearance", query_page = "Custom Query Expression", set_page = "Constraint Sets";
+            for (const auto *page : {clearance.data(), "Physical and pairs", query_page.data(), set_page.data()}) {
                 if (ImGui::Button(page)) {
                     query_ = page == query_page;
+                    sets_ = page == set_page;
+                    draft_.data.clear();
                     pairs_ = page == clearance;
                     draft_.kind = Draft::None;
                     refresh();
@@ -273,10 +350,13 @@ void GuiMatrixPanel::render(GuiDocument &document) {
                 ImGui::SameLine();
             }
             ImGui::NewLine();
-            if (query_) query();
+            if (sets_) sets(bold);
+            else if (query_) query();
             else grid();
             ImGui::BeginDisabled(!result_.next || document.preview() || result_.deck == design_->rules);
-            if (ImGui::Button("Apply")) {
+            const bool reset = draft_.kind == Draft::Reset && result_.next && !document.preview();
+            if (ImGui::Button("Apply") || reset) {
+                if (reset) draft_.kind = Draft::None;
                 GuiCommand command;
                 command.base_revision = document.revision();
                 command.rules = result_.deck;

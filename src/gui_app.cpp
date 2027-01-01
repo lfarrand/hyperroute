@@ -745,7 +745,7 @@ void GuiApp::render_frame() {
 
     const bool visible = app_mode_ == GuiAppMode::AllOptions && board_view_;
     const auto before_matrix = document_.revision();
-    matrix_.render(document_);
+    matrix_.render(document_, fonts_.bold);
     if (document_.revision() != before_matrix) sync_document_view(false);
     if (!visible || document_.path().empty() || document_.view_only()) commands_.close(ghost_);
     const auto revision = document_.revision();

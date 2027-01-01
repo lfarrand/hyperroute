@@ -117,6 +117,42 @@ struct XSignalSpec {
 XSignalSpec resolve_signal_chain(const KiCadPcb& pcb, XSignalSpec path,
                                  const std::vector<std::string>& members);
 
+enum class PassiveKind {
+    SeriesResistor,
+    AcCapacitor,
+    ResistorPack,
+    CommonModeChoke,
+    Ferrite,
+    Unknown,
+    Active
+};
+struct PassiveChannel {
+    std::string a, b;
+    std::optional<double> delay_ps = {};
+};
+struct PassiveApproval {
+    std::string ref, library_id, value;
+    PassiveKind kind;
+    std::vector<PassiveChannel> channels;
+};
+std::string passive_kind_name(PassiveKind kind);
+std::string passive_approval_json(const PassiveApproval& approval);
+struct PassiveXNet {
+    std::vector<std::string> nets; // Ordered from the lexically first terminal.
+    std::vector<XSignalSeriesComponentSpec> hops;
+    std::vector<std::string> mapping_sha256; // One complete approval digest per hop.
+    const std::string& name() const { return nets.at(0); }
+    bool operator==(const PassiveXNet&) const = default;
+};
+struct PassiveDiscovery {
+    std::vector<PassiveXNet> paths;
+    std::map<std::string, std::string> refused;
+    bool operator==(const PassiveDiscovery&) const = default;
+};
+// Approval is bound to the exact populated instance, footprint and value. A bad
+// channel rejects its entire table. Branched/cyclic components have no series path.
+PassiveDiscovery discover_passive_xnets(const KiCadPcb&, const std::vector<PassiveApproval>&);
+
 struct XSignalGroupSpec {
     std::string name;
     std::string class_name;

@@ -75,6 +75,8 @@ class GuiConstraintMatrix {
     MatrixMatches highlight(std::string_view expression) const;
     MatrixTrace explain(std::string field, std::string a, std::string b = {}, std::string layer = {}) const;
     Preview preview(const std::vector<WorkbookEdit> &edits, bool verified_waiver = false) const;
+    Preview preview_sets(const CSetDocument &sets) const;
+    Preview reset_to_template(const CSetTarget &target, std::optional<CSetField> field = {}) const;
     Preview preview_rule(MatrixRule rule) const; // empty query removes by id
     Preview paste(std::string_view table, char delimiter = ',', std::string layer = {},
                   bool verified_waiver = false) const;
@@ -100,7 +102,8 @@ class GuiConstraintMatrix {
     std::vector<Snapshot> undo_, redo_;
     std::uint64_t revision_ = 0;
     MatrixView editor_ = MatrixView::PCB;
-    Preview stage(const std::vector<WorkbookEdit> &, bool, std::optional<MatrixRule>) const;
+    Preview stage(const std::vector<WorkbookEdit> &, bool, std::optional<MatrixRule>,
+                  const CSetDocument *sets = nullptr) const;
     MatrixTrace resolve(const State &, const std::string &, const MatrixObject &, const MatrixObject *) const;
 };
 } // namespace kr

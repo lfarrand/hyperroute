@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/xsignal.hpp"
 #include "kr/stackup_profile_binder.hpp"
+#include "kr/input_sha256.hpp"
 
 #include <algorithm>
 #include <array>
@@ -1770,6 +1771,126 @@ XSignalSpec resolve_signal_chain(const KiCadPcb& pcb, XSignalSpec path,
     path.series_components = std::move(hops);
     path.ordered_nets = std::move(order);
     return path;
+}
+
+namespace {
+// An approval cannot change the function of an active or protection device.
+bool passive_identity(const KiCadFootprint& fp, PassiveKind kind) {
+    const auto ref = to_upper_ascii(fp.reference);
+    const auto prefix = ref.substr(0, ref.find_first_of("0123456789"));
+    static const std::map<PassiveKind, std::set<std::string>> prefixes{
+        {PassiveKind::SeriesResistor, {"R"}},
+        {PassiveKind::ResistorPack, {"R", "RN", "RP", "RA"}},
+        {PassiveKind::AcCapacitor, {"C", "CA", "CN", "CP"}},
+        {PassiveKind::CommonModeChoke, {"CMC", "L", "FL"}},
+        {PassiveKind::Ferrite, {"FB", "L", "FL"}}};
+    if (!prefixes.contains(kind) || !prefixes.at(kind).contains(prefix)) return false;
+    const auto description = to_upper_ascii(fp.library_id + " " + fp.value + " " + fp.mpn);
+    for (const char* word : {"DIODE", "MOSFET", "JFET", "BJT", "TRANSISTOR", "ESD", "TVS", "CLAMP",
+                             "ZENER", "VARISTOR", "SCHOTTKY", "THYRISTOR", "RECTIFIER"})
+        if (description.find(word) != description.npos) return false;
+    return true;
+}
+} // namespace
+
+PassiveDiscovery discover_passive_xnets(const KiCadPcb& pcb, const std::vector<PassiveApproval>& tables) {
+    PassiveDiscovery result;
+    std::map<std::string, const PassiveApproval*> approved;
+    for (const auto& t : tables)
+        if (!approved.emplace(t.ref, &t).second) result.refused[t.ref] = "duplicate approval";
+    std::map<std::string, const KiCadFootprint*> parts;
+    for (const auto& fp : pcb.footprints)
+        if (!parts.emplace(fp.reference, &fp).second) result.refused[fp.reference] = "duplicate instance";
+    for (const auto& [ref, t] : approved)
+        if (!parts.contains(ref)) result.refused[ref] = "missing instance";
+
+    std::map<std::string, std::string> digests;
+    struct Edge {
+        std::string to;
+        XSignalSeriesComponentSpec hop;
+    };
+    std::map<std::string, std::vector<Edge>> graph;
+    for (const auto& [ref, fp] : parts) {
+        if (result.refused.contains(ref)) continue;
+        if (!approved.contains(ref)) {
+            result.refused[ref] = "unapproved";
+            continue;
+        }
+        const auto& t = *approved.at(ref);
+        auto kind = passive_kind_name(t.kind);
+        if (t.channels.empty()) {
+            result.refused[ref] = "missing pin-pair table";
+            continue;
+        }
+        if (kind.empty() || !passive_identity(*fp, t.kind) || fp->dnp || t.library_id.empty() || t.value.empty() ||
+            fp->library_id != t.library_id || fp->value != t.value) {
+            result.refused[ref] = "active, nonlinear, unsupported or mismatched part";
+            continue;
+        }
+        std::map<std::string, std::string> nets;
+        for (const auto& pad : fp->pads) {
+            if ((!pad.footprint_ref.empty() && pad.footprint_ref != ref) ||
+                is_power_or_non_signal_net(pad.net_name) ||
+                (!pad.pin_type.empty() && pad.pin_type != "passive" && pad.pin_type != "unspecified") ||
+                !nets.emplace(pad.pad_number, pad.net_name).second)
+                result.refused[ref] = "active or ambiguous pin";
+        }
+        if (result.refused.contains(ref)) continue;
+        std::set<std::string> used, signals;
+        for (const auto& [a, b, delay] : t.channels) {
+            if (a.empty() || b.empty() || !used.insert(a).second || !used.insert(b).second ||
+                !nets.contains(a) || !nets.contains(b) || !signals.insert(nets.at(a)).second ||
+                !signals.insert(nets.at(b)).second ||
+                (delay && (!std::isfinite(*delay) || *delay < 0)))
+                result.refused[ref] = "invalid channel";
+        }
+        if (used.size() != nets.size()) result.refused[ref] = "incomplete channel map";
+        if (result.refused.contains(ref)) continue;
+        try {
+            digests.emplace(ref, input_sha256(passive_approval_json(t)));
+        } catch (const std::invalid_argument&) {
+            result.refused[ref] = "invalid approval text";
+            continue;
+        }
+        for (const auto& [a, b, delay] : t.channels) {
+            graph[nets[a]].push_back({nets[b], {ref, kind, a, b, delay}});
+            graph[nets[b]].push_back({nets[a], {ref, kind, b, a, delay}});
+        }
+    }
+
+    std::set<std::string> visited;
+    for (const auto& [root, edges] : graph) {
+        if (!visited.insert(root).second) continue;
+        std::vector<std::string> component{root}, ends;
+        for (std::size_t i = 0; i < component.size(); ++i) {
+            const auto& neighbours = graph.at(component[i]);
+            if (neighbours.size() == 1) ends.push_back(component[i]);
+            for (const auto& e : neighbours)
+                if (visited.insert(e.to).second) component.push_back(e.to);
+        }
+        if (ends.size() != 2 ||
+            std::ranges::any_of(component, [&](const auto& n) { return graph.at(n).size() > 2; })) {
+            for (const auto& n : component)
+                for (const auto& e : graph.at(n))
+                    result.refused[e.hop.ref + "." + e.hop.in_pin] = "branch or cycle";
+            continue;
+        }
+        PassiveXNet path;
+        std::string prev, net = std::min(ends[0], ends[1]);
+        while (true) {
+            path.nets.push_back(net);
+            const auto& neighbours = graph.at(net);
+            auto edge = std::ranges::find_if(neighbours, [&](const Edge& e) { return e.to != prev; });
+            if (edge == neighbours.end()) break;
+            path.hops.push_back(edge->hop);
+            path.mapping_sha256.push_back(digests.at(edge->hop.ref));
+            prev = net;
+            net = edge->to;
+        }
+        result.paths.push_back(std::move(path));
+    }
+    std::ranges::sort(result.paths, {}, &PassiveXNet::nets);
+    return result;
 }
 
 std::vector<SeriesPassiveLink> discover_series_passive_links(const KiCadPcb& pcb) {

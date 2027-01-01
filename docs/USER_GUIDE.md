@@ -4655,6 +4655,66 @@ becomes `--class-clearance-um HV=2500 --class-width-um POWER=800`. A net with a 
 never necked down below it, so it may not reach a pad that is narrower than the floor: keep
 such a rule to the nets that need it.
 
+### Share constraint sets between the two editors
+
+Open **Constraint Matrix** and select **Constraint Sets**. Select **Start with a class**
+for an initial physical set. Edit the JSON or use **Copy sets** and **Paste sets**.
+The preview shows the effective value on the left and its source and template value on
+the right. Blue bold text identifies a local value. Review **Changes** and select
+**Apply**. Select **Reset to template** on a saved override to remove it in one step.
+Use **Undo** or **Redo** for the complete edit. Save the board to keep the rule file.
+
+This example gives all members of the Default class a minimum width of 150 um.
+The class keeps its local nominal width of 225 um when the parent changes.
+
+```json
+{
+  "schema_version": 1,
+  "templates": [
+    {"name":"Base","kind":"PCSet","parent":"","fields":{"MinWidthUm":150,"PreferredWidthUm":200}},
+    {"name":"Lane","kind":"PCSet","parent":"Base","fields":{"MaxWidthUm":300}}
+  ],
+  "bindings": [
+    {"scope":"NetClass","name":"Default","kind":"PCSet","template":"Lane","members":[],
+     "fields":{"PreferredWidthUm":225}}
+  ],
+  "approvals": []
+}
+```
+
+Choose one family for each template and its parent. Use numbers in the units in each
+field name. Use a list of names for via padstacks and copper layers.
+
+| Family | Fields |
+|---|---|
+| ECSet | `MinDelayPs`, `MaxDelayPs`, `RelativeDelayPs`, `MaxSkewPs`, `StaticPhasePs`, `StaticPhaseUm`, `DynamicPhasePs`, `DynamicPhaseUm`, `WindowUm`, `DiffImpedanceOhm`, `MaxViaCount`, `MaxStubUm`, `Topology` |
+| PCSet | `MinWidthUm`, `PreferredWidthUm`, `MaxWidthUm`, `NeckWidthUm`, `NeckGapUm`, `MaxNeckUm`, `DiffWidthUm`, `DiffGapUm`, `ViaList`, `LayerList` |
+| SCSet | `LineUm` (line to line), `PadUm` (line to pad), `ViaUm` (line to via), `PadToPadUm`, `CopperToEdgeUm`, `ShapeUm`, `PeerClass` with `ClassClearanceUm` |
+
+Use board net names in `members` for a `Bus` or a `DiffPair`. Specify exactly two
+nets for a pair. Use an empty list for a `NetClass` or an `XNet`. Use the same
+members for each family of a target. The order from general to specific is class,
+bus, pair and XNet. Correct each floor error before you apply an edit.
+
+To discover XNets, put approved records in `approvals`. Use the exact reference,
+library ID and value from the populated board. Check each pair against the component
+data sheet. A third number in a pair gives the optional propagation delay in ps.
+For example, use this record only if the board and approved component agree.
+
+```json
+{"ref":"RP1","library":"Pack","value":"model","kind":"resistor_pack",
+ "channels":[["1","8"],["2","7"],["3","6"],["4","5"]]}
+```
+
+Use `series_resistor` (R), `resistor_pack` (R, RN, RP, RA), `ac_capacitor` (C, CA,
+CN, CP), `common_mode_choke` (CMC, L, FL) or `ferrite` (FB, L, FL). Each pin must
+occur once. All channels of a part must have distinct signal nets. The checker
+refuses power nets, active devices, incomplete tables, branches and cycles. It
+does not infer channels from pad positions. Review each refusal. Use the displayed
+XNet name in the binding. Check the ordered nets, pins and SHA-256 for each
+component. A changed table can change the path. Run KiCad DRC after export.
+KiCad does not check fields marked `HyperRoute only`.
+
 ### Custom rules in a native job
 
 A job with `--pcb-in` reads the `.kicad_dru` file next to the board. No stage applies all the rule types of KiCad 10.

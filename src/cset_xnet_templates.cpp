@@ -16,41 +16,26 @@ CSetKind family(F f) {
 }
 
 void validate(CSetKind kind, F f, const CSetValue& value, const std::map<F, double>& floors) {
-    if (f < F::MinDelayPs || f > F::ShapeUm || family(f) != kind)
+    if (f < F::MinDelayPs || f > F::ClassClearanceUm || family(f) != kind)
         throw std::invalid_argument("wrong constraint family");
-    if (f == F::Topology) {
+    if (f == F::Topology || f == F::PeerClass) {
         const auto* text = std::get_if<std::string>(&value);
-        if (!text || text->empty()) throw std::invalid_argument("invalid topology");
-    } else if (f == F::ViaList) {
+        if (!text || text->empty()) throw std::invalid_argument("invalid constraint text");
+    } else if (f == F::ViaList || f == F::LayerList) {
         const auto* list = std::get_if<std::vector<std::string>>(&value);
         if (!list || list->empty() || std::ranges::find(*list, "") != list->end())
-            throw std::invalid_argument("invalid via list");
+            throw std::invalid_argument("invalid via or layer list");
     } else {
         auto number = std::get_if<double>(&value);
         if (!number || !std::isfinite(*number) || *number < 0 ||
-            (*number == 0 && (f == F::WindowUm || kind == CSetKind::PCSet)))
+            (f == F::MaxViaCount && (*number > 2147483647 || std::trunc(*number) != *number)) ||
+            (*number == 0 && (f == F::WindowUm || f == F::DiffImpedanceOhm || kind == CSetKind::PCSet)))
             throw std::invalid_argument("invalid constraint value");
         if (floors.contains(f) && *number < floors.at(f))
-            throw std::invalid_argument("below fabrication floor");
+            throw std::invalid_argument("below fabrication floor for " + cset_field_name(f));
     }
 }
 
-std::string passive_name(PassiveKind kind) {
-    switch (kind) {
-    case PassiveKind::SeriesResistor:
-        return "series_resistor";
-    case PassiveKind::AcCapacitor:
-        return "ac_capacitor";
-    case PassiveKind::ResistorPack:
-        return "resistor_pack";
-    case PassiveKind::CommonModeChoke:
-        return "common_mode_choke";
-    case PassiveKind::Ferrite:
-        return "ferrite";
-    default:
-        return {};
-    }
-}
 } // namespace
 
 CSetLibrary::CSetLibrary(double width, double clearance, std::map<F, double> floors)
@@ -58,11 +43,13 @@ CSetLibrary::CSetLibrary(double width, double clearance, std::map<F, double> flo
     if (!std::isfinite(width) || !std::isfinite(clearance) || width <= 0 || clearance < 0)
         throw std::invalid_argument("invalid fabrication floors");
     for (const auto& [field, value] : floors_)
-        if (!std::isfinite(value) || value < 0 || field == F::ViaList || field == F::Topology)
+        if (!std::isfinite(value) || value < 0 || field == F::ViaList || field == F::LayerList ||
+            field == F::PeerClass || field == F::Topology)
             throw std::invalid_argument("invalid field floor");
     for (auto f : {F::MinWidthUm, F::PreferredWidthUm, F::MaxWidthUm, F::DiffWidthUm, F::NeckWidthUm})
         floors_[f] = std::max(floors_[f], width);
-    for (auto f : {F::DiffGapUm, F::NeckGapUm, F::LineUm, F::PadUm, F::ViaUm, F::ShapeUm})
+    for (auto f : {F::DiffGapUm, F::NeckGapUm, F::LineUm, F::PadUm, F::ViaUm, F::ShapeUm,
+                   F::PadToPadUm, F::CopperToEdgeUm, F::ClassClearanceUm})
         floors_[f] = std::max(floors_[f], clearance);
 }
 
@@ -85,6 +72,15 @@ CSetView CSetLibrary::evaluate(const State& state, CSetKind kind, const Binding&
         cell.effective = value;
         cell.overridden = true;
     }
+    check_ranges(view);
+    return view;
+}
+
+void CSetLibrary::check(const CSetDocument& doc, const CSetTarget& target) const {
+    evaluate(doc, target.kind, doc.bindings.at(target));
+}
+
+void CSetLibrary::check_ranges(const CSetView& view) {
     auto order = [&](F lo, F hi) {
         if (view.contains(lo) && view.contains(hi) &&
             std::get<double>(view.at(lo).effective) > std::get<double>(view.at(hi).effective))
@@ -96,18 +92,28 @@ CSetView CSetLibrary::evaluate(const State& state, CSetKind kind, const Binding&
     order(F::PreferredWidthUm, F::MaxWidthUm);
     order(F::NeckWidthUm, F::DiffWidthUm);
     order(F::NeckGapUm, F::DiffGapUm);
-    return view;
+    if (view.contains(F::PeerClass) != view.contains(F::ClassClearanceUm))
+        throw std::invalid_argument("Specify the peer class and its clearance together.");
 }
 
 void CSetLibrary::publish(State next) {
-    for (const auto& [name, def] : next.templates)
+    for (const auto& [name, def] : next.templates) {
+        if (name.empty() || def.kind < CSetKind::ECSet || def.kind > CSetKind::SCSet)
+            throw std::invalid_argument("invalid template");
         evaluate(next, def.kind, {name, {}});
-    for (const auto& [target, binding] : next.bindings)
+    }
+    for (const auto& [target, binding] : next.bindings) {
+        if (target.name.empty() || binding.name.empty() || target.scope < CSetScope::NetClass ||
+            target.scope > CSetScope::XNet)
+            throw std::invalid_argument("invalid binding");
         evaluate(next, target.kind, binding);
+    }
     past_.push_back(std::move(live_));
     live_ = std::move(next);
     future_.clear();
 }
+
+void CSetLibrary::replace(CSetDocument document) { publish(std::move(document)); }
 
 void CSetLibrary::define(std::string name, CSetTemplate def) {
     if (name.empty()) throw std::invalid_argument("empty template");
@@ -159,85 +165,4 @@ bool CSetLibrary::redo() {
     return true;
 }
 
-PassiveDiscovery discover_passive_xnets(const KiCadPcb& pcb, const std::vector<PassiveApproval>& tables) {
-    PassiveDiscovery result;
-    std::map<std::string, const PassiveApproval*> approved;
-    for (const auto& t : tables)
-        if (!approved.emplace(t.ref, &t).second) result.refused[t.ref] = "duplicate approval";
-    std::map<std::string, const KiCadFootprint*> parts;
-    for (const auto& fp : pcb.footprints)
-        if (!parts.emplace(fp.reference, &fp).second) result.refused[fp.reference] = "duplicate instance";
-    for (const auto& [ref, t] : approved)
-        if (!parts.contains(ref)) result.refused[ref] = "missing instance";
-
-    struct Edge {
-        std::string to;
-        XSignalSeriesComponentSpec hop;
-    };
-    std::map<std::string, std::vector<Edge>> graph;
-    for (const auto& [ref, fp] : parts) {
-        if (result.refused.contains(ref)) continue;
-        if (!approved.contains(ref)) {
-            result.refused[ref] = "unapproved";
-            continue;
-        }
-        const auto& t = *approved.at(ref);
-        auto kind = passive_name(t.kind);
-        if (kind.empty() || ref.empty() || fp->dnp || t.library_id.empty() || t.value.empty() ||
-            fp->library_id != t.library_id || fp->value != t.value || t.channels.empty()) {
-            result.refused[ref] = "unsupported or mismatched part";
-            continue;
-        }
-        std::map<std::string, std::string> nets;
-        for (const auto& pad : fp->pads) {
-            if ((!pad.pin_type.empty() && pad.pin_type != "passive" && pad.pin_type != "unspecified") ||
-                !nets.emplace(pad.pad_number, pad.net_name).second)
-                result.refused[ref] = "active or ambiguous pin";
-        }
-        std::set<std::string> used;
-        for (const auto& [a, b, delay] : t.channels) {
-            if (a.empty() || b.empty() || !used.insert(a).second || !used.insert(b).second ||
-                nets[a].empty() || nets[b].empty() || nets[a] == nets[b] ||
-                (delay && (!std::isfinite(*delay) || *delay < 0)))
-                result.refused[ref] = "invalid channel";
-        }
-        if (result.refused.contains(ref)) continue;
-        for (const auto& [a, b, delay] : t.channels) {
-            graph[nets[a]].push_back({nets[b], {ref, kind, a, b, delay}});
-            graph[nets[b]].push_back({nets[a], {ref, kind, b, a, delay}});
-        }
-    }
-
-    std::set<std::string> visited;
-    for (const auto& [root, edges] : graph) {
-        if (!visited.insert(root).second) continue;
-        std::vector<std::string> component{root}, ends;
-        for (std::size_t i = 0; i < component.size(); ++i) {
-            const auto& neighbours = graph.at(component[i]);
-            if (neighbours.size() == 1) ends.push_back(component[i]);
-            for (const auto& e : neighbours)
-                if (visited.insert(e.to).second) component.push_back(e.to);
-        }
-        if (ends.size() != 2 ||
-            std::ranges::any_of(component, [&](const auto& n) { return graph.at(n).size() > 2; })) {
-            for (const auto& n : component)
-                for (const auto& e : graph.at(n))
-                    result.refused[e.hop.ref + "." + e.hop.in_pin] = "branch or cycle";
-            continue;
-        }
-        PassiveXNet path;
-        std::string prev, net = std::min(ends[0], ends[1]);
-        while (true) {
-            path.nets.push_back(net);
-            const auto& neighbours = graph.at(net);
-            auto edge = std::ranges::find_if(neighbours, [&](const Edge& e) { return e.to != prev; });
-            if (edge == neighbours.end()) break;
-            path.hops.push_back(edge->hop);
-            prev = net;
-            net = edge->to;
-        }
-        result.paths.push_back(std::move(path));
-    }
-    return result;
-}
 } // namespace kr

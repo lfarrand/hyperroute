@@ -141,8 +141,8 @@ TEST_CASE("Only approved complete passive channels form ordered, unambiguous pat
     for (auto& t : tables)
         std::ranges::reverse(t.channels);
     CHECK(discover_passive_xnets(board, tables) == found);
-    part("short", PassiveKind::SeriesResistor, {"A", "F"});
-    part("branch", PassiveKind::Ferrite, {"Y", "T"});
+    part("R2", PassiveKind::SeriesResistor, {"A", "F"});
+    part("FB2", PassiveKind::Ferrite, {"Y", "T"});
     CHECK(discover_passive_xnets(board, tables).paths.empty());
     tables.push_back(tables.back());
     tables.push_back({"absent", "part", "value", PassiveKind::Ferrite, {}});

@@ -1289,5 +1289,37 @@ TEST_CASE_METHOD(Workspace, "Both editors share matrix revisions and canvas prev
     tap(title, "Undo");
     settle();
     CHECK(panel.result().base->rules().size() == 1);
+    tap(title, "Constraint Sets");
+    settle();
+    tap(title, "Start with a class");
+    settle();
+    REQUIRE(panel.result().next);
+    tap(title, "Copy sets");
+    auto doc = kr::CSetDocument::from_json(ImGui::GetClipboardText());
+    doc.bindings.begin()->second.local[kr::CSetField::MinWidthUm] = 300.;
+    ImGui::SetClipboardText(doc.to_json().c_str());
+    tap(title, "Paste sets");
+    settle();
+    REQUIRE(panel.result().next);
+    tap(title, "Apply");
+    settle();
+    const auto saved = panel.result().base->deck();
+    auto *diff = find_pane("##SetDiff");
+    context->NavWindow = diff;
+    context->NavId = ImHashStr("Reset to template", 0, diff->GetID(0));
+    frame();
+    REQUIRE(context->NavIdIsAlive);
+    const auto button = ImGui::WindowRectRelToAbs(diff, diff->NavRectRel[ImGuiNavLayer_Main]).GetCenter();
+    click(button.x, button.y);
+    settle();
+    const auto reset = panel.result().base->deck();
+    CHECK(reset != saved);
+    CHECK(panel.result().base->workbook().sets().document().bindings.begin()->second.local.empty());
+    tap(title, "Undo");
+    settle();
+    CHECK(panel.result().base->deck() == saved);
+    tap(title, "Redo");
+    settle();
+    CHECK(panel.result().base->deck() == reset);
 }
 }  // namespace

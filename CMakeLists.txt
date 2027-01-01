@@ -619,6 +619,8 @@ add_library(kr_core STATIC
   src/connector_esd_corridor.cpp
   src/context_properties_dock.cpp
   src/cset_xnet_templates.cpp
+  src/cset_document.cpp
+  src/cset_rules.cpp
   src/dense_shove_replay.cpp
   src/dfa_4way_matrix.cpp
   src/dynamic_copper_healer.cpp

@@ -4,6 +4,7 @@
 #include "kr/multichannel_rooms.hpp"
 
 #include "assembly_csv.hpp"
+#include "cset_rules.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/rule_formula.hpp"
 #include "rule_json.hpp"
@@ -218,6 +219,7 @@ void check_bounds(const WorkbookLimit& low, const WorkbookLimit& high) {
 }  // namespace
 
 struct ConstraintWorkbook::State {
+    std::optional<detail::BoundSets> bound;
     Sheet sheet;
     Profiles profiles;
     struct Selection {
@@ -244,8 +246,9 @@ std::string ConstraintWorkbook::reference(WorkbookCell cell) {
 }
 
 ConstraintWorkbook::ConstraintWorkbook(KiCadPcb board, KiCadDesignRules rules, DruEngineConfig config,
-                                       std::map<Cell, double> floors)
-    : board_(std::move(board)), rules_(std::move(rules)), config_(std::move(config)) {
+                                       std::map<Cell, double> floors, std::map<CSetField, double> set_floors)
+    : board_(std::move(board)), rules_(std::move(rules)), config_(std::move(config)),
+      set_floors_(std::move(set_floors)) {
     for (const auto& nc : rules_.net_classes)
         if (nc.name.empty() || !classes_.insert(nc.name).second)
             throw std::invalid_argument("ambiguous class " + nc.name);
@@ -273,7 +276,8 @@ ConstraintWorkbook::ConstraintWorkbook(KiCadPcb board, KiCadDesignRules rules, D
     live_ = compile({});
 }
 
-ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, const Profiles& profiles) const {
+ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, const Profiles& profiles,
+                                                          const CSetDocument& sets) const {
     auto state = std::make_shared<State>();
     state->sheet = sheet;
     state->profiles = profiles;
@@ -336,6 +340,9 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
         }
     }
     state->engine = DruRuleEngine::compile(board_, rules, config);
+    if (!state->engine.ok()) throw std::invalid_argument(state->engine.errors().front());
+    state->bound = detail::bind_sets(sets, board_, rules, state->engine, floors_, set_floors_, config);
+    if (!state->bound->nets.empty()) state->engine = DruRuleEngine::compile(board_, rules, config);
     const auto& e = state->engine;
     if (!e.ok()) throw std::invalid_argument(e.errors().front());
     check_scopes(e, state->values);
@@ -394,6 +401,15 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
     return state;
 }
 
+const CSetLibrary& ConstraintWorkbook::sets() const { return live_->bound->library; }
+const PassiveDiscovery& ConstraintWorkbook::xnets() const { return live_->bound->discovery; }
+const std::map<std::string, CSetView>& ConstraintWorkbook::net_sets() const { return live_->bound->nets; }
+const std::vector<DruRule>& ConstraintWorkbook::set_rules() const { return live_->bound->rules; }
+
+ConstraintWorkbook::Preview ConstraintWorkbook::preview_sets(const CSetDocument& doc) const {
+    return stage({}, false, nullptr, &doc);
+}
+
 const DruRuleEngine& ConstraintWorkbook::engine() const {
     return live_->engine;
 }
@@ -402,6 +418,14 @@ WorkbookLimit ConstraintWorkbook::limit(std::string_view net, std::string_view l
     if (engine().net_index(net) < 0 || engine().layer_index(layer) < 0 ||
         std::find(fields.begin(), fields.end(), field) == fields.end())
         throw std::invalid_argument("invalid workbook query");
+    if (field == "max_skew" || field == "diff_pair_gap") {
+        const auto it = net_sets().find(std::string(net));
+        const auto key = field == "max_skew" ? CSetField::MaxSkewPs : CSetField::DiffGapUm;
+        if (it != net_sets().end() && it->second.contains(key)) {
+            const auto& cell = it->second.at(key);
+            return {std::get<double>(cell.effective), cell.overridden ? "local" : cell.source, RuleSourceKind::CustomDruRule};
+        }
+    }
     return effective(engine(), live_->values, rules_, engine().net_index(net), engine().layer_index(layer),
                      std::string(field));
 }
@@ -446,7 +470,8 @@ std::string quoted_field(const std::string& input, char delimiter) {
 
 }  // namespace
 
-ConstraintWorkbook::Preview ConstraintWorkbook::stage(const std::vector<WorkbookEdit>& edits, bool replace, const Profiles* profiles) const {
+ConstraintWorkbook::Preview ConstraintWorkbook::stage(const std::vector<WorkbookEdit>& edits, bool replace,
+                                                        const Profiles* profiles, const CSetDocument* document) const {
     try {
         Sheet patch;
         for (const auto& edit : edits) {
@@ -469,8 +494,11 @@ ConstraintWorkbook::Preview ConstraintWorkbook::stage(const std::vector<Workbook
         p.base_ = live_;
         const Profiles empty;
         const auto& bindings = profiles ? *profiles : replace ? empty : live_->profiles;
-        p.next_ = !profiles && sheet == live_->sheet && (!replace || live_->profiles.empty()) ?
-                      live_ : compile(sheet, bindings);
+        const CSetDocument blank;
+        const auto& doc = document ? *document : replace ? blank : sets().document();
+        p.next_ = !profiles && !document && sheet == live_->sheet &&
+                  (!replace || (live_->profiles.empty() && sets().document().empty())) ?
+                      live_ : compile(sheet, bindings, doc);
         if (profiles)
             for (const auto& [key, geometry] : p.next_->geometry) p.affected_nets.insert(key.first);
         if (p.next_ != live_) compare(p);
@@ -623,12 +651,14 @@ std::string ConstraintWorkbook::to_json() const {
             out += quote_kicad_string(profile.to_json());
         }
     }
-    return out + "]}";
+    out += ']';
+    if (!sets().document().empty()) out += R"(,"sets":)" + quote_kicad_string(sets().document().to_json());
+    return out + "}";
 }
 
 ConstraintWorkbook::Preview ConstraintWorkbook::preview_json(std::string_view json) const {
     try {
-        const auto root = rule_json::parse(json, {"schema_version", "cells", "profiles"});
+        const auto root = rule_json::parse(json, {"schema_version", "cells", "profiles", "sets"});
         std::vector<WorkbookEdit> edits;
         for (const auto& item : rule_json::get(root, "cells", rule_json::Kind::Array).arr_val) {
             const auto& v = item.arr_val;
@@ -638,14 +668,16 @@ ConstraintWorkbook::Preview ConstraintWorkbook::preview_json(std::string_view js
             edits.push_back(
                 {{v[0].str_val, v[1].str_val, v[2].str_val, v[3].str_val, v[4].str_val}, rule_json::text(v[5])});
         }
-        if (!root.obj_val.contains("profiles")) return stage(edits, true);
+        std::optional<CSetDocument> doc;
+        if (root.obj_val.contains("sets")) doc = CSetDocument::from_json(rule_json::text(root, "sets"));
+        if (!root.obj_val.contains("profiles")) return stage(edits, true, nullptr, doc ? &*doc : nullptr);
         Profiles profiles;
         for (const auto& item : rule_json::get(root, "profiles", rule_json::Kind::Array).arr_val) {
             const auto p = RoutingProfile::from_json(rule_json::text(item));
             if (!profiles.emplace(std::make_pair(p.net_class, p.layer), p).second)
                 return rejected("duplicate profile scope");
         }
-        return stage(edits, true, &profiles);
+        return stage(edits, true, &profiles, doc ? &*doc : nullptr);
     } catch (const std::invalid_argument& e) {
         return rejected(e.what());
     }
@@ -816,7 +848,9 @@ void report(ConstraintWorkbook::Preview& p, WorkbookChange change) {
 void violation(ConstraintWorkbook::Preview& p, const DruRuleEngine& e, int layer, const Copper& a, const Copper* b,
                double measured, const ResolvedScalarRule& old, const ResolvedScalarRule& now) {
     auto fails = [measured, b](const auto& rule) {
-        return measured + kZeroGap < rule.effective_um || (!b && rule.max_um && measured > *rule.max_um + kZeroGap);
+        // The nominal set width is a routing target. Only the bounds are DRC limits.
+        const auto low = !b && rule.source_name.starts_with("CSet ") ? rule.min_um.value_or(0.) : rule.effective_um;
+        return measured + kZeroGap < low || (!b && rule.max_um && measured > *rule.max_um + kZeroGap);
     };
     if (fails(old) == fails(now)) return;
     WorkbookChange change{b ? "clearance" : "width",
@@ -900,11 +934,31 @@ void ConstraintWorkbook::compare(Preview& p) const {
     regions(config_.extra_rule_areas);
     for (const auto& area : config_.extra_rule_areas)
         if (area.is_room) probes.emplace(room_scope(area.name), area.outline_um.at(0));
-    bool clearance = false, width = false;
+    std::set<int> widths, clearances;
+    auto compare_sets = [&](const auto& before, const auto& after) {
+        for (const auto& [net, view] : before) {
+            auto peer = after.find(net);
+            for (const auto& [field, cell] : view) {
+                if (peer != after.end() && peer->second.contains(field) &&
+                    peer->second.at(field).effective == cell.effective) continue;
+                p.affected_nets.insert(net);
+                if (field == CSetField::MinWidthUm || field == CSetField::PreferredWidthUm ||
+                    field == CSetField::MaxWidthUm) widths.insert(old.net_index(net));
+                if (field >= CSetField::LineUm) clearances.insert(old.net_index(net));
+            }
+        }
+    };
+    compare_sets(net_sets(), p.next_->bound->nets);
+    compare_sets(p.next_->bound->nets, net_sets());
+    bool width = !widths.empty(), clearance = !clearances.empty();
     for (int l = 0; l < old.num_layers(); ++l) {
         const auto& layer = old.layer_name(l);
         std::set<std::pair<int, std::string>> singles;
         std::set<std::tuple<int, int, std::string>> pairs;
+        for (int a : widths) singles.emplace(a, "width");
+        for (int a : clearances)
+            for (int b : nets)
+                if (a != b) pairs.emplace(std::min(a, b), std::max(a, b), "");
         for (const auto& c : changed) {
             if (!c.layer.empty() && c.layer != layer) continue;
             width |= c.field == "width";

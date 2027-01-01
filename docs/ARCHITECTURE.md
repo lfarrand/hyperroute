@@ -12311,6 +12311,44 @@ The map cannot identify a unique fault.
     `tests/test_gui_workspace.cpp` check the model, the saved rule file and
     both editor controls. Set `KR_MATRIX_DRC_DIR` to an empty test directory
     to write the KiCad test board and the proposed rule file there.
+- **Hierarchical constraint sets and approved XNets (item 875).**
+  `include/kr/cset_xnet_templates.hpp` and `src/cset_xnet_templates.cpp` keep
+  one parent per template. Each field has a source, a template value and an
+  effective value. A local value keeps its override flag when the two values
+  are equal. An edit must pass the checks for all descendants and bindings.
+  `src/cset_document.cpp` reads strict version 1 JSON. It sorts approvals
+  and undirected pin pairs before it calculates the approval SHA-256.
+  `include/kr/xsignal.hpp` and `src/xsignal.cpp` keep the ordered nets,
+  series components and one digest per hop. The first terminal in lexical
+  order names the XNet. The approval table is an engineering input. The
+  digest identifies the table. It cannot certify the component function.
+  - `src/cset_rules.hpp` and `src/cset_rules.cpp` bind a document to a board
+    snapshot. Each net gets the class fields first, then bus, pair and XNet
+    fields. The binder rejects two assignments to one field at the same
+    level. It rejects ambiguous selectors, invalid ranges and values below
+    board, fabrication, cell or hard keep-away limits. The strongest applicable
+    protected limit applies to the complete binding, including all layers.
+    A new binding cannot bypass a floor with a waiver. A class uses board
+    membership. A bus uses a nonempty list of nets. A pair uses two distinct
+    nets. An XNet requires a complete approved path on the current board.
+  - `src/constraint_workbook.cpp` compiles the set rules and allowed layers.
+    `src/gui_constraint_matrix.cpp` saves the document and generates KiCad
+    rules for track width bounds and nominal width, pair gap, line, pad,
+    via, peer class and edge clearances. Use whole nanometres in the signed
+    32-bit KiCad range for export. The deck marks other fields as
+    `HyperRoute only`. Timing, impedance, padstack names, neck geometry,
+    via count and stub length are design inputs. A stored value does not
+    certify a route. The nominal width is a target. The width bounds control
+    DRC. Large classes increase the number of rules and net pairs. The
+    workbook can compare all net pairs per layer. The matrix sweep limit
+    of two million copper pairs still applies.
+  - `src/gui_matrix_panel.cpp` uses the same preview and history in each
+    editor. A reset commits one field in one command. The matrix checks
+    the saved block against the board and generated rules on load.
+    `tests/test_cset_workbook.cpp` checks the sets, channel evidence, byte
+    replay and deck. Set `KR_SET_DRC` to a file prefix to write the test
+    board and rule file. Set `KR_SET_REPLAY` to a file name for the replay
+    bytes. `tests/test_gui_workspace.cpp` checks the editor commands.
 - **Canvas rules (item 826).** `include/kr/gui_rule_lens.hpp` and `src/gui_rule_lens.cpp`
   keep the compiled Item 598 rules with the board prefix that the Item 819 worker uses
   for slot 0. The Local board inspector and the hover tool use the same revision.

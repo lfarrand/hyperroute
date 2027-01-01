@@ -301,7 +301,21 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
         classes_.insert(nc.name);
     for (auto &o : extra)
         if (!o.net.empty() && !board.find_net(o.net)) board.nets.push_back({-1, o.net});
-    live_ = std::make_shared<State>(State{std::make_shared<ConstraintWorkbook>(board, rules, config), {}, {}, {}, {}});
+    using F = CSetField;
+    std::map<F, double> set_floors;
+    const auto floor = [&](const std::string &key) { return floors_.contains(key) ? floors_.at(key) : 0.; };
+    for (auto f : {F::MinWidthUm, F::PreferredWidthUm, F::MaxWidthUm, F::DiffWidthUm, F::NeckWidthUm})
+        set_floors[f] = std::max(floor("width"), floor("min_width"));
+    set_floors[F::MaxWidthUm] = std::max(set_floors[F::MaxWidthUm], floor("max_width"));
+    set_floors[F::DiffWidthUm] = std::max(set_floors[F::DiffWidthUm], floor("diff_pair_width"));
+    for (auto f : {F::DiffGapUm, F::NeckGapUm, F::LineUm, F::PadUm, F::ViaUm, F::ShapeUm,
+                   F::PadToPadUm, F::CopperToEdgeUm, F::ClassClearanceUm})
+        set_floors[f] = floor("clearance");
+    set_floors[F::DiffGapUm] = std::max(set_floors[F::DiffGapUm], floor("diff_pair_gap"));
+    set_floors[F::MaxSkewPs] = floor("max_skew");
+    set_floors[F::DiffImpedanceOhm] = floor("target_zdiff");
+    auto book = std::make_shared<ConstraintWorkbook>(board, rules, config, std::map<WorkbookCell, double>{}, set_floors);
+    live_ = std::make_shared<State>(State{book, {}, {}, {}, {}});
     auto &engine = workbook().engine();
     const auto native = rules.board_rules;
     auto fab = engine.active_fab_floor();
@@ -513,6 +527,17 @@ MatrixTrace GuiConstraintMatrix::resolve(const State &state, const std::string &
             }
         }
     }
+    const auto &sets = state.book->net_sets();
+    if (auto it = sets.find(a.net); it != sets.end()) {
+        using F = CSetField;
+        static const std::map<std::string, F> keys{{"min_width", F::MinWidthUm}, {"max_width", F::MaxWidthUm},
+                                                  {"target_zdiff", F::DiffImpedanceOhm}, {"diff_pair_width", F::DiffWidthUm}};
+        if (keys.contains(field) && it->second.contains(keys.at(field))) {
+            const auto &cell = it->second.at(keys.at(field));
+            trace.value = std::get<double>(cell.effective);
+            trace.winner = cell.overridden ? "local" : cell.source;
+        }
+    }
     if (trace.value) trace.decisions.emplace_back(trace.winner, "base");
     const State::Rule *winner = nullptr;
     for (auto &[id, rule] : state.rules) {
@@ -562,7 +587,7 @@ MatrixTrace GuiConstraintMatrix::explain(std::string field, std::string a, std::
 }
 
 GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<WorkbookEdit> &edits, bool waived,
-                                                        std::optional<MatrixRule> query) const {
+                                                        std::optional<MatrixRule> query, const CSetDocument *sets) const {
     Preview p;
     try {
         auto next = std::make_shared<State>(*live_);
@@ -621,9 +646,10 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
                     if (nc == cell.row || nc == cell.other) p.affected_nets.insert(engine.net_name(i));
             }
         }
-        if (!native.empty()) {
+        if (sets || !native.empty()) {
             auto book = std::make_shared<ConstraintWorkbook>(*next->book);
-            auto delta = book->preview(native);
+            auto delta = sets ? book->preview_sets(*sets) : book->preview(native);
+            p.affected_nets.insert(delta.affected_nets.begin(), delta.affected_nets.end());
             if (!delta.ok()) throw std::invalid_argument(delta.error);
             book->commit(delta);
             next->book = std::move(book);
@@ -649,7 +675,14 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
                 };
                 if (!applies(*live_) && !applies(*next)) return;
             }
-            auto before = resolve(*live_, field, a, b).value, after = resolve(*next, field, a, b).value;
+            auto check_limit = [&](const State &state) {
+                auto trace = resolve(state, field, a, b);
+                // The min_width and max_width cells check the set bounds separately.
+                if (field == "width" && trace.native && trace.winner == "CSet " + a.net + " width" &&
+                    state.book->net_sets().contains(a.net)) return std::optional<double>{};
+                return trace.value;
+            };
+            auto before = check_limit(*live_), after = check_limit(*next);
             if (before != after) {
                 if (!a.net.empty()) p.affected_nets.insert(a.net);
                 if (b) p.affected_nets.insert(b->net);
@@ -667,6 +700,15 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
             if (fails(before) != fails(after)) (fails(after) ? p.introduced : p.resolved).insert(issue);
         };
         std::set<std::string> changed;
+        if (sets) {
+            changed = {"width", "min_width", "max_width", "diff_pair_gap", "diff_pair_width", "target_zdiff", "max_skew"};
+            const auto has_spacing = [](const ConstraintWorkbook &book) {
+                return std::ranges::any_of(book.set_rules(), [](const DruRule &r) {
+                    return r.constraints.front().kind == "clearance";
+                });
+            };
+            if (has_spacing(workbook()) || has_spacing(*next->book)) changed.insert("clearance");
+        }
         for (auto &edit : edits)
             changed.insert(edit.cell.field);
         if (query) {
@@ -733,6 +775,24 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
 GuiConstraintMatrix::Preview GuiConstraintMatrix::preview(const std::vector<WorkbookEdit> &edits, bool waiver) const {
     return stage(edits, waiver, {});
 }
+GuiConstraintMatrix::Preview GuiConstraintMatrix::preview_sets(const CSetDocument &sets) const {
+    return stage({}, false, {}, &sets);
+}
+
+GuiConstraintMatrix::Preview GuiConstraintMatrix::reset_to_template(const CSetTarget &target,
+                                                                   std::optional<CSetField> field) const {
+    auto doc = workbook().sets().document();
+    const auto it = doc.bindings.find(target);
+    if (it == doc.bindings.end()) {
+        Preview p;
+        p.error = MatrixDiagnostic{0, 1, 1, "bound target", "Select a bound target."};
+        return p;
+    }
+    if (field) it->second.local.erase(*field);
+    else it->second.local.clear();
+    return preview_sets(doc);
+}
+
 GuiConstraintMatrix::Preview GuiConstraintMatrix::preview_rule(MatrixRule rule) const { return stage({}, false, rule); }
 
 GuiConstraintMatrix::Preview GuiConstraintMatrix::paste(std::string_view table, char delimiter, std::string layer,
@@ -832,19 +892,37 @@ std::string record(const std::vector<std::string> &values) {
     return out + "]";
 }
 
+std::string millimetres(double value) {
+    const double nm = std::round(value * 1000);
+    if (nm / 1000 != value || nm > 2147483647) return {};
+    return std::to_string(static_cast<int>(nm) / 1000000) + "." +
+           std::to_string(1000000 + static_cast<int>(nm) % 1000000).substr(1) + "mm";
+}
+
+std::string set_rule(const DruRule &rule) {
+    const auto &c = rule.constraints.front();
+    std::string out = "(rule " + quote_kicad_string(rule.name) + " (condition " + quote_kicad_string(rule.condition) +
+                      ") (constraint " + c.kind;
+    for (const auto &[label, limit] : {std::pair{"min", c.min_um}, {"opt", c.opt_um}, {"max", c.max_um}}) {
+        if (!limit) continue;
+        const auto mm = millimetres(*limit);
+        if (mm.empty()) throw std::invalid_argument("Use whole nanometres in " + rule.name);
+        out += " (" + std::string(label) + " " + mm + ")";
+    }
+    return out + "))\n";
+}
+
 std::string native_rule(const std::string &name, const std::string &field, double value,
                         const std::string &condition, const std::string &layer = {}) {
     const std::string kind = field == "width" || field == "min_width" ? "track_width"
                            : field == "via_size" ? "via_diameter"
                            : field == "clearance" || field == "diff_pair_gap" ? field : "";
-    const double nm = std::round(value * 1000);
+    const auto mm = millimetres(value);
     if (kind.empty() || condition.empty() || (!layer.empty() && !safe_selector(layer)) ||
-        nm / 1000 != value || nm > 2147483647)
+        mm.empty())
         return "# HyperRoute only " + quote_kicad_string(name) + "\n";
-    std::string mm = std::to_string(1000000 + static_cast<int>(nm) % 1000000).substr(1);
-    mm = std::to_string(static_cast<int>(nm) / 1000000) + "." + mm;
     return "(rule " + quote_kicad_string(name) + (layer.empty() ? "" : " (layer " + quote_kicad_string(layer) + ")") +
-           " (condition " + quote_kicad_string(condition) + ") (constraint " + kind + " (min " + mm + "mm)))\n";
+           " (condition " + quote_kicad_string(condition) + ") (constraint " + kind + " (min " + mm + ")))\n";
 }
 } // namespace
 
@@ -882,7 +960,18 @@ std::string GuiConstraintMatrix::deck() const {
         }
         native += native_rule(ConstraintWorkbook::reference(c), c.field, v.value, condition, c.layer);
     }
-    out += R"(],"queries":[)";
+    const auto &doc = workbook().sets().document();
+    if (!doc.empty()) {
+        out += R"(],"sets":)" + quote_kicad_string(doc.to_json()) + R"(,"queries":[)";
+        for (const auto &rule : workbook().set_rules()) native += set_rule(rule);
+        for (const auto &[net, view] : workbook().net_sets())
+            for (const auto &[field, cell] : view) {
+                using F = CSetField;
+                if (field == F::MinWidthUm || field == F::PreferredWidthUm || field == F::MaxWidthUm ||
+                    field == F::DiffGapUm || (field >= F::LineUm && field != F::ShapeUm)) continue;
+                native += "# HyperRoute only " + quote_kicad_string(net + " " + cset_field_name(field)) + "\n";
+            }
+    } else out += R"(],"queries":[)";
     for (const auto &r : rules()) {
         if (r.verified_waiver) throw std::invalid_argument("Remove the fabrication waiver before export.");
         if (out.back() != '[') out += ',';
@@ -915,7 +1004,7 @@ GuiConstraintMatrix GuiConstraintMatrix::load(const GuiSnapshot &snapshot) {
     GuiConstraintMatrix matrix(std::move(board), project, config, rooms);
     const auto json = block.substr(begin_matrix.size(), block.find('\n', 1) - begin_matrix.size());
     using namespace rule_json;
-    const auto root = parse(json, {"schema_version", "cells", "queries"});
+    const auto root = parse(json, {"schema_version", "cells", "queries", "sets"});
     std::vector<WorkbookEdit> edits;
     for (const auto &row : get(root, "cells", Kind::Array).arr_val) {
         const auto &v = row.arr_val;
@@ -927,6 +1016,7 @@ GuiConstraintMatrix GuiConstraintMatrix::load(const GuiSnapshot &snapshot) {
         matrix.live_ = p.next_;
     };
     if (!edits.empty()) restore(matrix.preview(edits));
+    if (root.obj_val.contains("sets")) restore(matrix.preview_sets(CSetDocument::from_json(text(root, "sets"))));
     for (const auto &row : get(root, "queries", Kind::Array).arr_val) {
         const auto &v = row.arr_val;
         if (v.size() != 5) throw std::invalid_argument("Check the matrix query.");

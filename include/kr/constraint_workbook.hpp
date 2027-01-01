@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/dru_rules.hpp"
+#include "kr/cset_xnet_templates.hpp"
 #include "kr/stackup_profile_binder.hpp"
 
 #include <compare>
@@ -76,11 +77,17 @@ public:
     // Floors are trusted, immutable inputs in the field's output unit. Their
     // initial values are also the defaults when an override is removed.
     ConstraintWorkbook(KiCadPcb board, KiCadDesignRules rules, DruEngineConfig config = {},
-                       std::map<WorkbookCell, double> floors = {});
+                       std::map<WorkbookCell, double> floors = {},
+                       std::map<CSetField, double> set_floors = {});
 
     // The formula name is independent of row order. E.g. class.Bus.width.
     static std::string reference(WorkbookCell cell);
     Preview preview(const std::vector<WorkbookEdit>& edits) const;
+    Preview preview_sets(const CSetDocument& sets) const;
+    const CSetLibrary& sets() const;
+    const PassiveDiscovery& xnets() const;
+    const std::map<std::string, CSetView>& net_sets() const;
+    const std::vector<DruRule>& set_rules() const;
     Preview preview_profile(const RoutingProfile& profile) const;
     // Revalidate against the current material library before handing geometry
     // to a router or delay to a tuner. A stale selection throws invalid_argument.
@@ -112,6 +119,7 @@ private:
     DruEngineConfig config_;
     std::map<WorkbookCell, double> floors_;
     std::set<std::string> classes_;
+    std::map<CSetField, double> set_floors_;
     Snapshot live_;
     // Undo history keeps old snapshots alive. A separate token retires exported rates.
     struct Revision {
@@ -128,8 +136,10 @@ private:
     std::vector<Snapshot> undo_, redo_;
 
     using Profiles = std::map<std::pair<std::string, std::string>, RoutingProfile>;
-    Snapshot compile(const Sheet& sheet, const Profiles& profiles = {}) const;
-    Preview stage(const std::vector<WorkbookEdit>& edits, bool replace, const Profiles* profiles = nullptr) const;
+    Snapshot compile(const Sheet& sheet, const Profiles& profiles = {},
+                     const CSetDocument& sets = {}) const;
+    Preview stage(const std::vector<WorkbookEdit>& edits, bool replace, const Profiles* profiles = nullptr,
+                  const CSetDocument* sets = nullptr) const;
     void compare(Preview& result) const;
 };
 

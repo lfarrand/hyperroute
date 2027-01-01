@@ -20,7 +20,7 @@ CLASSIFIERS = {
     "bottleneck_primitive_kind_name", "escape_region_kind_name", "fab_hole_class_name",
     "infer_confidence_kind_name",
     "infer_part_kind_name", "length_match_member_kind_name", "meander_candidate_kind_name",
-    "plan_stage_kind_name", "placer_keepout_kind_name", "region_kind_name",
+    "passive_kind_name", "plan_stage_kind_name", "placer_keepout_kind_name", "region_kind_name",
     "rule_source_kind_name", "via_kind_name",
 }
 FUNCTION = re.compile(
