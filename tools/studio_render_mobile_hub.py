@@ -18,6 +18,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import ssl
 import struct
 import sys
 import tempfile
@@ -32,16 +33,19 @@ else:
 
 LOOPBACK = "127.0.0.1"
 PRIVATE = tuple(map(ipaddress.IPv4Network, ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16")))
-PASSES = (1, 4, 16, 64, 256)
+PASSES = (1, 4, 16)
+WIDTHS = (320, 768, 2048)
+STAGES = ("mat", "bench", "walnut", "sweep")
+TONES = ("agx", "aces")
 MASKS = ("Green", "MatteBlack", "White", "Blue", "Red", "Purple")
 FINISHES = ("ENIG", "HASL", "Silver", "OSP")
 CAMERAS = ("HeroMacro", *studio.CAMERAS)
 
 
 def local_address(bind=LOOPBACK, allow_lan_interface=None):
-    """Even with permission, narrow a wildcard to exactly one private address."""
+    """Accept only loopback or one private IPv4 address."""
     if allow_lan_interface is not None:
-        if bind not in (LOOPBACK, "0.0.0.0", allow_lan_interface) or allow_lan_interface == LOOPBACK:
+        if bind not in (LOOPBACK, allow_lan_interface) or allow_lan_interface == LOOPBACK:
             raise ValueError("Expected a single private LAN interface")
         bind = allow_lan_interface
     address = ipaddress.IPv4Address(bind)
@@ -120,6 +124,11 @@ class Session:
         self.seen = {}
         self.lock = threading.Lock()
 
+    def expired(self):
+        with self.lock:
+            now = time.monotonic()
+            return now >= self.end or now - self.last >= self.idle
+
     def accept(self, header, method, path, body):
         match = re.fullmatch(r"([0-9]{10})\.([0-9a-f]{32})\.([0-9a-f]{64})", header)
         if not match:
@@ -144,7 +153,7 @@ class Session:
 
 
 def settings(data):
-    extra = {"generation", "mask", "finish", "yaw", "pitch", "zoom", "panX", "panY", "focus"}
+    extra = {"generation", "mask", "finish", "stage", "tone", "yaw", "pitch", "zoom", "panX", "panY", "focus"}
     core = {key: value for key, value in data.items() if key not in extra}
     camera = core.get("camera", "Studio")
     if camera == "HeroMacro":
@@ -156,9 +165,10 @@ def settings(data):
     if type(generation) is not int or not 0 < generation < 2**53:
         raise ValueError
     mask, finish = data.get("mask", "Green"), data.get("finish", "ENIG")
-    if mask not in MASKS or finish not in FINISHES:
+    stage, tone = data.get("stage", "mat"), data.get("tone", "agx")
+    if mask not in MASKS or finish not in FINISHES or stage not in STAGES or tone not in TONES:
         raise ValueError
-    options.update(camera=camera, mask=mask, finish=finish)
+    options.update(camera=camera, mask=mask, finish=finish, stage=stage, tone=tone)
     for name, low, high in (("yaw", -360, 360), ("pitch", -180, 180), ("zoom", .25, 12),
                             ("panX", -2, 2), ("panY", -2, 2)):
         value = data.get(name, int(name == "zoom"))
@@ -175,16 +185,25 @@ def settings(data):
 
 class Hub(studio.Hub):
     def __init__(self, project, *, port=8080, bind=LOOPBACK, allow_lan_interface=None,
-                 runner=None, executable="hyperroute", metal=False, concurrency=1):
+                 runner=None, executable="hyperroute", device="auto", concurrency=1,
+                 cert=None, key=None, idle=600):
         self.interface = local_address(bind, allow_lan_interface)
-        self.session = Session()
+        if device not in ("auto", "cpu") or type(idle) is not int or not 1 <= idle <= 3600:
+            raise ValueError("Invalid device or idle timeout")
+        self.device = device
+        if bool(cert) != bool(key):
+            raise ValueError("Supply both --cert and --key")
+        self.tls = None
+        if cert:
+            self.tls = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+            self.tls.minimum_version = ssl.TLSVersion.TLSv1_2
+            self.tls.load_cert_chain(cert, key)
+        self.scheme = "https" if self.tls else "http"
+        self.session = Session(idle=idle)
         self.latest = {}
         if type(concurrency) is not int or not 1 <= concurrency <= 4:
             raise ValueError("Expected one to four render slots")
         self.slots = threading.BoundedSemaphore(concurrency)
-        self.extended = runner is not None or metal
-        if metal:
-            runner = metal_runner(str(Path(executable).resolve()))
         super().__init__(project, port=port, runner=runner, executable=executable,
                          token=self.session.key, concurrency=concurrency)
 
@@ -193,10 +212,23 @@ class Hub(studio.Hub):
         self.RequestHandlerClass = Handler
         super().server_bind()
 
+    def get_request(self):
+        sock, peer = super().get_request()
+        if self.tls:
+            # The worker has a timeout. Do not wait for TLS on the accept thread.
+            sock = self.tls.wrap_socket(sock, server_side=True, do_handshake_on_connect=False)
+        return sock, peer
+
+    def service_actions(self):
+        if self.session.expired():
+            with self.lock:
+                for cancel in self.jobs.values():
+                    cancel.set()
+
     @property
     def pairing_url(self):
         host, port = self.server_address
-        return f"http://{host}:{port}/#{self.session.key}"
+        return f"{self.scheme}://{host}:{port}/#{self.session.key}"
 
     def verify_request(self, request, client_address):
         try:
@@ -228,6 +260,8 @@ class Hub(studio.Hub):
             return cancel, {}
         try:
             with self.slots:
+                if self.session.expired():
+                    return 401, {}
                 if cancel.is_set():
                     return 409, {}
                 try:
@@ -237,17 +271,26 @@ class Hub(studio.Hub):
                 with tempfile.TemporaryDirectory() as temp:
                     board = Path(temp) / "board.kicad_pcb"
                     board.write_bytes(source)
+                    if "mask" in options:
+                        options["device"] = self.device
                     png = self.runner(board, options.copy(), cancel)
+                    record = board.with_suffix(".json")
+                    if record.is_file():
+                        options["backend"] = json.loads(record.read_bytes())["backend"]
                 size = struct.pack(">II", options["width"], options["height"])
                 if (len(png) > studio.MAX_PNG or not png.startswith(studio.PNG + b"\0\0\0\rIHDR" + size)
                         or not png.endswith(b"IEND\xaeB\x60\x82")):
                     raise ValueError
         except Exception:
+            if self.session.expired():
+                return 401, {}
             return (409 if cancel.is_set() else 502), {}
         finally:
             with self.lock:
                 if self.jobs.get(job) is cancel:
                     del self.jobs[job]
+        if self.session.expired():
+            return 401, {}
         if cancel.is_set():
             return 409, {}
         meta = dict(options, board=name, sha256=hashlib.sha256(png).hexdigest())
@@ -259,10 +302,12 @@ class Hub(studio.Hub):
 class Handler(studio.Handler):
     def allowed_headers(self):
         host, port = self.server.server_address
-        expected = host if port == 80 else f"{host}:{port}"
+        scheme = self.server.scheme
+        expected = host if port == (443 if self.server.tls else 80) else f"{host}:{port}"
+        origin = scheme + "://" + expected
         hosts = [[expected], [f"{host}:{port}"]]
         if (self.headers.get_all("Host") not in hosts or
-                self.headers.get_all("Origin", ["http://" + expected]) != ["http://" + expected] or
+                self.headers.get_all("Origin", [origin]) != [origin] or
                 self.headers.get_all("Sec-Fetch-Site", ["none"]) not in (["same-origin"], ["none"])):
             self.reply(403, {})
             return False
@@ -288,7 +333,7 @@ class Handler(studio.Handler):
         elif self.path == "/health":
             self.reply(200, {"ok": True})
         elif self.path == "/api/boards":
-            self.reply(200, {"boards": self.server.boards(), "extended": self.server.extended})
+            self.reply(200, {"boards": self.server.boards(), "extended": True})
         else:
             self.reply(404, {})
 
@@ -324,12 +369,6 @@ class Handler(studio.Handler):
             if self.path != "/api/render":
                 return self.reply(404, {})
             options = settings(data)
-            if not self.server.extended and "mask" in options:
-                if options["camera"] == "HeroMacro" or any(
-                        options[k] != v for k, v in dict(mask="Green", finish="ENIG", zoom=1,
-                                                       yaw=0, pitch=0, panX=0, panY=0, focus=None).items()):
-                    raise ValueError
-                options = {k: options[k] for k in ("camera", "width", "height", "spp")}
         except (ValueError, RecursionError):
             return self.reply(400, {})
         reply = self.server.render(job, data.get("generation", 0), data["board"], options)
@@ -337,145 +376,6 @@ class Handler(studio.Handler):
             self.reply(*reply)
         except ConnectionError:
             pass  # The browser aborted this poll.
-
-
-def metal_runner(executable):
-    """Keep the five desktop flags. Pass additional view data beside the snapshot."""
-    run = studio.command_runner(executable)
-
-    def render(board, options, cancel):
-        focus = options.get("focus") or [-1, -1]
-        fields = [MASKS.index(options.get("mask", "Green")), FINISHES.index(options.get("finish", "ENIG")),
-                  int(options["camera"] == "HeroMacro"), options.get("yaw", 0), options.get("pitch", 0),
-                  options.get("zoom", 1), options.get("panX", 0), options.get("panY", 0), *focus]
-        board.with_suffix(".view").write_text(" ".join(map(str, fields)), encoding="ascii")
-        if fields[2]:
-            options["camera"] = "Studio"
-        return run(board, options, cancel)
-
-    return render
-
-
-# Optional desktop bridge. Compile as a separate translation unit against the
-# matching tree. The private triangle index lets the focus ray hit exactly the
-# surfaces that the Metal kernel sees. No edits to the desktop executable.
-METAL_SOURCE = r"""
-#include "studio_gpu_path_tracer.cpp"
-#include <chrono>
-#include <fstream>
-#include <iostream>
-
-namespace kr {
-int mobile(char** argv) {
-    std::filesystem::path path(argv[2]);
-    std::ifstream file(path, std::ios::binary);
-    auto design = std::make_shared<GuiDesign>();
-    design->board.assign(std::istreambuf_iterator<char>(file), {});
-    auto scene = build_scene_3d_geometry({1, design}).value();
-    auto board = read_kicad_pcb(design->board, UnknownBoardToken::Preserve);
-    auto placement = extract_placement_board(board);
-    auto heights = resolve_part_heights(board, placement, {});
-    StudioMeshReport report;
-    auto geometry = std::make_shared<Scene3DGeometry>(
-        enrich_scene_with_component_meshes(scene, report, &placement, &heights, nullptr, &board));
-
-    StudioSettings s;
-    s.camera = std::map<std::string, StudioCamera>{{"Studio", StudioCamera::Studio},
-        {"Iso", StudioCamera::Iso}, {"Top", StudioCamera::Top}, {"Bottom", StudioCamera::Bottom}}.at(argv[6]);
-    s.width = std::stoul(argv[8]);
-    s.height = std::stoul(argv[10]);
-    s.sample_count = std::stoul(argv[12]);
-    s.use_gpu = true;
-    if (!s.width || !s.height || !s.sample_count || s.width > 4096 || s.height > 4096 ||
-        s.width*s.height > 8388608 || s.sample_count > 256) return 2;
-    unsigned mask, finish, macro;
-    float yaw, pitch, zoom, dx, dy, fx, fy;
-    std::ifstream viewFile(path.replace_extension(".view"));
-    if (!(viewFile >> mask >> finish >> macro >> yaw >> pitch >> zoom >> dx >> dy >> fx >> fy)
-        || zoom <= 0) return 2;
-
-    const std::array<V,6> colours{{{.008f,.174f,.064f}, {.013f,.016f,.019f}, {.83f,.84f,.8f},
-                                  {.01f,.06f,.39f}, {.45f,.013f,.012f}, {.19f,.026f,.31f}}};
-    const std::array<V,4> plating{{{.98f,.65f,.24f}, {.65f,.67f,.68f},
-                                  {.94f,.94f,.91f}, {.89f,.39f,.14f}}};
-    Index index;
-    for (const auto& obj : geometry->primitives) {
-        if (obj.bounds_um.empty()) return 3;
-        narrow(obj.bounds_um.min);
-        narrow(obj.bounds_um.max);
-        auto first = index.tris.size();
-        index.extrude(obj);
-        for (auto i = first; i < index.tris.size(); ++i) {
-            auto& t = index.tris[i];
-            auto kind = obj.selection.kind;
-            if (kind == GuiPcbKind::Pad || kind == GuiPcbKind::Via) {
-                t.colour = plating.at(finish);
-                t.roughness = finish == 1 ? .43f : .23f;
-            } else if (t.material == 1 || (t.material == 2 && abs(normalize(cross(t.ab,t.ac)).z) > .9f)) {
-                t.colour = colours.at(mask) * (t.material == 1 ? 1.28f : 1.f);
-                t.material = 0;
-                t.roughness = mask == 1 ? .72f : .27f;
-            }
-        }
-    }
-    if (index.tris.empty() || !index.build(0, uint(index.tris.size()), {})) return 3;
-    const auto bounds = geometry->board_bounds_um;
-    const auto view = studio_view(bounds, s);
-    const float rad = std::numbers::pi_v<float>/180;
-    auto turn = [&](V a) {
-        float c = cos(yaw*rad), b = sin(yaw*rad);
-        return V{a.x*c-a.y*b, a.y*c+a.x*b, a.z};
-    };
-    Params p{};
-    p.right = turn(narrow(view.right));
-    p.eye = turn(narrow(view.towards_eye)*cos(pitch*rad) + narrow(view.down)*sin(pitch*rad));
-    p.down = cross(p.eye, p.right);
-    p.width = s.width;
-    p.height = s.height;
-    p.seed = s.seed;
-    p.nodes = uint(index.nodes.size());
-    p.distance = view.distance_um;
-    p.scale = view.um_per_pixel / (zoom * (macro ? 1.8f : 1.f));
-    p.centre = narrow(view.centre_um) - (p.right*(dx*p.width)+p.down*(dy*p.height))*p.scale;
-    p.up = p.eye.z < 0 ? -1 : 1;
-    p.mat = p.up < 0 ? bounds.max.z+200 : bounds.min.z-200;
-    if (fx >= 0 && fy >= 0) {
-        V target = p.centre + (p.right*((fx-.5f)*p.width)+p.down*((fy-.5f)*p.height))*p.scale;
-        auto hit = trace(index.nodes.data(), index.tris.data(), p, target+p.eye*p.distance, p.eye*(-1.f));
-        if (hit.t < 1e25f) p.focus = p.distance-hit.t;
-    }
-    p.aperture = (macro || fx >= 0) ? p.distance*.038f : 0;
-    s.focus_offset_um = p.focus;
-    s.aperture_um = p.aperture;
-    auto shader = std::string(layout_code) + trace_code + sample_code;
-    auto gpu = studio_detail::make_metal_dispatch(shader.c_str(), std::as_bytes(std::span(index.nodes)),
-                                                  std::as_bytes(std::span(index.tris)), 262144);
-    if (!gpu) return 4;
-    StudioRenderer renderer([&](const auto&, const auto&, uint pass, auto pixels, const auto& cancel) {
-        p.pass = pass;
-        if (!gpu(std::as_bytes(std::span(&p,1)), pixels, cancel))
-            throw std::runtime_error("Metal dispatch failed");
-        return true;
-    });
-    renderer.submit(geometry, s);
-    StudioProgress status;
-    while ((status = renderer.progress()).busy)
-        std::this_thread::sleep_for(std::chrono::milliseconds(5));
-    if (!status.frame || !status.frame->used_gpu || !status.error.empty()) return 5;
-    write_studio_still(*status.frame, argv[4]);
-    return 0;
-}
-}
-int main(int argc, char** argv) {
-    try {
-        if (argc != 13 || std::string_view(argv[1]) != "--studio-render") return 2;
-        return kr::mobile(argv);
-    } catch (const std::exception& e) {
-        std::cerr << e.what() << '\n';
-        return 1;
-    }
-}
-"""
 
 
 PAGE = r"""<!doctype html>
@@ -523,6 +423,8 @@ section{min-width:0}article{display:grid;gap:24px}p{line-height:1.5;margin:0;col
 <label>Camera<select id="camera"></select></label>
 <div class="row"><label>Solder mask<select id="mask"></select></label>
 <label>Finish<select id="finish"></select></label></div>
+<div class="row"><label>Stage<select id="table"></select></label>
+<label>Tone map<select id="tone"></select></label></div>
 <a id="save" download="studio.png">Save 2K PNG</a>
 <p id="guide">Drag to orbit. Pinch to zoom and move two fingers to pan. Tap a point to focus.</p>
 </aside></article></main>
@@ -573,7 +475,7 @@ function sign(key,message){
 }
 const el=id=>document.getElementById(id), say=s=>el('status').textContent=s;
 const id=random(), stage=el('stage'), mark=el('mark'), points=new Map();
-let key=location.hash.slice(1),generation=0,controller,timer,url,extended=false,pose,start;
+let key=location.hash.slice(1),generation=0,controller,timer,url,pose,start;
 history.replaceState(null,'',location.pathname);
 async function api(route,data,signal){
   const method=data?'POST':'GET',body=data?JSON.stringify(data):'',path='/api/'+route;
@@ -585,13 +487,14 @@ async function api(route,data,signal){
   if(!r.ok)throw Error('Studio request failed ('+r.status+')');
   return r;
 }
-const passes=__PASSES__;
+const passes=__PASSES__,widths=__WIDTHS__;
 async function stream(g,signal){
   try{
     for(const [i,spp] of passes.entries()){
-      const width=[512,768,1024,1280,2048][i],height=width*5/8;
+      const width=widths[i],height=width*5/8;
       const data={board:el('board').value,camera:el('camera').value,id,generation:g,width,height,spp};
-      if(extended)Object.assign(data,pose,{mask:el('mask').value,finish:el('finish').value});
+      Object.assign(data,pose,{mask:el('mask').value,finish:el('finish').value,
+                              stage:el('table').value,tone:el('tone').value});
       const r=await api('render',data,signal);
       const bytes=new Uint8Array(await r.arrayBuffer());
       if(g!==generation)return;
@@ -599,7 +502,7 @@ async function stream(g,signal){
       if(url)URL.revokeObjectURL(url);
       url=URL.createObjectURL(new Blob([bytes],{type:'image/png'}));
       el('photo').src=url;el('photo').hidden=false;el('empty').hidden=true;
-      el('progress').style.width=(i+1)*20+'%';
+      el('progress').style.width=(i+1)*100/passes.length+'%';
       say(width+' × '+height+' · '+spp+' spp');
       if(i===passes.length-1)el('save').href=url;
     }
@@ -627,11 +530,9 @@ async function pair(){
   try{
     if(!/^[a-zA-Z0-9_-]{43}$/.test(key))throw Error('Check the pairing token.');
     const data=await (await api('boards')).json();
-    extended=data.extended;
-    choices('board',data.boards);choices('camera',extended?__CAMERAS__:__BASE__);
+    choices('board',data.boards);choices('camera',__CAMERAS__);
     choices('mask',__MASKS__);choices('finish',__FINISHES__);
-    el('mask').disabled=el('finish').disabled=!extended;
-    if(!extended)el('guide').textContent='Desktop presets only. Start a mobile renderer for touch and materials.';
+    choices('table',__STAGES__);choices('tone',__TONES__);
     el('pair').hidden=true;
     if(!data.boards.length){say('No boards in this project.');return}
     el('empty').textContent='Preparing first pass…';reset();
@@ -639,12 +540,12 @@ async function pair(){
 }
 el('pair').onsubmit=e=>{e.preventDefault();key=el('key').value;el('key').value='';pair()};
 el('camera').onchange=el('board').onchange=el('reset').onclick=reset;
-el('finish').onchange=el('mask').onchange=change;
+for(const field of ['finish','mask','table','tone'])el(field).onchange=change;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const point=e=>({x:e.clientX,y:e.clientY});
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 stage.onpointerdown=e=>{
-  if(!extended || !pose || points.size>=2)return;
+  if(!pose || points.size>=2)return;
   stage.setPointerCapture(e.pointerId);points.set(e.pointerId,point(e));
   start=points.size===1?point(e):null;
 };
@@ -673,7 +574,8 @@ stage.onpointercancel=stage.onlostpointercapture=stage.onpointerup=e=>{
 };
 if(key)pair();
 </script></body></html>"""
-for placeholder, values in (("PASSES", PASSES), ("CAMERAS", CAMERAS), ("BASE", studio.CAMERAS),
+for placeholder, values in (("PASSES", PASSES), ("CAMERAS", CAMERAS), ("WIDTHS", WIDTHS),
+                            ("STAGES", STAGES), ("TONES", TONES),
                             ("MASKS", MASKS), ("FINISHES", FINISHES)):
     PAGE = PAGE.replace("__" + placeholder + "__", json.dumps(values))
 
@@ -685,12 +587,19 @@ def main(argv=None):
     parser.add_argument("--bind", default=LOOPBACK)
     parser.add_argument("--allow-lan-interface", metavar="PRIVATE_IP")
     parser.add_argument("--executable", default="hyperroute")
-    parser.add_argument("--metal", action="store_true", help="Use the mobile Metal bridge executable")
+    parser.add_argument("--device", choices=("auto", "cpu"), default="auto")
+    parser.add_argument("--cert", type=Path, help="Local TLS certificate chain in PEM format")
+    parser.add_argument("--key", type=Path, help="Local TLS private key in PEM format")
+    parser.add_argument("--idle", type=int, default=600, help="Idle timeout in seconds (1 to 3600)")
     parser.add_argument("--concurrency", type=int, choices=range(1, 5), default=1)
     parser.add_argument("--qr", type=Path, help="Create a private temporary SVG for this session")
     args = vars(parser.parse_args(argv))
     qr = args.pop("qr")
-    with Hub(**args) as server:
+    try:
+        server = Hub(**args)
+    except (OSError, ValueError) as exc:
+        parser.error(str(exc))
+    with server:
         if qr:
             with open(qr, "x", encoding="ascii", opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
                 file.write(qr_svg(server.pairing_url))
