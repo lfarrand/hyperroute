@@ -15,6 +15,7 @@
 //    explicitly with std::optional and structured diagnostics — never guessed.
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -398,6 +399,8 @@ struct KiCadEditSet {
     }
 };
 
+struct KiCad11Audit;
+
 struct KiCadPcb {
     std::string raw_text;
     KiCadSExpr root;
@@ -422,6 +425,9 @@ struct KiCadPcb {
     std::vector<KiCadZone> zones;
     std::vector<KiCadBoardProperty> properties;
     std::vector<std::string> warnings;
+
+    // Set for explicit preview reads and for recognised preview fields in older files.
+    std::shared_ptr<const KiCad11Audit> preview;
 
     const KiCadLayer* find_layer(std::string_view canonical_name) const;
     // Pass the DSN copper index, or -1 for a native board record.
@@ -479,8 +485,9 @@ inline constexpr int kMaxSupportedKiCadPcbVersion = 20260206;
 inline constexpr int kKiCad1099NightlyBoardVersion = 20261031;
 
 // Parse a .kicad_pcb document losslessly from memory or file.
-// Only placement edits can keep opaque top-level records. Both modes check the file version.
-enum class UnknownBoardToken { Reject, Preserve };
+// Preserve keeps opaque placement records. Preview admits only known preview records
+// and versions. Neither mode changes the default KiCad 10 version gate.
+enum class UnknownBoardToken { Reject, Preserve, Preview };
 KiCadPcb read_kicad_pcb(std::string_view text, UnknownBoardToken policy = UnknownBoardToken::Reject);
 KiCadPcb read_kicad_pcb_file(const std::string& path);
 // Return stable lines for Git textconv. Use a board from the native reader.

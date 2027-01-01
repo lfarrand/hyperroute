@@ -5,7 +5,7 @@
 #include <functional>
 #include <variant>
 
-#include "kr/kicad_pcb.hpp"
+#include "kr/kicad11_schema_preserve.hpp"
 
 namespace kr {
 
@@ -19,6 +19,7 @@ struct KiCadDisplayRecord {
     int line = 0;
     // Other records have a name and a range but no geometry.
     std::variant<std::monostate, KiCadFootprint, KiCadSegment, KiCadArc, KiCadVia, KiCadZone> geometry;
+    KiCad11Audit preview;  // Populated only in Preview mode.
 };
 
 struct KiCadStreamStats {

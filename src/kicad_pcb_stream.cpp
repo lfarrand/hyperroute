@@ -194,7 +194,7 @@ public:
     }
 };
 
-void check_version(Cursor field) {
+void check_version(Cursor field, UnknownBoardToken policy) {
     auto value = field.child(1);
     const int line = field.node->line;
     if (!value || value.list() || value.quoted() || field.child(2))
@@ -205,6 +205,7 @@ void check_version(Cursor field) {
     const auto result = std::from_chars(text.data(), end, version);
     if (result.ptr != end || result.ec == std::errc::invalid_argument || version < 0)
         throw ParseError("invalid board version '" + text + "'", line);
+    if (result.ec == std::errc{} && detail::preview_version(version, policy)) return;
     if (result.ec == std::errc::result_out_of_range || version > kMaxSupportedKiCadPcbVersion) {
         const auto prefix = version == kKiCad1099NightlyBoardVersion ? "KiCad 10.99 nightly or 11.0.0-rc1; " : "";
         throw ParseError("unsupported board version " + text + " (" + prefix + "maximum " +
@@ -328,7 +329,8 @@ Tables inspect(Reader& reader, UnknownBoardToken policy) {
             else if (!duplicate) duplicate = c.node->line;
         }
         if (!bad.line && (key.empty() || c.first().quoted() ||
-                          (policy == UnknownBoardToken::Reject && !known(key))))
+                          (policy != UnknownBoardToken::Preserve && !known(key) &&
+                           !(policy == UnknownBoardToken::Preview && detail::preview_record(key)))))
             bad = c.position();
         if (key == "general" && !general.line) general = c.position();
         if (key == "layers" && !layers.line) layers = c.position();
@@ -340,7 +342,7 @@ Tables inspect(Reader& reader, UnknownBoardToken policy) {
         }
     });
     if (duplicate) throw ParseError("duplicate board version", duplicate);
-    if (version.line) check_version(reader.revisit(version));
+    if (version.line) check_version(reader.revisit(version), policy);
     if (bad.line) {
         auto c = reader.revisit(bad);
         if (c.head().empty() || c.first().quoted())
@@ -639,7 +641,11 @@ KiCadStreamStats visit_kicad_pcb(std::string_view text, const KiCadRecordVisitor
     auto walk = [&](Nets& nets, bool deliver) {
         std::size_t bytes = 0;
         reader.scan([&](Cursor item, std::size_t index) {
-            KiCadDisplayRecord record{item.head(), index, item.node->begin, item.node->end, item.node->line, {}};
+            KiCadDisplayRecord record{item.head(), index, item.node->begin, item.node->end, item.node->line, {}, {}};
+            if (policy == UnknownBoardToken::Preview) {
+                const auto raw = text.substr(record.byte_start, record.byte_end - record.byte_start);
+                record.preview = detail::inspect_preview_record(raw, record.byte_start, record.line, index);
+            }
             bytes += extract(item, record, nets, tables.copper);
             if (deliver) visitor(std::move(record));
         });

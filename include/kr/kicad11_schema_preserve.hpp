@@ -12,7 +12,7 @@
 namespace kr {
 
 enum class PreviewKind { Ellipse, EndCap, Thieving, PinToPadMap, FootprintScale, Constraint };
-enum class PreviewSupport { Preserve, UnknownStyle, InvalidScale, ScaledFootprint, LockedConstraint };
+enum class PreviewSupport { Preserve, UnknownStyle, InvalidScale, ScaledFootprint, LockedConstraint, Malformed };
 
 struct PreviewDiagnostic {
     PreviewSupport code;
@@ -29,7 +29,24 @@ struct PreviewPrimitive {
     PreviewDiagnostic diagnostic;
     std::vector<double> scale;
     std::string cap;
+    std::vector<std::pair<std::string, std::string>> pin_map;
+    std::size_t top_level_index = 0;
+    bool unbound = false;
 };
+
+struct KiCad11Audit {
+    std::vector<PreviewPrimitive> primitives;
+    std::size_t count(PreviewKind kind) const;
+    std::optional<PreviewDiagnostic> check_mutation(std::string_view target = {}) const;
+};
+
+namespace detail {
+bool preview_version(int version, UnknownBoardToken policy);
+bool preview_record(std::string_view head);
+void inspect_preview(KiCadPcb& pcb, UnknownBoardToken policy);
+KiCad11Audit inspect_preview_record(std::string_view bytes, std::size_t offset, int line, std::size_t index);
+void check_preview_output(const KiCadPcb& board, std::string_view output);
+}  // namespace detail
 
 // Read-only sidecar. No schema upgrade and no re-serialization of the AST.
 class KiCad11Schema {
@@ -37,7 +54,7 @@ class KiCad11Schema {
     explicit KiCad11Schema(std::string bytes);
     const std::string& save() const { return bytes_; }
     const std::string& version() const { return version_; }
-    const std::vector<PreviewPrimitive>& primitives() const { return primitives_; }
+    const std::vector<PreviewPrimitive>& primitives() const { return audit_.primitives; }
 
     // Call before routing or moving a footprint. An empty target means board-wide.
     // Use an object UUID or footprint reference. An unbound lock fails closed.
@@ -46,7 +63,7 @@ class KiCad11Schema {
    private:
     std::string bytes_;
     std::string version_;
-    std::vector<PreviewPrimitive> primitives_;
+    KiCad11Audit audit_;
 };
 
 }  // namespace kr
