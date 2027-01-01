@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/apple_silicon_cpu_squeeze.hpp"
+#include "kr/gpu_vendor_scoped_kernels.hpp"
+#include "kr/input_sha256.hpp"
 #include "kr/metal4_timeline_bvh_refit.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -56,19 +58,8 @@ TEST_CASE("CQ live Apple tiers and portable selection", "[cq]") {
               << " residency " << d.residency << " RT " << d.raytracing
               << " simdgroup " << d.simdgroup_matrix << " tensor tier " << d.cooperative_tensor << '\n';
 #if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
-    REQUIRE_FALSE(d.name.empty());
-    const bool paravirtual = d.name.find("Paravirtual") != std::string::npos;
-    if (!paravirtual) {
-        REQUIRE(d.apple_family >= 7);
-        CHECK(d.simdgroup_matrix);
-        CHECK(d.raytracing);
-        if (__builtin_available(macOS 26.0, *)) {
-            CHECK(d.metal4);
-            CHECK(d.residency);
-        }
-    } else {
-        CHECK(d.simdgroup_matrix == (d.apple_family >= 7));
-    }
+    CHECK(d.simdgroup_matrix == (d.apple_family >= 7));
+    CHECK(d.hardware_refit == (d.raytracing && d.apple_family >= 9));
     CHECK(d.cooperative_tensor == (d.metal4 && d.apple_family >= 10));
 #else
     CHECK(d.name.empty());
@@ -104,10 +95,6 @@ TEST_CASE("CQ Class A compacts partial waves, inactive waves and duplicate edges
 }
 
 TEST_CASE("CQ Class B refits the same tree through four 20 percent moves", "[cq]") {
-#if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
-    if (!probe().raytracing)
-        SKIP("Metal ray tracing unavailable on this host");
-#endif
     std::vector<Scene> scenes{board()};
     for (int pass = 0; pass < 4; ++pass) {
         auto next = scenes.back();
@@ -121,7 +108,9 @@ TEST_CASE("CQ Class B refits the same tree through four 20 percent moves", "[cq]
         }
         scenes.push_back(std::move(next));
     }
-    auto results = refit_series(scenes);
+    Traversal used{};
+    auto results = refit_series(scenes, &used);
+    CHECK(used == (probe().hardware_refit ? Traversal::hardware : Traversal::software));
     REQUIRE(results.size() == scenes.size());
     Edges previous;
     for (std::size_t pass = 0; pass < scenes.size(); ++pass) {
@@ -155,12 +144,6 @@ TEST_CASE("CQ BVH covers point boxes, extreme coordinates, row tails and validat
     auto diff = compare_pairs({{0, 1}, {1, 2}, {2, 3}}, {{0, 2}, {1, 2}, {4, 5}});
     CHECK(diff.missed_pairs == 2);
     CHECK(diff.extra_pairs == 2);
-#if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
-    if (!probe().raytracing) {
-        CHECK_THROWS_AS(refit_series({&s, 1}), std::runtime_error);
-        SKIP("Metal ray tracing unavailable on this host");
-    }
-#endif
     auto results = refit_series({&s, 1});
     REQUIRE(results[0].refitted == Edges{{0, 1}, {0, 2}, {3, 4}});
     CHECK(results[0].rebuilt == results[0].refitted);
@@ -182,7 +165,11 @@ TEST_CASE("CQ feature projection agrees with FP64 and repeats byte for byte", "[
     std::array<unsigned char, CC_SHA256_DIGEST_LENGTH> hash{};
 #endif
     for (int run = 0; run < 5; ++run) {
-        auto out = project(a, b);
+        Projection used{};
+        auto out = project(a, b, Projection::automatic, &used);
+        const auto d = probe();
+        CHECK(used == (d.cooperative_tensor ? Projection::cooperative :
+                       d.simdgroup_matrix ? Projection::simdgroup : Projection::cpu));
         if (!run)
             first = out;
         REQUIRE(out == first);
@@ -195,19 +182,158 @@ TEST_CASE("CQ feature projection agrees with FP64 and repeats byte for byte", "[
         REQUIRE(digest == hash);
 #endif
     }
+    CHECK(max_error(project(a, b, Projection::cpu), expected) <= 1e-6);
     std::cout << "Projection max error " << max_error(first, expected);
 #if defined(__APPLE__) && !defined(KR_CQ_PORTABLE)
     std::cout << " 5/5 SHA-256 ";
     for (auto byte : hash)
         std::cout << "0123456789abcdef"[byte >> 4] << "0123456789abcdef"[byte & 15];
     CHECK(max_error(project(a, b, Projection::simdgroup), expected) <= 1e-2);
-    if (probe().metal4) {
+    {
         double error = max_error(project(a, b, Projection::cooperative), expected);
-        std::cout << " cooperative max error " << error;
+        if (probe().cooperative_tensor)
+            std::cout << " cooperative max error " << error;
+        else
+            CHECK(project(a, b, Projection::cooperative) == project(a, b, Projection::simdgroup));
         CHECK(error <= 1e-2);
     }
 #endif
     std::cout << '\n';
+}
+
+TEST_CASE("CQ timeline selection requires both the OS and a usable residency set", "[cq][830]") {
+    Device d;
+    CHECK(select_timeline(d) == Timeline::cpu);
+    for (unsigned family : {7u, 8u, 9u, 10u}) {
+        d = capabilities(family, false, true, false);
+        CHECK_FALSE(d.hardware_refit);
+        CHECK_FALSE(d.cooperative_tensor);
+        CHECK(d.simdgroup_matrix);
+        CHECK(select_timeline(d) == Timeline::fenced);
+        d = capabilities(family, true, false, true);
+        CHECK(d.hardware_refit == (family >= 9));
+        CHECK(d.cooperative_tensor == (family >= 10));
+        CHECK(select_timeline(d) == Timeline::fenced);
+        d.residency = true;
+        CHECK(select_timeline(d) == Timeline::metal4);
+        CHECK(select_timeline(d, Timeline::fenced) == Timeline::fenced);
+        CHECK(select_timeline(d, Timeline::cpu) == Timeline::cpu);
+    }
+}
+
+std::string wave_hash(const BatchResult& batch) {
+    std::string bytes;
+    for (const auto& w : batch.waves) {
+        for (const auto& edge : w.edges)
+            bytes.append(reinterpret_cast<const char*>(edge.data()), 2 * sizeof(std::uint32_t));
+        for (const auto cell : w.cells)
+            bytes.append(reinterpret_cast<const char*>(&cell), sizeof(cell));
+        bytes.append(reinterpret_cast<const char*>(w.scores.data()), sizeof(Tile));
+    }
+    return kr::input_sha256(bytes);
+}
+
+TEST_CASE("CQ GPU-sized ICB ranges, exact occupancy and fused dense scores", "[cq][830]") {
+    auto boxes = board();
+    std::vector<Candidate> candidates;
+    for (unsigned i = 0; i < 12583; ++i) {
+        const auto j = i % 5119;
+        candidates.push_back({j, j + 1, i % 5});
+    }
+    std::vector<Candidate> full(4097, {0, 1, 1});
+    std::vector<Candidate> inactive(33, {1, 2, 0});
+    const std::array waves{Wave{boxes, candidates}, Wave{boxes, {}}, Wave{boxes, inactive},
+                           Wave{boxes, std::span(full).first(4096)}, Wave{boxes, full}};
+    Tile weights;
+    for (int i = 0; i < 256; ++i)
+        weights[i] = (i % 23 - 11) / 31.0f;
+    const auto cpu = score_waves(waves, weights, Timeline::cpu);
+    REQUIRE(cpu.waves.size() == waves.size());
+    REQUIRE(cpu.waves.back().cells.front() == 4097);
+    REQUIRE(cpu.waves[3].cells.front() == 4096);
+    REQUIRE(score_waves({}, weights).waves.empty());
+    const auto info = probe();
+    for (const auto limit : {Timeline::fenced, Timeline::metal4}) {
+        const auto run = [&] { return score_waves(waves, weights, limit); };
+        std::string hash;
+        for (int pass = 0; pass < 5; ++pass) {
+            const auto batch = run();
+            REQUIRE(batch.used == select_timeline(info, limit));
+            CHECK(batch.tensor == info.cooperative_tensor);
+            REQUIRE(batch.waves.size() == waves.size());
+            for (std::size_t i = 0; i < waves.size(); ++i) {
+                REQUIRE(batch.waves[i].edges == cpu.waves[i].edges);
+                REQUIRE(batch.waves[i].cells == cpu.waves[i].cells);
+                CHECK(max_error(batch.waves[i].scores, cpu.waves[i].scores) <= 1e-2);
+            }
+            if (!pass)
+                hash = wave_hash(batch);
+            REQUIRE(wave_hash(batch) == hash);
+        }
+        std::array<BatchResult, 4> results;
+        std::vector<std::thread> threads;
+        for (auto& r : results)
+            threads.emplace_back([&run, &r] { r = run(); });
+        for (auto& t : threads)
+            t.join();
+        for (const auto& result : results) {
+            CHECK(result.used == select_timeline(info, limit));
+            CHECK(wave_hash(result) == hash);
+        }
+        std::cout << "Timeline " << static_cast<int>(select_timeline(info, limit))
+                  << " 5/5, 1t == 4t, SHA-256 " << hash << '\n';
+    }
+}
+
+TEST_CASE("CQ copper moves retain every exact capsule clearance pair", "[cq][830]") {
+    namespace scoped = kr::gpu::scoped;
+    std::vector<Scene> scenes;
+    std::vector<Edges> conflicts;
+    for (int step = 0; step < 5; ++step) {
+        std::vector<scoped::Shape> copper;
+        auto& boxes = scenes.emplace_back();
+        for (int i = 0; i < 137; ++i) {
+            const int x = (i % 13) * 31 + (i % 5 ? 0 : step * 19);
+            const int y = (i / 13) * 25 - (i % 3 ? 0 : step * 7);
+            const int layer = (i % 7 == 0) ? step % 2 : 0;
+            const int dx = i % 4 ? 41 : 0, dy = i % 2 ? -17 : 0;
+            const int r = 3 + i % 3;
+            copper.push_back({{x, y}, {x + dx, y + dy}, static_cast<unsigned>(i), 1u << layer,
+                              static_cast<unsigned>(r), 2});
+            boxes.push_back({x - r - 2, y + dy - r - 2, x + dx + r + 2, y + r + 2, layer});
+        }
+        auto& pairs = conflicts.emplace_back();
+        for (auto [u, v] : scoped::exact_pairs(copper))
+            pairs.push_back({u, v});
+        REQUIRE_FALSE(pairs.empty());
+    }
+    for (auto mode : {Refit::automatic, Refit::allow_emulation}) {
+        Traversal used{};
+        const auto batch = refit_series(scenes, &used, mode);
+        const auto device = probe();
+        if (device.hardware_refit)
+            REQUIRE(used == Traversal::hardware);
+        else if (device.raytracing && mode == Refit::allow_emulation)
+            REQUIRE(used == Traversal::metal_query);
+        else
+            REQUIRE(used == Traversal::software);
+        REQUIRE(batch.size() == scenes.size());
+        Traversal incremental_used{};
+        auto edits = refit_series(scenes, &incremental_used, mode, Rebuild::refit_only);
+        REQUIRE(incremental_used == used);
+        REQUIRE(edits.size() == scenes.size());
+        std::size_t contacts = 0;
+        for (std::size_t i = 0; i < scenes.size(); ++i) {
+            REQUIRE(edits[i].rebuilt.empty());
+            REQUIRE(edits[i].refitted == batch[i].rebuilt);
+            REQUIRE(batch[i].refitted == batch[i].rebuilt);
+            REQUIRE(batch[i].rebuilt == exhaustive_pairs(scenes[i]));
+            REQUIRE(compare_pairs(conflicts[i], batch[i].refitted).missed_pairs == 0);
+            contacts += conflicts[i].size();
+        }
+        std::cout << "Traversal " << static_cast<int>(used) << " exact contacts " << contacts
+                  << ", zero missed\n";
+    }
 }
 
 TEST_CASE("CQ wave defaults to performance cores and respects an explicit override", "[cq]") {
