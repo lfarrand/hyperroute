@@ -627,6 +627,8 @@ struct BoardMesh {
 
 bool legalize_copper(const Board& board, RouteResult& result, const RouterOptions& rules,
                      RelaxRescueTelemetry& stats, const RelaxRescueOptions& opt) {
+    // A caller can reuse telemetry from a layout audit. Board rescue does not run that audit.
+    stats.cut_overfull_count.reset();
     if (result.nets.size() != board.nets.size() || board.layers.size() > 64 || opt.trust_radius_nm <= 0 ||
         opt.trust_radius_nm > limit || opt.subdivide_um < 0 || opt.subdivide_um > limit) return false;
     try {
@@ -666,7 +668,7 @@ std::string RelaxRescueTelemetry::json() const {
     return "{\"relaxed_routed\":" + std::to_string(relaxed_routed) +
            ",\"pbd_residual_pairs\":" + std::to_string(pbd_residual_pairs) +
            ",\"sqp_residual_pairs\":" + std::to_string(sqp_residual_pairs) +
-           ",\"cut_overfull_count\":" + std::to_string(cut_overfull_count) +
+           ",\"cut_overfull_count\":" + (cut_overfull_count ? std::to_string(*cut_overfull_count) : "null") +
            ",\"legal_kept\":" + std::to_string(legal_kept) +
            ",\"final_routed\":" + std::to_string(final_routed) + "}";
 }

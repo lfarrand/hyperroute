@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include <catch2/catch_test_macros.hpp>
 
+#include "strict_json.hpp"
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
 #include "kr/copper_legalize.hpp"
@@ -46,6 +47,30 @@ std::string session(const Board& b, const RouteResult& r) {
     return os.str();
 }
 
+TEST_CASE("Only a completed layout audit reports a cut count", "[copper_legalize]") {
+    cuts::Layout layout;
+    layout.outline = {{-1000000, -1000000}, {1000000, -1000000}, {1000000, 1000000}, {-1000000, 1000000}};
+    layout.clearance = 100000;
+    layout.features = {{{0, 0}, 100000, 1, 1}, {{450000, 0}, 100000, 2, 1}};
+    auto result = legalize_copper(layout);
+    REQUIRE(result.audit.status == cuts::Status::Ok);
+    CHECK(result.telemetry.cut_overfull_count == 0);
+    CHECK(result.telemetry.json().find("\"cut_overfull_count\":0,") != std::string::npos);
+
+    // The gap is 250 um. The wire and both clearances need 300 um.
+    layout.wires.push_back({{{225000, -400000}, {225000, 400000}}, 100000, 3, 1});
+    result = legalize_copper(layout);
+    REQUIRE(result.audit.overfull.size() == 1);
+    CHECK(result.telemetry.cut_overfull_count == 1);
+    CHECK(result.telemetry.json().find("\"cut_overfull_count\":1,") != std::string::npos);
+
+    layout.features.front().kind = cuts::Kind::UnsupportedShape;
+    result = legalize_copper(layout);
+    REQUIRE(result.audit.status == cuts::Status::UnsupportedShape);
+    CHECK_FALSE(result.telemetry.cut_overfull_count.has_value());
+    CHECK(result.telemetry.json().find("\"cut_overfull_count\":null,") != std::string::npos);
+}
+
 TEST_CASE("SQP moves all twelve tracks inside the original trust box", "[copper_legalize]") {
     Board b = blank(12);
     RouteResult r;
@@ -73,7 +98,9 @@ TEST_CASE("SQP moves all twelve tracks inside the original trust box", "[copper_
     solve.sqp_steps = 12;
     solve.trust_radius_nm = 90000;
     stats = {};
+    stats.cut_overfull_count = 1;
     REQUIRE(legalize_copper(b, r, opt, stats, solve));
+    CHECK_FALSE(stats.cut_overfull_count.has_value());
     CHECK(stats.pbd_residual_pairs > 0);
     CHECK(stats.sqp_residual_pairs == 0);
     CHECK(verify_routes(b, r, opt).empty());
@@ -121,6 +148,7 @@ TEST_CASE("A BGA escape bends between fixed pads and a drill", "[copper_legalize
             CHECK(verify_routes(b, trial, opt).empty());
             CHECK(krtest::copper_connected(b, trial, 0));
             auto& stats = trial.phases.back().relax_rescue.value();
+            CHECK_FALSE(stats.cut_overfull_count.has_value());
             CHECK(stats.relaxed_routed == 1);
             CHECK(stats.legal_kept == 1);
             CHECK(stats.final_routed == 1);
@@ -255,6 +283,26 @@ TEST_CASE("The CLI writes rescue counts only on request", "[copper_legalize]") {
         text << report.rdbuf();
         CHECK((text.str().find("\"relax_rescue\"") != std::string::npos) == (i == 1));
         if (!i) args.insert(args.end(), {"--relax-rescue", "--legalize-subdivide-um", "200"});
+        detail::JsonValue root;
+        std::string error;
+        REQUIRE(detail::StrictJsonParser(text.str()).parse(root, error));
+        const auto& phases = root.obj_val.at("phases").arr_val;
+        REQUIRE_FALSE(phases.empty());
+        if (i == 0) {
+            CHECK_FALSE(root.obj_val.contains("relax_rescue"));
+            for (const auto& phase : phases) CHECK_FALSE(phase.obj_val.contains("relax_rescue"));
+        } else {
+            // The main route completed this board. Rescue skipped the search.
+            const auto& phase = phases.back().obj_val;
+            REQUIRE(phase.at("phase").str_val == "relax rescue");
+            const auto check_counts = [](const auto& fields) {
+                const auto& stats = fields.at("relax_rescue").obj_val;
+                CHECK(stats.at("cut_overfull_count").kind == detail::JsonValue::Kind::Null);
+                CHECK(stats.at("final_routed").int_val == 1);
+            };
+            check_counts(root.obj_val);
+            check_counts(phase);
+        }
     }
     args.push_back("--autoroute");
     CHECK(run_cli(args, out, err) == kExitUsage);

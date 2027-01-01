@@ -4,6 +4,7 @@
 #include "kr/cut_capacity.hpp"
 
 #include <functional>
+#include <optional>
 
 namespace kr {
 struct RelaxRescueOptions {
@@ -14,7 +15,9 @@ struct RelaxRescueOptions {
 };
 struct RelaxRescueTelemetry {
     std::size_t relaxed_routed = 0, pbd_residual_pairs = 0, sqp_residual_pairs = 0;
-    std::size_t cut_overfull_count = 0, legal_kept = 0, final_routed = 0;
+    // Only a successful cut audit supplies a count. Zero means the audit found no overfull cuts.
+    std::optional<std::size_t> cut_overfull_count;
+    std::size_t legal_kept = 0, final_routed = 0;
     std::string json() const;
 };
 struct CopperLegalization {
