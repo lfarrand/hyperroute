@@ -962,7 +962,7 @@ TEST_CASE_METHOD(Workspace, "907 Local Board locks across reload and resets the 
     copilot();
     frame();
     REQUIRE(find_pane("Local copilot")->Active);
-    copilot();
+    tap("##HeaderBar", "Copilot");
     const auto pos = find_pane("##Board2D")->InnerRect.GetCenter();
     click(pos.x, pos.y);
     io.AddKeyEvent(ImGuiMod_Shift, true);
