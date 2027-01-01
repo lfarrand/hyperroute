@@ -136,7 +136,13 @@ float studio_light(V d, float up) {
     float rim = abs(d.x-0.94f*z) < 0.32f*z && abs(d.y-0.65f*z) < 1.1f*z ? 2.8f : 0.0f;
     return 0.42f + 0.32f*abs(z) + key + rim;
 }
-float grid_distance(float x) { return abs(x-1000.0f*floor(x*0.001f+0.5f)); }
+float grid_integral(float x) {
+    float cell = floor(x * .001f);
+    return cell * 50.0f + min(x - cell * 1000.0f, 50.0f);
+}
+float grid_ink(float x, float width) {
+    return (grid_integral(x + 25.0f + .5f * width) - grid_integral(x + 25.0f - .5f * width)) / width;
+}
 )
 
 KR_STUDIO_CODE(sample_code,
@@ -159,8 +165,9 @@ V sample_pixel(KR_SCENE nodes, KR_DEVICE const Triangle* tris,
         V base;
         float metalness = 0, roughness = 0.75f, f0 = 0.04f, transmit = 0, coat = 0;
         if (hit.index == 0xffffffffu) {
-            float line = min(grid_distance(point.x),grid_distance(point.y));
-            base = line < 25 ? V{0.20f,0.27f,0.31f} : V{0.052f,0.081f,0.11f};
+            float width = max(.01f, p.scale / max(.001f, abs(d.z)));
+            float a = grid_ink(point.x, width), b = grid_ink(point.y, width);
+            base = V{0.052f,0.081f,0.11f} + V{.148f,.189f,.20f} * (a + b - a * b);
         } else {
             KR_DEVICE const Triangle& f = tris[hit.index];
             base = f.colour;

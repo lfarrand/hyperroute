@@ -15,7 +15,7 @@
 namespace kr::studio {
 namespace {
 using uint = std::uint32_t;
-using std::abs, std::max, std::min, std::sqrt, std::cos, std::sin, std::floor, std::clamp;
+using std::exp, std::abs, std::max, std::min, std::sqrt, std::cos, std::sin, std::floor, std::clamp;
 struct alignas(16) V {
     float x, y, z, w;
     V(float a = 0) : x(a), y(a), z(a), w(0) {}
@@ -145,11 +145,25 @@ struct Params {
     uint width, height, seed, depth;
     uint nx, ny, lights, blades;
     V4 eye, forward, right, down;
-    V4 grid, metal, mask[2], under[2], optics;
+    V4 grid, metal, mask[2], under[2], optics, stage, extent;
     Lamp boxes[8];
     uint directions[10 * 32];
 };
-#ifdef KR_SHADER
+#ifdef KR_METAL_SHADER
+struct Kernel {
+    constant Params& p;
+    device const float4* normals;
+    device const uint* texels;
+    primitive_acceleration_structure scene;
+    Hit closest(V o, V d, float limit) {
+        intersector<triangle_data> tracer;
+        tracer.assume_geometry_type(geometry_type::triangle);
+        tracer.force_opacity(forced_opacity::opaque);
+        auto h = tracer.intersect(ray(o, d, .04f, limit), scene);
+        if (h.type == intersection_type::none) return {limit, 0xffffffffu, 0, 0};
+        return {h.distance, h.primitive_id, h.triangle_barycentric_coord.x, h.triangle_barycentric_coord.y};
+    }
+#elif defined(KR_SHADER)
 layout(std430, binding = 4) readonly buffer Parameters {
     Params p;
 };
@@ -331,7 +345,7 @@ V scatter(Material m, V v, float choice, float u, float w) {
     }
     return around(m.n, phi, sqrt(u) * (choice - spec < (1.0f - spec) * m.transmission ? -1.0f : 1.0f));
 }
-LightHit emitter(V o, V d) {
+LightHit emitter(V o, V d, bool camera) {
     LightHit hit;
     hit.id = p.lights;
     hit.t = 1e25f;
@@ -342,6 +356,8 @@ LightHit emitter(V o, V d) {
     hit.radiance = p.optics.w > 0.0f
                        ? V(1.0f)
                        : (V(0.22f, 0.27f, 0.35f) * (1.0f + 0.6f * d.z) + V(3.5f, 3.2f, 2.8f) * strip) * p.optics.z;
+    // Keep the softboxes out of the camera view. Keep their reflections.
+    if (camera && p.stage.y > 0.0f) return hit;
     for (uint i = 0u; i < p.lights; ++i) {
         Lamp b = p.boxes[i];
         V u = xyz(b.u), v = xyz(b.v), delta = xyz(b.centre) - o, n = cross(u, v);
@@ -358,27 +374,85 @@ LightHit emitter(V o, V d) {
     }
     return hit;
 }
+// Integrate the ink over the full pixel. Keep the fractional periods at each end.
+float inkIntegral(float x, float period, float ink) {
+    float k = floor(x / period);
+    return k * ink + min(ink, x - k * period);
+}
+float stripe(float x, float w, float period, float ink) {
+    x += ink * .5f;
+    return clamp((inkIntegral(x + w * .5f, period, ink) - inkIntegral(x - w * .5f, period, ink)) / w,
+                 0.0f, 1.0f);
+}
+float wave(float x, float w, float frequency) {
+    return sin(frequency * x) * exp(-.125f * sq(frequency * w));
+}
+Material tabletop(float x, float y, float w, float h, float side) {
+    Material m;
+    m.n = V(0, 0, side);
+    m.ior = 1.5f;
+    m.metallic = m.transmission = m.coat = 0.0f;
+    if (p.stage.y == 1.0f) {
+        float a = stripe(x, w, 5.0f, .09f), b = stripe(y, h, 5.0f, .09f);
+        float c = stripe(x, w, 10.0f, .14f), e = stripe(y, h, 10.0f, .14f);
+        float ticks = stripe(x, w, 1.0f, .075f) * stripe(y, h, 10.0f, 1.4f) +
+                      stripe(y, h, 1.0f, .075f) * stripe(x, w, 10.0f, 1.4f);
+        float value = 1.0f + 1.2f * (a + b - a * b) + 2.2f * (c + e - c * e) + .9f * ticks;
+        if (p.stage.z > 0.0f) {
+            // A small ring at the lower right corner of the board.
+            float r = sqrt(sq(x - p.extent.z - 3.0f) + sq(y - p.extent.w - 3.0f));
+            float width = max(w, h);
+            value += 2.0f * max(0.0f, min(.25f, r - 1.0f + width * .5f) -
+                                        max(0.0f, r - 1.0f - width * .5f)) / width;
+        }
+        m.colour = V(.023f, .045f, .05f) * (value / (1.0f + .000005f * (x * x + y * y)));
+        m.rough = .77f + .035f * wave(x + y, w + h, 30.0f);
+    } else if (p.stage.y == 2.0f) {
+        m.colour = V(.48f, .5f, .52f) * (.95f + .05f * wave(y, h, 45.0f));
+        m.rough = .33f + .06f * wave(y, h, 70.0f);
+        m.metallic = 1.0f;
+    } else if (p.stage.y == 3.0f) {
+        m.colour = V(.22f, .094f, .039f) * (1.0f + .16f * wave(y + .7f * wave(x, w, .13f), h + .09f * w, 3.0f));
+        m.rough = .44f;
+    } else {
+        m.colour = V(.58f, .59f, .62f);
+        m.rough = .86f;
+    }
+    return m;
+}
 V path(uint pixel, uint pass, REF(V) albedo, REF(V) normal) {
     Primary ray = primary(pixel, pass);
     V o = ray.o, d = ray.d, weight = V(1.0f), sum = V(0.0f);
     float previous = 0.0f;
     uint key = hash32(pixel ^ p.seed);
     for (uint bounce = 0u; bounce <= p.depth; ++bounce) {
-        LightHit light = emitter(o, d);
+        LightHit light = emitter(o, d, bounce == 0u);
         Hit hit = closest(o, d, light.t);
-        if (hit.id == 0xffffffffu) {
+        bool floorHit = false;
+        if (p.stage.y > 0.0f && abs(d.z) > 1.e-5f) {
+            float t = (p.stage.x - o.z) / d.z;
+            floorHit = t > .04f && t < hit.t;
+            if (floorHit) hit.t = t;
+        }
+        if (!floorHit && hit.id == 0xffffffffu) {
             float mis = bounce == 0u ? 1.0f : previous / (previous + light.pdf);
             return sum + weight * light.radiance * mis;
         }
         if (bounce == p.depth) break;
         V point = o + d * hit.t, v = -d;
         // Each face has five float4 records in binding 1. See render().
-        uint k = 5u * hit.id;
+        uint k = floorHit ? 0u : 5u * hit.id;
         V4 data = normals[k];
         V geom = xyz(data);
         if (dot(geom, v) < 0.0f) geom = -geom;
         Material m;
-        if (data.w < 4.0f) {
+        if (floorHit) {
+            float x = (point.x - p.extent.x) * .001f, y = (point.y - p.extent.y) * .001f;
+            float w = max(.0001f, .001f * p.right.w * (p.down.w > 0.0f ? 1.0f : hit.t) / abs(d.z));
+            m = tabletop(x, y, w, w, d.z < 0.0f ? 1.0f : -1.0f);
+            float gap = sq(max(abs(x) - p.extent.z, 0.0f)) + sq(max(abs(y) - p.extent.w, 0.0f));
+            weight = weight * (1.0f - .24f * exp(-.12f * gap));
+        } else if (data.w < 4.0f) {
             m = surface(point, geom, uint(data.w));
         } else {
             V4 a0 = normals[k + 1u], a1 = normals[k + 2u], a2 = normals[k + 3u];
@@ -392,7 +466,7 @@ V path(uint pixel, uint pass, REF(V) albedo, REF(V) normal) {
             m.colour = xyz(normals[k + 4u]);
             m.transmission = normals[k + 4u].w;
         }
-        if (dot(m.n, v) < 0.0001f) m.n = geom;
+        if (!floorHit && dot(m.n, v) < 0.0001f) m.n = geom;
         if (bounce == 0u) {
             albedo += m.colour;
             normal += m.n;
@@ -407,7 +481,7 @@ V path(uint pixel, uint pass, REF(V) albedo, REF(V) normal) {
             Lamp box = p.boxes[id];
             l = normalize(xyz(box.centre) + xyz(box.u) * a + xyz(box.v) * b - point);
         }
-        LightHit direct = emitter(point, l);
+        LightHit direct = emitter(point, l, false);
         Eval e = evaluate(m, v, l);
         // Balance MIS: f*cos/p_light times p_light/(p_light+p_bsdf).
         if (id == direct.id && e.pdf > 0.0f && closest(point, l, direct.t).id == 0xffffffffu)
@@ -423,11 +497,13 @@ V path(uint pixel, uint pass, REF(V) albedo, REF(V) normal) {
     return sum;
 }
 
-#ifndef KR_SHADER
+#ifdef KR_METAL_SHADER
+};
+#elif !defined(KR_SHADER)
 };
 #undef V4
 #undef REF
-static_assert(sizeof(Params) == 32 + 11 * 16 + 8 * 64 + 1280);
+static_assert(sizeof(Params) == 32 + 13 * 16 + 8 * 64 + 1280);
 void sampling(Params& p) {
     // Primitive polynomials (including the leading and constant bits)
     // and odd initial direction numerators for ten Sobol dimensions.
@@ -475,6 +551,7 @@ Params parameters(const Settings& s) {
     p.eye.w = c.f_stop > 0 ? (c.fov_deg > 0 ? 36 / slope : c.focal_length_mm) * 500 / c.f_stop : 0;
     if (!(length(p.down) > .99f && p.forward.w > 0 && std::isfinite(p.forward.w + p.right.w + p.eye.w + s.dome)))
         throw std::invalid_argument("Invalid camera or focal plane");
+    p.stage = {s.floor_z, s.stage ? float(*s.stage) + 1 : 0, float(s.emblem), float(s.first_sample)};
     p.optics = {s.clearcoat, s.ior, s.dome, float(s.white_furnace)};
     if (!s.white_furnace)
         for (auto& l : s.lights) {
@@ -840,6 +917,7 @@ struct Device {
             setup(s, {storage(normals.size() * sizeof(V), normals.data()),
                       storage(b.texels.size() * sizeof(uint), b.texels.data()), output, storage(sizeof(p), &p)});
         for (uint pass = 0; pass < s.spp; pass += 16) {
+            if (s.cancelled && s.cancelled()) return {};
             begin();
             auto barrier = info<VkMemoryBarrier>(VK_STRUCTURE_TYPE_MEMORY_BARRIER);
             barrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
@@ -896,6 +974,8 @@ Frame render(const Board& b, const Settings& s, const StudioParts& parts) {
     if (b.triangles.empty() || !b.width || !b.height || b.width > 4096 || b.height > 4096 ||
         b.texels.size() != 2ull * b.width * b.height || !(b.pitch_um > 0))
         throw std::invalid_argument("Invalid baked board");
+    p.extent = {float((b.bounds.x0 + b.bounds.x1) * .5), float((b.bounds.y0 + b.bounds.y1) * .5),
+                float((b.bounds.x1 - b.bounds.x0) * .0005), float((b.bounds.y1 - b.bounds.y0) * .0005)};
     p.nx = b.width;
     p.ny = b.height;
     p.grid = {float(b.bounds.x0), float(b.bounds.y0), float(1 / b.pitch_um),
@@ -946,8 +1026,20 @@ Frame render(const Board& b, const Settings& s, const StudioParts& parts) {
                                            pack(c.normal, m.clearcoat), pack(base, m.transmission)});
         });
     }
+    if (s.cancelled && s.cancelled()) return {};
     if (s.gpu) {
         Frame error;
+#ifdef __APPLE__
+        if (s.metal) {
+            try {
+                return metal_frame(s, faces, std::as_bytes(std::span(&p, 1)), std::as_bytes(std::span(normals)),
+                                   std::as_bytes(std::span(b.texels)));
+            } catch (const std::runtime_error& e) {
+                error.error = e.what();
+                return error;
+            }
+        }
+#endif
 #ifdef KR_STUDIO_VULKAN
         try {
             return Device{}.run(b, s, p, normals, faces);
@@ -966,19 +1058,36 @@ Frame render(const Board& b, const Settings& s, const StudioParts& parts) {
     // change floating-point accumulation order.
     std::atomic<uint> next{};
     auto rows = [&] {
-        for (uint j = next++; j < s.height; j = next++)
+        for (uint j = next++; j < s.height; j = next++) {
+            if (s.cancelled && s.cancelled()) return;
             for (uint i = j * s.width; i < (j + 1) * s.width; ++i)
                 for (uint pass = 0; pass < s.spp; ++pass)
-                    samples[i].rgb += kernel.path(i, pass, samples[i].albedo, samples[i].normal);
+                    samples[i].rgb += kernel.path(i, s.first_sample + pass, samples[i].albedo, samples[i].normal);
+        }
     };
     {
         std::vector<std::jthread> workers;
-        auto count = min({32u, std::thread::hardware_concurrency(), s.height});
+        auto count = min({32u, s.threads ? s.threads : std::thread::hardware_concurrency(), s.height});
         for (uint i = 1; i < count; ++i)
             workers.emplace_back(rows);
         rows();
     }
+    if (s.cancelled && s.cancelled()) return {};
     return resolve(s, samples.data());
 }
 } // namespace kr::studio
+
+namespace kr {
+StudioOptics studio_table(StudioStage stage, Vec2 xy, Vec2 footprint) {
+    studio::Params params{};
+    params.stage.y = float(stage) + 1;
+    studio::Kernel kernel{params, nullptr, nullptr, nullptr};
+    auto m = kernel.tabletop(float(xy.x), float(xy.y), std::max(.0001f, float(std::abs(footprint.x))),
+                             std::max(.0001f, float(std::abs(footprint.y))), 1);
+    auto result = studio_optics(m.metallic > 0 ? StudioSurface::Steel : StudioSurface::Nylon);
+    result.base_rgb = {m.colour.x, m.colour.y, m.colour.z};
+    result.roughness = m.rough;
+    return result;
+}
+} // namespace kr
 #endif

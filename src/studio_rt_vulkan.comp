@@ -38,7 +38,7 @@ void main(){
         normal=pixels[3*i+2].xyz;
     }
     for(uint pass=batch.first;pass<batch.first+batch.count;++pass)
-        rgb+=path(i,pass,albedo,normal);
+        rgb+=path(i,pass+uint(p.stage.w),albedo,normal);
     pixels[3*i]=vec4(rgb,0);
     pixels[3*i+1]=vec4(albedo,0);
     pixels[3*i+2]=vec4(normal,0);

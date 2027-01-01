@@ -656,6 +656,7 @@ add_library(kr_core STATIC
   src/placement_lower_bound.cpp
   src/studio_component_pbr.cpp
   src/studio_post_stage.cpp
+  src/studio_photo.cpp
   src/teardrops_parity.cpp
   src/thermal_transient_nl.cpp
   src/vibro_acoustic_piezo.cpp
@@ -713,10 +714,16 @@ add_custom_target(kr_version_header
 add_dependencies(kr_core kr_version_header)
 target_include_directories(kr_core PUBLIC include ${CMAKE_CURRENT_BINARY_DIR}/generated PRIVATE src)
 find_package(Threads REQUIRED)
-target_link_libraries(kr_core PUBLIC Threads::Threads)
+target_link_libraries(kr_core PUBLIC Threads::Threads PRIVATE ${CMAKE_DL_LIBS})
 
 if(APPLE)
   enable_language(OBJCXX)
+  # Embed the same offline kernel that the CPU and Vulkan compile.
+  set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS src/studio_rt_pathtracer.cpp)
+  file(READ src/studio_rt_pathtracer.cpp STUDIO_KERNEL)
+  file(CONFIGURE OUTPUT generated/studio_kernel.inc CONTENT [=[R"STUDIO(
+@STUDIO_KERNEL@
+)STUDIO"]=] @ONLY)
   set_target_properties(kr_core PROPERTIES OBJCXX_STANDARD 20 OBJCXX_STANDARD_REQUIRED ON)
   target_sources(kr_core PRIVATE
     src/studio_gpu_path_tracer_metal.mm
@@ -1186,6 +1193,7 @@ if(KR_BUILD_GUI)
     src/gui_multiboard_systems_page.cpp
     src/gui_onboarding_wizard.cpp
     src/gui_enclosure_studio.cpp
+    src/gui_studio.cpp
     src/gui_fast_placement_panel.cpp
     src/gui_schematic_subsheet_nav.cpp
     src/gui_board_search.cpp
@@ -1523,6 +1531,7 @@ if(KR_BUILD_TESTS)
       src/gui_multiboard_systems_page.cpp
       src/gui_onboarding_wizard.cpp
       src/gui_enclosure_studio.cpp
+      src/gui_studio.cpp
       src/gui_fast_placement_panel.cpp
       src/gui_schematic_subsheet_nav.cpp
       tests/test_gui_local_ai_panel.cpp

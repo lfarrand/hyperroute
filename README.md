@@ -288,13 +288,32 @@ Without a terminal map, the result is `unknown`.
 build/hyperroute --studio-render board.kicad_pcb --output board.png --camera Iso --spp 32
 ```
 
-Keep project models in the board folder or a subfolder. Use a relative path or
+For a 4K still, add `--width 3840 --height 2160 --spp 256 --png-bits 16`.
+For a 2K still, use `--width 2048 --height 1152`. Use 16 to 64 samples per pixel
+for a preview. PNG uses the selected display curve. An `.exr` file contains
+linear RGB samples with 32 bits per channel. Use `--denoise off` to keep the
+original samples. The local filter uses the colour and surface direction at
+each point. If you select `--denoise oidn`, the renderer tries the installed
+Open Image Denoise 2 library. If the library is absent or fails, the renderer
+uses the local filter. Check the device and filter names in the CLI output.
+Use `--studio-device cpu --threads 4` to select four CPU workers.
+Use `--focus-mm 0` for automatic focus at the centre of the scene.
+
+In the desktop app, open the board. Select **All Options** and then
+**Studio Render**. Select the camera, lens, aperture, mask, finish, lights
+and tabletop. Click a part or the board in the preview to set the focus.
+Select **Reset focus** to return to the centre. A change starts a new preview
+and cancels the previous job. Select **Export 2K** or **Export 4K** and
+save the still as a 16-bit PNG or a linear EXR. Each still uses 256 samples
+per pixel. Keep the window open until the save operation is complete.
+
+The board must have a closed outline. Keep project models in the board folder or a subfolder. Use a relative path or
 `${KIPRJMOD}` in the footprint. For a separate KiCad library, set
 `KICAD10_3DMODEL_DIR` to its `3dmodels` folder. Studio reads local STEP, STP and
 VRML files. It does not download models.
 
 If a model is missing or cannot be read, Studio uses the pad layout to make a
-package. If the layout is insufficient, the still image uses a simple body.
+package. A footprint without sufficient geometry can be absent from the image.
 Studio reports the number of loaded models, solder joints and fallback bodies.
 The solder shapes are for display only. They do not change the board or its
 clearance checks.
@@ -1258,10 +1277,22 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--query-via-sites NET@X,Y,R` | | List legal through-via sites in a disk of radius R. The grid starts at X,Y. The pitch is `--grid-um` (100 µm if zero or omitted). Use a pitch of at least 0.001 µm and a radius up to 500 steps. |
 | `--preview-conflicts NET` | off | Show one open connection on NET in the `conflict_preview` field of `--report FILE.json`. The path and named conflicts are display-only. This option never writes `--output` `.ses` or `--pcb-out` files, even when every net routes legally. |
 | `--ai-guide` | | Opt in to deterministic first-pass net ordering. Blend shortest-first rank with local demand (extra pads beyond two), using no model or network. The route report includes `ai_guidance` with the blend, fallback flag, changed positions and proposed net IDs. Clearance checks are unchanged. |
-| `--studio-render` | FILE | Render a .kicad_pcb board to `--output FILE.png` with GPU acceleration where available and CPU fallback. |
-| `--camera` | NAME | Studio (default), Iso, Top or Bottom. |
+| `--studio-render` | FILE | Render a .kicad_pcb board to `--output FILE.png` or `--output FILE.exr`. Use Metal if available. Use the CPU if Metal fails. |
+| `--camera` | NAME | Studio (default), Iso, Top, Bottom or HeroMacro. |
 | `--width` | N | Studio width in pixels, 1–4096. Defaults to 1024. |
 | `--height` | N | Studio height in pixels, 1–4096. Defaults to 700. Up to 8,388,608 pixels total. |
+| `--tone-map` | NAME | Tone Map (agx, aces, default agx). |
+| `--stage` | NAME | Tabletop (mat, bench, walnut, sweep, default mat). |
+| `--denoise` | NAME | Denoise (off, local, oidn, default local). |
+| `--png-bits` | NAME | PNG Bits (8, 16, default 8). |
+| `--mask-color` | NAME | Solder Mask (green, black, white, blue, red, purple, default green). |
+| `--finish` | NAME | Surface Finish (ENIG, HASL, silver, OSP, default ENIG). |
+| `--lighting` | NAME | Lighting (softbox, rim, overcast, default softbox). |
+| `--emblem` | NAME | Mat Emblem (off, on, default off). |
+| `--studio-device` | NAME | Render Device (auto, cpu, default auto). |
+| `--focal-mm` | N | Focal Length in mm (35..105, default 65). |
+| `--f-stop` | N | F-Stop (1.8..16, default 8). |
+| `--focus-mm` | N | Focus Distance in mm (0..1000000, default 0). |
 | `--spp` | N | Samples per pixel, 1–256. Defaults to 32. |
 | `--ai-guide-alpha` | N | Set a finite weight in [0, 1]. Defaults to 0.35 with `--ai-guide`. Without the flag the effective weight is zero. Zero bypasses ordering and telemetry. |
 | `--explain-unrouted` | | For each pad left unrouted, list the nets blocking its cheapest path, the congestion there, the bounded window minimal UNSAT core or stated reason (`scoped_core`), and the stage that lost it, on stderr and in the `--report` JSON without changing any route. Bounded window cores state `no solution among K candidates in this window`; `no path` appears only after an obstacle-only bare-board proof. Each blocker also has the number of its own vertices the path would put in conflict (`reverse_cells`). |

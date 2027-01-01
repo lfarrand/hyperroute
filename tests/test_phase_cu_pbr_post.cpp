@@ -6,6 +6,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <algorithm>
 #include <chrono>
+#include <bit>
 #include <cstdlib>
 #include <fstream>
 #include <set>
@@ -746,4 +747,227 @@ TEST_CASE("Metal interpolates a rounded surface and preserves deterministic line
     CHECK_THROWS(studio_metal_rt({}, bounds, job));
 }
 #endif
+
+TEST_CASE("Studio film curves preserve metal highlights and finite luminance", "[873]") {
+    for (auto tone : {StudioTone::AgX, StudioTone::ACES}) {
+        for (Vec3 base : {Vec3{1, 1, 1}, Vec3{.48, .50, .52}, Vec3{.98, .78, .34}}) {
+            double previous = 0;
+            auto luminance = [&](double exposure) {
+                auto c = studio_tone(mul(base, exposure), tone);
+                return dot(c, {.2126, .7152, .0722});
+            };
+            for (int i = -256; i <= 192; ++i) {
+                double y = luminance(std::exp2(i / 16.));
+                REQUIRE(y >= previous - 1e-10);
+                REQUIRE(y <= 1);
+                previous = y;
+            }
+            CHECK(luminance(32) > luminance(8));
+            CHECK(luminance(32) - luminance(8) < luminance(1) - luminance(.18));
+        }
+        auto c = studio_tone({NAN, INFINITY, -INFINITY}, tone, NAN);
+        CHECK(std::isfinite(c.x + c.y + c.z));
+    }
+}
+
+TEST_CASE("Studio PNG and EXR retain their encoded and linear pixels", "[873]") {
+    Temp tmp;
+    auto a = frame(2, 1);
+    a.radiance = {{.12, .34, 8.5}, {-.25, .23, 2}};
+    StudioShot shot;
+    shot.bits = 16;
+    shot.tone = StudioTone::ACES;
+    auto bytes = [&](const char* name) {
+        std::ifstream f(tmp.root / name, std::ios::binary);
+        return std::string(std::istreambuf_iterator<char>(f), {});
+    };
+    studio_save(a, shot, tmp.root / "out.png");
+    auto png = bytes("out.png");
+    REQUIRE(png.at(24) == 16);
+    auto idat = png.find("IDAT");
+    REQUIRE(idat != std::string::npos);
+    size_t pos = idat + 4 + 2 + 5;
+    REQUIRE(png.at(pos++) == 0);
+    for (auto rgb : a.radiance) {
+        auto c = studio_tone(rgb, shot.tone);
+        for (auto channel : {c.x, c.y, c.z}) {
+            auto value = 256 * std::uint8_t(png.at(pos)) + std::uint8_t(png.at(pos + 1));
+            REQUIRE(value == std::lround(channel * 65535));
+            pos += 2;
+        }
+    }
+    studio_save(a, shot, tmp.root / "out.EXR");
+    auto exr = bytes("out.EXR");
+    auto little = [&](size_t at) {
+        std::uint32_t n = 0;
+        for (unsigned j = 0; j < 4; ++j) n |= std::uint32_t(std::uint8_t(exr.at(at + j))) << (8 * j);
+        return n;
+    };
+    REQUIRE(little(0) == 20000630);
+    REQUIRE(little(4) == 2);
+    pos = 8;
+    while (exr.at(pos)) {
+        pos = exr.find(char(0), pos) + 1;
+        pos = exr.find(char(0), pos) + 1;
+        pos += 4 + little(pos);
+    }
+    auto row = little(pos + 1);
+    REQUIRE(little(row) == 0);
+    REQUIRE(little(row + 4) == 24);
+    pos = row + 8;
+    for (auto channel : {&Vec3::z, &Vec3::y, &Vec3::x})
+        for (auto rgb : a.radiance) {
+            REQUIRE(std::bit_cast<float>(little(pos)) == float(rgb.*channel));
+            pos += 4;
+        }
+    for (auto name : {"cancel.png", "cancel.exr"}) {
+        studio_save(a, shot, tmp.root / name, [] { return true; });
+        CHECK_FALSE(fs::exists(tmp.root / name));
+    }
+    CHECK_THROWS(studio_save(a, shot, tmp.root / "x.jpg"));
+    CHECK_THROWS(studio_save(a, shot, tmp.root / "absent" / "x.png"));
+}
+
+TEST_CASE("Stage variance decreases as the footprint grows", "[873]") {
+    for (auto stage : {StudioStage::DarkCuttingMat, StudioStage::BrushedAluminumBench,
+                       StudioStage::WarmWalnutDesk, StudioStage::InfiniteStudioSweep}) {
+        auto variance = [&](double width) {
+            double sum = 0, square = 0;
+            for (int i = -100; i < 100; ++i) {
+                auto sample = studio_table(stage, {i * .072, i * .051}, {width, width});
+                double x = sample.roughness + sample.base_rgb.y;
+                sum += x;
+                square += x * x;
+            }
+            return std::abs(square / 200 - sum * sum / 40000);
+        };
+        auto fine = variance(.001), wide = variance(50);
+        if (stage == StudioStage::InfiniteStudioSweep) CHECK(fine < 1.e-12);
+        else CHECK(wide < .01 * fine);
+    }
+}
+
+TEST_CASE("Studio AOVs follow the camera and retain silkscreen edges during filtering", "[873]") {
+    auto pcb = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/native-front.kicad_pcb");
+    StudioShot shot;
+    shot.width = 72;
+    shot.height = 48;
+    shot.spp = 16;
+    shot.accelerate = false;
+    shot.emblem = true;
+    auto scene = studio_scene(pcb, {}, shot);
+    bool gpu = false;
+    auto cpu = studio_trace(scene, {shot, 0, 1, {}}, gpu);
+    REQUIRE(cpu.valid());
+    CHECK_FALSE(gpu);
+    CHECK(std::count_if(cpu.normal.begin(), cpu.normal.end(), [](auto n) { return n.z > .9; }) > 100);
+    auto local = cpu;
+    REQUIRE(studio_filter(local, StudioFilter::Local) == StudioFilter::Local);
+    CHECK(local.radiance != cpu.radiance);
+    CHECK(local.albedo == cpu.albedo);
+    auto optional = cpu;
+    auto actual = studio_filter(optional, StudioFilter::Oidn);
+    if (actual == StudioFilter::Local) CHECK(optional.radiance == local.radiance);
+    else CHECK(actual == StudioFilter::Oidn);
+    CHECK(optional.valid());
+    auto ink = frame();
+    for (size_t i = 4; i < ink.radiance.size(); i += ink.width)
+        ink.albedo[i] = ink.radiance[i] = {.85, .84, .78};
+    auto filtered = studio_denoise(ink);
+    CHECK(std::abs(filtered[4].x - .85) < 1e-12);
+    CHECK(std::abs(filtered[5].x - .3) < 1e-12);
+    CHECK_THROWS(studio_filter(ink = {}, StudioFilter::Local));
+    StudioDock dock;
+    dock.configure(shot);
+    auto previous = dock.request();
+    shot.finish = studio::Finish::HASL;
+    shot.colour = studio::Mask::Purple;
+    dock.configure(shot);
+    CHECK(previous.cancelled());
+    CHECK_FALSE(dock.present(previous, cpu));
+    auto changed = studio_scene(pcb, {}, shot);
+    CHECK(changed.board.metal_rgb != scene.board.metal_rgb);
+    CHECK(changed.board.mask_rgb != scene.board.mask_rgb);
+    REQUIRE(dock.focus(scene.bounds, {}, {36, 24}, scene.board.triangles));
+    CHECK(dock.request().shot.focus_um > 0);
+    CHECK_FALSE(dock.focus(scene.bounds, {}, {-1, 0}, scene.board.triangles));
+    auto cancelled = dock.request();
+    dock.cancel();
+    CHECK_FALSE(studio_trace(scene, cancelled, gpu).valid());
+    shot.rig = StudioRig::Overcast;
+    shot.preset = StudioPreset::Bottom;
+    shot.spp = 1;
+    CHECK(studio_trace(changed, {shot, 4, 2, {}}, gpu).valid());
+}
+
+#ifdef __APPLE__
+TEST_CASE("Hardware board rays agree with CPU colour and both guides", "[873][metal]") {
+    auto pcb = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/native-front.kicad_pcb");
+    auto scene = studio_scene(pcb, {}, {});
+    auto s = studio::studio_setup(scene.board, 64, 48);
+    s.spp = 16;
+    s.stage = StudioStage::BrushedAluminumBench;
+    s.floor_z = -2500;
+    auto cpu = studio::render(scene.board, s, scene.parts);
+    s.metal = s.gpu = true;
+    auto device = studio::render(scene.board, s, scene.parts);
+    if (device.error == "Metal ray tracing unavailable" && !std::getenv("KR_REQUIRE_STUDIO_GPU"))
+        SKIP("Metal ray tracing unavailable");
+    INFO(device.error);
+    REQUIRE(device.used_gpu);
+    for (auto plane : {&studio::Frame::rgb, &studio::Frame::normal, &studio::Frame::albedo}) {
+        auto& a = cpu.*plane;
+        auto& b = device.*plane;
+        REQUIRE(a.size() == 64 * 48);
+        REQUIRE(b.size() == a.size());
+        double difference = 0;
+        for (size_t i = 0; i < a.size(); ++i)
+            difference += std::abs(a[i].x - b[i].x) + std::abs(a[i].y - b[i].y) + std::abs(a[i].z - b[i].z);
+        REQUIRE(std::isfinite(difference));
+        CHECK(difference / (3 * a.size()) < .005);
+    }
+    auto repeat = studio::render(scene.board, s, scene.parts);
+    CHECK(repeat.rgb == device.rgb);
+    CHECK(repeat.normal == device.normal);
+    CHECK(repeat.albedo == device.albedo);
+}
+#endif
+
+TEST_CASE("Studio CLI repeats 16-bit stills across thread counts and writes linear EXR", "[873]") {
+    Temp tmp;
+    const std::string input = KR_SOURCE_DIR "/tests/fixtures/native-front.kicad_pcb";
+    auto run = [&](std::vector<std::string> flags) {
+        std::ostringstream out, err;
+        flags.insert(flags.begin(), {"--studio-render", input});
+        int code = run_cli(flags, out, err);
+        INFO(err.str());
+        return code;
+    };
+    auto png = tmp.root / "photo.png";
+    std::string first;
+    for (auto threads : {"1", "4", "1"}) {
+        REQUIRE(run({"--output", png.string(), "--width", "48", "--height", "32", "--spp", "16",
+                     "--tone-map", "aces", "--png-bits", "16", "--camera", "Iso", "--stage", "bench",
+                     "--finish", "silver", "--mask-color", "blue", "--lighting", "rim", "--emblem", "on",
+                     "--focal-mm", "60", "--focus-mm", "50", "--f-stop", "5.6", "--denoise", "local",
+                     "--studio-device", "cpu", "--threads", threads}) == kExitOk);
+        std::ifstream f(png, std::ios::binary);
+        std::string data(std::istreambuf_iterator<char>{f}, {});
+        REQUIRE(data.at(24) == 16);
+        if (first.empty()) first = data;
+        REQUIRE(data == first);
+    }
+    auto exr = tmp.root / "still.exr";
+    CHECK(run({"--output", exr.string(), "--width", "32", "--height", "18", "--spp", "1",
+               "--camera", "HeroMacro", "--stage", "sweep", "--denoise", "off"}) == kExitOk);
+    CHECK(fs::file_size(exr) > 32 * 18 * 12);
+    for (auto flag : {"--f-stop", "--camera", "--stage", "--tone-map", "--focus-mm", "--png-bits",
+                      "--width", "--spp", "--unknown", "--studio-render"})
+        CHECK(run({"--output", png.string(), flag, "nan"}) == kExitUsage);
+    CHECK(run({"--output", input}) == kExitUsage);
+    CHECK(run({"--output", png.string(), "--height"}) == kExitUsage);
+    CHECK(run({"--output", png.string(), "--width", "4096", "--height", "4096"}) == kExitUsage);
+    CHECK(run({"--output", (tmp.root / "absent" / "x.png").string(), "--width", "1", "--height", "1",
+               "--spp", "1"}) != kExitOk);
+}
 } // namespace

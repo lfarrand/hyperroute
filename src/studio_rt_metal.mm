@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 // Compile with ARC. One BLAS per prototype, one TLAS per snapshot.
 #include "kr/studio_post_stage.hpp"
+#include "kr/studio_rt_pathtracer.hpp"
 #include <bit>
 #import <Foundation/Foundation.h>
 #import <Metal/Metal.h>
@@ -348,3 +349,102 @@ StudioAov studio_metal_rt(const StudioParts& parts, const Box3& box, const Studi
     }
 }
 } // namespace kr
+
+namespace kr::studio {
+Frame metal_frame(const Settings& s, std::span<const Triangle> faces, studio_detail::Bytes parameters,
+                  studio_detail::Bytes normals, studio_detail::Bytes texels) {
+    static constexpr char board_source[] = R"MSL(
+#include <metal_raytracing>
+#include <metal_stdlib>
+using namespace metal;
+using namespace metal::raytracing;
+#define KR_SHADER
+#define KR_METAL_SHADER
+#define V float3
+#define vec4 float4
+#define reverseBits reverse_bits
+#define REF(T) thread T&
+struct Hit { float t; uint id; float u, v; };
+)MSL"
+#include "studio_kernel.inc"
+R"MSL(
+struct Pixel { float4 rgb, albedo, normal; };
+kernel void board_rt(primitive_acceleration_structure scene [[buffer(0)]],
+                     device const float4* normals [[buffer(1)]],
+                     device const uint* texels [[buffer(2)]],
+                     constant Params& p [[buffer(3)]], device Pixel* pixels [[buffer(4)]],
+                     constant uint2& batch [[buffer(5)]], uint index [[thread_position_in_grid]]) {
+    Kernel kernelData{p, normals, texels, scene};
+    float3 rgb = 0, albedo = 0, normal = 0;
+    for (uint pass = 0; pass < batch.y; ++pass)
+        rgb += kernelData.path(index + batch.x, uint(p.stage.w) + pass, albedo, normal);
+    float len = length(normal);
+    pixels[index] = {float4(rgb / batch.y, 0), float4(albedo / batch.y, 0),
+                     float4(len > 0 ? normal / len : float3(0), 0)};
+}
+)MSL";
+    @autoreleasepool {
+        auto device = MTLCreateSystemDefaultDevice();
+        ensure(device.supportsRaytracing, "Metal ray tracing unavailable");
+        auto queue = [device newCommandQueue];
+        auto options = [MTLCompileOptions new];
+        if (@available(macOS 15.0, *)) options.mathMode = MTLMathModeSafe;
+        NSError* error = nil;
+        auto library = [device newLibraryWithSource:[NSString stringWithUTF8String:board_source]
+                                            options:options error:&error];
+        if (!library) {
+            auto reason = error.localizedDescription.UTF8String;
+            throw std::runtime_error(reason ? reason : "Metal compilation failed");
+        }
+        auto pipeline = [device newComputePipelineStateWithFunction:[library newFunctionWithName:@"board_rt"]
+                                                             error:&error];
+        ensure(queue && pipeline, "Metal pipeline unavailable");
+        std::vector<F4> vertices;
+        vertices.reserve(faces.size() * 3);
+        for (auto& face : faces)
+            for (auto v : {face.a, face.b, face.c}) vertices.push_back({v.x, v.y, v.z, 0});
+        auto scene = studio_detail::studio_acceleration(device, queue, std::as_bytes(std::span(vertices)));
+        ensure(scene != nil, "Metal board geometry unavailable");
+        auto ns = upload(device, normals), ts = upload(device, texels);
+        const unsigned count = s.width * s.height;
+        const unsigned tile = std::min(count, std::clamp(2097152u / s.spp, 1u, 65536u));
+        auto output = [device newBufferWithLength:tile * sizeof(Pixel) options:MTLResourceStorageModeShared];
+        ensure(output != nil, "Metal output unavailable");
+        Frame frame;
+        frame.used_gpu = true;
+        frame.device = device.name.UTF8String;
+        frame.rgb.reserve(count);
+        frame.albedo.reserve(count);
+        frame.normal.reserve(count);
+        for (unsigned offset = 0; offset < count; offset += tile) {
+            @autoreleasepool {
+                if (s.cancelled && s.cancelled()) return {};
+                unsigned batch[] = {offset, s.spp};
+                auto work = [queue commandBuffer];
+                auto encoder = [work computeCommandEncoder];
+                ensure(encoder != nil, "Metal encoder unavailable");
+                [encoder setComputePipelineState:pipeline];
+                [encoder setAccelerationStructure:scene atBufferIndex:0];
+                [encoder setBuffer:ns offset:0 atIndex:1];
+                [encoder setBuffer:ts offset:0 atIndex:2];
+                [encoder setBytes:parameters.data() length:parameters.size() atIndex:3];
+                [encoder setBuffer:output offset:0 atIndex:4];
+                [encoder setBytes:batch length:sizeof(batch) atIndex:5];
+                auto n = std::min(tile, count - offset);
+                [encoder dispatchThreads:MTLSizeMake(n, 1, 1)
+                    threadsPerThreadgroup:MTLSizeMake(pipeline.threadExecutionWidth, 1, 1)];
+                [encoder endEncoding];
+                complete(work);
+                auto pixels = static_cast<const Pixel*>(output.contents);
+                auto unpack = [](F4 v) { return Float3{v.x, v.y, v.z}; };
+                for (unsigned i = 0; i < n; ++i) {
+                    frame.rgb.push_back(unpack(pixels[i].rgb));
+                    frame.albedo.push_back(unpack(pixels[i].albedo));
+                    frame.normal.push_back(unpack(pixels[i].normal));
+                }
+            }
+        }
+        return frame;
+    }
+}
+} // namespace kr::studio

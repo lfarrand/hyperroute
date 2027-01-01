@@ -2,7 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 #include "kr/studio_pcb_surface_baker.hpp"
-#include "kr/studio_component_pbr.hpp"
+#include "kr/studio_post_stage.hpp"
 #include <optional>
 
 namespace kr::studio {
@@ -27,7 +27,12 @@ struct Settings {
     float dome = 1, clearcoat = 1, ior = 1.5f;
     std::optional<float> clearcoat_roughness; // Defaults to the baked mask preset
     bool white_furnace = false;               // Unit incident radiance, retains actual BSDF
-    bool gpu = false;
+    bool gpu = false, metal = false;
+    unsigned threads = 0, first_sample = 0;
+    StudioCancel cancelled;
+    std::optional<StudioStage> stage;
+    bool emblem = false;
+    float floor_z = 0;
     std::string device;                   // Optional device name substring
     std::span<const std::uint32_t> spirv; // Compiled studio_rt_vulkan.comp
 };
@@ -40,5 +45,9 @@ Ray camera_ray(const Settings&, unsigned pixel, unsigned pass);
 Settings studio_setup(const Board&, unsigned width, unsigned height);
 // Invalid inputs throw. GPU failures return an empty frame with an error.
 Frame render(const Board&, const Settings&, const StudioParts& parts = {});
+#ifdef __APPLE__
+Frame metal_frame(const Settings&, std::span<const Triangle>, studio_detail::Bytes parameters,
+                  studio_detail::Bytes normals, studio_detail::Bytes texels);
+#endif
 Frame render_pcb(const KiCadPcb&, const Settings&, const StudioModelRoots& roots = {});
 } // namespace kr::studio

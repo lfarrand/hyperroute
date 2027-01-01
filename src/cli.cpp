@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-#include "kr/studio_component_pbr.hpp"
+#include "kr/studio_post_stage.hpp"
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/cli.hpp"
@@ -309,10 +309,22 @@ Options:
   --save-hr FILE         convert --pcb-in to FILE.hr without routing
   --export-hyp FILE      Export a checked .hyp file from a routed --pcb-in board. Review losses on stderr.
   --export-kicad FILE    export --pcb-in FILE.hr as a .kicad_pcb without routing
-  --studio-render FILE   render a KiCad board to --output FILE.png
-  --camera NAME          Studio (default), Iso, Top or Bottom
+  --studio-render FILE   render a KiCad board to --output FILE.png or FILE.exr
+  --camera NAME          Studio (default), Iso, Top, Bottom or HeroMacro
   --width N              image width in pixels (1..4096, default 1024)
   --height N             image height (1..4096, default 700, maximum 8388608 pixels)
+  --tone-map NAME        Tone Map (agx, aces, default agx)
+  --stage NAME           Tabletop (mat, bench, walnut, sweep, default mat)
+  --denoise NAME         Denoise (off, local, oidn, default local)
+  --png-bits NAME        PNG Bits (8, 16, default 8)
+  --mask-color NAME      Solder Mask (green, black, white, blue, red, purple, default green)
+  --finish NAME          Surface Finish (ENIG, HASL, silver, OSP, default ENIG)
+  --lighting NAME        Lighting (softbox, rim, overcast, default softbox)
+  --emblem NAME          Mat Emblem (off, on, default off)
+  --studio-device NAME   Render Device (auto, cpu, default auto)
+  --focal-mm N           Focal Length in mm (35..105, default 65)
+  --f-stop N             F-Stop (1.8..16, default 8)
+  --focus-mm N           Focus Distance in mm (0..1000000, default 0)
   --spp N                samples per pixel (1..256, default 32)
   --inspect-hr FILE      verify an entire .hr file and print JSON counts
   --pcb-in FILE          optional native .hr or .kicad_pcb input for stackup copper-thickness reporting
@@ -3933,12 +3945,9 @@ static AiRoutingGuidance::NetOrder guided_order(const Board& board, double alpha
 }
 
 static int run_studio(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
-    StudioSettings s;
+    StudioShot s;
     s.width = 1024;
     s.height = 700;
-    s.sample_count = 32;
-    s.use_gpu = true;
-    s.camera = StudioCamera::Studio;
     std::string input, output;
     std::set<std::string> seen;
     const auto number = [](const std::string& text, unsigned limit, auto& dest) {
@@ -3955,52 +3964,62 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
             if (i + 1 == args.size() || !seen.insert(a).second || args[i + 1].starts_with("--"))
                 throw std::invalid_argument("Missing value or repeated option " + a);
             const auto& value = args[i + 1];
+            auto choose = [&](std::initializer_list<std::string_view> values) {
+                auto it = std::find(values.begin(), values.end(), value);
+                if (it == values.end()) throw std::invalid_argument("Invalid value for " + a);
+                return unsigned(it - values.begin());
+            };
+            auto scalar = [&](double low, double high) {
+                double v = 0;
+                auto end = value.data() + value.size();
+                auto parsed = from_chars_double(value.data(), end, v);
+                if (parsed.ec != std::errc{} || parsed.ptr != end || !(v >= low && v <= high))
+                    throw std::invalid_argument("Invalid value for " + a);
+                return v;
+            };
             if (a == "--studio-render") input = value;
             else if (a == "--output") output = value;
             else if (a == "--width") number(value, 4096, s.width);
             else if (a == "--height") number(value, 4096, s.height);
-            else if (a == "--spp") number(value, 256, s.sample_count);
-            else if (a == "--camera") {
-                if (value == "Top") s.camera = StudioCamera::Top;
-                else if (value == "Bottom") s.camera = StudioCamera::Bottom;
-                else if (value == "Iso") s.camera = StudioCamera::Iso;
-                else if (value != "Studio") throw std::invalid_argument("Unknown studio camera");
-            } else throw std::invalid_argument("Unexpected studio option " + a);
+            else if (a == "--spp") number(value, 256, s.spp);
+            else if (a == "--threads") {
+                if (value != "0") number(value, 1024, s.threads);
+            }
+            else if (a == "--camera") s.preset = StudioPreset(choose({"HeroMacro", "Studio", "Iso", "Top", "Bottom"}));
+            else if (a == "--tone-map") s.tone = StudioTone(choose({"agx", "aces"}));
+            else if (a == "--stage") s.stage = StudioStage(choose({"mat", "bench", "walnut", "sweep"}));
+            else if (a == "--denoise") s.filter = StudioFilter(choose({"off", "local", "oidn"}));
+            else if (a == "--png-bits") s.bits = choose({"8", "16"}) ? 16u : 8u;
+            else if (a == "--mask-color") s.colour = studio::Mask(choose({"green", "black", "white", "blue", "red", "purple"}));
+            else if (a == "--finish") s.finish = studio::Finish(choose({"ENIG", "HASL", "silver", "OSP"}));
+            else if (a == "--lighting") s.rig = StudioRig(choose({"softbox", "rim", "overcast"}));
+            else if (a == "--emblem") s.emblem = choose({"off", "on"}) != 0;
+            else if (a == "--studio-device") s.accelerate = choose({"auto", "cpu"}) == 0;
+            else if (a == "--focal-mm") s.focal_mm = scalar(35, 105);
+            else if (a == "--f-stop") s.f_stop = scalar(1.8, 16);
+            else if (a == "--focus-mm") s.focus_um = scalar(0, 1000000) * 1000;
+            else throw std::invalid_argument("Unexpected studio option " + a);
         }
-        if (lower_extension(input) != ".kicad_pcb" || lower_extension(output) != ".png" ||
+        auto ext = lower_extension(output);
+        if (lower_extension(input) != ".kicad_pcb" || (ext != ".png" && ext != ".exr") ||
             same_file(input, output) || s.width * s.height > 8388608)
-            throw std::invalid_argument("Use --studio-render BOARD.kicad_pcb --output FILE.png (up to 8388608 pixels)");
+            throw std::invalid_argument("Use --studio-render BOARD.kicad_pcb --output FILE.png or FILE.exr (up to 8388608 pixels)");
     } catch (const std::invalid_argument& e) {
         err << "error: " << e.what() << '\n';
         return kExitUsage;
     }
     try {
-        auto design = std::make_shared<GuiDesign>();
-        design->board = read_file(input);
-        auto scene = build_scene_3d_geometry({1, design}).value();
-        auto board = read_kicad_pcb(design->board, UnknownBoardToken::Preserve);
-        auto placement = extract_placement_board(board);
-        auto heights = resolve_part_heights(board, placement, {});
         StudioModelRoots roots;
         roots.project = std::filesystem::absolute(input).parent_path();
-        auto parts = studio_load_parts(board, roots);
-        StudioGpuOptions options;
-        options.models = std::make_shared<StudioModels>(std::move(parts).take_models());
-        StudioMeshReport report;
-        auto geometry = std::make_shared<Scene3DGeometry>(enrich_scene_with_component_meshes(
-            scene, report, &placement, &heights, options.models.get(), &board));
-        auto device = make_studio_gpu_backend(options);
-        options.cpu_reference = true;
-        options.cpu_threads = std::thread::hardware_concurrency();
-        StudioRenderer renderer(std::move(device), {}, make_studio_gpu_backend(options));
-        renderer.submit(geometry, s);
-        StudioProgress status;
-        while ((status = renderer.progress()).busy)
-            std::this_thread::sleep_for(std::chrono::milliseconds(10));
-        if (!status.frame) throw std::runtime_error(status.error);
-        write_studio_still(*status.frame, output);
-        out << "loaded_models=" << parts.loaded << " solder_joints=" << parts.joints << '\n';
-        out << "fallback_body_count=" << report.fallback_body_count + parts.fallback << '\n';
+        auto scene = studio_scene(read_kicad_pcb(read_file(input), UnknownBoardToken::Preserve), roots, s);
+        bool gpu = false;
+        auto image = studio_trace(scene, {s, 0, 1, {}}, gpu);
+        auto filter = studio_filter(image, s.filter);
+        studio_save(image, s, output);
+        out << "loaded_models=" << scene.parts.loaded << " solder_joints=" << scene.parts.joints
+            << " fallback_body_count=" << scene.parts.fallback << '\n'
+            << "device=" << (gpu ? "metal" : "cpu") << " denoise="
+            << (filter == StudioFilter::Oidn ? "oidn" : filter == StudioFilter::Local ? "local" : "off") << '\n';
         return 0;
     } catch (const std::exception& e) {
         err << "error: studio render failed: " << e.what() << '\n';

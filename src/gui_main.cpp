@@ -669,6 +669,23 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     ImGui_ImplDX11_Init(g_dx.device, g_dx.ctx);
 
     kr::GuiApp app;
+    ID3D11ShaderResourceView* studio_view = nullptr;
+    app.studio().upload = [&](unsigned w, unsigned h, const unsigned char* pixels) -> ImTextureID {
+        if (studio_view) studio_view->Release();
+        studio_view = nullptr;
+        D3D11_TEXTURE2D_DESC desc{};
+        desc.Width = w;
+        desc.Height = h;
+        desc.MipLevels = desc.ArraySize = desc.SampleDesc.Count = 1;
+        desc.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
+        desc.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+        D3D11_SUBRESOURCE_DATA data{pixels, w * 4, 0};
+        ID3D11Texture2D* image = nullptr;
+        if (FAILED(g_dx.device->CreateTexture2D(&desc, &data, &image))) return 0;
+        auto result = g_dx.device->CreateShaderResourceView(image, nullptr, &studio_view);
+        image->Release();
+        return SUCCEEDED(result) ? reinterpret_cast<ImTextureID>(studio_view) : 0;
+    };
     SetWindowLongPtrW(hwnd, GWLP_USERDATA, reinterpret_cast<LONG_PTR>(&app));
     app.initialize({}, {}, !args.automated_mode());
     if (args.no_onboarding) app.suppress_setup();
@@ -799,6 +816,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         }
     }
 
+    if (studio_view) studio_view->Release();
     ImGui_ImplDX11_Shutdown();
     ImGui_ImplWin32_Shutdown();
     ImGui::DestroyContext();
@@ -895,6 +913,18 @@ int run_platform_gui(const GuiLaunchArgs& args) {
     });
 
     kr::GuiApp app;
+    GLuint studio_texture = 0;
+    app.studio().upload = [&](unsigned w, unsigned h, const unsigned char* pixels) -> ImTextureID {
+        GLint previous = 0;
+        glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
+        if (!studio_texture) glGenTextures(1, &studio_texture);
+        glBindTexture(GL_TEXTURE_2D, studio_texture);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA, GLsizei(w), GLsizei(h), 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels);
+        glBindTexture(GL_TEXTURE_2D, GLuint(previous));
+        return studio_texture;
+    };
     app.initialize({}, {}, !args.automated_mode());
     if (args.no_onboarding) app.suppress_setup();
     if (args.has_theme_override) app.set_theme_mode(args.theme_override);
@@ -1016,6 +1046,7 @@ int run_platform_gui(const GuiLaunchArgs& args) {
         if (args.exit_after_frames > 0 && frame_count >= args.exit_after_frames && captures.empty()) break;
     }
 
+    if (studio_texture) glDeleteTextures(1, &studio_texture);
     ImGui_ImplOpenGL3_Shutdown();
     ImGui_ImplGlfw_Shutdown();
     ImGui::DestroyContext();
