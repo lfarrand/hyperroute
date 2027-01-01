@@ -31,6 +31,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <charconv>
 #include <utility>
 #include <cmath>
 #include <fstream>
@@ -107,6 +108,9 @@ ImVec2 xy(Vec2 p) { return {static_cast<float>(p.x), static_cast<float>(p.y)}; }
 #if defined(__APPLE__) && defined(__BLOCKS__)
 // Draw the verified bytes, without reopening a path or following annotations.
 struct PdfImage {
+    PdfImage() = default;
+    PdfImage(const PdfImage&) = delete;
+    PdfImage& operator=(const PdfImage&) = delete;
     GLuint texture = 0;
     int width = 0, height = 0;
     ~PdfImage() {
@@ -119,6 +123,7 @@ struct PdfImage {
             height = h;
             const auto& bytes = source.pdf_bytes;
             auto provider = CGDataProviderCreateWithData(nullptr, bytes.data(), bytes.size(), nullptr);
+            if (!provider) return false;
             auto doc = CGPDFDocumentCreateWithProvider(provider);
             CGDataProviderRelease(provider);
             if (!doc) return false;
@@ -127,14 +132,15 @@ struct PdfImage {
             auto rgb = CGColorSpaceCreateDeviceRGB();
             auto context = CGBitmapContextCreate(pixels.data(), w, h, 8, w * 4, rgb, kCGImageAlphaPremultipliedLast);
             CGColorSpaceRelease(rgb);
-            if (context && pdf) {
+            const bool ready = context && pdf;
+            if (ready) {
                 CGContextTranslateCTM(context, -zoom.left * zoom.scale, h - zoom.top * zoom.scale);
                 CGContextScaleCTM(context, zoom.scale, zoom.scale);
                 CGContextDrawPDFPage(context, pdf);
             }
             if (context) CGContextRelease(context);
             CGPDFDocumentRelease(doc);
-            if (!context || !pdf || !ImGui::GetIO().BackendRendererUserData || !glfwGetCurrentContext()) return false;
+            if (!ready || !ImGui::GetIO().BackendRendererUserData || !glfwGetCurrentContext()) return false;
             GLint previous = 0;
             glGetIntegerv(GL_TEXTURE_BINDING_2D, &previous);
             if (!texture) glGenTextures(1, &texture);
@@ -515,6 +521,8 @@ struct GuiLocalAiPanel::State {
     std::vector<rag::Hit> results;
     bool dirty_results = true;
     struct Preview {
+        Preview(const rag::Chunk& chunk, rag::VerifiedPage verified, Snapshot snapshot)
+            : row(chunk), source(std::move(verified)), index(std::move(snapshot)) {}
         rag::Chunk row;
         rag::VerifiedPage source;
         Snapshot index;
@@ -937,7 +945,7 @@ void GuiLocalAiPanel::State::start() {
             auto it = parts.parts.find(ref);
             if (it == parts.parts.end() || !it->second.fitted || it->second.mpn.empty()) continue;
             auto hits = rag::query(*library, {question, it->second.mpn, {}, 4});
-            if (hits.empty()) hits = rag::query(*library, {{}, it->second.mpn, {}, 4});
+            if (hits.empty() && question == ref) hits = rag::query(*library, {{}, it->second.mpn, {}, 4});
             for (const auto& hit : hits) {
                 const auto& a = hit.chunk.citation;
                 const cp::Page key{"PDF-" + to_string(++serial), static_cast<unsigned>(a.page)};
@@ -958,9 +966,16 @@ void GuiLocalAiPanel::State::start() {
             const auto& mpn = parts.parts.at(ref).mpn;
             const cp::Page key{mpn, static_cast<unsigned>(h.citation->page)};
             if (pages.contains(key)) continue;
+            // Repeated rows can have the same page and text. Match the recorded baseline as well.
+            const auto pos = h.citation->section.rfind(" y=");
+            if (pos == string::npos) continue;
+            const auto* end = h.citation->section.data() + h.citation->section.size();
+            double baseline = 0;
+            const auto parsed = std::from_chars(h.citation->section.data() + pos + 3, end, baseline);
+            if (parsed.ec != std::errc{} || parsed.ptr != end) continue;
             auto doc = stored_pdf(h.citation->source_sha256);
             const auto row = std::ranges::find_if(doc->chunks, [&](const auto& r) {
-                return r.citation.page == key.second && r.citation.excerpt == h.fact_text &&
+                return r.baseline == baseline && r.citation.page == key.second && r.citation.excerpt == h.fact_text &&
                        r.citation.pdf_sha256 == h.citation->source_sha256;
             });
             if (row == doc->chunks.end()) continue;
@@ -1329,11 +1344,16 @@ void GuiLocalAiPanel::State::finish_pdf() {
         rows.emplace(std::pair{row.citation.page, row.baseline}, std::move(row.citation.excerpt));
     if (rows.empty() || !located.diagnostics.empty())
         throw std::runtime_error("PDF has missing text or unverified row coordinates. No binding made.");
+    auto coordinate = [](double y) {
+        char buffer[64];
+        const auto result = std::to_chars(buffer, buffer + sizeof(buffer), y, std::chars_format::general);
+        return string(buffer, result.ptr);
+    };
     auto fact = [&](const pdf_datasheet::Location& loc, const string& section) {
         auto key = std::pair{loc.page, loc.y_pt};
         auto text = rows.at(key);
         rows.erase(key);
-        return ai_memory::Fact{text, static_cast<int>(loc.page), section + " y=" + to_string(loc.y_pt)};
+        return ai_memory::Fact{text, static_cast<int>(loc.page), section + " y=" + coordinate(loc.y_pt)};
     };
     for (const auto& pin : data.pins) sheet.pin_table.push_back(fact(pin, "Pin " + pin.number));
     for (const auto& limit : data.absolute_maximum_ratings)
@@ -1342,7 +1362,7 @@ void GuiLocalAiPanel::State::finish_pdf() {
         sheet.recommended_operating.push_back(fact(condition, "Operating conditions"));
     if (data.theta_ja_c_per_w) sheet.thermal_theta_ja = fact(*data.theta_ja_c_per_w, "theta_JA");
     for (const auto& [key, text] : rows)
-        sheet.notes.push_back({text, static_cast<int>(key.first), "Page text y=" + to_string(key.second)});
+        sheet.notes.push_back({text, static_cast<int>(key.first), "Page text y=" + coordinate(key.second)});
     if (input_sha256(read_local(pending_pdf, 128ULL << 20)) != pdf_hash)
         throw std::runtime_error("PDF changed during extraction.");
     auto next = ai_memory::ProjectMemoryStore(workspace);
@@ -1545,6 +1565,10 @@ GuiLocalAiPanel::State::Snapshot GuiLocalAiPanel::State::stored_pdf(const string
 }
 
 void GuiLocalAiPanel::State::track(fs::path project, fs::path folder) {
+    if (watcher && sources.project_root == project && sources.dropped_folder == folder) {
+        watcher->refresh();
+        return;
+    }
     // Join before resetting the mailbox so no old project can publish into the next one.
     watcher.reset();
     incoming.reset();
@@ -1554,7 +1578,13 @@ void GuiLocalAiPanel::State::track(fs::path project, fs::path folder) {
     search.clear();
     sources = {std::move(folder), std::move(project), {}};
     if (sources.project_root.empty() && sources.dropped_folder.empty()) return;
-    if (!registry.empty() && bom_datasheet::local_path(registry.parent_path())) {
+    const auto private_location = [&](const fs::path& root) {
+        if (root.empty()) return true;
+        const auto rel = registry.lexically_normal().lexically_relative(root.lexically_normal());
+        return rel.empty() || *rel.begin() == "..";
+    };
+    if (!registry.empty() && private_location(sources.project_root) && private_location(sources.dropped_folder) &&
+        bom_datasheet::local_path(registry.parent_path())) {
         std::error_code ec;
         const auto dir = registry / "datasheet-cache";
         fs::create_directory(registry, ec);
@@ -1585,11 +1615,14 @@ bool GuiLocalAiPanel::State::reveal(Snapshot index, const rag::CitationAnchor& a
     }
     auto checked = rag::resolve(*index, anchor, 1024, 1024);
     if (!checked.error.empty()) {
-        message = "Cannot open datasheet: " + checked.error;
+        page.reset();
+        message = checked.error == "unknown_citation" ? "This PDF row is no longer in the index." :
+                  checked.error == "source_changed" ? "The PDF changed. Refresh PDFs and select the row again." :
+                  "The cited PDF is missing or unreadable.";
         return false;
     }
     const auto row = std::ranges::find(index->chunks, anchor, &rag::Chunk::citation);
-    page.emplace(Preview{*row, std::move(checked), std::move(index)});
+    page.emplace(*row, std::move(checked), std::move(index));
     open_page = drawer = true;
     return true;
 }
@@ -1618,6 +1651,12 @@ void GuiLocalAiPanel::State::show_library() {
         previous_part = part_filter;
         dirty_results = false;
         results = rag::query(*library, {search, part_filter});
+        if (search.empty() && part_filter.empty()) {
+            for (const auto& row : library->chunks) {
+                if (row.kind != rag::Kind::Text) results.push_back({row, 0});
+                if (results.size() == 10) break;
+            }
+        }
     }
     if (results.empty() && (!search.empty() || !part_filter.empty()))
         ImGui::TextUnformatted("No matching cited rows.");

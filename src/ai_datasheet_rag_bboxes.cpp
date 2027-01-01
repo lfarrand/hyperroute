@@ -198,7 +198,7 @@ void extract_rows(Index& out, const fs::path& path, const Extraction& pdf) {
             } else if (auto t = thermal.find(id); t != thermal.end()) {
                 row.kind = t->second.first;
                 row.typical = t->second.second;
-                row.unit = "C/W";
+                row.unit = label.ends_with("k/w") ? "K/W" : "C/W";
             }
             out.chunks.push_back(std::move(row));
         }
@@ -398,8 +398,8 @@ Index refresh_index(const Sources& sources, Recent* previous) {
         const auto hash = input_sha256(*bytes);
         const auto cache = dir / ("rag-v2-" + hash + ".bin");
         Index file;
-        if (previous && previous->contains(hash)) {
-            file = previous->at(hash);
+        if (next.contains(hash) || (previous && previous->contains(hash))) {
+            file = next.contains(hash) ? next.at(hash) : std::move(previous->at(hash));
             for (auto& row : file.chunks) row.citation.pdf_path = path;
             for (auto& issue : file.diagnostics) issue.path = path;
             ++out.cache_hits;
