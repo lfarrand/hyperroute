@@ -258,7 +258,18 @@ std::vector<std::size_t> GuiPcb::selection_shapes() const {
     return result;
 }
 
-void GuiPcb::pick(Vec2 pixel) {
+int GuiPcb::net_id(const GuiPcbObject& obj) const {
+    switch (obj.kind) {
+    case GuiPcbKind::Segment: return board_.segments[obj.index].net_id;
+    case GuiPcbKind::Arc: return board_.arcs[obj.index].net_id;
+    case GuiPcbKind::Via: return board_.vias[obj.index].net_id;
+    case GuiPcbKind::Pad: return board_.footprints[obj.index].pads[obj.pad].net_id;
+    case GuiPcbKind::Zone: return board_.zones[obj.index].net_id;
+    default: return 0;
+    }
+}
+
+void GuiPcb::pick(Vec2 pixel, bool active_only) {
     if (!camera_.contains(pixel) || pending_) return;
     selection_.reset();
     const auto world = camera_.world(pixel);
@@ -268,6 +279,7 @@ void GuiPcb::pick(Vec2 pixel) {
         const auto& obj = objects_[id];
         if (std::ranges::none_of(obj.layers, [&](auto l) { return visible_[l]; })) continue;
         const bool active = visible_[active_] && std::ranges::find(obj.layers, active_) != obj.layers.end();
+        if (active_only && !active) continue;
         groups[(obj.kind == GuiPcbKind::Zone ? 0 : 2) + (active ? 1 : 0)].push_back(id);
     }
     for (const auto& group : groups) for (auto id : group) {

@@ -303,6 +303,7 @@ bool GuiApp::sync_quick_document(const std::string& path) {
     if (!document_.path().empty()) document_.close();
     local_ai_.invalidate_board();
     pcb_ = {};
+    quick_view_.drc_markers_um.clear();
     board_hit_.reset();
     board_path_input_.clear();
     schematic_.set_board(nullptr);
@@ -503,6 +504,7 @@ bool GuiApp::draw_toggle_switch(const char* id, bool* value) const {
 }
 
 void GuiApp::render_frame() {
+    const auto previous_modes = prefs_.canvas;
     ImGuiIO& io = ImGui::GetIO();
 #ifdef __APPLE__
     const bool zoom_mod = io.KeyCtrl || io.KeySuper;
@@ -659,7 +661,7 @@ void GuiApp::render_frame() {
         };
         cb.draw_brand_icon = [this](ImDrawList* dl, ImVec2 pos, float sz) { draw_brand_icon(dl, pos, sz); };
 
-        gui_render_quick_start_body(quick_view_, tokens_, fonts_, s, total_w, body_h,
+        gui_render_quick_start_body(quick_view_, prefs_.canvas, tokens_, fonts_, s, total_w, body_h,
                                     prefs_.recent_inputs, runner_.snapshot(), cb);
     } else {
         const bool compact = body_h < 580 * s;
@@ -722,6 +724,8 @@ void GuiApp::render_frame() {
     render_onboarding_wizard();
     render_enclosure_window();
     render_fast_placement_window();
+
+    if (prefs_.canvas != previous_modes) save_prefs_if_enabled();
 
     // Subtle floating toast notification
     if (!toast_message_.empty() && ImGui::GetTime() < toast_until_time_) {
@@ -814,7 +818,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
             ImGui::SameLine();
         }
         // Keep the popup in this same child and ID scope across zoom changes.
-        schematic_.render(tokens_);
+        schematic_.render(tokens_, prefs_.canvas, quick_view_.drc_markers_um);
         ImGui::SameLine();
         if (ImGui::Button("All Options")) app_mode_ = GuiAppMode::AllOptions;
         ImGui::SameLine();
@@ -892,7 +896,7 @@ void GuiApp::render_quick_header_bar(float width, float header_h, int rows) {
         ImGui::SameLine();
         mode_btn("All Options", GuiAppMode::AllOptions, w_ao);
         ImGui::SameLine();
-        schematic_.render(tokens_);
+        schematic_.render(tokens_, prefs_.canvas, quick_view_.drc_markers_um);
         ImGui::PopStyleVar();
     };
 
@@ -1297,7 +1301,7 @@ void GuiApp::render_sidebar(float width, float height) {
         rdl->PopClipRect();
         if (local && board_view_) render_document();
     }
-    schematic_.render(tokens_);
+    schematic_.render(tokens_, prefs_.canvas, quick_view_.drc_markers_um);
 
     ImGui::Separator();
 
@@ -1462,6 +1466,7 @@ void GuiApp::sync_document_view(bool reset) {
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     pcb_.load(snapshot, reset);
+    quick_view_.drc_markers_um.clear();
     board_search_.load(snapshot);
     const auto* obj = pcb_.selected();
     part_value_ = obj ? pcb_.board().footprints.at(obj->index).value : "";
@@ -1758,18 +1763,27 @@ void GuiApp::render_canvas(float width, float height) {
     if (ImGui::Button("Fit")) pcb_.fit();
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
+    auto& modes = prefs_.canvas;
+    if (ImGui::Button("View##PCB")) ImGui::OpenPopup("##PCBView");
+    if (ImGui::BeginPopup("##PCBView")) {
+        pcb_visual_controls(modes);
+        ImGui::EndPopup();
+    }
+    ImGui::SameLine();
     ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (document_.path().empty()) ImGui::TextWrapped("Open a local board to inspect it.");
-    else if (!pcb_.has_visible_objects()) ImGui::TextWrapped("No visible board objects.");
+    else if (!pcb_.has_visible_objects() && quick_view_.drc_markers_um.empty()) ImGui::TextWrapped("No visible board objects.");
     else if (size.x > 0 && size.y > 0) {
         pcb_.resize({size.x, size.y});
         local_ai_.focus_after_resize(pcb_);
         const auto& io = ImGui::GetIO();
         const Vec2 pixel{io.MousePos.x - origin.x, io.MousePos.y - origin.y};
         ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
-        if (ImGui::IsItemHovered() && io.MouseWheel && !ImGui::IsAnyItemActive())
+        const bool hovered = ImGui::IsItemHovered();
+        if (hovered) canvas_shortcuts(modes, true);
+        if (hovered && io.MouseWheel && !ImGui::IsAnyItemActive())
             pcb_.zoom(pixel, io.MouseWheel);
         if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
             ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
@@ -1778,7 +1792,7 @@ void GuiApp::render_canvas(float width, float height) {
         const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
         if (!lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
-            pcb_.pick(pixel);
+            pcb_.pick(pixel, modes.layers == LayerMode::Hide);
             const auto* obj = pcb_.selected();
             if (obj && (obj->kind == GuiPcbKind::Part || obj->kind == GuiPcbKind::Pad))
                 part_value_ = pcb_.board().footprints[obj->index].value;
@@ -1805,9 +1819,11 @@ void GuiApp::render_canvas(float width, float height) {
         const auto* selected = pcb_.selected();
         const auto rgba = [](GuiColor c) { return gpu2d::Color{c.r, c.g, c.b, c.a}; };
         const int net = board_hit_ && board_hit_->target.kind == BoardObjectKind::Net
-            ? pcb_.board().nets[board_hit_->target.primary_index].id : 0;
+            ? pcb_.board().nets[board_hit_->target.primary_index].id
+            : board_hit_ && !board_hit_shapes_.empty() ? pcb_.net_id(pcb_.object(board_hit_shapes_.front()))
+            : selected ? pcb_.net_id(*selected) : 0;
         const auto texture = board_renderer_.editor(pcb_, rgba(tokens_.accent_primary),
-            rgba(tokens_.text_muted), rgba(tokens_.canvas_bg), net);
+            rgba(tokens_.text_muted), rgba(tokens_.canvas_bg), net, modes);
         if (texture) gpu2d::paint(draw, texture, origin.x, origin.y, size.x, size.y);
         const auto selection = texture && !board_hit_ ? pcb_.selection_shapes() : std::vector<std::size_t>{};
         const auto& ids = !texture ? pcb_.draw_order() : board_hit_ ? board_hit_shapes_ : selection;
@@ -1817,11 +1833,23 @@ void GuiApp::render_canvas(float width, float height) {
             const auto& s = obj.shape;
             const bool active = pcb_.visible(pcb_.active()) &&
                 std::find(obj.layers.begin(), obj.layers.end(), pcb_.active()) != obj.layers.end();
+            if (modes.layers == LayerMode::Hide && !active && obj.kind != GuiPcbKind::Edge) continue;
             const bool chosen = board_hit_ ? matches_board_hit(obj) :
                 selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad;
             if (texture && !chosen) continue;
-            const auto color = to_imu32(chosen ? tokens_.accent_secondary_fg :
-                                        active ? tokens_.accent_primary : tokens_.text_muted);
+            auto tint = copper_color(rgba(active ? tokens_.accent_primary : tokens_.text_muted),
+                active, modes.layers, net > 0, net > 0 && net == pcb_.net_id(obj), gpu2d::Uniforms{}.highlight);
+            if (chosen) tint = rgba(tokens_.accent_secondary_fg);
+            const auto opacity = obj.kind == GuiPcbKind::Edge ? 1.f : modes.alpha();
+            const auto color = ImGui::ColorConvertFloat4ToU32({tint[0], tint[1], tint[2], tint[3] * opacity});
+            // Outline a selected transparent object without compositing its fill twice.
+            if (texture && modes.transparent && obj.kind != GuiPcbKind::Zone && obj.kind != GuiPcbKind::Part) {
+                const auto accent = to_imu32(tokens_.focus_ring);
+                if (s.kind == Shape::Kind::Polygon) ring(s.pts, accent, 1);
+                else if (s.kind == Shape::Kind::Capsule) draw->AddLine(point(s.a), point(s.b), accent);
+                else draw->AddCircle(point(s.a), static_cast<float>(s.r * pcb_.camera().scale), accent);
+                continue;
+            }
             if (obj.kind == GuiPcbKind::Zone) {
                 ring(s.pts, color, chosen ? 3.0f : 1.5f);
                 for (const auto& hole : s.holes) ring(hole.pts, color, chosen ? 3.0f : 1.5f);
@@ -1851,7 +1879,10 @@ void GuiApp::render_canvas(float width, float height) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
+        if (hovered && modes.crosshair)
+            draw_crosshair(*draw, origin, {origin.x + size.x, origin.y + size.y}, io.MousePos);
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
+        for (auto p : quick_view_.drc_markers_um) draw_drc_marker(*draw, point(p));
         draw->PopClipRect();
     }
     ImGui::EndChild();

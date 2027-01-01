@@ -74,6 +74,10 @@ public:
     }
     GuiOptionState& state() { return state_; }
     const GuiPcb& pcb() const { return pcb_; }
+    const CanvasVisualModes& canvas_modes() const { return prefs_.canvas; }
+    void set_drc_markers(std::uint64_t revision, std::vector<Vec2> positions_um) {
+        if (revision == pcb_.revision()) quick_view_.drc_markers_um = std::move(positions_um);
+    }
     const auto& board_hit() const { return board_hit_; }
     GuiProcessRunner& runner() { return runner_; }
     GuiAppMode app_mode() const { return app_mode_; }

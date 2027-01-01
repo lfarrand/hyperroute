@@ -8,9 +8,12 @@
 #include "kr/gui_theme.hpp"
 #include "kr/ai_schematic_copilot.hpp"
 
+#include <span>
+
 namespace kr {
 
-void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme);
+void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme, CanvasVisualModes& modes,
+                      std::span<const Vec2> markers_um = {});
 
 struct GuiSchematicCoach {
     SchematicIntent intent;
@@ -27,7 +30,8 @@ struct GuiSchematicCoach {
 
 class GuiSchematicView {
 public:
-    void render(const GuiThemeTokens& theme);
+    void render(const GuiThemeTokens& theme) { render(theme, standalone_); }
+    void render(const GuiThemeTokens& theme, CanvasVisualModes& modes, std::span<const Vec2> markers_um = {});
     void set_board(const GuiDocument* board) { board_ = board; split_ = false; }
     bool dirty() const { return editor_.dirty(); }
     void request_close() { closing_ = true; }
@@ -38,10 +42,10 @@ private:
     using Tool = GuiSchematicEditor::Tool;
     enum class Request { None, New, Open, Reload, Discard };
     void activate(Tool tool);
-    void toolbar();
+    void toolbar(CanvasVisualModes& modes);
     void drawer();
     void inspector();
-    void edit_canvas(const GuiThemeTokens& theme);
+    void edit_canvas(const GuiThemeTokens& theme, CanvasVisualModes& modes);
     void dialogs();
     void save_document(bool save_as);
     void replace_document();
@@ -54,6 +58,7 @@ private:
         }
     }
 
+    CanvasVisualModes standalone_;
     GuiSchematicEditor editor_;
     schematic::SubSheetNavigation subsheet_nav_;
     schematic::SubSheetDialog subsheet_dialog_;

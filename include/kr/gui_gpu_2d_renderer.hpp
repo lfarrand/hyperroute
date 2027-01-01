@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/geometry.hpp"
+#include "kr/gui_canvas_visual_modes.hpp"
 
 #include <array>
 #include <cstdint>
@@ -35,7 +36,7 @@ private:
 
 // The three devices use the same 48 bytes per instance. A triangle uses
 // the first six floats for its three vertices. Other shapes use local axes.
-enum Kind : std::uint32_t { Zone, Track, Pad, Via, Drill, Marker, Outline, PadTriangle };
+enum Kind : std::uint32_t { Zone, Track, Pad, Via, Drill, Marker, Outline, PadTriangle, ZoneOutline };
 struct Instance {
     float x, y, half_x, half_y;
     float cosine, sine, radius, drill;
@@ -48,15 +49,23 @@ using ViaInstance = Instance;
 using ZoneTriVertex = std::array<float, 2>;
 static_assert(sizeof(Instance) == 48);
 
-using Color = std::array<float, 4>;
+using Color = CanvasColor;
 struct alignas(16) Uniforms {
     std::array<Color, 64> palette{};
     Color camera{};                                      // Center x and y, pixels per mm, opacity.
     std::array<std::uint32_t, 4> view{0, 0, 64, 0};      // Width, height, active layer, selected net.
-    std::array<std::uint32_t, 4> mask{~0u, ~0u, ~0u, 0}; // Layers, types, grey mode.
+    std::array<std::uint32_t, 4> mask{~0u, ~0u, ~0u, 0}; // Layers, types, LayerMode.
     Color hole{.06f, .08f, .1f, 1};
     Color highlight{1, .85f, .2f, 1};
     void show(unsigned layer, bool on);
+    void apply(const CanvasVisualModes& modes) {
+        mask[3] = static_cast<unsigned>(modes.layers);
+        camera[3] = modes.alpha();
+    }
+    unsigned passes() const {
+        if (mask[3] == static_cast<unsigned>(LayerMode::Dim) && view[3]) return 3;
+        return view[2] < 64 ? 2 : 1;
+    }
 };
 static_assert(sizeof(Uniforms) == 1104);
 struct Drag {
@@ -118,8 +127,10 @@ public:
     bool accelerated() const { return device_ != nullptr; }
     unsigned buffer_rebuilds() const { return builds_; }
     std::uintptr_t quick(const GuiQuickBoardScene&, const GuiLayerFilter&, const GuiCamera2D&, unsigned w, unsigned h,
-                         std::optional<Vec2> press);
-    std::uintptr_t editor(const GuiPcb&, Color active, Color muted, Color background, int net_id = 0);
+                         std::optional<Vec2> press, const CanvasVisualModes& modes = {}, unsigned active = 64);
+    unsigned selected_net() const { return selected_; }
+    std::uintptr_t editor(const GuiPcb&, Color active, Color muted, Color background, int net_id = 0,
+                          const CanvasVisualModes& modes = {});
 
 private:
     std::uintptr_t present(const Uniforms&);

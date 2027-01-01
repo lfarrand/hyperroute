@@ -84,6 +84,7 @@ int layer_of(const Instance& p, const Uniforms& u) {
     const auto mask = std::uint64_t(p.layers_lo & u.mask[0]) | (std::uint64_t(p.layers_hi & u.mask[1]) << 32);
     if (!mask || !(u.mask[2] & bit(p.kind))) return -1;
     if (u.view[2] < 64 && (mask & bit(static_cast<int>(u.view[2])))) return static_cast<int>(u.view[2]);
+    if (u.mask[3] == static_cast<unsigned>(LayerMode::Hide) && p.kind != Outline) return -1;
     return std::countr_zero(mask);
 }
 
@@ -103,7 +104,7 @@ bool inside(const Instance& p, float x, float y, float scale) {
         const float r = std::hypot(dx, dy) * scale;
         return r >= 2 && r <= 4;
     }
-    float r = p.kind == Outline ? .75f / scale : p.radius;
+    float r = p.kind == Outline || p.kind == ZoneOutline ? .75f / scale : p.radius;
     if (p.kind == Track) r = std::max(r, .6f / scale);
     const float qx = std::max(0.f, std::abs(dx * p.cosine + dy * p.sine) - (p.half_x - p.radius));
     const float qy = std::max(0.f, std::abs(dy * p.cosine - dx * p.sine) - (p.half_y - p.radius));
@@ -164,20 +165,27 @@ bool Batch::build(const GuiPcb& pcb) {
         for (auto l : o.layers) mask |= bit(static_cast<int>(l));
         const auto& s = o.shape;
         const auto& board = pcb.board();
-        int id = 0;
-        if (o.kind == GuiPcbKind::Segment) id = board.segments[o.index].net_id;
-        if (o.kind == GuiPcbKind::Arc) id = board.arcs[o.index].net_id;
-        if (o.kind == GuiPcbKind::Via) id = board.vias[o.index].net_id;
-        if (o.kind == GuiPcbKind::Pad) id = board.footprints[o.index].pads[o.pad].net_id;
+        const int id = pcb.net_id(o);
         const auto capsule = [&](const Shape& shape, Kind kind) {
             const Vec2 b = shape.kind == Shape::Kind::Circle ? shape.a : shape.b;
             items_.push_back(track(mm(shape.a.x), mm(shape.a.y), mm(b.x), mm(b.y), mm(shape.r), mask, id, kind));
         };
         if (o.kind == GuiPcbKind::Zone) {
-            id = board.zones[o.index].net_id;
+            // Use actual saved fills. The zone outline can contain unfilled gaps and keepouts.
+            const auto& zone = board.zones[o.index];
+            if (!zone.is_keepout) for (const auto& fill : zone.filled_polygons) {
+                const auto layer = std::ranges::find(pcb.layers(), fill.layer);
+                if (layer == pcb.layers().end() || fill.pts_um.size() < 3) continue;
+                const auto filled = bit(static_cast<int>(layer - pcb.layers().begin()));
+                std::vector<GuiVec2> pts;
+                for (auto v : fill.pts_um) pts.push_back({mm(v.x), mm(v.y)});
+                const auto mesh = gui_triangulate_polygon(pts);
+                for (auto t : mesh.tris)
+                    items_.push_back(triangle(mesh.vertices[t.i0], mesh.vertices[t.i1], mesh.vertices[t.i2], filled, id));
+            }
             const auto ring = [&](const Shape& poly) {
                 for (std::size_t i = 0; i < poly.pts.size(); ++i)
-                    capsule(Shape::capsule(poly.pts[i], poly.pts[(i + 1) % poly.pts.size()], 0), Outline);
+                    capsule(Shape::capsule(poly.pts[i], poly.pts[(i + 1) % poly.pts.size()], 0), ZoneOutline);
             };
             ring(s);
             for (const auto& hole : s.holes) ring(hole);
@@ -275,21 +283,15 @@ Image reference(const Batch& batch, const Uniforms& u) {
     if (!w || !h || w > 16384 || h > 16384 || !(scale > 0)) return {};
     Image result(std::size_t(w) * h);
     const auto clip = [](double v, unsigned n) { return static_cast<unsigned>(std::clamp(v, 0., double(n))); };
-    for (unsigned pass = 0; pass < (active < 64 ? 2u : 1u); ++pass) {
+    const auto mode = static_cast<LayerMode>(u.mask[3]);
+    for (unsigned pass = 0; pass < u.passes(); ++pass) {
         for (const auto& p : batch.data()) {
             const int l = layer_of(p, u);
-            if (l < 0 || (static_cast<unsigned>(l) == active) != (pass == 1)) continue;
-            auto color = u.palette[static_cast<unsigned>(l)];
-            if (pass)
-                for (int k = 0; k < 3; ++k) color[k] = std::min(1.f, color[k] * 1.15f);
-            if (!pass && u.mask[3]) {
-                const float g = (color[0] + color[1] + color[2]) * .15f;
-                color[0] = color[1] = color[2] = g;
-            }
-            if (selected && selected == p.net_id)
-                color = u.highlight;
-            else if (selected)
-                color[3] *= .25f;
+            const bool front = static_cast<unsigned>(l) == active;
+            const bool lit = selected && selected == p.net_id;
+            const unsigned order = lit && mode == LayerMode::Dim ? 2u : front ? 1u : 0u;
+            if (l < 0 || order != pass) continue;
+            auto color = copper_color(u.palette[static_cast<unsigned>(l)], front, mode, selected != 0, lit, u.highlight);
             if (p.kind == Zone) color[3] *= .375f;
             const auto b = bounds(p).inflated(5 / scale);
             const auto endx = clip((b.x1 - cx) * scale + w * .5, w), endy = clip((b.y1 - cy) * scale + h * .5, h);
@@ -299,8 +301,9 @@ Image reference(const Batch& batch, const Uniforms& u) {
                     const float y = cy + (float(j) + .5f - float(h) * .5f) / scale;
                     if (!inside(p, x, y, scale)) continue;
                     const float dx = x - p.x, dy = y - p.y;
-                    auto src = p.kind == Drill || dx * dx + dy * dy < p.drill * p.drill ? u.hole : color;
-                    const float alpha = std::clamp(src[3] * opacity, 0.f, 1.f);
+                    const bool hole = p.kind == Drill || dx * dx + dy * dy < p.drill * p.drill;
+                    auto src = hole ? u.hole : color;
+                    const float alpha = std::clamp(src[3] * (hole || p.kind == Outline ? 1.f : opacity), 0.f, 1.f);
                     src[3] = 1;
                     auto& pixel = result[std::size_t(j) * w + i];
                     unsigned next = 0;
@@ -319,7 +322,7 @@ Image reference(const Batch& batch, const Uniforms& u) {
 }
 
 // Insert this code between the input and output declarations of each shader.
-// Draw vertices 0 to 5 first. Draw 6 to 11 last for the active layer.
+// Six vertices per pass. In Dim mode draw the selected net above both copper passes.
 const char* vertex_body() {
     return R"(
     uint lo = ids.x & flags.x, hi = ids.y & flags.y;
@@ -332,16 +335,19 @@ const char* vertex_body() {
     uint activeBits = screen.z < 32u ? lo : hi;
     bool front = screen.z < 64u && (activeBits & (1u << (screen.z & 31u))) != 0u;
     if (front) layer = screen.z;
-    bool visible = bits != 0u && (flags.z & (1u << ids.w)) != 0u && front == (vid >= 6u);
+    bool lit = screen.w != 0u && screen.w == ids.z;
+    uint order = lit && flags.w == 1u ? 2u : (front ? 1u : 0u);
+    bool visible = bits != 0u && (flags.z & (1u << ids.w)) != 0u && order == vid / 6u;
+    if (flags.w == 2u && !front && ids.w != 6u) visible = false;
     F4 tint = palette[layer];
     if (front) tint = F4(min(tint.rgb*1.15,F3(1.0,1.0,1.0)),tint.a);
-    if (!front && flags.w != 0u) {
+    if (!front && flags.w == 1u) {
         float grey = (tint.x+tint.y+tint.z)*0.15;
         tint = F4(grey,grey,grey,tint.a);
     }
     if (screen.w != 0u) {
         if (screen.w == ids.z) tint = highlight;
-        else tint.a *= 0.25;
+        else if (!front || flags.w == 0u) tint.a *= 0.25;
     }
     uint v = vid % 6u;
     F2 corner = F2(v==1u || v==4u || v==5u ? 1.0 : -1.0, v==0u || v==1u || v==4u ? -1.0 : 1.0);
@@ -349,7 +355,7 @@ const char* vertex_body() {
     F2 extent = (rect.zw-axis.zz)*camera.z;
     float radius = axis.z*camera.z;
     if (ids.w == 1u) radius = max(radius,0.6);
-    if (ids.w == 6u) radius = 0.75;
+    if (ids.w == 6u || ids.w == 8u) radius = 0.75;
     if (ids.w == 5u) radius = 4.0;
     F2 localPos = corner*(extent + F2(radius+0.5,radius+0.5));
     F2 pos = base+F2(dot(localPos,F2(axis.x,-axis.y)),dot(localPos,axis.yx));
@@ -359,12 +365,12 @@ const char* vertex_body() {
         localPos = F2(0.0,0.0);
     }
     if (ids.w == 4u) tint = hole;
-    tint.a *= camera.w;
+    if (ids.w != 4u && ids.w != 6u) tint.a *= camera.w;
     OUT_COLOR = tint;
     OUT_LOCAL = localPos;
     OUT_SHAPE = F4(extent,radius,axis.w*camera.z);
     OUT_KIND = ids.w;
-    OUT_HOLE = F4(hole.rgb,hole.a*camera.w);
+    OUT_HOLE = hole;
     OUT_POS = visible ? F4(pos*F2(2.0,Y_SCALE)/F2(float(screen.x),float(screen.y)),0.0,1.0) : F4(2.0,2.0,0.0,1.0);
 )";
 }
@@ -418,7 +424,7 @@ class OpenGL final : public Device {
     GLuint program_ = 0, vao_ = 0, instances_ = 0, params_ = 0, fbo_ = 0;
     Texture target_;
     GLsizei count_ = 0;
-    bool active_ = false;
+    unsigned passes_ = 1;
 
     bool compile(GLenum type, const std::string& source) {
         const auto shader = glCreateShader(type);
@@ -515,7 +521,7 @@ void main() {
         glBindBuffer(GL_UNIFORM_BUFFER, params_);
         glBufferData(GL_UNIFORM_BUFFER, sizeof(u), &u, GL_STREAM_DRAW);
         glBindBuffer(GL_UNIFORM_BUFFER, static_cast<GLuint>(previous));
-        active_ = u.view[2] < 64;
+        passes_ = u.passes();
         return target_.set(u, nullptr);
     }
     bool draw(Image* pixels) override {
@@ -550,8 +556,8 @@ void main() {
         glUseProgram(program_);
         glBindBufferBase(GL_UNIFORM_BUFFER, 0, params_);
         glBindVertexArray(vao_);
-        glDrawArraysInstanced(GL_TRIANGLES, 0, 6, count_);
-        if (active_) glDrawArraysInstanced(GL_TRIANGLES, 6, 6, count_);
+        for (unsigned pass = 0; pass < passes_; ++pass)
+            glDrawArraysInstanced(GL_TRIANGLES, static_cast<GLint>(pass * 6), 6, count_);
         if (pixels) {
             pixels->resize(std::size_t(target_.width) * target_.height);
             glReadPixels(0, 0, target_.width, target_.height, GL_RGBA, GL_UNSIGNED_BYTE, pixels->data());
@@ -630,7 +636,7 @@ class Direct3D final : public Device {
     ComPtr<ID3D11RasterizerState> raster_;
     Texture target_;
     UINT count_ = 0;
-    bool active_ = false;
+    unsigned passes_ = 1;
 
 public:
     bool init() {
@@ -716,7 +722,7 @@ float4 board_pixel(Output i) : SV_Target {
         return SUCCEEDED(dx()->CreateBuffer(&desc, &bytes, instances_.ReleaseAndGetAddressOf()));
     }
     bool update(const Uniforms& u) override {
-        active_ = u.view[2] < 64;
+        passes_ = u.passes();
         ctx_->UpdateSubresource(params_.Get(), 0, nullptr, &u, 0, 0);
         return target_.resize(u);
     }
@@ -736,8 +742,8 @@ float4 board_pixel(Output i) : SV_Target {
         commands_->VSSetShader(vs_.Get(), nullptr, 0);
         commands_->VSSetConstantBuffers(0, 1, params_.GetAddressOf());
         commands_->PSSetShader(ps_.Get(), nullptr, 0);
-        commands_->DrawInstanced(6, count_, 0, 0);
-        if (active_) commands_->DrawInstanced(6, count_, 6, 0);
+        for (unsigned pass = 0; pass < passes_; ++pass)
+            commands_->DrawInstanced(6, count_, pass * 6, 0);
         ComPtr<ID3D11CommandList> list;
         if (FAILED(commands_->FinishCommandList(FALSE, &list))) return false;
         ctx_->ExecuteCommandList(list.Get(), TRUE);
@@ -830,23 +836,28 @@ std::uintptr_t Renderer::present(const Uniforms& u) {
 }
 
 std::uintptr_t Renderer::quick(const GuiQuickBoardScene& scene, const GuiLayerFilter& filter, const GuiCamera2D& cam,
-                               unsigned w, unsigned h, std::optional<Vec2> press) {
-    if (!desktop || scene.copper_layers.size() > 64) return 0;
+                               unsigned w, unsigned h, std::optional<Vec2> press, const CanvasVisualModes& modes,
+                               unsigned active) {
+    if (scene.copper_layers.size() > 64) return 0;
     if (source_ != scene.geometry_key) {
         batch_.build(scene);
         source_ = scene.geometry_key;
         selected_ = 0;
     }
     auto u = parameters(scene, filter, cam, w, h);
+    u.apply(modes);
+    if (modes.transparent) for (auto& c : u.palette) c[3] = 1;
+    u.view[2] = active;
     if (press) {
         const auto drag = batch_.start_drag(*press, 2, u);
         selected_ = drag.hit ? batch_.data()[*drag.hit].net_id : 0;
     }
     u.view[3] = selected_;
-    return present(u);
+    return desktop ? present(u) : 0;
 }
 
-std::uintptr_t Renderer::editor(const GuiPcb& pcb, Color active, Color muted, Color background, int net_id) {
+std::uintptr_t Renderer::editor(const GuiPcb& pcb, Color active, Color muted, Color background, int net_id,
+                                const CanvasVisualModes& modes) {
     const auto& c = pcb.camera();
     if (!desktop || pcb.layers().empty() ||
         !(c.size.x >= 1 && c.size.x <= 16384 && c.size.y >= 1 && c.size.y <= 16384))
@@ -860,10 +871,17 @@ std::uintptr_t Renderer::editor(const GuiPcb& pcb, Color active, Color muted, Co
               net(net_id)};
     u.camera = {static_cast<float>(c.center.x * .001), static_cast<float>(c.center.y * .001),
                 static_cast<float>(c.scale * 1000), 1};
+    u.apply(modes);
     u.hole = background;
     u.palette.fill(muted);
     u.palette[pcb.active()] = active;
-    for (unsigned i = 0; i < pcb.layers().size(); ++i) u.show(i, pcb.visible(i));
+    for (unsigned i = 0; i < pcb.layers().size(); ++i) {
+        u.show(i, pcb.visible(i));
+        if (modes.transparent && pcb.layers()[i].ends_with(".Cu")) {
+            const auto c = gui_copper_layer_color(pcb.layers()[i], static_cast<int>(i));
+            u.palette[i] = {c.r / 255.f, c.g / 255.f, c.b / 255.f, 1};
+        }
+    }
     return present(u);
 }
 

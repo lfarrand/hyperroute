@@ -10,6 +10,8 @@ struct Canvas : probe_test::Files {
     ImGuiIO& io = ImGui::GetIO();
     kr::GuiThemeTokens theme = kr::gui_theme_tokens(kr::GuiThemeId::Dark);
 
+    kr::CanvasVisualModes modes;
+
     Canvas() {
         io.IniFilename = nullptr;
         io.DisplaySize = {1440, 900};
@@ -23,7 +25,7 @@ struct Canvas : probe_test::Files {
         ImGui::SetNextWindowPos({0, 0});
         ImGui::SetNextWindowSize(io.DisplaySize);
         ImGui::Begin("Radio");
-        kr::draw_cross_probe(probe, theme);
+        kr::draw_cross_probe(probe, theme, modes);
         ImGui::End();
         ImGui::Render();
     }
@@ -77,8 +79,14 @@ struct Canvas : probe_test::Files {
 TEST_CASE_METHOD(Canvas, "Cross probe draws the peer in the next frame and clears on reload", "[cross_probe]") {
     frame();
     frame();
+    modes.layers = kr::LayerMode::Hide;
+    click_board({32000, 10000});
+    CHECK_FALSE(probe.focus());
+    modes.layers = kr::LayerMode::Dim;
     click_board({32000, 10000});
     REQUIRE(probe.focus());
+    modes.layers = kr::LayerMode::Normal;
+    frame();
     CHECK(probe.sheet() == 2);
     CHECK(probe.focus()->net == "/Right/SIG");
     const auto rgb = probe.nets().at("/Right/SIG");

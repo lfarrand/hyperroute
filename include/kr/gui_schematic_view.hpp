@@ -25,7 +25,7 @@ public:
     void open(const schematic::Viewer& viewer, const GuiDocument& board);
     void from_pin(Pin pin, bool add = false, bool part = false);
     void from_board(const GuiPcbObject& object, bool add = false);
-    void pick_board(Vec2 pixel, bool add);
+    void pick_board(Vec2 pixel, bool add, bool active_only = false);
     void pick_sheet(schematic::Point cursor, double tolerance, bool add);
     void zoom_board(Vec2 pixel, double delta) { pcb_.zoom(pixel, delta); }
     void pan_board(Vec2 delta) { pcb_.pan(delta); }

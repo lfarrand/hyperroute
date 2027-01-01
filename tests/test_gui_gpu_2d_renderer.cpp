@@ -192,6 +192,7 @@ GuiPcb editor_board() {
       (via (at 2 2) (size 1) (drill 0.5) (layers "F.Cu" "B.Cu") (net 1))
       (zone (net 1) (layer "F.Cu")
         (polygon (pts (xy 5 1) (xy 9 1) (xy 9 4) (xy 5 4)))
+        (filled_polygon (layer "F.Cu") (pts (xy 7 1) (xy 9 1) (xy 9 4) (xy 7 4)))
         (polygon (pts (xy 6 2) (xy 7 2) (xy 7 3) (xy 6 3))))))";
     design->object_keys.emplace(design->board.find("(footprint"), "U1");
     GuiPcb pcb;
@@ -222,6 +223,113 @@ TEST_CASE("The editor retains arcs, zone edges, polygon pads and holes", "[gpu2d
     CHECK_FALSE(pcb.has_visible_objects());
     CHECK(pcb.draw_order().empty());
     CHECK_FALSE(pcb.selected());
+}
+
+TEST_CASE("Dim keeps the selected net on top, hide filters picks and transparency blends copper", "[gpu2d][visual]") {
+    GuiQuickBoardScene s;
+    s.copper_layers = {"F.Cu", "In1.Cu", "B.Cu"};
+    s.tracks = {{1, 1, 7, 1, 1, 0, 1}, {3, 0, 3, 3, 1, 2, 42}, {1, 3, 2, 3, 1, 1, 3}};
+    s.vias = {{5, 3, 1, .25f, 1, 2, 42}};
+    GuiQuickPad pad;
+    pad.x = 7;
+    pad.y = 3;
+    pad.layer_idx = 2;
+    pad.net_id = 42;
+    s.pads.push_back(pad);
+    s.pours.push_back({1, {5, 0}, {7, 0}, {7, 2}, 3});
+    GuiLayerFilter filter;
+    filter.reset_for_scene(s);
+    auto u = parameters(s, filter, {4, 2, 16}, 128, 64);
+    u.palette[0] = {1, 0, 0, 1};
+    u.palette[1] = {0, 1, 0, 1};
+    u.palette[2] = {0, 0, 1, 1};
+    u.view[2] = 0;
+    u.highlight = {1, 1, 0, 1};
+    Batch b;
+    b.build(s);
+    Batch parallel;
+    parallel.build(s, 4);
+    const auto rev = b.revision();
+    Renderer r;
+    CanvasVisualModes modes;
+    const auto frame = [&] {
+        u.apply(modes);
+        const auto cpu = reference(b, u);
+        CHECK(reference(parallel, u) == cpu);
+        Image image;
+        REQUIRE(r.update(u));
+        REQUIRE(r.render(b, &image));
+        parity(image, cpu);
+#ifdef __APPLE__
+        if (metal_available()) REQUIRE(r.accelerated());
+#endif
+        CHECK(b.revision() == rev);
+        return cpu;
+    };
+    const auto normal = frame();
+    const auto uploads = r.buffer_rebuilds();
+    const auto hit = b.start_drag({3, 1}, 1, u);
+    REQUIRE(hit.hit);
+    CHECK(b.data()[*hit.hit].net_id == 1);
+    const auto crossing = 16 * 128 + 48;
+    CHECK(normal[crossing] == 0xff0000ff);
+    u.view[3] = 42;
+    modes.cycle();
+    const auto dim = frame();
+    CHECK(dim[crossing] == 0xff00ffff);          // back track above active red
+    CHECK(dim[16 * 128 + 24] == 0xff0000ff);    // active track stays bright
+    CHECK(dim[48 * 128 + 85] == 0xff00ffff);    // blind via annulus
+    CHECK(dim[48 * 128 + 112] == 0xff00ffff);   // pad
+    const auto grey = dim[48 * 128 + 24];
+    CHECK((grey & 255) > 0);
+    CHECK((grey & 255) == ((grey >> 8) & 255));
+    CHECK((grey & 255) == ((grey >> 16) & 255));
+    modes.cycle();
+    const auto hidden = frame();
+    CHECK(hidden[crossing] == normal[crossing]);
+    CHECK(hidden[48 * 128 + 112] == 0);
+    CHECK_FALSE(b.start_drag({7, 3}, 1, u).hit);
+    modes.cycle();
+    CHECK(modes.layers == LayerMode::Normal);
+    u.view[3] = 0;
+    modes.transparent = true;
+    CHECK(modes.alpha() == .55f);
+    for (const int opacity : {15, 55, 100}) {
+        modes.copper_percent = opacity;
+        const auto blended = frame();
+        CHECK(b.start_drag({3, 1}, 1, u) == hit);
+        CHECK((blended[crossing] & 255) == static_cast<unsigned>(255 * modes.alpha() + .5f));
+        CHECK((((blended[crossing] >> 16) & 255) > 0) == (opacity < 100));
+        CHECK(((blended[16 * 128 + 105] & 0xff00) > 0) == (opacity < 100)); // pour behind track
+    }
+    CHECK(r.buffer_rebuilds() == uploads);
+}
+
+TEST_CASE("Arc chords keep their net in dim mode and actual zone fills use copper opacity", "[gpu2d][visual]") {
+    auto pcb = editor_board();
+    const auto arc = pcb.camera().screen({2000, 1000});
+    pcb.pick(arc);
+    REQUIRE(pcb.selected());
+    CHECK(pcb.selected()->kind == GuiPcbKind::Arc);
+    CHECK(pcb.net_id(*pcb.selected()) == 1);
+    pcb.pick(arc, true);
+    CHECK_FALSE(pcb.selected());
+    Batch b;
+    REQUIRE(b.build(pcb));
+    Uniforms u;
+    u.view = {320, 320, 0, 1};
+    u.camera = {5, 5, 28, 1};
+    u.palette.fill({1, 0, 0, 1});
+    u.highlight = {0, 1, 0, 1};
+    CanvasVisualModes modes;
+    modes.cycle();
+    u.apply(modes);
+    const auto pixels = reference(b, u);
+    CHECK(pixels[48 * 320 + 76] == 0xff00ff00);
+    CHECK((pixels[76 * 320 + 244] >> 24) == 96);
+    modes.transparent = true;
+    u.apply(modes);
+    CHECK((reference(b, u)[76 * 320 + 244] >> 24) == 53);
 }
 
 #ifndef _WIN32
@@ -258,7 +366,7 @@ TEST_CASE("Metal draws the dense board and changes only uniforms", "[gpu2d][meta
     std::vector<double> frames, switches, drags, readbacks;
     for (unsigned i = 0; i < 121; ++i) {
         u.view[2] = i % 10;
-        u.mask[3] = i % 2;
+        u.mask[3] = i % 3;
         u.view[3] = 1 + i % 311;
         u.show((i + 1) % 10, false);
         bool ok = false;

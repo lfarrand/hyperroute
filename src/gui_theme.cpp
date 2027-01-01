@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_theme.hpp"
+#include "kr/gui_schematic_themes.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -406,6 +407,11 @@ std::string serialize_gui_user_prefs_json(const GuiUserPrefs& prefs) {
       << "  \"schema_version\": " << GuiUserPrefs::kSchemaVersion << ",\n"
       << "  \"theme_mode\": " << json_escape_str(gui_theme_mode_label(prefs.theme_mode)) << ",\n"
       << "  \"show_advanced\": " << (prefs.show_advanced ? "true" : "false") << ",\n"
+      << "  \"layer_mode\": " << static_cast<unsigned>(prefs.canvas.layers) << ",\n"
+      << "  \"crosshair\": " << (prefs.canvas.crosshair ? "true" : "false") << ",\n"
+      << "  \"transparent_2d\": " << (prefs.canvas.transparent ? "true" : "false") << ",\n"
+      << "  \"copper_percent\": " << std::clamp(prefs.canvas.copper_percent, 15, 100) << ",\n"
+      << "  \"schematic_theme\": " << prefs.canvas.schematic_theme << ",\n"
       << "  \"ui_zoom\": " << zoom_buf << ",\n"
       << "  \"onboarding\": " << json_escape_str(prefs.onboarding) << ",\n"
       << "  \"router_binary\": " << json_escape_str(prefs.router_binary) << ",\n"
@@ -453,6 +459,23 @@ bool parse_gui_user_prefs_json(std::string_view json_text, GuiUserPrefs& out, st
                 return false;
             }
             parsed.show_advanced = v.bool_val;
+        } else if (k == "crosshair" || k == "transparent_2d") {
+            if (v.kind != detail::JsonValue::Kind::Bool) {
+                error = k + " must be a boolean";
+                return false;
+            }
+            (k == "crosshair" ? parsed.canvas.crosshair : parsed.canvas.transparent) = v.bool_val;
+        } else if (k == "layer_mode" || k == "schematic_theme" || k == "copper_percent") {
+            const auto upper = k == "layer_mode" ? 2u : k == "copper_percent" ? 100u : schematic_themes().size() - 1;
+            if (v.kind != detail::JsonValue::Kind::Number || !(v.num_val >= (k == "copper_percent" ? 15 : 0) &&
+                v.num_val <= upper) || std::floor(v.num_val) != v.num_val) {
+                error = "invalid " + k;
+                return false;
+            }
+            const auto value = static_cast<unsigned>(v.num_val);
+            if (k == "layer_mode") parsed.canvas.layers = static_cast<LayerMode>(value);
+            else if (k == "schematic_theme") parsed.canvas.schematic_theme = value;
+            else parsed.canvas.copper_percent = static_cast<int>(value);
         } else if (k == "ui_zoom") {
             if (v.kind != detail::JsonValue::Kind::Number || !std::isfinite(v.num_val) || v.num_val <= 0.0) {
                 error = "ui_zoom must be a positive number";

@@ -3,6 +3,7 @@
 #include "gui_schematic_view.hpp"
 
 #include "gui_dialogs.hpp"
+#include "kr/gui_schematic_themes.hpp"
 #include "gui_runner.hpp"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
@@ -32,6 +33,11 @@ ImU32 ink(Ink i, const GuiThemeTokens& theme) {
     case Ink::Label: return color(theme.text_primary);
     default: return color(theme.text_secondary);
     }
+}
+
+ImU32 text_ink(const Text& t, const GuiThemeTokens& theme) {
+    // Local net names carry the wire ink in the schematic model.
+    return t.ink == Ink::Wire ? color(theme.accent_primary) : ink(t.ink, theme);
 }
 
 void draw_text(ImDrawList& list, ImVec2 p, const Text& t, double scale, ImU32 col) {
@@ -91,7 +97,8 @@ ImU32 tint(GuiCrossProbe::Color rgb, ImU32 base, const GuiCrossProbe& probe) {
     return base;
 }
 
-void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
+void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, CanvasVisualModes& modes,
+                  std::span<const Vec2> markers_um) {
     const auto& pcb = probe.pcb();
     if (ImGui::BeginCombo("Layers", pcb.layers().empty() ? "None" : pcb.layers()[pcb.active()].c_str())) {
         for (std::size_t i = 0; i < pcb.layers().size(); ++i) {
@@ -108,12 +115,15 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
                            ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
     const auto& io = ImGui::GetIO();
     const Vec2 pixel{io.MousePos.x - tl.x, io.MousePos.y - tl.y};
-    if (ImGui::IsItemHovered() && io.MouseWheel) probe.zoom_board(pixel, io.MouseWheel);
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) canvas_shortcuts(modes, true);
+    if (hovered && io.MouseWheel) probe.zoom_board(pixel, io.MouseWheel);
     if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
         ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
         (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
         probe.pan_board({io.MouseDelta.x, io.MouseDelta.y});
-    if (ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space)) probe.pick_board(pixel, io.KeyCtrl);
+    if (ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space))
+        probe.pick_board(pixel, io.KeyCtrl, modes.layers == LayerMode::Hide);
     auto& list = *ImGui::GetWindowDrawList();
     const ImVec2 br{tl.x + size.x, tl.y + size.y};
     list.PushClipRect(tl, br, true);
@@ -126,7 +136,18 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
     for (auto id : pcb.draw_order()) {
         const auto& obj = pcb.object(id);
         const auto& s = obj.shape;
-        const auto col = tint(probe.highlight(obj), color(theme.accent_secondary_fg), probe);
+        const bool active = pcb.visible(pcb.active()) && std::ranges::find(obj.layers, pcb.active()) != obj.layers.end();
+        if (!active && modes.layers == LayerMode::Hide && obj.kind != GuiPcbKind::Edge) continue;
+        const auto rgb = probe.highlight(obj);
+        const auto c = theme.accent_secondary_fg;
+        const auto base = copper_color({c.r, c.g, c.b, c.a}, active, modes.layers,
+            probe.dim && probe.focus().has_value(), false, {});
+        auto col = modes.layers == LayerMode::Normal || rgb ? tint(rgb, color(c), probe)
+            : color({base[0], base[1], base[2], base[3]});
+        if (modes.transparent && obj.kind != GuiPcbKind::Edge) {
+            const auto opacity = static_cast<ImU32>((col >> IM_COL32_A_SHIFT) * modes.alpha());
+            col = (col & ~IM_COL32_A_MASK) | (opacity << IM_COL32_A_SHIFT);
+        }
         if (obj.kind == GuiPcbKind::Part) {
             list.AddCircle(point(s.a), 4, col, 0, 2);
         } else if (s.kind == Shape::Kind::Polygon) {
@@ -151,11 +172,13 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
             focus = point({(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2});
         }
     }
+    if (hovered && modes.crosshair) draw_crosshair(list, tl, br, io.MousePos);
     if (focus) list.AddCircle(*focus, 8, color(theme.focus_ring), 0, 2);
+    for (auto p : markers_um) draw_drc_marker(list, point(p));
     list.PopClipRect();
 }
 
-void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
+void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, CanvasVisualModes& modes) {
     auto& viewer = probe.viewer();
     auto& sheet = viewer.current();
     const auto tl = ImGui::GetCursorScreenPos();
@@ -167,9 +190,11 @@ void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
     const Point center{tl.x + size.x * 0.5, tl.y + size.y * 0.5};
     const auto& io = ImGui::GetIO();
     const Point cursor = Point{io.MousePos.x, io.MousePos.y} - center;
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) canvas_shortcuts(modes, false);
     auto& camera = sheet.camera;
     if (!camera.scale) sheet.fit({size.x, size.y});
-    if (ImGui::IsItemHovered() && io.MouseWheel != 0)
+    if (hovered && io.MouseWheel != 0)
         camera.zoom(cursor, std::pow(1.25, io.MouseWheel));
     if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(1) || ImGui::IsMouseDragging(2)))
         camera.center = camera.center - Point{io.MouseDelta.x, io.MouseDelta.y} * (1 / camera.scale);
@@ -200,11 +225,12 @@ void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
         const auto p = pixel(pin.contact);
         const bool selected = &pin == viewer.selected() || (probe.focus() && probe.focus()->pin == key);
         const auto rgb = probe.highlight(key);
-        const auto col = tint(rgb, color(selected ? theme.focus_ring : theme.accent_secondary_fg), probe);
+        const auto col = tint(rgb, color(selected ? theme.focus_ring : theme.accent_subtle_fg), probe);
         list.AddCircle(p, selected ? 6.0f : std::clamp(static_cast<float>(0.25 * camera.scale), 1.0f, 4.0f), col);
         if (selected || rgb) list.AddLine(p, pixel(pin.body), col, 3);
     }
-    for (auto& t : sheet.texts) draw_text(list, pixel(t.at), t, camera.scale, tint(0, ink(t.ink, theme), probe));
+    for (auto& t : sheet.texts) draw_text(list, pixel(t.at), t, camera.scale, tint(0, text_ink(t, theme), probe));
+    if (hovered && modes.crosshair) draw_crosshair(list, tl, br, io.MousePos);
     if (sheet.strokes.empty() && sheet.texts.empty())
         list.AddText({tl.x + 12, tl.y + 12}, color(theme.text_secondary),
                      sheet.issues.empty() ? "This sheet is empty." : "No graphics to show. Check the sheet list.");
@@ -213,7 +239,8 @@ void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
 
 }  // namespace
 
-void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
+void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme, CanvasVisualModes& modes,
+                      std::span<const Vec2> markers_um) {
     auto& viewer = probe.viewer();
     ImGui::BeginDisabled(viewer.current().path == viewer.sheets().front().path);
     if (ImGui::Button("Return to parent")) viewer.back();
@@ -287,12 +314,12 @@ void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme) {
                                pin->number.c_str(), pin->name.c_str());
         else ImGui::TextWrapped("%s   |   Sheet pin %s", pin->reference.c_str(), pin->name.c_str());
     } else ImGui::TextDisabled("No pin selected");
-    canvas(probe, theme);
+    canvas(probe, theme, modes);
     ImGui::EndChild();
     if (linked) {
         ImGui::SameLine();
         ImGui::BeginChild("##PCB", {}, ImGuiChildFlags_Borders);
-        board_canvas(probe, theme);
+        board_canvas(probe, theme, modes, markers_um);
         ImGui::EndChild();
     }
 }
@@ -436,7 +463,7 @@ static bool inspector_fits(float width, bool library) {
     return width > (library ? 2 : 1) * schematic_side_width(width) + 19 * ImGui::GetFontSize();
 }
 
-void GuiSchematicView::toolbar() {
+void GuiSchematicView::toolbar(CanvasVisualModes& modes) {
     auto& e = editor_;
     const auto& io = ImGui::GetIO();
     const bool keys = !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
@@ -495,6 +522,25 @@ void GuiSchematicView::toolbar() {
     if (!split_) {
         place(button_width("Fit"));
         if (ImGui::Button("Fit")) e.sheet().camera.scale = 0;
+    }
+    const auto& themes = schematic_themes();
+    const float theme_width = button_width("High-Contrast Obsidian") + ImGui::GetFrameHeight();
+    place(theme_width, true);
+    ImGui::SetNextItemWidth(theme_width);
+    if (ImGui::BeginCombo("##SheetTheme", themes.at(modes.schematic_theme).name)) {
+        for (unsigned i = 0; i < themes.size(); ++i)
+            if (ImGui::Selectable(themes[i].name, modes.schematic_theme == i)) modes.schematic_theme = i;
+        ImGui::EndCombo();
+    }
+    place(button_width("Crosshair (F8)") + ImGui::GetFrameHeight());
+    ImGui::Checkbox("Crosshair (F8)", &modes.crosshair);
+    if (split_) {
+        place(button_width("PCB view"));
+        if (ImGui::Button("PCB view")) ImGui::OpenPopup("##ProbeView");
+        if (ImGui::BeginPopup("##ProbeView")) {
+            pcb_visual_controls(modes);
+            ImGui::EndPopup();
+        }
     }
     place(button_width("Close"), true);
     if (ImGui::Button("Close")) {
@@ -856,7 +902,7 @@ void GuiSchematicView::inspector() {
     }
 }
 
-void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
+void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme, CanvasVisualModes& modes) {
     auto& e = editor_;
     const auto tl = ImGui::GetCursorScreenPos(), size = ImGui::GetContentRegionAvail();
     if (size.x < 1 || size.y < 1) return;
@@ -865,6 +911,7 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
     const auto& io = ImGui::GetIO();
     const bool hovered = ImGui::IsItemHovered();
+    if (hovered) canvas_shortcuts(modes, false);
     const Point center{tl.x + size.x * 0.5, tl.y + size.y * 0.5};
     const Point cursor = Point{io.MousePos.x, io.MousePos.y} - center;
     const auto ensure_camera = [&] {
@@ -938,9 +985,9 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
             draw_stroke(list, stroke, points, theme, cam.scale);
         }
         for (const auto& pin : scene.pins)
-            list.AddCircle(pixel(pin.contact + preview(pin.symbol_id)), 2.5f, color(theme.accent_secondary_fg));
+            list.AddCircle(pixel(pin.contact + preview(pin.symbol_id)), 2.5f, color(theme.accent_subtle_fg));
         for (const auto& t : scene.texts)
-            draw_text(list, pixel(t.at + preview(t.style.id)), t, cam.scale, ink(t.ink, theme));
+            draw_text(list, pixel(t.at + preview(t.style.id)), t, cam.scale, text_ink(t, theme));
     };
     draw(sheet, {});
     const auto accent = color(theme.focus_ring);
@@ -986,6 +1033,8 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
         }
         list.AddCircle(end, snap_.contact == Editor::Contact::Grid ? 4.0f : 8.0f, accent, 0, 2);
     }
+    if (hovered && modes.crosshair)
+        draw_crosshair(list, tl, br, e.tool() == Tool::Select ? io.MousePos : pixel(snap_.at));
     if (const auto index = e.document().selection()) {
         const auto& m = e.document().markers().at(*index);
         if (sheet.path == m.sheet.uuid_path)
@@ -998,7 +1047,8 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     list.PopClipRect();
 }
 
-void GuiSchematicView::render(const GuiThemeTokens& theme) {
+void GuiSchematicView::render(const GuiThemeTokens& theme, CanvasVisualModes& modes,
+                              std::span<const Vec2> markers_um) {
     constexpr auto title = "Schematic Editor";
     if (ImGui::Button("Schematic Editor") || closing_) ImGui::OpenPopup(title);
     const auto* viewport = ImGui::GetMainViewport();
@@ -1015,7 +1065,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
     if (std::exchange(closing_, false)) request_ = Request::Discard;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {1.5f * gap, 1.5f * gap});
-    toolbar();
+    toolbar(modes);
     if (!split_) {
         if (const auto cmd = schematic::draw_subsheet_breadcrumbs(editor_, subsheet_nav_, subsheet_dialog_)) {
             attempt([&] {
@@ -1042,7 +1092,8 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         if (ImGui::SmallButton("Dismiss")) error_.clear();
     }
     ImGui::Separator();
-    if (split_) draw_cross_probe(probe_, theme);
+    const auto palette = schematic_themes().at(modes.schematic_theme).canvas();
+    if (split_) draw_cross_probe(probe_, palette, modes, markers_um);
     else {
         const float em = ImGui::GetFontSize();
         const auto region = ImGui::GetContentRegionAvail();
@@ -1080,7 +1131,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const float width = ImGui::GetContentRegionAvail().x - (right ? side + ImGui::GetStyle().ItemSpacing.x : 0);
         ImGui::BeginChild("##EditSheet", {std::max(width, em * 9), height}, ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar);
-        edit_canvas(theme);
+        edit_canvas(palette, modes);
         ImGui::EndChild();
         if (right) {
             ImGui::SameLine();

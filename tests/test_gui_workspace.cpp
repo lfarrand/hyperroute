@@ -8,6 +8,12 @@
 #include <random>
 #include "imgui_internal.h"
 #include "gui_icon.hpp"
+#include "kr/gui_schematic_themes.hpp"
+#include <set>
+#ifdef __APPLE__
+#define GLFW_INCLUDE_NONE
+#include <GLFW/glfw3.h>
+#endif
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -181,7 +187,22 @@ TEST_CASE_METHOD(Workspace, "The schematic workspace places, selects and undoes 
     REQUIRE(canvas);
     CHECK(view.editor().objects().empty());
     const auto center = canvas->InnerRect.GetCenter();
+    io.AddMousePosEvent(center.x + 3, center.y + 2);
+    key(ImGuiKey_F8);
     key(ImGuiKey_A);
+    std::vector<ImVec2> green;
+    for (const auto& v : canvas->DrawList->VtxBuffer)
+        if (v.col == IM_COL32(0, 255, 0, 255)) green.push_back(v.pos);
+    REQUIRE(green.size() == 8);
+    // With an empty sheet the snap point is the nearest grid intersection.
+    const auto& camera = view.editor().sheet().camera;
+    const auto grid = view.editor().grid();
+    const auto snapped = [&](double mouse, double mid, double world) {
+        const auto q = world + (mouse - mid) / camera.scale;
+        return std::floor(mid + (std::round(q / grid) * grid - world) * camera.scale);
+    };
+    CHECK(green[4].x == snapped(io.MousePos.x, (green[0].x + green[2].x) / 2, camera.center.x));
+    CHECK(green[0].y == snapped(io.MousePos.y, (green[4].y + green[6].y) / 2, camera.center.y));
     REQUIRE(view.editor().tool() == kr::GuiSchematicEditor::Tool::Component);
     key(ImGuiKey_R);
     tap(center);
@@ -209,6 +230,191 @@ struct WorkspaceTemp {
     WorkspaceTemp() { REQUIRE(std::filesystem::create_directory(dir)); }
     ~WorkspaceTemp() { std::error_code ec; std::filesystem::remove_all(dir, ec); }
 };
+
+TEST_CASE_METHOD(Workspace, "All schematic palettes meet AA and reopen with the saved canvas modes", "[visual]") {
+    using namespace kr;
+    const WorkspaceTemp temp;
+    const auto path = gui_path_text(temp.dir / "prefs.json");
+    GuiUserPrefs prefs;
+    std::string error;
+    REQUIRE(parse_gui_user_prefs_json("{}", prefs, error));
+    CHECK(prefs.canvas == CanvasVisualModes{});
+    for (const auto* bad : {R"({"layer_mode":3})", R"({"layer_mode":1.5})", R"({"schematic_theme":8})",
+                            R"({"crosshair":1})", R"({"transparent_2d":"no"})", R"({"copper_percent":14})"})
+        CHECK_FALSE(parse_gui_user_prefs_json(bad, prefs, error));
+    std::set<std::string> names, backgrounds;
+    prefs.canvas.crosshair = prefs.canvas.transparent = true;
+    prefs.canvas.copper_percent = 32;
+    for (const auto& palette : schematic_themes()) {
+        CAPTURE(palette.name);
+        const auto t = palette.canvas();
+        CHECK(names.insert(palette.name).second);
+        CHECK(backgrounds.insert(t.canvas_bg.hex()).second);
+        CHECK(t.canvas_bg.relative_luminance() < .05);
+        for (auto ink : {t.status_ok_fg, t.accent_subtle_fg, t.accent_secondary_fg, t.text_primary,
+                         t.accent_primary, t.focus_ring}) {
+            CAPTURE(ink.hex());
+            CHECK(ink.a == 1);
+            CHECK(gui_contrast_ratio(ink, t.canvas_bg) >= 4.5);
+            CHECK(gui_contrast_ratio(ink, t.card_elevated_bg) >= 4.5);
+        }
+        prefs.canvas.cycle();
+        REQUIRE(save_gui_user_prefs(path, prefs, error));
+        auto restarted = std::make_unique<GuiApp>();
+        restarted->initialize({}, path, true);
+        CHECK(restarted->canvas_modes() == prefs.canvas);
+        ++prefs.canvas.schematic_theme;
+    }
+    CHECK(names.size() == 8);
+}
+
+// Keep the presentation context alive until the app releases its textures.
+struct Desktop {
+#ifdef __APPLE__
+    GLFWwindow* window = nullptr;
+    Desktop() {
+        if (!GENERATE(false, true)) return;
+        if (!glfwInit()) SKIP("No desktop display");
+        glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MAJOR, 3);
+        glfwWindowHint(GLFW_CONTEXT_VERSION_MINOR, 3);
+        glfwWindowHint(GLFW_OPENGL_PROFILE, GLFW_OPENGL_CORE_PROFILE);
+        glfwWindowHint(GLFW_OPENGL_FORWARD_COMPAT, GLFW_TRUE);
+        window = glfwCreateWindow(100, 100, "Canvas", nullptr, nullptr);
+        if (!window) {
+            glfwTerminate();
+            SKIP("No OpenGL window for Metal presentation");
+        }
+        glfwMakeContextCurrent(window);
+        kr::gpu2d::desktop_context(window);
+    }
+    ~Desktop() {
+        if (!window) return;
+        kr::gpu2d::desktop_context(nullptr);
+        glfwDestroyWindow(window);
+        glfwTerminate();
+    }
+#endif
+};
+struct BoardWorkspace : Desktop, Workspace {};
+
+TEST_CASE_METHOD(BoardWorkspace, "The PCB keyboard cycle leaves picks and the red violation ring intact", "[visual]") {
+    using kr::LayerMode;
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    frame();
+    click(60, 110);
+    const auto& pcb = app.pcb();
+    const auto origin = canvas_origin();
+    const auto pad = pcb.camera().screen({10500, 9000});
+    const auto x = origin.x + static_cast<float>(pad.x), y = origin.y + static_cast<float>(pad.y);
+    click(x, y);
+    REQUIRE(pcb.selected());
+    REQUIRE(pcb.net_id(*pcb.selected()) > 0);
+    app.set_drc_markers(pcb.revision(), {{10500, 9000}});
+    app.set_drc_markers(pcb.revision() + 1, {});
+    const auto geometry = pcb.geometry_key();
+    const auto key = [&](ImGuiKey k, bool shift = false) {
+        io.AddKeyEvent(ImGuiMod_Shift, shift);
+        io.AddKeyEvent(k, true);
+        frame();
+        io.AddKeyEvent(k, false);
+        io.AddKeyEvent(ImGuiMod_Shift, false);
+        frame();
+        frame();
+    };
+    const auto count = [&](const char* pane, ImU32 col) {
+        int n = 0;
+        for (const auto& v : find_pane(pane)->DrawList->VtxBuffer) if (v.col == col) ++n;
+        return n;
+    };
+    key(ImGuiKey_F8);
+    REQUIRE(app.canvas_modes().crosshair);
+    for (const auto mode : {LayerMode::Dim, LayerMode::Hide, LayerMode::Normal, LayerMode::Dim}) {
+        key(ImGuiKey_S, true);
+        CHECK(app.canvas_modes().layers == mode);
+        CHECK(count("##Board2D", IM_COL32(255, 82, 82, 255)) > 0);
+        CHECK(count("##Board2D", IM_COL32(0, 255, 0, 255)) == 8);
+        click(x, y);
+        CHECK(pcb.geometry_key() == geometry);
+        REQUIRE(pcb.selected());
+        CHECK(pcb.selected()->kind == kr::GuiPcbKind::Pad);
+    }
+    key(ImGuiKey_Escape);
+    CHECK(app.canvas_modes().layers == LayerMode::Normal);
+    tap("##Board2D", "View##PCB");
+    REQUIRE_FALSE(context->OpenPopupStack.empty());
+    tap(context->OpenPopupStack.back().Window->Name, "Transparent 2D");
+    CHECK(app.canvas_modes().transparent);
+    click(x, y);
+    click(x, y);
+    REQUIRE(pcb.selected());
+    CHECK(pcb.selected()->kind == kr::GuiPcbKind::Pad);
+    app.set_app_mode(kr::GuiAppMode::QuickStart);
+    app.set_quick_split_mode(kr::GuiQuickSplitMode::Only2D);
+    for (int i = 0; i < 5; ++i) frame();
+    const auto center = find_pane("##Quick2DPane")->InnerRect.GetCenter();
+    click(center.x, center.y);
+    key(ImGuiKey_S, true);
+    CHECK(app.canvas_modes().layers == LayerMode::Dim);
+    CHECK(count("##Quick2DPane", IM_COL32(255, 82, 82, 255)) > 0);
+    CHECK(count("##Quick2DPane", IM_COL32(0, 255, 0, 255)) == 8);
+    tap("##Quick2DPane", "View##PCB");
+    REQUIRE_FALSE(context->OpenPopupStack.empty());
+    tap(context->OpenPopupStack.back().Window->Name, "Active layer");
+    REQUIRE(context->OpenPopupStack.Size == 2);
+    tap(context->OpenPopupStack.back().Window->Name, "B.Cu");
+    click(center.x, center.y);
+    key(ImGuiKey_S, true);
+    CHECK(app.canvas_modes().layers == LayerMode::Hide);
+}
+
+TEST_CASE_METHOD(Workspace, "The schematic toolbar changes only the sheet palette and saves it", "[visual]") {
+    const WorkspaceTemp temp;
+    const auto path = kr::gui_path_text(temp.dir / "prefs.json");
+    app.initialize({}, path, true);
+    app.suppress_setup();
+    REQUIRE(app.open_quick_board("native-front.kicad_pcb"));
+    app.set_app_mode(kr::GuiAppMode::QuickStart);
+    frame();
+    frame();
+    const auto chrome = app.tokens().canvas_bg.hex();
+    tap("##QuickHeaderBar", "Schematic Editor");
+    tap("Schematic Editor", "##SheetTheme");
+    REQUIRE(context->OpenPopupStack.Size >= 2);
+    tap(context->OpenPopupStack.back().Window->Name, "Tokyo Night");
+    CHECK(app.canvas_modes().schematic_theme == 4);
+    CHECK(app.tokens().canvas_bg.hex() == chrome);
+    tap("Schematic Editor", "Crosshair (F8)");
+    CHECK(app.canvas_modes().crosshair);
+    auto restarted = std::make_unique<kr::GuiApp>();
+    restarted->initialize({}, path, true);
+    CHECK(restarted->canvas_modes() == app.canvas_modes());
+    tap("Schematic Editor", "Split PCB Cross-Probe");
+    tap("Schematic Editor", "PCB view");
+    REQUIRE(context->OpenPopupStack.Size >= 2);
+    tap(context->OpenPopupStack.back().Window->Name, "Transparent 2D");
+    CHECK(app.canvas_modes().transparent);
+}
+
+TEST_CASE_METHOD(Workspace, "Crosshair spans the viewport on physical pixels and creates no item", "[visual]") {
+    io.DisplayFramebufferScale = {2, 2};
+    ImGui::NewFrame();
+    auto& list = *ImGui::GetBackgroundDrawList();
+    const auto last = context->LastItemData.ID;
+    kr::draw_crosshair(list, {20, 40}, {330, 490}, {123.74f, 88.28f});
+    CHECK(context->LastItemData.ID == last);
+    REQUIRE(list.VtxBuffer.Size == 8);
+    for (const auto& v : list.VtxBuffer) CHECK(v.col == IM_COL32(0, 255, 0, 255));
+    CHECK(list.VtxBuffer[0].pos.x == 20);
+    CHECK(list.VtxBuffer[0].pos.y == 88);
+    CHECK(list.VtxBuffer[2].pos.x == 330);
+    CHECK(list.VtxBuffer[2].pos.y == 88.5f);
+    CHECK(list.VtxBuffer[4].pos.x == 123.5f);
+    CHECK(list.VtxBuffer[4].pos.y == 40);
+    CHECK(list.VtxBuffer[6].pos.x == 124);
+    CHECK(list.VtxBuffer[6].pos.y == 490);
+    ImGui::Render();
+}
 
 TEST_CASE("IPC registration resolves bare commands and installs the standard plugin binary", "[onboarding]") {
     namespace fs = std::filesystem;

@@ -668,6 +668,7 @@ add_library(kr_core STATIC
   src/gui_xray_view.cpp
   include/kr/gui_xray_view.hpp
   src/gui_theme.cpp
+  src/gui_schematic_themes.cpp
   src/gui_theme_custom.cpp
   src/gui_telemetry_tokens.cpp
 )
@@ -1178,7 +1179,7 @@ if(KR_BUILD_GUI)
     target_link_libraries(kr_imgui PUBLIC glfw OpenGL::GL)
   endif()
 
-  add_library(kr_gui_gpu_2d OBJECT src/gui_gpu_2d_renderer.cpp include/kr/gui_gpu_2d_renderer.hpp)
+  add_library(kr_gui_gpu_2d OBJECT src/gui_canvas_visual_modes.cpp src/gui_gpu_2d_renderer.cpp include/kr/gui_gpu_2d_renderer.hpp)
   target_include_directories(kr_gui_gpu_2d PRIVATE include)
   target_link_libraries(kr_gui_gpu_2d PUBLIC kr_imgui)
   if(APPLE)

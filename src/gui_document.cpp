@@ -736,7 +736,7 @@ void GuiCrossProbe::pick_sheet(schematic::Point cursor, double tolerance, bool a
     from_pin({sheet(), hits.front()}, add);
 }
 
-void GuiCrossProbe::pick_board(Vec2 pixel, bool add) {
+void GuiCrossProbe::pick_board(Vec2 pixel, bool add, bool active_only) {
     const auto& camera = pcb_.camera();
     if (!camera.contains(pixel)) return;
     const auto world = camera.world(pixel);
@@ -747,6 +747,8 @@ void GuiCrossProbe::pick_board(Vec2 pixel, bool add) {
     for (auto id : pcb_.draw_order()) {
         const auto& obj = pcb_.object(id);
         if (obj.kind == GuiPcbKind::Edge) continue;
+        if (active_only && (!pcb_.visible(pcb_.active()) ||
+            std::ranges::find(obj.layers, pcb_.active()) == obj.layers.end())) continue;
         const int rank = obj.kind == GuiPcbKind::Zone ? 0 : obj.kind == GuiPcbKind::Part ? 1 :
                          obj.kind == GuiPcbKind::Pad ? 3 : 2;
         const auto distance = dist_point_shape(world, obj.shape) * camera.scale;

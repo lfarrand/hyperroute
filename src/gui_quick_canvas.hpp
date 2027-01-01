@@ -30,6 +30,8 @@ struct GuiQuickViewState {
     GuiQuickBoardScene scene;
     gpu2d::Renderer renderer;
     GuiLayerFilter filter;
+    unsigned active_layer = 0;
+    std::vector<Vec2> drc_markers_um;
     GuiQuickBoardSync sync;
     GuiCamera2D cam2d;
     GuiCamera3D cam3d;
@@ -54,7 +56,7 @@ struct GuiQuickCallbacks {
 };
 
 void gui_render_quick_start_body(
-    GuiQuickViewState& qstate,
+    GuiQuickViewState& qstate, CanvasVisualModes& modes,
     const GuiThemeTokens& tokens,
     const GuiFonts& fonts,
     float ui_scale,

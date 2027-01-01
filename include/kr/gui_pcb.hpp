@@ -54,7 +54,8 @@ public:
     const auto& objects() const { return objects_; }
     const auto& geometry_key() const { return geometry_key_; }
     const GuiPcbObject& object(std::size_t id) const { return objects_.at(id); }
-    void pick(Vec2 pixel);
+    int net_id(const GuiPcbObject& object) const;
+    void pick(Vec2 pixel, bool active_only = false);
     void clear_selection() { selection_.reset(); }
     const GuiPcbObject* selected() const;
     std::vector<std::size_t> selection_shapes() const;

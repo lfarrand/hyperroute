@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/gui_canvas_visual_modes.hpp"
 #include <cstdint>
 #include <string>
 #include <string_view>
@@ -138,6 +139,7 @@ struct GuiUserPrefs {
     std::string onboarding;
     std::vector<std::string> recent_inputs;
     std::vector<std::string> recent_presets;
+    CanvasVisualModes canvas;
 };
 
 void gui_prefs_record_recent(std::vector<std::string>& list, const std::string& path,

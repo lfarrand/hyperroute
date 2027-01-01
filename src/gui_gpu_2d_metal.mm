@@ -66,7 +66,7 @@ class Metal final : public Device {
     id<MTLBuffer> params_ = [gpu_ newBufferWithLength:sizeof(Uniforms) options:MTLResourceStorageModeShared];
     id<MTLTexture> target_ = nil;
     NSUInteger count_ = 0;
-    bool active_ = false;
+    unsigned passes_ = 1;
 
 public:
     bool init() {
@@ -113,7 +113,7 @@ public:
                 d.storageMode = MTLStorageModeShared;
                 target_ = [gpu_ newTextureWithDescriptor:d];
             }
-            active_ = u.view[2] < 64;
+            passes_ = u.passes();
             memcpy(params_.contents, &u, sizeof(u));
             return target_ != nil;
         }
@@ -134,10 +134,9 @@ public:
                 [encoder setRenderPipelineState:pipeline_];
                 [encoder setVertexBuffer:instances_ offset:0 atIndex:0];
                 [encoder setVertexBuffer:params_ offset:0 atIndex:1];
-                [encoder drawPrimitives:MTLPrimitiveTypeTriangle vertexStart:0 vertexCount:6 instanceCount:count_];
-                if (active_)
+                for (unsigned passIndex = 0; passIndex < passes_; ++passIndex)
                     [encoder drawPrimitives:MTLPrimitiveTypeTriangle
-                                vertexStart:6
+                                vertexStart:passIndex * 6
                                 vertexCount:6
                               instanceCount:count_];
             }

@@ -858,9 +858,24 @@ The panel on the right shows the active layer by name, even if you hide it.
 - To see the net or area data, click a track, arc, via or zone.
 - To clear the selection, click an empty position.
 
-The view shows copper layers, zone boundaries and cutouts, and the board edges.
+The view shows copper layers, saved zone fills, zone boundaries and cutouts, and the board edges.
 The active layer has priority where tracks cross. A click in a zone away from copper selects the zone.
 The inspector shows net and area data for reference only.
+
+Use **View** above the 2D canvas in Local Board or Quick Start. In Quick Start, set
+**Active layer** in this menu. With the pointer over the board, press **Shift+S** to cycle
+through **Normal**, **Grey inactive** and **Hide inactive**. Press **Esc** to return to
+Normal. Grey inactive keeps the active layer bright. Click a track, arc, pad or via to
+highlight its net across the visible layers. Hide inactive limits copper picks to the
+active layer. The layer check boxes keep their settings. DRC markers stay visible.
+
+Select **Transparent 2D** to see overlapping copper. Set **Copper opacity** from 15% to
+100%. The default is 55%. A click still gives priority to the active layer.
+
+Press **F8** over either canvas to switch the solid green crosshair on or off. It follows
+the pointer and uses the snapped location when placing schematic objects. The Schematic
+Editor toolbar has the same switch and a list of eight dark canvas themes. The initial
+theme is **Altium Midnight**. The canvas settings are saved with your local preferences.
 
 - To change a board property, enter its name and value on the left. Select **Preview**.
 - To change an unlocked part, select it. Change its **Value** field in the inspector. Select **Preview value**.

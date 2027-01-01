@@ -51,7 +51,7 @@ bool q_zoom_mod_held(const ImGuiIO& io) {
 #endif
 }
 
-void render_quick_2d_pane(GuiQuickViewState& qstate,
+void render_quick_2d_pane(GuiQuickViewState& qstate, CanvasVisualModes& modes,
                           const GuiThemeTokens& tokens,
                           const GuiFonts& fonts,
                           float s,
@@ -69,6 +69,22 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     if (fonts.bold) ImGui::PushFont(fonts.bold);
     ImGui::TextColored(q_imvec4(tokens.text_primary), "2D Layout");
     if (fonts.bold) ImGui::PopFont();
+    const auto& layers = qstate.scene.copper_layers;
+    if (qstate.active_layer >= layers.size()) qstate.active_layer = 0;
+    ImGui::SameLine();
+    if (ImGui::SmallButton("View##PCB")) ImGui::OpenPopup("##PCBView");
+    if (ImGui::BeginPopup("##PCBView")) {
+        if (!layers.empty() && ImGui::BeginCombo("Active layer", layers[qstate.active_layer].c_str())) {
+            for (unsigned i = 0; i < layers.size(); ++i)
+                if (ImGui::Selectable(layers[i].c_str(), i == qstate.active_layer)) {
+                    qstate.active_layer = i;
+                    qstate.filter.copper_visible.at(i) = true;
+                }
+            ImGui::EndCombo();
+        }
+        pcb_visual_controls(modes);
+        ImGui::EndPopup();
+    }
     const char* hint_2d = "Drag: pan  |  Scroll: zoom  |  Double-click: fit";
     const float hint_w = ImGui::CalcTextSize(hint_2d).x;
     const float title_end = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
@@ -102,6 +118,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     const bool active = ImGui::IsItemActive();
     const ImGuiIO& io = ImGui::GetIO();
 
+    if (hovered) canvas_shortcuts(modes, true);
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
         qstate.fit_2d = true;
         qstate.cam2d.fit(qstate.scene, cv_w, cv_h);
@@ -170,14 +187,27 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         press = Vec2{p.x, p.y};
     }
     const auto texture = qstate.renderer.quick(scene, filter, qstate.cam2d,
-        static_cast<unsigned>(cv_w), static_cast<unsigned>(cv_h), press);
+        static_cast<unsigned>(cv_w), static_cast<unsigned>(cv_h), press, modes, qstate.active_layer);
     if (texture) gpu2d::paint(dl, texture, cv_x, cv_y, cv_w, cv_h);
 
-    // 2. Copper tracks bottom-to-top so F.Cu draws on top
-    const int num_layers = static_cast<int>(scene.copper_layers.size());
-    for (int lyr = texture ? -1 : num_layers - 1; lyr >= 0; --lyr) {
-        if (!filter.is_copper_visible(lyr)) continue;
-        const ImU32 col = q_layer_u32(gui_copper_layer_color(scene.copper_layers[static_cast<std::size_t>(lyr)], lyr));
+    const auto selected = qstate.renderer.selected_net();
+    const int front = static_cast<int>(qstate.active_layer);
+    const int num_layers = static_cast<int>(layers.size());
+    const auto visible = [&](int layer) {
+        return layer >= 0 && layer < num_layers && filter.is_copper_visible(layer) && (modes.layers != LayerMode::Hide || layer == front);
+    };
+    const auto copper = [&](int layer, int net, float opacity = 1.f) {
+        const auto c = gui_copper_layer_color(layers.at(static_cast<std::size_t>(layer)), layer);
+        const auto tint = copper_color({c.r / 255.f, c.g / 255.f, c.b / 255.f, modes.transparent ? 1.f : c.a / 255.f},
+            layer == front, modes.layers, selected != 0, net > 0 && selected == static_cast<unsigned>(net),
+            gpu2d::Uniforms{}.highlight);
+        return ImGui::ColorConvertFloat4ToU32({tint[0], tint[1], tint[2], tint[3] * opacity * modes.alpha()});
+    };
+
+    // 2. Paint the active layer last in the direct ImGui fallback too.
+    for (int i = texture ? -1 : num_layers; i >= 0; --i) {
+        const int lyr = i ? i - 1 : front;
+        if ((i && lyr == front) || !visible(lyr)) continue;
         if (filter.show_pours) {
             const auto project = [&](GuiVec2 point) {
                 const auto p = qstate.cam2d.world_to_screen(point.x, point.y, cv_x, cv_y, cv_w, cv_h);
@@ -189,7 +219,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
             for (const auto& tri : scene.pours)
                 if (tri.layer == lyr)
                     dl->AddTriangleFilled(project(tri.a), project(tri.b), project(tri.c),
-                                          (col & ~IM_COL32_A_MASK) | (90u << IM_COL32_A_SHIFT));
+                                          copper(lyr, tri.net_id, .375f));
             dl->Flags = flags;
         }
         for (const auto& tr : scene.tracks) {
@@ -197,7 +227,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
             const GuiVec2 a = qstate.cam2d.world_to_screen(tr.x1, tr.y1, cv_x, cv_y, cv_w, cv_h);
             const GuiVec2 b = qstate.cam2d.world_to_screen(tr.x2, tr.y2, cv_x, cv_y, cv_w, cv_h);
             const float thick = std::clamp(tr.width_mm * qstate.cam2d.px_per_mm, 1.2f, 28.0f);
-            dl->AddLine(ImVec2(a.x, a.y), ImVec2(b.x, b.y), col, thick);
+            dl->AddLine(ImVec2(a.x, a.y), ImVec2(b.x, b.y), copper(lyr, tr.net_id), thick);
         }
     }
 
@@ -214,18 +244,20 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         }
     }
 
+    const auto visible_span = [&](int first, int last) {
+        if (first <= front && front <= last && visible(front)) return front;
+        for (int i = std::max(first, 0); i <= last && i < num_layers; ++i)
+            if (visible(i)) return i;
+        return -1;
+    };
     // 4. Pads (true rotated pad shapes: circle, oval stadium, rect, roundrect)
     if (!texture && filter.show_pads) {
         std::vector<ImVec2> pad_pts;
         for (const auto& pad : scene.pads) {
-            if (!pad.thru_hole && !filter.is_copper_visible(pad.layer_idx)) continue;
+            const int layer = pad.thru_hole ? visible_span(0, num_layers - 1) : visible_span(pad.layer_idx, pad.layer_idx);
+            if (layer < 0) continue;
             const GuiVec2 ctr = qstate.cam2d.world_to_screen(pad.x, pad.y, cv_x, cv_y, cv_w, cv_h);
-            ImU32 pad_col = IM_COL32(218, 178, 86, 240);
-            if (!pad.thru_hole && pad.layer_idx >= 0 &&
-                static_cast<std::size_t>(pad.layer_idx) < scene.copper_layers.size()) {
-                pad_col = q_layer_u32(
-                    gui_copper_layer_color(scene.copper_layers[static_cast<std::size_t>(pad.layer_idx)], pad.layer_idx));
-            }
+            const ImU32 pad_col = copper(layer, pad.net_id);
             const std::vector<GuiVec2> outline = gui_pad_outline_world_mm(pad);
             if (outline.size() >= 3) {
                 pad_pts.clear();
@@ -246,10 +278,12 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     // 5. Vias
     if (!texture && filter.show_vias) {
         for (const auto& via : scene.vias) {
+            const int layer = visible_span(via.start_layer_idx, via.end_layer_idx);
+            if (layer < 0) continue;
             const GuiVec2 ctr = qstate.cam2d.world_to_screen(via.x, via.y, cv_x, cv_y, cv_w, cv_h);
             const float r_out = std::max(1.8f, 0.5f * via.size_mm * qstate.cam2d.px_per_mm);
             const float r_in = std::max(0.9f, 0.5f * via.drill_mm * qstate.cam2d.px_per_mm);
-            dl->AddCircleFilled(ImVec2(ctr.x, ctr.y), r_out, IM_COL32(216, 186, 108, 245));
+            dl->AddCircleFilled(ImVec2(ctr.x, ctr.y), r_out, copper(layer, via.net_id));
             dl->AddCircleFilled(ImVec2(ctr.x, ctr.y), std::min(r_in, r_out * 0.7f), IM_COL32(16, 20, 26, 255));
         }
     }
@@ -280,6 +314,12 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         }
     }
 
+    if (hovered && modes.crosshair) draw_crosshair(*dl, cmin, cmax, io.MousePos);
+    for (auto p : qstate.drc_markers_um) {
+        const auto xy = qstate.cam2d.world_to_screen(static_cast<float>(p.x * .001), static_cast<float>(p.y * .001),
+                                                    cv_x, cv_y, cv_w, cv_h);
+        draw_drc_marker(*dl, {xy.x, xy.y});
+    }
     dl->PopClipRect();
     ImGui::EndChild();
     ImGui::PopStyleVar();
@@ -459,7 +499,7 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
 }  // namespace
 
 void gui_render_quick_start_body(
-    GuiQuickViewState& qstate,
+    GuiQuickViewState& qstate, CanvasVisualModes& modes,
     const GuiThemeTokens& tokens,
     const GuiFonts& fonts,
     float s,
@@ -827,17 +867,17 @@ void gui_render_quick_start_body(
             const bool stack_vertical = avail_w < 360 * s;
             if (stack_vertical) {
                 const float pane_h = std::max(min_canvas_h, std::floor((canvas_h - split_gap) * 0.5f));
-                render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, pane_h);
+                render_quick_2d_pane(qstate, modes, tokens, fonts, s, avail_w, pane_h);
                 ImGui::Dummy(ImVec2(0, split_gap));
                 render_quick_3d_pane(qstate, tokens, fonts, s, avail_w, pane_h);
             } else {
                 const float half_w = std::floor((avail_w - split_gap) * 0.5f);
-                render_quick_2d_pane(qstate, tokens, fonts, s, half_w, canvas_h);
+                render_quick_2d_pane(qstate, modes, tokens, fonts, s, half_w, canvas_h);
                 ImGui::SameLine(0.0f, split_gap);
                 render_quick_3d_pane(qstate, tokens, fonts, s, avail_w - half_w - split_gap, canvas_h);
             }
         } else if (qstate.split_mode == GuiQuickSplitMode::Only2D) {
-            render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, canvas_h);
+            render_quick_2d_pane(qstate, modes, tokens, fonts, s, avail_w, canvas_h);
         } else if (qstate.split_mode == GuiQuickSplitMode::Only3D) {
             render_quick_3d_pane(qstate, tokens, fonts, s, avail_w, canvas_h);
         } else {
