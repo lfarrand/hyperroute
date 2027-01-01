@@ -6,20 +6,42 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 64 items across Phase CF (**740**, **741**, **743**), Phase CN
-(**802**), Phase CP (**817**), Phase CS (**846**, **849**, **850**, **851**, **858**, **859**), Phase CT (**864**, **865**,
-**868**, **869**), Phase CV (**880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**),
-Phase CX (**906**, **907**, **909**, **910**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
+Merge Train 32 completes 73 items across Phase CF (**740**, **741**, **743**), Phase CN
+(**802**), Phase CO (**810**, **811**, **812**, **814**, **816**, **817**), Phase CP (**822**, **823**),
+Phase CS (**846**, **849**, **850**, **851**, **858**, **859**), Phase CT (**864**, **865**,
+**868**, **869**), Phase CV (**880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **903**),
+Phase CX (**906**, **907**, **908**, **909**, **910**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
 **929**, **930**, **931**, **933**, **936**, **937**, **938**), Phase DC (**941**, **949**), Phase DK (**985**, **986**,
 **987**, **990**), Phase DL (**991**, **992**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
-**1046**), and integrates four open-item foundations (**810** pinned `lfarrand/llama.cpp`
-and ONNX Runtime release SDK packaging verified on macOS arm64 pending Linux x64
-and Windows x64 live checks; **853** opt-in strict-search
+**1046**), and integrates three open-item foundations (**853** opt-in strict-search
 efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
-**867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **908** headless
-daily edit controllers pending desktop `GuiApp` wiring), bringing the plan to
-**1,047 items** with **828 done**.
+**867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **998** opt-in
+`--learned-potential` certified integer search potential verified byte-identical
+across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
+**1,047 items** with **837 done**.
+
+- **Local AI release runtime, Hardware Auto-Pilot, bounded engineering tools, visual lasso, quiet Watch Mode, HW-to-FW copilot, closed-loop PDF subcircuit synthesis, MBE/ReqIF governance, and desktop daily editing (`810`, `811`, `812`, `814`, `816`, `822`, `823`, `903`, `908`).**
+  Source-built `lfarrand/llama.cpp`, `mtmd`, and ONNX Runtime `1.23.2` release
+  SDKs and sandbox probes now pass across macOS arm64, Linux x64, and Windows
+  x64 (810). Plain-English Hardware Auto-Pilot setup runs outside the UI thread
+  with embedded Tier-2 GNN scoring, `kr_autopilot` Ed25519 checks, `FP16` KV
+  defaults, and `< 100 ms` cancel latency (811). `hyperroute-ai-worker` executes
+  bounded GBNF-constrained C++ engineering tool loops with copy-verified checks
+  and clickable citations (812). Canvas-first drag-to-lasso visual inspection
+  covers 2D PCB, schematic, 3D Quick Start, and thermal views with local `mtmd`
+  crops and C++ spatial fallback (814). Watch Mode stays capped at three quiet
+  hazard pills while `kr_studio_patch` verifies incremental multi-turn
+  co-design edits without clobbering manual work (816). Local firmware trees
+  reconcile against schematic/PCB pins with clickable anti-smoke checklists
+  (822), and dropped IC datasheet PDFs synthesize Day-1/Year-N aged,
+  `ngspice`-verified KiCad sub-sheets with bounding-box citations (823).
+  Hash-chained ReqIF Digital Verification Records pair with Central Library
+  Governance (IEEE 315/IEC 60617 multi-unit symbols, rename-safe UUID/SHA-256
+  3D binding, chamfered TH `.hrpad` padstacks, and local library drift audits;
+  903), and live desktop daily editing connects parametric quick-place,
+  natural-order Tab-stepped value edits, arbitrary-angle `Ctrl+R` rotation
+  previews, and strict measurement parsing to `GuiApp` (908).
 
 - **Opt-in relaxed-clearance rescue (`846`).** `--relax-rescue` and
   `--legalize-subdivide-um` try open connections at 60%, 80%, and 100%

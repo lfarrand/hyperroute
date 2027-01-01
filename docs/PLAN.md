@@ -2650,20 +2650,20 @@ item's work can be done on a cloud machine.
 | 807 | Nonuniform spread-spectrum receiver replay (triangle+PRBS, PFM dropout) and CDR clock-recovery eye replay under SSC and frequency drift | CI | emc_system_receiver, serdes_com, protocol_compliance, tests | 651, 652, 667 | done 2026-12-31 |
 | 808 | I2C/I3C mixed open-drain/push-pull bus audit, optocoupler min-CTR/aging check, real 0-ohm jumper ratings, and logic-capture integrity check before mixed-signal comparison | CI | mixed_signal_cosim, vmin_signoff, insulation, spice_sim, tests | 188, 246, 404, 566, 665 | done 2026-12-31 |
 | 809 | Series-cell battery mission energy/balancing cutoff, SIMO shared-inductor rail scheduling, two-port thermoelectric (TEC/TEG/stack) element, and UHF RFID forward/backscatter return-link budget | CI | dc_cases, thermal_dc, thermal_contacts, component_derating, rf_matching_synth, tests | 44, 45, 117, 169, 343, 666, 712, 714, 719 | done 2026-12-31 |
-| 810 | Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001) | CI, PC, Mac | cmake/HyperRouteAiRuntime.cmake, tools/package_ai_runtime.py, release.yml, tests | 620, 755, 773, 780 | open |
-| 811 | Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD | CI, PC, Mac | gui_local_ai_panel, gui_onboarding_wizard, ai_kv_quant_planner, ai_moe_offload_planner, tests | 754, 767, 769, 773, 790, 791, 810 | open |
-| 812 | Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention | CI, PC, Mac | ai_native_worker_main, ai_tool_reasoning_loop, ai_spatial_tools, ai_answer_verifier, tests | 620, 748, 755, 757, 772, 810 | open |
+| 810 | Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001) | CI, PC, Mac | cmake/HyperRouteAiRuntime.cmake, tools/package_ai_runtime.py, release.yml, tests | 620, 755, 773, 780 | done 2027-01-01 |
+| 811 | Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD | CI, PC, Mac | gui_local_ai_panel, gui_onboarding_wizard, ai_kv_quant_planner, ai_moe_offload_planner, tests | 754, 767, 769, 773, 790, 791, 810 | done 2027-01-01 |
+| 812 | Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention | CI, PC, Mac | ai_native_worker_main, ai_tool_reasoning_loop, ai_spatial_tools, ai_answer_verifier, tests | 620, 748, 755, 757, 772, 810 | done 2027-01-01 |
 | 813 | v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing | PC, Mac | tools/local_circuit_eval.py, tools/hrpack_registry.py, tools/ai_e2e_hardware_qa.py, tools/ai_release_dossier.py | 625, 634, 749, 766, 776, 778, 779, 810, 812 | open |
-| 814 | Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays | CI, PC, Mac | ai_vlm_board_critique, gui_local_ai_panel, gui_app, gui_schematic_view, tests | 752, 754, 762, 777, 810 | open |
+| 814 | Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays | CI, PC, Mac | ai_vlm_board_critique, gui_local_ai_panel, gui_app, gui_schematic_view, tests | 752, 754, 762, 777, 810 | done 2027-01-01 |
 | 815 | Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas | CI, PC | ai_autofix_studio_bridge, ai_remediation_loop, gui_app, gui_local_ai_panel, tests | 736, 746, 754, 774, 784, 812 | open |
-| 816 | Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design | CI | ai_watch_review_pack, ai_ambient_coach, ai_prompt_refiner, tools/prompt_studio_ui.py, tests | 750, 751, 772, 775, 784, 812 | open |
+| 816 | Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design | CI | ai_watch_review_pack, ai_ambient_coach, ai_prompt_refiner, tools/prompt_studio_ui.py, tests | 750, 751, 772, 775, 784, 812 | done 2027-01-01 |
 | 817 | Drop-a-datasheet-folder offline local RAG indexing pinouts, ratings, thermal resistance, and layout rules with page and bounding-box click-to-verify citations | CI | ai_bom_datasheet_indexer, gui_local_ai_panel, gui_schematic_editor, tests | 653, 756, 771, 777 | done 2027-01-01 |
 | 818 | Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation | CI, PC, Mac | ai_house_style_learner, ai_project_memory, gui_local_ai_panel, tools/ai_lora_trainer.py, tests | 632, 634, 753, 777, 813 | open |
 | 819 | Sub-200 ms persistent Slot-0 board prefix warm-up, lossless Lite-to-Pro speculative draft-verify decoding, roofline silicon scheduling, and zero-interference GPU arbitration | CI, PC, Mac | ai_kv_offload_manager, ai_moe_offload_planner, ai_flm_npu_provider, ai_native_worker_main, tests | 762, 767, 768, 769, 782, 791, 810 | in progress |
 | 820 | 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure | CI, PC | kicad_plugin/hyperroute_ipc/ai_copilot.py, tools/hyperroute_mcp_server.py, gui_onboarding_wizard, gui_app, tests | 765, 777, 780, 785, 790, 811, 814, 815 | open |
 | 821 | Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs | CI, PC | src/ai_native_worker_protocol.cpp, tools/package_ai_runtime.py, release.yml, tests | 755, 773, 810 | open |
-| 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | open |
-| 823 | Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, spice_sim, capacitor_eol_aging, tests | 642, 771, 799, 812, 817 | open |
+| 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | done 2027-01-01 |
+| 823 | Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, spice_sim, capacitor_eol_aging, tests | 642, 771, 799, 812, 817 | done 2027-01-01 |
 | 824 | Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards | CI, PC | ai_remediation_loop, ai_portfolio_selector, ai_autofix_studio_bridge, tests | 280, 627, 746, 786, 812, 815 | open |
 | 825 | Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates | CI, PC, Mac | ai_vlm_board_critique, ai_visual_lasso, inductor_stray_nearfield, cascaded_tdr_correlator, tests | 752, 798, 802, 814, 815 | open |
 | 826 | Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview | CI | ai_copilot_controller, constraint_workbook, gui_app, tests | 598, 654, 748, 812, 819 | open |
@@ -2743,12 +2743,12 @@ item's work can be done on a cloud machine.
 | 900 | Top-down logical multi-board system partitioner, cross-board Interface Signal Matcher, verified cross-board+cable signal channel assembler, and bidirectional pin-swap reconciliation | CI | harness_3d_router, schematic_harnesses, tests | 189, 457, 614, 651, 652, 657, 689, 788, 801 | done 2027-01-01 |
 | 901 | Boundary-Condition-Independent Thermal Reduced-Order Model (BCI-ROM) extraction, spatial copper/material/loss CFD/structural export, FMI 2.0/3.0 FMU electro-thermal export, and explicitly bounded IDF 3 mechanical exchange | CI | ecxml_thermal_cfd, thermal_dc, idx_exchange, tests | 45, 152, 269, 404, 606, 613, 665, 670, 671 | done 2027-01-01 |
 | 902 | Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) | CI | variant_cost, plm_bom_reconcile, compliance_audit, tests | 463, 615, 685, 686, 697, 827, 869 | open |
-| 903 | Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) | CI | compliance_audit, fab_padstack, plm_bom_reconcile, tests | 401, 443, 566, 602, 605, 649, 658, 687, 698, 724, 886 | open |
+| 903 | Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) | CI | compliance_audit, fab_padstack, plm_bom_reconcile, tests | 401, 443, 566, 602, 605, 649, 658, 687, 698, 724, 886 | done 2027-01-01 |
 | 904 | Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers | CI | router_grid, native_plan, tests | 17, 67, 68, 364, 744 | open |
 | 905 | Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap) | CI | hyperroute_mcp_server, gui_document, gui_app, tests | 415, 439, 785, 815, 861 | open |
 | 906 | Hardened cross-platform SPICE (ngspice/Xyce) execution sandbox with 2 GiB memory caps, 16/64 MiB model-file size/symlink/dotfile/filesource guards, and safe-directive allowlist blocking .control shell/file escapes | CI | external_spice_adapter, tests | 286, 404, 637 | done 2026-12-31 |
 | 907 | Project-wide read-only inspection lock (View Only) spanning GUI editors, local MCP, and CLI tools, plus non-destructive arbitrary-angle 2D PCB viewport rotation with exact rotated hit-testing | CI | gui_document, gui_app, hyperroute_mcp_server, tests | 409, 415, 416, 439, 452, 785 | done 2027-01-01 |
-| 908 | High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard | CI | gui_app, gui_document, gui_options, tests | 416, 420, 435, 599 | open |
+| 908 | High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard | CI | gui_app, gui_document, gui_options, tests | 416, 420, 435, 599 | done 2027-01-01 |
 | 909 | Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset) | CI | router_grid, native_plan, tests | 65, 67, 72, 98, 138, 237, 370 | done 2027-01-01 |
 | 910 | Descriptive Undo/Redo history toasts with off-screen Show camera jump and grouped missing-library binding batch repair across all affected instances with one-click byte Restore | CI | gui_document, gui_app, tests | 415, 416, 449, 485, 602, 603 | done 2027-01-01 |
 | 911 | Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit | CI | gui_enclosure_studio, tests | 443, 694, 784, 867 | open |
@@ -3594,19 +3594,14 @@ Beside the waves: item 7 in a separate visible editor session.
 
 37. **Wave 37.** First-class Local AI experience: lfarrand/llama.cpp runtime bundling, deterministic tool calling, v8 release qualification, canvas VLM/ghost co-design, datasheet RAG, and low-latency scheduling.
     <!-- 810 -->
-    - **810** Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001) (follows 620, 755, 773, 780).
     <!-- 811 -->
-    - **811** Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD (follows 754, 767, 769, 773, 790, 791, 810).
     <!-- 812 -->
-    - **812** Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention (follows 620, 748, 755, 757, 772, 810).
     <!-- 813 -->
     - **813** v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing (follows 625, 634, 749, 766, 776, 778, 779, 810, 812).
     <!-- 814 -->
-    - **814** Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays (follows 752, 754, 762, 777, 810).
     <!-- 815 -->
     - **815** Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas (follows 736, 746, 754, 774, 784, 812).
     <!-- 816 -->
-    - **816** Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design (follows 750, 751, 772, 775, 784, 812).
     <!-- 817 -->
     <!-- 818 -->
     - **818** Inspectable per-workspace local house-style memory UI, Auto-Fix preference reranking, and Item-634-gated idle Tier-3 LoRA adaptation (follows 632, 634, 753, 777, 813).
@@ -3619,9 +3614,7 @@ Beside the waves: item 7 in a separate visible editor session.
 
 38. **Wave 38.** Next-generation Local AI co-engineering: HW-to-FW pinmux/DTS, closed-loop datasheet subcircuit synthesis, autonomous Pareto optimizer, bench multimodal diagnosis, plain-English .kicad_dru authoring, cost-cliff optimizer, bring-up scripts, and air-gapped .hrvault memory.
     <!-- 822 -->
-    - **822** Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists (follows 772, 792, 812).
     <!-- 823 -->
-    - **823** Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating (follows 642, 771, 799, 812, 817).
     <!-- 824 -->
     - **824** Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards (follows 280, 627, 746, 786, 812, 815).
     <!-- 825 -->
@@ -3769,7 +3762,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 902 -->
     - **902** Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots) (follows 463, 615, 685, 686, 697, 827, 869).
     <!-- 903 -->
-    - **903** Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit) (follows 443, 566, 602, 605, 649, 658, 687, 698, 724, 886).
 
 46. **Wave 46.** Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON.
     <!-- 904 -->
@@ -3779,7 +3771,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 906 -->
     <!-- 907 -->
     <!-- 908 -->
-    - **908** High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard (follows 416, 420, 435, 599).
     <!-- 909 -->
     <!-- 910 -->
     <!-- 911 -->
@@ -4716,27 +4707,22 @@ flowchart LR
   %% Lane: Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup
   subgraph local_ai_lfarrand_llama_cpp_runtime_and_auto_pilot_setup ["Lane: Local AI lfarrand/llama.cpp runtime and Auto-Pilot setup"]
     %% 810
-    i810["810 Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001)"]
     %% 811
-    i811["811 Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD"]
     %% 821
     i821["821 Automatic Windows AppContainer Read-and-Execute (RX) ACL provisioning and preflight repair for bundled AI runtime DLLs"]
   end
   %% Lane: Local AI deterministic tool orchestrator and v8 qualification
   subgraph local_ai_deterministic_tool_orchestrator_and_v8_qualification ["Lane: Local AI deterministic tool orchestrator and v8 qualification"]
     %% 812
-    i812["812 Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention"]
     %% 813
     i813["813 v8 Option B multi-tier zero-regression qualification (Lite 1.7B, Fast 4B, Pro 8B, 30B-A3B MoE, Tier-2 GNN) on fresh Round 5 sealed panel and two-key offline Ed25519 .hrpack signing"]
   end
   %% Lane: Canvas-first visual VLM, ghost diff, and quiet co-design
   subgraph canvas_first_visual_vlm_ghost_diff_and_quiet_co_design ["Lane: Canvas-first visual VLM, ghost diff, and quiet co-design"]
     %% 814
-    i814["814 Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays"]
     %% 815
     i815["815 Interactive on-canvas Ghost Diff-Before-Apply for every AI layout, schematic, and 3D enclosure edit with exact CPU DRC/SPICE/thermal deltas"]
     %% 816
-    i816["816 Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design"]
   end
   %% Lane: Offline datasheet RAG and workspace house-style memory
   subgraph offline_datasheet_rag_and_workspace_house_style_memory ["Lane: Offline datasheet RAG and workspace house-style memory"]
@@ -4752,12 +4738,8 @@ flowchart LR
     i820["820 1:1 KiCad 10 IPC Plugin Local AI parity, compact offline MCP onboarding bridge, and Full-App First-Time-User QA regression suite closure"]
   end
   %% Lane: Hardware-to-firmware and closed-loop subcircuit AI
-  subgraph hardware_to_firmware_and_closed_loop_subcircuit_ai ["Lane: Hardware-to-firmware and closed-loop subcircuit AI"]
     %% 822
-    i822["822 Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists"]
     %% 823
-    i823["823 Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating"]
-  end
   %% Lane: Autonomous Pareto board optimizer and bench multimodal diagnosis
   subgraph autonomous_pareto_board_optimizer_and_bench_multimodal_diagnosis ["Lane: Autonomous Pareto board optimizer and bench multimodal diagnosis"]
     %% 824
@@ -4956,7 +4938,6 @@ flowchart LR
     %% 902
     i902["902 Offline supply-chain risk intelligence and common-supplier exposure simulator (lead-time volatility, commodity concentration, Multi-Source Risk Index MSRI, lifecycle horizon, and what-if second-source BOM resilience over dated local snapshots)"]
     %% 903
-    i903["903 Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit)"]
   end
   %% Lane: Power-layer guard, live loopback MCP co-editing, hardened SPICE sandbox, per-layer routing directions, enclosure DFM, KiCad 11 schema, and Circuit JSON
   subgraph power_layer_guard_live_loopback_mcp_co_editing_hardened_spice_sandbox_per_layer_routing_directions_enclosure_dfm_kicad_11_schema_and_circuit_json ["Lane: Power-layer guard, live loopback MCP co-editing, hardened SPICE sandbox, per-layer routing directions, enclosure DFM, KiCad 11 schema, and Circuit JSON"]
@@ -4975,7 +4956,6 @@ flowchart LR
   subgraph inspection_lock_rotated_2d_viewport_daily_editing_ergonomics_descriptive_undo_missing_library_repair_build_replay_milestone_tutorials_local_git_sidebar_and_multi_eda_keymaps ["Lane: Inspection lock, rotated 2D viewport, daily editing ergonomics, descriptive Undo/missing-library repair, build replay, milestone tutorials, local Git sidebar, and multi-EDA keymaps"]
     %% 907
     %% 908
-    i908["908 High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard"]
     %% 910
     %% 912
     i912["912 Interactive step-by-step automated build replay timeline with numbered on-canvas design-decision callouts and targeted single-decision revision"]
@@ -6508,14 +6488,12 @@ flowchart LR
   %% 811 follows 790
   %% 811 follows 791
   %% 811 follows 810
-  i810 --> i811
   %% 812 follows 620
   %% 812 follows 748
   %% 812 follows 755
   %% 812 follows 757
   %% 812 follows 772
   %% 812 follows 810
-  i810 --> i812
   %% 813 follows 625
   %% 813 follows 634
   %% 813 follows 749
@@ -6524,29 +6502,24 @@ flowchart LR
   %% 813 follows 778
   %% 813 follows 779
   %% 813 follows 810
-  i810 --> i813
   %% 813 follows 812
-  i812 --> i813
   %% 814 follows 752
   %% 814 follows 754
   %% 814 follows 762
   %% 814 follows 777
   %% 814 follows 810
-  i810 --> i814
   %% 815 follows 736
   %% 815 follows 746
   %% 815 follows 754
   %% 815 follows 774
   %% 815 follows 784
   %% 815 follows 812
-  i812 --> i815
   %% 816 follows 750
   %% 816 follows 751
   %% 816 follows 772
   %% 816 follows 775
   %% 816 follows 784
   %% 816 follows 812
-  i812 --> i816
   %% 817 follows 653
   %% 817 follows 756
   %% 817 follows 771
@@ -6564,68 +6537,56 @@ flowchart LR
   %% 819 follows 782
   %% 819 follows 791
   %% 819 follows 810
-  i810 --> i819
   %% 820 follows 765
   %% 820 follows 777
   %% 820 follows 780
   %% 820 follows 785
   %% 820 follows 790
   %% 820 follows 811
-  i811 --> i820
   %% 820 follows 814
-  i814 --> i820
   %% 820 follows 815
   i815 --> i820
   %% 821 follows 755
   %% 821 follows 773
   %% 821 follows 810
-  i810 --> i821
   %% 822 follows 772
   %% 822 follows 792
   %% 822 follows 812
-  i812 --> i822
   %% 823 follows 642
   %% 823 follows 771
   %% 823 follows 799
   %% 823 follows 812
-  i812 --> i823
   %% 823 follows 817
   %% 824 follows 280
   %% 824 follows 627
   %% 824 follows 746
   %% 824 follows 786
   %% 824 follows 812
-  i812 --> i824
   %% 824 follows 815
   i815 --> i824
   %% 825 follows 752
   %% 825 follows 798
   %% 825 follows 802
   %% 825 follows 814
-  i814 --> i825
   %% 825 follows 815
   i815 --> i825
   %% 826 follows 598
   %% 826 follows 654
   %% 826 follows 748
   %% 826 follows 812
-  i812 --> i826
   %% 826 follows 819
   i819 --> i826
   %% 827 follows 607
   %% 827 follows 616
   %% 827 follows 703
   %% 827 follows 812
-  i812 --> i827
   %% 827 follows 815
   i815 --> i827
   %% 828 follows 610
   %% 828 follows 757
   %% 828 follows 758
   %% 828 follows 812
-  i812 --> i828
   %% 828 follows 822
-  i822 --> i828
   %% 829 follows 634
   %% 829 follows 738
   %% 829 follows 753
@@ -6687,27 +6648,21 @@ flowchart LR
   i835 --> i837
   %% 838 follows 786
   %% 838 follows 811
-  i811 --> i838
   %% 838 follows 815
   i815 --> i838
   %% 838 follows 826
   i826 --> i838
   %% 839 follows 771
   %% 839 follows 814
-  i814 --> i839
   %% 839 follows 817
   %% 839 follows 823
-  i823 --> i839
   %% 840 follows 815
   i815 --> i840
   %% 840 follows 816
-  i816 --> i840
   %% 840 follows 822
-  i822 --> i840
   %% 840 follows 826
   i826 --> i840
   %% 841 follows 810
-  i810 --> i841
   %% 841 follows 825
   i825 --> i841
   %% 841 follows 828
@@ -6717,11 +6672,9 @@ flowchart LR
   %% 842 follows 588
   i588 --> i842
   %% 842 follows 812
-  i812 --> i842
   %% 842 follows 829
   i829 --> i842
   %% 843 follows 811
-  i811 --> i843
   %% 843 follows 813
   i813 --> i843
   %% 843 follows 819
@@ -6729,7 +6682,6 @@ flowchart LR
   %% 844 follows 815
   i815 --> i844
   %% 844 follows 822
-  i822 --> i844
   %% 844 follows 827
   i827 --> i844
   %% 844 follows 828
@@ -7066,7 +7018,6 @@ flowchart LR
   %% 912 follows 815
   i815 --> i912
   %% 912 follows 816
-  i816 --> i912
   %% 912 follows 824
   i824 --> i912
   %% 913 follows 287
@@ -7103,7 +7054,6 @@ flowchart LR
   %% 920 follows 620
   %% 920 follows 755
   %% 920 follows 812
-  i812 --> i920
   %% 920 follows 815
   i815 --> i920
   %% 920 follows 819
@@ -7114,7 +7064,6 @@ flowchart LR
   %% 921 follows 755
   %% 921 follows 767
   %% 921 follows 812
-  i812 --> i921
   %% 921 follows 813
   i813 --> i921
   %% 921 follows 840
@@ -7122,9 +7071,7 @@ flowchart LR
   %% 922 follows 754
   %% 922 follows 780
   %% 922 follows 814
-  i814 --> i922
   %% 922 follows 816
-  i816 --> i922
   %% 922 follows 838
   i838 --> i922
   %% 922 follows 842
@@ -7144,7 +7091,6 @@ flowchart LR
   %% 923 follows 918
   i918 --> i923
   %% 924 follows 812
-  i812 --> i924
   %% 924 follows 817
   %% 924 follows 829
   i829 --> i924
@@ -7154,9 +7100,7 @@ flowchart LR
   i842 --> i924
   %% 925 follows 759
   %% 925 follows 810
-  i810 --> i925
   %% 925 follows 811
-  i811 --> i925
   %% 925 follows 818
   i818 --> i925
   %% 925 follows 821
@@ -7390,7 +7334,6 @@ flowchart LR
   i924 --> i957
   %% 958 follows 769
   %% 958 follows 811
-  i811 --> i958
   %% 958 follows 821
   i821 --> i958
   %% 958 follows 920
@@ -7414,7 +7357,6 @@ flowchart LR
   %% 960 follows 684
   %% 960 follows 732
   %% 960 follows 822
-  i822 --> i960
   %% 960 follows 899
   i899 --> i960
   %% 960 follows 959
@@ -7432,7 +7374,6 @@ flowchart LR
   %% 962 follows 794
   %% 962 follows 864
   %% 962 follows 903
-  i903 --> i962
   %% 962 follows 959
   i959 --> i962
   %% 963 follows 507
@@ -7496,7 +7437,6 @@ flowchart LR
   %% 968 follows 813
   i813 --> i968
   %% 968 follows 814
-  i814 --> i968
   %% 968 follows 921
   i921 --> i968
   %% 968 follows 952
@@ -7520,7 +7460,6 @@ flowchart LR
   %% 970 follows 712
   %% 970 follows 795
   %% 970 follows 823
-  i823 --> i970
   %% 970 follows 864
   %% 970 follows 919
   i919 --> i970
@@ -7561,7 +7500,6 @@ flowchart LR
   %% 974 follows 799
   %% 974 follows 802
   %% 974 follows 823
-  i823 --> i974
   %% 974 follows 867
   i867 --> i974
   %% 974 follows 891
@@ -7824,7 +7762,6 @@ flowchart LR
   %% 1007 follows 666
   %% 1007 follows 672
   %% 1007 follows 903
-  i903 --> i1007
   %% 1007 follows 942
   i942 --> i1007
   %% 1007 follows 944
@@ -7993,7 +7930,6 @@ flowchart LR
   %% 1020 follows 809
   %% 1020 follows 900
   %% 1020 follows 903
-  i903 --> i1020
   %% 1020 follows 959
   i959 --> i1020
   %% 1020 follows 960
@@ -8014,7 +7950,6 @@ flowchart LR
   %% 1021 follows 777
   %% 1021 follows 780
   %% 1021 follows 810
-  i810 --> i1021
   %% 1021 follows 815
   i815 --> i1021
   %% 1021 follows 821
@@ -8023,7 +7958,6 @@ flowchart LR
   %% 1021 follows 907
   %% 1022 follows 757
   %% 1022 follows 812
-  i812 --> i1022
   %% 1022 follows 817
   %% 1022 follows 838
   i838 --> i1022
@@ -8043,9 +7977,7 @@ flowchart LR
   i1021 --> i1022
   %% 1023 follows 759
   %% 1023 follows 810
-  i810 --> i1023
   %% 1023 follows 811
-  i811 --> i1023
   %% 1023 follows 819
   i819 --> i1023
   %% 1023 follows 821
@@ -8123,7 +8055,6 @@ flowchart LR
   %% 1028 follows 849
   %% 1028 follows 893
   %% 1028 follows 903
-  i903 --> i1028
   %% 1028 follows 1025
   i1025 --> i1028
   %% 1028 follows 1027
@@ -8137,7 +8068,6 @@ flowchart LR
   %% 1032 follows 748
   %% 1032 follows 755
   %% 1032 follows 812
-  i812 --> i1032
   %% 1032 follows 826
   i826 --> i1032
   %% 1032 follows 1021
@@ -32345,7 +32275,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 810. Build and bundle lfarrand/llama.cpp (llama, ggml, mtmd, CLI tools) plus ONNX Runtime by default in all release packages (closes CL4-001)
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Built and bundled pinned `lfarrand/llama.cpp` (`17b3658aaf7df0821b551bedb5a940e4df0a51c5`), `mtmd`, and ONNX Runtime `1.23.2` via `tools/build_ai_runtime.py`, `cmake/HyperRouteAiRuntime.cmake`, `tools/package_ai_runtime.py`, and `.github/workflows/release.yml` across all three OS families: macOS arm64 (Metal + CPU + preserved signed `.app`, `bench/sweeps/2027-01-01_item810-macos-arm64/verification.json`), Linux x64 (`$ORIGIN` RPATH + `--disable-new-dtags` + GCC 14 `fclose` deleter fix, `bench/sweeps/2027-01-01_item810-linux-x64/verification.json`), and Windows x64 (MSVC `/EHsc` + Vulkan + CPU + AppContainer, `bench/sweeps/2027-01-01_item810-windows-x64/verification.json`). Every platform passed live non-fixture `probe_capabilities` and `self_test` (`llamacpp: true`, `mtmd: true`, `onnxruntime: true`, `sandbox_enforced: true`, `fixture: false`, `runtime_ok: true`).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30; closes `CL4-001` from Phase CL Item 780 QA).
 
@@ -32363,7 +32295,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 811. Instant-on embedded Tier-2 GNN micro-pack and plain-English one-click Hardware Auto-Pilot Local AI setup with non-blocking streaming HUD
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added zero-LLM embedded Tier-2 GNN offline scoring and plain-English Hardware Auto-Pilot setup outside the UI thread in `src/ai_autopilot_setup.cpp`, `src/ai_kv_quant_planner.cpp`, `src/gui_ai_worker.{hpp,cpp}`, `src/gui_local_ai_panel.cpp`, and `src/gui_onboarding_wizard.cpp`, isolating `kr_autopilot` OpenSSL Ed25519 signature checks out of the router and worker, locking `FP16` KV defaults (`Q4_0` blocked), showing only verified setup and sandbox badges, and verifying mid-stream cancellation `< 100 ms` with live streaming gauges in `tests/test_gui_local_ai_panel.cpp`.
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Local AI First-Class UX Pillar 1).
 
@@ -32381,7 +32315,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 812. Deterministic C++ tool-calling engineering orchestrator inside hyperroute-ai-worker with clickable citations and calibrated abstention
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Wired the bounded GBNF-constrained `engineering` RPC loop inside `hyperroute-ai-worker` (`src/ai_engineering_rpc.cpp`, `src/ai_native_worker_main.cpp`, `src/ai_native_worker_protocol.{hpp,cpp}`, `src/ai_tool_orchestrator.cpp`, `src/ai_answer_verifier.cpp`, `src/ai_spatial_tools.cpp`), enforcing identical grant checks on replay and decoding, verifying proposed traces and DC probes on isolated copies, emitting clickable citation targets with explicit actions on missing evidence, and covering refusal and prompt-injection guards in `tests/test_ai_native_worker.cpp` and `tests/test_ai_tool_orchestrator.cpp`.
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Local AI First-Class UX Pillar 2).
 
@@ -32417,7 +32353,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 814. Canvas-first visual lasso and local VLM (mtmd/mmproj) live copper, silkscreen, and thermal inspection with on-canvas polygon overlays
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added `src/gui_visual_lasso.{hpp,cpp}` and wired drag-to-lasso visual inspection across the 2D PCB, schematic, 3D Quick Start, and thermal views (`src/gui_app.cpp`, `src/gui_quick_canvas.cpp`, `src/gui_schematic_view.cpp`, `src/gui_local_ai_panel.cpp`, `src/gui_ai_worker.cpp`, `src/ai_visual_lasso.cpp`, `src/ai_vlm_board_critique.cpp`), dispatching local `mtmd` vision crops with verified board-object coordinate overlays and deterministic C++ spatial fallback when `mmproj` is absent, verified in `tests/test_gui_local_ai_panel.cpp` and `tests/test_gui_workspace.cpp`.
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 3).
 
@@ -32453,7 +32391,9 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 ### 816. Quiet high-signal ambient Watch Mode hazard pills and incremental multi-turn schematic, PCB, BOM, SPICE, and 3D enclosure co-design
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Enforced quiet deduplicated Watch Mode hazard pills (`<= 3` concurrent pills, debounce coalescing, snooze persistence) in `src/ai_watch_review_pack.cpp`, `src/ai_ambient_coach.cpp`, and `src/gui_ai_quiet_canvas.cpp`, and added verified incremental multi-turn co-design patching via `src/studio_patch.cpp` (`kr_studio_patch`), `src/ai_prompt_refiner.cpp`, `tools/prompt_studio_ui.py`, and `kicad_plugin/hyperroute_ipc/prompt_studio.py`, preserving unrelated manual user edits across ERC/DRC-checked refinements (`tests/test_ai_quiet_watch_incremental_codesign.cpp`, `tests/python/test_prompt_studio_ui.py`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 3).
 
@@ -32569,7 +32509,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 822. Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added local firmware tree scanning and deterministic pinmux, DMA, voltage-domain, serial-swap, boot-strap, and `.dts`/C-header reconciliation in `include/kr/ai_hw_fw_copilot.hpp`, `src/ai_hw_fw_copilot.cpp`, and `src/ai_hw_fw_project.cpp`, generating verified pin-header/DTS diffs and clickable anti-smoke bring-up checklists anchored to board test points while returning `unassessed` when local MCU pin databases are absent (`tests/test_phase_cp_hw_fw_bringup.cpp`).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Next-Generation Local AI #1; leverages Round 7 `STM32_open_pin_data` / `Zephyr` `.dts` corpora).
 
@@ -32587,7 +32529,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 823. Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Added PDF-cited closed-loop subcircuit synthesis and Day-1/Year-N aged MLCC and electrolytic corner gating in `src/ai_subcircuit_pdf.cpp`, `src/ai_subcircuit_synth.cpp`, `include/kr/ai_subcircuit_synth.hpp`, and `src/ai_datasheet_rag_bboxes.cpp`, verifying simulated capacitor RMS current, loop stability, transient limits, exact PDF bounding-box citations, fail-closed rejection of ambiguous PDF limits, and KiCad 10 ERC on emitted sub-sheets (`tests/test_phase_cp_subcircuit_synth.cpp`).
 
 **Priority / Source.** `P0` (Lee, 2026-12-30, Next-Generation Local AI #2).
 
@@ -34104,7 +34048,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 903. Model-based verification-suite regression templates (auto-populated ReqIF Digital Verification Records) and Central Library Governance Cockpit (IEEE 315 / IEC 60617 multi-unit symbol synthesis, rename-safe UUID/SHA-256 3D binding, chamfered TH padstacks, and cross-project library drift audit)
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Implemented hash-chained variant ReqIF Digital Verification Records, IEEE 315 / IEC 60617 multi-unit symbol partitioning, rename-safe UUID/SHA-256 3D model binding, chamfered TH padstacks in `.hrpad` and the desktop Padstack Panel, and cross-project local library drift auditing in `src/mbe_reqif_library_gov.cpp`, `src/eco_reqif_governance.cpp`, `src/fab_padstack.cpp`, `src/hrpad_library.cpp`, `src/padstack_library_editor.cpp`, and `src/gui_padstack_panel.cpp` (`tests/test_mbe_governance.cpp`, `tests/test_hrpad_library.cpp`, `tests/test_gui_padstack_panel.cpp`).
 
 **Priority / Source.** `P2` (Lee, 2026-12-30, Siemens EDA Xpedition/PADS Parity — Phase CW #14; Neon `SIEMENS-GAP-13` + `SIEMENS-GAP-15`).
 
@@ -34202,7 +34148,7 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 908. High-velocity daily editing ergonomics: parametric quick-place ('10k 0603'), natural-order (R1, R2, R10) Tab-stepped inline Edit values, live-preview arbitrary-angle Ctrl+R rotation card with nudge, and strict malformed-measurement input guard
 
-**Status:** open
+**Status:** done 2027-01-01
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Kelvin v0.3.2 Clean-Room Refresh — Phase CX #5; Neon `NN-04`).
 
@@ -34218,7 +34164,7 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 **Kill criterion.** Stop if any malformed measurement input silently parses to a partial number or batch editing breaks single-step Undo.
 
-**Progress (Merge Train 32, 2027-01-01).** Added headless daily edit controllers in `include/kr/gui_daily_ergonomics.hpp`, `src/gui_daily_ergonomics.cpp`, `include/kr/daily_edit_ergonomics.hpp`, `src/daily_edit_ergonomics.cpp`, and `tests/test_gui_daily_ergonomics.cpp` (`parse_quick_place`, `ValueTabs`, `GuiRotationCard`, and strict `edit_measurement`). Item 908 remains `open` until desktop `GuiApp` key-event and dialog wiring is connected.
+**Result (Merge Train 32, 2027-01-01).** Added headless daily edit controllers (`include/kr/gui_daily_ergonomics.hpp`, `src/gui_daily_ergonomics.cpp`, `include/kr/daily_edit_ergonomics.hpp`, `src/daily_edit_ergonomics.cpp`) and wired live desktop board, schematic, and numeric-option controls in `src/gui_daily_ergonomics_panel.{hpp,cpp}`, `src/gui_app.{hpp,cpp}`, `src/gui_schematic_view.{hpp,cpp}`, `src/gui_schematic_editor.cpp`, and `src/gui_schematic_subsheet_nav.cpp` (`tests/test_gui_daily_ergonomics.cpp`, `tests/test_gui_daily_ergonomics_panel.cpp`).
 
 ### 909. Persistent per-physical-layer preferred routing directions (--layer-dir LAYER=H/V/45/135/ANY) and project-persisted router cost/avoidance profiles (byte-identical when unset)
 
@@ -35962,6 +35908,8 @@ figure or safety assessment here is a shipped capability.
 **Done when.** Demonstrate zero optimality loss and identical sessions on all 29 boards. Report expansions and total cost of inference under the PC protocol.
 
 **Kill criterion.** Stop on a changed path or per-edge clipping that breaks telescoping. Retire the speed claim if end-to-end timings fail to resolve a gain.
+
+**Progress (Merge Train 32, 2027-01-01).** Added opt-in `--learned-potential` with pre-search integer potential certification and fail-closed fallback (`include/kr/learned_potential.hpp`, `src/learned_potential.cpp`, `src/router_search.cpp`, `src/cli.cpp`, `src/gui_options.cpp`, `tests/test_learned_potential.cpp`). All `29/29` benchmark boards produced byte-identical sessions and `0` new KiCad `10.0.9` DRC violations vs `--search-contract straight` while cutting contract cell work by `50,928,473` cells (`1.10%`, `224,749` accepted searches, `0` fallbacks; `bench/sweeps/2027-01-01_item998-learned-potential/README.md`). Item 998 remains `open` pending exclusive StudyPC Step M2 wall-clock timing including setup and inference cost.
 
 ### 999. Bound the error of a passive parametric EM model
 
