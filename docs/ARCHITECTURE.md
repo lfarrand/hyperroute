@@ -6092,6 +6092,48 @@ The charge follows from the length and not from the cost, because one shared cel
 smaller. A limit on expansions becomes a limit on cost: the cost and the square of the detour, in
 cells. The report gives the charge as `expansions` and the expanded cells as `work.contract_nodes`.
 
+**Item 998. Verified local potential.** The option `--learned-potential` requires
+`--search-contract index` or `straight`. The default is off. Only the fine search
+in `src/router_search.cpp` uses the model. The coarse corridor stays the same.
+
+`tests/test_learned_potential.cpp` checks all directed graphs on a unit square.
+`tests/test_search_contract.cpp` checks both rules on the boards of item 207.
+
+`include/kr/learned_potential.hpp` and `src/learned_potential.cpp` define the model
+and its proof. At compile time, integer least squares fits two output weights to
+the shortest costs on an empty 9 by 9 grid. No board data enters the fit.
+
+For each search, the model fixes the intervals of `x+y` and `x-y` for all marked
+goals. Let `a` and `b` be the distances to these intervals. The hidden units
+are `ReLU(a+b)`, `ReLU(a-b)` and `ReLU(b-a)`. The last two share a weight.
+The model returns `Phi = floor((128*(a+b) + 53*abs(a-b))/2)` on every layer.
+
+Before the first heap entry, the gate checks all goals for zero correction.
+The four corners bound the numerator on the grid. It is the maximum of two
+positive weighted sums of convex distances.
+
+An axial step changes each distance
+by at most one. A diagonal step changes one distance by at most two.
+Thus the largest drops are 128 and 181 units. A via gives zero drop.
+
+The gate checks these drops against the minimum step prices. It uses 64 bits
+for `c + Phi(v) - Phi(u)`. A negative result rejects the entire model.
+The gate also rejects an unknown price floor, an invalid endpoint or a potential
+that reaches the unreachable value. The ordinary contract then runs from the start.
+
+The sum of the reduced prices is the original cost plus `Phi(goal) - Phi(start)`.
+Each source starts with its own offset. The heap uses `g + max(Phi, ordinary)`.
+This adds the residual bound `max(0, ordinary - Phi)` to the reduced key.
+Both bounds are consistent. Their maximum is consistent.
+
+The original labels keep all edge prices. The cost limit, the unreachable value and the tie rules
+of item 207 still apply. The guarantee applies to the same one-label model.
+
+`work.learned_potential` reports verified searches, bound evaluations and the
+number of stronger bounds. It gives separate counts for overflow, negative
+reduced costs, endpoint errors and missing proofs. The counts follow the same
+rules for speculative work as `work.contract_nodes`.
+
 Exact segment-vs-shape queries use
 `segment_closer_than` (squared-distance fast reject/accept with a `1e-12` boundary fallback and
 early exit on polygon edges). Per-node static maps (owner, wire keepout, near, near-wide) are

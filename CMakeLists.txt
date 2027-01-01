@@ -317,6 +317,7 @@ add_library(kr_core STATIC
   src/page_alloc.cpp
   src/ccd_domains.cpp
   src/exact_copper_simd.cpp
+  src/learned_potential.cpp
   src/router_search.cpp
   src/router_bounds.cpp
   src/router_surface.cpp

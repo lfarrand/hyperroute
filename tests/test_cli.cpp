@@ -3064,6 +3064,12 @@ TEST_CASE("cli: --search-contract takes a rule and reports the cells it expanded
         CHECK(r.code == kExitOk);
         CHECK((read_file(rep).find("\"contract_nodes\"") != std::string::npos) == (rule != "off"));
     }
+    CHECK(cli({"--input", dsn, "--output", out, "--learned-potential"}).code == kExitUsage);
+    const auto baseline = read_file(out);
+    REQUIRE(cli({"--input", dsn, "--output", out, "--report", rep, "--search-contract", "straight",
+                 "--learned-potential"}).code == kExitOk);
+    CHECK(read_file(out) == baseline);
+    CHECK_THAT(read_file(rep), ContainsSubstring("\"learned_potential\"") && ContainsSubstring("\"fallback_negative\": 0"));
     const Run bad = cli({"--input", dsn, "--output", out, "--search-contract", "fast"});
     CHECK(bad.code != kExitOk);
     CHECK_THAT(bad.err, ContainsSubstring("--search-contract"));

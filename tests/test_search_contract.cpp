@@ -162,6 +162,39 @@ Board busy_board() {
 
 }  // namespace
 
+TEST_CASE("verified potential preserves item 207 sessions and charges", "[learned_potential][search_contract]") {
+    for (const auto& board : {open_board(), busy_board()}) {
+        for (auto rule : {SearchContract::Index, SearchContract::Straight}) {
+            auto opt = contract_options(rule);
+            opt.threads = 1;
+            const auto baseline = route_board(board, opt);
+            REQUIRE(baseline.work.potential.verified == 0);
+            opt.learned_potential = true;
+            const auto guided = route_board(board, opt);
+            REQUIRE(guided.work.potential.verified > 0);
+            REQUIRE(guided.work.potential.evaluations > 0);
+            CHECK(session_of(board, guided) == session_of(board, baseline));
+            CHECK(guided.expansions == baseline.expansions);
+            check_sound(board, guided, opt);
+            opt.threads = 4;
+            opt.force_paged_scratch = true;
+            const auto parallel = route_board(board, opt);
+            CHECK(session_of(board, parallel) == session_of(board, baseline));
+            CHECK(parallel.work.contract_nodes == guided.work.contract_nodes);
+            CHECK(parallel.work.potential.evaluations == guided.work.potential.evaluations);
+            opt.contract_reverse_heap = true;
+            opt.heuristic_trigger = 16;
+            opt.heuristic_stage2_trigger = 48;
+            CHECK(session_of(board, route_board(board, opt)) == session_of(board, baseline));
+            opt.contract_no_bound = true;
+            const auto fallback = route_board(board, opt);
+            CHECK(fallback.work.potential.unproved > 0);
+            CHECK(fallback.work.potential.evaluations == 0);
+            CHECK(session_of(board, fallback) == session_of(board, baseline));
+        }
+    }
+}
+
 TEST_CASE("search contract: the integer prices", "[search_contract]") {
     using namespace kr::detail;
     CHECK(cost_units(1.0f) == 128);

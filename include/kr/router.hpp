@@ -25,6 +25,7 @@
 #include "kr/gpu_capability.hpp"
 #include "kr/current_sizing.hpp"
 #include "kr/dru_rules.hpp"
+#include "kr/learned_potential.hpp"
 #include "kr/page_alloc.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/escape_lanes.hpp"
@@ -430,6 +431,7 @@ struct RouterOptions {
     // and each limit on expansions is a limit on cost. Then parallel_astar does nothing, and the
     // heuristic weights are 1. Off by default: the routes are different.
     SearchContract search_contract = SearchContract::Off;
+    bool learned_potential = false;  // Item 998. Only for the integer search contract.
     // Tests only (no command-line option): with search_contract, expand cells of equal bound in
     // the opposite order.
     bool contract_reverse_heap = false;
@@ -1104,6 +1106,7 @@ struct WorkProfile {
     // Plan item 207, with a search contract: the cells that the searches and their lower bounds
     // expanded. The other expansion counts then hold charges, which follow from the costs.
     long long contract_nodes = 0;
+    PotentialCounts potential;
     LegalityCounts legality;
     TargetFailureCounts target_failures;  // RouterOptions::count_target_failures (plan item 33, count 2)
     SelfCheck self_check;  // The CLI reports this data only with --self-check.

@@ -3067,6 +3067,12 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         }
         return hall;
     };
+    detail::LearnedPotential potential;
+    if constexpr (Contract) {
+        if (opt_.learned_potential)
+            potential = detail::LearnedPotential(nx_, ny_, cx.marked_goals, std::min(all_aniso[0], all_aniso[1]),
+                                                 all_aniso[2], hist_nonneg_c && pres >= 0 && !opt_.contract_no_bound, cx);
+    }
     // A consistent lower bound on the units from a cell to a goal; kNoCost: there is no path.
     [[maybe_unused]] auto bound = [&]([[maybe_unused]] int node_idx, int l, int x, int y) -> uint32_t {
         if (opt_.contract_no_bound) return 0;
@@ -3082,7 +3088,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             if (fine == detail::kNoCost) return detail::kNoCost;
             if (fine > best) best = fine;
         }
-        return best;
+        return potential.active() ? potential.bound(x, y, best) : best;
     };
     [[maybe_unused]] auto units_of = [](const NodeRec& r) { return std::bit_cast<uint32_t>(r.g); };
     [[maybe_unused]] auto cell_price = [](float cells) { return std::min(cells, detail::kMaxCellCost); };
