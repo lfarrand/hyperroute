@@ -528,6 +528,7 @@ add_library(kr_core STATIC
   src/metal4_timeline_bvh_refit_cpu.cpp
   src/metal_scoped_kernels_cpu.cpp
   src/moisture_hygro_fem.cpp
+  src/caf_surface_migration.cpp
   src/multichannel_rooms.cpp
   src/multiphysics_materials.cpp
   src/open_repair_diagnosis.cpp

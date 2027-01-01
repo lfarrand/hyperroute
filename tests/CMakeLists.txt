@@ -385,6 +385,7 @@ add_executable(kr_tests
   test_multiphysics_materials.cpp
   test_package_micromech_fem.cpp
   test_moisture_hygro_fem.cpp
+  test_caf_surface_migration.cpp
   test_phase_dc_materials_eval_tsv.cpp
   test_phase_dc_mech_moisture_gasket.cpp
   test_phase_dd_fastpath_progressive_trust.cpp

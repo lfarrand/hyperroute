@@ -5044,6 +5044,81 @@ It cannot give reflow permission. Item 676 keeps all J-STD-020F checks,
 floor time and bake evidence separate. See the
 [verification tests](../tests/test_moisture_hygro_fem.cpp).
 
+## Glass filaments and wet surfaces (item 1003)
+
+Use the [migration interface](../include/kr/caf_surface_migration.hpp) offline.
+The [solver](../src/caf_surface_migration.cpp) checks one electrode pair.
+Supply the voltage of electrode 0 relative to electrode 1, the time in
+seconds, the temperature in degrees C and the relative humidity as a fraction
+for each period. Set a positive dwell time. A loss or a reversal of DC bias
+starts a new exposure. Read `first_caf` and `first_ecm` as separate indices
+into the history. Each time is the end of a period. Eligibility does not
+prove that a filament or a dendrite grew.
+
+### Conductive anodic filament (CAF)
+
+Give the two plated hole centres and outer wall radii in mm in one ply.
+Put the origin at crossing (0, 0). Give the warp angle counterclockwise
+from the x axis. Fill runs at a right angle to warp. Give the pitch and
+width of each set of bundles. The remainder of each pitch is a resin gap.
+The solver projects the holes onto the two fibre axes. For each common
+band it subtracts the two half chords from the axial separation. It tests
+the shortest common fibre and the nearest band edges. Only an explicit
+bridge permits a turn at a crossing of bundle centre lines. The model
+allows one turn and excludes tangent contact. Read the legs in reverse
+order when electrode 1 is the anode.
+
+Use `compare` to move the second hole. It gives both paths and the change
+in length when both exist. The risk indicator is the absolute voltage
+divided by the fibre length in mm. An absent path contributes zero to the
+change in this indicator. The indicator cannot predict failure probability.
+
+Select an Item 940 record for each material. Give Item 943 one step per
+period with the same duration and temperature. Identify the interface
+nodes along the path. Supply the matching Item 942 states, the sample
+index at the interface and the axis normal to it. The caller must check
+the spatial and thermal correspondence. Each period requires the minimum
+wetness across the selected nodes at both ends of the period and the
+specified tensile stress at the sample. Use short periods to resolve
+changes between samples.
+
+### Electrochemical migration (ECM)
+
+Use nodes 0 and 1 for the exposed pads, bare copper or vias. Connect
+them through film junctions. Mark each span with its residue class,
+barrier and continuous liquid observations. Include condensation only
+when it forms a continuous film. A slot, mask dam, hydrophobic barrier,
+dry span or lack of ions breaks that path. After the dwell time, a
+breadth-first search returns the connected nodes from anode to cathode.
+Bulk wetness cannot supply a surface connection.
+
+### Life under a repeated mission
+
+Supply the same laminate, construction and mission for the coupons and
+the board. The construction ID must identify the geometry, surface finish
+and process. Match each exposed moisture boundary to the mission humidity.
+For each coupon, give the lot, the time in hours and a right-censor flag.
+Give the first failure cause only for a failure. Keep validation lots out
+of the fit. Both mechanisms need an eligible period and at least two
+observed failures each. Missing data or a failed fit gives
+`MissingCalibration` and no life interval.
+
+Give the measured variance `theta > 0` and its source for a shared gamma
+factor with mean one. For each cause, `H = (time / eta)^beta` at unit
+exposure. Joint survival is `(1 + theta * (H_caf + H_ecm))^(-1 / theta)`.
+A censored coupon contributes this survival. For a failure, multiply it
+by the derivative of the cause hazard integral divided by
+`1 + theta * (H_caf + H_ecm)`. The solver maximises the joint likelihood.
+It uses the inverse observed information and the gradient of log time
+for pointwise 95% confidence limits on B1 and B10. These large-sample
+limits assume independent coupons, independent censoring and a known
+variance. They exclude uncertainty in that variance and differences
+between lots. Do not transfer a fit to a different mission.
+
+The [tests](../tests/test_caf_surface_migration.cpp) use 4,000 synthetic
+coupons with 1,200 right-censored records. They check both limits and the
+failure counts in a separate lot of 1,000 coupons.
+
 ## Passive field materials (item 919)
 
 The [material solver](../src/fdtd_materials.cpp) uses the same Yee grid,
