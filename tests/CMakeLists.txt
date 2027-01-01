@@ -117,6 +117,7 @@ add_executable(kr_tests
   test_panel.cpp
   test_converter_input_cap.cpp
   test_board_audit.cpp
+  test_drc_defect_check.cpp
   test_semantic_silkscreen.cpp
   test_text_collision_audit.cpp
   test_fab_drawings.cpp
@@ -1187,6 +1188,7 @@ if(Python3_Interpreter_FOUND)
   set_tests_properties(python_pyhyperem PROPERTIES ENVIRONMENT "KR_ROUTER=$<TARGET_FILE:hyperroute>")
   add_test(NAME python_verify_items_587_588_live_llm COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_verify_items_587_588_live_llm.py)
   add_test(NAME python_drc_defect_parity COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_drc_defect_parity.py)
+  set_tests_properties(python_drc_defect_parity PROPERTIES ENVIRONMENT "KR_LOCAL_CHECK=$<TARGET_FILE:kr_local_board_check>")
   add_test(NAME python_dsn_board_min_enforcer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dsn_board_min_enforcer.py)
   add_test(NAME python_em3d_palace_amr COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_amr.py)
   add_test(NAME python_em3d_palace_parallel COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_parallel.py)

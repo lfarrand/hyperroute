@@ -43,6 +43,7 @@ add_library(kr_core STATIC
   src/free_angle_window.cpp
   src/conflict_path_preview.cpp
   src/complete_draft_preview.cpp
+  src/drc_defect_check.cpp
   src/drc_refill_repair.cpp
   src/board.cpp
   src/board_input.cpp

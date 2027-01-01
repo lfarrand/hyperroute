@@ -691,6 +691,22 @@ class Briefs(unittest.TestCase):
         workflow = read(os.path.join(".github", "workflows", "ci.yml"))
         self.assertEqual(check_problems(read("AGENTS.md"), workflow), [])
 
+    def test_kicad_drift_workflow_is_weekly_and_non_required(self):
+        drift = read(os.path.join(".github", "workflows", "kicad-drift.yml"))
+        ci = read(os.path.join(".github", "workflows", "ci.yml"))
+        self.assertEqual(check_problems(read("AGENTS.md"), ci), [])
+        self.assertNotIn("kicad-drift", ci)
+        self.assertIn("schedule:", drift)
+        self.assertIn("cron:", drift)
+        self.assertIn("workflow_dispatch:", drift)
+        self.assertNotIn("pull_request:", drift)
+        self.assertRegex(drift, r"(?m)^permissions:\n  contents: read\n")
+        self.assertIn("persist-credentials: false", drift)
+        self.assertIn("kicad/kicad:nightly", drift)
+        self.assertIn("tools/drc_defect_parity.py --drift", drift)
+        self.assertIn("actions/upload-artifact@", drift)
+        self.assertEqual(ci_jobs(drift), {"compare": 1})
+
     def test_every_source_file_is_named_in_the_architecture_page(self):
         files = [n for n in os.listdir(os.path.join(ROOT, "src")) if n.endswith((".cpp", ".hpp"))]
         self.assertGreater(len(files), 10)

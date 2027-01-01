@@ -2,12 +2,14 @@
 // Copyright (C) 2026 Lee Farrand
 // Private checker for the two saved scratch copies in local_certification.py.
 #include "kr/cross_format.hpp"
+#include "kr/drc_defect_check.hpp"
 #include "kr/input_referee.hpp"
 #include "kr/native_board_model.hpp"
 
 #include <iostream>
 #include <set>
 #include <stdexcept>
+#include <string_view>
 
 namespace {
 // Compare the saved setup and locked objects, including locked children.
@@ -52,6 +54,10 @@ void check(kr::NativeBoardModel& model) {
 }  // namespace
 
 int main(int argc, char** argv) try {
+    if (argc == 3 && std::string_view(argv[1]) == "--physical-drc") {
+        std::cout << kr::physical_drc_report_to_json(kr::check_board_physical_drc_file(argv[2])) << '\n';
+        return 0;
+    }
     if (argc != 3) throw std::invalid_argument("Expected input and candidate board files");
     auto before = kr::load_native_board_for_routing(argv[1]);
     auto after = kr::load_native_board_for_routing(argv[2]);

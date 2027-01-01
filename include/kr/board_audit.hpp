@@ -415,6 +415,8 @@ struct HygieneFinding {
     std::optional<double> threshold_value;
     std::string reference;                 // footprint/pad ref or graphic label
     std::size_t element_index = 0;
+    std::string element_uuid;              // optional KiCad object UUID (segment, via, pad)
+    std::string partner_uuid;              // optional second KiCad object UUID for pair hazards
     std::string reason;
 };
 
@@ -452,6 +454,11 @@ struct HygieneAuditOptions {
     double mounting_hole_min_drill_um = 2000.0;
     double mounting_hole_clearance_um = 500.0;
     double solder_mask_clearance_um = 100.0;
+    // When true, use the board/project solder_mask_min_width (0 um default) and honor
+    // allow_soldermask_bridges for KiCad-parity solder-mask bridge checks.
+    bool use_board_mask_min_width = false;
+    std::optional<double> board_solder_mask_min_width_um;
+    bool ignore_solder_mask_bridge = false;
     double silkscreen_pad_clearance_um = 150.0;
     double silkscreen_min_text_height_um = 800.0;    // 0.8 mm minimum readable silkscreen text height
     double silkscreen_min_text_thickness_um = 150.0; // 0.15 mm minimum readable silkscreen text stroke width
