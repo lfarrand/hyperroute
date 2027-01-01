@@ -197,6 +197,7 @@ add_executable(kr_tests
   test_endgame_budget.cpp
   test_paged_grid.cpp
   test_parallel_astar.cpp
+  test_learned_potential.cpp
   test_search_contract.cpp
   test_search_efficiency.cpp
   test_portfolio.cpp

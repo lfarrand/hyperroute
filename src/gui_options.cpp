@@ -1018,6 +1018,8 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("pin_order", "--pin-order", "Pad Chaining Order", C::AdvancedPerf, "Search & Convergence Tuning", T::EnumChoice)
             .adv().choices({"prim", "farthest", "dsn"}, "prim")
             .desc("Pad chaining order within each net: prim (default), farthest, or dsn."));
+    add(SpecBuilder("learned_potential", "--learned-potential", "Verified Local Potential", C::AdvancedPerf, "Search & Convergence Tuning", T::BoolFlag)
+            .adv().desc("Use the verified local potential with the index or straight search contract."));
     add(SpecBuilder("search_contract", "--search-contract", "Deterministic Search Contract", C::AdvancedPerf, "Search & Convergence Tuning", T::EnumChoice)
             .adv().choices({"off", "index", "straight"}, "off")
             .desc("Test-only canonical tie-breaking contract: off, index, or straight."));

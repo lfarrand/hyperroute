@@ -498,6 +498,7 @@ Options:
   --parallel-astar       plan item 77: opt-in single-CCD sharded-ownership deterministic parallel
                          A* for slow solo default-class searches (> 100,000 expansions; default
                          off; byte-identical across any --threads count)
+  --learned-potential    use the verified local potential with --search-contract index or straight
   --search-contract RULE for tests only (plan item 207): it does about two times the search work,
                          and some boards lose connections. On the 29 benchmark boards, KiCad counts
                          6750 (index) or 6788 (straight) of 7523 connections, against 6745 without
@@ -2948,6 +2949,13 @@ std::string work_json(const WorkProfile& w) {
       << ", \"exact\": " << g.exact << ", \"exact_skippable\": " << g.exact_skippable
       << ", \"edge\": " << g.edge << ", \"edge_skippable\": " << g.edge_skippable
       << ", \"skippable_relaxed\": " << g.skippable_relaxed << "}";
+    const auto& pc = w.potential;
+    if (pc.verified || pc.overflow || pc.negative || pc.endpoints || pc.unproved) {
+        o << ", \"learned_potential\": {\"verified\": " << pc.verified << ", \"evaluations\": " << pc.evaluations
+          << ", \"stronger\": " << pc.stronger << ", \"fallback_overflow\": " << pc.overflow
+          << ", \"fallback_negative\": " << pc.negative << ", \"fallback_endpoints\": " << pc.endpoints
+          << ", \"fallback_unproved\": " << pc.unproved << "}";
+    }
     const TargetFailureCounts& tf = w.target_failures;
     o << ", \"target_failures\": {\"failed_searches\": " << tf.failed_searches
       << ", \"failed_expansions\": " << tf.failed_expansions
@@ -6399,6 +6407,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             opt.parallel_astar = true;
             continue;
         }
+        if (a == "--learned-potential") {
+            opt.learned_potential = true;
+            continue;
+        }
         if (a == "--search-contract") {
             const std::string rule = i + 1 < args.size() ? args[++i] : "";
             if (rule == "off") opt.search_contract = SearchContract::Off;
@@ -7638,6 +7650,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     };
     if (strict_sizes_set && fab_tier_set) {
         err << "error: --strict-sizes cannot be combined with --fab-tier\n";
+        return kExitUsage;
+    }
+    if (opt.learned_potential && opt.search_contract == SearchContract::Off) {
+        err << "error: --learned-potential requires --search-contract index or straight\n";
         return kExitUsage;
     }
     if (opt.static_distance_bound && opt.search_contract != SearchContract::Off) {

@@ -1211,7 +1211,7 @@ private:
     };
     // Per-thread search state. Everything a net's routing writes lives here or in that
     // net's own NetState, so nets can be routed concurrently against frozen shared maps.
-    struct Ctx : SearchEfficiency {
+    struct Ctx : SearchEfficiency, PotentialCounts {
         TableBounds bounds;
         std::optional<HeatGrid> live_heat;
         int live_last = -1;
@@ -3422,7 +3422,8 @@ private:
         &Ctx::self_class_compared, &Ctx::self_class_bad, &Ctx::zone_skips,     &Ctx::free_skips,    &Ctx::known_fail_expansions,
         &Ctx::search_nodes, &Ctx::crowded_source_reversals, &Ctx::reachability_checks,
         &Ctx::reachability_aborts, &Ctx::failed_strict_expansions, &Ctx::search_mem_caps,
-        &Ctx::search_mem_windows, &Ctx::search_mem_refusals};
+        &Ctx::search_mem_windows, &Ctx::search_mem_refusals, &Ctx::verified, &Ctx::evaluations,
+        &Ctx::stronger, &Ctx::overflow, &Ctx::negative, &Ctx::endpoints, &Ctx::unproved};
     static constexpr std::size_t kSpecCountN = sizeof(kSpecCounts) / sizeof(kSpecCounts[0]);
     static constexpr std::size_t kSpecSelfCompared = 15, kSpecSelfBad = 16;  // their places in kSpecCounts
     struct SpecCall {
