@@ -339,9 +339,9 @@ struct Screen {
     SiReport report;
     std::map<std::string, PathTotals> totals;
 
-    void emit(const std::string& code, const std::string& net, const std::string& subject,
-              const std::string& layer, Vec2 p, double measured, double limit, std::string units,
-              std::string evidence, Values values = {}) {
+    void add_diag(const std::string& code, const std::string& net, const std::string& subject,
+                  const std::string& layer, Vec2 p, double measured, double limit, std::string units,
+                  std::string evidence, Values values = {}) {
         const auto point = nm(p);
         // Length prefixes keep user-supplied names containing separators distinct.
         std::string id = code;
@@ -355,7 +355,7 @@ struct Screen {
 
     void unknown(const std::string& net, const std::string& reason, Vec2 p = {}, const std::string& id = {}) {
         report.status = "unassessed";
-        emit("unassessed", net, id, {}, p, 0, 0, {}, reason);
+        add_diag("unassessed", net, id, {}, p, 0, 0, {}, reason);
     }
 
     void planes(const Curve& curve, const RegionalPiece& piece, const SiPath& path) {
@@ -380,20 +380,25 @@ struct Screen {
                 if (hi <= lo) return;
                 auto mid = curve.point((lo + hi) / 2);
                 if (std::ranges::none_of(fills, [&](const Shape& f) { return point_in_shape(mid, f); }))
-                    emit("return_split", net, piece.element, ref, mid,
-                         piece.length_um * (hi - lo) / (piece.end_fraction - piece.start_fraction), 0, "um",
-                         "uncovered return path on " + path.reference_net);
+                    add_diag("return_split", net, piece.element, ref, mid,
+                             piece.length_um * (hi - lo) / (piece.end_fraction - piece.start_fraction), 0, "um",
+                             "uncovered return path on " + path.reference_net);
             });
         }
     }
 
     void path(const std::string& net, const SiPath& constraint) {
-        if (!rules.stack || !positive(rules.frequency_hz))
-            return unknown(net, "missing stackup or frequency");
-        if (net.empty() || constraint.reference_net.empty() || !positive(constraint.target_ohm) ||
-            !nonnegative(constraint.tolerance_ohm) || !positive(constraint.load_ohm) || !positive(constraint.edge_ps) ||
-            !(constraint.max_abs_gamma >= 0 && constraint.max_abs_gamma <= 1))
-            return unknown(net, "missing reference, impedance, termination or edge data");
+        if (!rules.stack) return unknown(net, "missing stackup");
+        if (!positive(rules.frequency_hz)) return unknown(net, "invalid frequency");
+        if (net.empty()) return unknown(net, "missing signal net");
+        if (constraint.reference_net.empty() || constraint.reference_net == net)
+            return unknown(net, "missing or invalid reference net");
+        if (!positive(constraint.target_ohm) || !nonnegative(constraint.tolerance_ohm))
+            return unknown(net, "missing or invalid impedance target or tolerance");
+        if (!positive(constraint.load_ohm)) return unknown(net, "missing or invalid load termination");
+        if (!positive(constraint.edge_ps)) return unknown(net, "missing or invalid edge time");
+        if (!(constraint.max_abs_gamma >= 0 && constraint.max_abs_gamma <= 1))
+            return unknown(net, "invalid reflection limit");
 
         std::map<Point, std::vector<Curve>> endpoints;
         std::set<std::string> remaining;
@@ -420,42 +425,50 @@ struct Screen {
                 next = &c;
             }
             if (!next) return unknown(net, "disconnected path", total.end);
-            const auto& s = next->line;
+            // Use the driver direction for all cuts. A save can reverse the endpoints.
+            KiCadArc reversed;
+            const bool reverse = nm(next->line.end_um) == pos;
+            if (reverse) {
+                if (next->arc) reversed = *next->arc;
+                else static_cast<KiCadSegment&>(reversed) = next->line;
+                std::swap(reversed.start_um, reversed.end_um);
+            }
+            const Curve oriented{reverse ? reversed : next->line,
+                                 reverse && next->arc ? &reversed : next->arc};
+            const auto& s = oriented.line;
             remaining.erase(s.uuid);
-            const bool reverse = nm(s.end_um) == pos;
-            total.end = reverse ? s.start_um : s.end_um;
+            total.end = s.end_um;
             total.layer = s.layer;
             if (prior && prior->layer != s.layer &&
                 std::ranges::none_of(pcb.vias, [&](const auto& via) {
                     return via.net_name == net && nm(via.position_um) == pos &&
                            via.spans_layer(prior->layer) && via.spans_layer(s.layer);
-                })) return unknown(net, "layer change without via", next->point(reverse), s.uuid);
+                })) return unknown(net, "layer change without via", s.start_um, s.uuid);
             pos = nm(total.end);
-            auto result = next->arc ? rules.stack->check(*next->arc, rules.frequency_hz)
-                                    : rules.stack->check(s, rules.frequency_hz);
+            const auto result = oriented.arc ? rules.stack->check(*oriented.arc, rules.frequency_hz)
+                                             : rules.stack->check(s, rules.frequency_hz);
             for (const auto& issue : result.violations)
                 if (issue.code != "stackup.width" && issue.code != "stiffener.edge")
                     return unknown(net, issue.code, s.start_um, s.uuid);
-            if (reverse) std::ranges::reverse(result.pieces);
             for (const auto& piece : result.pieces) {
-                const auto p = next->point(reverse ? piece.end_fraction : piece.start_fraction);
+                const auto p = oriented.point(piece.start_fraction);
                 if (!piece.impedance_ohm) return unknown(net, piece.unassessed, p, s.uuid);
                 const double z = *piece.impedance_ohm;
                 total.length += piece.length_um;
                 total.delay += *piece.delay_ps;
                 total.slowest_ps_per_um = std::max(total.slowest_ps_per_um, *piece.delay_ps / piece.length_um);
-                planes(*next, piece, constraint);
+                planes(oriented, piece, constraint);
                 if (std::abs(z - constraint.target_ohm) > constraint.tolerance_ohm)
-                    emit("impedance", net, s.uuid, s.layer, p, z, constraint.target_ohm, "ohm",
-                         piece.zone, {{"tolerance_ohm", constraint.tolerance_ohm}, {"width_um", s.width_um}});
+                    add_diag("impedance", net, s.uuid, s.layer, p, z, constraint.target_ohm, "ohm",
+                             piece.zone, {{"tolerance_ohm", constraint.tolerance_ohm}, {"width_um", s.width_um}});
                 if (prior) {
                     const double before = *prior->impedance_ohm;
                     const double gamma = (z - before) / (z + before);
                     const bool changed = prior->reference_foils != piece.reference_foils;
                     if (changed || std::abs(gamma) > constraint.max_abs_gamma)
-                        emit("impedance_step", net, s.uuid, s.layer, p, gamma, constraint.max_abs_gamma, "ratio",
-                             changed ? "reference transition" : "signed reflection toward load",
-                             {{"from_ohm", before}, {"to_ohm", z}});
+                        add_diag("impedance_step", net, s.uuid, s.layer, p, gamma, constraint.max_abs_gamma, "ratio",
+                                 changed ? "reference transition" : "signed reflection toward load",
+                                 {{"from_ohm", before}, {"to_ohm", z}});
                 }
                 prior = piece;
             }
@@ -464,8 +477,8 @@ struct Screen {
         const double z = *prior->impedance_ohm;
         const double gamma = (constraint.load_ohm - z) / (constraint.load_ohm + z);
         if (std::abs(gamma) > constraint.max_abs_gamma)
-            emit("termination", net, prior->element, total.layer, total.end, gamma, constraint.max_abs_gamma,
-                 "ratio", "signed load reflection", {{"from_ohm", z}, {"to_ohm", constraint.load_ohm}});
+            add_diag("termination", net, prior->element, total.layer, total.end, gamma, constraint.max_abs_gamma,
+                     "ratio", "signed load reflection", {{"from_ohm", z}, {"to_ohm", constraint.load_ohm}});
         totals.emplace(net, total);
         for (const auto& v : pcb.vias)
             if (v.net_name == net) stub(v, constraint, endpoints[nm(v.position_um)]);
@@ -502,8 +515,8 @@ struct Screen {
         if (stub_ps <= 0) return;
         const double hz = 0.25e12 / stub_ps, knee = 0.5e12 / path.edge_ps;
         if (hz <= knee)
-            emit("via_stub", v.net_name, v.uuid, v.start_layer, v.position_um, hz, knee, "Hz",
-                 "quarter-wave resonance below edge knee", {{"stub_ps", stub_ps}, {"edge_ps", path.edge_ps}});
+            add_diag("via_stub", v.net_name, v.uuid, v.start_layer, v.position_um, hz, knee, "Hz",
+                     "quarter-wave resonance below edge knee", {{"stub_ps", stub_ps}, {"edge_ps", path.edge_ps}});
     }
 
     ParallelRunReport parallel(double gap) const {
@@ -551,8 +564,8 @@ struct Screen {
                     bound *= std::min(1., 2 * length * totals.at(aggressor).slowest_ps_per_um / rise);
                 }
                 data["matched_next_bound"] = bound;
-                emit("parallel_run", *victim, aggressor, witness.layer_a, witness.witness_pos_um,
-                     length, rules.max_parallel_um, "um", "matched linear-ramp NEXT upper bound", data);
+                add_diag("parallel_run", *victim, aggressor, witness.layer_a, witness.witness_pos_um,
+                         length, rules.max_parallel_um, "um", "matched linear-ramp NEXT upper bound", data);
             }
         }
         for (const auto& dp : rules.pairs) {
@@ -572,11 +585,11 @@ struct Screen {
             const auto& n = totals.at(b);
             const double uncoupled = std::max(p.length, n.length) - coupled;
             if (uncoupled > dp.max_uncoupled_um)
-                emit("uncoupled", a, b, p.layer, p.end, uncoupled, dp.max_uncoupled_um, "um",
-                     "longer leg outside pair gap", {{"gap_um", dp.gap_um}});
+                add_diag("uncoupled", a, b, p.layer, p.end, uncoupled, dp.max_uncoupled_um, "um",
+                         "longer leg outside pair gap", {{"gap_um", dp.gap_um}});
             const auto skew = std::abs(p.delay - n.delay);
             if (skew > dp.max_skew_ps)
-                emit("skew", a, b, p.layer, p.end, skew, dp.max_skew_ps, "ps", "trace flight-time difference");
+                add_diag("skew", a, b, p.layer, p.end, skew, dp.max_skew_ps, "ps", "trace flight-time difference");
         }
     }
 };

@@ -6037,6 +6037,30 @@ values. An incomplete check gives a reason and retains any known warnings.
 `solder_json` and `solder_html` report the inputs, measurements and assembly risks.
 The audit runs offline and does not run during routing.
 
+## Routed signal integrity checks (item 743)
+
+Set `BoardAuditOptions::si.routed` to the `SiRules` for the constrained paths.
+Call `audit_board`. The electrical results do not change the board grade or
+the clearance limits. The JSON report gives the electrical screen
+in `signal_integrity.routed`. Check its status separately. A missing reference
+fill, stack, load or edge time gives an `unassessed` result with a reason.
+
+Use one `LocalClearance` worker per document. Pass the snapshot and the rules
+for the same revision to `check(snapshot, mode, &rules)`. Advance the revision
+for each edit, refill, stack change and undo. Discard a report if the document
+revision changes.
+The worker uses the same copper for local clearance and all
+constrained paths. This includes both sets of neighbours after a move and
+each return path after a refill. The live process check uses the same screen
+for a draft in `LiveProcessBoard::routed`.
+
+The screen follows each path from the driver to the load. It reports the
+impedance on each side of a step and the signed reflection coefficient.
+A parallel run gives an upper bound for near-end coupling on matched lines.
+The bound uses the aggressor edge time when the path delay is available.
+The geometry sweep skips the field solver. These estimates cannot certify
+a design. See `tests/test_routed_si_checks.cpp`.
+
 ## Live process checks (item 655)
 
 `include/kr/live_process_rules.hpp` and `src/live_process_rules.cpp` define

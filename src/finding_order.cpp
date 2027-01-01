@@ -226,6 +226,21 @@ private:
 
     void signals() {
         const auto& si = board_.si;
+        if (si.routed) {
+            for (const auto& marker : si.routed->findings) {
+                auto& f = add(marker.code, "signal_integrity", "advisory", marker.evidence);
+                f.net = marker.net;
+                f.layer = marker.layer;
+                f.other = marker.subject;
+                net_object(f);
+                at(f, Vec2{marker.position_nm.x / 1000., marker.position_nm.y / 1000.});
+                if (marker.code == "unassessed") continue;
+                measure(f, marker.measured, marker.units);
+                f.limit = marker.limit;
+                f.limit_kind = marker.code == "impedance" ? "target" :
+                               marker.code == "via_stub" ? "minimum" : "maximum";
+            }
+        }
         for (const auto& d : si.impedance_deviations) {
             auto& f = add("si.impedance-deviation", "signal_integrity", "", d.reason);
             f.net = d.net_name;

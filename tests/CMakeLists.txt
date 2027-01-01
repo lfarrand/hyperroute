@@ -418,6 +418,7 @@ add_executable(kr_tests
   test_phase_cf_backdrill_hyp.cpp
   test_phase_cf_dense_shove_replay.cpp
   test_phase_cf_si_screens_regional_stacks.cpp
+  test_routed_si_checks.cpp
   test_phase_cn_emc_pdn_magnetics.cpp
   test_phase_cn_hs_rf_thermal.cpp
   test_specialty_power_rf.cpp

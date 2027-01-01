@@ -1232,7 +1232,14 @@ ParallelRunReport audit_parallel_runs(const KiCadPcb& pcb,
         const auto it = layer_to_idx.find(a.layer);
         if (it == layer_to_idx.end()) continue;
         const std::size_t start_idx = segs.size();
-        append_arc_chords_fine(a, it->second, segs);
+        // Calculate the same chord endpoints even if a save reverses the arc.
+        if (options.geometry_only && std::tie(a.start_um.x, a.start_um.y) > std::tie(a.end_um.x, a.end_um.y)) {
+            auto reversed = a;
+            std::swap(reversed.start_um, reversed.end_um);
+            append_arc_chords_fine(reversed, it->second, segs);
+        } else {
+            append_arc_chords_fine(a, it->second, segs);
+        }
         for (std::size_t k = start_idx; k < segs.size(); ++k) segs_by_layer[it->second].push_back(k);
     }
 
@@ -1240,6 +1247,14 @@ ParallelRunReport audit_parallel_runs(const KiCadPcb& pcb,
     // Draft and saved snapshots may enumerate copper in different orders.
     // Canonicalize the sweep before summation and witness tie-breaking.
     if (options.geometry_only) {
+        // A save can reverse a trace. Keep the witness at the same end of the overlap.
+        for (auto& s : segs) {
+            if (std::tie(s.a.x, s.a.y) > std::tie(s.b.x, s.b.y)) {
+                std::swap(s.a, s.b);
+                s.tangent = s.tangent * -1.0;
+                s.normal = s.normal * -1.0;
+            }
+        }
         std::ranges::sort(segs, [](const TrackSeg& a, const TrackSeg& b) {
             return std::tie(a.net, a.layer, a.a.x, a.a.y, a.b.x, a.b.y, a.width_um) <
                    std::tie(b.net, b.layer, b.a.x, b.a.y, b.b.x, b.b.y, b.width_um);

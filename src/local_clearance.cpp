@@ -255,6 +255,10 @@ public:
         if (!report.problems.empty()) input.indexed = false;
     }
 
+    SiReport screen(const SiRules& paths) const {
+        return screen_routed_si(pcb, paths);
+    }
+
     void full(Cause cause) {
         report.fallback = cause;
         for (std::size_t i = 0; i < items.size(); ++i)
@@ -330,7 +334,9 @@ struct LocalClearance::Cache {
     ClearanceReport report;
 };
 
-ClearanceReport LocalClearance::check(const GuiSnapshot& snapshot, ClearanceMode mode) {
+ClearanceReport LocalClearance::check(const GuiSnapshot& snapshot, ClearanceMode mode, const SiRules* paths) {
+    if (paths && paths->revision != snapshot.revision)
+        throw std::invalid_argument("The SI rules need the current board revision.");
     if (previous_ && snapshot.revision <= previous_->report.revision)
         throw std::invalid_argument("The clearance check needs a newer document revision.");
     Check current(snapshot);
@@ -342,7 +348,11 @@ ClearanceReport LocalClearance::check(const GuiSnapshot& snapshot, ClearanceMode
         current.local(previous_->input, previous_->report);
         if (mode == ClearanceMode::compare_with_full) current.report.verify(snapshot);
     }
-    previous_ = std::make_shared<Cache>(Cache{std::move(current.input), current.report});
+    // The clearance index cannot bound a change to an aggressor or a return path.
+    // Check all constrained paths on the same copper. Cache only the geometry.
+    auto cache = std::make_shared<Cache>(Cache{std::move(current.input), current.report});
+    if (paths) current.report.si = current.screen(*paths);
+    previous_ = std::move(cache);
     return std::move(current.report);
 }
 

@@ -2,12 +2,15 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include "kr/regional_stack_si.hpp"
+
 #include <array>
 #include <compare>
 #include <cstddef>
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -46,6 +49,9 @@ struct ClearanceReport {
     std::map<std::pair<std::string, std::string>, std::vector<std::size_t>> by_rule;  // kind, name
     std::vector<std::string> problems;  // A nonempty list means the check is incomplete.
 
+    // Replace all electrical markers on each revision. Geometry comparisons exclude them.
+    std::optional<SiReport> si{};
+
     // Compare before any view filters. Equal rows at the same point count separately.
     bool agrees_with(const ClearanceReport& other) const;
     // Replace a stale or different report with the complete result for this snapshot.
@@ -62,7 +68,8 @@ enum class ClearanceMode { local, compare_with_full };
 // including undo and redo. Discard a result if the document has advanced.
 class LocalClearance {
 public:
-    ClearanceReport check(const GuiSnapshot& snapshot, ClearanceMode mode = ClearanceMode::local);
+    ClearanceReport check(const GuiSnapshot& snapshot, ClearanceMode mode = ClearanceMode::local,
+                          const SiRules* paths = nullptr);
 
 private:
     struct Cache;

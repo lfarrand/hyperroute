@@ -1322,6 +1322,7 @@ SiAuditReport audit_board_signal_integrity(const KiCadPcb& pcb,
                                            const KiCadDesignRules* rules,
                                            const SiAuditOptions& options) {
     SiAuditReport report;
+    if (options.routed) report.routed = screen_routed_si(pcb, *options.routed);
     const std::set<std::string> ref_nets = detect_reference_nets(pcb, options);
 
     // 1. Collect audited nets deterministically (map keyed by net_name).
@@ -7092,6 +7093,7 @@ std::string format_board_audit_json(const BoardAuditReport& report) {
 
     // Signal integrity audit.
     o << "  \"signal_integrity\": {\n";
+    if (report.si.routed) o << "    \"routed\": " << format_si_json(*report.si.routed) << ",\n";
     o << "    \"check_impedance\": " << json_escape(check_status_name(report.si.check_impedance)) << ",\n";
     o << "    \"check_reference_planes\": " << json_escape(check_status_name(report.si.check_reference_planes)) << ",\n";
     o << "    \"check_return_vias\": " << json_escape(check_status_name(report.si.check_return_vias)) << ",\n";

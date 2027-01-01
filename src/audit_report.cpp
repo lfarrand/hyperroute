@@ -1600,6 +1600,7 @@ BoardGrade grade_kicad_pcb(const KiCadPcb& pcb,
                            const UnifiedAuditOptions& opt) {
     BoardGrade g;
     SiAuditOptions si_opt = opt.board_audit.si;
+    si_opt.routed.reset();  // Screen the final copper once. The grade uses only the original checks.
     if (!opt.board_audit.copper_overlap.empty()) {
         for (const auto& net : copper_overlap_reference_exempt_nets(opt.board_audit.copper_overlap)) {
             si_opt.skip_reference_plane_nets.insert(net);
@@ -2998,6 +2999,8 @@ std::string format_unified_audit_json(const UnifiedAuditResult& res) {
 
     // signal_integrity
     o << "  \"signal_integrity\": {\n";
+    if (res.board_audit.si.routed)
+        o << "    \"routed\": " << format_si_json(*res.board_audit.si.routed) << ",\n";
     o << "    \"audited_net_count\": " << res.board_audit.si.audited_net_count << ",\n";
     o << "    \"audited_segment_count\": " << res.board_audit.si.audited_segment_count << ",\n";
     o << "    \"audited_transition_count\": " << res.board_audit.si.audited_transition_count << ",\n";
@@ -3952,8 +3955,18 @@ std::string render_unified_audit_html(const UnifiedAuditResult& res) {
             }
         }
     }
-    if (channels.empty() && imp_devs.empty() && ref_splits.empty() && ret_vias.empty() &&
-        res.board_audit.si.gate_loop_hazards.empty()) {
+    if (const auto& routed = res.board_audit.si.routed) {
+        o << "<h3>Routed signal screen</h3><p>Revision " << routed->revision << " &middot; "
+          << html_escape(routed->status) << "</p>\n";
+        for (const auto& marker : routed->findings) {
+            o << "<p><code>" << html_escape(marker.code) << "</code> " << html_escape(marker.net)
+              << " " << html_escape(marker.layer) << " &middot; " << html_escape(marker.evidence);
+            for (const auto& [key, value] : marker.values)
+                o << " &middot; " << html_escape(key) << " = " << html_num(value, 6);
+            o << "</p>\n";
+        }
+    } else if (channels.empty() && imp_devs.empty() && ref_splits.empty() && ret_vias.empty() &&
+               res.board_audit.si.gate_loop_hazards.empty()) {
         o << "<p class=\"empty\">No signal-integrity findings.</p>\n";
     }
     if (!imp_devs.empty()) {

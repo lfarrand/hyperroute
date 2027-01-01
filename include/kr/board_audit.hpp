@@ -26,6 +26,7 @@
 #include "kr/antipad_sliver_audit.hpp"
 #include "kr/copper_overlap.hpp"
 #include "kr/parallel_runs.hpp"
+#include "kr/regional_stack_si.hpp"
 #include "kr/connector_edges.hpp"
 #include "kr/open_pin_audit.hpp"
 #include "kr/panel.hpp"
@@ -328,6 +329,8 @@ struct SiAuditOptions {
     // Plan item 252: nets exempt from ground/power reference-plane coverage demands
     // (switching nodes and nets in capacitance-limited overlap pairs).
     std::set<std::string> skip_reference_plane_nets;
+    // Supply the constrained paths for this revision. An empty set is unassessed.
+    std::optional<SiRules> routed{};
 };
 
 struct ConnectorStitchMetric {
@@ -370,6 +373,7 @@ struct SiAuditReport {
     std::vector<GateLoopAuditSummary> gate_loops;
     std::vector<GateLoopHazard> gate_loop_hazards;
     std::vector<PadCutoutCheck> pad_cutouts;
+    std::optional<SiReport> routed{};  // Advisory only. Keep the board grade independent.
 };
 
 const char* transition_status_name(CheckStatus status);
