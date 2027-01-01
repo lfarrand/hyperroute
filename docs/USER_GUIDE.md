@@ -927,6 +927,42 @@ If no preview appears, check the message above the canvas. Try a
 wider corridor or select a smaller group of nets. A change of layer
 clears the selection and the preview.
 
+### Route a bus to two or more pin banks
+
+Use **Trunk** and **Sketch** for contacts with different pitches, for
+crossed connections or for branches. The sketch can use more than one
+signal layer. It does not change the pin assignments or move existing
+copper.
+
+1. On the source layer, select **Trunk** and **Sketch**. Click one
+   source contact on each of 2 to 64 open nets.
+2. Set **Width (mm)** for the next stroke. Include the track width and
+   one gap per lane. Use zero for automatic width. Drag the root stroke
+   in the direction of the targets. Leave space between the contacts
+   and the start of the stroke for the tracks to come together.
+3. Draw each branch near the end of its parent stroke. The nearest
+   previous end is the parent. Leave space for the turn. End each last
+   branch near its target bank. Keep space for the tracks to spread.
+   Each net goes to the nearest branch end with a target on that net.
+4. To change layers, make the next signal layer active. Start the next
+   stroke at the dot on the previous end. The start snaps to the dot
+   within five pixels. Leave space for a row of vias. A gap between
+   strokes lets the router put the vias at different points in the gap.
+5. Select **Preview sketch**. Check the translucent tracks and via rings.
+   **Reject** removes the preview. **Remove last** removes one stroke.
+   Esc clears all strokes and contacts.
+6. Select **Apply trunk**. **Undo** removes all new tracks and vias in
+   one step. **Redo** restores them. Save the board and run KiCad DRC.
+
+The router can use the first other signal layer to pass a crossing at
+an escape. A via must have a legal padstack and a clear drill path.
+The router checks the width at each branch and the clearance along
+each track. It can pass between vias or around a cutout. The search
+has a limit of ten lane pitches to each side. If the router cannot
+connect every selected net, it makes no edit. Check for an unused
+branch, an equal distance to two branch ends, a blocked via or an
+opening that is too small. Move the stroke or increase the width.
+
 ### Automated screenshots and options
 
 Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.

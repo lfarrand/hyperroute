@@ -487,6 +487,8 @@ TEST_CASE("A via fence reduces the exact capacity of a child by one lane", "[tru
     CHECK(failed.cuts[1].deficit_nm == 0);
     CHECK(failed.routes.nets.empty());
     CHECK_FALSE(router.commit());
+    b.fixed_vias[0].padstack = -1;
+    CHECK_FALSE(TopologicalSketchRouter(b).preview(p).legal());
     b.fixed_vias.clear();
     b.keepouts.push_back({Keepout::Kind::Wire, 0, Shape::circle({37000, 20100.001}, 300)});
     CHECK(TopologicalSketchRouter(b).preview(p).cuts.at(1).capacity == 1);
@@ -518,12 +520,15 @@ TEST_CASE("Place two via rows on the layer waypoints of one branch", "[trunk][sk
     }
     b.keepouts.push_back({Keepout::Kind::Via, 1, Shape::circle({35000, 19300}, 1000)});
     CHECK_FALSE(TopologicalSketchRouter(b).preview(p).legal());
+    b.keepouts.clear();
+    b.vias[0].diameter = std::numeric_limits<double>::quiet_NaN();
+    CHECK_FALSE(TopologicalSketchRouter(b).preview(p).legal());
 }
 
 TEST_CASE("Untangle unequal ball and connector pitches before the fork", "[trunk][sketch890]") {
     for (int count : {16, 32}) {
         CAPTURE(count);
-        const krtest::SketchFixture f(count);
+        const krtest::SketchFixture f(count, true);
         const auto model = make_native_board_for_routing(read_kicad_input(f.text, "sketch.kicad_pcb"));
         const auto& b = model.board;
         SketchPlan plan;

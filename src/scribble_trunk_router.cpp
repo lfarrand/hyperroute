@@ -153,8 +153,8 @@ struct Scene {
         if (id < 0 || static_cast<std::size_t>(id) >= board.vias.size()) return false;
         const auto& v = board.vias[id];
         auto span = effective_via_span(board, v);
-        if (v.drill <= 0 || v.drill >= v.diameter || !via_touches_layer(span, from) ||
-            !via_touches_layer(span, to))
+        if (!valid_length_um(v.diameter) || !valid_length_um(v.drill) || v.drill <= 0 || v.drill >= v.diameter ||
+            !via_touches_layer(span, from) || !via_touches_layer(span, to))
             return false;
         for (int l = 0; l < static_cast<int>(board.layers.size()); ++l)
             if (via_touches_layer(span, l) && !clear(net, l, p, p, v.diameter / 2, true)) return false;
@@ -246,7 +246,45 @@ Packing contour(const Board& board, const SketchTrunk& t, std::size_t count, con
     return {step, 0};
 }
 
-Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& out, double pitch,
+// A ball behind another ball must leave the row before the front pad.
+// Use the destination order to select the open side. Keep the front
+// contact on its centre line. Check the escape like any other segment.
+Vec2 unpack_ball(const Board& board, const SketchPlan& plan, const std::vector<int>& order,
+                 const TrunkPin& pin) {
+    const auto& root = plan.trunks.front();
+    const auto side = normal(root.guide[1] - root.guide[0]);
+    const Vec2 forward{side.y, -side.x};
+    const TrunkPin* front = nullptr;
+    double depth = dot(root.guide.front() - pin.source, forward);
+    for (const auto& other : plan.pins) {
+        const auto& q = other.pin;
+        const auto v = q.source - pin.source;
+        const double d = dot(v, forward);
+        if (q.source_layer != pin.source_layer || nm(dot(v, side)) != 0 || d <= 0 || d > depth) continue;
+        if (!front || d < depth || q.net < front->net) {
+            front = &q;
+            depth = d;
+        }
+    }
+    if (!front) return snap(pin.source);
+    const auto rank = [&](int net) { return std::find(order.begin(), order.end(), net); };
+    const double sign = rank(pin.net) < rank(front->net) ? -1 : 1;
+    double radius = 0;
+    for (int id : board.nets[front->net].pads) {
+        const auto& pad = board.pads.at(id);
+        if (norm(pad.pos - front->source) > kZeroGap) continue;
+        for (const auto& copper : pad.copper) {
+            if (copper.layer >= 0 && copper.layer != pin.source_layer) continue;
+            const auto box = copper.shape.bbox();
+            radius = std::max(radius, (std::abs(side.x) * (box.x1 - box.x0) +
+                                       std::abs(side.y) * (box.y1 - box.y0)) / 2);
+        }
+    }
+    const double shift = radius + (plan.rules.width_nm / 2. + plan.rules.spacing_nm + 1) / 1000.;
+    return snap(pin.source + side * (sign * shift) + forward * std::min(depth / 2, shift));
+}
+
+Lane make_lane(const Board& board, const SketchPin& p, const SketchPlan& plan, const TrunkPreview& out, double pitch,
                const std::vector<Packing>& packing) {
     std::vector<int> ancestors;
     for (int i = static_cast<int>(p.destination); i >= 0; i = plan.trunks[i].parent) ancestors.push_back(i);
@@ -286,7 +324,9 @@ Lane make_lane(const SketchPin& p, const SketchPlan& plan, const TrunkPreview& o
         exit_lead = pitch * (1 + (positive ? order.size() - 1 - rank : rank));
         const double lead = pitch * (1 + std::min(rank, order.size() - 1 - rank)) * (out.inversions ? 3 : 1);
         if (i == ancestors.rbegin() && norm(last - path.front()) > 0 && layer == trunk.layer) {
-            Path entry = fan(path.front(), path[1], last, lead);
+            const auto escape = unpack_ball(board, plan, order, p.pin);
+            Path entry = fan(path.front(), path[1], escape, lead);
+            if (norm(escape - last) > 0) entry.push_back(last);
             std::reverse(entry.begin(), entry.end());
             lane.push_back({std::move(entry), layer, layer, 0, nullptr});
         } else if (!lane.empty() && layer == trunk.layer && norm(last - path.front()) > 0) {
@@ -519,6 +559,10 @@ void route_lanes(const Board& board, const RouteResult& current, const SketchPla
         for (int net : out.lane_order[i]) {
             const int id = board.nets[net].via;
             if (id < 0 || static_cast<std::size_t>(id) >= board.vias.size()) continue;
+            if (!valid_length_um(board.vias[id].diameter)) {
+                out.error = "invalid via diameter";
+                return;
+            }
             const double step = board.vias[id].diameter + opt.min_clearance_um;
             via_pitch[i] = std::max(via_pitch[i], step);
             via_pitch[child.parent] = std::max(via_pitch[child.parent], step);
@@ -532,7 +576,7 @@ void route_lanes(const Board& board, const RouteResult& current, const SketchPla
     auto workers = std::min<std::size_t>({rules.threads, lanes.size(), 32});
     auto build = [&](std::size_t start) {
         for (auto i = start; i < lanes.size(); i += workers)
-            lanes[i] = make_lane(*pins[order[i]], plan, out, width + opt.min_clearance_um, packing);
+            lanes[i] = make_lane(board, *pins[order[i]], plan, out, width + opt.min_clearance_um, packing);
     };
     std::vector<std::future<void>> jobs;
     for (std::size_t i = 1; i < workers; ++i) jobs.push_back(std::async(std::launch::async, build, i));

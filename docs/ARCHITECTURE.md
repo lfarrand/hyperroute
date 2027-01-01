@@ -7314,6 +7314,47 @@ not use this tool. See `tests/test_phase_cv_cw_scribble_sketch.cpp`,
 `tests/test_gui_interactive_router.cpp`, `tests/test_gui_workspace.cpp`
 and `tests/trunk_fixture.hpp`.
 
+**Sketch router and branch planner (Item 890).**
+
+`include/kr/topological_sketch_router.hpp` defines `SketchPlan`.
+`src/topological_sketch_router.cpp` checks the tree from the root to the
+last child. It then puts the nets of each child in one group and orders
+the groups from the leaves to the root. Every net keeps its two contacts.
+The net index resolves equal positions. The order of selection and the
+number of workers do not change the result.
+
+For each straight section, the planner turns the guide into the local
+X axis. It puts one port for each net at each end of the section. It
+subtracts half the gap at each side of the corridor. It calls
+`kr::cuts::audit_cuts` in `src/cut_capacity.cpp` at the midpoint and at
+the projected centres of fixed vias, earlier vias, round cutouts and
+round keepouts. The open intervals give an upper limit on the lane
+count. `TrunkCut::capacity` gives the lowest limit for the section.
+`deficit_nm` gives the shortfall in the specified width alone. The router
+rejects an invalid audit or a cut with too few lanes. The local coordinates
+must fit the 1 m limit of the cut checker in each direction. A successful
+audit still needs a clearance check along the complete path.
+
+`src/scribble_trunk_router.cpp` staggers the turns at each split and
+at each target bank. It reserves space for via lands on both sides
+of a shared layer waypoint. If a ball is behind another ball, the
+router uses the lane order to select the side for the escape. It offsets
+the rear track by the front pad radius, the clearance and half the
+track width, with one extra nm. At a blocked section it searches up to
+512 stations per leg and up to 20 half-pitch steps to each side.
+If a slot falls between samples, it tries the tangents to round objects.
+The router checks the complete segments against fixed copper, keepouts,
+cutouts and other lanes. It also checks the drill column, the layer
+span and the connection between pads. It discards the proposed copper on failure.
+
+`GuiTrunkRouter` in `src/gui_interactive_router.cpp` finds the closest
+leaf for each target on the same net. It reads the proposed board back
+into memory. It checks each track and via against the proposed dimensions,
+net and layers. It runs the verifier and `copper_connected()` again.
+`src/gui_app.cpp` shows the proposed tracks and via rings. One
+`GuiDocument` command adds the complete tree. The default CLI route
+does not use the sketch planner.
+
 **Local Board routing (Item 866).**
 Select **Route** in the 2D view. Select a pad, a via or a track end on
 the active layer. Click to add corners. Select an end on the same net to
