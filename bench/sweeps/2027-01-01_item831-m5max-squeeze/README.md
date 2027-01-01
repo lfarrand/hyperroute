@@ -66,14 +66,13 @@ Each timing cell gives the median in seconds, [minimum..maximum] and the spread.
 The spread is the range divided by the median.
 Lower and higher refer to the trial time.
 Overlapping ranges give no resolved difference.
-I withheld a verdict if either arm exceeded the calibration limit of 3% for boards over five seconds.
+For boards over five seconds, I withheld a verdict if either spread reached 3%.
 
-The harness accepted 27 of 29 blocks.
-All 162 measured sessions matched the base bytes and expansion counts.
+The harness accepted 28 of 29 blocks.
+All 168 measured sessions matched the base bytes and expansion counts.
 
-The following boards need an exclusive slot.
-- `haasoscope_pro_max_test` had a competing build or KiCad process.
-- `video` had a competing build or KiCad process.
+`video` needs a new exclusive slot. A build or KiCad run interrupted each attempt.
+The board passed the separate session and DRC checks.
 
 See [rejected checks](interrupted.json). I excluded their times.
 The timing table is a screen. It gives no result for the complete suite.
@@ -93,6 +92,7 @@ The timing table is a screen. It gives no result for the complete suite.
 | `fb_t2q_pairs2` | 9.35630 [9.31530..9.38870] 0.78% | 9.28280 [9.23550..9.33230] 1.04% | Not resolved |
 | `flat_hierarchy` | 0.98870 [0.98260..1.00240] 2.00% | 0.97800 [0.97670..0.98240] 0.58% | Lower |
 | `glasgow_revC` | 18.07000 [17.99820..18.09160] 0.52% | 18.05060 [17.93370..18.44460] 2.83% | Not resolved |
+| `haasoscope_pro_max_test` | 111.28650 [102.54680..145.67200] 38.75% | 102.53030 [102.37740..102.74670] 0.36% | Spread limit |
 | `interf_u` | 2.45800 [2.43530..2.46130] 1.06% | 2.44850 [2.42990..2.45210] 0.91% | Not resolved |
 | `kit-dev-coldfire-xilinx_5213` | 20.75840 [20.29460..21.20160] 4.37% | 20.38040 [20.33470..20.69840] 1.78% | Spread limit |
 | `lvds_converter_dualclk` | 0.16920 [0.16820..0.17690] 5.14% | 0.16720 [0.16680..0.17060] 2.27% | Not resolved |
@@ -109,6 +109,20 @@ The timing table is a screen. It gives no result for the complete suite.
 | `tigard` | 0.99310 [0.99230..0.99730] 0.50% | 0.98750 [0.98730..1.02250] 3.56% | Not resolved |
 | `ulx3s` | 21.63600 [21.51270..22.07690] 2.61% | 21.57300 [21.51730..21.61340] 0.45% | Not resolved |
 | `watchy` | 0.54080 [0.53970..0.54100] 0.24% | 0.53820 [0.53670..0.53920] 0.46% | Lower |
+
+## Repeat a block
+
+Use KiCad Python to run [measure.py](measure.py) from the repository root.
+Give the script a work directory with these inputs.
+
+- Put the two router binaries in `base/hyperroute` and `arm/hyperroute`.
+- Put the two kernel executables in `kernel-base` and `kernel-arm`.
+- Export the 29 DSNs to `inputs/` with KiCad Python and `kicad_roundtrip.prepare`.
+- Copy [rules.json](rules.json) and [base6.jsonl](base6.jsonl) to the work directory.
+
+The driver checks the input hashes before it resumes.
+It skips blocks that have a completion marker.
+Use a new directory if a binary or DSN changes.
 
 ## Kernel blocks
 

@@ -1869,6 +1869,176 @@
       }
     ]
   },
+  "haasoscope_pro_max_test": {
+    "timing": {
+      "warmup": 1,
+      "valid": true,
+      "before": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      },
+      "drift_s": 0.004466,
+      "after": {
+        "source": "ac",
+        "power_mode": "automatic",
+        "low_power_mode": false,
+        "thermal_state": "nominal",
+        "cpu_speed_limit": null,
+        "throttled": false
+      }
+    },
+    "failures": [],
+    "runs": [
+      {
+        "round": 1,
+        "board": "haasoscope_pro_max_test",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 145.672,
+        "cpu_s": 534.3556,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 145.576,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000743,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 1,
+        "board": "haasoscope_pro_max_test",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 102.3774,
+        "cpu_s": 476.1587,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.286,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.00052,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 2,
+        "board": "haasoscope_pro_max_test",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 102.5303,
+        "cpu_s": 477.3664,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.468,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000523,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 2,
+        "board": "haasoscope_pro_max_test",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 111.2865,
+        "cpu_s": 516.7298,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 111.221,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000567,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 3,
+        "board": "haasoscope_pro_max_test",
+        "variant": "base",
+        "returncode": 2,
+        "wall_s": 102.5468,
+        "cpu_s": 477.1306,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.483,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000523,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      {
+        "round": 3,
+        "board": "haasoscope_pro_max_test",
+        "variant": "arm",
+        "returncode": 2,
+        "wall_s": 102.7467,
+        "cpu_s": 478.2849,
+        "large_pages": {
+          "requested": false,
+          "status": "off",
+          "page_bytes": 0,
+          "bytes": 0,
+          "large_bytes": 0
+        },
+        "router_seconds": 102.683,
+        "expansions": 2046280318,
+        "searches": 19146,
+        "connections_routed": 336,
+        "connections": 544,
+        "stopped_early": false,
+        "session_sha256": "5dc07aa6e0fee087170e1698c603de7a75433401bdf46ccb8e16eb0b5d00a69d",
+        "drift_s": 0.000524,
+        "full_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      }
+    ]
+  },
   "interf_u": {
     "timing": {
       "warmup": 1,
