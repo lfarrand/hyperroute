@@ -50,6 +50,7 @@ public:
     std::uint64_t revision() const { return revision_; }
     GuiSnapshot snapshot() const;
     const GuiDesign* preview() const { return preview_.get(); }
+    std::weak_ptr<const GuiDesign> preview_handle() const { return preview_; }
     bool dirty() const { return !history_.empty() && history_[cursor_] != saved_; }
     bool can_undo() const { return cursor_ != 0; }
     bool can_redo() const { return cursor_ + 1 < history_.size(); }

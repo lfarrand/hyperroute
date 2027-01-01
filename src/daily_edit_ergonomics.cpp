@@ -6,6 +6,7 @@
 #include <charconv>
 #include "kr/portable_from_chars.hpp"
 #include <cmath>
+#include <limits>
 #include <numbers>
 #include <stdexcept>
 
@@ -27,14 +28,6 @@ std::optional<double> number(std::string_view& text) {
     if (r.ec != std::errc{} || !std::isfinite(value)) return {};
     text.remove_prefix(static_cast<std::size_t>(r.ptr - text.data()));
     return value;
-}
-
-std::optional<double> scaled(double value, std::string_view prefix) {
-    constexpr std::string_view prefixes = "pnum kMG";
-    const auto i = prefix.empty() ? 4 : prefixes.find(prefix);
-    if (prefix.size() > 1 || prefix == " " || i == prefixes.npos) return {};
-    constexpr double factors[] = {1e-12, 1e-9, 1e-6, 1e-3, 1, 1e3, 1e6, 1e9};
-    return value * factors[i];
 }
 
 bool natural(std::string_view a, std::string_view b) {
@@ -112,6 +105,11 @@ bool copper_clear(const KiCadPcb& board, const KiCadFootprint& original, const K
 }  // namespace
 
 std::optional<double> edit_measurement(std::string_view token, D dimension) {
+    constexpr std::string_view space = " \t\r\n\v\f";
+    const auto begin = token.find_first_not_of(space);
+    if (begin == token.npos) return {};
+    token = token.substr(begin, token.find_last_not_of(space) - begin + 1);
+    const auto input = token;
     const auto n = number(token);
     if (!n) return {};
     struct Unit { D kind; std::string_view name; double factor; };
@@ -120,83 +118,76 @@ std::optional<double> edit_measurement(std::string_view token, D dimension) {
         {D::length, "mil", 25.4}, {D::length, "in", 25400},
         {D::angle, "deg", 1}, {D::angle, "rad", 180 / std::numbers::pi},
         {D::time, "ps", 1}, {D::time, "ns", 1000}, {D::time, "us", 1e6},
-        {D::resistance, "ohm", 1}, {D::capacitance, "F", 1}, {D::inductance, "H", 1},
-        {D::voltage, "V", 1}, {D::current, "A", 1}
+        {D::resistance, "ohm", 1}, {D::resistance, "Ohm", 1}, {D::capacitance, "F", 1}, {D::inductance, "H", 1},
+        {D::voltage, "V", 1}, {D::current, "A", 1}, {D::power, "W", 1}, {D::percent, "%", 1}
     };
     for (const auto& unit : units) {
         if (unit.kind != dimension || !token.ends_with(unit.name)) continue;
         const auto prefix = token.substr(0, token.size() - unit.name.size());
-        if (!prefix.empty() && dimension < D::resistance) continue;
-        const auto result = scaled(*n * unit.factor, prefix);
-        if (result && std::isfinite(*result) && (*result != 0 || *n == 0)) return result;
+        if (prefix.empty()) {
+            const double result = *n * unit.factor;
+            if (std::isfinite(result) && (result != 0 || *n == 0)) return result;
+            return {};
+        }
+        if (dimension < D::resistance || dimension == D::percent || prefix.size() != 1) return {};
+        constexpr std::string_view prefixes = "pnumkMG";
+        constexpr int powers[] = {-12, -9, -6, -3, 3, 6, 9};
+        const auto index = prefixes.find(prefix);
+        if (index == prefixes.npos) return {};
+        // Apply the SI prefix before conversion to avoid rounding the value twice.
+        auto digits = input.substr(0, input.size() - token.size());
+        int power = 0;
+        const auto e = digits.find_first_of("eE");
+        if (e != digits.npos) {
+            auto exponent = digits.substr(e + 1);
+            if (exponent.starts_with('+')) exponent.remove_prefix(1);
+            const auto r = std::from_chars(exponent.data(), exponent.data() + exponent.size(), power);
+            if (r.ec != std::errc{} || r.ptr != exponent.data() + exponent.size() ||
+                power < std::numeric_limits<int>::min() + 12 || power > std::numeric_limits<int>::max() - 9)
+                return {};
+            digits = digits.substr(0, e);
+        }
+        const auto scaled = std::string(digits) + "e" + std::to_string(power + powers[index]);
+        std::string_view text = scaled;
+        const auto result = number(text);
+        if (text.empty()) return result;
+        return {};
     }
     return {};
 }
 
-std::optional<QuickPart> quick_place(std::string_view specification) {
-    auto next = [&]() {
-        specification.remove_prefix(std::min(specification.size(), specification.find_first_not_of(" \t")));
-        auto word = specification.substr(0, specification.find_first_of(" \t"));
-        specification.remove_prefix(word.size());
-        return word;
-    };
-    QuickPart part;
-    auto value = next();
-    part.value = value;
-    const auto n = number(value);
-    if (!n || *n <= 0) return {};
-    part.unit = "ohm";
-    for (std::string_view suffix : {"ohm", "F", "H"}) {
-        if (!value.ends_with(suffix)) continue;
-        part.unit = suffix;
-        value.remove_suffix(suffix.size());
-        break;
-    }
-    const auto magnitude = scaled(*n, value);
-    if (!magnitude || !std::isfinite(*magnitude) || *magnitude == 0) return {};
-    part.magnitude = *magnitude;
-    part.package = next();
-    if (part.package.size() != 4 || !std::all_of(part.package.begin(), part.package.end(), digit) ||
-        part.package == "0000") return {};
-    for (auto word = next(); !word.empty(); word = next()) {
-        if (word.ends_with('V') && !part.volts) {
-            part.volts = edit_measurement(word, D::voltage);
-            if (!part.volts || *part.volts <= 0) return {};
-        } else if (word.ends_with('%') && !part.tolerance_percent) {
-            part.tolerance_percent = number(word);
-            if (!part.tolerance_percent || word != "%" || *part.tolerance_percent <= 0 ||
-                *part.tolerance_percent > 100) return {};
-        } else if (part.unit == "F" && part.dielectric.empty() &&
-                   (word == "C0G" || word == "NP0" || word == "X7R" || word == "X5R")) {
-            part.dielectric = word;
-        } else return {};
-    }
-    return part;
-}
-
 ValueTabs::ValueTabs(const GuiSnapshot& snapshot, std::vector<std::string> references) {
     if (!snapshot.design || references.empty()) throw std::invalid_argument("empty selection");
+    source_ = snapshot.design;
     command_.base_revision = snapshot.revision;
     const auto& bytes = snapshot.design->board;
-    const auto root = parse_kicad_sexpr(bytes);
+    const auto board = read_kicad_pcb(bytes, UnknownBoardToken::Preserve);
     std::sort(references.begin(), references.end(), natural);
-    if (root.head() != "kicad_pcb" || std::adjacent_find(references.begin(), references.end()) != references.end())
-        throw std::invalid_argument("invalid board or duplicate selection");
+    if (references.front().empty() || std::adjacent_find(references.begin(), references.end()) != references.end())
+        throw std::invalid_argument("Select each reference once.");
     std::map<std::string, Field> selected;
-    for (std::size_t i = 1; i < root.size(); ++i) {
-        const auto& fp = root.items[i];
-        if (fp.head() != "footprint") continue;
-        std::string ref;
-        const KiCadSExpr* value = nullptr;
-        for (const auto* property : fp.find_all("property")) {
-            if (property->atom_at(1) == "Reference") ref = property->atom_at(2);
-            if (property->atom_at(1) == "Value") value = &property->items.at(2);
-        }
+    for (const auto& part : board.footprints) {
+        const auto& ref = part.reference;
         if (!std::binary_search(references.begin(), references.end(), ref, natural)) continue;
-        if (ref.empty() || !value || value->is_list || selected.contains(ref))
+        if (part.locked) throw std::invalid_argument("Unlock the part before you edit its value.");
+        const auto& fp = board.root.items.at(part.top_level_index);
+        const KiCadSExpr* value = nullptr;
+        bool has_reference = false;
+        for (const auto* property : fp.find_all("property")) {
+            if (property->atom_at(1) == "Reference") {
+                if (has_reference) throw std::invalid_argument("Duplicate reference field.");
+                has_reference = true;
+            }
+            if (property->atom_at(1) == "Value") {
+                if (value) throw std::invalid_argument("Duplicate value field.");
+                value = &property->items.at(2);
+            }
+        }
+        if (!value || value->is_list || selected.contains(ref))
             throw std::invalid_argument("missing or ambiguous value field");
-        selected.emplace(ref, Field{ref, bytes.substr(fp.byte_start, fp.byte_end - fp.byte_start), i,
-                                    value->byte_start - fp.byte_start, value->byte_end - value->byte_start});
+        selected.emplace(ref, Field{ref, value->atom, bytes.substr(fp.byte_start, fp.byte_end - fp.byte_start),
+                                    part.top_level_index, value->byte_start - fp.byte_start,
+                                    value->byte_end - value->byte_start});
     }
     for (const auto& ref : references) fields_.push_back(std::move(selected.at(ref)));
 }
@@ -204,6 +195,11 @@ ValueTabs::ValueTabs(const GuiSnapshot& snapshot, std::vector<std::string> refer
 std::string_view ValueTabs::current() const {
     const auto i = command_.edits.replace_top_level_raw.size();
     return i == fields_.size() ? std::string_view{} : fields_[i].reference;
+}
+
+std::string_view ValueTabs::current_value() const {
+    const auto i = command_.edits.replace_top_level_raw.size();
+    return i == fields_.size() ? std::string_view{} : fields_[i].value;
 }
 
 void ValueTabs::tab(std::string_view value) {

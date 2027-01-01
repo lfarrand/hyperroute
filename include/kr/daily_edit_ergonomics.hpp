@@ -9,7 +9,7 @@
 
 namespace kr {
 
-enum class EditDimension { length, angle, time, resistance, capacitance, inductance, voltage, current };
+enum class EditDimension { length, angle, time, resistance, capacitance, inductance, voltage, current, power, percent };
 
 // The whole token must match. Results are in um, degrees, ps or unscaled electrical units.
 std::optional<double> edit_measurement(std::string_view token, EditDimension dimension);
@@ -19,22 +19,26 @@ struct QuickPart {
     double magnitude = 0;
     std::optional<double> volts, tolerance_percent;
     std::string dielectric;
+    std::optional<double> watts;
 };
 std::optional<QuickPart> quick_place(std::string_view specification);
 
-// Tab only stages values. Pass finish() once to GuiDocument::stage, then accept.
+// Tab changes only the draft. Commit all fields in one history entry.
 class ValueTabs {
 public:
     ValueTabs(const GuiSnapshot& snapshot, std::vector<std::string> references);
     std::string_view current() const;
+    std::string_view current_value() const;
     void tab(std::string_view value);
     GuiCommand finish() const;
+    void commit(GuiDocument& document) const;
 
 private:
     struct Field {
-        std::string reference, raw;
+        std::string reference, value, raw;
         std::size_t index, offset, length;
     };
+    std::shared_ptr<const GuiDesign> source_;
     std::vector<Field> fields_;
     GuiCommand command_;
 };
