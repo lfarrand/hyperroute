@@ -332,6 +332,7 @@ add_executable(kr_tests
   test_dense_hit_picker.cpp
   test_gui_document.cpp
   test_gui_activebom_collab.cpp
+  test_gui_daily_ergonomics.cpp
   test_coedit_coordinator.cpp
   test_native_shell.cpp
   test_native_menus.cpp

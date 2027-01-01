@@ -471,6 +471,7 @@ add_library(kr_core STATIC
   src/canvas_focus_notes.cpp
   src/dense_hit_picker.cpp
   src/gui_document.cpp
+  src/gui_daily_ergonomics.cpp
   src/editor_extension_api.cpp
   src/coedit_coordinator.cpp
   src/collab_oplog.cpp

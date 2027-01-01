@@ -419,6 +419,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `native_dialogs` | Item 520. `include/kr/native_dialogs.hpp` and `src/native_dialogs.cpp` select the native picker API and set the button roles and keys. Ask the document guard before a reset, reload, switch or close. Use one named history per open document. Send its action names to the Edit menu and reveal the target after Undo or Redo. An atomic autosave file keeps the accepted board, project and rules with the source path and revision. Read this file before you offer recovery. The host must still show the dialogs and connect these actions. `tests/test_native_dialogs.cpp` checks the model without a display. |
 | `os_accessibility` | Item 521. `include/kr/os_accessibility.hpp` and `src/os_accessibility.cpp` convert host settings into UI colors, motion and status cues. Keep the copper palette separate. Send the initial OS values and each change to the monitor on the UI thread. Pass the DPI from WM_DPICHANGED to `windows_dpi_changed`. Use the larger of the OS and app text sizes. Measure complete labels with tabular digits and scroll the full area. Keep errors and warnings until dismissal or resolution. `tests/test_os_accessibility.cpp` checks the policy without a display. The host must still read OS settings, connect events, draw controls and use the queue. |
 | `a11y_tree_nav` | Item 522. `include/kr/a11y_tree_nav.hpp` and `src/a11y_tree_nav.cpp` project shell and canvas nodes for NSAccessibility, UIA and AT-SPI2. Send keyboard and assistive actions to the same controller. The host must publish the tree, apply requests, supply updated screen bounds and state, draw the focus ring and return focus on exit. `tests/test_a11y_tree_nav.cpp` checks the core without a display. |
+| `gui_daily_ergonomics` | Item 908. `include/kr/gui_daily_ergonomics.hpp` and `src/gui_daily_ergonomics.cpp` use the edit functions in `include/kr/daily_edit_ergonomics.hpp` and `src/daily_edit_ergonomics.cpp`. See [Daily edits](#daily-edits) and `tests/test_gui_daily_ergonomics.cpp`. |
 | `gui_document` | `include/kr/gui_document.hpp` and `src/gui_document.cpp` keep the board, project and rules in one history. Each worker receives a read-only copy with the source revision for its command. The document checks the source bytes before preview, acceptance and save. Save uses hard links for backups and new files where possible. On volumes without hard links, Save copies the originals for rollback and creates each new file with exclusive access. `tests/test_gui_document.cpp` exercises the model in `kr_core` without a display. |
 | `gui_schematic_editor` | `include/kr/gui_schematic_editor.hpp` and `src/gui_schematic_editor.cpp` turn pointer positions in sheet millimetres into snapped placement, selection, movement and routing gestures. Each edit uses the schematic editor's history and shared-sheet confirmation. The AI Coach audits root-sheet contacts, checks answers against the current netlist and revalidates a proposed patch before applying one undoable gesture. The viewer and netlist read unsaved sheet text. The split view reopens the saved files. `tests/test_gui_schematic_editor.cpp` checks editing, save and reload, connectivity and live ERC. |
 | `schematic_lod` | Item 704. `include/kr/schematic_lod.hpp` and `src/schematic_lod.cpp` lay out a read-only overlay from measured pixel widths and instance-qualified IDs. Below 3 effective px/mm it keeps references and net labels. Values return at 3, pin text at 6 and part numbers and footprints at 12. A known count below 40 symbols enables all kinds. Focus extends from a selected component to its nets and their pins. A spatial grid reserves padded boxes in priority order. Leaders connect moved text to unchanged anchors. Focus can extend the overlay below the local slots. JSON lists placements, omissions and metrics. The optional SVG compares both views. No change to picking or static plots. `tests/test_schematic_lod.cpp` checks the thresholds, ordering and dense overlays. |
@@ -568,6 +569,32 @@ physical terminals with the wired functions. The diode check uses the declared o
 voltages and forward threshold. The bias check interpolates within a cited part curve.
 The crystal check compares the exact fraction `C1 * C2 / (C1 + C2) + Cstray` with the
 target range. It accepts values up to 10^9 fF. The tests use synthetic declarations.
+
+## Daily edits
+
+These controllers run without a display. The host supplies the selection, key events and project rule check.
+
+- `parse_quick_place` reads a value, a package and optional ratings. It returns a local
+  `Device:R`, `Device:C` or `Device:L` symbol with a KiCad footprint ID. Set its reference
+  and position on placement. Use `10k 0603`, `4k7 0805 1% 125mW`, `0R 0603`,
+  `100nF 0402 50V` or `4.7uH 4020`. Keep the original value text and the SI magnitude.
+  A bare `0402` or `0603` is imperial. Add `Metric` to select the metric size.
+  For inductors, `4020` selects `Inductor_SMD:L_Coilcraft_XAL4020-XXX`. Check this
+  footprint against the selected part. Other 4020 inductors can have different pads.
+- `ValueTabs` sorts the selected references in natural order. Read `current()` and
+  `current_value()` to fill the field. On Tab, call `tab` with the new value. Call
+  `commit` once after the last field. Undo restores all the original bytes.
+- Open `GuiRotationCard` for Ctrl+R. Call `rotate` with the angle from the initial pose.
+  Each arrow moves one axis to the next grid line. The preview moves straight track
+  ends with the pads. It checks local copper, calls the host rule check and checks
+  the connections between pads on the edited board. The host must check the board
+  edge, keepouts, curves, pours and project rules. A failed check clears the preview.
+  Cancel discards the move. Commit adds one command to the document history.
+- `edit_measurement` requires a number and a unit of the specified dimension. It
+  ignores outer whitespace. It rejects extra text, missing units and values outside
+  the numeric range. Length is in micrometres, angle in degrees and time in picoseconds.
+  Electrical measurements use SI units. Tolerance is in percent.
+
 ## Installed antennas
 
 `AntennaIntent` schema 1 describes a printed radiator or a discrete assembly and its board
