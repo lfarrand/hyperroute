@@ -378,7 +378,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_BUILD_TESTS=ON \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
-          cmake --build build --target hyperroute kr_backdrill kr_harness_cut_list kr_pin_table kr_block_check kr_local_board_check kr_multiboard kr_easyeda_to_kicad hyperroute-ai kr_ai_python kr_wire_antenna kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
+          cmake --build build --target hyperroute kr_hrjob kr_backdrill kr_harness_cut_list kr_pin_table kr_block_check kr_local_board_check kr_multiboard kr_easyeda_to_kicad hyperroute-ai kr_ai_python kr_wire_antenna kr_tests kr_verify_fixture kr_sheet_plot_scene --parallel 4
       # Run outside CTest too, so excluding Python from build-test cannot silence this check.
       - name: Check Python test discovery
         env:
@@ -437,6 +437,7 @@ jobs:
         # API cannot be reached fails the step (exit 3); it does not skip.
         env:
           KR_ROUTER: ${{ github.workspace }}/build/hyperroute
+          KR_HRJOB: ${{ github.workspace }}/build/kr_hrjob
           HYPERROUTE_BIN: ${{ github.workspace }}/build/hyperroute
           KR_BACKDRILL: ${{ github.workspace }}/build/kr_backdrill
           KR_HARNESS_CUT_LIST: ${{ github.workspace }}/build/kr_harness_cut_list
@@ -602,6 +603,7 @@ jobs:
           run_bg test_mfg_package 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_mfg_package.py || rc=1'
           run_bg test_release_manifest 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_manifest.py || rc=1'
           run_bg test_release_jobset 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_release_jobset.py || rc=1'
+          run_bg test_hrjob 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_hrjob.py || rc=1'
           run_bg test_netlist_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_netlist_check.py || rc=1'
           run_bg test_cable_check 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_cable_check.py || rc=1'
           run_bg test_multiboard 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_multiboard.py || rc=1'

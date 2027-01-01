@@ -121,8 +121,13 @@ class Studio(unittest.TestCase):
 
     def test_live_archive_and_review(self):
         router = os.environ.get("KR_ROUTER", "")
-        renderer = os.environ.get("KR_HRJOB", str(Path(router).with_name("kr_hrjob")) if router else "")
+        renderer = os.environ.get(
+            "KR_HRJOB",
+            str(Path(router).with_name("kr_hrjob" + Path(router).suffix)) if router else "",
+        )
         if not (Path(router).is_file() and Path(renderer).is_file() and shutil.which("kicad-cli")):
+            if os.environ.get("KR_REQUIRE_LIVE") == "1":
+                self.fail("Set KR_ROUTER and KR_HRJOB and install KiCad")
             self.skipTest("Set KR_ROUTER and KR_HRJOB and install KiCad")
         review = self.root / "review"
         args = dict(router=Path(router).resolve(), renderer=Path(renderer).resolve())
