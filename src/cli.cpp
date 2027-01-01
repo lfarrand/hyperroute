@@ -779,6 +779,7 @@ Options:
   --taut-corridor        shorten single-ended routes with a taut path in a rule-aware corridor
                          and check clearance and connectivity (plan item 242, default off)
   --tangent-paths        try complete paths around round pads after taut shortening and fillets (default off)
+  --topological-cdt      try planar CDT routing with curved tracks on two-pad nets (default off)
   --arc-fillets          replace eligible corners with checked tangent arcs after routing; write
                          native arcs to --pcb-out and chords to --output .ses (default off)
   --prune-unroutable     plan item 87: probe failing nets on a static-only board after 2 passes,
@@ -6534,6 +6535,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             opt.tangent_paths = true;
             continue;
         }
+        if (a == "--topological-cdt") {
+            opt.topological_cdt = true;
+            continue;
+        }
         if (a == "--arc-fillets") {
             opt.arc_fillets = true;
             continue;
@@ -7305,7 +7310,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         !plan_file.empty() || !save_plan_file.empty() || !fab_limits_file.empty() || fab_tier_set ||
         !conflict_replay_file.empty() || !replay_wave_file.empty() || !record_wave_file.empty() ||
         opt.live || opt.stage_hashes || add_teardrops || repair_hygiene ||
-        opt.allow_partial_vias || opt.arc_fillets || opt.tangent_paths || opt.checkpoint || opt.auto_planes ||
+        opt.topological_cdt || opt.allow_partial_vias || opt.arc_fillets || opt.tangent_paths || opt.checkpoint || opt.auto_planes ||
         !opt.plane_specs.empty() || opt.power_width_fallback || variant_portfolio || place_set || estimate_only ||
         !opt.widen_kept.empty() || route_surface ||
         (input.empty() && (audit_board_flag || !audit_json_path.empty() || !report_html_path.empty())))) {

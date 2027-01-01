@@ -459,6 +459,7 @@ add_executable(kr_tests
   test_phase_cs_land_pattern_crules.cpp
   test_phase_ct_p1_loop_3d.cpp
   test_phase_cu_rt_baker.cpp
+  test_topological_cdt_router.cpp
   test_phase_cv_cw_scribble_sketch.cpp
   test_phase_cv_p0_copper_dfx.cpp
   test_phase_cv_p0_timing.cpp

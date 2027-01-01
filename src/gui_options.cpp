@@ -1213,6 +1213,8 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Opt-in post-route route shortening in a rule-aware corridor (off by default)."));
     add(SpecBuilder("tangent_paths", "--tangent-paths", "Tangent Paths", C::RoutingSearch, "Post-Route Cleanup", T::BoolFlag)
             .desc("Try tangents and arcs around round pads after taut shortening and fillets. Keep only shorter paths."));
+    add(SpecBuilder("topological_cdt", "--topological-cdt", "Topological CDT Routing", C::RoutingSearch, "Post-Route Cleanup", T::BoolFlag)
+            .desc("Try planar routes for two-pad nets. Check channel capacity before fitting curved tracks."));
     add(SpecBuilder("arc_fillets", "--arc-fillets", "Checked Arc Fillets", C::RoutingSearch, "Post-Route Cleanup", T::BoolFlag)
             .desc("Replace eligible routed corners with checked tangent arcs; native arcs go to --pcb-out and chords go to --output .ses (off by default)."));
     add(SpecBuilder("floorplan_out", "--floorplan-out", "Export Inferred Floorplan", C::PlacementFloorplan, "Floorplan & Preview", T::FilePath)

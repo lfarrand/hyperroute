@@ -379,6 +379,9 @@ TEST_CASE("native checkpoints distinguish tangent paths from fillets alone", "[n
     opt.taut_corridor = opt.arc_fillets = true;
     const auto control = build_native_checkpoint_options_json(opt, context);
     CHECK(control.find("tangent_paths") == std::string::npos);
+    opt.topological_cdt = true;
+    CHECK_THAT(build_native_checkpoint_options_json(opt, context), ContainsSubstring("\"topological_cdt\": true"));
+    opt.topological_cdt = false;
     opt.tangent_paths = true;
     const auto candidate = build_native_checkpoint_options_json(opt, context);
     CHECK_THAT(candidate, ContainsSubstring("\"tangent_paths\": true"));

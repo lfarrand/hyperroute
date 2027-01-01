@@ -219,6 +219,7 @@ TEST_CASE("a nominal target cannot weaken a rule", "[track_targets]") {
     SECTION("a missing layer is an error") {
         std::get<RouteStageParams>(p.stages.front().params).track_targets.front().layer = "B.Cu";
     }
+    SECTION("CDT cannot bypass the check") { o.base_options.topological_cdt = true; }
     SECTION("arcs cannot bypass the check") { o.base_options.arc_fillets = true; }
     SECTION("tangent paths cannot bypass the check") { o.base_options.tangent_paths = true; }
     SECTION("a width fallback cannot override a target") { o.base_options.power_width_fallback = true; }

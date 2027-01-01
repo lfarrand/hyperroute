@@ -21,6 +21,9 @@ struct Point {
 // The y axis points up. If a equals b, the result is 0.
 int orientation(Point a, Point b, Point p);
 
+// For a counterclockwise triangle, return positive inside and zero on the circle.
+int incircle(Point a, Point b, Point c, Point p);
+
 enum class Crossing : std::uint8_t {
     Apart,    // no common point
     Touch,    // one common point, which is an end of at least one segment

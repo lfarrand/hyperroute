@@ -50,6 +50,9 @@ struct Layout {
     std::map<std::pair<int, int>, Nm> overrides; // ordered net pair, tightening only
     std::vector<Nm> net_clearance{};
     Nm gap(int a, int b) const;
+    // Supply the ordered (net, width) runs between the two obstacle surfaces.
+    Nm packed_width(int left, int right, const std::vector<std::pair<int, Nm>>& runs,
+                    Nm left_floor = 0, Nm right_floor = 0) const;
     bool operator==(const Layout&) const = default;
 };
 struct Partition {
