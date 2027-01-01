@@ -126,6 +126,22 @@ TEST_CASE_METHOD(Workspace, "Hygiene preview stays private without DRC ERC and S
         CHECK_FALSE(panel.apply(doc));
         CHECK_FALSE(doc.dirty());
     }
+    SECTION("A cleanup must go through the same review") {
+        const auto sheet_path = root / "example.kicad_sch";
+        std::ofstream(sheet_path) << kr::assisted_fixture::sheet(false);
+        GuiSchematicEditor editor;
+        editor.open(sheet_path);
+        GuiEnclosureStudio studio;
+        GuiGhostReview review(doc, editor, studio);
+        panel.bind_review(review);
+        bool ready = false;
+        for (std::size_t i = 0; i < panel.findings() && !ready; ++i) ready = panel.preview(doc, view, i);
+        REQUIRE(ready);
+        CHECK_FALSE(panel.apply(doc));
+        CHECK_FALSE(panel.undo(doc));
+        CHECK(review.reject());
+        CHECK_FALSE(doc.dirty());
+    }
     SECTION("a DFM audit cannot authorize a copper edit") {
         CHECK(panel.status().find("DRC, ERC and SI unavailable") != std::string::npos);
         CHECK_FALSE(panel.apply(doc));
@@ -934,6 +950,26 @@ TEST_CASE_METHOD(Workspace, "Ghost placement cannot enter generic board history 
     doc.open(path);
     cards.suggest(doc.snapshot());
     REQUIRE_FALSE(cards.moves.empty());
+    Frame ui;
+    const auto sheet_path = root / "example.kicad_sch";
+    std::ofstream(sheet_path) << kr::assisted_fixture::sheet(false);
+    GuiSchematicEditor sheet_editor;
+    sheet_editor.open(sheet_path);
+    GuiEnclosureStudio studio;
+    GuiGhostReview review(doc, sheet_editor, studio);
+    auto draw = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({520, 650});
+        ImGui::Begin("Moves");
+        cards.draw(doc, review);
+        ImGui::End();
+        ImGui::Render();
+    };
+    draw();
+    const int index = 0;
+    ImGui::ActivateItemByID(ImHashStr("Preview", 0, ImHashData(&index, sizeof(index), ImGui::FindWindowByName("Moves")->ID)));
+    draw();
+    REQUIRE(review.reject());
     const auto replacement = cards.preview(doc, 0);
     CHECK(replacement != unrouted);
     CHECK_FALSE(doc.preview());
@@ -975,6 +1011,21 @@ TEST_CASE_METHOD(Workspace, "Coach verifies a live pin and prepares a private pa
     auto patch = *coach.advice.findings.front().patch;
     const auto base = editor.document().files();
     auto candidate = editor.prepare_coach(coach.intent, patch);
+    Frame ui;
+    std::string proposal;
+    auto draw = [&] {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({520, 650});
+        ImGui::Begin("Coach");
+        coach.draw(editor, [&](std::string bytes) { proposal = std::move(bytes); });
+        ImGui::End();
+        ImGui::Render();
+    };
+    draw();
+    const int first = 1;
+    ImGui::ActivateItemByID(ImHashStr("Preview", 0, ImHashData(&first, sizeof(first), ImGui::FindWindowByName("Coach")->ID)));
+    draw();
+    CHECK(proposal == candidate);
     CHECK(candidate != base.begin()->second);
     CHECK(editor.document().files() == base);
     CHECK_FALSE(editor.dirty());
@@ -1334,5 +1385,168 @@ TEST_CASE_METHOD(GhostWindow, "The panel widens real KiCad copper and invalidate
         REQUIRE(review.undo());
         CHECK(review.snapshot().sha256() == base.sha256());
     }
+}
+} // namespace
+
+namespace {
+TEST_CASE_METHOD(GhostWindow, "Use the panel controls to verify, accept and undo a trace", "[815]") {
+    CHECK_THROWS(review.snapshot());
+    const auto base = design();
+    load(base);
+    app.show_local_board();
+    frame(true);
+    auto& panel = app.copilot();
+    REQUIRE(panel.widen(app.pcb(), 2, .24));
+    auto& inputs = review.inputs();
+    inputs.limits = project();
+    inputs.limits.paths.clear();
+    inputs.limits.models = {};
+    const auto model = project().models(base);
+    inputs.decks.fill(model.spice_deck);
+    inputs.loads.fill("U3 0.1");
+    frame(true);
+    const auto press = [&](const char* button) {
+        auto* window = ImGui::FindWindowByName("Review AI edit");
+        REQUIRE(window);
+        ImGui::ActivateItemByID(window->GetID(button));
+        frame(true);
+    };
+    inputs.loads[0] += " U3 0.2";
+    press("Check on CPU");
+    REQUIRE_FALSE(review.preview());
+    CHECK(review.message().find("once") != std::string::npos);
+    inputs.loads[0] = inputs.loads[1];
+    inputs.paths = "TX_P TX_N";
+    press("Check on CPU");
+    REQUIRE_FALSE(review.preview());
+    CHECK(review.message().find("limits") != std::string::npos);
+    inputs.paths += " 200 200 25 100 25 1.1 .16";
+    press("Check on CPU");
+    REQUIRE(review.preview());
+    INFO(review.message());
+    REQUIRE(review.preview()->can_accept());
+    frame(true, true);
+    CHECK(app.pcb().board().raw_text == base.pcb);
+    press("Accept");
+    REQUIRE(review.preview()->state() == GhostDiffPreview::State::Accepted);
+    CHECK(app.pcb().board().segments.at(2).width_um == 240);
+    CHECK(app.pcb().board().raw_text == review.snapshot().pcb);
+    press("Undo");
+    CHECK(app.pcb().board().raw_text == base.pcb);
+    CHECK(review.snapshot().sha256() == base.sha256());
+}
+
+TEST_CASE("The ghost strokes keep contrast after alpha blending", "[815]") {
+    for (bool dark : {true, false}) {
+        const auto palette = ghost_palette(dark);
+        const auto bg = dark ? GuiColor::from_rgba8(19, 26, 36) : GuiColor::from_rgba8(249, 251, 255);
+        for (const auto c : {palette.before, palette.after, palette.blocked}) {
+            const auto alpha = c[3] / 255.f;
+            REQUIRE(alpha < 1);
+            const auto mix = [&](int channel, float back) { return alpha * channel / 255.f + (1 - alpha) * back; };
+            const GuiColor stroke{mix(c[0], bg.r), mix(c[1], bg.g), mix(c[2], bg.b), 1};
+            CHECK(gui_contrast_ratio(stroke, bg) >= 3);
+        }
+    }
+}
+
+TEST_CASE("Three ghost replays match with one and four workers", "[815]") {
+    const auto run = [] {
+        auto live = design();
+        live.enclosure = "box(0,0,0,50,65,2)";
+        const auto base = live;
+        auto p = project();
+        ai_provenance::ReviewLedger ledger;
+        std::string log;
+        for (const auto& edit : {widen(base),
+                GhostEdit{GhostDomain::Placement, base.sha256(), replace(base.pcb, "(at 38 9)", "(at 39 10)")},
+                GhostEdit{GhostDomain::Schematic, base.sha256(), sheet(true)},
+                GhostEdit{GhostDomain::Enclosure, base.sha256(), base.enclosure + "\nslot(8,8,-1,8,2,4)"}}) {
+            GhostDiffPreview review(live, edit, p, turn(live), ledger);
+            if (!review.accept(live, p, "Engineer")) throw std::runtime_error(review.refusal());
+            log += live.sha256() + review.delta().json();
+            if (!review.undo(live, "Engineer") || live != base) throw std::runtime_error("Undo failed");
+        }
+        return input_sha256(log + ledger.jsonl());
+    };
+    const auto serial = run();
+    for (int round = 0; round < 3; ++round) {
+        CHECK(run() == serial);
+        std::vector<std::future<std::string>> jobs;
+        for (int i = 0; i < 4; ++i) jobs.push_back(std::async(std::launch::async, run));
+        for (auto& job : jobs) CHECK(job.get() == serial);
+    }
+}
+} // namespace
+
+namespace {
+TEST_CASE_METHOD(Workspace, "The schematic modal keeps the review and its controls in the active canvas", "[815]") {
+    Frame ui;
+    const auto base = design();
+    std::ofstream(path, std::ios::binary) << base.pcb;
+    std::ofstream(root / "example.kicad_pro") << project().project_json;
+    std::ofstream(root / "example.kicad_sch", std::ios::binary) << base.schematic;
+    GuiDocument doc;
+    doc.open(path);
+    GuiSchematicView view;
+    view.editor().open(root / "example.kicad_sch");
+    GuiEnclosureStudio studio;
+    GuiGhostReview review(doc, view.editor(), studio);
+    view.review = &review;
+    auto draw = [&](bool open) {
+        ImGui::NewFrame();
+        ImGui::Begin("Editor host");
+        if (open) ImGui::OpenPopup("Schematic Editor");
+        view.render(gui_theme_tokens(GuiThemeId::Light));
+        ImGui::End();
+        ImGui::Render();
+    };
+    draw(true);
+    CHECK_FALSE(view.review_visible);
+    review.check({GhostDomain::Schematic, base.sha256(), sheet(true)}, project(), turn(base));
+    REQUIRE(review.preview()->can_accept());
+    draw(false);
+    CHECK(view.review_visible);
+    CHECK(review.reject());
+    CHECK(review.snapshot() == base);
+}
+} // namespace
+
+namespace {
+TEST_CASE_METHOD(Workspace, "Selected copper and Code Mode share a private input form", "[815]") {
+    Frame ui;
+    auto base = design();
+    base.enclosure = "box(0,0,0,50,65,2)";
+    std::ofstream(path, std::ios::binary) << base.pcb;
+    std::ofstream(root / "example.kicad_sch", std::ios::binary) << base.schematic;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    view.resize({1200, 900});
+    view.fit();
+    view.pick(view.camera().screen({20000, 6500}));
+    REQUIRE(view.selected());
+    REQUIRE(view.selected()->kind == GuiPcbKind::Segment);
+    GuiSchematicEditor editor;
+    editor.open(root / "example.kicad_sch");
+    GuiEnclosureStudio studio;
+    studio.edit(base.enclosure, view.board());
+    GuiGhostReview review(doc, editor, studio);
+    GuiLocalAiPanel panel;
+    panel.bind_review(review);
+    panel.toggle();
+    for (int i = 0; i < 3; ++i) ui.render(panel, doc, view);
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    ImGui::ActivateItemByID(drawer->GetID("Preview wider trace"));
+    ui.render(panel, doc, view);
+    INFO(panel.status());
+    CHECK(panel.status().find("increase") != std::string::npos);
+    ImGui::ActivateItemByID(drawer->GetID("Preview Code Mode cutout"));
+    ui.render(panel, doc, view);
+    REQUIRE(review.reject());
+    CHECK(review.snapshot() == base);
+    CHECK_FALSE(doc.preview());
 }
 } // namespace

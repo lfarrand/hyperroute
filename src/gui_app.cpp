@@ -718,10 +718,7 @@ void GuiApp::render_frame() {
     if (document_.revision() != revision) {
         sync_document_view(false);
     }
-    if (local_ai_.wants_board()) {
-        app_mode_ = GuiAppMode::AllOptions;
-        board_view_ = true;
-    }
+    if (local_ai_.wants_board()) show_local_board();
     render_order_check_window();
     render_systems_window();
     render_onboarding_wizard();

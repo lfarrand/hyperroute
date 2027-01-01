@@ -74,6 +74,7 @@ public:
         return paths;
     }
     GuiOptionState& state() { return state_; }
+    void show_local_board() { app_mode_ = GuiAppMode::AllOptions; board_view_ = true; }
     GuiGhostReview& ghost() { return ghost_; }
     GuiLocalAiPanel& copilot() { return local_ai_; }
     GuiSchematicEditor& sheet() { return schematic_.editor(); }

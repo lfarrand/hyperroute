@@ -16,6 +16,14 @@ class GuiPcb;
 class GuiGhostReview {
 public:
     GuiGhostReview(GuiDocument&, GuiSchematicEditor&, GuiEnclosureStudio&);
+    ~GuiGhostReview();
+    GuiGhostReview(GuiGhostReview&&) = delete;
+    struct Inputs {
+        GhostProject limits;
+        std::array<std::string, 2> decks, loads;
+        std::string paths;
+    };
+    Inputs& inputs() { return inputs_; }
     GhostDesign snapshot() const;
     void request(GhostDomain, std::string replacement);
     void check(const GhostEdit&, GhostProject, ai_provenance::ReviewTurn);
@@ -35,12 +43,14 @@ private:
     ai_provenance::ReviewLedger ledger_;
     std::unique_ptr<GhostDiffPreview> preview_;
     std::optional<GhostEdit> edit_;
+    std::unique_ptr<GuiEnclosureStudio> original_studio_;
     GhostProject project_;
     std::string message_;
     std::uint64_t board_revision_ = 0, sheet_revision_ = 0;
-    std::string decks_[2], loads_[2];
+    Inputs inputs_;
     double yaw_ = -.6;
-    bool busy_ = false;
+    bool busy_ = false, show_before_ = true, show_after_ = true;
+    bool same_source() const;
     bool current() const;
     void check_inputs();
     void canvas(GuiThemeId);

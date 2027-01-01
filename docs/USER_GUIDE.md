@@ -689,8 +689,12 @@ offer a different set. Round 6 and verifier-guided training are planned.
    For a cutout, enter a Code Mode command such as `slot(8,8,-1,8,2,4)`.
 3. In **Review AI edit**, enter the project limits. Supply the SPICE deck with its
    voltage probe and the heat loads for each revision. Enter pairs such as
-   `U1 0.15 R1 0.02` for the loads in watts. Select **Check on CPU**.
-4. Compare **Before** and **After** on the canvas. Check the rule counts, voltage
+   `U1 0.15 R1 0.02` for the loads in watts. For each differential pair, enter
+   both net names, width, gap and tolerance in micrometres, target impedance and
+   tolerance in ohms, maximum skew in ps and maximum reflection. For example,
+   `TX_P TX_N 200 200 25 100 25 1.1 0.16`. Select **Check on CPU**.
+4. Compare **Before** and **After** on the canvas. Toggle each layer to inspect
+   changes that overlap. Check the rule counts, voltage
    margin and peak temperature. A new fault blocks **Accept**. If a check cannot
    finish, correct its inputs and request a new preview.
 5. Select **Reject** to discard the edit or **Accept** to change the open document.

@@ -160,7 +160,7 @@ bool GhostCarousel::evaluate(GhostCandidate& card, bool commit) {
 }
 
 bool GhostCarousel::apply() {
-    return !evaluating_ && current().badges.safe() && evaluate(candidates_[selected_], true);
+    return !transaction_ && !evaluating_ && current().badges.safe() && evaluate(candidates_[selected_], true);
 }
 
 bool GhostCarousel::undo() {

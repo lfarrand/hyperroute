@@ -64,6 +64,7 @@ class GhostCarousel {
 public:
     using Verify = std::function<DeltaBadges(const GuiDesign&, const GuiDesign&)>;
     GhostCarousel(GuiDocument&, std::vector<GhostPlan>, Verify, std::optional<NativeReview> = {});
+    GhostCarousel(GhostCarousel&&) = delete;
     const std::vector<GhostCandidate>& candidates() const { return candidates_; }
     const GhostCandidate& current() const { return candidates_[selected_]; }
     bool key(std::string_view);
