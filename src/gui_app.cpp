@@ -761,7 +761,7 @@ void GuiApp::render_frame() {
     render_systems_window();
     render_onboarding_wizard();
     if (show_studio_) {
-        if (studio_window_.begin("Studio Render", show_studio_, {1100 * s, 620 * s}, {.94f, .9f}))
+        if (studio_window_.begin("Studio Render", show_studio_, {1100 * s, 720 * s}, {.94f, .9f}))
             studio_.draw(document_);
         ImGui::End();
         if (!show_studio_) studio_.close();

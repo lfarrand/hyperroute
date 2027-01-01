@@ -1480,6 +1480,8 @@ TEST_CASE_METHOD(Workspace, "Studio dock shows only the latest revision and canc
     CHECK(dock.shot.focus_um == 0);
     tap("Studio Render", "Corner emblem");
     CHECK(dock.shot.emblem);
+    tap("Studio Render", "16-bit PNG");
+    CHECK(dock.shot.bits == 8);
     tap("Studio Render", "Cancel");
     CHECK(dock.status() == "Cancelled");
     tap("Studio Render", "Restart preview");

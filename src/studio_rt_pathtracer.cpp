@@ -528,7 +528,8 @@ void sampling(Params& p) {
 }
 Params parameters(const Settings& s) {
     auto& c = s.camera;
-    if (!s.width || !s.height || s.width > 16384 || s.height > 16384 || !s.spp || s.spp > (1u << 24) || !s.bounces ||
+    if (!s.width || !s.height || s.width > 16384 || s.height > 16384 || !s.spp || s.spp > (1u << 24) ||
+        s.first_sample > (1u << 24) - s.spp || !s.bounces ||
         s.bounces > 32 || s.lights.size() > 8 ||
         !(s.ior >= 1 && s.ior <= 3 && s.clearcoat >= 0 && s.clearcoat <= 1 && s.dome >= 0 && c.focal_length_mm > 0 &&
           c.f_stop >= 0 && c.fov_deg >= 0 && c.fov_deg < 179 && c.ortho_width_um >= 0))
@@ -971,6 +972,7 @@ Frame render_pcb(const KiCadPcb& pcb, const Settings& s, const StudioModelRoots&
 }
 Frame render(const Board& b, const Settings& s, const StudioParts& parts) {
     auto p = parameters(s);
+    if (s.cancelled && s.cancelled()) return {};
     if (b.triangles.empty() || !b.width || !b.height || b.width > 4096 || b.height > 4096 ||
         b.texels.size() != 2ull * b.width * b.height || !(b.pitch_um > 0))
         throw std::invalid_argument("Invalid baked board");
@@ -1059,10 +1061,11 @@ Frame render(const Board& b, const Settings& s, const StudioParts& parts) {
     std::atomic<uint> next{};
     auto rows = [&] {
         for (uint j = next++; j < s.height; j = next++) {
-            if (s.cancelled && s.cancelled()) return;
-            for (uint i = j * s.width; i < (j + 1) * s.width; ++i)
+            for (uint i = j * s.width; i < (j + 1) * s.width; ++i) {
+                if ((i & 31u) == 0 && s.cancelled && s.cancelled()) return;
                 for (uint pass = 0; pass < s.spp; ++pass)
                     samples[i].rgb += kernel.path(i, s.first_sample + pass, samples[i].albedo, samples[i].normal);
+            }
         }
     };
     {

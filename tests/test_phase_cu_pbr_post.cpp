@@ -891,9 +891,24 @@ TEST_CASE("Studio AOVs follow the camera and retain silkscreen edges during filt
     REQUIRE(dock.focus(scene.bounds, {}, {36, 24}, scene.board.triangles));
     CHECK(dock.request().shot.focus_um > 0);
     CHECK_FALSE(dock.focus(scene.bounds, {}, {-1, 0}, scene.board.triangles));
+    shot.tone = StudioTone::ACES;
+    shot.bits = 16;
+    dock.configure(shot);
+    auto still = dock.still(true);
+    CHECK(still.bits == shot.bits);
+    CHECK(still.tone == shot.tone);
     auto cancelled = dock.request();
     dock.cancel();
     CHECK_FALSE(studio_trace(scene, cancelled, gpu).valid());
+    auto settings = studio::studio_setup(scene.board, 16, 16);
+    settings.first_sample = 1u << 24;
+    CHECK_THROWS(studio::render(scene.board, settings));
+    settings.first_sample = 0;
+    settings.threads = 1;
+    unsigned checks = 0;
+    settings.cancelled = [&] { return ++checks >= 4; };
+    CHECK(studio::render(scene.board, settings).rgb.empty());
+    CHECK(checks >= 4);
     shot.rig = StudioRig::Overcast;
     shot.preset = StudioPreset::Bottom;
     shot.spp = 1;
@@ -957,6 +972,10 @@ TEST_CASE("Studio CLI repeats 16-bit stills across thread counts and writes line
         if (first.empty()) first = data;
         REQUIRE(data == first);
     }
+    std::ifstream metadata(tmp.root / "photo.json");
+    std::string record(std::istreambuf_iterator<char>{metadata}, {});
+    CHECK(record.find(R"("camera": "Iso")") != std::string::npos);
+    CHECK(record.find(R"("sample_count": 16)") != std::string::npos);
     auto exr = tmp.root / "still.exr";
     CHECK(run({"--output", exr.string(), "--width", "32", "--height", "18", "--spp", "1",
                "--camera", "HeroMacro", "--stage", "sweep", "--denoise", "off"}) == kExitOk);
