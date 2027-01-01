@@ -154,6 +154,7 @@ private:
     GuiFonts fonts_{};
     GuiAppMode app_mode_ = GuiAppMode::QuickStart;
     GuiQuickViewState quick_view_;
+    bool thermal_lasso_ = false;
     std::string layer_error_;
     GuiOptionState state_;
     GuiDocument document_;

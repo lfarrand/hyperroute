@@ -243,6 +243,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `designator_placement` | `include/kr/designator_placement.hpp` and `src/designator_placement.cpp` place the silkscreen reference designator of each moved part after placement (item 337). For each moved part, the module checks a fixed list of candidates in one or two reading directions and avoids pads, solder mask openings, component bodies, courtyards, holes, board edges and other silkscreen items. It keeps the text size, skips locked or hidden designators, leaves unplaceable designators in place and reports dense groups in the placement report. |
 | `silk_refdes_placer` | Item 705. The opt-in pass in `include/kr/silk_refdes_placer.hpp` and `src/silk_refdes_placer.cpp` reserves visible locked and pinned references on each face before placing automatic labels. It reports manual violations without moving the label. It measures the stroke font with item 450, widens compact glyphs and checks the ink bounds against mask openings, holes, edges, courtyards and existing silk. When no readable candidate fits it moves that reference to the courtyard centre on the matching fabrication layer and records why. Item 337 remains the default. See `tests/test_silk_refdes_placer.cpp`. |
 | `ai_placement_proposer` | Item 628. The optional [placement trials](#local-placement-proposals) in `include/kr/ai_placement_proposer.hpp` and `src/ai_placement_proposer.cpp` compare a local example and a local cost model with the CPU placement and the input. |
+| `gui_visual_lasso` | Item 814. `src/gui_visual_lasso.hpp` and `src/gui_visual_lasso.cpp` bind the viewport to the current board or sheet. A background task draws a private RGBA tile, checks the objects and returns local explanations. `src/gui_ai_worker.cpp` opens a separate sandbox session for a qualified pack. |
 | `ai_vlm_board_critique` | CG-5. `src/ai_vlm_board_critique.cpp` crops a rendered board in world coordinates and passes RGBA pixels and local geometry to an offline callback. Only matching rule or solver evidence verifies a claim. Rejected findings stay out of the overlay. |
 | `gpu_placer` | Item 217. `--placer-gpu` calls `place_board_gpu` in `include/kr/gpu_placer.hpp`. `src/gpu_placer_internal.hpp` defines the records and step order. Select Metal with `KR_METAL_PLACER=ON` on Apple (`experiments/native_gpu/placer_metal.mm`) or Vulkan with `KR_GPU_PLACER=ON` (`experiments/native_gpu/placer_density.comp`, Vulkan C++ headers and `glslc`). One group per start sums the density of each side on a 16 by 16 grid and the smooth pin wirelength gradient in fixed order. `src/gpu_placer.cpp` uses the CPU grid method if the device is unavailable. The CPU legalizes each start and checks the hard rules and courtyards. `src/place_route_loop.cpp` runs one routing and thermal verification round per legal start. It keeps the copper with the winning score and the first start on a tie. The verifier cannot check thermal reliefs after a refill, so the command refuses pours. The report gives the device, driver (macOS build for Metal), variant, fallback reason and routed score. Keep the input, options, scorer, device and driver fixed to repeat a result. The default CPU placer does not call this code. |
 | `two_sided_groups` | Item 509. `include/kr/two_sided_groups.hpp` and `src/two_sided_groups.cpp` solve side constraints for a set of fixed positions and angles. See [Side groups](#side-groups). |
@@ -468,6 +469,40 @@ The adapter uses file order because two pads can have the same number.
 The routing adapter keeps the rectangular envelope.
 The part data cache, the net bounds audit and the insulation audit use the same private JSON reader in
 `src/strict_json.hpp`. The reader rejects duplicate keys, invalid numbers and text after the document.
+
+### Visual lasso operating limits (item 814)
+
+- The native PCB and sheet cameras use mm. The PCB reader supplies micrometres.
+  The camera applies the framebuffer scale once. The crop rounds pixel edges outwards.
+  The exact drag bounds control object inclusion. The 3D camera projects all heights onto
+  the board plane during inspection. This operation preserves the orbit camera.
+- The tile limit is 16 Mi pixels. The worker accepts up to 4096 pixels per axis,
+  16 MiB each for RGBA and PNG, and a 1 MiB protocol line. The model must have
+  space for the image, geometry and reply. Use a smaller selection if a limit
+  prevents vision. Local C++ checks still run within the tile limit.
+- Use a native snapshot with up to 64 copper layers. The selection includes complete
+  objects and supported stroke shapes. The clearance check uses pad and footprint
+  overrides, net classes and the board minimum. Its default is 0.2 mm without a
+  class value. The sheet check detects two output pins on the same net.
+  The return check needs a straight trace or arc chord with both ends over saved
+  GND fill on a visible adjacent layer. It checks for a gap between fill edges.
+  Refill zones before inspection. The check does not determine the RF return current.
+- The thermal solver reads operating power from the board. It can increase cell size
+  to stay within 4096 cells per layer. The overlay shows the maximum temperature
+  across visible layers. The hot cell threshold is 85 C. A missing or failed solve
+  gives a status message. It supplies no thermal evidence.
+- The signed pack must contain one model GGUF and one `mmproj.gguf` or
+  `mmproj-*.gguf`. A separate worker loads both by digest. Allow memory for
+  a second model context. The GUI polls the job without waiting. The worker
+  stream checks for cancellation every 20 ms. A model can select only triples
+  that match measured evidence. The host supplies all text and polygon vertices.
+  A different revision, view or layer mask hides the result. The canvas shows
+  overlapping targets on different pages.
+- To test the live PNG path, set `KR_LASSO_TEST_PACK` to the directory that contains
+  `SmolVLM-256M-Instruct-Q8_0.gguf` and `mmproj-SmolVLM-256M-Instruct-f16.gguf` from
+  `ggml-org/SmolVLM-256M-Instruct-GGUF` at `b9e4379657e1450d04d02eec8e345667265b0a00`.
+  Run `kr_gui_tests "[.live-lasso]"`. The test checks the two digests through
+  the worker. This test does not approve a model pack for release.
 
 ## Specialty inputs
 

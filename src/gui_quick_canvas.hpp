@@ -40,7 +40,11 @@ struct GuiQuickViewState {
     std::string preview_error;
 };
 
+namespace gui_ai { class VisualLasso; }
+class GuiPcb;
 struct GuiQuickCallbacks {
+    gui_ai::VisualLasso* lasso = nullptr;
+    const GuiPcb* pcb = nullptr;
     std::function<void()> on_pick_board;
     std::function<void(const std::string&)> on_open_board_path;
     std::function<void()> on_switch_all_options;

@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "gui_app.hpp"
+#include "gui_visual_lasso.hpp"
 #include "gui_layer_grid_canvas.hpp"
 
 namespace fs = std::filesystem;
@@ -51,7 +52,7 @@ bool q_zoom_mod_held(const ImGuiIO& io) {
 #endif
 }
 
-void render_quick_2d_pane(GuiQuickViewState& qstate,
+void render_quick_2d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
                           const GuiThemeTokens& tokens,
                           const GuiFonts& fonts,
                           float s,
@@ -99,7 +100,8 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     ImGui::InvisibleButton("##Quick2DCanvas", ImVec2(cv_w, cv_h),
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle);
     const bool hovered = ImGui::IsItemHovered();
-    const bool active = ImGui::IsItemActive();
+    const bool inspecting = cb.lasso && cb.pcb && cb.lasso->owns(ai_vlm::ViewKind::Copper2D);
+    const bool active = !inspecting && ImGui::IsItemActive();
     const ImGuiIO& io = ImGui::GetIO();
 
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -271,13 +273,18 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         }
     }
 
+    if (inspecting) {
+        const auto& cam = qstate.cam2d;
+        cb.lasso->pcb(*cb.pcb, {cv_x, cv_y}, {cv_w, cv_h}, {cam.center_x_mm, cam.center_y_mm},
+                      cam.px_per_mm, ai_vlm::ViewKind::Copper2D, &qstate.filter);
+    }
     dl->PopClipRect();
     ImGui::EndChild();
     ImGui::PopStyleVar();
     ImGui::PopStyleColor();
 }
 
-void render_quick_3d_pane(GuiQuickViewState& qstate,
+void render_quick_3d_pane(GuiQuickViewState& qstate, const GuiQuickCallbacks& cb,
                           const GuiThemeTokens& tokens,
                           const GuiFonts& fonts,
                           float s,
@@ -381,7 +388,8 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                            ImGuiButtonFlags_MouseButtonMiddle);
     const bool hovered = ImGui::IsItemHovered();
-    const bool active = ImGui::IsItemActive();
+    const bool inspecting = cb.lasso && cb.pcb && cb.lasso->owns(ai_vlm::ViewKind::Assembly3D);
+    const bool active = !inspecting && ImGui::IsItemActive();
     const ImGuiIO& io = ImGui::GetIO();
 
     if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
@@ -412,7 +420,9 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
         dark ? IM_COL32(9, 12, 17, 255) : IM_COL32(240, 244, 249, 255),
         dark ? IM_COL32(9, 12, 17, 255) : IM_COL32(240, 244, 249, 255));
 
-    const auto draw_items = gui_build_3d_scene_items(qstate.scene, qstate.filter, qstate.cam3d,
+    auto camera = qstate.cam3d;
+    camera.inspect_plane = inspecting;
+    const auto draw_items = gui_build_3d_scene_items(qstate.scene, qstate.filter, camera,
                                                      cv_x, cv_y, cv_w, cv_h);
     std::vector<ImVec2> scratch;
     for (const auto& item : draw_items) {
@@ -441,6 +451,11 @@ void render_quick_3d_pane(GuiQuickViewState& qstate,
         }
     }
 
+    if (inspecting) {
+        const auto scale = camera.project(camera.target_x_mm, camera.target_y_mm, 0, cv_x, cv_y, cv_w, cv_h);
+        cb.lasso->pcb(*cb.pcb, {cv_x, cv_y}, {cv_w, cv_h}, {camera.target_x_mm, camera.target_y_mm},
+                      scale.scale_px_per_mm, ai_vlm::ViewKind::Assembly3D, &qstate.filter, camera.pitch_deg < 0);
+    }
     dl->PopClipRect();
     ImGui::EndChild();
     ImGui::PopStyleVar();
@@ -649,6 +664,12 @@ void gui_render_quick_start_body(
             if (ImGui::Button("Details")) ImGui::OpenPopup("##BoardDetails");
         }
 
+        if (cb.lasso && cb.pcb && qstate.split_mode != GuiQuickSplitMode::Xray && qstate.split_mode != GuiQuickSplitMode::Layers) {
+            flow_item(q_btn_w("Lasso"), gap_sm);
+            if (ImGui::Button("Lasso")) cb.lasso->arm();
+            if (ImGui::IsItemHovered()) ImGui::SetTooltip("Inspect the board plane in 2D or 3D. Esc exits.");
+        }
+
         // View layout segmented switcher: 2D + 3D | 2D Only | 3D Only | X-Ray | Layers
         const float w_2d3d = q_btn_w("2D + 3D");
         const float w_2d = q_btn_w("2D Only");
@@ -818,19 +839,19 @@ void gui_render_quick_start_body(
             const bool stack_vertical = avail_w < 360 * s;
             if (stack_vertical) {
                 const float pane_h = std::max(min_canvas_h, std::floor((canvas_h - split_gap) * 0.5f));
-                render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, pane_h);
+                render_quick_2d_pane(qstate, cb, tokens, fonts, s, avail_w, pane_h);
                 ImGui::Dummy(ImVec2(0, split_gap));
-                render_quick_3d_pane(qstate, tokens, fonts, s, avail_w, pane_h);
+                render_quick_3d_pane(qstate, cb, tokens, fonts, s, avail_w, pane_h);
             } else {
                 const float half_w = std::floor((avail_w - split_gap) * 0.5f);
-                render_quick_2d_pane(qstate, tokens, fonts, s, half_w, canvas_h);
+                render_quick_2d_pane(qstate, cb, tokens, fonts, s, half_w, canvas_h);
                 ImGui::SameLine(0.0f, split_gap);
-                render_quick_3d_pane(qstate, tokens, fonts, s, avail_w - half_w - split_gap, canvas_h);
+                render_quick_3d_pane(qstate, cb, tokens, fonts, s, avail_w - half_w - split_gap, canvas_h);
             }
         } else if (qstate.split_mode == GuiQuickSplitMode::Only2D) {
-            render_quick_2d_pane(qstate, tokens, fonts, s, avail_w, canvas_h);
+            render_quick_2d_pane(qstate, cb, tokens, fonts, s, avail_w, canvas_h);
         } else if (qstate.split_mode == GuiQuickSplitMode::Only3D) {
-            render_quick_3d_pane(qstate, tokens, fonts, s, avail_w, canvas_h);
+            render_quick_3d_pane(qstate, cb, tokens, fonts, s, avail_w, canvas_h);
         } else {
             GuiLayerGridCallbacks lg_cb;
             lg_cb.on_export_png = cb.on_export_layers_png;

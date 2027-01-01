@@ -30,6 +30,8 @@ class GuiPcb {
 public:
     void load(const GuiSnapshot& snapshot, bool reset);
     std::uint64_t revision() const { return revision_; }
+    GuiSnapshot snapshot() const { return {revision_, design_}; }
+    const std::string& board_hash() const { return hash_; }
     const KiCadPcb& board() const { return board_; }
     const auto& layers() const { return layers_; }
     std::size_t active() const { return active_; }
@@ -62,6 +64,8 @@ private:
 
     std::uint64_t revision_ = 0;
     KiCadPcb board_;
+    std::shared_ptr<const GuiDesign> design_;
+    std::string hash_;
     std::vector<std::string> layers_;
     std::vector<bool> visible_;
     std::size_t active_ = 0;

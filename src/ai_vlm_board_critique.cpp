@@ -17,7 +17,7 @@ namespace kr::ai_vlm {
 namespace {
 constexpr std::array views{"Copper2D", "Assembly3D", "ThermalIR", "EmFieldSlice", "Schematic"};
 constexpr std::array claims{"Observation", "SwitchingLoop", "ReturnPath", "PeakTemperature", "EmPeak", "Clearance"};
-constexpr std::array kinds{"Component", "Pad", "Segment", "Via", "Silkscreen", "Polarity", "SplitPlane", "ThermalCell"};
+constexpr std::array kinds{"Component", "Pad", "Segment", "Via", "Silkscreen", "Polarity", "SplitPlane", "ThermalCell", "Pin", "Drawing", "Pour"};
 constexpr std::array labels{"GeometryAndPhysicsVerified", "VisualObservationUnverified", "RejectedHallucination"};
 constexpr std::string_view hex = "0123456789abcdef";
 constexpr double tolerance_mm = 0.05;
@@ -65,24 +65,30 @@ Vec2 Crop::crop_to_world(Vec2 pixel) const {
     return {origin_mm.x + pixel.x / pixels_per_mm.x, origin_mm.y + pixel.y / pixels_per_mm.y};
 }
 
-Tile crop_roi(const Viewport& v, Box box) {
+Crop crop_bounds(const Viewport& v, Box box) {
     const auto& t = v.transform;
     if (!valid(box) || !v.width || !v.height || !std::isfinite(t.px_per_mm) || t.px_per_mm <= 0 ||
         static_cast<std::size_t>(v.view) >= views.size() || v.board_sha256.size() != 64 ||
-        v.board_sha256.find_first_not_of(hex) != std::string::npos ||
-        v.rgba_bytes.size() % 4 || v.rgba_bytes.size() / 4 != std::uint64_t{v.width} * v.height)
+        v.board_sha256.find_first_not_of(hex) != std::string::npos)
         throw std::invalid_argument("invalid RGBA viewport, revision or lasso");
 
     const auto x = axis(box.x0, box.x1, t.origin_x_mm, t.px_per_mm, v.width, t.flipped_bottom);
     const auto y = axis(box.y0, box.y1, t.origin_y_mm, t.px_per_mm, v.height, !t.y_down);
     if (std::uint64_t{x.size} * y.size > 16 * 1024 * 1024)
         throw std::invalid_argument("lasso exceeds tile pixel budget");
-    Tile tile{{v.view, v.board_sha256, {}, v.layer_mask, x.start, y.start, x.size, y.size,
-               {x.low, y.low, x.high, y.high}, {x.origin, y.origin}, {x.scale, y.scale}}, {}};
-    const std::size_t stride = 4 * x.size;
-    tile.rgba_bytes.resize(stride * y.size);
-    for (std::size_t row = 0; row < y.size; ++row) {
-        const auto offset = ((y.start + row) * v.width + x.start) * 4;
+    return {v.view, v.board_sha256, {}, v.layer_mask, x.start, y.start, x.size, y.size,
+            {x.low, y.low, x.high, y.high}, {x.origin, y.origin}, {x.scale, y.scale}};
+}
+
+Tile crop_roi(const Viewport& v, Box box) {
+    const auto c = crop_bounds(v, box);
+    if (v.rgba_bytes.size() % 4 || v.rgba_bytes.size() / 4 != std::uint64_t{v.width} * v.height)
+        throw std::invalid_argument("Invalid RGBA buffer");
+    Tile tile{c, {}};
+    const std::size_t stride = 4 * c.width;
+    tile.rgba_bytes.resize(stride * c.height);
+    for (std::size_t row = 0; row < c.height; ++row) {
+        const auto offset = ((c.top + row) * v.width + c.left) * 4;
         std::copy_n(v.rgba_bytes.data() + offset, stride, tile.rgba_bytes.data() + row * stride);
     }
     tile.crop.pixel_sha256 = input_sha256(
@@ -328,6 +334,17 @@ std::string finding_json(const CheckedFinding& c) {
 }
 }  // namespace
 
+bool scope_entity(Entity& e, const Crop& crop) {
+    e.layer_mask &= crop.layer_mask;
+    if (!e.layer_mask || !enclosed(crop.roi_mm, e.shape_mm) ||
+        (e.pad_mm && !crop.roi_mm.contains(*e.pad_mm))) return false;
+    e.refdes = identifier(e.refdes);
+    e.net_name = identifier(e.net_name);
+    e.pin = identifier(e.pin);
+    if (!token(e.value)) e.value = "[redacted]";
+    return true;
+}
+
 Manifest enclosed_manifest(const Crop& crop, const GroundTruth& truth) {
     if (crop.board_sha256 != truth.board_sha256)
         throw std::invalid_argument("stale lasso geometry");
@@ -338,6 +355,7 @@ std::string LassoInspectionRequest::geometry_context() const {
     const auto& c = tile.crop;
     auto row = [](const Entity& e) {
         auto json = entity_fields(e);
+        if (e.crossing_trace) json += R"(,"crossing_trace":)" + std::to_string(*e.crossing_trace);
         if (e.pad_mm) json += R"(,"pad_mm":)" + point(*e.pad_mm);
         if (e.temperature_c) json += R"(,"temperature_c":)" + number(*e.temperature_c);
         if (e.clearance_mm > 0) json += R"(,"clearance_mm":)" + number(e.clearance_mm);

@@ -1214,7 +1214,7 @@ if(KR_BUILD_GUI)
       set_property(SOURCE src/gui_ai_engineering.cpp TARGET_DIRECTORY ${target} APPEND PROPERTY
         COMPILE_DEFINITIONS KR_GUI_KICAD_CLI="${KR_GUI_KICAD_CLI}")
     endif()
-    target_sources(${target} PRIVATE src/gui_ai_worker.cpp src/gui_ai_engineering.cpp)
+    target_sources(${target} PRIVATE src/gui_ai_worker.cpp src/gui_ai_engineering.cpp src/gui_visual_lasso.cpp)
     target_link_libraries(${target} PRIVATE kr_ai_native)
     target_link_libraries(${target} PRIVATE kr_ai)
     add_dependencies(${target} hyperroute-ai-worker)

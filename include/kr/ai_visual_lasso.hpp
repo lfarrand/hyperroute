@@ -50,7 +50,7 @@ LassoInspectionRequest capture_lasso(const LassoCanvas&, Vec2 start, Vec2 end,
                                      const GroundTruth&, std::span<const InspectionFeature> = {},
                                      double hot_c = 85);
 
-enum class Hazard { Clearance, Silkscreen, Polarity, ReturnPath, Hotspot };
+enum class Hazard { Clearance, Silkscreen, Polarity, ReturnPath, Hotspot, DriverConflict };
 
 struct VisualCritiqueFinding {
     Hazard hazard;
@@ -75,6 +75,7 @@ struct CanvasOverlayPolygon {
     std::vector<std::vector<Vec2>> holes_screen;
     std::vector<std::size_t> findings; // coalesce multiple issues on the same object
     std::optional<Box> label;         // omit when no free slot remains
+    std::size_t page = 0;  // Show intersecting targets on separate pages.
     bool hit(Vec2 screen_point) const;
 };
 

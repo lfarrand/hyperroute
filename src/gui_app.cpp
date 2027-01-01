@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#include "gui_visual_lasso.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -105,6 +106,7 @@ GuiApp::GuiApp() {
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
     tokens_ = gui_theme_tokens(active_theme_id_);
+    schematic_.lasso = &local_ai_.lasso();
 }
 
 void GuiApp::initialize(const GuiFonts& fonts,
@@ -594,6 +596,10 @@ void GuiApp::render_frame() {
 
     if (app_mode_ == GuiAppMode::QuickStart) {
         GuiQuickCallbacks cb;
+        if (!pcb_.layers().empty() && pcb_.board_hash() == quick_view_.scene.board_sha256) {
+            cb.lasso = &local_ai_.lasso();
+            cb.pcb = &pcb_;
+        }
         cb.on_pick_board = [this]() {
             std::string picked;
             if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Open Board",
@@ -1753,7 +1759,11 @@ void GuiApp::render_canvas(float width, float height) {
     if (ImGui::Button("Fit")) pcb_.fit();
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
+    auto& lasso = local_ai_.lasso();
+    if (ImGui::Button("Lasso")) lasso.arm();
+    ImGui::SameLine();
+    if (ImGui::Checkbox("Thermal", &thermal_lasso_)) lasso.arm();
+    if (ImGui::IsItemHovered()) ImGui::SetTooltip("Drag to solve the board and inspect cells at or above 85 C.");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (document_.path().empty()) ImGui::TextWrapped("Open a local board to inspect it.");
@@ -1770,8 +1780,8 @@ void GuiApp::render_canvas(float width, float height) {
             ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
             (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
-        const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
-        if (!lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
+        const auto view = thermal_lasso_ ? ai_vlm::ViewKind::ThermalIR : ai_vlm::ViewKind::Copper2D;
+        if (!lasso.owns(view) && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1837,6 +1847,8 @@ void GuiApp::render_canvas(float width, float height) {
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
+        lasso.pcb(pcb_, {origin.x, origin.y}, pcb_.camera().size, pcb_.camera().center * .001,
+                  pcb_.camera().scale * 1000, view);
         draw->PopClipRect();
     }
     ImGui::EndChild();

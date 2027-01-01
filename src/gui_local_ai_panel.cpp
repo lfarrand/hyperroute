@@ -4,6 +4,7 @@
 
 #include "gui_dialogs.hpp"
 #include "gui_ai_worker.hpp"
+#include "gui_visual_lasso.hpp"
 #include "kr/ai_fastpath_prefix_delta.hpp"
 #include "gui_ai_engineering.hpp"
 #include "gui_runner.hpp"
@@ -384,7 +385,7 @@ struct GuiLocalAiPanel::State {
     void finish_index();
     void show_index();
     void live_review(GuiDocument&);
-    bool drawer = false, setup = false, attached = false, focus_board = false, lasso = false;
+    bool drawer = false, setup = false, attached = false, focus_board = false;
     std::optional<Vec2> pending_focus;
     void focus(GuiPcb& pcb, Vec2 point) {
         const auto& camera = pcb.camera();
@@ -452,8 +453,7 @@ struct GuiLocalAiPanel::State {
     double notice_until = 0;
     void show_pdf();
     std::uint64_t pdf_revision = 0;
-    std::optional<Vec2> anchor;
-    string visual;
+    gui_ai::VisualLasso visual;
     void refresh_packs();
     void show_setup();
     void start();
@@ -461,7 +461,6 @@ struct GuiLocalAiPanel::State {
     void attach(const fs::path& file);
     void finish_pdf();
     void dismiss(const string& key);
-    void critique(const GuiPcb&, Box);
     void stop() {
         if (controller && controller->cancel_turn(turn)) {
             step = "Stopped";
@@ -524,7 +523,7 @@ bool GuiLocalAiPanel::install(const fs::path& file, bool experimental) {
     return ok;
 }
 void GuiLocalAiPanel::poll() { state_->poll(); }
-void GuiLocalAiPanel::stop() { state_->stop(); }
+void GuiLocalAiPanel::stop() { state_->visual.clear(); state_->stop(); }
 void GuiLocalAiPanel::ask(string text) {
     state_->question = std::move(text);
     state_->start();
@@ -546,7 +545,7 @@ void GuiLocalAiPanel::toggle() {
     if (!state_->drawer) state_->stop();
 }
 bool GuiLocalAiPanel::wants_board() const {
-    return state_->focus_board || state_->lasso;
+    return state_->focus_board;
 }
 string GuiLocalAiPanel::status() const { return state_->message; }
 std::size_t GuiLocalAiPanel::findings() const { return state_->review.rows.size(); }
@@ -671,8 +670,6 @@ void GuiLocalAiPanel::invalidate_board() {
     s.owner = nullptr;
     s.coverage = {};
     s.pending_focus.reset();
-    s.anchor.reset();
-    s.lasso = false;
     s.revision = 0;
 }
 
@@ -1050,6 +1047,8 @@ void GuiLocalAiPanel::State::start() {
 }
 
 void GuiLocalAiPanel::State::poll() {
+    visual.poll();
+    visual.pack = active && native ? native->vision(host.worker_path, registry) : gui_ai::VisionPack{};
     std::erase_if(draining, [](auto& task) {
         return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
     });
@@ -1547,6 +1546,7 @@ bool GuiLocalAiPanel::State::activate(packs::Result result, string id, string ve
     if (!result.ok || !next) return false;
     stop();
     if (!bundle) next->installed_at(registry / "installed" / id / version);
+    visual.clear();
     native = std::move(next);
     pack_id = std::move(id);
     pack_version = std::move(version);
@@ -1825,120 +1825,12 @@ void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
     }
 }
 
-// Rasterize only visible copper in the requested board-space rectangle. Never
-// include desktop pixels, unrelated windows, tooltips or the answer itself.
-void GuiLocalAiPanel::State::critique(const GuiPcb& pcb, Box roi) {
-    using namespace ai_vlm;
-    const double scale = std::min({pcb.camera().scale, 768 / (roi.x1 - roi.x0), 768 / (roi.y1 - roi.y0)});
-    const auto width = static_cast<unsigned>(std::ceil((roi.x1 - roi.x0) * scale));
-    const auto height = static_cast<unsigned>(std::ceil((roi.y1 - roi.y0) * scale));
-    if (!width || !height || width > 769 || height > 769) throw std::runtime_error("Select a larger region.");
-    std::vector<std::uint8_t> pixels(width * height * 4, 255);
-    Board truth;
-    LiveSnapshot routes;
-    std::vector<LivePartInfo> parts_in_view;
-    std::map<string, int> nets;
-    auto net = [&](const string& name) {
-        if (name.empty()) return -1;
-        if (!nets.contains(name)) {
-            nets[name] = static_cast<int>(truth.nets.size());
-            truth.nets.emplace_back().name = name;
-        }
-        return nets.at(name);
-    };
-    const auto& b = pcb.board();
-    std::uint64_t mask = 0;
-    for (std::size_t i = 0; i < pcb.layers().size() && i < 64; ++i)
-        if (pcb.visible(i)) mask |= std::uint64_t{1} << i;
-    for (auto id : pcb.draw_order()) {
-        const auto& item = pcb.object(id);
-        const auto& shape = item.shape;
-        const auto bounds = shape.bbox();
-        if (bounds.x1 < roi.x0 || bounds.y1 < roi.y0 || bounds.x0 > roi.x1 || bounds.y0 > roi.y1) continue;
-        if (item.kind == GuiPcbKind::Part) {
-            const auto& fp = b.footprints[item.index];
-            auto& part = parts_in_view.emplace_back();
-            part.ref = fp.reference;
-            part.value = fp.value;
-            part.x = fp.position_um.x;
-            part.y = fp.position_um.y;
-            continue;
-        }
-        if (item.layers.empty()) continue;
-        const auto layer = static_cast<int>(item.layers.front());
-        if (item.kind == GuiPcbKind::Pad) {
-            const auto& fp = b.footprints[item.index];
-            const auto& p = fp.pads[item.pad];
-            Pad pad{fp.reference, p.pad_number, net(p.net_name), shape.a, {}};
-            for (auto l : item.layers) pad.copper.push_back({static_cast<int>(l), shape});
-            truth.pads.push_back(std::move(pad));
-        } else if (item.kind == GuiPcbKind::Segment || item.kind == GuiPcbKind::Arc) {
-            const auto& name = item.kind == GuiPcbKind::Segment ? b.segments[item.index].net_name :
-                                                                  b.arcs[item.index].net_name;
-            truth.fixed_wires.push_back({net(name), layer, shape.r * 2, {shape.a, shape.b}});
-        } else if (item.kind == GuiPcbKind::Via) {
-            const auto& via = b.vias[item.index];
-            routes.vias_list.push_back({net(via.net_name), shape.a.x, shape.a.y, shape.r * 2, layer,
-                                        static_cast<int>(item.layers.back())});
-        } else continue;
-        const auto start = [](double a) { return static_cast<unsigned>(std::max(0., std::floor(a))); };
-        for (auto y = start((bounds.y0 - roi.y0) * scale); y < height && y <= (bounds.y1 - roi.y0) * scale; ++y)
-            for (auto x = start((bounds.x0 - roi.x0) * scale); x < width && x <= (bounds.x1 - roi.x0) * scale; ++x)
-                if (dist_point_shape({roi.x0 + (x + .5) / scale, roi.y0 + (y + .5) / scale}, shape) <= .5 / scale) {
-                    const auto offset = (y * width + x) * 4;
-                    pixels[offset] = layer ? 35 : 190;
-                    pixels[offset + 1] = 60;
-                    pixels[offset + 2] = layer ? 180 : 35;
-                }
-    }
-    const auto& hash = board->board_sha256;
-    const Viewport view{width, height, pixels, ViewKind::Copper2D, hash, mask, {roi.x0 / 1000, roi.y0 / 1000, scale * 1000}};
-    const Box box{roi.x0 / 1000, roi.y0 / 1000, roi.x1 / 1000, roi.y1 / 1000};
-    const GroundTruth ground{hash, truth, parts_in_view, &routes};
-    const Critique checked(view, box, ground, question.empty() ? "Review visible copper" : question,
-        [&](const Tile& tile, const Manifest& manifest, std::string_view prompt) {
-            std::ostringstream label;
-            label << std::fixed << std::setprecision(2) << "ROI " << box.x0 << ", " << box.y0 << " to "
-                  << box.x1 << ", " << box.y1 << " mm · " << manifest.entities.size() << " visible shapes";
-            visual = label.str();
-            if (active && host.critique) return host.critique(tile, manifest, prompt);
-            visual += "\nUNKNOWN · No verified local vision model.";
-            return std::vector<VisualFinding>{};
-        });
-    for (const auto& f : checked.findings(hash)) {
-        constexpr const char* labels[] = {"VERIFIED BY SOLVER", "UNVERIFIED ESTIMATE", "REJECTED HALLUCINATION"};
-        visual += "\n" + string(labels[static_cast<unsigned>(f.provenance)]) + " · " + f.reason;
-    }
-}
-
-bool GuiLocalAiPanel::canvas(GuiPcb& pcb, Vec2 origin) {
-    auto& s = *state_;
-    if (!s.lasso || !s.board) return false;
-    const auto mouse = ImGui::GetIO().MousePos;
-    const auto size = pcb.camera().size;
-    const Vec2 point = pcb.camera().world({std::clamp(mouse.x - origin.x, 0., size.x),
-                                           std::clamp(mouse.y - origin.y, 0., size.y)});
-    if (ImGui::IsItemHovered()) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
-    if (ImGui::IsItemClicked()) s.anchor = point;
-    if (s.anchor && ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
-        Box box;
-        box.add(*s.anchor);
-        box.add(point);
-        s.anchor.reset();
-        s.lasso = false;
-        s.drawer = true;
-        try { s.critique(pcb, box); }
-        catch (const std::exception& e) { s.visual = e.what(); }
-    }
-    return true;
-}
+gui_ai::VisualLasso& GuiLocalAiPanel::lasso() { return state_->visual; }
 
 void GuiLocalAiPanel::pins(const GuiPcb& pcb, Vec2 origin) {
     auto& s = *state_;
     const auto& cam = pcb.camera();
     auto* draw = ImGui::GetWindowDrawList();
-    if (s.anchor) draw->AddRect(xy(origin + cam.screen(*s.anchor)), ImGui::GetIO().MousePos,
-                                ImGui::GetColorU32(ImGuiCol_Text), 0, 0, 2);
     if (!s.board || s.revision == 0) return;
     if (s.placement.selected && s.placement.revision == s.revision) {
         const auto& card = s.placement.moves.at(s.placement.selected - 1);
@@ -1993,7 +1885,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
     if (!s.page && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
         ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
         if (s.mail) s.stop();
-        else if (s.lasso) { s.lasso = false; s.anchor.reset(); s.drawer = true; }
+        else if (s.visual.active()) s.visual.clear();
         else if (s.setup) s.setup = false;
         else s.drawer = false;
     }
@@ -2221,10 +2113,10 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         ImGui::SeparatorText("Visual review");
         if (ImGui::Button("Visual Lasso Critique")) {
             if (!s.board) s.message = "Open a local board first.";
-            else { s.lasso = true; s.drawer = false; s.stop(); }
+            else { s.visual.arm(); s.drawer = false; s.stop(); }
         }
-        ImGui::TextWrapped("Drag a rectangle on the 2D canvas. Esc cancels.");
-        if (!s.visual.empty()) ImGui::TextWrapped("%s", s.visual.c_str());
+        ImGui::TextWrapped("Drag on the PCB or the 3D board plane. Use Lasso in the schematic. Esc cancels.");
+        if (!s.visual.status.empty()) ImGui::TextWrapped("%s", s.visual.status.c_str());
     }
     ImGui::End();
     ImGui::PopStyleVar(4);

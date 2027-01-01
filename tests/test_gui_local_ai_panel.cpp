@@ -3,6 +3,8 @@
 #include "gui_app.hpp"
 #include "gui_ai_engineering.hpp"
 #include "gui_ai_worker.hpp"
+#include "gui_visual_lasso.hpp"
+#include "test_environment.hpp"
 #include "gui_pdf_fixture.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/ai_hrpack_bundle.hpp"
@@ -1076,3 +1078,290 @@ TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and X
     CHECK_FALSE(worker.has_warm_prefix());
     REQUIRE_THROWS(worker.stream(req, board_hash, [](const auto&) {}));
 }
+
+namespace {
+using namespace kr::ai_vlm;
+
+struct LassoBoard : Workspace {
+    GuiPcb pcb;
+    LassoBoard() {
+        std::ofstream(path) << R"((kicad_pcb (version 20240108) (generator "test")
+          (layers (0 "F.Cu" signal) (31 "B.Cu" signal))
+          (net 1 "SIG") (net 2 "GND")
+          (gr_rect (start 0 0) (end 10 8) (layer "Edge.Cuts") (width 0.1))
+          (footprint "pkg" (layer "F.Cu") (at 2 2) (property "Reference" "U1") (property "Value" "IC")
+            (property "PowerDissipation" "10 mW")
+            (pad "1" thru_hole circle (at 0 0) (size 1 1) (drill 0.2) (layers "*.Cu") (net 1 "SIG"))
+            (pad "2" smd rect (at 1.1 0) (size 1 1) (layers "F.Cu") (net 2 "GND") (clearance 0.25))
+            (fp_line (start -0.2 0) (end 0.2 0) (layer "F.SilkS") (width 0.12)))
+          (gr_text "+" (at 3.1 2) (layer "F.SilkS") (effects (font (size 0.6 0.6) (thickness 0.1))))
+          (segment (start 2 4) (end 8 4) (width 0.25) (layer "F.Cu") (net 1))
+          (via (at 8 4) (size 0.6) (drill 0.3) (layers "F.Cu" "B.Cu") (net 1))
+          (zone (net 2) (net_name "GND") (layer "B.Cu")
+            (polygon (pts (xy 1 3) (xy 9 3) (xy 9 5) (xy 1 5)))
+            (filled_polygon (layer "B.Cu") (pts (xy 1 3) (xy 4 3) (xy 4 5) (xy 1 5)))
+            (filled_polygon (layer "B.Cu") (pts (xy 6 3) (xy 9 3) (xy 9 5) (xy 6 5))))))";
+        GuiDocument doc;
+        doc.open(path);
+        pcb.load(doc.snapshot(), true);
+    }
+    LassoCanvas canvas(ViewKind view = ViewKind::Copper2D, double dpi = 1, bool bottom = false) {
+        return gui_ai::surface(view, input_sha256(pcb.board().raw_text), {30, 40}, {200, 160},
+                               {5, 4}, 20, dpi, 3, bottom);
+    }
+    std::atomic_bool cancel{false};
+    gui_ai::Selection data(const LassoCanvas& c) {
+        gui_ai::Selection d;
+        d.crop = crop_bounds(c.frame, *c.drag_mm({230, 200}, {30, 40}));
+        KiCadDesignRules rules;
+        auto& default_class = rules.net_classes.emplace_back();
+        default_class.name = "Default";
+        default_class.clearance_um = 210;
+        d.board(pcb, rules, nullptr, cancel);
+        return d;
+    }
+};
+
+TEST_CASE_METHOD(LassoBoard, "Native lasso keeps pixel edges and exact artwork at both display scales", "[lasso]") {
+    CHECK_THROWS(gui_ai::surface(ViewKind::Copper2D, "", {}, {}, {}, 1, 0, 0));
+    for (auto view : {ViewKind::Copper2D, ViewKind::Schematic, ViewKind::ThermalIR, ViewKind::Assembly3D}) {
+        for (int scale : {1, 2}) for (bool bottom : {false, true}) {
+            const auto c = canvas(view, scale, bottom);
+            const Vec2 p{2, 3};
+            const Vec2 screen{70, bottom ? 140. : 100.};
+            CHECK(norm(c.world_to_screen(p) - screen) == 0);
+            CHECK(norm(c.screen_to_world(screen) - p) == 0);
+            auto crop = crop_bounds(c.frame, *c.drag_mm({190, 170}, {50, 50}));
+            const auto q = (screen - Vec2{50, 50}) * scale;
+            CHECK(norm(crop.world_to_crop(p) - q) == 0);
+            CHECK(norm(crop.crop_to_world(q) - p) == 0);
+            CHECK(crop.width == 140u * scale);
+            CHECK(crop.height == 120u * scale);
+            if (view == ViewKind::Assembly3D) {
+                GuiCamera3D cam;
+                cam.inspect_plane = true;
+                cam.pitch_deg = bottom ? -37 : 37;
+                cam.target_x_mm = 5;
+                cam.target_y_mm = 4;
+                const auto projected = cam.project(2, 3, 7, 30, 40, 200, 160);
+                const auto plane = gui_ai::surface(view, c.frame.board_sha256, {30, 40}, {200, 160}, {5, 4},
+                                                   projected.scale_px_per_mm, scale, 3, bottom);
+                CHECK(norm(plane.world_to_screen(p) - Vec2{projected.sx, projected.sy}) < .00001);
+                CHECK(projected.sy == cam.project(2, 3, -7, 30, 40, 200, 160).sy);
+            }
+        }
+    }
+    const auto c = canvas();
+    auto sel = data(c);
+    ThermalOverlayCase grid;
+    grid.solved_board = {c.frame.board_sha256, sel.layers, true};
+    grid.nx = grid.ny = 1;
+    grid.x0_mm = grid.y0_mm = 1.5;
+    grid.dx_mm = grid.dy_mm = 1;
+    grid.temperature_c = {102, 63};
+    CHECK_THROWS(sel.thermal(grid));
+    grid.converged = true;
+    sel.thermal(grid);
+    auto request = std::move(sel).render(cancel);
+    const auto wire = request.geometry_context();
+    for (const auto* word : {"SIG", "U1", "GND", "F.Cu", "B.Cu", "Pour", "Via", "Silkscreen",
+                             "Polarity", "Segment", "SplitPlane", "temperature_c", "0.25"}) {
+        INFO(word);
+        CHECK(wire.find(word) != std::string::npos);
+    }
+    CHECK(request.tile.rgba_bytes.at(4 * (80 * 200 + 100)) != 24);
+    auto result = inspect_lasso(request, cancel);
+    CHECK(result.source() == InspectionSource::Spatial);
+    std::set<Hazard> kinds;
+    for (const auto& f : result.findings()) kinds.insert(f.hazard);
+    CHECK(kinds == std::set{Hazard::Clearance, Hazard::Silkscreen, Hazard::Polarity, Hazard::ReturnPath, Hazard::Hotspot});
+    const auto targets = result.project(c);
+    REQUIRE(targets.size() >= 3);
+    CHECK(targets.back().page == 1);
+    for (const auto& target : targets) {
+        for (const auto& other : targets) {
+            if (&target == &other || target.page != other.page) continue;
+            for (auto p : target.screen) REQUIRE_FALSE(other.hit(p));
+        }
+    }
+    auto hidden = c;
+    hidden.frame.layer_mask = 1;
+    CHECK(result.project(hidden).empty());
+    auto top = data(hidden).render(cancel);
+    CHECK(top.geometry_context().find("SplitPlane") == std::string::npos);
+}
+
+TEST_CASE_METHOD(LassoBoard, "A single plane edge and touching fills do not prove a return gap", "[lasso]") {
+    auto edit = [&](std::string from, std::string to) {
+        auto text = pcb.board().raw_text;
+        auto pos = text.find(from);
+        REQUIRE(pos != std::string::npos);
+        text.replace(pos, from.size(), to);
+        std::ofstream(path) << text;
+        GuiDocument doc;
+        doc.open(path);
+        pcb.load(doc.snapshot(), true);
+        auto req = data(canvas()).render(cancel);
+        CHECK(req.geometry_context().find("SplitPlane") == std::string::npos);
+    };
+    edit("(xy 6 3) (xy 9 3) (xy 9 5) (xy 6 5)", "(xy 4 3) (xy 9 3) (xy 9 5) (xy 4 5)");
+    edit("(end 8 4)", "(end 9.5 4)");
+}
+
+TEST_CASE_METHOD(LassoBoard, "Sheet ERC uses only enclosed contacts on the same net", "[lasso]") {
+    auto c = canvas(ViewKind::Schematic);
+    schematic::Sheet sheet;
+    sheet.path = "/logic";
+    sheet.pins = {{{1, 2}, {2, 2}, "U1", "p", "1", "Q", 1, "output"},
+                  {{3, 2}, {4, 2}, "U2", "q", "2", "Q", 1, "output"},
+                  {{11, 2}, {12, 2}, "U3", "r", "3", "Q", 1, "output"}};
+    sheet.strokes.push_back({schematic::Ink::Wire, {{1, 2}, {3, 2}}});
+    sheet.strokes.push_back({schematic::Ink::Symbol, {{5, 5}}, .1, schematic::Fill::None, 1});
+    sheet.strokes.push_back({schematic::Ink::Symbol, {{6, 5}}, .1, schematic::Fill::None, 1, 0, 1});
+    ExtractedSchematicNetlist list;
+    list.nets.push_back({"OUT", {{"U1", "1"}, {"U2", "2"}, {"U3", "3"}}});
+    gui_ai::Selection d;
+    d.crop = crop_bounds(c.frame, {0, 0, 10, 8});
+    d.sheet(sheet, list);
+    auto request = std::move(d).render(cancel);
+    CHECK(request.geometry_context().find("U3") == std::string::npos);
+    const auto result = inspect_lasso(request, cancel);
+    REQUIRE(result.findings().size() == 1);
+    CHECK(result.findings()[0].hazard == Hazard::DriverConflict);
+    CHECK(result.project(c).front().hit({50, 80}));
+    request.manifest.entities.at(1).value = "input";
+    CHECK(inspect_lasso(request, cancel).findings().empty());
+}
+
+TEST_CASE_METHOD(LassoBoard, "A cancelled background capture cannot publish over a new selection", "[lasso]") {
+    gui_ai::VisualLasso tool;
+    std::promise<void> entered, resume;
+    tool.start(canvas(), {40, 55}, {200, 195}, [&](auto crop, const auto& stop) {
+        entered.set_value();
+        resume.get_future().wait();
+        gui_ai::Selection d;
+        d.crop = crop;
+        d.board(pcb, {}, nullptr, stop);
+        return d;
+    });
+    entered.get_future().wait();
+    tool.clear();
+    const bool draining = tool.busy();
+    resume.set_value();
+    while (tool.busy()) tool.poll();
+    CHECK(draining);
+    CHECK(tool.status.empty());
+    CHECK_FALSE(tool.active());
+}
+
+TEST_CASE_METHOD(LassoBoard, "Canvas events publish only the current revision and visible layers", "[lasso]") {
+    auto* ctx = ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.IniFilename = nullptr;
+    io.DisplaySize = {600, 440};
+    io.DisplayFramebufferScale = {2, 2};
+    io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+    gui_ai::VisualLasso tool;
+    GuiLayerFilter filter;
+    filter.copper_visible = {true, true};
+    GuiSchematicEditor editor;
+    editor.sheet().camera = {{5, 4}, 20};
+    auto frame = [&](ViewKind v) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0, 0});
+        ImGui::SetNextWindowSize(io.DisplaySize);
+        ImGui::Begin("Inspection");
+        ImGui::SetCursorScreenPos({30, 40});
+        ImGui::InvisibleButton("Canvas", {200, 160});
+        if (v == ViewKind::Schematic) tool.schematic(editor, editor.sheet(), {30, 40}, {200, 160});
+        else tool.pcb(pcb, {30, 40}, {200, 160}, {5, 4}, 20, v, v == ViewKind::Assembly3D ? &filter : nullptr);
+        ImGui::End();
+        ImGui::Render();
+    };
+    for (auto v : {ViewKind::Copper2D, ViewKind::Assembly3D, ViewKind::ThermalIR, ViewKind::Schematic}) {
+        tool.arm();
+        io.AddMousePosEvent(32, 42);
+        frame(v);
+        frame(v);
+        io.AddMouseButtonEvent(0, true);
+        frame(v);
+        io.AddMousePosEvent(228, 198);
+        frame(v);
+        io.AddMouseButtonEvent(0, false);
+        frame(v);
+        while (tool.busy()) tool.poll();
+        INFO(tool.status);
+        CHECK(tool.status.starts_with("C++ checks"));
+        CHECK(tool.status.find("unavailable.") == std::string::npos);
+        frame(v);
+        io.AddMousePosEvent(75, 80);
+        frame(v);
+        io.AddMouseButtonEvent(0, true);
+        frame(v);
+        io.AddMouseButtonEvent(0, false);
+        frame(v);
+        io.AddKeyEvent(ImGuiKey_Tab, true);
+        frame(v);
+        io.AddKeyEvent(ImGuiKey_Tab, false);
+        frame(v);
+        if (v == ViewKind::Assembly3D) {
+            filter.show_pads = false;
+            frame(v);
+            CHECK_FALSE(tool.active());
+        }
+    }
+    ImGui::DestroyContext(ctx);
+}
+
+TEST_CASE_METHOD(LassoBoard, "Only a signed projector entry selects local vision", "[lasso]") {
+    CHECK(gui_ai::is_projector("vision/mmproj.gguf"));
+    CHECK(gui_ai::is_projector("mmproj-test.gguf"));
+    CHECK_FALSE(gui_ai::is_projector("weights.gguf"));
+    CHECK_FALSE(gui_ai::is_projector("mmproj-other.onnx"));
+    gui_ai::Worker worker(KR_NATIVE_WORKER, false);
+    CHECK(worker.vision(KR_NATIVE_WORKER, root).executable.empty());
+    gui_ai::VisionPack pack;
+    pack.executable = KR_NATIVE_WORKER;
+    pack.scratch = root;
+    pack.model.op = ai_worker_proto::Operation::load_model;
+    pack.model.pack_path = (root / "missing.gguf").string();
+    pack.model.sha256 = std::string(64, '0');
+    CHECK_FALSE(pack.open(cancel).send);
+}
+
+TEST_CASE_METHOD(LassoBoard, "A sandboxed mtmd worker reads the GUI crop", "[.live-lasso]") {
+    const auto directory = krtest::environment("KR_LASSO_TEST_PACK");
+    if (!directory) SKIP("Set KR_LASSO_TEST_PACK for the local SmolVLM test.");
+    gui_ai::VisionPack pack;
+    pack.executable = KR_NATIVE_WORKER;
+    pack.scratch = root;
+    pack.model.op = ai_worker_proto::Operation::load_model;
+    pack.model.pack_path = (fs::path(*directory) / "SmolVLM-256M-Instruct-Q8_0.gguf").string();
+    pack.model.sha256 = "2a31195d3769c0b0fd0a4906201666108834848db768af11de1d2cef7cd35e65";
+    pack.model.context_size = 8192;
+    pack.projector.op = ai_worker_proto::Operation::load_vision;
+    pack.projector.mmproj_path = (fs::path(*directory) / "mmproj-SmolVLM-256M-Instruct-f16.gguf").string();
+    pack.projector.expected_sha256 = "0802360aca1748f112ea510b8ff277c65b1361c8ef30ed89b83c9c7a60d08e96";
+    gui_ai::Worker worker(KR_NATIVE_WORKER, false);
+    local_ai_manager::Manifest manifest;
+    manifest.files = {{"mmproj-SmolVLM-256M-Instruct-f16.gguf", pack.projector.expected_sha256},
+                      {"SmolVLM-256M-Instruct-Q8_0.gguf", pack.model.sha256}};
+    worker.load(*directory, manifest);
+    CHECK(worker.loaded());
+    manifest.files.push_back(manifest.files.front());
+    REQUIRE_THROWS(worker.load(*directory, manifest));
+    auto stream = pack.open(cancel);
+    REQUIRE(stream.send);
+    auto request = data(canvas()).render(cancel);
+    auto result = inspect_lasso(request, cancel, stream);
+    REQUIRE(result.source() == InspectionSource::Vision);
+    CHECK(fs::exists(root));
+    auto send = stream.send;
+    stream.send = [&](const auto& r) {
+        send(r);
+        if (r.op == ai_worker_proto::Operation::infer_vision) cancel = true;
+    };
+    CHECK(inspect_lasso(request, cancel, stream).source() == InspectionSource::Cancelled);
+}
+} // namespace
