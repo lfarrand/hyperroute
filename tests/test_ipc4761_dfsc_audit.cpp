@@ -90,8 +90,20 @@ TEST_CASE("891 each protected via needs the stated process and a safe paste wind
 TEST_CASE("891 every profile binds all seven limits and their source", "[891]") {
     auto job = base();
     CHECK(audit_factory(job).status == Status::Unassessed);
+    // Pin the revision 1 limits independently of the selected row.
+    const Dimensions rev1[] = {
+        {150, 200, 200, 250, 350, 250, 75}, {125, 150, 150, 200, 300, 200, 50},
+        {100, 100, 100, 150, 250, 150, 25}, {175, 225, 225, 275, 375, 275, 100},
+        {150, 175, 175, 225, 325, 225, 75}, {125, 125, 125, 175, 275, 175, 50},
+        {200, 250, 250, 300, 400, 300, 125}, {175, 200, 200, 250, 350, 250, 100},
+        {150, 150, 150, 200, 300, 200, 75}};
     std::set<std::string> ids;
     for (const auto& p : profiles()) {
+        REQUIRE(p.ipc_class >= 1);
+        REQUIRE(p.ipc_class <= 3);
+        REQUIRE(p.level >= 'A');
+        REQUIRE(p.level <= 'C');
+        CHECK(p.minimum == rev1[(p.ipc_class - 1) * 3 + (p.level - 'A')]);
         job.profile = p;
         job.dimensions = {{"B.Cu", "track", {-50, 150}, p.minimum}};
         auto report = audit_factory(job);
@@ -111,6 +123,9 @@ TEST_CASE("891 every profile binds all seven limits and their source", "[891]") 
         }
     }
     CHECK(ids.size() == 9);
+    job.wave = Wave{1600, {1700, 1900}, {100, 200, 0.9, 0.6}};
+    CHECK_THROWS_AS(audit_factory(job), std::invalid_argument);
+    job.wave.reset();
     job.profile.provenance.clear();
     CHECK_THROWS_AS(audit_factory(job), std::invalid_argument);
 }
@@ -238,6 +253,14 @@ TEST_CASE("891 missing drawings and unsupported lands cannot certify the assembl
         a.footprint.pads[0].pad_shape = "roundrect";
         a.footprint.pads[1].drill_is_oval = true;
     }
+    SECTION("mask only or no copper on the solder face") {
+        a.footprint.pads[0].copper_layers = {"B.Cu"};
+        a.footprint.pads[1].copper_layers = {"F.Cu"};
+        const auto report = audit_factory(job);
+        CHECK(report.witnesses.at(0).status == Status::Unassessed);
+        CHECK(report.witnesses.at(1).status == Status::Unassessed);
+    }
+    SECTION("ambiguous drill size") { a.footprint.pads[1].drill_size_um.y++; }
     SECTION("absent process") {
         job.min_foot_width_um.reset();
         job.wave.reset();
@@ -250,11 +273,29 @@ TEST_CASE("891 missing drawings and unsupported lands cannot certify the assembl
     SECTION("a valid primary does not cover a missing alternate") {
         a.approved.insert("ZZ");
     }
+    SECTION("absent coordinate") {
+        std::get<Foot>(a.drawings.at("A").terminals.at("1")).centre = Centre{{11000, 11000}};
+    }
     SECTION("unknown primary") { a.footprint.mpn.clear(); }
     SECTION("missing pads") { a.footprint.pads.clear(); }
     const auto r = audit_factory(job);
     CHECK(r.status == Status::Unassessed);
     CHECK(r.alternates.back().status == Status::Unassessed);
+}
+
+TEST_CASE("891 a missing process limit cannot hide a known defect", "[891]") {
+    auto job = board();
+    job.wave.reset();
+    job.min_foot_width_um.reset();
+    auto& pads = job.assemblies.front().footprint.pads;
+    pads[0].size_um.x = 400;
+    pads[1].size_um.x = 800;
+    const auto r = audit_factory(job);
+    CHECK(r.status == Status::Fail);
+    CHECK(reason(r, "side"));
+    CHECK(reason(r, "annular ring"));
+    CHECK(reason(r, "missing wave process"));
+    CHECK(reason(r, "missing process width limit"));
 }
 
 TEST_CASE("891 the toe direction follows the registered drawing", "[891]") {

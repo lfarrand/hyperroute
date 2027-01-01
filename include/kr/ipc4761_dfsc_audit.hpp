@@ -14,7 +14,7 @@ namespace kr::dfsc {
 // Use KiCad board coordinates (um, Y down). Register each supplier drawing
 // to the placed body datum. Include all placement tolerances in the centres.
 struct Centre {
-    Range x_um, y_um;
+    Range x_um{1, 0}, y_um{1, 0};  // Omitted axes have no valid interval.
 };
 enum class Toe { Left, Right, Up, Down };
 struct Foot {
@@ -44,16 +44,16 @@ struct Wave {
 struct ViaCheck {
     std::string layer;
     Vec2 at;
-    ViaSite via;
-    ViaLimits limits;
+    ViaSite via{};
+    ViaLimits limits{};
 };
 struct DimensionCheck {
     std::string layer, id;
     Vec2 at;
-    Dimensions measured;
+    Dimensions measured{};
 };
 struct AuditJob {
-    Profile profile;  // Select one complete row from profiles().
+    Profile profile{};  // Select one complete row from profiles().
     std::string process_revision;
     std::vector<ViaCheck> vias;
     std::vector<DimensionCheck> dimensions;
