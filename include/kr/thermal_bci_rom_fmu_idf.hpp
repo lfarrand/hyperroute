@@ -7,6 +7,11 @@
 #include <string_view>
 #include <vector>
 
+namespace kr {
+struct ThermalDcBoard;
+struct ThermalDcOptions;
+}
+
 namespace kr::thermal_exchange {
 using Vector = std::vector<double>;
 struct Node {
@@ -26,6 +31,9 @@ struct Network {
 class Rom {
   public:
     explicit Rom(const Network &, std::vector<std::size_t> groups = {});
+    // Merge equivalent nodes by repeated refinement of the weighted graph.
+    // This preserves the response for any uniform film and initial temperature.
+    static Rom reduce(const Network &);
     const Vector &capacity() const {
         return c_;
     }
@@ -55,13 +63,18 @@ struct Loss {
     Rect region;
     double joule_w, component_w;
 };
+struct Sample {
+    double fraction, joule_w, component_w;
+};
 struct Layer {
     double thickness_m;
     std::vector<Rect> copper;
     std::vector<Loss> losses;
+    std::vector<Sample> samples{}; // Native cell values instead of rectangles.
 };
 struct Material {
     double k_w_mk, cte_ppm_k, modulus_gpa;
+    double k_z_w_mk{}; // Zero selects the in-plane value.
 };
 struct Grid {
     int nx, ny;
@@ -69,6 +82,15 @@ struct Grid {
     std::vector<Layer> layers;
     Material laminate{0.3, 14, 20}, copper{400, 17, 110};
 };
+struct BoardModel {
+    Network network; // All thermal sheets, including internal dielectric nodes.
+    std::vector<std::size_t> copper_nodes; // Indexed like ThermalSolveResult::cell_temp_c.
+    Grid grid; // Physical copper and dielectric plies, starting at the top.
+};
+// Supply cell_joule_w from the same DC grid. Heat capacities are in J/(m^3 K).
+BoardModel extract_board(const ThermalDcBoard &, const ThermalDcOptions &, const Vector &cell_joule_w,
+                         double copper_cv = 3.45e6, double laminate_cv = 1.8e6);
+
 struct Cell {
     double fraction, k_xy, k_z, cte_ppm_k, modulus_gpa, joule_w, component_w, density_w_m3;
 };

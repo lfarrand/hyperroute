@@ -86,6 +86,7 @@ add_executable(kr_tests
   test_thermal_contacts.cpp
   test_interval_verify.cpp
   test_thermal_dc.cpp
+  test_thermal_board_exchange.cpp
   test_thermal_validation.cpp
   test_thermal_verification.cpp
   test_thermal_sublayers.cpp

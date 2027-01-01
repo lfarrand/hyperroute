@@ -16,6 +16,7 @@
 #include <sstream>
 #include <stdexcept>
 #include <utility>
+#include <tuple>
 
 namespace kr::thermal_exchange {
 namespace {
@@ -69,6 +70,37 @@ Rom::Rom(const Network &net, std::vector<size_t> groups) : group_(std::move(grou
         g_[b * n + b] += g;
         g_[a * n + b] -= g;
         g_[b * n + a] -= g;
+    }
+}
+
+Rom Rom::reduce(const Network &net) {
+    // Nodes in one group must have the same load, storage, film area and
+    // coupling to each other group. Internal links carry no heat at equal T.
+    using Signature = std::tuple<size_t, double, double, double, std::map<size_t, double>>;
+    const size_t count = net.nodes.size();
+    std::vector<size_t> group(count);
+    size_t order = 1;
+    for (;;) {
+        std::vector<Signature> keys;
+        keys.reserve(count);
+        for (auto [c, area, power] : net.nodes) {
+            require(positive(c) && nonnegative(area) && nonnegative(power), "invalid thermal node");
+            keys.emplace_back(group[keys.size()], c, area, power, std::map<size_t, double>{});
+        }
+        for (auto [u, v, g] : net.links) {
+            require(u < count && v < count && positive(g), "invalid thermal link");
+            if (group[u] != group[v]) {
+                std::get<4>(keys[u])[group[v]] += g;
+                std::get<4>(keys[v])[group[u]] += g;
+            }
+        }
+        std::map<Signature, size_t> ids;
+        for (size_t i = 0; i < count; ++i)
+            group[i] = ids.try_emplace(std::move(keys[i]), ids.size()).first->second;
+        require(!ids.empty() && ids.size() <= 2048, "empty or oversized reduced network");
+        if (order == ids.size())
+            return Rom(net, std::move(group));
+        order = ids.size();
     }
 }
 
@@ -252,36 +284,72 @@ Spatial rasterize(const Grid &grid) {
                 "invalid or clipped region");
     };
     Spatial out;
-    long double expected = 0, actual = 0;
+    const double kz_cu = c.k_z_w_mk == 0 ? c.k_w_mk : c.k_z_w_mk;
+    const double kz_base = b.k_z_w_mk == 0 ? b.k_w_mk : b.k_z_w_mk;
+    require(positive(kz_cu) && positive(kz_base), "invalid through-plane conductivity");
     for (const auto &layer : layers) {
-        require(positive(layer.thickness_m), "invalid layer");
+        const double volume = dx * dy * layer.thickness_m;
+        require(positive(volume), "invalid cell volume");
+        const auto count = static_cast<size_t>(nx * ny);
+        const bool native = !layer.samples.empty();
+        require(!native || (layer.samples.size() == count && layer.copper.empty() && layer.losses.empty()),
+                "inconsistent native cell data");
         for (auto r : layer.copper)
             check(r);
+        double expected_joule = 0, expected_parts = 0;
         for (auto loss : layer.losses) {
             check(loss.region);
             require(nonnegative(loss.joule_w) && nonnegative(loss.component_w), "invalid loss");
-            expected += loss.joule_w + loss.component_w;
+            expected_joule += loss.joule_w;
+            expected_parts += loss.component_w;
         }
+        const size_t first = out.cells.size();
         for (int y = 0; y < ny; ++y)
             for (int x = 0; x < nx; ++x) {
                 Rect r{x * dx, y * dy, (x + 1) * dx, (y + 1) * dy};
-                double f = coverage(r, layer.copper);
+                auto [f, joule, component] = native ? layer.samples[y * nx + x]
+                                                    : Sample{coverage(r, layer.copper), 0, 0};
+                require(nonnegative(f) && f <= 1 && nonnegative(joule) && nonnegative(component),
+                        "invalid cell sample");
                 double modulus = f * c.modulus_gpa + (1 - f) * b.modulus_gpa;
                 double cte =
                     (f * c.cte_ppm_k * c.modulus_gpa + (1 - f) * b.cte_ppm_k * b.modulus_gpa) / modulus;
-                double joule = 0, component = 0;
                 for (auto loss : layer.losses) {
                     double share = area(clip(r, loss.region)) / area(loss.region);
                     joule += share * loss.joule_w;
                     component += share * loss.component_w;
                 }
-                actual += joule + component;
                 out.cells.push_back({f, f * c.k_w_mk + (1 - f) * b.k_w_mk,
-                                     1 / (f / c.k_w_mk + (1 - f) / b.k_w_mk), cte, modulus, joule, component,
-                                     (joule + component) / (dx * dy * layer.thickness_m)});
+                                     1 / (f / kz_cu + (1 - f) / kz_base), cte, modulus, joule, component, 0});
             }
+        // Keep the two budgets independent. Put the rounding residual in
+        // the last powered cell, never in an empty or unrelated cell.
+        auto conserve = [&](double Cell::*field, double expected) {
+            size_t last = first + count;
+            while (last > first && out.cells[last - 1].*field == 0)
+                --last;
+            double sum = 0;
+            for (size_t i = first; i < last; ++i) {
+                auto &watts = out.cells[i].*field;
+                if (i + 1 == last) {
+                    const double remainder = expected - sum;
+                    const double tolerance = 8 * count * std::numeric_limits<double>::epsilon() * expected;
+                    require(std::abs(remainder - watts) <= tolerance, "loss map power imbalance");
+                    watts = std::max(0., remainder);
+                }
+                sum += watts;
+            }
+            require(nonnegative(sum) && sum == expected, "loss map power imbalance");
+        };
+        if (!native) {
+            conserve(&Cell::joule_w, expected_joule);
+            conserve(&Cell::component_w, expected_parts);
+        }
+        for (size_t i = first; i < out.cells.size(); ++i) {
+            auto &cell = out.cells[i];
+            cell.density_w_m3 = (cell.joule_w + cell.component_w) / volume;
+        }
     }
-    require(std::abs(actual - expected) < 1e-9L, "loss map power imbalance");
     serialize(out, grid);
     return out;
 }
@@ -367,6 +435,94 @@ static int advance(State *m,double t,double step) {
     return s.str();
 }
 
+// Some importers resolve the complete function table before they inspect
+// capability flags. Export typed error returns for unsupported operations.
+void unsupported(std::ostream &s, bool three) {
+    const auto prefix = three ? "fmi3" : "fmi2";
+    auto stub = [&](const std::string &name, std::initializer_list<std::string> types = {}) {
+        s << "int " << prefix << name << "(void *instance";
+        size_t i = 0;
+        for (const auto &type : types)
+            s << ',' << type << " arg" << i++;
+        s << "){(void)instance;";
+        for (i = 0; i < types.size(); ++i)
+            s << "(void)arg" << i << ';';
+        s << "return 3;}\n";
+    };
+    const std::string state = three ? "FMUState" : "FMUstate";
+    const std::string bytes = three ? "uint8_t*" : "char*";
+    stub("Get" + state, {"void**"});
+    stub("Set" + state, {"void*"});
+    stub("Free" + state, {"void**"});
+    stub("Serialized" + state + "Size", {"void*", "size_t*"});
+    stub("Serialize" + state, {"void*", bytes, "size_t"});
+    stub((three ? "Deserialize" : "DeSerialize") + state, {"const " + bytes, "size_t", "void**"});
+    const std::string vr = "const uint32_t*";
+    if (!three) {
+        stub("GetString", {vr, "size_t", "const char**"});
+        stub("SetString", {vr, "size_t", "const char*const*"});
+        stub("GetDirectionalDerivative", {vr, "size_t", vr, "size_t", "const double*", "double*"});
+        stub("GetRealOutputDerivatives", {vr, "size_t", "const int*", "double*"});
+        stub("SetRealInputDerivatives", {vr, "size_t", "const int*", "const double*"});
+        stub("CancelStep");
+        for (auto name : {"GetStatus", "GetIntegerStatus", "GetBooleanStatus"})
+            stub(name, {"int", "int*"});
+        stub("GetRealStatus", {"int", "double*"});
+        stub("GetStringStatus", {"int", "const char**"});
+        return;
+    }
+    s << R"C(
+typedef const char *String;
+typedef void (*ClockUpdate)(void*);
+typedef void (*Preemption)(void);
+void *fmi3InstantiateModelExchange(String n,String id,String path,bool v,bool l,void *env,Log log){
+    (void)n;(void)id;(void)path;(void)v;(void)l;(void)env;(void)log;return NULL;
+}
+void *fmi3InstantiateScheduledExecution(String n,String id,String path,bool v,bool l,void *env,
+    Log log,ClockUpdate update,Preemption lock,Preemption unlock){
+    (void)update;(void)lock;(void)unlock;
+    return fmi3InstantiateModelExchange(n,id,path,v,l,env,log);
+}
+)C";
+    for (auto [name, type] : std::array<std::pair<std::string, std::string>, 9>{{
+             {"Float32", "float"}, {"Int8", "int8_t"}, {"UInt8", "uint8_t"}, {"Int16", "int16_t"},
+             {"UInt16", "uint16_t"}, {"UInt32", "uint32_t"}, {"Int64", "int64_t"},
+             {"UInt64", "uint64_t"}, {"String", "String"}}}) {
+        stub("Get" + name, {vr, "size_t", type + "*", "size_t"});
+        stub("Set" + name, {vr, "size_t", "const " + type + "*", "size_t"});
+    }
+    stub("GetClock", {vr, "size_t", "bool*"});
+    stub("SetClock", {vr, "size_t", "const bool*"});
+    stub("GetBinary", {vr, "size_t", "size_t*", "const uint8_t**", "size_t"});
+    stub("SetBinary", {vr, "size_t", "const size_t*", "const uint8_t*const*", "size_t"});
+    stub("GetNumberOfVariableDependencies", {"uint32_t", "size_t*"});
+    stub("GetVariableDependencies", {"uint32_t", "size_t*", "uint32_t*", "size_t*", "int*", "size_t"});
+    for (auto name : {"GetDirectionalDerivative", "GetAdjointDerivative"})
+        stub(name, {vr, "size_t", vr, "size_t", "const double*", "size_t", "double*", "size_t"});
+    for (auto name : {"EnterConfigurationMode", "ExitConfigurationMode", "EnterEventMode",
+                      "EvaluateDiscreteStates", "EnterContinuousTimeMode", "EnterStepMode"})
+        stub(name);
+    for (auto name : {"SetIntervalDecimal", "SetShiftDecimal"})
+        stub(name, {vr, "size_t", "const double*"});
+    for (auto name : {"SetIntervalFraction", "SetShiftFraction"})
+        stub(name, {vr, "size_t", "const uint64_t*", "const uint64_t*"});
+    stub("GetIntervalDecimal", {vr, "size_t", "double*", "int*"});
+    stub("GetIntervalFraction", {vr, "size_t", "uint64_t*", "uint64_t*", "int*"});
+    stub("GetShiftDecimal", {vr, "size_t", "double*"});
+    stub("GetShiftFraction", {vr, "size_t", "uint64_t*", "uint64_t*"});
+    stub("UpdateDiscreteStates", {"bool*", "bool*", "bool*", "bool*", "bool*", "double*"});
+    stub("CompletedIntegratorStep", {"bool", "bool*", "bool*"});
+    stub("SetTime", {"double"});
+    stub("SetContinuousStates", {"const double*", "size_t"});
+    for (auto name : {"GetContinuousStateDerivatives", "GetEventIndicators", "GetContinuousStates",
+                      "GetNominalsOfContinuousStates"})
+        stub(name, {"double*", "size_t"});
+    for (auto name : {"GetNumberOfContinuousStates", "GetNumberOfEventIndicators"})
+        stub(name, {"size_t*"});
+    stub("GetOutputDerivatives", {vr, "size_t", "const int32_t*", "double*", "size_t"});
+    stub("ActivateModelPartition", {"uint32_t", "double"});
+}
+
 std::string interface(bool three, const std::string &token) {
     auto s = stream();
     s << "static const char token[]=\"" << token << "\";\n";
@@ -384,10 +540,11 @@ void *fmi3InstantiateCoSimulation(const char *name,const char *id,const char *pa
     State *m=malloc(sizeof *m); reset(m); return m;
 }
 int fmi3EnterInitializationMode(State *m,bool tol,double rel,double start,bool stop,double end){
-    (void)tol;(void)rel;(void)stop;(void)end; m->time=start; return 0;
+    (void)tol;(void)rel;(void)stop;(void)end; if(!m || !isfinite(start)) return 3; m->time=start; return 0;
 }
 int fmi3DoStep(State *m,double t,double step,bool prior,bool *event,bool *terminate,bool *early,double *last){
-    (void)prior; *event=*terminate=*early=false;
+    (void)prior; if(!m || !event || !terminate || !early || !last) return 3;
+    *event=*terminate=*early=false;
     int status=advance(m,t,step); *last=m->time; return status;
 }
 )C";
@@ -402,7 +559,7 @@ void *fmi2Instantiate(const char *name,int type,const char *id,const char *path,
     State *m=malloc(sizeof *m); reset(m); return m;
 }
 int fmi2SetupExperiment(State *m,int tol,double rel,double start,int stop,double end){
-    (void)tol;(void)rel;(void)stop;(void)end; m->time=start; return 0;
+    (void)tol;(void)rel;(void)stop;(void)end; if(!m || !isfinite(start)) return 3; m->time=start; return 0;
 }
 int fmi2EnterInitializationMode(State *m){return m?0:3;}
 int fmi2DoStep(State *m,double t,double step,int prior){
@@ -427,6 +584,7 @@ int fmi2DoStep(State *m,double t,double step,int prior){
               << (three ? ",size_t count" : "") << "){\n";
             if (three)
                 s << "if(n!=count) return 3;\n";
+            s << "if(!m || (n && (!vr || !v))) return 3;\n";
             s << "for(size_t j=0;j<n;j++){\n";
             if (!set && i == 0) {
                 if (three)
@@ -445,6 +603,7 @@ int fmi2DoStep(State *m,double t,double step,int prior){
             s << "}\nreturn 0;}\n";
         }
     }
+    unsupported(s, three);
     return s.str();
 }
 } // namespace
@@ -509,6 +668,7 @@ Package package(const Rom &rom, Fmi format, double dt, double h, double ambient,
 namespace {
 using Rows = std::vector<std::string>;
 template <class... T> void fields(const std::string &line, T &&...values) {
+    require(line.find('\\') == line.npos && line.find('\0') == line.npos, "invalid IDF escape or NUL");
     std::istringstream input(line);
     input.imbue(std::locale::classic());
     require(bool((input >> ... >> values)) && (input >> std::ws).eof(), "malformed IDF row");
@@ -569,12 +729,15 @@ void parse_file(Exchange &out, std::string_view data, bool library) {
             rows.push_back(line);
         }
         require(line == ".END_" + section, "unterminated IDF section");
+        const auto bare = "." + section;
         if (section == "HEADER") {
             require(!header && rows.size() == (library ? 1u : 2u), "invalid IDF header");
             std::string file, version, producer, date, revision, units;
             fields(rows[0], file, version, std::quoted(producer), date, revision);
             require(version == "3.0" && file == (library ? "LIBRARY_FILE" : "BOARD_FILE"),
                     "expected IDF 3.0");
+            if (producer != "Thermal" || date != "2000/01/01.00:00:00" || revision != "1")
+                out.losses.push_back(file + " header metadata replaced: " + rows[0]);
             if (!library) {
                 fields(rows[1], std::quoted(b.name), units);
                 require(units == "MM", "expected metric board");
@@ -588,7 +751,7 @@ void parse_file(Exchange &out, std::string_view data, bool library) {
             fields(rows.front(), std::quoted(c.geometry), std::quoted(c.part), units, c.height);
             require(units == "MM" && nonnegative(c.height), "invalid component units or height");
             std::erase_if(rows, [&](const std::string &r) {
-                if (!r.starts_with("PROP "))
+                if (!r.starts_with("PROP ") && !r.starts_with("PROP\t"))
                     return false;
                 out.losses.push_back(title + " " + r);
                 return true;
@@ -628,16 +791,29 @@ void parse_file(Exchange &out, std::string_view data, bool library) {
                 require(p.side == "TOP" || p.side == "BOTTOM", "invalid placement side");
             }
         } else {
-            out.losses.push_back(title + " unsupported section (" + std::to_string(rows.size()) + " rows)");
+            std::string report = title + " unsupported section";
+            for (const auto &row : rows)
+                report += "\n" + row;
+            out.losses.push_back(std::move(report));
+            continue;
         }
-        if ((section == "BOARD_OUTLINE" || section == "PLACE_KEEPOUT") && title != "." + section + " ECAD")
-            out.losses.push_back(title + " ownership normalized to ECAD");
+        if (section == "BOARD_OUTLINE" || section == "PLACE_KEEPOUT") {
+            if (title != bare + " ECAD")
+                out.losses.push_back(title + " ownership normalized to ECAD");
+        } else if (title != bare) {
+            out.losses.push_back(title + " unsupported section attributes");
+        }
     }
     require(header && (library || !b.contours.empty()), "missing IDF header or board");
 }
 std::string id(const std::string &value) {
     require(!value.empty() && value.find_first_of("\"\r\n\\") == value.npos, "invalid IDF name");
     return "\"" + value + "\"";
+}
+const std::string &token(const std::string &value) {
+    require(!value.empty() && value.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == value.npos,
+            "invalid IDF keyword");
+    return value;
 }
 void contour(std::ostream &s, const Loop &loop, size_t index = 0) {
     validate(loop);
@@ -663,19 +839,19 @@ Files write_idf(const Exchange &exchange) {
         contour(emn, b.contours[i], i);
     emn << ".END_BOARD_OUTLINE\n.DRILLED_HOLES\n";
     for (const auto &h : b.holes)
-        emn << h.diameter << ' ' << h.x << ' ' << h.y << ' ' << h.plating << ' '
-            << (h.owner == "BOARD" || h.owner == "PANEL" ? h.owner : id(h.owner)) << ' ' << h.purpose << ' '
-            << h.authority << '\n';
+        emn << h.diameter << ' ' << h.x << ' ' << h.y << ' ' << token(h.plating) << ' '
+            << (h.owner == "BOARD" || h.owner == "PANEL" ? h.owner : id(h.owner)) << ' ' << token(h.purpose) << ' '
+            << token(h.authority) << '\n';
     emn << ".END_DRILLED_HOLES\n";
     for (const auto &k : b.keepouts) {
-        emn << ".PLACE_KEEPOUT ECAD\n" << k.side << ' ' << k.height << '\n';
+        emn << ".PLACE_KEEPOUT ECAD\n" << token(k.side) << ' ' << k.height << '\n';
         contour(emn, k.outline);
         emn << ".END_PLACE_KEEPOUT\n";
     }
     emn << ".PLACEMENT\n";
     for (const auto &p : b.placements)
         emn << id(p.geometry) << ' ' << id(p.part) << ' ' << id(p.ref) << '\n'
-            << p.x << ' ' << p.y << ' ' << p.z << ' ' << p.rotation << ' ' << p.side << ' ' << p.status
+            << p.x << ' ' << p.y << ' ' << p.z << ' ' << p.rotation << ' ' << token(p.side) << ' ' << token(p.status)
             << '\n';
     emn << ".END_PLACEMENT\n";
     emp << ".HEADER\nLIBRARY_FILE" << stamp << ".END_HEADER\n";

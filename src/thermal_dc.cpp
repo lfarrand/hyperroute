@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/thermal_dc.hpp"
+#include "kr/thermal_bci_rom_fmu_idf.hpp"
+#include <stdexcept>
 #include "kr/thermal_validation.hpp"
 #include "kr/operating_power.hpp"
 #include "kr/board_workflow_checks.hpp"
@@ -2731,7 +2733,8 @@ bool build_thermal_system(
     const ThermalDcOptions& opt,
     ThermalSystemCache& out,
     std::string& out_error,
-    SourceLoads* supports = nullptr) {
+    SourceLoads* supports = nullptr,
+    std::vector<double>* copper_fill = nullptr) {
     const int L = grid.num_layers;
     const int nx = grid.nx;
     const int ny = grid.ny;
@@ -2788,6 +2791,8 @@ bool build_thermal_system(
 
     // Rasterize all copper across all nets for thermal lateral sheet conductance.
     const RasterizedCopper rc = rasterize_copper(board, grid, false, {});
+
+    if (copper_fill) *copper_fill = rc.fill;
 
     // Compute per-cell lateral sheet thermal conductance K_sq (W/K) on copper
     // sheets and optional internal FR-4 dielectric sub-layers.
@@ -4509,6 +4514,75 @@ DcNetSolveResult solve_dc_net(
         return res;
     }
     return solve_dc_net_impl(board, grid, net_name, opt, cell_temp_c, nullptr);
+}
+
+thermal_exchange::BoardModel thermal_exchange::extract_board(
+    const ThermalDcBoard& board, const ThermalDcOptions& opt, const Vector& joule,
+    double copper_cv, double laminate_cv) {
+    GridSpec grid;
+    ThermalSystemCache cache;
+    std::string error;
+    Vector fill;
+    const auto& stack = board.stackup;
+    if (opt.surface_loss || (opt.thermal_contacts && !opt.thermal_contacts->empty()) ||
+        !board.fixed_temps.empty() || !board.thermal_outline_um.empty() || !board.thermal_cutouts_um.empty() ||
+        std::any_of(board.heat_sources.begin(), board.heat_sources.end(),
+                    [](const auto& source) { return source.package.theta_jb_c_per_w.has_value(); }))
+        throw std::invalid_argument("BCI extraction requires rectangular sheets, direct loads and uniform films");
+    if (!validate_board_and_build_grid(board, opt, grid, error))
+        throw std::invalid_argument(error);
+    if (!is_finite_pos(copper_cv) || !is_finite_pos(laminate_cv) ||
+        !is_finite_nonneg(stack.single_layer_substrate_um) || joule.size() != grid.total_cells() ||
+        !std::all_of(joule.begin(), joule.end(), is_finite_nonneg))
+        throw std::invalid_argument("invalid heat capacity, substrate or Joule map");
+    if (!build_thermal_system(board, grid, opt, cache, error, nullptr, &fill))
+        throw std::invalid_argument(error);
+
+    BoardModel model;
+    auto& net = model.network;
+    net.nodes.resize(cache.total_cells);
+    net.links.reserve(cache.edges.size());
+    for (const auto& edge : cache.edges)
+        net.links.push_back({edge.u, edge.v, edge.g});
+
+    auto& map = model.grid;
+    map = {grid.nx, grid.ny, grid.dx_m, grid.dy_m, {}};
+    map.copper.k_w_mk = board.materials.copper_k_w_mk;
+    map.laminate.k_w_mk = board.materials.fr4_k_inplane_w_mk;
+    map.laminate.k_z_w_mk = board.materials.fr4_k_through_w_mk;
+    const auto plane = grid.total_cells() / grid.num_layers;
+    const double area = grid.dx_m * grid.dy_m;
+    for (int l = 0; l < grid.num_layers; ++l) {
+        const auto first = plane * cache.copper_sheet[l];
+        const double thickness = stack.layer_thickness_um[l] * kUmToM;
+        auto& layer = map.layers.emplace_back(Layer{thickness, {}, {}});
+        for (std::size_t i = 0; i < plane; ++i) {
+            const auto cell = plane * l + i;
+            const double f = fill[cell], part = cache.part_power_w[first + i];
+            layer.samples.push_back({f, joule[cell], part});
+            model.copper_nodes.push_back(first + i);
+            auto& node = net.nodes[first + i];
+            node.capacity_j_k += area * thickness * (f * copper_cv + (1 - f) * laminate_cv);
+            node.exposed_m2 = area * ((l == 0) + (l + 1 == grid.num_layers));
+            node.power_w = part + joule[cell];
+        }
+        // Share each dielectric interval equally between the two adjacent sheets.
+        if (grid.num_layers == 1 && stack.single_layer_substrate_um > 0) {
+            const double substrate = stack.single_layer_substrate_um * kUmToM;
+            map.layers.push_back({substrate, {}, {}});
+            for (auto& node : net.nodes) node.capacity_j_k += area * substrate * laminate_cv;
+        } else if (l + 1 < grid.num_layers) {
+            const double dielectric = stack.dielectric_um[l] * kUmToM;
+            map.layers.push_back({dielectric, {}, {}});
+            const int steps = cache.dielectric_sublayers[l] + 1;
+            const double half = area * dielectric * laminate_cv / (2 * steps);
+            for (std::size_t i = first; i < first + plane * steps; ++i) {
+                net.nodes[i].capacity_j_k += half;
+                net.nodes[i + plane].capacity_j_k += half;
+            }
+        }
+    }
+    return model;
 }
 
 ThermalSolveResult solve_thermal_steady(

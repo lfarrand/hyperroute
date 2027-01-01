@@ -4391,6 +4391,94 @@ one-dimensional laminar duct mesh refines from 128 to 1,024 cells. At full
 and quarter outlet area the 1.5 W fixture peaks differ from the refined mesh
 by less than 3 K. The comparison applies only to this fixture.
 
+## Board thermal and mechanical exchange (item 901)
+
+`include/kr/thermal_bci_rom_fmu_idf.hpp` defines the exchange types.
+`src/thermal_dc.cpp` extracts a network from the 3D solver.
+`src/thermal_bci_rom_fmu_idf.cpp` reduces the network and writes the exchange files.
+All operations use local data.
+
+### Thermal network
+
+Call `extract_board` with a rectangular board and the solver options.
+Supply the DC cell losses in watts on the same grid.
+Use zero for each cell that has no electrical loss.
+The model uses the solver links, copper fill and direct component loads.
+It divides the dielectric heat capacity between adjacent sheets.
+The default volume heat capacities are 3.45 MJ/(m³ K) for copper and
+1.8 MJ/(m³ K) for laminate. The model excludes extra barrel mass.
+The adapter rejects board masks, fixed temperatures, package junctions,
+thermal contacts and variable surface models.
+
+Call `Rom::reduce` once. It groups nodes with equal heat capacity, exposed
+area, power and conductance to each other group. An asymmetric board can
+retain all nodes. The dense matrix limit is 2,048 groups. A manual partition
+can introduce error. Check each manual partition against the full solver.
+
+Use `steady` or `step` with one film coefficient for both faces.
+The internal matrix excludes the film term. The solver adds the product
+of the coefficient and the exposed area to each diagonal entry.
+Use `expand` and `copper_nodes` to compare copper temperatures.
+Use a uniform initial temperature for automatic reduction.
+Repeat extraction after a change to the geometry, materials or load pattern.
+
+### Spatial maps
+
+Pass the physical grid to `rasterize`. Each ply contains native cell samples
+or axis-aligned rectangles. The limit is one million cells for the stack.
+Coordinates start at the grid origin. X changes first. The first native
+ply is the top copper layer. Z increases into the stack.
+JSON, ECXML and ASCII VTK contain the same cell fields.
+The ECXML solids carry the total power. The `kr-cell` processing instruction
+keeps the separate loss and material values. A reader that ignores this
+instruction sees only the total power and thermal material.
+
+The in-plane conductivity and modulus use parallel mixtures.
+The through-plane conductivity uses a series mixture.
+The expansion coefficient uses stiffness weights.
+These estimates do not predict board deformation.
+Native samples retain each power value. Rectangle maps conserve Joule
+and component watts separately on each layer in cell order.
+The exporter rejects clipped rectangles and a power imbalance.
+
+### Source FMUs
+
+`package` writes a ZIP archive for FMI 2.0 or 3.0 co-simulation.
+Compile the C99 source with a math library. The archive contains no binary.
+The fixed-step backward Euler model accepts up to 64 states.
+The film, ambient temperature, step size and output node are fixed at export.
+The initial temperature equals the ambient temperature.
+The enabled load scale is the channel count times the square of the current
+in amperes. The disabled load is zero. The output unit is degrees Celsius.
+The FMU rejects variable steps. It does not support events or state storage.
+
+### IDF exchange
+
+`read_idf` and `write_idf` use IDF 3.0 board and library files in millimetres.
+The first board loop is the perimeter. All subsequent loops are cutouts.
+Loops can contain lines and circular arcs. A circle uses a centre and a rim point.
+The profile preserves drilled holes, placement keepouts with height limits,
+single-loop component shapes, component heights and placements.
+It does not check physical clearances or loop intersections.
+Invalid supported geometry stops the exchange. Check `losses` on import and export.
+It lists unsupported sections with their rows, properties, changed header data,
+section attributes and ownership changes. Comments and white space have no effect.
+The files use a fixed header and ECAD ownership for outlines and keepouts.
+Keep the loss report with the files.
+
+### Verification
+
+`tests/test_thermal_board_exchange.cpp` compares all copper cells with the 3D
+solver at each integer film coefficient from 5 to 100 W/(m² K).
+It uses ambient temperatures of -10, 25 and 70 °C. The limit is 1.5% of
+each cell temperature rise on this fixture. A second test uses an asymmetric
+load and a specified partition. It compares 64 groups with 128 nodes.
+`tests/test_phase_cw_final_rom_msri_reqif.cpp` also checks a manual partition.
+On Linux, run `python3 tests/verify_thermal_fmu.py build/tests/kr_tests`
+with FMPy and a C compiler installed. This check validates the XML schemas.
+It compiles both source formats. It compares heating and cooling with an
+analytical response and the full thermal network.
+
 ## Thermal and IR overlays (item 725)
 
 The caller supplies the live board digest, copper fill state and ordered layer names separately from each solve.
