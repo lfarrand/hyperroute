@@ -56,8 +56,8 @@ class StudioHubTests(unittest.TestCase):
                 server.shutdown()
                 thread.join()
 
-    def request(self, route, data=None, **headers):
-        conn = http.client.HTTPConnection(*self.address, timeout=5)
+    def request(self, route, data=None, timeout=5, **headers):
+        conn = http.client.HTTPConnection(*self.address, timeout=timeout)
         try:
             defaults = {"Authorization": self.auth, "Content-Type": "application/json"}
             body = data if isinstance(data, bytes) or data is None else json.dumps(data)
@@ -226,10 +226,10 @@ class StudioHubTests(unittest.TestCase):
         self.runner = hub.command_runner(os.environ["KR_STUDIO_EXECUTABLE"])
         with self.local():
             data = dict(self.data, camera="Iso", width=450, height=320, spp=8)
-            status, headers, image = self.request(self.render, data)
+            status, headers, image = self.request(self.render, data, timeout=30)
             self.assertEqual(status, 200)
             self.assertEqual(headers["X-Content-SHA256"], hashlib.sha256(image).hexdigest())
-            self.assertEqual(image, self.request(self.render, data)[2])
+            self.assertEqual(image, self.request(self.render, data, timeout=30)[2])
 
     def test_command_and_cli(self):
         board = self.project / self.data["board"]

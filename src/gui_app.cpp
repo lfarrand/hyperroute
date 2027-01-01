@@ -1262,9 +1262,9 @@ void GuiApp::render_sidebar(float width, float height) {
     const float frame_h = ImGui::GetFrameHeight();
     const float btn_h = std::max(std::round(26.0f * s), frame_h);
     const float item_sp_y = ImGui::GetStyle().ItemSpacing.y;
-    // Six studio buttons, appearance, zoom and the CLI locator.
-    const float footer_h = line_h + 8 * btn_h + std::max(line_h, frame_h) +
-                           2.0f + item_sp_y * 12.0f;
+    // Seven studio buttons, appearance, zoom and the CLI locator.
+    const float footer_h = line_h + 9 * btn_h + std::max(line_h, frame_h) +
+                           2.0f + item_sp_y * 13.0f;
     const float nav_h = std::max(std::round(58.0f * s), height - footer_h - pad * 2.0f);
 
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4(0, 0, 0, 0));
