@@ -3,6 +3,7 @@
 #pragma once
 #include "kr/gui_options.hpp"
 #include <array>
+#include <iosfwd>
 #include <optional>
 
 namespace kr {
@@ -32,6 +33,8 @@ public:
     // Sorted explicit overrides, including overrides equal to a built-in default.
     std::string serialize() const;
     void update(TuiJob job);
+    bool progress(std::uint64_t pid, const std::string& board, std::string_view line);
+    void command(const std::string& line);
     void remove(std::uint64_t pid);
     std::string render(bool ansi = false, std::size_t rows = 12) const;
     const std::string& error() const { return error_; }
@@ -44,4 +47,5 @@ private:
     enum class Mode { Browse, Search, Edit } mode_ = Mode::Browse;
     std::string query_, input_, error_;
 };
+int run_tui(const std::vector<std::string>& args, std::istream& in, std::ostream& out, std::ostream& err);
 }  // namespace kr

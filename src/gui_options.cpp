@@ -895,6 +895,10 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("live_port", "--live-port", "Live Viewer Loopback Port", C::LiveReports, "Interactive 2D & 3D Viewer", T::Int)
             .def_int(0, 0.0, 65535.0)
             .desc("Loopback port on 127.0.0.1 for the live viewer (0 = ephemeral OS port; implies --live)."));
+    add(SpecBuilder("live_record", "--live-record", "Record Route Events", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
+            .out_path().desc("Save negotiation events and heat for one untimed DSN route."));
+    add(SpecBuilder("live_replay", "--live-replay", "Replay Route Events", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
+            .desc("Check a recording and print the events as JSONL. Use this option alone."));
     add(SpecBuilder("live_board", "--live-board", "View Board or Package", C::LiveReports, "Interactive 2D & 3D Viewer", T::FilePath)
             .filter("Board or package (*.hr;*.kicad_pcb;*.glb)").hint("board.kicad_pcb or package.glb")
             .desc("Open a KiCad board or a package GLB in the local viewer."));
@@ -1869,6 +1873,12 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     const bool triage_mode = !state.value("sim_triage").str_val.empty();
     if (triage_mode && (pcb_in.empty() || state.modified_count() != 2))
         add_err("sim_triage", "Use --sim-triage with --pcb-in only.");
+    const bool replay_mode = !state.value("live_replay").str_val.empty();
+    if (replay_mode && state.modified_count() != 1) add_err("live_replay", "Use --live-replay alone.");
+    if (!state.value("live_record").str_val.empty() && (input.empty() || output.empty() ||
+        state.value("parallel_astar").bool_val || state.value("time_limit_s").double_val > 0 ||
+        state.value("portfolio").int_val > 1))
+        add_err("live_record", "Select one DSN route without a portfolio or parallel A*.");
     const bool live_board_mode = !state.value("live_board").str_val.empty();
     const bool gerber_mode = !state.value("inspect_gerber").str_val.empty();
     const bool gen_footprint_mode = !state.value("gen_footprint").str_val.empty();
@@ -1964,7 +1974,7 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                                  state.value("without_dnp").bool_val;
 
     const bool estimate_mode = state.value("estimate").bool_val;
-    if (!inspect_hr && !convert_hr && !doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode &&
+    if (!inspect_hr && !convert_hr && !doctor_mode && !version_mode && !help_mode && !facts_mode && !price_class && !triage_mode && !list_pairs && !live_board_mode && !replay_mode &&
         !gerber_mode && !gen_footprint_mode && !sch_mode && !spice_mode && !lint_model && !match_mode && !save_plan_only) {
         if (estimate_mode && input.empty() && pcb_in.empty()) {
             add_err("input", "Select --input (.dsn) or --pcb-in (.kicad_pcb) for --estimate");

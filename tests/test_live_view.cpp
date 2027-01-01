@@ -42,6 +42,9 @@
 
 #include "fixtures.hpp"
 #include "kr/cli.hpp"
+#include "kr/cli_tui.hpp"
+#include "kr/input_sha256.hpp"
+#include "strict_json.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/live_view.hpp"
 #include "kr/kicad_pcb.hpp"
@@ -195,6 +198,174 @@ struct TempDir {
 };
 
 }  // namespace
+
+TEST_CASE("Live CLI recording preserves sessions and attempts across workers", "[live_view][858]") {
+    TempDir dir;
+    const auto input = dir.file("in.dsn", crossing_board_dsn());
+    const auto session = dir.at("out.ses"), report = dir.at("counts.json"), log = dir.at("attempts.log");
+    std::string sha;
+    std::int64_t expansions = 0;
+    std::vector<RouteEvent> reference;
+    for (int threads : {1, 4}) {
+        for (bool record : {false, true}) {
+            std::vector<std::string> args{"--input", input, "--output", session, "--report", report,
+                                          "--progress", "--threads", std::to_string(threads)};
+            if (record) args.insert(args.end(), {"--live-record", log});
+            std::ostringstream out, err;
+            const auto code = run_cli(args, out, err);
+            INFO(err.str());
+            REQUIRE(code == kExitOk);
+            detail::JsonValue root;
+            std::string why;
+            REQUIRE(detail::StrictJsonParser(read_file(report)).parse(root, why));
+            const auto work = root.obj_val.at("expansions").int_val;
+            const auto hash = input_sha256(read_file(session));
+            if (sha.empty()) {
+                sha = hash;
+                expansions = work;
+                REQUIRE(work > 0);
+            }
+            CAPTURE(threads, record, hash, work);
+            CHECK(hash == sha);
+            CHECK(work == expansions);
+            CHECK_THAT(err.str(), ContainsSubstring("\"expansions\""));
+            if (!record) continue;
+            const auto saved = read_replay(read_file(log));
+            REQUIRE_FALSE(saved.invalid);
+            REQUIRE_FALSE(saved.truncated);
+            REQUIRE_FALSE(saved.events.empty());
+            CHECK(saved.events.back().kind == RouteEventKind::End);
+            if (reference.empty()) reference = saved.events;
+            REQUIRE(saved.events == reference);
+            std::ostringstream replay;
+            REQUIRE(run_cli({"--live-replay", log}, replay, err) == kExitOk);
+            REQUIRE(read_replay(replay.str()).events == saved.events);
+        }
+    }
+    bool attempted = false, rejected = false, measured = false, heat = false;
+    for (const auto& e : reference) {
+        attempted |= e.kind == RouteEventKind::AttemptStart;
+        rejected |= e.kind == RouteEventKind::RejectedPath && e.path.size() > 1;
+        measured |= e.kind == RouteEventKind::BlockerSite && e.probe.status == ProbeStatus::Measured;
+        if (!e.heat) continue;
+        REQUIRE(e.heat->columns() <= 128);
+        REQUIRE(e.heat->rows() <= 128);
+        auto has_work = [&](bool history) {
+            const auto& counts = e.heat->counts(history);
+            return std::any_of(counts.begin(), counts.end(), [](auto n) { return n > 0; });
+        };
+        heat |= has_work(true) && has_work(false);
+    }
+    CHECK(attempted);
+    CHECK(rejected);
+    CHECK(measured);
+    CHECK(heat);
+
+    std::ostringstream out, err;
+    for (const auto& opts : std::vector<std::vector<std::string>>{
+        {"--live-record"}, {"--live-record", session}, {"--live-record", report}, {"--live-record", log, "--time-limit-s", "1"},
+        {"--live-record", log, "--live-record", log}, {"--live-replay", log}}) {
+        std::vector<std::string> args{"--input", input, "--output", session, "--report", report};
+        args.insert(args.end(), opts.begin(), opts.end());
+        CHECK(run_cli(args, out, err) == kExitUsage);
+    }
+    CHECK(run_cli({"--live-record", log}, out, err) == kExitUsage);
+    CHECK(run_cli({"--live-replay", dir.file("empty", "")}, out, err) == kExitError);
+    CHECK_THAT(err.str(), ContainsSubstring("Missing frames"));
+}
+
+TEST_CASE("Viewer reconnect and playback preserve gaps and incomplete tails", "[live_view][858]") {
+    LiveViewServer server;
+    REQUIRE(server.start(read_dsn(crossing_board_dsn())));
+    std::ostringstream stream;
+    LiveRecording writer(stream, &server);
+    RouteEvent e;
+    e.kind = RouteEventKind::RejectedPath;
+    e.path = {{12000000000LL, -35000, 0}, {100, 1234, 0}};
+    REQUIRE(writer.queue.publish(e));
+    e.kind = RouteEventKind::Verdict;
+    e.outcome = AttemptOutcome::Failed;
+    REQUIRE(writer.queue.publish(e));
+    e.kind = RouteEventKind::PassSnapshot;
+    e.heat.emplace(128, 128);
+    REQUIRE(writer.queue.publish(e));
+    REQUIRE(writer.finish().empty());
+    const auto saved = read_replay(stream.str());
+    REQUIRE(saved.events.size() == 4);
+    StallFreeze view(1, 4);
+    view.receive(saved.events[0]);
+    view.receive(saved.events[1]);
+    REQUIRE(view.frozen());
+    REQUIRE(view.rejected_path()->path == e.path);
+    const auto tail = read_replay(server.events_after(2));
+    REQUIRE(tail.events.size() == 2);
+    for (const auto& event : tail.events) view.receive(event);
+    CHECK_FALSE(view.dismiss_and_catch_up());
+    CHECK(view.display() == saved.events.back());
+    CHECK_FALSE(server.stop_requested());
+    auto get = [&](const std::string& since) {
+        return server.handle_http_request("GET /api/events?" + since + " HTTP/1.1\r\nHost: 127.0.0.1\r\n\r\n");
+    };
+    CHECK_THAT(get("3"), ContainsSubstring("\"End\""));
+    CHECK_THAT(get("-1"), ContainsSubstring("400 Bad Request"));
+    e.heat.reset();
+    for (int n = 5; n < 4102; ++n) {
+        e.seq = n;
+        server.append_event(e);
+    }
+    CHECK_THAT(get("1"), ContainsSubstring("OverflowResync"));
+    CHECK_THAT(get("4100"), ContainsSubstring("\"seq\":4101"));
+    auto check = [&](const std::string& bytes, bool valid) {
+        std::istringstream in(bytes);
+        std::ostringstream out, err;
+        CHECK(replay_stream(in, out, err) == valid);
+        CHECK(err.str().empty() == valid);
+    };
+    const auto recorded = stream.str();
+    check(recorded, true);
+    check(recorded.substr(0, recorded.size() - 1), false);
+    check(recorded.substr(0, saved.offsets.back()), false);
+    check(recorded.substr(saved.offsets[1]), false);
+    check(recorded + recorded, false);
+    check("bogus\n", false);
+    std::string plain;
+    for (const auto& event : saved.events) plain += replay_frame(event, false);
+    check(plain, true);
+    check(plain.substr(0, plain.size() - 1), false);
+    e.kind = RouteEventKind::OverflowResync;
+    e.seq = 3;
+    check(replay_frame(e) + replay_frame(saved.events.back()), false);
+    std::ostringstream broken;
+    broken.setstate(std::ios::badbit);
+    LiveRecording bad(broken);
+    CHECK_FALSE(bad.finish().empty());
+}
+
+TEST_CASE("Line TUI shows two live progress logs and scoped command arguments", "[858]") {
+    TempDir dir;
+    const std::string progress = R"({"progress":"negotiate","routed":3,"total":5,"expansions":123})";
+    CliTui ui;
+    CHECK_FALSE(ui.progress(1, "A", "{}"));
+    CHECK_FALSE(ui.progress(1, "A", "bad"));
+    CHECK_FALSE(ui.progress(1, "A", R"({"routed":3,"total":5,"expansions":123})"));
+    CHECK(ui.set(TuiScope::Global, "live_replay", "events"));
+    CHECK_FALSE(gui_has_validation_errors(ui.validate()));
+    CHECK(ui.set(TuiScope::Global, "live_record", "other"));
+    CHECK(gui_has_validation_errors(ui.validate()));
+    const auto a = dir.file("a.log", "info\n" + progress + "\n{");
+    const auto b = dir.file("b.log", std::string(66000, 'x') + "\n" + progress + "\n");
+    std::istringstream keys("j\nk\n/--threads\n=2\ntab\n=3\ntab\n=4\njson\nreset\nargs\nunknown\nq\n");
+    std::ostringstream out, err;
+    CHECK(run_tui({"tui", "55=" + a, "22=" + b}, keys, out, err) == 0);
+    CHECK_THAT(out.str(), ContainsSubstring("55 " + a + " negotiate 3/5 123"));
+    CHECK_THAT(out.str(), ContainsSubstring("22 " + b + " negotiate 3/5 123"));
+    CHECK_THAT(out.str(), ContainsSubstring("--threads = 4 [File]"));
+    CHECK_THAT(out.str(), ContainsSubstring("--threads 3"));
+    CHECK_THAT(out.str(), ContainsSubstring("Unknown command"));
+    CHECK_THAT(out.str(), ContainsSubstring("\"Global\":{\"threads\":\"2\"}"));
+    CHECK(run_cli({"tui", "bad"}, out, err) == kExitUsage);
+    CHECK(run_tui({"tui", "1=x", "1=y"}, keys, out, err) == kExitUsage);
+}
 
 TEST_CASE("live_view: loopback HTTP server serves UI, JSON state, stop and error codes", "[live_view]") {
     Board board = read_dsn(crossing_board_dsn());

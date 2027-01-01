@@ -12,6 +12,7 @@
 #include <array>
 #include <cctype>
 #include <cerrno>
+#include <charconv>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -354,6 +355,72 @@ std::string http_response(int status, const char* reason, const char* content_ty
 
 }  // namespace
 
+// The consumer owns all file and HTTP work. Join only after routing stops.
+// An abnormal exit leaves no End frame, even at a complete frame boundary.
+LiveRecording::LiveRecording(std::ostream& out, LiveViewServer* viewer)
+    : worker_([this, &out, viewer](std::stop_token stop) {
+        try {
+            std::int64_t last = 0;
+            auto write = [&](const RouteEvent& event) {
+                out << replay_frame(event);
+                if (!out) throw std::runtime_error("cannot write live recording");
+                if (viewer) viewer->append_event(event);
+                last = event.seq;
+                if (event.kind == RouteEventKind::OverflowResync) error_ = "missing frames (overflow)";
+            };
+            for (;;) {
+                const bool stopping = stop.stop_requested();
+                if (auto event = queue.poll()) write(*event);
+                else if (stopping) break;
+                else std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            }
+            if (complete_) {
+                RouteEvent end;
+                end.kind = RouteEventKind::End;
+                end.seq = last + 1;
+                write(end);
+            }
+            out.flush();
+            if (!out) error_ = "cannot flush live recording";
+        } catch (const std::exception& e) {
+            error_ = e.what();
+        }
+    }) {}
+
+std::string LiveRecording::finish() {
+    complete_ = true;
+    worker_.request_stop();
+    worker_.join();
+    return error_;
+}
+
+void LiveViewServer::append_event(const RouteEvent& event) {
+    auto line = replay_frame(event, false);
+    std::lock_guard lock(event_mu_);
+    event_bytes_ += line.size();
+    events_.emplace_back(event.seq, std::move(line));
+    while (events_.size() > 4096 || event_bytes_ > 16 * 1024 * 1024) {
+        event_bytes_ -= events_.front().second.size();
+        events_.pop_front();
+    }
+}
+
+std::string LiveViewServer::events_after(std::int64_t seq) const {
+    std::lock_guard lock(event_mu_);
+    std::string body;
+    if (!events_.empty() && events_.front().first - 1 > seq) {
+        RouteEvent resync;
+        resync.kind = RouteEventKind::OverflowResync;
+        resync.seq = events_.front().first - 1;
+        body = replay_frame(resync, false);
+    }
+    for (const auto& [number, line] : events_) {
+        if (number > seq) body += line;
+        if (body.size() >= 512 * 1024) break;
+    }
+    return body;
+}
+
 LiveViewServer::LiveViewServer() : LiveViewServer(ClientClock{}) {}
 
 LiveViewServer::LiveViewServer(ClientClock clock)
@@ -453,6 +520,11 @@ bool LiveViewServer::start(const Board& board, int port, std::string* error_out,
         dynamic_json_ = build_dynamic_json(initial, history_);
     }
 
+    {
+        std::lock_guard lock(event_mu_);
+        events_.clear();
+        event_bytes_ = 0;
+    }
     bound_port_ = static_cast<int>(ntohs(bound.sin_port));
     listen_fd_ = from_native(fd);
     stop_requested_.store(false, std::memory_order_release);
@@ -1082,6 +1154,14 @@ std::string LiveViewServer::dispatch_http_request(const std::string& raw_request
         if (!shared) return *scene_response_;
         *shared = scene_response_;
         return {};
+    }
+    if (target == "/api/events" && method == "GET") {
+        std::int64_t since = 0;
+        const auto* end = query.data() + query.size();
+        const auto value = std::from_chars(query.data(), end, since);
+        if (value.ec != std::errc{} || value.ptr != end || since < 0)
+            return http_response(400, "Bad Request", "text/plain", "Invalid sequence");
+        return http_response(200, "OK", "application/x-ndjson", events_after(since));
     }
     if (target == "/api/state") {
         if (method != "GET") {
@@ -1736,6 +1816,19 @@ header,#bar3d{max-height:40vh;overflow:auto}
         <div id="net-info" aria-live="polite"></div>
       </section>
       <section>
+        <h3>Rejected paths</h3>
+        <label>Freeze after <input id="event-count" type="number" min="1" value="3" style="width:4em"> failures</label>
+        <button id="event-start">Inspect</button>
+        <select id="event-heat" aria-label="Heat overlay">
+          <option value="off">No heat</option><option>expansions</option><option>history</option>
+        </select>
+        <div id="event-status" aria-live="polite"></div>
+        <strong id="event-warning" role="alert" style="color:#ffbe36"></strong>
+        <div><input type="number" min="1" id="event-seq" aria-label="Event number" style="width:5em">
+          <button id="event-seek">Seek</button><button id="event-step">Step</button>
+          <button id="event-catch">Catch up</button></div>
+      </section>
+      <section>
         <h3>Pass Progress</h3>
         <canvas id="chart" role="img" aria-label="Unrouted connections and conflicts over time" width="286" height="110"></canvas>
         <div class="chart-legend">
@@ -2277,7 +2370,124 @@ function cameraButtons(host, action, threeD) {
         ctx.fillText(pt.ref, rx + 2, ry - 4);
       }
     }
+    drawEvents();
     ctx.restore();
+  }
+)HR_HTML";
+
+    html += R"HR_HTML(
+  // Each tab owns its cursor. Continue draining the stream during a freeze.
+  const eventEl = id => document.getElementById('event-' + id);
+  const frames = [];
+  let lastEvent = 0, failures = 0, frozen = false, shown = null, lost = '', eventBytes = 0;
+  function showEvent() {
+    if (!shown) return;
+    const {e, path, site} = shown;
+    const cause = ['unknown','fixed gap','contested copper','fits locally'][e.cause];
+    const outcome = ['', 'failed', 'improved', 'budget exhausted', 'success'][e.outcome];
+    eventEl('status').textContent = (frozen ? 'Frozen ' : '') + '#' + e.seq + ' ' + e.kind +
+      ' ' + outcome + ' / pass ' + e.pass + ' / net ' + e.net + ' / attempt ' + e.attempt +
+      ' / ' + e.expansions + ' expansions' + (path ? ' / ' + cause : '') +
+      (site ? ' / x,y,layer ' + site.join(',') : '') +
+      (e.status ? ' / fixed ' + e.widest_gap_fixed_only_nm + ' nm / all ' + e.widest_gap_all_copper_nm + ' nm' : '');
+    eventEl('warning').textContent = lost;
+    renderBoard();
+  }
+  function receiveEvent(e, bytes) {
+    const gap = e.seq !== lastEvent + 1 || e.kind === 'OverflowResync';
+    const prev = gap ? null : frames.at(-1);
+    if (gap) {
+      lost = 'Missing frames through #' + (e.kind === 'OverflowResync' ? e.seq : e.seq - 1);
+      failures = 0;
+    }
+    lastEvent = e.seq;
+    const same = prev && e.attempt === prev.e.attempt && e.net === prev.e.net;
+    const frame = {e, bytes, heat: e.kind === 'PassSnapshot' ? e : prev?.heat,
+      path: e.kind === 'RejectedPath' ? e.path : same && prev.path,
+      site: e.kind === 'BlockerSite' ? e.path[0] : same && prev.site};
+    frames.push(frame);
+    eventBytes += bytes;
+    while (frames.length > 4096 || eventBytes > 16 * 1024 * 1024) {
+      const old = frames.shift();
+      eventBytes -= old.bytes;
+      if (frozen && old.e.seq > shown.e.seq) lost = 'Missing frames through #' + old.e.seq;
+    }
+    if (frozen) return;
+    shown = frame;
+    if (e.kind === 'Verdict') {
+      failures = e.outcome === 1 ? failures + 1 : 0;
+      frozen = failures >= Math.max(1, Number(eventEl('count').value) || 1);
+    }
+  }
+  function seekEvent(seq) {
+    const frame = frames.find(f => f.e.seq === seq);
+    if (!frame) { eventEl('warning').textContent = lost + ' Frame unavailable'; return; }
+    frozen = true;
+    shown = frame;
+    showEvent();
+  }
+  eventEl('step').onclick = () => {
+    const next = frames.find(f => f.e.seq > (shown?.e.seq || 0));
+    if (next) seekEvent(next.e.seq);
+  };
+  eventEl('seek').onclick = () => seekEvent(Number(eventEl('seq').value));
+  eventEl('catch').onclick = () => {
+    frozen = false;
+    failures = 0;
+    shown = frames.at(-1);
+    showEvent();
+  };
+  eventEl('heat').onchange = renderBoard;
+  async function pollEvents() {
+    try {
+      const response = await fetch('/api/events?' + lastEvent, {cache:'no-store'});
+      if (!response.ok) throw Error();
+      const data = await response.text();
+      for (const line of data.split('\n')) if (line) receiveEvent(JSON.parse(line), line.length);
+      if (data) showEvent();
+      if (frames.at(-1)?.e.kind === 'End') return;
+    } catch (_) {
+      eventEl('warning').textContent = lost + ' Disconnected. Playback is incomplete.';
+    }
+    setTimeout(pollEvents, 250);
+  }
+  eventEl('start').onclick = () => {
+    eventEl('start').disabled = true;
+    eventEl('status').textContent = 'Waiting for --live-record';
+    pollEvents();
+  };
+  function drawEvents() {
+    if (!shown) return;
+    const screen = p => toScreen(p[0] / 1000, p[1] / 1000);
+    const channel = eventEl('heat').value;
+    if (shown.heat && channel !== 'off') {
+      const [w,h,...counts] = shown.heat.heat;
+      const data = channel === 'history' ? counts.slice(w*h) : counts.slice(0,w*h);
+      const peak = Math.max(1, ...data);
+      const [a,b] = shown.heat.path.map(screen);
+      const dx = (b[0]-a[0])/w, dy = (b[1]-a[1])/h;
+      ctx.fillStyle = channel === 'history' ? '#fc5979' : '#ffbe36';
+      data.forEach((v,i) => {
+        if (!v) return;
+        ctx.globalAlpha = 0.75 * Math.sqrt(v/peak);
+        ctx.fillRect(a[0]+i%w*dx,a[1]+Math.floor(i/w)*dy,dx,dy);
+      });
+      ctx.globalAlpha = 1;
+    }
+    if (shown.path) {
+      ctx.beginPath();
+      for (const p of shown.path) ctx.lineTo(...screen(p));
+      ctx.strokeStyle = '#ff62af';
+      ctx.lineWidth = 3;
+      ctx.stroke();
+    }
+    if (shown.site) {
+      ctx.beginPath();
+      ctx.arc(...screen(shown.site), 6, 0, 2*Math.PI);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.stroke();
+    }
   }
 )HR_HTML";
 

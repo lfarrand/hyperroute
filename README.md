@@ -1123,6 +1123,8 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--astar-weight N` | 1 | Tuning flag: weight on the A* heuristic (0.5 to 10). Above 1 searches faster and finds longer paths. The sweep found no better setting. |
 | `--progress` | | JSON progress lines on stderr after each negotiation pass and at each phase change: `{"progress": phase, "pass": N, "nets_in_conflict": N, "seconds": S}`. |
 | `--estimate` | off | Print the grid dimensions, layer count, connection count, peak memory range, StudyPC wall-time range, and fit record IDs (`pc/0038`, `krt-boards/0032`) without routing. Writes JSON to `--report FILE` if given. |
+| `--live-record FILE` | off | Save negotiation events and heat for one untimed DSN route. Use a separate file. Add `--live --live-hold` to inspect stalls. |
+| `--live-replay FILE` | off | Check the recording. Write the events as JSONL to standard output. Use this option alone. Missing frames cause a nonzero exit. |
 | `--live` | off | Start an embedded local browser live viewer bound strictly to `127.0.0.1` on an OS-assigned ephemeral port by default (also accepts `--live=PORT` or `--live-port N`). Serves a zero-dependency HTML5 Canvas UI with pan/zoom, layer toggles, net highlight, pass progress charts, rolling logs, and an interactive Stop button (`POST /api/stop`). Produces byte-identical `.ses` output unless Stop is pressed. |
 | `--live-board FILE` | off | Open a KiCad board or a HyperRoute package GLB in the local WebGL2 viewer. Only board scenes need the KiCad 10 CLI. |
 | `--live-hold` | off | Keep `--live` open until Stop or Ctrl+C. Supply `--pcb-in` and `--pcb-out` to see the finished board in 3D. |

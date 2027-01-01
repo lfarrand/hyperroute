@@ -1,7 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/cli_tui.hpp"
+#include "kr/cli.hpp"
+#include "strict_json.hpp"
 #include <algorithm>
+#include <chrono>
+#include <climits>
+#include <filesystem>
+#include <fstream>
+#include <iostream>
+#include <mutex>
+#include <sstream>
+#include <thread>
 #include <charconv>
 #include <cmath>
 #include <utility>
@@ -190,5 +200,103 @@ std::string CliTui::render(bool ansi, std::size_t rows) const {
         out += std::to_string(pid) + " " + safe_text(j.board) + " " + safe_text(j.phase) + " " +
                std::to_string(j.completed) + "/" + std::to_string(j.total) + " " + std::to_string(j.expansions) + "\n";
     return out;
+}
+
+bool CliTui::progress(std::uint64_t pid, const std::string& board, std::string_view line) {
+    detail::JsonValue root;
+    std::string why;
+    if (!detail::StrictJsonParser(line).parse(root, why)) return false;
+    const auto& fields = root.obj_val;
+    for (const char* key : {"routed", "total", "expansions"})
+        if (!fields.contains(key) || !fields.at(key).is_int || fields.at(key).int_val < 0) return false;
+    if (!fields.contains("progress") || fields.at("progress").str_val.empty() ||
+        fields.at("routed").int_val > INT_MAX || fields.at("total").int_val > INT_MAX) return false;
+    update({pid, board, fields.at("progress").str_val, static_cast<int>(fields.at("routed").int_val),
+            static_cast<int>(fields.at("total").int_val), static_cast<std::uint64_t>(fields.at("expansions").int_val)});
+    return true;
+}
+
+void CliTui::command(const std::string& line) {
+    error_.clear();
+    if (line.starts_with('/')) search(line.substr(1));
+    else if (line == "j") key(TuiKey::Down);
+    else if (line == "k") key(TuiKey::Up);
+    else if (line == "tab") key(TuiKey::Tab);
+    else if (line == "reset") reset(scope_, selected());
+    else if (line.starts_with('=')) set(scope_, selected(), line.substr(1));
+    else if (!line.empty()) error_ = "Unknown command";
+}
+
+int run_tui(const std::vector<std::string>& args, std::istream& in, std::ostream& out, std::ostream& err) {
+    CliTui ui;
+    std::map<std::uint64_t, std::string> logs;
+    for (std::size_t i = 1; i < args.size(); ++i) {
+        const auto& arg = args[i];
+        const auto split = arg.find('=');
+        std::uint64_t pid = 0;
+        const auto* end = arg.data() + std::min(split, arg.size());
+        const auto result = std::from_chars(arg.data(), end, pid);
+        if (result.ec != std::errc{} || result.ptr != end || !pid || split >= arg.size() - 1 ||
+            !logs.emplace(pid, arg.substr(split + 1)).second) {
+            err << "Use hyperroute tui [PID=PROGRESS_FILE ...]\n";
+            return kExitUsage;
+        }
+    }
+    // Read only complete lines from the tail. Ignore diagnostics interleaved
+    // with progress. The command loop and refresh thread share only this UI.
+    std::mutex mutex;
+    std::string previous;
+    auto refresh = [&] {
+        for (const auto& [pid, name] : logs) {
+            const std::filesystem::path path(std::u8string(name.begin(), name.end()));
+            std::error_code ec;
+            ui.update({pid, name, "waiting", 0, 0, 0});
+            if (!std::filesystem::is_regular_file(path, ec)) continue;
+            std::ifstream file(path, std::ios::binary | std::ios::ate);
+            const auto size = static_cast<std::streamoff>(file.tellg());
+            if (size < 0) continue;
+            constexpr std::streamoff limit = 65536;
+            file.seekg(std::max<std::streamoff>(0, size - limit));
+            std::string data(static_cast<std::size_t>(std::min(size, limit)), '\0');
+            file.read(data.data(), static_cast<std::streamsize>(data.size()));
+            std::istringstream lines(data);
+            std::string line;
+            if (size > limit) std::getline(lines, line);
+            while (std::getline(lines, line) && !lines.eof())
+                if (line.starts_with('{')) ui.progress(pid, name, line);
+        }
+        auto screen = ui.render(&out == &std::cout);
+        if (screen != previous) {
+            out << screen << "/search  j/k  tab  =value  reset  args  json  q\n" << std::flush;
+            previous = std::move(screen);
+        }
+    };
+    refresh();
+    std::jthread watch;
+    if (!logs.empty()) watch = std::jthread([&](std::stop_token stop) {
+        while (!stop.stop_requested()) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(250));
+            std::lock_guard guard(mutex);
+            refresh();
+        }
+    });
+    for (std::string line; std::getline(in, line) && line != "q";) {
+        std::lock_guard guard(mutex);
+        if (line == "json") out << ui.serialize();
+        else if (line == "args") {
+#ifdef _WIN32
+            constexpr auto shell = GuiShellStyle::PowerShell;
+#else
+            constexpr auto shell = GuiShellStyle::Posix;
+#endif
+            out << "hyperroute";
+            for (const auto& arg : gui_build_cli_args(ui.effective())) out << ' ' << gui_quote_arg(arg, shell);
+            out << '\n';
+        } else {
+            ui.command(line);
+            refresh();
+        }
+    }
+    return kExitOk;
 }
 }  // namespace kr

@@ -122,6 +122,7 @@ struct GpuMisNegotiateStats {
     GpuAdapterSelection selected_device;
 };
 class LiveViewServer;
+class RouteEventQueue;
 struct WaveCapture;
 
 // Progress report, delivered through RouterOptions::progress.
@@ -529,6 +530,7 @@ struct RouterOptions {
     // Binds strictly to 127.0.0.1 (port 0 = OS-assigned ephemeral port). Changes no route unless Stop is triggered.
     bool live = false;
     int live_port = 0;
+    RouteEventQueue* live_events = nullptr;  // One ordered producer per direct grid route.
     LiveViewServer* live_view = nullptr;             // optional externally-owned live viewer bridge
     const LiveViewServer* live_stop_source = nullptr;  // internal: shared pass-boundary stop signal (portfolio)
     // Plan item 209: record one wave of wide-batch negotiation (kr/wave_replay.hpp). Changes no route.

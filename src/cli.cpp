@@ -80,6 +80,7 @@
 #include "kr/kicad_rule_support.hpp"
 #include "kr/length_match.hpp"
 #include "kr/live_view.hpp"
+#include "kr/cli_tui.hpp"
 #include "scene_export.hpp"
 #include "kr/part_data.hpp"
 #include "kr/pex_extract.hpp"
@@ -158,6 +159,8 @@ Usage:
   hyperroute --doctor[=json]
   hyperroute --sim-triage BOARD.kicad_pcb [text|json|html] < request.json
   hyperroute --pcb-in BOARD.kicad_pcb --sim-triage REQUEST.json [text|json|html]
+  hyperroute tui [PID=PROGRESS_FILE ...]
+  hyperroute --live-replay FILE
   hyperroute --live-board FILE.kicad_pcb [--live-port N]
   hyperroute --input board.dsn --output board.ses [options]
   hyperroute --board-facts [--] FILE
@@ -534,6 +537,8 @@ Options:
                          "nets_in_conflict": N, "seconds": S}
   --live                 start an embedded local browser viewer on 127.0.0.1 (ephemeral port by
                          default, or --live=PORT / --live-port N; routes identically unless Stop is pressed)
+  --live-record FILE     record negotiation attempts and heat for one untimed route
+  --live-replay FILE     validate a recording and print its events as JSONL
   --live-board FILE      open a KiCad board or a package GLB in the local viewer. Stop or Ctrl+C closes the server.
   --live-hold            keep --live open after routing. Use --pcb-in and --pcb-out for the finished 3D scene.
   --live-port N          start the live viewer on 127.0.0.1:N (0..65535, default 0 = ephemeral port; implies --live)
@@ -3987,6 +3992,12 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
     }
 }
 
+namespace {
+fs::path job_path(const std::string& path) {
+    return std::u8string(path.begin(), path.end());
+}
+}  // namespace
+
 static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
                         JobResult* job) {
     if (std::find(args.begin(), args.end(), "--studio-render") != args.end()) return run_studio(args, out, err);
@@ -4037,6 +4048,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 err << "error: " << a << ": " << e.what() << "\n";
                 return kExitError;
             }
+        }
+        if (a == "--live-replay") {
+            if (args.size() != 2 || args.front() != a || args.back().empty() || args.back().starts_with('-')) {
+                err << "error: use --live-replay FILE alone\n";
+                return kExitUsage;
+            }
+            std::ifstream in(job_path(args.back()), std::ios::binary);
+            return replay_stream(in, out, err) ? kExitOk : kExitError;
         }
         if (a == "--sim-triage") return run_sim_triage(args, std::cin, out, err);
         if (a == "--fab-price-class") {
@@ -4131,7 +4150,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         const std::string& a = args.front();
         if (a == "--explain-rule") return explain_rule_cli(args, out, err);
     }
-    std::string live_board, finished_board;
+    std::string live_board, finished_board, live_record;
     bool live_hold = false;
     std::size_t viewer_args = 0;
     std::string input, output, report, cancel_file, inspect_diff_pair_name, inspect_gerber_path, pcb_in, pcb_out, currents_file;
@@ -5497,6 +5516,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             progress = true;
             continue;
         }
+        if (a == "--live-record") {
+            if (!live_record.empty() || i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
+                err << "error: --live-record needs one file\n";
+                return kExitUsage;
+            }
+            live_record = args[++i];
+            continue;
+        }
         if (a == "--live-board") {
             if (i + 1 == args.size() || !live_board.empty() || args[i + 1].empty() || args[i + 1].starts_with('-')) {
                 err << "error: --live-board needs one board file.\n";
@@ -6601,13 +6628,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     }
     // The observer belongs to one GridRouter. The outer driver can run several,
     // or publish a final live snapshot after it selects the winning route.
-    if (!conflict_replay_file.empty() &&
+    if ((!conflict_replay_file.empty() || !live_record.empty()) &&
         (input.empty() || output.empty() || !inspect_diff_pair_name.empty() || !match_lengths_file.empty() ||
          !floorplan_file.empty() || place_mode != PlacementMode::Off || autoroute || !plan_file.empty() ||
          !replay_wave_file.empty() || variant_portfolio || opt.portfolio > 1 || opt.bus_lane_orders ||
          opt.auto_planes || opt.power_width_fallback || !opt.gate_loops.empty() || fab_tier_set ||
-         opt.live || opt.stage_hashes || opt.time_limit_s > 0)) {
-        err << "error: --conflict-replay needs one DSN route without a time limit, retries, live view or stage hashes.\n";
+         (!conflict_replay_file.empty() && opt.live) || opt.stage_hashes || opt.time_limit_s > 0 ||
+         (!live_record.empty() && (estimate_only || opt.parallel_astar || !conflict_replay_file.empty())))) {
+        if (!live_record.empty()) err << "error: --live-record needs one untimed DSN route without retries, "
+                                         "parallel A*, estimates, conflict replay or stage hashes.\n";
+        else err << "error: --conflict-replay needs one DSN route without a time limit, retries, live view or stage hashes.\n";
         return kExitUsage;
     }
     if (!test_access_file.empty()) {
@@ -9751,16 +9781,20 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (!emc_html_path.empty()) other_outputs.emplace_back(emc_html_path);
         std::vector<fs::path> forbid_plan_outs = route_protected_inputs;
         forbid_plan_outs.insert(forbid_plan_outs.end(), other_outputs.begin(), other_outputs.end());
-        if (!conflict_replay_file.empty()) {
-            const auto& path = conflict_path.emplace(std::u8string(conflict_replay_file.begin(), conflict_replay_file.end()));
+        if (!live_record.empty() || !conflict_replay_file.empty()) {
+            const bool record = !live_record.empty();
+            const auto& name = record ? live_record : conflict_replay_file;
+            const auto flag = record ? "--live-record" : "--conflict-replay";
+            const auto path = job_path(name);
+            if (!record) conflict_path = path;
             const auto suffix = lower_extension(path);
-            if (suffix == ".ses" || suffix == ".dsn" || suffix == ".kicad_pcb" || suffix == ".hr" || conflict_replay_file == "-") {
-                err << "error: --conflict-replay needs a separate diagnostic file.\n";
+            if (suffix == ".ses" || suffix == ".dsn" || suffix == ".kicad_pcb" || suffix == ".hr" || name == "-") {
+                err << "error: " << flag << " needs a separate diagnostic file.\n";
                 return kExitUsage;
             }
             for (const auto& other : forbid_plan_outs) {
                 if (same_file(path, other) || same_output_name(path, other)) {
-                    err << "error: --conflict-replay must not alias an input or output.\n";
+                    err << "error: " << flag << " must not alias an input or output.\n";
                     return kExitUsage;
                 }
             }
@@ -10018,7 +10052,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         opt.progress = [&err, &err_mu](const Progress& p) {
             std::lock_guard<std::mutex> lk(err_mu);
             err << "{\"progress\": " << json_str(p.phase) << ", \"pass\": " << p.pass << ", \"nets_in_conflict\": "
-                << p.nets_in_conflict << ", \"seconds\": " << p.seconds << "}\n";
+                << p.nets_in_conflict << ", \"routed\": " << p.routed << ", \"total\": " << p.total
+                << ", \"expansions\": " << p.expansions << ", \"seconds\": " << p.seconds << "}\n";
         };
     ScopedSignalStop signal_guard;
     opt.cancel = [cancel_file]() {
@@ -10570,6 +10605,20 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             print_bypass_trials(prep.bypass_trials);
             res = prep.result;
             plan_exec_report = std::move(prep);
+        } else if (!live_record.empty()) {
+            std::ofstream stream(job_path(live_record), std::ios::binary);
+            if (!stream) return fail("output.write", live_record, "Cannot open the live recording.");
+            LiveRecording recording(stream, opt.live_view);
+            route_opt.live_events = &recording.queue;
+            res = route_board(board, route_opt);
+            route_opt.live_events = nullptr;
+            const auto problem = recording.finish();
+            stream.close();
+            if (!problem.empty() || !stream) {
+                err << "error: incomplete live recording: " << problem << "\n";
+                return fail("output.write", live_record, "Cannot complete the live recording.");
+            }
+            if (!report.empty()) status.completed.push_back(live_record);
         } else if (conflict_path) {
             NativeCheckpointOptionContext ctx;
             ctx.rule_floors = floors;
@@ -11552,10 +11601,6 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
 namespace {
 
-fs::path job_path(const std::string& path) {
-    return std::u8string(path.begin(), path.end());
-}
-
 int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result) {
     const auto path = request.result_path ? job_path(*request.result_path) : fs::path{};
     // A fresh destination cannot replace a board, a prior result, or the
@@ -11584,6 +11629,7 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err,
 }  // namespace
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
+    if (!args.empty() && args.front() == "tui") return run_tui(args, std::cin, out, err);
     if (!args.empty() && args.front() == "worker") return worker::serve(args, out, err);
     const auto it = std::find_if(args.begin(), args.end(), [](const auto& a) { return a == "--job-file"; });
     if (it == args.end()) return run_cli_args(args, out, err, nullptr);
