@@ -910,11 +910,17 @@ Frame render(const Board& b, const Settings& s, const StudioParts& parts) {
     }
     // Keep the primitive order identical in the tree, the BLAS and binding 1.
     std::vector<Triangle> combined;
-    if (!parts.assembly.instances.empty()) combined = b.triangles;
+    if (!parts.assembly.instances.empty()) {
+        combined = b.triangles;
+        // The bake stores pad relief in the texture. Move the two faces and the
+        // barrel ends to the same copper planes as the installed components.
+        for (auto& t : combined)
+            for (auto v : {&t.a, &t.b, &t.c}) v->z += std::copysign(20.f, v->z);
+    }
     const auto& faces = combined.empty() ? b.triangles : combined;
     std::vector<V> normals(5 * b.triangles.size());
     size_t k = 0;
-    for (auto& t : b.triangles) {
+    for (auto& t : faces) {
         V n = normalize(cross(V(t.b) - t.a, V(t.c) - t.a));
         n.w = float(t.surface);
         normals[k] = n;

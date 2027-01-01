@@ -571,6 +571,11 @@ Scene3DGeometry enrich_scene_with_component_meshes(const Scene3DGeometry& scene,
     auto out = scene;
     report = {};
     out.total_triangles = 0;
+    if (artwork)
+        std::erase_if(out.primitives, [&](const auto& obj) {
+            return obj.selection.kind == GuiPcbKind::Part && obj.selection.index < artwork->footprints.size() &&
+                   artwork->footprints[obj.selection.index].dnp;
+        });
     std::map<std::size_t, Box> pads;
     for (const auto& obj : scene.primitives) {
         if (obj.selection.kind != GuiPcbKind::Pad) continue;
@@ -608,14 +613,16 @@ Scene3DGeometry enrich_scene_with_component_meshes(const Scene3DGeometry& scene,
                 silk(item, &fp);
     }
     for (auto& obj : out.primitives) {
-        if (obj.selection.kind == GuiPcbKind::Pad || obj.selection.kind == GuiPcbKind::Via) {
-            // Keep exposed metal just above tracks and pours on the same layer.
-            // Keep the pad surface at the base of the solder joint.
-            if (obj.selection.kind == GuiPcbKind::Via) {
-                obj.bounds_um.min.z -= 4;
-                obj.bounds_um.max.z += 4;
-            }
+        // Keep the pad at the base of the joint. Put masked copper below it.
+        if (obj.selection.kind == GuiPcbKind::Via) {
+            obj.bounds_um.min.z -= 4;
+            obj.bounds_um.max.z += 4;
             out.board_bounds_um.merge(obj.bounds_um);
+        } else if ((obj.selection.kind == GuiPcbKind::Segment || obj.selection.kind == GuiPcbKind::Arc ||
+                    obj.selection.kind == GuiPcbKind::Zone) && obj.layer.ends_with(".Cu") &&
+                   obj.bounds_um.max.z - obj.bounds_um.min.z > 8) {
+            obj.bounds_um.min.z += 4;
+            obj.bounds_um.max.z -= 4;
         }
         if (obj.selection.kind == GuiPcbKind::Edge && placement && placement->outlines.size() == 1) {
             obj.shape_2d = Shape::polygon(placement->outlines.front());
