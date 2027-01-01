@@ -143,6 +143,11 @@ class PackageTests(unittest.TestCase):
         for change in (dict(cli_tools=[]), dict(asset_sha256={}), dict(required_notices=[])):
             with self.assertRaises(ValueError):
                 pack.release_runtime({**runtime, **change})
+        for extra in ("libggml-obsolete.so", "libllama.so.2"):
+            altered = dict(runtime, libraries=sorted(runtime["libraries"] + [extra]),
+                           library_sha256={**runtime["library_sha256"], extra: "a"*64})
+            with self.assertRaisesRegex(ValueError, "unexpected|duplicate"):
+                pack.release_runtime(altered)
         path = self.root/"ai-runtime.zip"
         path.write_bytes(raw)
         with self.assertRaisesRegex(ValueError, "platform"):
@@ -173,6 +178,9 @@ class PackageTests(unittest.TestCase):
         args = self.root, platform, "a"*40, "compiler", "unsigned"
         att.process(*args, require_runtime=True)
         att.process(*args, verify=True, require_runtime=True)
+        with zipfile.ZipFile(archives["cli"]["path"]) as archive:
+            with self.assertRaisesRegex(ValueError, "missing release runtime"):
+                pack.release_members(archive, platform, "wrong/", required=True)
         for item in archives.values():
             self.assertEqual(pcm.release.zip_problems(item["path"], pcm.VERSION, pcm.release.plugin_sources(),
                                                        ipc=pcm.release.ipc_sources()), [])
@@ -183,6 +191,10 @@ class PackageTests(unittest.TestCase):
                                           runtime=files, verify=True)
         with zipfile.ZipFile(product["path"]) as archive:
             self.assertEqual(pack.release_members(archive, platform), files)
+        with zipfile.ZipFile(product["path"], "a") as archive:
+            archive.writestr("libggml-old.so.0", b"stale")
+        with self.assertRaisesRegex(ValueError, "unlisted"):
+            gui.verify_gui_zip(product["path"], platform)
         pcm.build(self.root, platform, router, 1700000000)
         with self.assertRaisesRegex(ValueError, "runtime mismatch"):
             att.process(*args, require_runtime=True)
@@ -208,6 +220,68 @@ class PackageTests(unittest.TestCase):
                 patch.object(pack.sdk.platform, "machine", return_value="x86_64"), \
                 self.assertRaises(FileExistsError):
             pack.sdk.build_sdk(self.root, 1)
+
+    @patch.object(pack.sdk.platform, "machine", return_value="AMD64")
+    @patch.object(pack.sdk.platform, "system", return_value="Windows")
+    @patch.object(pack.sdk.subprocess, "run")
+    @patch.object(pack.sdk.subprocess, "check_output")
+    @patch.object(pack.sdk.urllib.request, "urlretrieve")
+    def test_sdk_rejects_wrong_sources_and_stages_windows_import_libraries(self, fetch, head, run, *_):
+        sdk = pack.sdk
+        head.return_value = "f"*40
+        with self.assertRaisesRegex(ValueError, "checkout"):
+            sdk.build_sdk(self.root/"bad-commit", 1)
+        fetch.assert_not_called()
+        head.return_value = sdk.COMMIT
+        fetch.side_effect = lambda url, dest: dest.write_bytes(b"wrong")
+        with self.assertRaisesRegex(ValueError, "SHA-256"):
+            sdk.build_sdk(self.root/"bad-ort", 1)
+
+        root = self.root/"windows"
+        archive = io.BytesIO()
+        with zipfile.ZipFile(archive, "w") as z:
+            for item in ("lib/onnxruntime.dll", "LICENSE", "ThirdPartyNotices.txt"):
+                z.writestr(f"onnxruntime-win-x64-{sdk.ORT}/" + item, MIT)
+        raw = archive.getvalue()
+
+        def download(url, dest):
+            self.assertTrue(url.endswith(f"onnxruntime-win-x64-{sdk.ORT}.zip"))
+            for name in ("source/LICENSE", "source/include/llama.h", "build/bin/llama.dll", "build/lib/llama.lib"):
+                path = root/name
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(MIT)
+            dest.write_bytes(raw)
+
+        with patch.dict(sdk.ASSETS, {("Windows", "amd64"): ("win-x64", pack.digest(raw))}):
+            fetch.side_effect = download
+            sdk.build_sdk(root, 1)
+        data = json.loads((root/".kr_llama_provenance.json").read_bytes())
+        self.assertEqual(data["commit"], sdk.COMMIT)
+        self.assertEqual(data["sha256"]["llama.dll"], sdk.sha(root/"bin/llama.dll"))
+        self.assertEqual((root/"lib/llama.lib").read_bytes(), MIT)
+
+    @unittest.skipIf(os.name == "nt", "macOS app bundles use POSIX links")
+    def test_mac_app_keeps_data_out_of_the_code_directory(self):
+        import package_gui_release as gui
+        app = self.root/"test.app"
+        binaries = app/"Contents/MacOS"
+        resources = app/"Contents/Resources"
+        resources.mkdir(parents=True)
+        (binaries/"setup").mkdir(parents=True)
+        (binaries/"setup/starter.kicad_pcb").write_bytes(b"board")
+        files = {pack.WORKER: b"worker", "llama-cli": b"cli", "llama_cpp.LICENSE.txt": MIT, pack.RUNTIME: b"{}"}
+        with patch.object(pack.subprocess, "run") as run:
+            gui.seal_runtime(app, files, run)
+            run.assert_called_once_with(["codesign", "--force", "--sign", "-", str(app)], check=True)
+        self.assertEqual((binaries/"setup").resolve(), resources/"setup")
+        self.assertEqual((resources/pack.RUNTIME).read_bytes(), b"{}")
+        self.assertEqual((resources/"llama_cpp.LICENSE.txt").read_bytes(), MIT)
+        self.assertTrue(os.access(binaries/"llama-cli", os.X_OK))
+        self.assertEqual((binaries/pack.WORKER).read_bytes(), b"worker")
+        unsafe = self.root/"bad-link.zip"
+        gui.write_deterministic_gui_zip(unsafe, [(gui.MAC_BIN + "setup", b"wrong", False)], 1700000000)
+        with self.assertRaisesRegex(ValueError, "setup link"):
+            gui.verify_gui_zip(unsafe, "macos-arm64")
 
     def test_notices_and_micro_pack_limit(self):
         with self.assertRaises(ValueError):
@@ -293,6 +367,9 @@ class PackageTests(unittest.TestCase):
             return pack.probe(self.worker, self.runtime, json.loads(pack.descriptor(IDENTITY, 1)), self.worker)
 
         self.assertEqual(check()["devices"], ["cpu"])
+        with patch.dict(self.runtime, asset_sha256={"cli": "hash"}), patch.dict(replies[0], devices=["metal"]):
+            with self.assertRaisesRegex(ValueError, "CPU device"):
+                check()
         for index, change in [(0, dict(sandbox_enforced=False)), (0, dict(fixture=True)),
                               (0, dict(locality="remote")), (0, dict(mtmd=True)), (0, dict(devices=[])),
                               (1, dict(runtime_ok=False)), (1, dict(fixture=True)), (1, dict(sandbox_enforced=False)),

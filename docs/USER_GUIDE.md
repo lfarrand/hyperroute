@@ -499,16 +499,23 @@ The release workflow makes a local package. It does not submit a package to the 
 
 Use the same Git commit and toolchain for both builds. Save each `dist` folder as `dist-a` or `dist-b` before the comparison.
 Compare the unsigned archives. A publisher signature changes the executable and the ZIP files.
+For this Linux example, install Ninja and the Vulkan development files.
+Use Python 3.12 and CMake 3.22.1 or later. Start each build in a new directory.
 
 ```bash
-SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
+export SOURCE_DATE_EPOCH=$(git log -1 --format=%ct)
 COMMIT=$(git rev-parse HEAD)
+python3 tools/build_ai_runtime.py ai-sdk
 ZERO_AR_DATE=1 cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release \
-  -DKR_REPRODUCIBLE_BUILD=ON -DKR_BUILD_COMMIT="$COMMIT"
-ZERO_AR_DATE=1 cmake --build build --target hyperroute --parallel
-python3 tools/package_release.py --binary build/hyperroute --tag "v$(python3 tools/check_version.py)" \
+  -DKR_REPRODUCIBLE_BUILD=ON -DKR_AI_RELEASE_SDK=ai-sdk -DKR_BUILD_COMMIT="$COMMIT"
+ZERO_AR_DATE=1 cmake --build build --target hyperroute hyperroute-ai-worker --parallel
+python3 tools/package_ai_runtime.py package ai-runtime.zip --runtime-only \
+  --worker build/hyperroute-ai-worker --manifest build/ai_runtime_manifest.json \
+  --notice llama_cpp=ai-sdk/llama_cpp.LICENSE.txt --notice onnxruntime=ai-sdk/onnxruntime.LICENSE.txt
+python3 tools/package_ai_runtime.py verify ai-runtime.zip --expected-sha256 "$(sha256sum ai-runtime.zip | cut -d' ' -f1)"
+python3 tools/package_release.py --ai-runtime ai-runtime.zip --binary build/hyperroute --tag "v$(python3 tools/check_version.py)" \
   --platform linux-x86_64 --out-dir dist --source-date-epoch "$SOURCE_DATE_EPOCH"
-python3 tools/build_pcm_package.py linux-x86_64 --binary build/hyperroute --source-date-epoch "$SOURCE_DATE_EPOCH"
+python3 tools/build_pcm_package.py linux-x86_64 --ai-runtime ai-runtime.zip --binary build/hyperroute --source-date-epoch "$SOURCE_DATE_EPOCH"
 python3 tools/check_reproducible.py dist-a dist-b
 ```
 

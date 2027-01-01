@@ -157,26 +157,27 @@ def main(argv=None):
             parser.error("Supply the correct signature status for this platform.")
     elif args.signature != "unsigned":
         parser.error("A signature status requires --signed-binary")
+    options = dict(builder_id=builder_id, require_runtime=args.require_ai_runtime)
     if args.verify:
         for platform in pcm.PLATFORMS:
             manifest = json.loads((args.out / f"{platform}.manifest.json").read_bytes())
             print(process(args.out, platform, args.commit, manifest["compiler"], manifest["signature"],
-                          True, builder_id=builder_id, require_runtime=args.require_ai_runtime))
+                          True, **options))
     elif args.signed_binary:
         # A signature changes the router bytes. Keep the compiler from the verified build.
         manifest = json.loads((args.out / f"{args.platform}.manifest.json").read_bytes())
         toolchain = manifest["compiler"]
-        process(args.out, args.platform, args.commit, toolchain, "unsigned", verify=True, builder_id=builder_id, require_runtime=args.require_ai_runtime)
+        process(args.out, args.platform, args.commit, toolchain, "unsigned", verify=True, **options)
         epoch = package_release.resolve_source_date_epoch()
         with zipfile.ZipFile(pcm.package_path(args.out, args.platform)) as archive:
             runtime = ai.release_members(archive, args.platform, "plugins/bin/")
         package_release.package_release(args.signed_binary, "v" + pcm.VERSION, args.platform, args.out, epoch,
                                         runtime=runtime)
         pcm.build(args.out, args.platform, args.signed_binary, epoch, runtime=runtime)
-        print(process(args.out, args.platform, args.commit, toolchain, args.signature, builder_id=builder_id, require_runtime=args.require_ai_runtime))
+        print(process(args.out, args.platform, args.commit, toolchain, args.signature, **options))
     else:
         print(process(args.out, args.platform, args.commit, compiler(args.build), "unsigned",
-                      builder_id=builder_id, require_runtime=args.require_ai_runtime))
+                      **options))
 
 
 if __name__ == "__main__":

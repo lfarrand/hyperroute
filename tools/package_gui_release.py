@@ -36,6 +36,9 @@ import package_ai_runtime as ai  # noqa: E402
 import package_release  # noqa: E402
 
 ROOT = check_version.ROOT
+MAC_BIN = "hyperroute-gui.app/Contents/MacOS/"
+MAC_RES = "hyperroute-gui.app/Contents/Resources/"
+SETUP_LINK = "../Resources/setup"
 SUPPORTED_PLATFORMS = ("linux-x86_64", "macos-arm64", "windows-x86_64")
 MACOS_SYSTEM_PREFIXES = (
     "/System/Library/",
@@ -254,7 +257,9 @@ def collect_gui_entries(build_dir: str | Path, platform: str, root: str | Path =
                     raise ValueError(f"missing sibling binary: {src}")
                 entries.append((arc, str(src), True))
                 seen.add(arc)
-        if "hyperroute-gui.app/Contents/MacOS/setup/starter.kicad_pcb" not in seen:
+        if (app/"Contents/MacOS/setup").is_symlink():
+            entries.append((MAC_BIN + "setup", SETUP_LINK.encode(), False))
+        elif MAC_BIN + "setup/starter.kicad_pcb" not in seen:
             setup_dir = _find_setup_dir(bdir, app)
             for item in _walk_directory(setup_dir, "hyperroute-gui.app/Contents/MacOS/setup", lambda *_: False):
                 if item[0] not in seen:
@@ -275,7 +280,23 @@ def collect_gui_entries(build_dir: str | Path, platform: str, root: str | Path =
     return entries
 
 
-def write_deterministic_gui_zip(output_path: str | Path, entries: list[tuple[str, str, bool]], epoch: int) -> str:
+def seal_runtime(app, runtime, runner):
+    """Keep the original signatures of the verified worker, tools and libraries."""
+    binaries, resources = app/"Contents/MacOS", app/"Contents/Resources"
+    # codesign treats every file in MacOS as code. ZIP cannot store the
+    # extended attributes it uses for Python scripts and other data files.
+    setup = binaries/"setup"
+    setup.rename(resources/"setup")
+    setup.symlink_to(SETUP_LINK, target_is_directory=True)
+    for name, data in runtime.items():
+        folder = resources if name.endswith((".json", ".txt")) else binaries
+        path = folder/name
+        path.write_bytes(data)
+        path.chmod(0o755 if package_release._is_executable_member(name) else 0o644)
+    runner(["codesign", "--force", "--sign", "-", str(app)], check=True)
+
+
+def write_deterministic_gui_zip(output_path: str | Path, entries: list[tuple[str, str | bytes, bool]], epoch: int) -> str:
     """Write a deterministic zip preserving executable modes for binaries and dylibs."""
     date_time = package_release.zip_date_time(epoch)
     ordered = sorted(entries, key=lambda item: item[0])
@@ -298,6 +319,8 @@ def write_deterministic_gui_zip(output_path: str | Path, entries: list[tuple[str
             info.flag_bits = 0
             info.internal_attr = 0
             mode = package_release.FILE_MODE_EXECUTABLE if is_exec else package_release.FILE_MODE_REGULAR
+            if arcname == MAC_BIN + "setup":
+                mode = stat.S_IFLNK | 0o777
             info.external_attr = mode << 16
             info.extra = b""
             info.comment = b""
@@ -316,8 +339,14 @@ def verify_gui_zip(zip_path: str | Path, platform: str, *, run_binaries: bool = 
 
     with zipfile.ZipFile(zpath, "r") as zf:
         names = set(zf.namelist())
-        prefix = "hyperroute-gui.app/Contents/MacOS/" if platform == "macos-arm64" else ""
-        ai.release_members(zf, platform, prefix)
+        sealed = platform == "macos-arm64" and MAC_BIN + "setup" in names
+        if sealed:
+            link = zf.getinfo(MAC_BIN + "setup")
+            if not stat.S_ISLNK(link.external_attr >> 16) or zf.read(link) != SETUP_LINK.encode():
+                raise ValueError("invalid macOS setup link")
+            ai.release_members(zf, platform, MAC_BIN, resources=MAC_RES, required=True)
+        else:
+            ai.release_members(zf, platform, MAC_BIN if platform == "macos-arm64" else "")
         if platform == "macos-arm64":
             required = {
                 "LICENSE",
@@ -328,7 +357,7 @@ def verify_gui_zip(zip_path: str | Path, platform: str, *, run_binaries: bool = 
                 "hyperroute-gui.app/Contents/MacOS/hyperroute-gui",
                 "hyperroute-gui.app/Contents/MacOS/hyperroute",
                 "hyperroute-gui.app/Contents/MacOS/hyperroute-ai-worker",
-                "hyperroute-gui.app/Contents/MacOS/setup/starter.kicad_pcb",
+                (MAC_RES if sealed else MAC_BIN) + "setup/starter.kicad_pcb",
             }
             gui_rel = "hyperroute-gui.app/Contents/MacOS/hyperroute-gui"
             router_rel = "hyperroute-gui.app/Contents/MacOS/hyperroute"
@@ -361,10 +390,15 @@ def verify_gui_zip(zip_path: str | Path, platform: str, *, run_binaries: bool = 
                 for info in zf.infolist():
                     dst = tdir / info.filename
                     dst.parent.mkdir(parents=True, exist_ok=True)
+                    if sealed and info.filename == MAC_BIN + "setup":
+                        dst.symlink_to(SETUP_LINK, target_is_directory=True)
+                        continue
                     dst.write_bytes(zf.read(info.filename))
                     mode = info.external_attr >> 16
                     if os.name != "nt" and (mode & 0o111):
                         os.chmod(dst, stat.S_IMODE(mode))
+                if sealed:
+                    runner(["codesign", "--verify", "--deep", "--strict", str(tdir/"hyperroute-gui.app")], check=True)
                 for label, rel in (("gui", gui_rel), ("router", router_rel)):
                     exe = tdir / rel
                     res = runner([str(exe), "--version"], capture_output=True, text=True, check=False, timeout=30)
@@ -398,16 +432,18 @@ def package_gui_release(build_dir: str | Path, tag: str, platform: str, out_dir:
         app = Path(macos_app) if macos_app else (Path(build_dir) / "hyperroute-gui.app")
         bundled_dylibs = stage_macos_app(app, Path(build_dir), bundle_dylibs=bundle_dylibs, runner=runner)
 
-    entries = collect_gui_entries(build_dir, platform, root=root, macos_app=macos_app)
-    if runtime:
-        prefix = "hyperroute-gui.app/Contents/MacOS/" if platform == "macos-arm64" else ""
-        worker = prefix + worker_exe_name(platform)
-        entries = [entry for entry in entries if entry[0] != worker]
-        entries.extend((prefix + name, data, package_release._is_executable_member(name))
-                       for name, data in runtime.items())
     zip_name = f"hyperroute-gui-{tag}-{platform}.zip"
     zip_path = Path(out_dir) / zip_name
-    digest = write_deterministic_gui_zip(zip_path, entries, epoch)
+    with tempfile.TemporaryDirectory() as tmp:
+        if runtime and platform == "macos-arm64":
+            macos_app = shutil.copytree(app, Path(tmp)/app.name)
+            seal_runtime(macos_app, runtime, runner)
+        entries = collect_gui_entries(build_dir, platform, root=root, macos_app=macos_app)
+        if runtime and platform != "macos-arm64":
+            entries = [entry for entry in entries if entry[0] != worker_exe_name(platform)]
+            entries.extend((name, data, package_release._is_executable_member(name))
+                           for name, data in runtime.items())
+        digest = write_deterministic_gui_zip(zip_path, entries, epoch)
 
     verified = None
     if verify or run_binaries:
