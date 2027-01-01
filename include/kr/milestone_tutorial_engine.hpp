@@ -58,6 +58,7 @@ class Spice {
     std::string deck;
     // Only the built-in RC deck can run. Never execute user-supplied cards.
     double measure(Probe);
+    double measure_native(Probe);
     const std::vector<Sample> &samples(Probe) const;
 
   private:
@@ -73,6 +74,7 @@ class Engine {
     std::string_view prompt() const; // Empty on completion.
     bool advance(const FirstBoard &);
     bool advance(const Spice &);
+    const auto& hashes() const { return completed_; }
     std::string state_json() const;
     void save(const std::filesystem::path &) const;
     bool resume(const std::filesystem::path &, const FirstBoard &);

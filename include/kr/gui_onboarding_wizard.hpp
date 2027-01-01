@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/gui_theme.hpp"
+#include "kr/gui_tutorial_engine.hpp"
 #include "kr/local_ai_model_manager.hpp"
 
 #include <functional>
@@ -46,6 +47,7 @@ public:
         std::function<std::optional<std::string>(Entry, std::string_view)> choose_project;
         std::vector<std::string> recent_projects;
         std::string workspace;
+        std::filesystem::path tutorial_workspace;
         std::string server_script;  // Absolute path to the installed hyperroute_mcp_server.py
         std::string python = "python";
     };
@@ -55,6 +57,13 @@ public:
     bool dismissed() const { return dismissed_; }
     Step step() const { return step_; }
     const std::string& project() const { return project_; }
+
+    using Track = GuiTutorialEngine::Track;
+    std::optional<Track> tutorial_track() const { return track_; }
+    const GuiTutorialEngine* tutorial() const { return tutorial_ ? &*tutorial_ : nullptr; }
+    void open_tutorial(const Host&, Track);
+    void run_lesson(GuiTutorialEngine::Action, bool native = false);
+    void leave_tutorial();
 
     void next();
     void back();
@@ -84,6 +93,8 @@ private:
     bool completed_ = false, dismissed_ = false, probed_ = false;
     std::string project_, project_error_;
     Checks checks_;
+    std::optional<Track> track_;
+    std::optional<GuiTutorialEngine> tutorial_;
 };
 
 #ifdef KR_HAS_IMGUI

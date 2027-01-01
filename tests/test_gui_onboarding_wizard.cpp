@@ -4,6 +4,7 @@
 #include "strict_json.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <random>
 #include <stdexcept>
 
 #ifdef KR_HAS_IMGUI
@@ -376,6 +377,68 @@ struct Frames {
         REQUIRE(focused(item));
     }
 };
+
+TEST_CASE("913 setup opens both practice projects and resumes with the keyboard", "[onboarding][tutorial]") {
+    Frames f;
+    const auto root = std::filesystem::temp_directory_path() /
+                      ("practice-" + std::to_string(std::random_device{}()));
+    struct Cleanup {
+        std::filesystem::path path;
+        ~Cleanup() {
+            std::error_code ec;
+            std::filesystem::remove_all(path, ec);
+        }
+    } cleanup{root};
+    f.host.tutorial_workspace = root;
+    f.w.next();
+    f.frame();
+    f.frame();
+    const auto press = [&](const char* button) {
+        f.tab_to(button);
+        f.key(ImGuiKey_Enter);
+    };
+    press("Build Your First Board");
+    REQUIRE(f.w.tutorial());
+    f.w.next();
+    CHECK(f.w.step() == Step::Project);
+    f.w.run_lesson(kr::GuiTutorialEngine::Action::Export);
+    CHECK_FALSE(f.w.project_error().empty());
+    CHECK(f.w.tutorial()->completed() == 0);
+    for (int i = 0; i < 9; ++i) {
+        REQUIRE(f.w.tutorial()->lesson());
+        press(f.w.tutorial()->lesson()->button);
+        CHECK(f.w.tutorial()->completed() == static_cast<std::size_t>(i + 1));
+        if (i == 4) {
+            const auto prefs = f.w.save_state_json();
+            f.w = Wizard{};
+            std::string error;
+            REQUIRE(f.w.load_state_json(prefs, error));
+            f.frame();
+            REQUIRE(f.w.tutorial());
+            CHECK(f.w.tutorial()->completed() == 5);
+        }
+    }
+    CHECK_FALSE(f.w.tutorial()->lesson());
+    press("Return to setup");
+    REQUIRE_FALSE(f.w.tutorial());
+    press("Offline SPICE Quick-Start");
+    REQUIRE(f.w.tutorial());
+    press("Load RC filter");
+    press("Use native SPICE");
+    press("Probe transient");
+    CHECK(f.w.tutorial()->completed() == 3);
+    const auto prefs = f.w.save_state_json();
+    f.w.back();
+    REQUIRE_FALSE(f.w.tutorial());
+    std::string error;
+    REQUIRE(f.w.load_state_json(prefs, error));
+    f.frame();
+    REQUIRE(f.w.tutorial());
+    CHECK(f.w.tutorial()->completed() == 3);
+    f.key(ImGuiKey_Escape);
+    CHECK(f.w.dismissed());
+    CHECK_FALSE(f.w.tutorial());
+}
 
 TEST_CASE("ImGui Tab crosses the card, Enter activates once and Escape dismisses", "[onboarding]") {
     Frames f;

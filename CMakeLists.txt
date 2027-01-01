@@ -651,6 +651,7 @@ add_library(kr_core STATIC
   src/metal_explain_unrouted_cpu.cpp
   src/metal_wave_tables_cpu.cpp
   src/milestone_tutorial_engine.cpp
+  src/gui_tutorial_engine.cpp
   src/negotiable_escape_corridors.cpp
   src/placement_closure.cpp
   src/placement_lower_bound.cpp

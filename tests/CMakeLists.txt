@@ -435,6 +435,7 @@ add_executable(kr_tests
   test_phase_cs_placement_lb_closure.cpp
   test_phase_cu_pbr_post.cpp
   test_phase_cx_dfm_replay_tutorial.cpp
+  test_gui_tutorial_engine.cpp
   test_phase_cy_cx_timemachine_viewonly.cpp
   test_phase_db_sbr_fieldcalc_comp.cpp
   test_phase_dc_thermal_mqs_vibro.cpp
