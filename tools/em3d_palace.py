@@ -943,7 +943,12 @@ def run(options):
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    selector = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    selector.add_argument("--mode")
+    if selector.parse_known_args(argv)[0].mode == "Eigenmode":
+        import em3d_palace_eigenmode
+        return em3d_palace_eigenmode.main(argv)
+    parser = argparse.ArgumentParser(description=__doc__, epilog="Use --mode Eigenmode --help for cavities.")
     parser.add_argument("cutout", type=Path)
     parser.add_argument("output", type=Path, help="New or empty directory")
     parser.add_argument("--em-solver", choices=["palace"], default="palace")

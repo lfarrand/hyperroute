@@ -3770,6 +3770,88 @@ Each of the two or three axes gives the coordinates from low to high.
 `tests/python/test_em3d_palace.py` checks the file interface with synthetic meshes and responses.
 The live test needs both executables. Only that test can confirm the two line examples with Palace.
 
+## Offline 3D cavity modes (item 928)
+
+Use a new output directory for each solve. The shared Palace command sends
+`--mode Eigenmode` to `tools/em3d_palace_eigenmode.py`. Gmsh and Palace run as
+separate local processes. The core library links to neither program.
+
+```sh
+python tools/em3d_palace.py --mode Eigenmode --shape box --dk 1 --f-min-hz 2e9 --count 4 --slice-grid 4 --band radio 3e9 3.2e9 2 --output air
+python tools/em3d_palace.py --mode Eigenmode --shape box --dk 4 --f-min-hz 2e9 --count 4 --slice-grid 4 --output loaded
+python tools/em3d_palace.py --mode Eigenmode --shape shield --dk 4 --f-min-hz 6.5e9 --count 1 --solver-tol 1e-7 --slice-grid 4 --output shield
+python tools/em3d_palace.py --mode Eigenmode --shape siw --dk 4 --f-min-hz 6.2e9 --count 1 --slice-grid 4 --output siw
+```
+
+The box measures 30 by 19 by 40 mm. The L-shaped shield has a partition
+with a feed notch. The SIW has two rows of plated holes. The built-in
+models use a wall conductivity of 58 MS/m. Use `--fixed-wall` only for a
+narrow band. This option fixes the surface resistance at the target frequency.
+
+For other closed cavities, use `--model model.json` with a trusted pair of
+self-contained Gmsh files. Both files must describe the same cavity in mm.
+Use the same volume and surface tags on both meshes. Increase the element
+count on the fine mesh. Paths are relative to the JSON file.
+
+```json
+{
+  "coarse_geo": "coarse.geo",
+  "fine_geo": "fine.geo",
+  "materials": [{"Attributes": [1], "Permittivity": 4, "LossTan": 0.0002}],
+  "walls": {"2": 58000000},
+  "probes_mm": [[8, 7, 0.8], [14, 7, 0.8]]
+}
+```
+
+Use a nonmagnetic dielectric for each volume. Specify each wall by its
+surface tag and conductivity in S/m. Put probes inside the mesh.
+The optional `interfaces` array accepts Palace dielectric interface records
+with `Index`, `Attributes`, `Thickness`, `Permittivity` and `LossTan`.
+
+The adapter writes `eigenmode.json` with schema `kr.em3d.eigenmode`, version 1.
+The positive lower limit `--f-min-hz` (alias `--target-hz`) sets the Palace
+search target. Discard DC poles within 1 Hz of zero. Sort the remaining
+poles above the limit by frequency and then by mode index. If rejected poles
+leave too few modes, request extra poles once. Keep both solver outputs.
+The real and imaginary parts of each pole are `frequency_hz` and `gamma_hz`.
+For the positive time exponent, a decaying mode has positive gamma.
+The unloaded Q is `frequency_hz / (2 * gamma_hz)`.
+
+* Read the electric energy fractions from `domain-E.csv`. Multiply each by
+  its loss tangent and the unloaded Q to get its share of the loss.
+* In Palace 0.20, `surface-F.csv` gives the power through each wall group.
+  Divide the remaining loss between groups in proportion to this power.
+  Palace writes dielectric interface estimates to `surface-Q.csv`.
+  Keep them separate from the losses in the eigenproblem.
+  For a conductor table with partial Q values, use the ratio of unloaded Q
+  to partial Q. Count each surface once. If the solver supplies no wall
+  data, a closed cavity with only these two loss mechanisms can give an
+  aggregate wall fraction. Check `conductor_source` for the method.
+* Each sample gives a position in mm and three complex components for each
+  of E and H. Each pair gives the real part first. Divide each field by its
+  peak vector magnitude. Apply the same phase to both fields to make the
+  largest E component real and positive. For a built-in shape, `--slice-grid N`
+  samples two XY planes at one quarter and three quarters of the height.
+  X changes first. The shield grid covers the feed compartment. The SIW
+  grid lies between the via rows. The files in `fine/out-fields` give the
+  normalized magnitudes. Without a grid, the built-in models use two probes.
+* Repeat `--band NAME LOW_HZ HIGH_HZ HARMONICS` to check each closed band
+  from the fundamental through the specified harmonic. The C++ function
+  `kr::eigenmode::shield_bands` reads the same limits from a `ShieldCan`
+  (item 713). A collision alert is independent of numerical convergence.
+
+Match the selected mode indices on both meshes. The absolute changes in
+frequency and Q divided by their fine values must be at most `--f-tol`
+(0.002) and `--q-tol` (0.02). The backward error limit is 1e-6.
+Missing modes, failed refinement and solver errors give `unresolved` (exit 1).
+A missing executable gives `unavailable` (exit 2). Only a complete converged
+solve gives `pass` (exit 0).
+
+Set `KR_PALACE_LIVE=1` to run the cavity tests in
+`tests/python/test_em3d_palace_eigenmode.py` and the shield and SIW tests in
+`tests/python/test_em3d_palace_parallel.py`. Compare TE101, TE102 and TM110
+with the rectangular solution. TE011 is the second pole in this box.
+
 ## Offline external wire antennas (item 717)
 
 `include/kr/wire_antenna_mom.hpp` and `src/wire_antenna_mom.cpp` define

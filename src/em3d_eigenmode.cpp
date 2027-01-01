@@ -6,7 +6,11 @@
 #include <cmath>
 #include <map>
 #include <numbers>
+#include <set>
 #include <stdexcept>
+#include <utility>
+
+#include "kr/rf_frontend_audit.hpp"
 
 namespace kr::eigenmode {
 namespace {
@@ -88,46 +92,68 @@ Pole rectangular(std::array<double, 3> length, std::array<int, 3> n, Family fami
     return {f, .5 * f * inverse_q};
 }
 
+std::vector<Band> shield_bands(const ShieldCan& shield) {
+    std::vector<Band> bands;
+    for (const auto& b : shield.bands)
+        bands.push_back({b.id, b.low_hz, b.high_hz, shield.harmonics});
+    return bands;
+}
+
 Report evaluate(std::span<const Mode> coarse, std::span<const Mode> fine,
-                std::span<const Band> bands, double f_tol, double q_tol, double dc_hz) {
-    for (double x : {f_tol, q_tol, dc_hz}) require(std::isfinite(x) && x >= 0);
+                std::span<const Band> bands, double f_tol, double q_tol, double dc_hz,
+                double f_min_hz, std::size_t count) {
+    for (double x : {f_tol, q_tol, dc_hz, f_min_hz}) require(std::isfinite(x) && x >= 0);
     for (const auto& b : bands)
         require(!b.name.empty() && positive(b.low_hz) && b.low_hz <= b.high_hz && b.harmonics &&
                 b.harmonics <= 10000 && positive(b.high_hz * b.harmonics));
     Report report;
     auto collect = [&](std::span<const Mode> modes, bool final) {
-        std::map<unsigned, const Mode*> result;
+        std::set<unsigned> indices;
+        std::vector<const Mode*> sorted;
         for (const auto& m : modes) {
             require(std::isfinite(m.pole.frequency_hz));
             if (std::abs(m.pole.frequency_hz) <= dc_hz) {
                 if (final) ++report.rejected_dc;
                 continue;
             }
-            m.pole.unloaded_q();
-            require(m.index && result.emplace(m.index, &m).second);
+            require(positive(m.pole.frequency_hz));
+            if (m.pole.frequency_hz <= f_min_hz) continue;
+            require(m.index && indices.insert(m.index).second);
+            sorted.push_back(&m);
+        }
+        std::ranges::sort(sorted, [](const Mode* a, const Mode* b) {
+            if (a->pole.frequency_hz == b->pole.frequency_hz) return a->index < b->index;
+            return a->pole.frequency_hz < b->pole.frequency_hz;
+        });
+        if (count && sorted.size() > count) sorted.resize(count);
+        for (const auto* m : sorted) {
+            require(std::isfinite(m->residual) && m->residual >= 0);
+            m->pole.unloaded_q();
             double total = 0;
-            for (auto parts : {&m.dielectric_fraction, &m.conductor_fraction})
+            for (auto parts : {&m->dielectric_fraction, &m->conductor_fraction})
                 for (double p : *parts) {
                     require(p >= 0 && p <= 1);
                     total += p;
                 }
             require(total <= 1.000001);
         }
-        return result;
+        return sorted;
     };
-    const auto old = collect(coarse, false);
+    std::map<unsigned, const Mode*> old;
+    for (auto m : collect(coarse, false)) old.emplace(m->index, m);
     const auto current = collect(fine, true);
-    report.resolved = !current.empty() && current.size() == old.size();
-    for (auto [id, mode] : current) {
+    report.resolved = !current.empty() && current.size() == old.size() && current.size() >= count;
+    for (auto mode : current) {
         Record r{};
         r.mode = *mode;
         normalize(r.mode.slice);
         const auto& p = mode->pole;
-        if (auto it = old.find(id); it != old.end()) {
+        if (auto it = old.find(mode->index); it != old.end()) {
             const auto& prev = it->second->pole;
             r.relative_f = std::abs(prev.frequency_hz - p.frequency_hz) / p.frequency_hz;
             r.relative_q = std::abs(prev.unloaded_q() - p.unloaded_q()) / p.unloaded_q();
-            r.converged = *r.relative_f <= f_tol && *r.relative_q <= q_tol;
+            r.converged = *r.relative_f <= f_tol && *r.relative_q <= q_tol &&
+                          std::max(mode->residual, it->second->residual) <= 1e-6;
         }
         for (const auto& b : bands)
             for (unsigned i = 1; i <= b.harmonics; ++i)

@@ -436,6 +436,7 @@ add_executable(kr_tests
   test_phase_cx_p0_power_guard.cpp
   test_phase_da_stream_framing_lifecycle.cpp
   test_phase_db_eigenmode.cpp
+  test_em3d_eigenmode.cpp
   test_phase_db_mesh_waveport_flex.cpp
   test_phase_dc_dataset_spec_play.cpp
   test_phase_dd_spatial_rules_brief.cpp
@@ -1150,6 +1151,7 @@ if(Python3_Interpreter_FOUND)
   add_test(NAME python_dsn_board_min_enforcer COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_dsn_board_min_enforcer.py)
   add_test(NAME python_em3d_palace_amr COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_amr.py)
   add_test(NAME python_em3d_palace_parallel COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_parallel.py)
+  add_test(NAME python_em3d_palace_eigenmode COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_em3d_palace_eigenmode.py)
   add_test(NAME python_item137_linux_release_record COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item137_linux_release_record.py)
   add_test(NAME python_item137_prompt_bundle_and_tutorial COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item137_prompt_bundle_and_tutorial.py)
   add_test(NAME python_item171_live_zone_undo COMMAND ${Python3_EXECUTABLE} ${CMAKE_CURRENT_SOURCE_DIR}/python/test_item171_live_zone_undo.py)

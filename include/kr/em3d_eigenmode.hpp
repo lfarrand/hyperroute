@@ -4,10 +4,15 @@
 
 #include <array>
 #include <complex>
+#include <cstddef>
 #include <optional>
 #include <span>
 #include <string>
 #include <vector>
+
+namespace kr {
+struct ShieldCan;
+}
 
 namespace kr::eigenmode {
 
@@ -18,6 +23,7 @@ enum class Family { TE, TM };
 struct Pole {
     double frequency_hz;
     double gamma_hz;  // exp(+j omega t), positive for a decaying mode
+    std::complex<double> frequency() const { return {frequency_hz, gamma_hz}; }
     double unloaded_q() const;
 };
 
@@ -31,6 +37,8 @@ struct Band {
     double low_hz, high_hz;
     unsigned harmonics = 1;  // includes the fundamental
 };
+std::vector<Band> shield_bands(const ShieldCan& shield);
+
 struct Collision {
     std::string band;
     unsigned harmonic;
@@ -46,6 +54,7 @@ struct Mode {
     Pole pole;
     std::vector<double> dielectric_fraction, conductor_fraction;
     std::vector<Sample> slice;
+    double residual = 0;  // Absolute value of the backward error.
 };
 struct Record {
     Mode mode;
@@ -59,10 +68,11 @@ struct Report {
     bool resolved = false;
 };
 
+// Select the lowest count modes above f_min_hz. Zero selects all modes.
 // Normalize both fields to their respective peak vector norms with one common
 // phase. Missing, lost or unconverged modes keep the report unresolved.
 Report evaluate(std::span<const Mode> coarse, std::span<const Mode> fine,
                 std::span<const Band> bands = {}, double f_tol = .002, double q_tol = .02,
-                double dc_hz = 1);
+                double dc_hz = 1, double f_min_hz = 0, std::size_t count = 0);
 
 }  // namespace kr::eigenmode
