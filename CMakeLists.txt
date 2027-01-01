@@ -378,6 +378,7 @@ add_library(kr_core STATIC
   src/wire_antenna_mom.cpp
   src/em3d_radiation.cpp
   src/em3d_field_slices.cpp
+  src/em3d_volumetric_anim.cpp
   src/inductive_sensor_synth.cpp
   src/em3d_regime.cpp
   src/em3d_pad_cutout.cpp

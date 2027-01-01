@@ -2811,6 +2811,55 @@ The host drives playback one tick at a time. Reduced motion leaves manual steppi
 The engine emits RGBA frames, an SVG preview and JSON telemetry without a GUI or a solver.
 `tests/test_em3d_field_slices.cpp` checks registration, pairing, playback and corrupt inputs.
 
+## Transient 3D field animation (item 1056)
+
+`include/kr/em3d_volumetric_anim.hpp` and `src/em3d_volumetric_anim.cpp` supply the
+`Em3dVolumetricAnimator` library. Give it a checked field mesh, the Studio texture and
+triangles from `studio::bake` for the same board, the excitation frequency in Hz and a
+short title. Use the field mesh coordinates in micrometres. Z increases into the board
+from the top copper surface. The camera and the component boxes use these axes.
+
+Use `FdtdRequest::observe` to copy solver step n. At step n + 1, call
+`capture(mesh, copy, current)`. The time of the frame is n times the solver time step.
+At each cell centre, the animator averages the four parallel E edges. It averages
+the two opposite H faces at both half steps about that time. Run one extra step for
+the last frame. For data that already have a common time and position, use `append`.
+Supply all six components per cell in X, Y, Z order with X fastest. The caller must
+verify that the board, excitation and samples belong to the same run. The plane
+magnitudes in a field slice cannot supply the vector components.
+
+Use `seek` for a frame index or `scrub` for time in ns. Between samples the display
+holds the previous sample. Outside the interval it holds the nearest end sample.
+Call `play(true)` and supply one `tick` per host frame. The rates are 0.25, 0.5, 1,
+2 and 4 samples per tick. Reduced motion stops automatic playback. Manual selection
+remains available. The loop control applies to playback in the host.
+
+`render` returns RGBA pixels and the arrows before the depth test. The perspective
+camera uses the vertical field of view between the display bars. Each ray stops at
+the nearest board or component surface. The renderer uses the Studio mask, copper
+relief normals, pad openings and ink locations. It integrates emission and absorption
+over the distance in each cell and inserts the nearest arrow at its depth. Set the
+three lattice strides in cells and the arrow threshold in dB.
+
+The scale uses 20 log10 of the amplitude ratio for E and H. For the magnitude of
+the instantaneous Poynting vector E cross H, it uses 10 log10 of the power ratio.
+The default range is -55 to 0 dB. The legend identifies the reference in V/m, A/m or
+W/m^2. Supply a positive reference or use the peak of the selected field across all
+frames. A zero peak for the series prevents display. A sample below the display
+floor shows the board without a field overlay.
+
+`export_animation` writes the recorded samples in order to a new directory. It writes
+RGBA PNG files, a repeating APNG named `animation.png` and `manifest.json`. The APNG
+uses a constant display rate of 1 to 1000 frames per second. The manifest gives the
+physical time, all three peaks and the PNG SHA-256 for each sample. It also gives the
+camera, excitation and display settings. The renderer accepts 320 to 4096 columns,
+160 to 2160 rows and 1 to 64 workers. Keep space for six doubles per cell per frame
+in memory and two copies of the image data on disk. The PNG streams use stored blocks.
+No codec, network service or GUI is necessary.
+
+`tests/test_em3d_volumetric_anim.cpp` checks a 2.4 GHz board pulse, wave propagation
+in a long guide, field alignment, playback, depth, invalid inputs and export bytes.
+
 ## Simulation triage and sweep budget (item 565)
 
 `include/kr/em3d_regime.hpp` and `src/em3d_regime.cpp` select a method for one net, loop or connector.
