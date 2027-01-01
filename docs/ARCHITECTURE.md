@@ -7901,6 +7901,19 @@ The serial and parallel cleanup checks keep these contacts when they remove vias
 The connection count, pad reasons and `--explain-unrouted` use these contacts.
 The search and repair passes keep their original grid nodes.
 
+**Physical layer costs (item 909).** `src/layer_direction_profile.cpp` parses the project
+object and the `router_profile` field in `src/routing_plan.cpp` with the same strict schema.
+`src/native_plan.cpp` also checks the native copper stack.
+The profile accepts only canonical copper names. Each name must occur once in the input.
+The grid binds names in physical order before it computes costs.
+`src/router_grid.cpp` multiplies the resolved via cost and builds eight costs per layer.
+Avoidance multiplies the planar cost after the split-plane and layer rules.
+The optional global graph uses the horizontal and vertical entries.
+Only the fine grid distinguishes the two diagonal axes.
+These costs guide search. They do not constrain later cleanup or change the exact verifier.
+Without a profile the grid uses the original arithmetic.
+`src/native_checkpoint.cpp` includes the effective profile in the resume checks.
+
 **Plane fan-out.** A net passed to `--skip-net` that has a DSN `plane` (a copper pour KiCad
 exported) isn't routed as a tree. Each of its pads with no copper on one of its pour layers gets
 an independent connection instead: a search from the pad to any legal via site within

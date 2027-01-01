@@ -21,6 +21,7 @@
 
 #include "kr/board.hpp"
 #include "kr/copper_legalize.hpp"
+#include "kr/layer_direction_profile.hpp"
 #include "kr/bus_guidance.hpp"
 #include "kr/gate_loop.hpp"
 #include "kr/gpu_capability.hpp"
@@ -255,6 +256,7 @@ struct RouterOptions {
     long long yield_stop_exp_per_cleared = 40'000'000LL;
     double via_cost = 0;              // 0 = automatic (in grid steps)
     double bend_cost = 0.25;
+    std::optional<LayerDirectionProfile> router_profile;
     double layer_direction_cost = 0;  // extra cost (x step) against a layer's preferred direction: even layers horizontal, odd vertical          // extra cost per direction change (grid steps)
     double astar_weight = 1.0;        // heuristic weight (>1 = faster, slightly less optimal)
     // Plan item 23: skip a connection's fallback search when it can only fail as the window

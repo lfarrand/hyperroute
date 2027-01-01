@@ -458,6 +458,8 @@ Options:
   --strict-sizes         explicitly enforce strict board/DRU sizes with zero fab-floor escalation
                          (default; conflicts with --fab-tier)
   --threads N            worker threads (default: all cores; output is the same for any N)
+  --layer-dir LAYER=DIR  prefer H, V, 45, 135 or ANY on a physical copper layer (repeatable)
+  --router-profile FILE  load project routing weights and directions from strict JSON
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
@@ -1007,6 +1009,7 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     RoutingPlan plan;
     plan.schema_version = kRoutingPlanSchemaVersion;
     const bool has_planes = opt.auto_planes || !opt.plane_specs.empty() || opt.power_stage_pours || !opt.zone_families.empty();
+    plan.router_profile = opt.router_profile;
     plan.name = has_planes ? "power-plane-autoroute" : "default-autoroute";
     plan.fab_tier = opt.escalation.fab_tier;
     plan.no_neckdown_classes = opt.no_neckdown_classes;
@@ -4367,6 +4370,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
     std::string sch_in;
     std::string sch_out;
     std::string sch_sync;
+    std::vector<std::string> layer_directions;
+    std::string router_profile_file;
     bool pour_layer_cost = false;
     std::string query_spec;
     bool seed_plan = false, seed_conflict = false, approval_conflict = false;
@@ -5539,6 +5544,23 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             fab_profile = loaded.profile;
             continue;
         }
+        if (a == "--layer-dir") {
+            if (++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: --layer-dir needs LAYER=H|V|45|135|ANY\n";
+                return kExitUsage;
+            }
+            layer_directions.push_back(args[i]);
+            continue;
+        }
+        if (a == "--router-profile") {
+            if (!router_profile_file.empty() || ++i >= args.size() || args[i].empty() || args[i].starts_with('-')) {
+                err << "error: specify --router-profile once with a JSON file path\n";
+                return kExitUsage;
+            }
+            router_profile_file = args[i];
+            list_file_inputs.emplace_back(router_profile_file);
+            continue;
+        }
         if (a == "--layer-direction-cost") {
             if (!need(v, 0, 10)) return kExitUsage;
             opt.layer_direction_cost = v;
@@ -6704,6 +6726,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: Use --audit-cuts alone or with a route output.\n";
         return kExitUsage;
     }
+    if (!router_profile_file.empty() || !layer_directions.empty()) {
+        try {
+            auto profile = LayerDirectionProfile::project(router_profile_file.empty() ? "{}" : read_file(router_profile_file));
+            for (const auto& spec : layer_directions) profile.set_direction(spec);
+            opt.router_profile = std::move(profile);
+        } catch (const std::exception& e) {
+            err << "error: --router-profile or --layer-dir: " << e.what() << "\n";
+            return kExitUsage;
+        }
+    }
     if (placer_gpu) {
         if (place_only || !reuse_file.empty() || !layout_templates_file.empty() || opt.time_limit_s > 0 ||
             (place_rounds_set && place_rounds != 1) ||
@@ -7325,6 +7357,16 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         return kExitUsage;
     }
     auto apply_plan_rules = [&](RoutingPlan& plan) {
+        if (plan.router_profile) {
+            if (!router_profile_file.empty()) {
+                err << "error: use either --router-profile or the plan's router_profile\n";
+                return false;
+            }
+            for (const auto& spec : layer_directions) plan.router_profile->set_direction(spec);
+            opt.router_profile = plan.router_profile;
+        } else {
+            plan.router_profile = opt.router_profile;
+        }
         if (plan.fab_tier && (strict_sizes_set || fab_tier_set) && *plan.fab_tier != opt.escalation.fab_tier) {
             err << "error: the plan and the command line specify different fab tiers\n";
             return false;
@@ -10063,6 +10105,14 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         }
         if (pcb_in_doc)
             for (const auto& note : restore_track_arcs(board, *pcb_in_doc)) err << "note: " << note << "\n";
+    }
+    if (opt.router_profile) {
+        try {
+            opt.router_profile->bind(board);
+        } catch (const std::invalid_argument& e) {
+            err << "error: router profile: " << e.what() << "\n";
+            return kExitUsage;
+        }
     }
     // Keep the reader refusal and its object before either routing path starts.
     if (board.input) {

@@ -230,6 +230,7 @@ struct JsonValue {
     std::vector<JsonValue> arr_val;
     std::vector<std::string> obj_keys;
     std::vector<JsonValue> obj_vals;
+    std::string_view source;  // Original field bytes for nested strict schemas.
     std::size_t line = 1;
     std::size_t col = 1;
 };
@@ -547,7 +548,9 @@ private:
                 }
                 advance();
                 JsonValue val;
+                const auto start = pos_;
                 if (!parse_value(val, child_path, depth + 1, errors)) return false;
+                val.source = in_.substr(start, pos_ - start);
                 out.obj_keys.push_back(std::move(key));
                 out.obj_vals.push_back(std::move(val));
                 skip_ws();
@@ -5800,6 +5803,12 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
             parse_protection_checks(v, res.plan.protection_checks, res.errors);
         } else if (k == "rail_voltages") {
             parse_rail_voltages(v, res.plan, res.errors);
+        } else if (k == "router_profile") {
+            try {
+                res.plan.router_profile = LayerDirectionProfile::project(v.source);
+            } catch (const std::invalid_argument& e) {
+                push_err(res.errors, k, e.what(), &v);
+            }
         } else if (k == "passive_margins") {
             parse_passive_margins(v, res.plan, res.errors);
         } else if (k == "pdn_rails") {
@@ -5835,7 +5844,7 @@ PlanParseResult parse_routing_plan_json(std::string_view json_text) {
                               "sense_taps", "decoupling_loops", "channels", "zone_families",
                               "no_neckdown_classes", "protected_areas", "gate_loops", "protection_checks", "ground_joins",
                               "copper_overlap", "parallel_runs", "xsignals", "xsignal_groups", "xsignal_discoveries",
-                              "rail_voltages", "passive_margins", "pdn_rails", "fail_fast", "stages"});
+                              "rail_voltages", "passive_margins", "pdn_rails", "router_profile", "fail_fast", "stages"});
         }
     }
 
@@ -6102,6 +6111,7 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
         }
         os << "\n  },\n";
     }
+    if (plan.router_profile) os << "  \"router_profile\": " << plan.router_profile->json() << ",\n";
     if (plan.passive_margins) {
         const auto& pm = *plan.passive_margins;
         os << "  \"passive_margins\": {";
@@ -6761,12 +6771,16 @@ std::string serialize_routing_plan_json(const RoutingPlan& plan) {
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan, const RouterOptions& options) {
+    if (options.router_profile)
+        throw std::invalid_argument("the plugin plan cannot represent router_profile");
     if (options.reroute_box)
         throw std::invalid_argument("the plugin plan cannot represent reroute_box");
     return serialize_plugin_routing_plan_json(plan);
 }
 
 std::string serialize_plugin_routing_plan_json(const RoutingPlan& plan) {
+    if (plan.router_profile)
+        throw std::invalid_argument("the plugin plan cannot represent router_profile");
     if (!plan.gate_loops.empty())
         throw std::invalid_argument("the plugin plan cannot represent gate_loops");
     if (!plan.sense_taps.empty() || !plan.decoupling_loops.empty())
@@ -7457,6 +7471,14 @@ PlanExecutionReport RoutingPlanRunner::run_stages(const Board& input, const Rout
     report.plan_name = plan.name;
     report.validation_errors = validate_routing_plan(plan);
     RouterOptions active_options = options_.base_options;
+    if (plan.router_profile) active_options.router_profile = plan.router_profile;
+    if (active_options.router_profile) {
+        try {
+            active_options.router_profile->bind(input);
+        } catch (const std::invalid_argument& e) {
+            push_err(report.validation_errors, "router_profile", e.what());
+        }
+    }
     if (active_options.time_limit_s > 0.0 && !active_options.time_limit_start) {
         active_options.time_limit_start = t_start;
     }
