@@ -21,6 +21,27 @@ struct SearchEfficiencyTest {
         SearchEfficiency profile;
     };
 
+    static void check_refusal() {
+        krtest::BoardSpec spec;
+        spec.w = spec.h = 30000;
+        spec.comps = {{"SMD1", "A", 2000, 2000}, {"SMD1", "B", 28000, 28000}};
+        spec.nets = {{"N", {"A-1", "B-1"}}};
+        const auto board = read_dsn(krtest::make_dsn(spec));
+        RouterOptions o;
+        o.threads = 1;
+        o.grid_um = 100;
+        o.search_mem_mb = 1;
+        GridRouter r(board, detail::with_margin(o), o);
+        RouteResult result;
+        REQUIRE(r.prepare_for_test(result));
+        auto& cx = r.ctx_.front();
+        r.hard_ = false;
+        r.route_net(cx, 0);
+        REQUIRE(cx.search_mem_refusals > 0);
+        CHECK(r.states_[0].routed == 0);
+        CHECK(r.states_[0].unreachable == std::vector<uint8_t>{0, 0});
+    }
+
     static Result run(Layout layout, RouterOptions o, int side = 200) {
         krtest::BoardSpec spec;
         spec.w = spec.h = side * 100;
@@ -28,6 +49,7 @@ struct SearchEfficiencyTest {
         spec.nets = {{"N", {"A-1", "B-1"}}};
         const auto board = read_dsn(krtest::make_dsn(spec));
         o.grid_um = 100;
+        if (layout == Edge) o.edge_clearance_um = 100;
         o.threads = 1;
         GridRouter r(board, detail::with_margin(o), o);
         RouteResult result;
@@ -38,7 +60,7 @@ struct SearchEfficiencyTest {
         cx.no_heur = true;
         cx.forbid_vias = layout != Bridge;
         const int w = r.nx_, h = r.ny_, y = h / 2;
-        const int sx = 12, tx = layout == Edge ? w - 6 : w - 13;
+        const int sx = 12, tx = layout == Edge ? w - 8 : w - 13;
         auto node = [&](int i, int j) { return static_cast<int>(r.idx(0, i, j)); };
         const int start = node(sx, layout == Diagonal ? 12 : y);
         const int goal = node(tx, layout == Diagonal ? h - 13 : y);
@@ -69,8 +91,9 @@ struct SearchEfficiencyTest {
             found = r.search(cx, 0, seeds, {}, 0, 0, w - 1, h - 1, path);
         }
         if (found) {
-            REQUIRE(path.front() == start);
-            REQUIRE(path.back() == goal);
+            const bool reversed = layout == Edge && o.crowded_source;
+            REQUIRE(path.front() == (reversed ? goal : start));
+            REQUIRE(path.back() == (reversed ? start : goal));
             for (int n : path) REQUIRE(cx.forbid.get_idx(n) != cx.forbid_gen);
         }
         if (o.search_mem_mb && !cx.search_mem_windows && !cx.search_mem_refusals) {
@@ -99,6 +122,7 @@ TEST_CASE("Strict A* starts inside a closed target box", "[search_efficiency]") 
     CHECK(reversed.profile.crowded_source_reversals == 1);
     CHECK(normal.expansions > 10000);
     CHECK(reversed.expansions * 100 < normal.expansions);
+    REQUIRE(Probe::run(Probe::Edge, RouterOptions{}).found);
     const auto edge = Probe::run(Probe::Edge, o);
     REQUIRE(edge.found);
     CHECK(edge.profile.crowded_source_reversals == 1);
@@ -164,6 +188,7 @@ TEST_CASE("The memory limit compresses headings before it clips the window", "[s
     CHECK(refused.expansions == 0);
     CHECK(refused.profile.search_mem_refusals == 1);
     CHECK(refused.profile.search_peak_bytes == 0);
+    Probe::check_refusal();
 }
 
 TEST_CASE("Search controls keep identical sessions on one, four and sixteen threads", "[search_efficiency]") {
