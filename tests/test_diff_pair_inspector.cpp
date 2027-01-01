@@ -15,6 +15,7 @@
 
 #include "kr/cli.hpp"
 #include "kr/diff_pair_inspector.hpp"
+#include "kr/dynamic_phase_hud.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/kicad_rule_support.hpp"
 #include "native_plan.hpp"
@@ -1061,6 +1062,7 @@ TEST_CASE("Distinguish estimated analytical delay from partially and fully calib
 
     DiffPairInspectOptions model;
     model.model_solder_mask = true;
+    model.dynamic_phase = PhaseLimits{25000, 1, 1};
     model.via_return_diameter_um = 800.0;
     const auto loaded = inspect_diff_pair(pcb_est, intent, nullptr, model);
     REQUIRE(loaded.delay_available);
@@ -1088,6 +1090,10 @@ TEST_CASE("Distinguish estimated analytical delay from partially and fully calib
     const double expected = 0.5e12 * (l / 50 + c * 50);
     CHECK(*tr.via_delay_ps == Approx(expected));
     CHECK(loaded.delay_p.via_delay_ps == Approx(expected));
+    REQUIRE(loaded.dynamic_phase->status == CheckStatus::Pass);
+    CHECK(loaded.dynamic_phase->delay_p_ps == Approx(loaded.delay_p.copper_delay_ps + expected));
+    CHECK(loaded.dynamic_phase->worst_time.start_layer_p == "F.Cu");
+    CHECK(loaded.dynamic_phase->worst_time.end_layer_p == "B.Cu");
     CHECK(loaded.delay_uncertainty_percent == 20.0);
     model.via_return_diameter_um = 250.0;
     CHECK_FALSE(inspect_diff_pair(pcb_est, intent, nullptr, model).delay_available);
@@ -2012,4 +2018,124 @@ TEST_CASE("Trunk width, breakout length and narrow leg limits: pass and fail", "
         CHECK(r_fail.check_trunk_and_breakout.status == CheckStatus::Fail);
         CHECK(has_finding(r_fail, "breakout_length_exceeded"));
     }
+}
+
+TEST_CASE("An exact window finds both signs of a bend that cancels at the load", "[item876]") {
+    DiffPairInspectOptions options;
+    options.dynamic_phase = PhaseLimits{1000, 1, 500};
+    for (bool inverse : {false, true}) {
+        const auto board = read_kicad_pcb(make_opposing_bend_board(true, inverse).build());
+        for (double step : {25., 100000.}) {
+            options.sample_step_um = step;
+            const auto report = inspect_diff_pair_by_name(board, "S_BEND", nullptr, options);
+            REQUIRE(report.dynamic_phase);
+            const auto& phase = *report.dynamic_phase;
+            INFO(phase.reason);
+            REQUIRE(phase.status == CheckStatus::Fail);
+            CHECK(report.overall_status == CheckStatus::Fail);
+            CHECK(phase.delay_p_ps == Approx(phase.delay_n_ps));
+            CHECK(phase.static_um == Approx(0).margin(1e-8));
+            CHECK(phase.worst_length.delta_um == Approx(inverse ? -800. : 800.));
+            CHECK(phase.worst_length.start_um == Approx(6400));
+            CHECK(phase.worst_length.end_um == Approx(7400));
+            CHECK(phase.worst_length.start_p.x == Approx(11400));
+            CHECK(phase.worst_time.start_layer_n == "F.Cu");
+            CHECK(std::abs(phase.worst_time.delta_ps) > 4);
+            const auto json = format_diff_pair_report_json(report);
+            CHECK_THAT(json, ContainsSubstring("\"worst_length\""));
+            CHECK_THAT(json, ContainsSubstring("\"worst_time\""));
+        }
+    }
+    const auto raw = read_kicad_pcb(make_opposing_bend_board(false).build());
+    auto missing = inspect_diff_pair_by_name(raw, "S_BEND", nullptr, options);
+    CHECK(missing.dynamic_phase->status == CheckStatus::Unavailable);
+    CHECK_FALSE(missing.dynamic_phase->reason.empty());
+    CHECK_FALSE(route_timing_hud(*missing.dynamic_phase, {}).delay);
+    CHECK_THAT(format_diff_pair_report_json(missing), ContainsSubstring("\"dynamic_phase\""));
+    auto stack = StackupDelayModel::build(raw);
+    REQUIRE_THROWS(phase_trace(stack, "F.Cu", 200, {}, {1000, 0}));
+    REQUIRE_THROWS(phase_via(stack, "F.Cu", "B.Cu"));
+    options.calibration.emplace().layers = {{"F.Cu", 5, 0, "test"}};
+    const auto calibrated = inspect_diff_pair_by_name(raw, "S_BEND", nullptr, options);
+    CHECK(calibrated.dynamic_phase->worst_time.delta_ps == Approx(4));
+    CHECK(calibrated.dynamic_phase->delay_p_ps == Approx(140));
+    CHECK(calibrated.dynamic_phase->worst_time.start_um == Approx(6400));
+}
+
+TEST_CASE("A shifted window edge and simultaneous steps keep the exact sign", "[item876]") {
+    std::vector<PhaseStation> path;
+    for (const double x : {0., 20., 27., 47.}) {
+        const double n = x == 0 ? 0 : x <= 27 ? 1 : 11;
+        path.push_back({{{x, 0}, "F.Cu", x, x + (x >= 27 ? 7 : 0)}, {{x, 1}, "F.Cu", x, x + n}});
+    }
+    auto phase = check_dynamic_phase(path, {10, 6.8, {}});
+    CHECK(phase.worst_time.start_um == Approx(17));
+    CHECK(phase.worst_time.delta_ps == Approx(6.85));
+    CHECK(phase.worst_time.start_n.x == Approx(17));
+    CHECK(phase.worst_time.end_n.x == Approx(27));
+    path[1].p.step_ps = 5;
+    path[2].n.step_ps = 12;
+    phase = check_dynamic_phase(path, {7, 5, {}});
+    CHECK(phase.worst_time.delta_ps == Approx(-15.5));
+    CHECK(phase.worst_time.side == -1);
+    CHECK(check_dynamic_phase(path, {0, 0, {}}).status == CheckStatus::Unavailable);
+    CHECK(check_dynamic_phase(path, {7, {}, {}}).status == CheckStatus::Unavailable);
+    path.back().p.copper_ps = 0;
+    CHECK(check_dynamic_phase(path, {7, 3, {}}).status == CheckStatus::Unavailable);
+}
+
+TEST_CASE("A series bridge is a point delay and the package overrides apply once", "[item876]") {
+    auto b = make_opposing_bend_board(true);
+    b.pads = {{"J1", "1", 5, 8, "F.Cu", "A_P", {}, 10}, {"J1", "2", 5, 8.4, "F.Cu", "A_N", {}, 2},
+              {"R1", "1", 9, 8, "F.Cu", "A_P", {}, {}}, {"R2", "1", 9, 8.4, "F.Cu", "A_N", {}, {}},
+              {"R1", "2", 11, 8, "F.Cu", "B_P", {}, {}}, {"R2", "2", 11, 8.4, "F.Cu", "B_N", {}, {}},
+              {"J2", "1", 18, 8, "F.Cu", "B_P", {}, 3}, {"J2", "2", 18, 8.4, "F.Cu", "B_N", {}, 3}};
+    b.segs = {{5, 8, 9, 8, 0.2, "F.Cu", "A_P"}, {5, 8.4, 9, 8.4, 0.2, "F.Cu", "A_N"},
+              {11, 8, 18, 8, 0.2, "F.Cu", "B_P"}, {11, 8.4, 18, 8.4, 0.2, "F.Cu", "B_N"}};
+    PairDelayCalibration cal;
+    cal.layers = {{"F.Cu", 5, 0, "test"}};
+    b.props = {encode_layer_delay_calibration_property(cal)};
+    auto pcb = read_kicad_pcb(b.build());
+    XSignalSpec p, n;
+    p.name = "P";
+    n.name = "N";
+    p.start_pin = "J1-1";
+    p.end_pin = "J2-1";
+    n.start_pin = "J1-2";
+    n.end_pin = "J2-2";
+    p.start_package_delay_ps = 0;
+    p.series_components.push_back({"R1", "resistor", "1", "2", 7});
+    n.series_components.push_back({"R2", "resistor", "1", "2", 1});
+    const PhaseLimits limits{1000, 5, {}};
+    const auto phase = inspect_xsignal_phase(pcb, p, n, limits);
+    INFO(phase.reason);
+    REQUIRE(phase.status == CheckStatus::Fail);
+    CHECK(phase.delay_p_ps == Approx(65));
+    CHECK(phase.delay_n_ps == Approx(61));
+    CHECK(phase.worst_time.delta_ps == Approx(6));
+    CHECK(phase.worst_time.start_um == Approx(3000));
+    CHECK(phase.worst_time.start_p.x == Approx(8000));
+    p.series_components[0].propagation_delay_ps.reset();
+    CHECK(inspect_xsignal_phase(pcb, p, n, limits).status == CheckStatus::Unavailable);
+}
+
+TEST_CASE("The limiting measurement sets the phase unit and the color", "[item876]") {
+    RouteTimingLimits limits;
+    limits.dynamic = {100, {}, 10};
+    limits.static_um = 11;
+    const std::vector<PhaseStation> path = {
+        {{{0, 0}, "F.Cu"}, {{0, 1}, "F.Cu"}},
+        {{{105, 0}, "F.Cu", 105, 50}, {{95, 1}, "F.Cu", 95, 49}}};
+    const auto phase = check_dynamic_phase(path, limits.dynamic);
+    const auto hud = route_timing_hud(phase, limits);
+    REQUIRE(hud.dynamic_phase);
+    CHECK(hud.dynamic_phase->unit == TimingUnit::Micrometres);
+    CHECK(hud.dynamic_phase->color == TimingColor::Yellow);
+    limits.dynamic.tolerance_ps = 0.1;
+    CHECK(route_timing_hud(phase, limits).dynamic_phase->color == TimingColor::Red);
+    limits.dynamic.tolerance_ps = -1;
+    CHECK(route_timing_hud(phase, limits).dynamic_phase->color == TimingColor::Unavailable);
+    TimingHud unavailable{};
+    unavailable.delay.color = TimingColor::Unavailable;
+    CHECK_FALSE(unavailable.passes());
 }

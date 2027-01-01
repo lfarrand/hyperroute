@@ -1736,3 +1736,25 @@ TEST_CASE_METHOD(Workspace, "Studio dock shows only the latest revision and canc
     wait();
     CHECK_FALSE(std::filesystem::exists(file));
 }
+
+TEST_CASE_METHOD(Workspace, "The canvas draws four timing bars with status labels", "[gui_workspace][item876]") {
+    app.sync_theme();
+    ImGui::NewFrame();
+    auto& draw = *ImGui::GetForegroundDrawList();
+    kr::detail::draw_route_timing(draw, {}, app.tokens(), {});
+    const int empty = draw.VtxBuffer.Size;
+    REQUIRE(empty > 0);
+    kr::RouteTimingHud hud;
+    hud.delay = kr::TimingMeter{10, 15, kr::TimingColor::Green};
+    hud.relative = kr::TimingMeter{9, 10, kr::TimingColor::Yellow};
+    hud.static_phase = kr::TimingMeter{3, 2, kr::TimingColor::Red, kr::TimingUnit::Micrometres};
+    hud.dynamic_phase = kr::TimingMeter{0, 0, kr::TimingColor::Green};
+    kr::detail::draw_route_timing(draw, {0, 200}, app.tokens(), hud);
+    REQUIRE(draw.VtxBuffer.Size > empty);
+    for (const auto& token : {app.tokens().status_ok_fg, app.tokens().status_warn_fg, app.tokens().status_error_fg}) {
+        const auto color = ImGui::ColorConvertFloat4ToU32({token.r, token.g, token.b, token.a});
+        CHECK(std::any_of(draw.VtxBuffer.begin() + empty, draw.VtxBuffer.end(),
+                          [&](const ImDrawVert& v) { return v.col == color; }));
+    }
+    ImGui::Render();
+}

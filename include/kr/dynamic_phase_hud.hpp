@@ -38,7 +38,7 @@ struct PhaseReport {
 // route uses its entire extent. Windows are (start,end] plus the source at 0.
 PhaseReport rolling_phase(std::span<const PhaseStep>, double window_um);
 
-enum class TimingColor { Green, Yellow, Red };
+enum class TimingColor { Green, Yellow, Red, Unavailable };
 enum class TimingUnit { Picoseconds, Micrometres };
 struct TimingMeter {
     double used = 0, limit = 0;
@@ -60,5 +60,21 @@ struct TimingHud {
 // Delay and relative meters show the worse leg. Phase meters show the more
 // heavily used of the length and time budgets, in the corresponding units.
 TimingHud timing_hud(std::span<const PhaseStep>, const TimingLimits&, double reference_ps);
+
+// Use the declared series order and the package limits of the two xSignals.
+DynamicPhase inspect_xsignal_phase(const KiCadPcb& pcb, const XSignalSpec& p, const XSignalSpec& n,
+                                  const PhaseLimits& limits);
+
+struct RouteTimingLimits {
+    std::optional<double> max_ps, target_ps, relative_ps, static_ps, static_um;
+    PhaseLimits dynamic{5000, {}, {}};
+};
+
+struct RouteTimingHud {
+    DynamicPhase phase;
+    std::optional<TimingMeter> delay, relative, static_phase, dynamic_phase;
+};
+
+RouteTimingHud route_timing_hud(const DynamicPhase& phase, const RouteTimingLimits& limits);
 
 } // namespace kr

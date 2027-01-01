@@ -20,6 +20,7 @@
 #include <string_view>
 #include <vector>
 
+#include "kr/phase_path.hpp"
 #include "kr/geometry.hpp"
 #include "kr/kicad_pcb.hpp"
 #include "kr/zone_fill_check.hpp"
@@ -27,13 +28,6 @@
 namespace kr {
 
 constexpr int kDiffPairReportSchemaVersion = 1;
-
-enum class CheckStatus {
-    Pass,
-    Fail,
-    Unavailable,
-    Deferred,
-};
 
 const char* check_status_name(CheckStatus status);
 
@@ -118,6 +112,7 @@ struct DiffPairInspectOptions {
     // Set the effective return diameter to include the via barrel mismatch delay.
     std::optional<double> via_return_diameter_um;
     double via_reference_impedance_ohm = 50.0;
+    std::optional<PhaseLimits> dynamic_phase;
 };
 
 struct CheckResult {
@@ -394,6 +389,9 @@ struct DiffPairInspectReport {
     double max_breakout_distance_um = 0.0;
     double max_narrow_leg_length_um = 0.0;
     std::vector<SkewProfileSample> skew_profile;
+    // Keep the exact stations separate from the display samples.
+    std::vector<PhaseStation> phase_path;
+    std::optional<DynamicPhase> dynamic_phase;
 
     // Delay & skew model outputs.
     bool delay_available = false;

@@ -1340,6 +1340,42 @@ polygons and uses a convex envelope for custom pads. The 16 ms target
 applies to a copper update. Board loading, drawing, route checks and file
 output take additional time. Refill the zones and run DRC in KiCad before
 you release the board.
+### Read the pair timing bars
+
+Select **Route** and **Pair**. Start on the positive net. Move the pointer along
+a clear path. The canvas shows the proposed route to the pointer, including the
+source and load package delays. A blocked preview clears the readings.
+
+| Bar | Measurement |
+| --- | --- |
+| Delay | The larger propagation delay of the two legs. |
+| Group error | The larger absolute difference from the match group target. |
+| Static skew | The difference between the two legs at the load. |
+| Window skew | The largest local difference in a moving window. Opposite bends can cancel at the load and still exceed this limit. |
+
+The bar shows the magnitude and the limit. **OK** is green below 80 percent.
+**Near** is yellow from 80 percent through the limit. **Over** is red above
+the limit. Zero error passes a zero limit. If time and length limits apply,
+the bar shows the higher use of the two limits. The inspector reports signed
+values. A positive value means that the positive leg is longer or later.
+
+Supply a physical stackup with dielectric data or a delay calibration for each
+used layer and transition. Use the same pair name in the two xSignals. Set
+their maximum delay, the group target and tolerance, and the pair skew limits.
+Use one declared delay for each series component on each leg. The two legs
+must have the same number of series components. A missing input or limit gives
+**Unavailable** for the affected reading. An unavailable result is not a pass.
+
+The window is 5000 um unless you set a board property. For example, use
+`hyperroute.phase_window_um.DATA_P` with value `2500` for a 2.5 mm window
+on the positive net `DATA_P`. The window uses the mean copper distance along
+the legs. A shorter pair uses its full length. A window includes its end and
+excludes its start, except at the source. By default the window uses the
+static skew limits. Use `hyperroute.phase_limit_ps.DATA_P` or
+`hyperroute.phase_limit_um.DATA_P` to change the applicable window limits.
+Use a positive window length and nonnegative limits. The bars give guidance
+only. Check the completed pair before release.
+
 ### Automated screenshots and options
 
 Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.

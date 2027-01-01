@@ -473,6 +473,7 @@ struct ElementaryPiece {
 };
 
 struct ViaEvent {
+    double length_um = 0;
     double dist_um = 0.0;
     double delay_ps = 0.0;
     bool delay_ready = false;
@@ -608,6 +609,9 @@ double compute_via_barrel_delay_ps(const KiCadStackup& stackup, const RoutedViaT
         if (d->thickness_um && *d->thickness_um > 0.0 && d->epsilon_r && *d->epsilon_r >= 1.0) {
             h_sum += *d->thickness_um;
             er_num += (*d->thickness_um) * (*d->epsilon_r);
+        } else if (options.dynamic_phase) {
+            unavail_reason = "Supply the thickness and permittivity of each via dielectric.";
+            return -1.0;
         }
     }
     if (h_sum <= kEpsUm) {
@@ -933,6 +937,7 @@ void analyze_leg(const KiCadPcb& pcb, const RoutedPairLeg& leg, const RoutedPair
     for (const auto& vt : leg.vias) {
         ViaEvent ve;
         ve.dist_um = vt.dist_along_leg_um;
+        ve.length_um = vt.barrel_length_um.value_or(0);
         ve.from_layer = vt.from_layer;
         ve.to_layer = vt.to_layer;
         ve.pos_um = vt.position_um;
@@ -1092,7 +1097,8 @@ void build_wavefront_skew_profile(const LegAnalysis& la_p, const LegAnalysis& la
                                   const DiffPairInspectOptions& options, bool delay_available,
                                   std::vector<SkewProfileSample>& profile_out,
                                   PeakMismatchLocation& peak_len_out,
-                                  PeakMismatchLocation& peak_delay_out) {
+                                  PeakMismatchLocation& peak_delay_out,
+                                  std::vector<PhaseStation>& path) {
     struct MatchInterval {
         double sp0 = 0.0;
         double sp1 = 0.0;
@@ -1200,6 +1206,57 @@ void build_wavefront_skew_profile(const LegAnalysis& la_p, const LegAnalysis& la
         ++vi_idx;
     }
     push_anchor(la_p.copper_length_um, la_n.copper_length_um, false);
+
+    if (options.dynamic_phase && delay_available) {
+        // Split both legs at every change of slope. A display sample can miss a short bend.
+        std::size_t vp = 0, vn = 0;
+        auto leg_at = [](const LegAnalysis& leg, double d, std::size_t& via) {
+            auto it = std::lower_bound(leg.pieces.begin(), leg.pieces.end(), d,
+                [](const ElementaryPiece& pc, double x) { return pc.end_dist_um < x; });
+            if (it == leg.pieces.end()) --it;
+            const double f = std::clamp((d - it->start_dist_um) / it->length_um, 0.0, 1.0);
+            PhaseLeg value{it->start_um + (it->end_um - it->start_um) * f, it->layer, d,
+                           std::lerp(it->start_delay_ps, it->end_delay_ps, f)};
+            while (via < leg.via_events.size() && leg.via_events[via].dist_um <= d + 1e-6) {
+                const auto& event = leg.via_events[via++];
+                value.step_ps += event.delay_ps;
+                value.step_um += event.length_um;
+                value.layer = event.to_layer;
+            }
+            return value;
+        };
+        auto add = [&](double p, double n) {
+            path.push_back({leg_at(la_p, p, vp), leg_at(la_n, n, vn)});
+        };
+        add(0, 0);
+        for (std::size_t i = 1; i < anchors.size(); ++i) {
+            const auto& a = anchors[i - 1];
+            const auto& b = anchors[i];
+            std::vector<double> cuts;
+            auto split = [&](const LegAnalysis& leg, double from, double to) {
+                auto pc = std::upper_bound(leg.pieces.begin(), leg.pieces.end(), from,
+                    [](double x, const ElementaryPiece& piece) { return x < piece.end_dist_um; });
+                for (; pc != leg.pieces.end() && pc->end_dist_um < to; ++pc)
+                    cuts.push_back((pc->end_dist_um - from) / (to - from));
+            };
+            split(la_p, a.sp, b.sp);
+            split(la_n, a.sn, b.sn);
+            std::sort(cuts.begin(), cuts.end());
+            for (auto u : cuts) {
+                const double p = std::lerp(a.sp, b.sp, u), n = std::lerp(a.sn, b.sn, u);
+                if (p + n > 2 * path.back().distance_um() && p + n < b.sp + b.sn) add(p, n);
+            }
+            add(b.sp, b.sn);
+        }
+        path.front().p.step_ps += la_p.source_pkg_delay_ps;
+        path.front().n.step_ps += la_n.source_pkg_delay_ps;
+        path.front().p.step_um += la_p.source_pkg_len_um;
+        path.front().n.step_um += la_n.source_pkg_len_um;
+        path.back().p.step_ps += la_p.load_pkg_delay_ps;
+        path.back().n.step_ps += la_n.load_pkg_delay_ps;
+        path.back().p.step_um += la_p.load_pkg_len_um;
+        path.back().n.step_um += la_n.load_pkg_len_um;
+    }
 
     // Sample monotonically across consecutive anchors.
     const double step = std::max(25.0, options.sample_step_um);
@@ -2212,6 +2269,7 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
     const RoutedPairView view = inspect_routed_diff_pair(pcb, intent, rules);
     rep.intent = view.intent;
     rep.geometry_complete = view.geometry_complete;
+    if (options.dynamic_phase) rep.dynamic_phase.emplace().reason = "The pair is incomplete.";
 
     // Effective user budgets (options override intent, which overrides rules).
     rep.edge_rate_ps = options.edge_rate_ps ? options.edge_rate_ps : rep.intent.budgets.edge_rate_ps;
@@ -2508,7 +2566,11 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
 
     // 6. Monotone wavefront signed-skew profile and peak local mismatch (opposing-bend cancellation).
     build_wavefront_skew_profile(la_p, la_n, options, rep.delay_available, rep.skew_profile,
-                                 rep.peak_local_length_mismatch, rep.peak_local_delay_skew);
+                                 rep.peak_local_length_mismatch, rep.peak_local_delay_skew, rep.phase_path);
+    if (options.dynamic_phase) {
+        if (rep.delay_available) rep.dynamic_phase = check_dynamic_phase(rep.phase_path, *options.dynamic_phase);
+        else rep.dynamic_phase->reason = rep.delay_unavailable_reason;
+    }
 
     // 7. Model assumptions (explicit, transparent, deterministic).
     push_unique(rep.model_assumptions, "signed skew convention is P minus N (positive means P is longer/later)");
@@ -2965,7 +3027,8 @@ DiffPairInspectReport inspect_diff_pair(const KiCadPcb& pcb, const DiffPairInten
         if (ck->status == CheckStatus::Fail) any_fail = true;
         if (ck->status == CheckStatus::Pass) any_pass = true;
     }
-    bool unassessed = false;
+    bool unassessed = rep.dynamic_phase && rep.dynamic_phase->status == CheckStatus::Unavailable;
+    if (rep.dynamic_phase && rep.dynamic_phase->status == CheckStatus::Fail) any_fail = true;
     for (const auto& total : rep.uncoupled_totals) {
         if (total.check.status == CheckStatus::Fail) any_fail = true;
         if (total.check.status == CheckStatus::Unavailable) unassessed = true;
@@ -3385,6 +3448,31 @@ std::string format_diff_pair_report_json(const DiffPairInspectReport& r) {
           << ", \"source\": " << json_escape(lp.source) << "}";
     }
     o << (r.layer_propagation.empty() ? "]" : "\n    ]") << "\n  },\n";
+
+    if (r.dynamic_phase) {
+        const auto& phase = *r.dynamic_phase;
+        o << "  \"dynamic_phase\": {\"status\": " << json_escape(check_status_name(phase.status))
+          << ", \"reason\": " << json_escape(phase.reason);
+        auto window = [&](const char* name, const PhaseWindow& w) {
+            o << ", " << json_escape(name) << ": {\"start_um\": " << json_num(w.start_um, 9)
+              << ", \"end_um\": " << json_num(w.end_um, 9) << ", \"side\": " << w.side
+              << ", \"delta_ps\": " << json_num(w.delta_ps, 9) << ", \"delta_um\": " << json_num(w.delta_um, 9);
+            auto location = [&](const char* key, Vec2 pos, const std::string& layer) {
+                o << ", " << json_escape(key) << ": {\"layer\": " << json_escape(layer)
+                  << ", \"x_um\": " << json_num(pos.x, 9) << ", \"y_um\": " << json_num(pos.y, 9) << "}";
+            };
+            location("start_p", w.start_p, w.start_layer_p);
+            location("start_n", w.start_n, w.start_layer_n);
+            location("end_p", w.end_p, w.end_layer_p);
+            location("end_n", w.end_n, w.end_layer_n);
+            o << "}";
+        };
+        if (phase.worst_time.end_um > 0) {
+            window("worst_time", phase.worst_time);
+            window("worst_length", phase.worst_length);
+        }
+        o << "},\n";
+    }
 
     // Impedance section.
     o << "  \"impedance\": {\n"

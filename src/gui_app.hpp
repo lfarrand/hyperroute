@@ -45,6 +45,7 @@
 namespace kr {
 
 namespace detail {
+void draw_route_timing(ImDrawList& draw, ImVec2 origin, const GuiThemeTokens& tokens, const RouteTimingHud& hud);
 GuiOnboardingWizard::Check ipc_check(bool install, const std::filesystem::path& resources,
                                      const std::filesystem::path& command, const std::filesystem::path& dest);
 }

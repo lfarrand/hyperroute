@@ -196,6 +196,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `diff_pair_router` | Native KiCad coupled differential-pair and paired-via router (`include/kr/diff_pair_router.hpp`, `src/diff_pair_router.cpp`; plan items 57, 368): deterministic `Joint` coupled-ribbon state-space A* (45° mitred bends and symmetric paired vias) and `LeadAndFollow` pitch-band routing, hard rule-floor and impossible-gap refusal, opt-in trunk width, breakout distance, narrow-leg layer and narrow-share enforcement, atomic pair rip-up and rollback, and final-copper coupling, skew and width-layer metrics. If the coarse grid of a large board gives no path, `search_board_then_windows` searches in three windows around the pads, each with the cell limit of the board (item 386). |
 | `diff_pair_concentric` | `round_diff_pair_bends()` in `include/kr/diff_pair_concentric.hpp` and `src/diff_pair_concentric.cpp` (item 570) is an optional final step on the edits from `route_diff_pairs()`. It fits one centerline arc and offsets the radii by half the pitch. It checks the native 1 nm coordinates, tangents, gap, KiCad radius limit, contacts, clearance, signed skew and both uncoupled length limits. It keeps both original legs if a check fails. The general fillet pass stays separate. |
 | Pair recognition (item 447) | `--list-diff-pairs` uses the native property reader and the name matcher independently. `tools/check_diff_pairs.py` compares their results with KiCad 10.0.9 on temporary boards. The tool checks the scope of each custom gap rule separately. |
+| `dynamic_phase_hud` | Item 876. `include/kr/phase_path.hpp` defines the stations and the result. `src/diff_pair_inspector.cpp` splits each wavefront interval at every boundary on either leg. `include/kr/dynamic_phase_hud.hpp` and `src/dynamic_phase_hud.cpp` use the same window sweep for the bus tuner and the inspector. `include/kr/gui_interactive_router.hpp` and `src/gui_interactive_router.cpp` measure a copy of the pair during each preview. `src/gui_app.hpp` and `src/gui_app.cpp` draw four bars. |
 | `diff_pair_inspector` | Read-only differential-pair delay, signed-skew, impedance, reference-copper, return-via and trunk/breakout inspector (`include/kr/diff_pair_inspector.hpp`, `src/diff_pair_inspector.cpp`; plan items 58, 368): monotone wavefront skew tracking with opposing-bend cancellation, analytical Hammerstad-Jensen microstrip and Cohn stripline models, estimated vs calibrated delay distinction, per-width and per-layer length reporting, trunk/breakout/narrow-leg checks, independent per-check verdicts, and versioned JSON output (`--inspect-diff-pair`). |
 | `diff_channel_audit` | `include/kr/diff_channel_audit.hpp` and `src/diff_channel_audit.cpp` check each differential channel (item 189). The audit follows the P and N pins through series components and each mux state. It checks skew, via balance, polarity, ESD stubs, launch width and reference planes. Both `--inspect-channel` and the board audit use this code. |
 | `fiber_weave` | Item 660. `include/kr/fiber_weave.hpp` and `src/fiber_weave.cpp` estimate pair delay over a periodic ply and preview clearance-checked zig-zags. See [the model limits](#fiber-weave-estimates) and `tests/test_fiber_weave.cpp`. |
@@ -871,6 +872,33 @@ The linear discharge estimate uses the bleed current at the UVLO threshold.
 The proposal identifies the revision and contract by SHA-256.
 `for_review` checks the tree from a private schematic copy and repeats the proof before it returns a schematic `GhostEdit`.
 The host must supply the extraction function and obtain approval through Ghost Fix. The checker never writes project files.
+
+### Dynamic phase and route timing
+
+Set `DiffPairInspectOptions::dynamic_phase` to request the check. If you omit it,
+the existing inspector output stays the same. Use `inspect_xsignal_phase` for two
+xSignals with the same number of series components. The xSignal audit establishes
+the path order. Each hop needs two endpoints per leg. The inspector applies the
+layer rate to each span. A calibrated rate takes priority. The window includes
+each package, series delay and via barrel once at its station. The passive body
+adds no copper distance. The check refuses missing passive times and incomplete
+velocity data. It does not use the default FR4 model of the xSignal audit.
+
+The coordinate is the mean copper distance of the two legs. Between stations the
+cumulative difference is linear. A maximum can occur when either edge touches a
+station. The sweep merges the stations with the stations shifted back by one
+window width. It checks both limits at each delay step. This takes linear time
+after the inspector matches the legs. Equal peaks keep the first window.
+The result gives both leg positions and layers at both edges. A side of -1
+identifies the limit from the left. A side of +1 excludes a source step at
+zero. A side of zero gives the value at the station. The trace model uses the
+inspector's straight spans and arc chords. The sweep is exact for this model.
+
+The HUD uses the proposed edits and removes the superseded copper from a local
+copy. It moves the load to the cursor and keeps the package data. It does not
+write to the board, change route acceptance or read a clock. The cursor test
+uses a clock only to measure the preview cost. Set `KR_TIMING_BENCH=1` and run
+the Catch2 filter `[cursor876]` in a Release build to check the 2 ms limit.
 
 ## Specialty inputs
 

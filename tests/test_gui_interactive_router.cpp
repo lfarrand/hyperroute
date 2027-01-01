@@ -12,8 +12,11 @@
 #include <sstream>
 
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/catch_approx.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
+#include <chrono>
 #include <cmath>
+#include <iostream>
 
 namespace {
 using namespace kr;
@@ -304,7 +307,7 @@ TEST_CASE_METHOD(Files, "The same route changes width at a plated pad", "[canvas
     }
 }
 
-TEST_CASE_METHOD(Files, "Switch the active profile before the last click", "[canvas866]") {
+std::string pair_fixture() {
     const auto front = profile(false);
     const auto back = profile(true);
     auto text = front.stack.to_kicad_pcb(front.region);
@@ -319,7 +322,11 @@ TEST_CASE_METHOD(Files, "Switch the active profile before the last click", "[can
         (gr_rect (start 0 0) (end 22 15) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts")))";
     for (const auto& p : {front, back})
         text += "(property \"RoutingProfile." + p.layer + "\" " + quote_kicad_string(p.to_json()) + ")";
-    text += ")";
+    return text + ")";
+}
+
+TEST_CASE_METHOD(Files, "Switch the active profile before the last click", "[canvas866]") {
+    const auto text = pair_fixture();
     open(text);
     for (bool paired : {false, true}) {
         GuiInteractiveRouter router(doc.snapshot(), {"DATA_P", start.point}, paired);
@@ -335,12 +342,14 @@ TEST_CASE_METHOD(Files, "Switch the active profile before the last click", "[can
         CHECK(b.gap_um == 360);
         const auto& edit = router.preview("F.Cu", finish, {});
         REQUIRE(edit.add_segments.size() == 2);
+        REQUIRE(router.timing().delay);
+        CHECK(router.timing().delay->used > 0);
+        CHECK(router.timing().delay->color == TimingColor::Unavailable);
         CHECK(edit.add_segments[1].start_um.y - edit.add_segments[0].start_um.y == 500);
         router.commit(doc);
         check(text);
     }
 }
-
 TEST_CASE_METHOD(Files, "Trunk preview and history preserve native board bytes", "[trunk][canvas883]") {
     const int count = GENERATE(8, 16);
     krtest::TrunkFixture f(count);
@@ -530,4 +539,137 @@ TEST_CASE_METHOD(Files, "An invalid sketch replaces the complete draft", "[trunk
     CHECK_FALSE(doc.can_undo());
     CHECK(doc.snapshot().design->board == f.text);
 }
+
+std::string timed_pair(double package) {
+    auto text = pair_fixture();
+    auto add = [&](const KiCadBoardProperty& prop) {
+        text.insert(text.rfind(')'), "(property " + quote_kicad_string(prop.key) + " " +
+                                      quote_kicad_string(prop.value) + ")");
+    };
+    PairDelayCalibration cal;
+    cal.layers = {{"F.Cu", 5, 0, "coupon"}};
+    add(encode_layer_delay_calibration_property(cal));
+    add({"hyperroute.phase_window_um.DATA_P", "2500"});
+    DiffPairIntent pair;
+    pair.name = "DATA";
+    pair.net_p = "DATA_P";
+    pair.net_n = "DATA_N";
+    add(encode_pair_intent_property(pair));
+    XSignalGroupSpec group;
+    group.name = "bus";
+    group.xsignal_names = {"P", "N"};
+    group.target_delay_ps = 50;
+    group.tolerance_ps = 12;
+    group.intra_pair_skew_ps = 5;
+    group.time_matching = true;
+    add(encode_xsignal_group_property(group));
+    for (bool pos : {false, true}) {
+        XSignalSpec leg;
+        leg.name = pos ? "P" : "N";
+        leg.start_pin = pos ? "J1-1" : "J1-2";
+        leg.end_pin = pos ? "J2-1" : "J2-2";
+        leg.polarity = pos ? XSignalPolarity::Positive : XSignalPolarity::Negative;
+        leg.diff_pair_name = pair.name;
+        leg.group_name = group.name;
+        leg.start_package_delay_ps = pos ? package : 0;
+        leg.end_package_delay_ps = 0;
+        leg.budget.max_delay_ps = 70;
+        add(encode_xsignal_property(leg));
+    }
+    return text;
+}
+
+TEST_CASE_METHOD(Files, "Live delay and skew bars follow the active pair and clear on refusal", "[item876]") {
+    for (double package : {0., 4., 6.}) {
+        open(timed_pair(package));
+        GuiInteractiveRouter router(doc.snapshot(), {"DATA_P", start.point}, true);
+        for (double x : {13000., 15000., 18000.}) {
+            router.preview("F.Cu", {x, 5000}, {});
+            const auto& hud = router.timing();
+            INFO(hud.phase.reason);
+            REQUIRE(hud.delay);
+            REQUIRE(hud.relative);
+            REQUIRE(hud.static_phase);
+            REQUIRE(hud.dynamic_phase);
+            CHECK(hud.delay->used == Catch::Approx((x - 3000) * 0.005 + package));
+            CHECK(hud.phase.worst_time.end_um == Catch::Approx(2500));
+            const auto light = package == 0 ? TimingColor::Green : package == 4 ? TimingColor::Yellow : TimingColor::Red;
+            CHECK(hud.static_phase->color == light);
+            CHECK(hud.dynamic_phase->color == light);
+            if (package == 0) {
+                const auto motion = x == 13000 ? TimingColor::Green : x == 15000 ? TimingColor::Yellow : TimingColor::Red;
+                CHECK(hud.delay->color == motion);
+                CHECK(hud.relative->color == motion);
+            }
+        }
+        CHECK_THROWS(router.preview("In1.Cu", finish, {}));
+        CHECK_FALSE(router.timing().delay);
+        CHECK_FALSE(doc.can_undo());
+    }
+}
+
+TEST_CASE_METHOD(Files, "Replay the pair cursor trace at one and four threads", "[item876][cursor876]") {
+    using Clock = std::chrono::steady_clock;
+    const auto original = timed_pair(4);
+    std::string reference;
+    auto worst = Clock::duration::zero();
+    for (int workers : {1, 4}) {
+        open(original);
+        GuiInteractiveRouter router(doc.snapshot(), {"DATA_P", start.point}, true, workers);
+        std::ostringstream trace;
+        trace << std::hexfloat;
+        router.preview("F.Cu", {5000, 5000}, {});
+        for (int i = 0; i <= 128; ++i) {
+            const double x = 5200 + 100 * i;
+            const auto before = Clock::now();
+            const auto& edit = router.preview("F.Cu", {x, 5000}, {});
+            const auto& hud = router.timing();
+            worst = std::max(worst, Clock::now() - before);
+            REQUIRE(edit.add_segments.size() == 2);
+            for (const auto& m : {hud.delay, hud.relative, hud.static_phase, hud.dynamic_phase}) {
+                REQUIRE(m);
+                trace << m->used << ' ' << m->limit << ' ' << int(m->color) << '\n';
+            }
+            const auto& window = hud.phase.worst_time;
+            trace << window.start_um << ' ' << window.end_um << ' ' << window.delta_ps << ' ' << window.delta_um << '\n';
+        }
+        router.commit(doc);
+        trace << doc.snapshot().design->board;
+        if (reference.empty()) reference = trace.str();
+        REQUIRE(trace.str() == reference);
+        if (workers == 4) check(original);
+    }
+    if (std::getenv("KR_TIMING_BENCH")) {
+        std::cout << "258 previews, max us " << std::chrono::duration<double, std::micro>(worst).count()
+                  << ", replay " << input_sha256(reference) << '\n';
+        CHECK(worst < std::chrono::milliseconds(2));
+    }
+}
 }  // namespace
+
+TEST_CASE_METHOD(Files, "The reverse route keeps the package and the independent window limit", "[item876]") {
+    auto text = timed_pair(4);
+    text.insert(text.rfind(')'), R"((property "hyperroute.phase_limit_ps.DATA_P" "3")
+                                  (property "hyperroute.phase_limit_um.DATA_P" "10"))");
+    open(text);
+    GuiInteractiveRouter router(doc.snapshot(), {"DATA_P", finish}, true);
+    router.preview("F.Cu", start.point, {});
+    const auto& hud = router.timing();
+    REQUIRE(hud.static_phase);
+    REQUIRE(hud.dynamic_phase);
+    CHECK(hud.static_phase->color == TimingColor::Yellow);
+    CHECK(hud.dynamic_phase->color == TimingColor::Red);
+    CHECK(hud.phase.delay_p_ps == Catch::Approx(79));
+    CHECK(hud.phase.worst_time.start_p.x == Catch::Approx(3000));
+}
+
+TEST_CASE_METHOD(Files, "An invalid phase setting does not change the copper preview", "[item876]") {
+    auto text = pair_fixture();
+    text.insert(text.rfind(')'), R"((property "hyperroute.phase_window_um.DATA_P" "30mm"))");
+    open(text);
+    GuiInteractiveRouter router(doc.snapshot(), {"DATA_P", start.point}, true);
+    REQUIRE(router.preview("F.Cu", finish, {}).add_segments.size() == 2);
+    CHECK_FALSE(router.timing().delay);
+    CHECK(router.timing().phase.status == CheckStatus::Unavailable);
+    CHECK_FALSE(router.timing().phase.reason.empty());
+}

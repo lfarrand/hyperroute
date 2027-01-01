@@ -8,6 +8,7 @@
 #include <string>
 #include <vector>
 
+#include "kr/dynamic_phase_hud.hpp"
 #include "kr/gui_document.hpp"
 #include "kr/incremental_copper_healer.hpp"
 #include "kr/layer_impedance_preview.hpp"
@@ -40,6 +41,7 @@ public:
     impedance::Reading dimensions(const std::string& layer) const;
     const KiCadEditSet& preview(const std::string& layer, Vec2 end, const CanvasRoute& request);
     const zone::IncrementalCopperHealer* copper() const { return draft_ ? copper_.get() : nullptr; }
+    const RouteTimingHud& timing() const { return timing_; }
     void commit(GuiDocument& document);
     // Check the complete set of session tracks against the initial board.
     std::string checked_tracks(std::vector<KiCadSegment> tracks, zone::IncrementalCopperHealer& healer) const;
@@ -59,6 +61,9 @@ private:
     std::unique_ptr<zone::IncrementalCopperHealer> copper_;
     zone::Board fixed_copper_;
     zone::Nm track_clearance_ = 0;
+    struct TimingModel;
+    std::shared_ptr<const TimingModel> timing_model_;
+    RouteTimingHud timing_;
 };
 
 // Draw the root first. Start each child near the end of its parent.

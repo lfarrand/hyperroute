@@ -10,6 +10,7 @@
 #include "kr/zone_fill_check.hpp"
 
 #include <algorithm>
+#include <charconv>
 #include <cmath>
 #include <limits>
 #include <set>
@@ -102,6 +103,121 @@ std::optional<RouteAnchor> route_anchor(const KiCadPcb& pcb, const std::string& 
     return hit;
 }
 
+// Keep the timing inputs separate from the routing model. Copy only the pair
+// and its series nets when the operator starts a route.
+struct GuiInteractiveRouter::TimingModel {
+    KiCadPcb board;
+    DiffPairIntent pair;
+    RouteTimingLimits limits;
+    std::optional<XSignalSpec> p, n;
+    bool valid = true;
+
+    TimingModel(const KiCadPcb& pcb, DiffPairIntent intent, Vec2 start) : pair(std::move(intent)) {
+        for (const auto& declared : read_pair_intents_from_pcb(pcb))
+            if (declared.net_p == pair.net_p && declared.net_n == pair.net_n) pair = declared;
+        if (!resolve_pair_endpoints(pcb, pair)) {
+            valid = false;
+            return;
+        }
+        if (norm(pair.load_p->position_um - start) < 0.001) {
+            std::swap(pair.source_p, pair.load_p);
+            std::swap(pair.source_n, pair.load_n);
+        }
+        std::set<std::string> nets{pair.net_p, pair.net_n};
+        limits.static_ps = pair.budgets.skew_limit_ps;
+        limits.static_um = pair.budgets.skew_limit_um;
+        auto tighten = [](auto& limit, std::optional<double> value) {
+            if (value && (!limit || *value < *limit)) limit = value;
+        };
+        for (const auto& signal : read_xsignals_from_pcb(pcb)) {
+            if (signal.diff_pair_name != pair.name || signal.polarity == XSignalPolarity::SingleEnded) continue;
+            auto& leg = signal.polarity == XSignalPolarity::Positive ? p : n;
+            if (leg) valid = false;
+            leg = signal;
+            for (const auto& part : signal.series_components) {
+                if (const auto* fp = pcb.find_footprint(part.ref))
+                    for (const auto& pad : fp->pads) nets.insert(pad.net_name);
+            }
+            tighten(limits.max_ps, signal.budget.max_delay_ps);
+            tighten(limits.relative_ps, signal.budget.group_tolerance_ps);
+            tighten(limits.static_ps, signal.budget.intra_pair_skew_ps);
+            if (signal.budget.intra_pair_skew_mm) tighten(limits.static_um, *signal.budget.intra_pair_skew_mm * 1000);
+        }
+        if (bool(p) != bool(n)) valid = false;
+        for (const auto& group : read_xsignal_groups_from_pcb(pcb)) {
+            auto member = [&](const auto& leg) {
+                return leg && (leg->group_name == group.name ||
+                    std::ranges::find(group.xsignal_names, leg->name) != group.xsignal_names.end());
+            };
+            if (!member(p) || !member(n)) continue;
+            if (limits.target_ps && group.target_delay_ps && limits.target_ps != group.target_delay_ps) valid = false;
+            if (group.target_delay_ps) limits.target_ps = group.target_delay_ps;
+            tighten(limits.relative_ps, group.tolerance_ps);
+            tighten(limits.static_ps, group.intra_pair_skew_ps);
+            if (group.intra_pair_skew_mm) tighten(limits.static_um, *group.intra_pair_skew_mm * 1000);
+        }
+        limits.dynamic.tolerance_ps = limits.static_ps;
+        limits.dynamic.tolerance_um = limits.static_um;
+        for (const auto& property : pcb.properties) {
+            auto read = [&](const std::string& key, auto& field) {
+                if (property.key != key + pair.net_p) return;
+                const auto* begin = property.value.data();
+                const auto* end = begin + property.value.size();
+                double value = 0;
+                const auto number = std::from_chars(begin, end, value);
+                if (number.ec != std::errc{} || number.ptr != end || !std::isfinite(value) || value < 0)
+                    valid = false;
+                else field = value;
+            };
+            read("hyperroute.phase_window_um.", limits.dynamic.window_um);
+            read("hyperroute.phase_limit_ps.", limits.dynamic.tolerance_ps);
+            read("hyperroute.phase_limit_um.", limits.dynamic.tolerance_um);
+        }
+        board.layers = pcb.layers;
+        board.stackup = pcb.stackup;
+        board.properties = pcb.properties;
+        for (const auto& fp : pcb.footprints)
+            if (std::ranges::any_of(fp.pads, [&](const auto& pad) { return nets.contains(pad.net_name); }))
+                board.footprints.push_back(fp);
+        for (const auto& net : pcb.nets) if (nets.contains(net.name)) board.nets.push_back(net);
+        for (const auto& s : pcb.segments) if (nets.contains(s.net_name)) board.segments.push_back(s);
+        for (const auto& a : pcb.arcs) if (nets.contains(a.net_name)) board.arcs.push_back(a);
+        for (const auto& v : pcb.vias) if (nets.contains(v.net_name)) board.vias.push_back(v);
+    }
+
+    RouteTimingHud measure(const KiCadEditSet& edits) const {
+        if (!valid) {
+            RouteTimingHud unavailable;
+            unavailable.phase.reason = "Check the pair, group and phase properties.";
+            return unavailable;
+        }
+        auto trial = board;
+        auto removed = [&](const auto& item) {
+            const auto& ids = edits.remove_top_level_indices;
+            return std::ranges::find(ids, item.top_level_index) != ids.end();
+        };
+        std::erase_if(trial.segments, removed);
+        std::erase_if(trial.arcs, removed);
+        // Move the load contact to the cursor only in the measurement copy.
+        // Retain both package delays for the projected end-to-end measurement.
+        for (const auto& s : edits.add_segments) {
+            trial.segments.push_back(s);
+            const auto& load = s.net_name == pair.net_p ? pair.load_p : pair.load_n;
+            for (auto& fp : trial.footprints)
+                for (auto& pad : fp.pads)
+                    if (pad.footprint_ref == load->footprint_ref && pad.pad_number == load->pad_number) {
+                        pad.position_um = s.end_um;
+                        pad.copper_layers = {s.layer};
+                    }
+        }
+        if (p && n) return route_timing_hud(inspect_xsignal_phase(trial, *p, *n, limits.dynamic), limits);
+        DiffPairInspectOptions options;
+        options.dynamic_phase = limits.dynamic;
+        options.sample_step_um = std::numeric_limits<double>::max();
+        return route_timing_hud(*inspect_diff_pair(trial, pair, nullptr, options).dynamic_phase, limits);
+    }
+};
+
 GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnchor start, bool pair, int threads)
     : revision_(snapshot.revision), source_(snapshot.design), start_(std::move(start)),
       model_(load(*snapshot.design)), threads_(threads) {
@@ -134,6 +250,7 @@ GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnc
             if (candidate.net_p == start_.net) intent = candidate;
         if (!intent) throw std::invalid_argument("Start on the positive net of a pair.");
         mate_ = intent->net_n;
+        timing_model_ = std::make_shared<TimingModel>(pcb, *intent, start_.point);
     }
     std::vector<RoutingProfile> profiles;
     for (const auto& p : pcb.properties) {
@@ -202,6 +319,7 @@ impedance::Reading GuiInteractiveRouter::dimensions(const std::string& layer) co
 
 const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2 end, const CanvasRoute& request) {
     draft_.reset();
+    timing_ = {};
     const auto& pcb = model_.pcb;
     const auto& b = layout_.board;
     const auto size = dimensions(layer);
@@ -282,6 +400,7 @@ const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2
         leg(mate_, start_.point + shift, end + shift);
     }
     if (copper_) copper_->update(copper_sample(edits), request.copper_rules);
+    if (timing_model_) timing_ = timing_model_->measure(edits);
     draft_ = std::move(edits);
     return *draft_;
 }

@@ -2143,6 +2143,44 @@ void GuiApp::publish_route(const KiCadEditSet& edit) {
 }
 #endif
 
+void detail::draw_route_timing(ImDrawList& draw, ImVec2 origin, const GuiThemeTokens& tokens,
+                               const RouteTimingHud& hud) {
+    const float h = ImGui::GetTextLineHeight();
+    const float x = origin.x + h;
+    float y = origin.y + h;
+    const float width = 19 * h;
+    draw.AddRectFilled({x - h / 2, y - h / 2}, {x + width + h / 2, y + 8 * h},
+                       to_imu32(tokens.card_bg), tokens.radius_card);
+    auto row = [&](const char* label, const std::optional<TimingMeter>& reading) {
+        const auto state = reading ? reading->color : TimingColor::Unavailable;
+        const auto color = to_imu32(state == TimingColor::Green ? tokens.status_ok_fg :
+                                    state == TimingColor::Yellow ? tokens.status_warn_fg :
+                                    state == TimingColor::Red ? tokens.status_error_fg : tokens.text_muted);
+        std::ostringstream text;
+        text.precision(4);
+        text << label << "  ";
+        if (reading) {
+            text << reading->used;
+            if (state != TimingColor::Unavailable) text << " / " << reading->limit;
+            text << (reading->unit == TimingUnit::Picoseconds ? " ps" : " um");
+        }
+        text << (state == TimingColor::Green ? "  OK" : state == TimingColor::Yellow ? "  Near" :
+                 state == TimingColor::Red ? "  Over" : "  Unavailable");
+        draw.AddText({x, y}, color, text.str().c_str());
+        draw.AddRectFilled({x, y + 1.2f * h}, {x + width, y + 1.5f * h}, to_imu32(tokens.text_muted, 0.25f));
+        if (reading && state != TimingColor::Unavailable) {
+            const double fraction = reading->used > reading->limit ? 1 :
+                                    reading->used == 0 ? 0 : reading->used / reading->limit;
+            draw.AddRectFilled({x, y + 1.2f * h}, {x + std::max(h * 0.3f, width * float(fraction)), y + 1.5f * h}, color);
+        }
+        y += 2 * h;
+    };
+    row("Delay", hud.delay);
+    row("Group error", hud.relative);
+    row("Static skew", hud.static_phase);
+    row("Window skew", hud.dynamic_phase);
+}
+
 void GuiApp::render_canvas(float width, float height) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, to_imvec4(tokens_.canvas_bg));
     ImGui::BeginChild("##Board2D", ImVec2(width, height), ImGuiChildFlags_Borders,
@@ -2535,6 +2573,7 @@ void GuiApp::render_canvas(float width, float height) {
                             for (const auto& s : edit.add_segments) paint(s);
                             for (const auto& a : edit.add_arcs)
                                 for (const auto& s : a.chords()) paint(s);
+                            if (route_pair_) detail::draw_route_timing(*draw, origin, tokens_, route_->timing());
                             if (route_click && anchor)
                                 document_action([&] {
 #ifdef KR_HAS_CONCURRENT_LAN
