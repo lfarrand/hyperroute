@@ -1534,7 +1534,8 @@ void GuiApp::sync_document_view(bool reset) {
     route_.reset();
     route_request_.corners.clear();
     route_status_.clear();
-    if (reset) routing_ = false;
+    trunk_ = {};
+    if (reset) routing_ = trunk_mode_ = false;
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     rule_preview_.reset();
@@ -1902,11 +1903,17 @@ void GuiApp::render_canvas(float width, float height) {
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Shift-click to select more objects. Press Enter to apply a field.");
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::BeginDisabled(document_.path().empty() || document_.preview() || document_.view_only());
-    if (ImGui::Checkbox("Route", &routing_) || ImGui::IsKeyPressed(ImGuiKey_Escape) || document_.preview() || document_.view_only()) {
+    const bool single = ImGui::Checkbox("Route", &routing_);
+    if (single) trunk_mode_ = false;
+    ImGui::SameLine();
+    const bool bundle = ImGui::Checkbox("Trunk", &trunk_mode_);
+    if (bundle) routing_ = false;
+    if (single || bundle || ImGui::IsKeyPressed(ImGuiKey_Escape) || document_.preview() || document_.view_only()) {
+        trunk_ = {};
         route_.reset();
         route_request_.corners.clear();
         route_status_.clear();
-        if (document_.preview() || document_.view_only()) routing_ = false;
+        if (document_.preview() || document_.view_only()) routing_ = trunk_mode_ = false;
     }
     ImGui::EndDisabled();
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -1933,6 +1940,23 @@ void GuiApp::render_canvas(float width, float height) {
         ImGui::EndDisabled();
         ImGui::SameLine();
         ImGui::TextUnformatted(route_status_.empty() ? "Select a pad, via or track end. Esc cancels." : route_status_.c_str());
+    } else if (trunk_mode_) {
+        const bool visible = pcb_.active() < pcb_.layers().size() && pcb_.visible(pcb_.active());
+        if (!visible || trunk_.layer != pcb_.layers()[pcb_.active()]) {
+            trunk_ = {};
+            if (visible) trunk_.layer = pcb_.layers()[pcb_.active()];
+        }
+        ImGui::Text("%d nets", int(trunk_.starts.size()));
+        if (!trunk_.router.ghost().empty()) {
+            ImGui::SameLine();
+            if (ImGui::Button("Apply trunk")) document_action([&] { trunk_.router.commit(document_); });
+            ImGui::SameLine();
+            if (ImGui::Button("Reject")) trunk_.router.reject();
+        }
+        if (!visible) ImGui::TextUnformatted("Show a signal layer.");
+        else if (!trunk_.error.empty()) ImGui::TextUnformatted(trunk_.error.c_str());
+        else if (!trunk_.router.ghost().empty()) ImGui::TextUnformatted("Check the proposed tracks. Esc cancels.");
+        else ImGui::TextUnformatted("Click source contacts. Drag to the target front. Esc clears.");
     }
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
@@ -1952,13 +1976,14 @@ void GuiApp::render_canvas(float width, float height) {
             (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
         const bool on_canvas = ImGui::IsItemHovered();
+        const bool canvas_clicked = ImGui::IsItemClicked();
         const auto view = thermal_lasso_ ? ai_vlm::ViewKind::ThermalIR : ai_vlm::ViewKind::Copper2D;
         const bool route_hover = routing_ && !lasso.owns(view) && !commands_.open() && on_canvas && !ImGui::IsKeyDown(ImGuiKey_Space);
-        const bool route_click = route_hover && ImGui::IsItemClicked();
+        const bool route_click = route_hover && canvas_clicked;
         const bool shift_click = io.KeyShift && on_canvas && ImGui::IsMouseReleased(ImGuiMouseButton_Left) &&
             std::hypot(io.MousePos.x - io.MouseClickedPos[0].x, io.MousePos.y - io.MouseClickedPos[0].y) < 4.f;
-        const bool pick = !routing_ && !lasso.owns(view) && !commands_.open() && !ImGui::IsKeyDown(ImGuiKey_Space) &&
-            !pcb_.value_pending() && ((!io.KeyShift && ImGui::IsItemClicked()) || shift_click);
+        const bool pick = !routing_ && !trunk_mode_ && !lasso.owns(view) && !commands_.open() && !ImGui::IsKeyDown(ImGuiKey_Space) &&
+            !pcb_.value_pending() && ((!io.KeyShift && canvas_clicked) || shift_click);
         if (pick) {
             board_hit_.reset();
             pcb_.pick(pixel);
@@ -2081,6 +2106,42 @@ void GuiApp::render_canvas(float width, float height) {
         const bool applied = !lasso.owns(view) && !document_.view_only() && !document_.preview() &&
             commands_.pcb(ghost_, pcb_, board_hit_, origin, active_theme_id_);
         if (!was_open && commands_.open() && commands_.radial() && !board_hit_) select_canvas_object(false);
+        if (trunk_mode_ && !trunk_.layer.empty()) {
+            auto& stroke = trunk_.stroke;
+            const auto cursor = pcb_.camera().world(pixel);
+            const auto color = to_imu32(tokens_.accent_secondary_fg);
+            if (lasso.owns(view) || commands_.open() || ImGui::IsKeyDown(ImGuiKey_Space)) stroke.clear();
+            else if (canvas_clicked && trunk_.router.ghost().empty()) {
+                stroke = {cursor};
+                trunk_.error.clear();
+            }
+            if (!stroke.empty()) {
+                if (ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
+                    norm(cursor - stroke.back()) * pcb_.camera().scale >= 2) stroke.push_back(cursor);
+                for (std::size_t i = 1; i < stroke.size(); ++i)
+                    draw->AddLine(point(stroke[i - 1]), point(stroke[i]), color, 2);
+                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+                    if (on_canvas && stroke.size() == 1) {
+                        if (auto hit = route_anchor(pcb_.board(), trunk_.layer, cursor, 10 / pcb_.camera().scale)) {
+                            if (!std::erase_if(trunk_.starts, [&](const auto& a) { return a.net == hit->net; }))
+                                trunk_.starts.push_back(*hit);
+                        }
+                    } else if (on_canvas) {
+                        stroke.push_back(cursor);
+                        try {
+                            trunk_.router.preview(document_.snapshot(), trunk_.layer, trunk_.starts, stroke);
+                        } catch (const std::exception& e) {
+                            trunk_.error = e.what();
+                        }
+                    }
+                    stroke.clear();
+                }
+            }
+            for (const auto& a : trunk_.starts) draw->AddCircle(point(a.point), 5, color, 0, 2);
+            for (const auto& s : trunk_.router.ghost())
+                capsule(Shape::capsule(s.start_um, s.end_um, s.width_um / 2),
+                        to_imu32(tokens_.accent_secondary_fg, 0.6f));
+        }
         if (routing_ && pcb_.active() < pcb_.layers().size()) {
             const auto& layer = pcb_.layers()[pcb_.active()];
             const auto cursor = pcb_.camera().world(pixel);

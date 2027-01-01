@@ -430,4 +430,29 @@ TEST_CASE("CV a stroke directly between two eight-pad rows reserves its own fan 
         REQUIRE(n.wires[0].pts.size() == 6);
     }
 }
+
+TEST_CASE("Equal sink projections keep the source order at a trunk", "[trunk][canvas883]") {
+    auto b = board();
+    ScribbleStroke stroke;
+    stroke.pins = {pair(b, {3000, 21000}, {63000, 20000}), pair(b, {3000, 19000}, {60000, 20000})};
+    stroke.guide = {{12000, 20000}, {52000, 20000}};
+    b.nets[0].width = 220.0004;
+    b.nets[1].clearance = 239.0004;
+    RouterOptions opt;
+    opt.threads = 4;
+    set_trunk_rules(stroke, b, opt);
+    CHECK(stroke.rules.width_nm == 220001);
+    CHECK(stroke.rules.spacing_nm == 249001);
+    CHECK(stroke.rules.edge_nm == 510000);
+    CHECK(stroke.rules.threads == 4);
+    ScribbleTrunkRouter router(b);
+    for (int i = 0; i < 2; ++i) {
+        const auto draft = router.preview(stroke);
+        CHECK(draft.inversions == 0);
+        REQUIRE(draft.lane_order.front() == std::vector<int>{1, 0});
+        std::reverse(stroke.pins.begin(), stroke.pins.end());
+    }
+    opt.edge_clearance_um = kMaxLengthUm;
+    CHECK_THROWS(set_trunk_rules(stroke, b, opt));
+}
 }  // namespace

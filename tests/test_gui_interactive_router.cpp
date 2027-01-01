@@ -6,8 +6,10 @@
 #include "kicad_drc.hpp"
 #include "route_checks.hpp"
 #include "test_environment.hpp"
+#include "trunk_fixture.hpp"
 
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers.hpp>
 
 namespace {
 using namespace kr;
@@ -280,5 +282,108 @@ TEST_CASE_METHOD(Files, "Switch the active profile before the last click", "[can
         router.commit(doc);
         check(text);
     }
+}
+
+TEST_CASE_METHOD(Files, "Trunk preview and history preserve native board bytes", "[trunk][canvas883]") {
+    const int count = GENERATE(8, 16);
+    krtest::TrunkFixture f(count);
+    open(f.text);
+    const auto original = input_sha256(f.text);
+    GuiTrunkRouter router;
+    std::string expected;
+    for (int threads : {1, 4, 1}) {
+        std::reverse(f.starts.begin(), f.starts.end());
+        router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke, threads);
+        REQUIRE_FALSE(router.ghost().empty());
+        CHECK_FALSE(doc.preview());
+        CHECK_FALSE(doc.can_undo());
+        CHECK(input_sha256(doc.snapshot().design->board) == original);
+        router.reject();
+        CHECK(router.ghost().empty());
+        CHECK_THROWS(router.commit(doc));
+        CHECK(input_sha256(doc.snapshot().design->board) == original);
+        router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke, threads);
+        const auto& ghost = router.ghost();
+        REQUIRE(ghost.front().net_name == "D" + std::to_string(count));
+        REQUIRE(ghost.back().net_name == "D1");
+        const double edge = count == 8 ? 18600 : 17000;
+        bool hugs = false;
+        for (const auto& s : ghost) {
+            if (s.net_name == "D1" && s.start_um.x < 21000 && s.end_um.x > 28000) {
+                CHECK(s.start_um.y >= edge + 660);
+                CHECK(s.start_um.y <= edge + 660.002);
+                hugs = true;
+            }
+        }
+        CHECK(hugs);
+        router.commit(doc);
+        CHECK(router.ghost().empty());
+        const auto hash = input_sha256(doc.snapshot().design->board);
+        if (expected.empty()) expected = hash;
+        CHECK(hash == expected);
+        doc.undo();
+        CHECK_FALSE(doc.can_undo());
+        CHECK(input_sha256(doc.snapshot().design->board) == original);
+    }
+    doc.redo();
+    check(f.text);
+}
+
+TEST_CASE_METHOD(Files, "An invalid stroke cannot commit an earlier trunk", "[trunk][canvas883]") {
+    krtest::TrunkFixture f(8);
+    GuiTrunkRouter router;
+    SECTION("A keepout cuts the corridor") {
+        f.text.insert(f.text.rfind(')'), R"((zone (net 0) (layer "F.Cu") (hatch edge 0.5)
+          (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (copperpour allowed) (footprints allowed))
+          (polygon (pts (xy 45 0) (xy 46 0) (xy 46 40) (xy 45 40)))))");
+        open(f.text);
+        CHECK_THROWS(router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke));
+    }
+    SECTION("A plane blocks the corridor") {
+        f.text.insert(f.text.rfind(')'), R"((zone (net 90) (layer "F.Cu")
+          (polygon (pts (xy 45 0) (xy 46 0) (xy 46 40) (xy 45 40)))))");
+        open(f.text);
+        CHECK_THROWS(router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke));
+    }
+    SECTION("Copper blocks the escape") {
+        f.text.insert(f.text.rfind(')'), R"((segment (start 5 0) (end 5 40) (width 0.2) (layer "F.Cu") (net 90)))");
+        open(f.text);
+        CHECK_THROWS(router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke));
+    }
+    SECTION("The net has a third open pad") {
+        f.text.insert(f.text.rfind(')'), R"((footprint "Pin" (layer "F.Cu") (at 2 3)
+          (property "Reference" "J3" (at 0 0) (layer "F.SilkS") (hide yes))
+          (pad "1" smd circle (at 0 0) (size 0.4 0.4) (layers "F.Cu") (net 1 "D1"))))");
+        open(f.text);
+        CHECK_THROWS_WITH(router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke), "disconnected D1");
+    }
+    SECTION("The same revision belongs to another board") {
+        open(f.text);
+        auto copy = std::make_shared<GuiDesign>(*doc.snapshot().design);
+        copy->board += "\n";
+        router.preview({doc.revision(), copy}, "F.Cu", f.starts, f.stroke);
+    }
+    SECTION("The file changes") {
+        open(f.text);
+        router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke);
+        doc.open(file);
+    }
+    SECTION("Incompatible contacts or geometry") {
+        open(f.text);
+        router.preview(doc.snapshot(), "F.Cu", f.starts, f.stroke);
+        std::string layer = "F.Cu";
+        SECTION("no layer") { layer = "Edge.Cuts"; }
+        SECTION("wrong layer") { layer = "B.Cu"; }
+        SECTION("duplicate") { f.starts.push_back(f.starts.front()); }
+        SECTION("no guide") { f.stroke.clear(); }
+        SECTION("no target") { f.stroke.back() = f.stroke.front(); }
+        SECTION("outside") { f.stroke[1].y = -30000; }
+        CHECK_THROWS(router.preview(doc.snapshot(), layer, f.starts, f.stroke));
+        CHECK(router.ghost().empty());
+    }
+    CHECK_THROWS(router.commit(doc));
+    CHECK_FALSE(doc.can_undo());
+    CHECK_FALSE(doc.preview());
+    CHECK(doc.snapshot().design->board == f.text);
 }
 }  // namespace

@@ -27,7 +27,7 @@ std::string unpack(const Board& b, const RouteResult& current, const SketchPlan&
         rules.edge_nm > limit || (rules.bridge_layer != -1 && !layer(rules.bridge_layer)))
         return "invalid bundle or rules";
 
-    using Block = std::tuple<double, int, std::vector<int>>;
+    using Block = std::tuple<double, double, int, std::vector<int>>;
     std::vector<std::vector<Block>> blocks(plan.trunks.size());
     auto project = [&](std::size_t i, Vec2 p) {
         const auto& g = plan.trunks[i].guide;
@@ -50,7 +50,11 @@ std::string unpack(const Board& b, const RouteResult& current, const SketchPlan&
             !layer(p.source_layer) || !layer(p.sink_layer) || b.nets[p.net].min_width > rules.width_nm / 1000.0 ||
             b.nets[p.net].clearance > rules.spacing_nm / 1000.0 || current.nets[p.net].connections)
             return "invalid or already routed pin, or incompatible net rules";
-        blocks[d].emplace_back(project(d, p.sink), p.net, std::vector<int>{p.net});
+        // Equal target projections impose no order. Keep the source
+        // order for a single trunk. The net index breaks the last tie.
+        const auto& guide = plan.trunks.front().guide;
+        const double source = plan.trunks.size() == 1 ? cross(guide[1] - guide[0], p.source - guide[0]) : 0;
+        blocks[d].emplace_back(project(d, p.sink), source, p.net, std::vector<int>{p.net});
     }
     out.lane_order.resize(blocks.size());
     for (std::size_t i = blocks.size(); i-- > 0;) {
@@ -58,11 +62,11 @@ std::string unpack(const Board& b, const RouteResult& current, const SketchPlan&
         std::sort(blocks[i].begin(), blocks[i].end());
         auto& order = out.lane_order[i];
         for (const auto& block : blocks[i]) {
-            const auto& nets = std::get<2>(block);
+            const auto& nets = std::get<3>(block);
             order.insert(order.end(), nets.begin(), nets.end());
         }
         const auto& t = plan.trunks[i];
-        if (i) blocks[t.parent].emplace_back(project(t.parent, t.guide.front()), order.front(), order);
+        if (i) blocks[t.parent].emplace_back(project(t.parent, t.guide.front()), 0, order.front(), order);
     }
     const auto& root = plan.trunks.front().guide;
     const auto& order = out.lane_order.front();

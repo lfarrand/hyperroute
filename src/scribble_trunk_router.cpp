@@ -6,6 +6,7 @@
 #include <cmath>
 #include <future>
 #include <limits>
+#include <stdexcept>
 #include <utility>
 
 #include "kr/copper_connected.hpp"
@@ -192,9 +193,10 @@ struct Packing {
 
 // Keep the outside lanes inside the outline before inner lanes can
 // occupy the only free strip. Search in half-pitch steps, then refine
-// the nearest feasible translation to one nm. Local obstacles and
-// cutouts are left to the individual lane search.
-Packing contour(const Board& board, const SketchTrunk& t, std::size_t count, const TrunkRules& rules) {
+// the nearest feasible translation to one nm. On a second attempt,
+// reserve both outside lanes against all fixed obstacles.
+Packing contour(const Board& board, const SketchTrunk& t, std::size_t count, const TrunkRules& rules,
+                const Scene* obstacles) {
     const double pitch = (rules.width_nm + rules.spacing_nm) / 1000.;
     const double width = *std::min_element(t.widths_nm.begin(), t.widths_nm.end()) / 1000.;
     const double step = std::min(pitch + 0.003, width / count);
@@ -205,6 +207,12 @@ Packing contour(const Board& board, const SketchTrunk& t, std::size_t count, con
             auto path = offset_path(t.guide, side + bias / 1000.);
             if (path.empty()) return false;
             for (std::size_t i = 1; i < path.size(); ++i) {
+                if (obstacles) {
+                    // Use an unused net index so no copper is exempt.
+                    if (!obstacles->clear(static_cast<int>(board.nets.size()), t.layer, path[i - 1], path[i],
+                                          rules.width_nm / 2000.)) return false;
+                    continue;
+                }
                 if (!board.inside_outline(path[i - 1]) || !board.inside_outline(path[i])) return false;
                 for (const auto& ring : board.boundaries)
                     for (std::size_t j = 0; j < ring.size(); ++j)
@@ -436,10 +444,9 @@ void measure(Scene& scene, const RouteResult& result, TrunkPreview& out) {
         out.length_nm[n] = nm(length);
     }
 }
-}  // namespace
 
-void detail::route_sketch(const Board& board, const RouteResult& current, const SketchPlan& plan,
-                          TrunkPreview& out) {
+void route_lanes(const Board& board, const RouteResult& current, const SketchPlan& plan,
+                 TrunkPreview& out, bool reserve_edges) {
     const auto& rules = plan.rules;
     RouterOptions opt;
     opt.min_clearance_um = rules.spacing_nm / 1000.;
@@ -452,9 +459,13 @@ void detail::route_sketch(const Board& board, const RouteResult& current, const 
 
     // Independent geometry construction may run in parallel. Reservation
     // is deterministic, centre out, to leave free space for both halves.
+    Scene scene(board, opt, width);
+    const auto fixed = scene.items.size();
+    for (std::size_t i = 0; i < current.nets.size(); ++i) scene.add(static_cast<int>(i), current.nets[i]);
     std::vector<Packing> packing;
     for (std::size_t i = 0; i < plan.trunks.size(); ++i)
-        packing.push_back(contour(board, plan.trunks[i], out.lane_order[i].size(), rules));
+        packing.push_back(contour(board, plan.trunks[i], out.lane_order[i].size(), rules,
+                                  reserve_edges ? &scene : nullptr));
     std::vector<Lane> lanes(order.size());
     auto workers = std::min<std::size_t>({rules.threads, lanes.size(), 32});
     auto build = [&](std::size_t start) {
@@ -467,9 +478,6 @@ void detail::route_sketch(const Board& board, const RouteResult& current, const 
     for (auto& job : jobs) job.get();
 
     RouteResult result = current;
-    Scene scene(board, opt, width);
-    auto fixed = scene.items.size();
-    for (std::size_t i = 0; i < current.nets.size(); ++i) scene.add(static_cast<int>(i), current.nets[i]);
     for (std::size_t k = 0; k < order.size(); ++k) {
         auto index = k % 2 ? (order.size() - 1) / 2 + (k + 1) / 2 : (order.size() - 1) / 2 - k / 2;
         int net = order[index];
@@ -517,6 +525,37 @@ void detail::route_sketch(const Board& board, const RouteResult& current, const 
     scene.items.resize(fixed);
     measure(scene, result, out);
     out.routes = std::move(result);
+}
+
+}  // namespace
+
+void detail::route_sketch(const Board& board, const RouteResult& current, const SketchPlan& plan,
+                          TrunkPreview& out) {
+    route_lanes(board, current, plan, out, false);
+    // An inner lane can block a detour at a cutout. Retry the complete
+    // trunk before we reject it. Keep the order and all clearance rules.
+    if (!out.legal() && plan.trunks.size() == 1 && plan.pins.size() > 1) {
+        out.error.clear();
+        route_lanes(board, current, plan, out, true);
+    }
+}
+
+void set_trunk_rules(ScribbleStroke& stroke, const Board& board, const RouterOptions& options) {
+    double width = 0, gap = options.min_clearance_um;
+    for (const auto& pin : stroke.pins) {
+        const auto& net = board.nets.at(pin.net);
+        width = std::max({width, net.width, net.min_width});
+        gap = std::max(gap, net.clearance);
+    }
+    auto floor_nm = [](double um) -> Nm {
+        if (!valid_length_um(um)) throw std::invalid_argument("Invalid trunk rule.");
+        return static_cast<Nm>(std::ceil(um * 1000));
+    };
+    stroke.rules = {};
+    stroke.rules.width_nm = floor_nm(width);
+    stroke.rules.spacing_nm = floor_nm(gap + options.clearance_margin_um);
+    stroke.rules.edge_nm = floor_nm(options.edge_clearance_um + options.clearance_margin_um);
+    stroke.rules.threads = static_cast<unsigned>(std::max(1, options.threads));
 }
 
 ScribbleTrunkRouter::ScribbleTrunkRouter(Board board) : board_(std::move(board)) {
