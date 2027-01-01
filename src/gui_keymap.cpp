@@ -123,7 +123,7 @@ void GuiApp::render_keymap(bool blocked) {
             app_mode_ = GuiAppMode::AllOptions;
             focus_search_next_frame_ = true;
         } else if (key == ImGuiKey_0) reset_ui_zoom(true);
-        else if (stroke == "Ctrl+K" && io.ConfigMacOSXBehaviors &&
+        else if (key == ImGuiKey_K && io.ConfigMacOSXBehaviors && mods == ImGuiMod_Super &&
                  keymap_.bindings().at("palette") == std::vector<std::string>{"Cmd+K"})
             local_ai_.toggle();
     }
