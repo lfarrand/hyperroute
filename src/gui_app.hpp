@@ -20,6 +20,8 @@
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
 #include "kr/keymap_presets.hpp"
+#include "kr/gui_rule_lens.hpp"
+#include <future>
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
 #include "kr/gui_local_ai_panel.hpp"
@@ -90,6 +92,9 @@ public:
     GuiSchematicEditor& sheet() { return schematic_.editor(); }
     GuiEnclosureStudio& enclosure() { return enclosure_studio_; }
     const GuiPcb& pcb() const { return pcb_; }
+    const GuiRulePreview* rule_preview() const { return rule_preview_.get(); }
+    bool checking_rule() const { return rule_check_.valid(); }
+    const std::string& document_error() const { return document_error_; }
     const auto& board_hit() const { return board_hit_; }
     GuiProcessRunner& runner() { return runner_; }
     GuiAppMode app_mode() const { return app_mode_; }
@@ -222,6 +227,12 @@ private:
     GuiGhostReview ghost_{document_, schematic_.editor(), enclosure_studio_};
     GuiPcb pcb_;
     GuiTdr tdr_;
+    std::string rule_prompt_;
+    std::future<GuiRulePreview> rule_check_;
+    std::unique_ptr<GuiRulePreview> rule_preview_;
+    std::optional<double> trace_load_;
+    const GuiPcbObject* load_item_ = nullptr;
+    void render_rules();
     bool board_view_ = false;
     std::string part_value_;
     std::string board_path_input_;

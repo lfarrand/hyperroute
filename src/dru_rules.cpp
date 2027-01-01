@@ -5259,6 +5259,17 @@ ResolvedScalarRule DruRuleEngine::query_hole_to_hole(int layer_idx, std::optiona
 
 ViaRuleResolution DruRuleEngine::query_via_rules(int net_idx, int from_layer_idx, int to_layer_idx,
                                                  std::optional<Vec2> pos) const {
+    return resolve_via(net_idx, from_layer_idx, to_layer_idx, pos, nullptr);
+}
+
+RuleExplanation DruRuleEngine::explain_via_diameter(int net, int from, int to, Vec2 position_um) const {
+    RuleExplanation trace{"via_diameter", {}, {}};
+    resolve_via(net, from, to, position_um, &trace);
+    return trace;
+}
+
+ViaRuleResolution DruRuleEngine::resolve_via(int net_idx, int from_layer_idx, int to_layer_idx,
+                                           std::optional<Vec2> pos, RuleExplanation* diameter) const {
     const Impl& d = *impl_;
     const double min_dia = d.board_rules.min_via_diameter_um.value_or(0.0);
     const double min_drl = d.board_rules.min_via_drill_um.value_or(0.0);
@@ -5275,6 +5286,7 @@ ViaRuleResolution DruRuleEngine::query_via_rules(int net_idx, int from_layer_idx
         out.diameter.min_um = min_dia;
         out.diameter.source_kind = RuleSourceKind::BoardMinimum;
         out.diameter.source_name = "board_rules.min_via_diameter";
+        d.record_base(diameter, out.diameter);
     }
     if (min_drl > 0.0) {
         out.drill.effective_um = min_drl;
@@ -5298,6 +5310,7 @@ ViaRuleResolution DruRuleEngine::query_via_rules(int net_idx, int from_layer_idx
                 out.diameter.effective_um = std::max(*nc->via_diameter_um, min_dia);
                 out.diameter.source_kind = RuleSourceKind::NetClass;
                 out.diameter.source_name = "net_class:" + cname;
+                d.record_base(diameter, out.diameter);
             }
             if (nc->via_drill_um && out.drill.source_kind != RuleSourceKind::NetClass) {
                 out.drill.opt_um = *nc->via_drill_um;
@@ -5370,6 +5383,11 @@ ViaRuleResolution DruRuleEngine::query_via_rules(int net_idx, int from_layer_idx
     enforce_board_min_floor(out.diameter, min_dia);
     enforce_board_min_floor(out.drill, min_drl);
     enforce_board_min_floor(out.annular_width, min_ann);
+    if (diameter) {
+        diameter->effective = out.diameter;
+        mark_base_winner(*diameter, diameter->candidates.size());
+        d.trace_custom(*diameter, env, false);
+    }
     return out;
 }
 

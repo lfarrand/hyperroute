@@ -59,7 +59,7 @@ public:
     bool supports_kv_offload() const { return caps.fixture || caps.llamacpp; }
     bool has_warm_prefix() const { return warm_; }
     // The caller keeps this worker alive until the returned future is ready.
-    std::future<bool> project_open(ai_copilot::Board board, std::stop_token);
+    std::future<bool> project_open(ai_copilot::Board board, std::stop_token, std::string prefix = {});
     bool kv_evicted() const { return caps.kv_residency == "ram" || caps.kv_residency == "nvme"; }
     VisionPack vision(const std::filesystem::path& executable, const std::filesystem::path& scratch) const;
     void installed_at(const std::filesystem::path&);

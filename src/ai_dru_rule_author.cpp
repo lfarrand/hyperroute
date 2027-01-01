@@ -3,6 +3,7 @@
 #include "kr/ai_dru_rule_author.hpp"
 
 #include "kr/current_sizing.hpp"
+#include "kr/dru_rules.hpp"
 
 #include <algorithm>
 #include <charconv>
@@ -37,9 +38,9 @@ condition ::= "  (condition " q expr q ")" nl
 expr ::= term ((" && " term)+ | (" || " term)+)?
 term ::= "!"? "(" expr ")" | side "." atom
 side ::= "A" | "B"
-atom ::= ("NetName" | "NetClass") cmp "'" id "'" | "Layer" cmp "'" copper "'" | ("insideCourtyard" | "inDiffPair") "('" id "')"
+atom ::= ("NetName" | "NetClass") cmp "'" id "'" | "Layer" cmp "'" copper "'" | ("intersectsCourtyard" | "inDiffPair") "('" id "')"
 cmp ::= " == " | " != "
-constraint ::= "  (constraint " ("disallow via" | kind " (min " number "mm)") ")" nl
+constraint ::= "  (constraint " ("disallow via" | "diff_pair_uncoupled (max " number "mm)" | kind " (min " number "mm)") ")" nl
 kind ::= "clearance" | "creepage" | "track_width" | "diff_pair_gap" | "hole_clearance" | "edge_clearance" | "via_diameter"
 number ::= [1-9] [0-9]{0,2} ("." [0-9]{1,6})? | "0." [0-9]{0,5} [1-9]
 id ::= [a-zA-Z0-9_+./-]+
@@ -54,7 +55,7 @@ using View = std::string_view;
 using Match = std::function<bool(const Object&, const Object*)>;
 constexpr View identifiers = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_+./-";
 constexpr View kinds[] = {"clearance",      "creepage",       "track_width",  "diff_pair_gap",
-                          "hole_clearance", "edge_clearance", "via_diameter", "disallow"};
+                          "hole_clearance", "edge_clearance", "via_diameter", "disallow", "diff_pair_uncoupled"};
 
 void require(bool ok, const std::string& question) {
     if (!ok) throw std::invalid_argument(question);
@@ -148,13 +149,15 @@ std::string mm(std::int64_t nm) {
     return result + "mm";
 }
 
+bool differential(View kind) { return kind == "diff_pair_gap" || kind == "diff_pair_uncoupled"; }
+
 bool paired(View kind) { return kind == "clearance" || kind == "creepage" || kind == "hole_clearance"; }
 
 bool outer(View layer) { return layer == "F.Cu" || layer == "B.Cu"; }
 
 bool applicable(const Object& a, View kind) {
     if (a.kind == Kind::Marker) return false;
-    if (kind == "track_width" || kind == "diff_pair_gap") return a.kind == Kind::Track;
+    if (kind == "track_width" || differential(kind)) return a.kind == Kind::Track;
     if (kind == "via_diameter" || kind == "disallow") return a.kind == Kind::Via;
     return true;
 }
@@ -187,7 +190,8 @@ struct Condition : Reader {
         require(dot != std::string::npos && (side == "A" || (binary && (side == "B" || side == "AB"))),
                 "Should this selector refer to A or to the second object of a pair?");
         auto key = field.substr(dot + 1);
-        bool call = key == "insideCourtyard" || key == "inDiffPair";
+        if (key == "insideCourtyard") key = "intersectsCourtyard";
+        bool call = key == "intersectsCourtyard" || key == "inDiffPair";
         bool ne = false;
         if (call)
             need("(");
@@ -210,7 +214,7 @@ struct Condition : Reader {
             exists = valid_layer(value) && board.layers.contains(value);
         else if (key == "NetClass")
             exists = known([&](const Net& n) { return n.classes.contains(value); });
-        else if (key == "insideCourtyard")
+        else if (key == "intersectsCourtyard")
             exists = board.courtyards.contains(value);
         else if (key == "inDiffPair")
             exists = known([&](const Net& n) { return n.diff_pair == value; });
@@ -227,7 +231,7 @@ struct Condition : Reader {
             auto net = b->nets.find(o.net);
             bool yes = key == "NetName" ? o.net == value
                        : key == "Layer" ? o.layer == value
-                       : key == "insideCourtyard"
+                       : key == "intersectsCourtyard"
                            ? o.courtyards.contains(value)
                            : net != b->nets.end() && (key == "NetClass" ? net->second.classes.contains(value)
                                                                         : net->second.diff_pair == value);
@@ -343,7 +347,7 @@ std::vector<Rule> parse(View text, View source_file = {}) {
                     require(p.word() == "via", "Do you mean disallow via?");
                 } else {
                     p.need("(");
-                    require(p.word() == "min", "What minimum should apply?");
+                    require(p.word() == (rule.constraint == "diff_pair_uncoupled" ? "max" : "min"), "Check the limit type.");
                     rule.minimum = p.word();
                     p.need(")");
                 }
@@ -365,7 +369,8 @@ std::string emit(const Rule& r) {
     }
     if (!r.condition.empty()) out += "  (condition \"" + r.condition + "\")\n";
     out += "  (constraint " + r.constraint +
-           (r.constraint == "disallow" ? " via" : " (min " + r.minimum + ")") + ")\n";
+           (r.constraint == "disallow" ? " via" :
+           (r.constraint == "diff_pair_uncoupled" ? " (max " : " (min ") + r.minimum + ")") + ")\n";
     if (r.priority) out = "# (priority " + std::to_string(r.priority) + ")\n" + out;
     return out + "  (severity " + r.severity + "))\n";
 }
@@ -429,7 +434,7 @@ void validate_snapshot(const Board& board) {
     }
 }
 
-Result compile(const Board& board, std::vector<Rule> rules) {
+Result compile(const Board& board, std::vector<Rule> rules, bool scope_only = false) {
     require(!rules.empty() && rules.size() <= 64, "Which one to 64 rules should be previewed?");
     validate_snapshot(board);
     std::stable_sort(rules.begin(), rules.end(),
@@ -455,6 +460,21 @@ Result compile(const Board& board, std::vector<Rule> rules) {
         requested.insert(r.constraint);
     }
     require(output.size() <= 65536, "Can you shorten this rule deck to 64 KiB?");
+    std::vector<std::string> diagnostics;
+    const auto native = parse_dru_rules(output, &diagnostics, &diagnostics);
+    require(diagnostics.empty() && native.size() == rules.size(), "The native parser rejected the rules.");
+    for (std::size_t i = 0; i < rules.size(); ++i) {
+        const auto& n = native[i];
+        const auto& r = rules[i];
+        require(n.name == r.name && n.condition == r.condition && n.layer_filter == r.layer &&
+                    n.severity == r.severity && n.constraints.size() == 1 &&
+                    n.constraints.front().kind == r.constraint, "The native rule scope changed.");
+        const auto& c = n.constraints.front();
+        const auto bound = r.constraint == "diff_pair_uncoupled" ? c.max_um : c.min_um;
+        require(r.constraint == "disallow" ? c.disallowed_items == std::vector<std::string>{"via"} :
+                    bound && std::llround(*bound * 1000) == candidates[i].minimum,
+                "The native limit changed.");
+    }
     Impact preview;
     // Exhaust the finite set of applicable objects and unordered pairs, including
     // passes. A sparse list of existing violations cannot certify the scope.
@@ -475,6 +495,11 @@ Result compile(const Board& board, std::vector<Rule> rules) {
             previous = &r;
         }
         if (!winner) return;
+        if (scope_only) {
+            add(preview, a, false);
+            if (b) add(preview, *b, false);
+            return;
+        }
         const Measurements* m = &a.checks;
         if (j) {
             auto found = board.distances.find({i, *j});
@@ -487,7 +512,8 @@ Result compile(const Board& board, std::vector<Rule> rules) {
             auto actual = m->actual_nm.find(kind);
             require(actual != m->actual_nm.end(),
                     "Can you supply the measured " + kind + " for " + a.id + "?");
-            violation = actual->second < winner->minimum;
+            violation = kind == "diff_pair_uncoupled" ? actual->second > winner->minimum :
+                                                        actual->second < winner->minimum;
         }
         violation = violation && !m->already_flagged.contains(kind);
         add(preview, a, violation);
@@ -497,7 +523,7 @@ Result compile(const Board& board, std::vector<Rule> rules) {
         for (std::size_t i = 0; i < board.objects.size(); ++i) {
             const auto& a = board.objects[i];
             if (a.kind == Kind::Marker) continue;
-            if (kind == "diff_pair_gap" && (a.net.empty() || board.nets.at(a.net).diff_pair.empty()))
+            if (differential(kind) && (a.net.empty() || board.nets.at(a.net).diff_pair.empty()))
                 continue;
             if (paired(kind)) {
                 for (std::size_t j = i + 1; j < board.objects.size(); ++j) check(kind, i, j);
@@ -508,13 +534,13 @@ Result compile(const Board& board, std::vector<Rule> rules) {
     for (std::size_t i = 0; i < rules.size(); ++i)
         require(candidates[i].hit, "Which live objects should '" + rules[i].name + "' match?");
     preview.unaffected_net_count = board.nets.size() - preview.affected_nets.size();
-    return {AuthorStatus::Verified, {}, std::move(output), std::move(preview)};
+    return {scope_only ? AuthorStatus::PendingDrc : AuthorStatus::Verified, {}, std::move(output), std::move(preview)};
 }
 
 Result refusal(std::string question) { return {AuthorStatus::Refused, {std::move(question)}, {}, {}}; }
 
 std::vector<Rule> english(View prompt) {
-    require(prompt.size() <= 1024, "Can you provide a shorter single rule request?");
+    require(prompt.size() <= 1024 && prompt.find_first_of("\r\n") == View::npos, "Can you provide a shorter single rule request?");
     Reader p{prompt};
     std::vector<std::string> words;
     while (!p.done()) {
@@ -530,33 +556,42 @@ std::vector<Rule> english(View prompt) {
                 "What numeric value and separate length unit do you mean?");
         return mm(length_nm(at(i) + at(i + 1)));
     };
+    if (words.size() == 10 && literal(2, "board") && literal(3, "edge") && literal(4, "keepout") &&
+        literal(5, "for") && literal(6, "net") && literal(8, "on") && valid_layer(at(9)))
+        return {{"Edge keepout", "edge_clearance", length(0), "A.NetName == '" + at(7) + "'", at(9)}};
     if (words.size() == 11 && literal(0, "keep") && literal(1, "copper") && literal(4, "away") &&
         literal(5, "from") && literal(6, "board") && literal(7, "edge") && literal(8, "on") &&
         literal(9, "outer") && literal(10, "layers"))
         return {{"Outer copper", "edge_clearance", length(2), {}, "outer"}};
     if (words.size() == 6 && literal(0, "disallow") && literal(1, "vias") && literal(2, "under") &&
         literal(3, "bga") && literal(5, "courtyard"))
-        return {{"Courtyard " + at(4), "disallow", {}, "A.insideCourtyard('" + at(4) + "')"}};
-    if (words.size() == 16 && literal(1, "ohm") && literal(3, "diff") && literal(4, "pairs") &&
+        return {{"Courtyard " + at(4), "disallow", {}, "A.intersectsCourtyard('" + at(4) + "')"}};
+    const bool coupling = words.size() == 23 && literal(14, "and") && literal(15, "at") &&
+                          literal(16, "most") && literal(19, "uncoupled") && literal(20, "length");
+    if ((words.size() == 16 || coupling) && literal(1, "ohm") && literal(3, "diff") && literal(4, "pairs") &&
         literal(5, "require") && literal(8, "track") && literal(9, "width") && literal(10, "and") &&
-        literal(13, "gap") && literal(14, "on")) {
-        require(integer(at(0)) > 0 && valid_layer(at(15)),
+        literal(13, "gap") && literal(words.size() - 2, "on")) {
+        require(integer(at(0)) > 0 && valid_layer(words.back()),
                 "What impedance and single copper layer do you mean?");
         auto name = at(2) + " " + at(0) + " ohm";
         auto condition = "A.inDiffPair('" + at(2) + "')";
-        return {{name + " width", "track_width", length(6), condition, at(15)},
-                {name + " gap", "diff_pair_gap", length(11), condition, at(15)}};
+        std::vector<Rule> rules{{name + " width", "track_width", length(6), condition, words.back()},
+                                {name + " gap", "diff_pair_gap", length(11), condition, words.back()}};
+        if (coupling)
+            rules.push_back({name + " coupling", "diff_pair_uncoupled", length(17), condition, words.back()});
+        return rules;
     }
-    if (words.size() == 9 && literal(2, "reinforced") && literal(3, "creepage") && literal(4, "between") &&
+    if (words.size() == 9 && ((literal(2, "reinforced") && literal(3, "creepage")) ||
+                             (literal(2, "hv") && literal(3, "clearance"))) && literal(4, "between") &&
         literal(6, "and") && literal(8, "nets"))
-        return {{"Reinforced creepage", "creepage", length(0),
+        return {{literal(3, "creepage") ? "Reinforced creepage" : "HV clearance", lower_ascii(at(3)), length(0),
                  "A.NetName == '" + at(5) + "' && B.NetName == '" + at(7) + "'"}};
     if (words.size() == 8 && (literal(2, "clearance") || literal(2, "creepage")) && literal(3, "between") &&
         literal(5, "and") && literal(7, "nets"))
         return {{"Net separation", literal(2, "clearance") ? "clearance" : "creepage", length(0),
                  "A.NetName == '" + at(4) + "' && B.NetName == '" + at(6) + "'"}};
     if (words.size() == 9 && literal(2, "track") && literal(3, "width") && literal(4, "for") &&
-        (literal(5, "netclass") || literal(5, "net")) && literal(7, "on"))
+        (literal(5, "netclass") || literal(5, "net")) && literal(7, "on") && valid_layer(at(8)))
         return {{"Track width", "track_width", length(0),
                  std::string(literal(5, "net") ? "A.NetName" : "A.NetClass") + " == '" + at(6) + "'", at(8)}};
     throw std::invalid_argument(
@@ -580,6 +615,14 @@ Result parse_and_preview(const Board& board, View text) {
     }
 }
 
+Result scope_english(const Board& board, View prompt) {
+    try {
+        return compile(board, english(prompt), true);
+    } catch (const std::exception& e) {
+        return refusal(e.what());
+    }
+}
+
 Result author_english(const Board& board, View prompt, const Generator& generate) {
     try {
         auto intended = compile(board, english(prompt));
@@ -587,7 +630,7 @@ Result author_english(const Board& board, View prompt, const Generator& generate
             auto draft = generate(prompt, kicad_dru_v1_gbnf());
             if (!draft.empty()) {
                 auto decoded = parse_and_preview(board, draft);
-                require(decoded.dru == intended.dru,
+                require(draft == intended.dru && decoded.dru == intended.dru,
                         "Can you reconcile the generated rule with the requested scope and limits?");
                 return decoded;
             }
@@ -640,7 +683,7 @@ Explanation Inspector::explain(std::size_t selected, View constraint, const Cont
     const auto* b = other ? &resolve(*other) : nullptr;
     Explanation out;
     const bool unpaired =
-        constraint == "diff_pair_gap" && (a.net.empty() || board_.nets.at(a.net).diff_pair.empty());
+        differential(constraint) && (a.net.empty() || board_.nets.at(a.net).diff_pair.empty());
     for (std::size_t i = 0; !unpaired && i < rules_.size(); ++i) {
         const auto& r = rules_[i];
         if (r.constraint != constraint || !applies(r, matches_[i], a, b)) continue;
@@ -659,8 +702,8 @@ Explanation Inspector::explain(std::size_t selected, View constraint, const Cont
     text << a.id << " " << constraint << " - ";
     if (out.winner) {
         const auto& r = *out.winner;
-        text << r.name << " (" << r.severity << ") "
-             << (r.minimum.empty() ? "no vias" : "minimum " + r.minimum);
+        text << r.name << " (" << r.severity << ", priority " << r.priority << ") "
+             << (r.minimum.empty() ? "no vias" : (r.constraint == "diff_pair_uncoupled" ? "maximum " : "minimum ") + r.minimum);
         if (!r.source_file.empty()) text << " at " << r.source_file << ":" << r.line;
         if (!r.condition.empty()) text << " when " << r.condition;
         for (const auto& loser : out.overridden)
@@ -668,6 +711,15 @@ Explanation Inspector::explain(std::size_t selected, View constraint, const Cont
     } else
         text << "No matching rule";
 
+    out.text = text.str();
+    append_physics(out, a, c);
+    return out;
+}
+
+void append_physics(Explanation& out, const Object& a, const Context& c) {
+    std::ostringstream text;
+    text.imbue(std::locale::classic());
+    text.precision(4);
     auto positive = [](double x) { return x > 0 && std::isfinite(x); };
     const double t = (c.thickness_um == 0 ? c.copper_oz * kCopperOzToUm : c.thickness_um) / 1000;
     if (positive(t) && positive(c.width_mm)) {
@@ -688,7 +740,7 @@ Explanation Inspector::explain(std::size_t selected, View constraint, const Cont
                     1 / kIpc2152UniversalDeltaTExp);
                 if (std::isfinite(rise)) {
                     out.delta_T_c = rise;
-                    text << ". IPC-2152 estimated rise " << rise << " C";
+                    text << ". IPC-2152 estimated dT " << rise << " C";
                 }
             }
         }
@@ -709,12 +761,15 @@ Explanation Inspector::explain(std::size_t selected, View constraint, const Cont
     }
     out.return_path = c.crosses_split ? "Warning: split-plane crossing"
                       : !c.reference_coverage || !(*c.reference_coverage >= 0 && *c.reference_coverage <= 1)
-                          ? "Reference coverage unknown"
+                          ? "unassessed (reference coverage unknown)"
                       : *c.reference_coverage == 1 ? "Continuous reference plane"
                                                    : "Warning: incomplete reference coverage";
-    text << ". " << out.return_path << ".";
-    out.text = text.str();
-    return out;
+    if (!out.z0_ohm) text << ". Z0 unassessed";
+    if (!out.zdiff_ohm) text << ". Zdiff unassessed";
+    if (!out.j_a_mm2) text << ". J unassessed";
+    if (!out.delta_T_c) text << ". dT unassessed";
+    text << ". Return path " << out.return_path << ".";
+    out.text += text.str();
 }
 
 std::optional<std::string> kicad_cli_drc(const Board& board, const Result& result,

@@ -12141,6 +12141,46 @@ The map cannot identify a unique fault.
     limit from the thermal control. A failed control or intervention gives `GeometryOnly`.
     The JSON retains the optical exposure and trial readings and omits electrical claims.
     `tests/test_photoelectric_wlcsp_audit.cpp` uses synthetic measurements.
+- **Canvas rules (item 826).** `include/kr/gui_rule_lens.hpp` and `src/gui_rule_lens.cpp`
+  keep the compiled Item 598 rules with the board prefix that the Item 819 worker uses
+  for slot 0. The Local board inspector and the hover tool use the same revision.
+  Select one item and point to another item to check clearance on a common copper layer.
+  The CPU uses the selected arc chord for a spatial query. It does not wait for inference.
+  The warm target of 200 ms excludes board capture, compilation and the separate KiCad checks.
+  The hit test scans visible objects. The physics check scans the pair and the ground fills.
+  Measure again on large boards.
+  - For a straight trace, use the finished copper thickness and a declared trace load for
+    current density and the IPC-2152 estimate (1 to 2000 square mils). For nominal surface
+    microstrip impedance, use one adjacent dielectric ply with a known thickness and
+    relative permittivity. The differential estimate uses the smallest positive gap to
+    an overlapping parallel mate of equal width. The return check uses the trace centre
+    line and actual adjacent `GND` or `/GND` fill. A boundary crossing gives a warning.
+    Missing data or geometry outside the model gives `unassessed`.
+  - In the inspector, enter one request and select **Check rule**. For example, enter
+    `1 mm HV clearance between BUS and GND nets`, `4 mm reinforced creepage between BUS and GND nets`,
+    `0.2 mm track width for netclass Fast on F.Cu`, `2 mm board edge keepout for net BUS on F.Cu`,
+    `Keep copper 2 mm away from board edge on outer layers`, `Disallow vias under BGA U1 courtyard`
+    or `90 ohm USB diff pairs require 0.3 mm track width and 0.5 mm gap and at most 1 mm uncoupled length on F.Cu`.
+    The impedance identifies the target. KiCad checks the specified geometry. Width and gap
+    are minimum values. The optional uncoupled length is a maximum.
+  - `src/ai_dru_rule_author.cpp` uses the closed GBNF productions, exact board names and
+    integer nanometres. Use a single line of at most 1024 bytes. Use mm, um, mil or in.
+    The limit must be positive and less than 1000 mm. The complete file must fit the
+    supported subset of version 1 (64 KiB, 64 rules, one limit per rule, 96 condition terms).
+    Pair checks can take quadratic time. Save with stable copper UUIDs before the check.
+    The native via check uses rectangular courtyards. Other shapes can cause a refusal.
+  - The POSIX worker checks the original and proposed files in a private project copy.
+    KiCad CLI 10.0.9 reports violations only. A third run adds a temporary prohibition
+    with the same selectors to find passing objects too. For two named nets it checks
+    the union of the two selectors. The UUID set must equal the native scope. Each
+    added or removed finding must stay in that scope. The counts include repeated findings.
+    A report mismatch, a disabled check or a missing CLI prevents staging. The temporary
+    prohibition never enters the document. Inspect the highlighted copper and layers
+    before **Accept rules**. One **Undo** restores the previous file. **Save board**
+    checks the source files again. Windows has no live save path for this author.
+  - `tests/test_gui_rule_lens.cpp` and `tests/test_gui_workspace.cpp` use
+    `tests/fixtures/rule-lens.kicad_pcb`. Set `KR_LIVE_DRU_826=1` to run the KiCad and
+    canvas checks. `tests/test_gui_local_ai_panel.cpp` checks a warm worker prefix.
 - **Local AI assistants, streaming lifecycle, and review UX (Phases CO, CP, CR, DA, DD):**
   `ai_autopilot_setup.cpp`, `ai_tool_orchestrator.cpp`, `ai_dru_rule_author.cpp`,
   `ai_subcircuit_synth.cpp`, `ai_voice_lab_companion.cpp`, `ai_pack_lifecycle_guard.cpp`,

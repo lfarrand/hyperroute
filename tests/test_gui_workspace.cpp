@@ -7,6 +7,7 @@
 #include <fstream>
 #include <memory>
 #include <random>
+#include <thread>
 #include "imgui_internal.h"
 #include "gui_icon.hpp"
 #include "gui_visual_lasso.hpp"
@@ -282,6 +283,46 @@ TEST_CASE_METHOD(Keyboard, "GUI shortcuts route one event to one tool", "[keymap
     command("part");
     CHECK(app.fast_placement_open());
 }
+
+#ifndef _WIN32
+TEST_CASE_METHOD(Workspace, "The rule overlay lasts until acceptance or cancellation", "[gui_workspace][live-826]") {
+    if (!std::getenv("KR_LIVE_DRU_826")) SKIP("Set KR_LIVE_DRU_826 with KiCad CLI 10.0.9.");
+    io.DisplaySize = {1600, 1250};
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    io.AddInputCharactersUTF8("rule-lens.kicad_pcb");
+    frame();
+    tap("##SidebarScroll", "Open");
+    REQUIRE(app.pcb().board().segments.size() == 3);
+    tap("##Inspector", "##Rule");
+    io.AddInputCharactersUTF8("0.3 mm track width for net USB+ on F.Cu");
+    frame();
+    const auto revision = app.pcb().revision();
+    for (bool accept : {false, true}) {
+        tap("##Inspector", "Check rule");
+        const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(60);
+        while (app.checking_rule() && std::chrono::steady_clock::now() < deadline) {
+            std::this_thread::sleep_for(std::chrono::milliseconds(20));
+            frame();
+        }
+        CAPTURE(accept, app.document_error(),app.checking_rule());
+        REQUIRE(app.rule_preview());
+        CHECK(app.rule_preview()->added().size() == 1);
+        CHECK(app.pcb().revision() == revision);
+        frame();
+        const auto pos = app.pcb().camera().screen({10500, 2000});
+        const auto origin = canvas_origin();
+        io.AddMousePosEvent(origin.x + static_cast<float>(pos.x), origin.y + static_cast<float>(pos.y));
+        frame();
+        tap("##SidebarScroll", accept ? "Accept rules" : "Cancel rules");
+        CHECK_FALSE(app.rule_preview());
+        CHECK((app.pcb().revision() != revision) == accept);
+    }
+    tap("##SidebarScroll", "Undo");
+    CHECK(app.pcb().revision() > revision + 1);
+}
+#endif
 
 TEST_CASE_METHOD(Workspace, "Scaled button groups keep their gaps and stay inside the toolbar", "[gui_workspace]") {
     const float zoom = GENERATE(1.0f, 1.5f, 2.0f);

@@ -316,6 +316,9 @@ bool GuiApp::sync_quick_document(const std::string& path) {
     }
     if (!document_.path().empty()) document_.close();
     local_ai_.invalidate_board();
+    rule_preview_.reset();
+    trace_load_.reset();
+    load_item_ = nullptr;
     pcb_ = {};
     tdr_ = {};
     board_hit_.reset();
@@ -1509,6 +1512,9 @@ void GuiApp::render_sidebar(float width, float height) {
 void GuiApp::sync_document_view(bool reset) {
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
+    rule_preview_.reset();
+    trace_load_.reset();
+    load_item_ = nullptr;
     pcb_.load(snapshot, reset);
     if (reset) tdr_ = {};
     board_search_.load(snapshot);
@@ -1618,6 +1624,14 @@ void GuiApp::render_document() {
         if (daily_.rotating()) ImGui::TextUnformatted("Rotation preview");
         else if (pcb_.value_pending()) {
             ImGui::TextWrapped("Check the part value in the inspector.");
+        } else if (staged && rule_preview_) {
+            ImGui::TextWrapped("Check the highlighted copper in the inspector.");
+            if (ImGui::Button("Accept rules")) document_action([&] { document_.accept(); });
+            ImGui::SameLine();
+            if (ImGui::Button("Cancel rules")) {
+                document_.cancel();
+                rule_preview_.reset();
+            }
         } else if (staged) {
             ImGui::TextWrapped("Set board property %s to \"%s\".", property_name_.c_str(), property_value_.c_str());
             if (ImGui::Button("Accept")) document_action([&] { document_.accept(); });
@@ -1798,8 +1812,11 @@ void GuiApp::render_layers(float width, float height) {
             }
         }
         ImGui::SameLine();
+        const bool affected = rule_preview_ && rule_preview_->impact().affected_layers.contains(layers[i]);
+        if (affected) ImGui::PushStyleColor(ImGuiCol_Text, to_imvec4(tokens_.accent_secondary_fg));
         if (ImGui::Selectable(layers[i].c_str(), i == pcb_.active(), 0, ImVec2(0, ImGui::GetFrameHeight())))
             pcb_.activate(i);
+        if (affected) ImGui::PopStyleColor();
         if (previous != pcb_.active() && i == pcb_.active()) ImGui::SetScrollHereY();
         ImGui::PopID();
     }
@@ -1846,6 +1863,7 @@ void GuiApp::render_canvas(float width, float height) {
             ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
             (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
+        const bool on_canvas = ImGui::IsItemHovered();
         const auto view = thermal_lasso_ ? ai_vlm::ViewKind::ThermalIR : ai_vlm::ViewKind::Copper2D;
         const bool pick = !io.KeyShift && !lasso.owns(view) && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending();
         if (pick) {
@@ -1876,6 +1894,13 @@ void GuiApp::render_canvas(float width, float height) {
             }
         };
         const auto* selected = pcb_.selected();
+        if (on_canvas && !lasso.owns(view)) {
+            if (auto id = pcb_.hover(pixel)) {
+                const auto& item = pcb_.object(*id);
+                const auto text = local_ai_.explain(pcb_, item, selected, load_item_ == &item ? trace_load_ : std::nullopt);
+                if (!text.empty()) ImGui::SetTooltip("%s", text.c_str());
+            }
+        }
         for (auto id : pcb_.draw_order()) {
             const auto& obj = pcb_.object(id);
             const auto& s = obj.shape;
@@ -1883,7 +1908,8 @@ void GuiApp::render_canvas(float width, float height) {
                 std::find(obj.layers.begin(), obj.layers.end(), pcb_.active()) != obj.layers.end();
             const bool chosen = board_hit_ ? matches_board_hit(obj) :
                 selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad;
-            const auto color = to_imu32(chosen ? tokens_.accent_secondary_fg :
+            const bool affected = rule_preview_ && rule_preview_->highlights(pcb_.board(), obj);
+            const auto color = to_imu32(affected ? tokens_.status_warn_border : chosen ? tokens_.accent_secondary_fg :
                                         active ? tokens_.accent_primary : tokens_.text_muted);
             if (obj.kind == GuiPcbKind::Zone) {
                 ring(s.pts, color, chosen ? 3.0f : 1.5f);
@@ -1898,6 +1924,20 @@ void GuiApp::render_canvas(float width, float height) {
                 if (points.size() >= 3) draw->AddConcavePolyFilled(points.data(), static_cast<int>(points.size()), color);
             } else {
                 capsule(s, color);
+            }
+            if (affected && rule_preview_->impact().newly_flagged_drc_items.contains(
+                    std::string(rule_object_id(pcb_.board(), obj)))) {
+                const auto bounds = s.bbox();
+                const auto center = point({(bounds.x0 + bounds.x1) / 2, (bounds.y0 + bounds.y1) / 2});
+                draw->AddCircle(center, 9, to_imu32(tokens_.status_error_border), 0, 2);
+                if (on_canvas && std::hypot(center.x - io.MousePos.x, center.y - io.MousePos.y) <= 9) {
+                    const auto why = local_ai_.explain(pcb_, obj);
+                    std::string report;
+                    for (const auto& marker : rule_preview_->added())
+                        if (marker.objects.contains(std::string(rule_object_id(pcb_.board(), obj))))
+                            report += marker.description + "\n";
+                    ImGui::SetTooltip("%s%s", report.c_str(), why.c_str());
+                }
             }
             // Keep the center of a hole selectable, even when the drill is large.
             if (obj.kind == GuiPcbKind::Via) {
@@ -1924,6 +1964,44 @@ void GuiApp::render_canvas(float width, float height) {
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();
+}
+
+void GuiApp::render_rules() {
+    if (document_.path().empty()) return;
+    if (rule_check_.valid() && rule_check_.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        document_action([&] {
+            auto preview = std::make_unique<GuiRulePreview>(rule_check_.get());
+            preview->stage(document_);
+            rule_preview_ = std::move(preview);
+        });
+    }
+    ImGui::Separator();
+    if (rule_preview_) {
+        const auto& p = *rule_preview_;
+        const auto& scope = p.impact();
+        ImGui::TextWrapped("%zu nets, %zu pads, %zu tracks, %zu vias, %zu zones, %zu layers",
+            scope.affected_nets.size(), scope.affected_pads.size(), scope.affected_tracks.size(),
+            scope.affected_vias.size(), scope.affected_zones.size(), scope.affected_layers.size());
+        ImGui::Text("DRC  +%zu  -%zu", p.added().size(), p.removed());
+        for (const auto& name : scope.affected_nets) ImGui::TextWrapped("%s", name.c_str());
+        for (const auto& marker : p.added()) ImGui::TextWrapped("%s", marker.description.c_str());
+        if (ImGui::TreeNode("Verified rules")) {
+            ImGui::TextWrapped("%s", p.rules().c_str());
+            ImGui::TreePop();
+        }
+        return;
+    }
+    if (rule_check_.valid()) {
+        ImGui::TextWrapped("KiCad is checking the project copy.");
+        return;
+    }
+    ImGui::BeginDisabled(document_.preview() != nullptr);
+    ImGui::SetNextItemWidth(-1);
+    ImGui::InputTextWithHint("##Rule", "0.2 mm track width for net CLK on F.Cu", &rule_prompt_);
+    if (ImGui::Button("Check rule")) document_action([&] {
+        rule_check_ = std::async(std::launch::async, GuiRulePreview::verify, document_.snapshot(), rule_prompt_);
+    });
+    ImGui::EndDisabled();
 }
 
 void GuiApp::render_inspector(float width, float height) {
@@ -2003,6 +2081,23 @@ void GuiApp::render_inspector(float width, float height) {
         const double length = arc ? board.arcs[obj->index].length_um() : track.length_um();
         ImGui::Text("Length  %.3f mm", length / 1000);
     }
+    if (load_item_ != obj) {
+        trace_load_.reset();
+        load_item_ = obj;
+    }
+    if (obj && !board_hit_) {
+        if (obj->kind == GuiPcbKind::Segment) {
+            bool known = trace_load_.has_value();
+            if (ImGui::Checkbox("Known trace load", &known)) {
+                if (known) trace_load_ = 0;
+                else trace_load_.reset();
+            }
+            if (trace_load_) ImGui::InputDouble("A", &*trace_load_);
+        }
+        const auto why = local_ai_.explain(pcb_, *obj, nullptr, trace_load_);
+        if (!why.empty()) ImGui::TextWrapped("%s", why.c_str());
+    }
+    render_rules();
     ImGui::PopStyleVar();
     ImGui::EndChild();
 }

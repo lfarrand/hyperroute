@@ -409,6 +409,15 @@ TEST_CASE_METHOD(Workspace, "Project open warms the native prefix before the fir
         CHECK_FALSE(panel.has_warm_prefix());
     }
     ready();
+    view.resize({800, 600});
+    view.pick(view.camera().screen({15000, 10000}));
+    REQUIRE(view.selected());
+    const auto start = std::chrono::steady_clock::now();
+    const auto why = panel.explain(view, *view.selected());
+    CHECK(std::chrono::steady_clock::now() - start < 200ms);
+    CHECK(why.find("track_width") != std::string::npos);
+    CHECK(why.find("Z0 unassessed") != std::string::npos);
+    CHECK(panel.has_warm_prefix());
     {
         auto claim = gui_ai::reserve_foreground({"--em3d"});
         claim();

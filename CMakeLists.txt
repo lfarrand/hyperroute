@@ -504,6 +504,7 @@ add_library(kr_core STATIC
   src/multi_trace_gesture.cpp
   src/gui_pcb.cpp
   src/viewport_rotation.cpp
+  src/gui_rule_lens.cpp
   src/board_search.cpp
   src/gui_schematic.cpp
   src/gui_schematic_editor.cpp

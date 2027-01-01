@@ -598,6 +598,7 @@ public:
     // Read-only. Use the compiled decision, then evaluate the shadowed candidates too.
     RuleExplanation explain_rule(const ClearanceQuery& query) const;
     RuleExplanation explain_rule(const WidthQuery& query) const;
+    RuleExplanation explain_via_diameter(int net, int from, int to, Vec2 position_um) const;
 
     bool ok() const;
     // True when compile errors include a structural, syntax, or config failure rather than
@@ -736,6 +737,8 @@ public:
     std::uint64_t state_fingerprint() const;
 
 private:
+    ViaRuleResolution resolve_via(int net, int from, int to, std::optional<Vec2> pos,
+                                  RuleExplanation* diameter) const;
     struct Impl;
     Impl* impl_ = nullptr;
 };

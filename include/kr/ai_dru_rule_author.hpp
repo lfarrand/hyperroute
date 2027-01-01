@@ -18,7 +18,7 @@ namespace kr::dru_author {
 using Names = std::set<std::string>;
 enum class Kind { Track, Via, Pad, Zone, Marker };
 enum class Origin { Board, Netclass, Custom };
-enum class AuthorStatus { Refused, Verified };
+enum class AuthorStatus { Refused, Verified, PendingDrc };
 
 // Slot-0 snapshot. Each multilayer object has one entry per copper layer, sharing its id.
 // Measurements are finished dimensions in nm, keyed by constraint. Include passing checks.
@@ -52,7 +52,7 @@ struct Board {
 };
 
 struct Rule {
-    std::string name, constraint, minimum = {}; // e.g. "6mil", empty for disallow via
+    std::string name, constraint, minimum = {}; // Limit. Only diff_pair_uncoupled uses a maximum.
     std::string condition = {}, layer = {}, severity = "error";
     int priority = 0;
     Origin origin = Origin::Custom;
@@ -97,6 +97,8 @@ class Inspector {
     std::vector<std::function<bool(const Object&, const Object*)>> matches_;
 };
 
+void append_physics(Explanation&, const Object&, const Context&);
+
 struct Impact {
     Names affected_nets, affected_pads, affected_tracks, affected_vias, affected_zones;
     Names affected_layers, newly_flagged_drc_items; // item ids, both ends for pair violations
@@ -119,6 +121,8 @@ struct Result {
 // A requested impedance labels the geometry. It is not an impedance certification.
 std::string_view kicad_dru_v1_gbnf();
 Result author(const Board&, const std::vector<Rule>&);
+// This draft has scope only. KiCad must measure the actual DRC changes before approval.
+Result scope_english(const Board&, std::string_view prompt);
 Result parse_and_preview(const Board&, std::string_view dru);
 // Only an offline callback is permitted. Empty output requests the deterministic
 // fallback. Nonempty output must agree with the independently parsed request.

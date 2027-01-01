@@ -440,6 +440,7 @@ add_executable(kr_tests
   test_photoelectric_wlcsp_audit.cpp
   test_guard_tia_seebeck_audit.cpp
   test_phase_cp_dru_author.cpp
+  test_gui_rule_lens.cpp
   test_phase_cp_subcircuit_synth.cpp
   test_phase_cq_amd_rdna.cpp
   test_phase_cq_cr_calibrate_voice.cpp

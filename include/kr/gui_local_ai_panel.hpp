@@ -65,6 +65,8 @@ public:
     bool verified() const;
     bool has_warm_prefix() const;
     std::string selection_facts() const;
+    std::string explain(const GuiPcb&, const GuiPcbObject&, const GuiPcbObject* peer = nullptr,
+                        std::optional<double> load_a = {}) const;
     std::string active_pack() const;
     local_ai_manager::Hardware detected_hardware() const;
     std::string npu_summary() const;

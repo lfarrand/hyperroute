@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/project_view_only.hpp"
 #include "kr/gui_local_ai_panel.hpp"
+#include "kr/gui_rule_lens.hpp"
 
 #include "gui_dialogs.hpp"
 #include "gui_ai_worker.hpp"
@@ -519,6 +520,7 @@ struct GuiLocalAiPanel::State {
     std::vector<detail::JsonValue> installed;
     string pack_message, pack_id, pack_version, message, question, asked, step, explanation;
     cp::Board board;
+    std::unique_ptr<GuiRuleLens> rules;
     cp::Selection selected;
     ai_fastpath::BoardIndex board_index;
     std::map<string, std::vector<string>> peers;
@@ -546,10 +548,11 @@ struct GuiLocalAiPanel::State {
         if (host.flm) {
             ai_worker_proto::Request warm;
             warm.board_sha256 = board->board_sha256;
-            warm.prefix_text = cp::pack_context(*board, {}).board_prefix;
+            warm.prefix_text = rules ? rules->board_prefix() : cp::pack_context(*board, {}).board_prefix;
             projects.push_back({{}, host.flm->project_open(std::move(warm), project.get_token())});
         } else if (native && (active || host.fixture_mode) && native->supports_kv_offload()) {
-            projects.push_back({native, native->project_open(board, project.get_token())});
+            projects.push_back({native, native->project_open(board, project.get_token(),
+                                rules ? rules->board_prefix() : string{})});
         }
     }
     std::vector<std::future<void>> draining;
@@ -911,6 +914,7 @@ void GuiLocalAiPanel::invalidate_board() {
     s.placement = {};
     s.repair.reset();
     s.prefix_hit = false;
+    s.rules.reset();
     s.board.reset();
     s.map.reset();
     s.map_revision = 0;
@@ -1029,6 +1033,11 @@ void GuiLocalAiPanel::sync(GuiDocument& doc, const GuiPcb& pcb, const std::optio
     s.controller = std::make_unique<cp::Controller>(board);
     s.revision = snapshot.revision;
     s.board = board;
+    try {
+        s.rules = std::make_unique<GuiRuleLens>(snapshot, b, board, gui_path_text(doc.path().stem()));
+    } catch (const std::exception& e) {
+        s.message = e.what();
+    }
     s.warm_project();
     s.owner = &doc;
     s.select(pcb, hit);
@@ -2524,6 +2533,13 @@ void GuiLocalAiPanel::header(float x, float y, GuiThemeId theme, bool compact) {
 }
 
 gui_ai::VisualLasso& GuiLocalAiPanel::lasso() { return state_->visual; }
+
+std::string GuiLocalAiPanel::explain(const GuiPcb& pcb, const GuiPcbObject& item,
+                                     const GuiPcbObject* peer, std::optional<double> load) const {
+    const auto& s = *state_;
+    if (!s.rules) return "Rules unassessed.";
+    return s.rules->explain(pcb, item, peer, load);
+}
 
 void GuiLocalAiPanel::pins(const GuiPcb& pcb, Vec2 origin) {
     auto& s = *state_;

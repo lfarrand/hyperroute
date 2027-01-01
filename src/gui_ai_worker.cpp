@@ -71,13 +71,13 @@ void Worker::clear_prefix() {
     prefix_text_.clear();
 }
 
-std::future<bool> Worker::project_open(ai_copilot::Board board, std::stop_token cancel) {
+std::future<bool> Worker::project_open(ai_copilot::Board board, std::stop_token cancel, std::string prefix) {
     const auto required = std::max<std::uint64_t>(1, caps.plan.kv_bytes);
-    return ai_gpu::shared_device().project_open([this, board = std::move(board)](std::stop_token stop) {
+    return ai_gpu::shared_device().project_open([this, board = std::move(board), prefix = std::move(prefix)](std::stop_token stop) {
         Request req;
         req.op = Operation::prewarm_board;
         req.board_sha256 = board->board_sha256;
-        req.prefix_text = ai_copilot::pack_context(*board, {}).board_prefix;
+        req.prefix_text = prefix.empty() ? ai_copilot::pack_context(*board, {}).board_prefix : prefix;
         const auto admission = ai_gpu::shared_device().admission(ai_gpu::Workload::AiBackgroundPrewarm);
         if (admission.paused) return false;
         req.gpu_budget_bytes = admission.gpu_budget_bytes;

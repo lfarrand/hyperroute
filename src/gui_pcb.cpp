@@ -180,7 +180,12 @@ const GuiPcbObject* GuiPcb::selected() const {
 
 void GuiPcb::pick(Vec2 pixel) {
     if (!camera_.contains(pixel) || pending_) return;
-    selection_.reset();
+    selection_ = hover(pixel);
+}
+
+std::optional<std::size_t> GuiPcb::hover(Vec2 pixel) const {
+    if (!camera_.contains(pixel)) return {};
+    std::optional<std::size_t> hit;
     const auto world = camera_.world(pixel);
     double best = 3.0;
     for (auto id : order_) {
@@ -190,14 +195,15 @@ void GuiPcb::pick(Vec2 pixel) {
         if (obj.kind == GuiPcbKind::Part) distance = std::max(0.0, distance - 3.0);
         if (obj.kind == GuiPcbKind::Zone) {
             // A zone interior must not take a thin track's three-pixel pick tolerance.
-            if (distance == 0) selection_ = id;
+            if (distance == 0) hit = id;
             continue;
         }
         if (distance <= best) {
-            selection_ = id;
+            hit = id;
             best = distance;
         }
     }
+    return hit;
 }
 
 const KiCadSExpr* GuiPcb::value_atom() const {
