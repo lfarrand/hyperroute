@@ -80,9 +80,14 @@ KvCachePlan plan_kv_cache(const KvCacheRequest& request) {
     const auto slots = request.n_slots;
     const auto desired = request.desired_context_tokens;
     const bool flash = request.flash_attn_supported;
-    const auto value_type = flash ? Q8_0 : FP16;
-    const auto q8 = calculate_kv_cache(request.model, 1, slots, Q8_0, value_type);
-    if (!q8 || !desired || !total) return plan;
+    const auto key_type = request.precision;
+    if (key_type != FP16 && key_type != Q8_0) {
+        plan.status = PlanStatus::Refused;
+        return plan;
+    }
+    const auto value_type = flash ? key_type : FP16;
+    const auto row = calculate_kv_cache(request.model, 1, slots, key_type, value_type);
+    if (!row || !desired || !total) return plan;
 
     plan.status = PlanStatus::CpuFallback;
     auto remaining = total;
@@ -98,21 +103,7 @@ KvCachePlan plan_kv_cache(const KvCacheRequest& request) {
     const std::uint64_t alignment = flash ? 256 : 32;
     const auto wanted = (desired + alignment - 1) / alignment;
     const auto max_blocks = std::numeric_limits<std::int32_t>::max() / slots / alignment;
-    const auto capacity = [&](const KvFootprint& row) {
-        return std::min(max_blocks, remaining / row.bytes / alignment);
-    };
-    auto row = *q8;
-    auto blocks = capacity(row);
-    bool use_q4 = false;
-    if (blocks < wanted && flash && request.q4_parity_verified) {
-        // Both quantized formats have the same valid widths and FP16 bound.
-        const auto q4 = *calculate_kv_cache(request.model, 1, slots, Q4_0, Q4_0);
-        if (capacity(q4) > blocks) {
-            row = q4;
-            blocks = capacity(row);
-            use_q4 = true;
-        }
-    }
+    const auto blocks = std::min(max_blocks, remaining / row->bytes / alignment);
     if (!blocks) return plan;
 
     const auto allocated = std::min(blocks, wanted) * alignment;
@@ -120,9 +111,9 @@ KvCachePlan plan_kv_cache(const KvCacheRequest& request) {
     plan.context_tokens = std::min(desired, static_cast<std::uint32_t>(allocated));
     plan.n_slots = slots;
     plan.ctx_size = static_cast<std::uint32_t>(allocated * slots);
-    plan.kv_bytes = allocated * row.bytes;
-    plan.type_k = use_q4 ? Q4_0 : Q8_0;
-    plan.type_v = use_q4 ? Q4_0 : value_type;
+    plan.kv_bytes = allocated * row->bytes;
+    plan.type_k = key_type;
+    plan.type_v = value_type;
     plan.flash_attn_on = flash;
     return plan;
 }
@@ -130,6 +121,7 @@ KvCachePlan plan_kv_cache(const KvCacheRequest& request) {
 const char* KvCachePlan::warning() const {
     switch (status) {
     case PlanStatus::Ready: return "";
+    case PlanStatus::Refused: return "This memory setting can give incorrect answers. Select standard precision.";
     case PlanStatus::Reduced: return "Context reduced to fit the safe cache budget.";
     case PlanStatus::CpuFallback: return "No cache block fits. Use CPU or a smaller model.";
     default: return "Invalid cache dimensions, format or budget.";

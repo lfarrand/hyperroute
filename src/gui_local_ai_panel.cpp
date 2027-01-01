@@ -9,12 +9,17 @@
 #include "gui_runner.hpp"
 #include "kr/native_pdf_datasheet.hpp"
 #include <future>
+#ifdef KR_AI_CURL
+#include <curl/curl.h>
+#endif
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 #include "kr/ai_ambient_coach.hpp"
 #include "kr/ai_autofix_studio_bridge.hpp"
 #include "kr/ai_house_style_learner.hpp"
 #include "kr/ai_hrpack_bundle.hpp"
+#include "kr/native_board_model.hpp"
+#include "kr/ai_flm_npu_provider.hpp"
 #include "kr/ai_bom_datasheet_indexer.hpp"
 #include "kr/current_infer.hpp"
 #include "kr/gui_schematic_editor.hpp"
@@ -60,11 +65,15 @@ namespace fs = std::filesystem;
 namespace cp = ai_copilot;
 namespace af = ai_autofix_studio;
 namespace packs = local_ai_manager;
+namespace pilot = ai_autopilot;
 namespace proof = ai_provenance;
 namespace {
 using std::string;
 using std::to_string;
 
+#ifdef KR_AI_CURL
+string https_range(std::string_view, std::uint64_t, std::size_t);
+#endif
 string read_local(const fs::path& file, std::uintmax_t limit) {
     if (!fs::is_regular_file(fs::symlink_status(file)))
         throw std::runtime_error("Expected a regular local file.");
@@ -304,11 +313,14 @@ struct Chrome {
 };
 } // namespace
 
-void GuiPackPlan::calculate(ai_moe::Hardware hw, bool parity) {
+void GuiPackPlan::calculate(ai_moe::Hardware hw) {
     using namespace ai_moe;
     using namespace ai_kv_quant;
-    if (precision == KvQuantType::Q4_0 && (!parity || !flash)) precision = KvQuantType::FP16;
     cache.reset();
+    if (precision != KvQuantType::FP16 && precision != KvQuantType::Q8_0) {
+        split = OffloadPlan{Status::InvalidHardware};
+        throw std::invalid_argument("This memory setting can give incorrect answers. Select standard precision.");
+    }
     if (tier == Tier::MicroOnnx) {
         hw.vram_total_gb = 0;
         split = plan_moe_offload({.1, .1, 1, 0, 0, 0, 8, 128'000'000, 0, 0}, hw);
@@ -401,6 +413,29 @@ struct GuiLocalAiPanel::State {
     GuiPackPlan plan;
     bool idle = false;
     void show_plan();
+    void show_auto();
+    void show_map();
+    std::future<pilot::Heatmap> scoring;
+    std::optional<pilot::Heatmap> map;
+    std::uint64_t map_revision = 0;
+    bool map_failed = false;
+    int map_layer = 0;
+    struct Progress {
+        std::atomic_bool cancel{false};
+        std::atomic_uint64_t received{0}, total{0};
+    };
+    std::shared_ptr<Progress> progress;
+    std::future<std::unique_ptr<State>> loading;
+    std::optional<pilot::Preset> preset;
+    string recommendation;
+    bool failed = false;
+    void recommend();
+    void submit(std::function<void(State&)> action);
+    void finish_setup();
+    bool use_preset = false;
+    void start_import(fs::path path, bool allow, bool recommended = false);
+    void download();
+    void probe_worker();
     std::optional<packs::SelfTestReport> probes;
     std::map<fs::path, packs::Manifest> catalog;
     std::vector<string> catalog_errors;
@@ -470,7 +505,11 @@ struct GuiLocalAiPanel::State {
         if (mail && worker.valid()) draining.push_back(std::move(worker));
         mail.reset();
     }
-    ~State() { placement_progress.cancel = true; stop(); }
+    ~State() {
+        if (loading.valid()) progress->cancel = true;
+        placement_progress.cancel = true;
+        stop();
+    }
 };
 
 GuiLocalAiPanel::GuiLocalAiPanel(GuiLocalAiHost host) : state_(std::make_unique<State>()) {
@@ -481,22 +520,123 @@ void GuiLocalAiPanel::initialize(const fs::path& preferences, const fs::path& wo
     auto& s = *state_;
     if (!worker_path.empty()) s.host.worker_path = worker_path;
     s.registry = preferences.parent_path() / "local-ai";
+    s.probe_worker();
+    s.recommend();
+}
+
+void GuiLocalAiPanel::initialize_async(const fs::path& preferences, const fs::path& worker_path) {
+    auto& s = *state_;
+    s.registry = preferences.parent_path() / "local-ai";
+    if (!worker_path.empty()) s.host.worker_path = worker_path;
+#ifdef KR_AI_CURL
+    if (s.host.network_enabled && !s.host.read_range) s.host.read_range = https_range;
+#endif
+    s.submit([](State& task) { task.probe_worker(); task.recommend(); });
+}
+
+void GuiLocalAiPanel::State::probe_worker() {
     try {
-        auto& path = s.host.worker_path;
+        auto& path = host.worker_path;
         if (path.empty()) path = gui_ai::sibling_worker();
         if (!path.is_absolute() || gui_path_text(path).starts_with("\\\\") || gui_path_text(path).starts_with("//"))
             throw std::runtime_error("Expected an absolute local worker path");
-        s.native = std::make_shared<gui_ai::Worker>(path, s.host.fixture_mode);
-        s.active = false;
-    } catch (const std::exception& e) { s.worker_error = e.what(); }
+        native = std::make_shared<gui_ai::Worker>(path, host.fixture_mode);
+    } catch (const std::exception& e) { worker_error = e.what(); }
 #ifdef KR_AI_TRUSTED_KEY
-    if (s.host.trusted_key.empty()) s.host.trusted_key = gui_path(KR_AI_TRUSTED_KEY);
+    if (host.trusted_key.empty()) host.trusted_key = gui_path(KR_AI_TRUSTED_KEY);
 #endif
-    if (!s.host.trusted_key.empty()) {
-        try { s.host.verify = gui_ai::TrustedKeyStore::load(s.host.trusted_key); }
-        catch (const std::exception& e) { s.pack_message = e.what(); }
+    if (!host.trusted_key.empty()) {
+        host.verify = {};
+        try { host.verify = gui_ai::TrustedKeyStore::load(host.trusted_key); }
+        catch (const std::exception& e) { pack_message = e.what(); }
     }
 }
+
+void GuiLocalAiPanel::State::recommend() {
+    hardware = packs::probe_host(registry.parent_path());
+    string adapter;
+    budgets = planning_host(hardware, adapter);
+    pilot::Hardware machine{budgets};
+    if (native && native->isolated()) {
+        const auto& caps = native->caps;
+        const auto has = [&](const char* name) {
+            return std::find(caps.devices.begin(), caps.devices.end(), name) != caps.devices.end();
+        };
+        machine.metal = has("metal");
+        machine.vulkan = has("vulkan");
+        if (caps.vram_total_bytes) {
+            machine.memory.vram_total_gb = static_cast<double>(caps.vram_total_bytes) / 1e9;
+            machine.memory.vram_3d_reserve_gb = machine.memory.vram_total_gb * .2;
+        }
+        machine.xdna2 = caps.npu.detected && caps.npu.vendor == "AMD";
+        if (machine.xdna2 && host.flm_verified) {
+            try {
+                ai_flm::Provider provider({});
+                machine.flm_trusted = true;
+            } catch (const std::exception&) { machine.flm_trusted = false; }
+        }
+    } else machine.metal = budgets.unified_memory;
+    pilot::HardwareAutoPilot choice(machine);
+    preset = choice.preset();
+    plan.tier = preset->tier;
+    recommendation = choice.view().recommendation;
+}
+
+// The task owns its worker and manager. Only the UI can commit a finished task.
+void GuiLocalAiPanel::State::submit(std::function<void(State&)> action) {
+    if (loading.valid() || mail || !draining.empty()) return;
+    auto task = std::make_unique<State>();
+    task->host = host;
+    task->registry = registry;
+    task->native = std::move(native);
+    task->pack_id = pack_id;
+    task->pack_version = pack_version;
+    task->preset = preset;
+    task->recommendation = recommendation;
+    task->progress = progress = std::make_shared<Progress>();
+    active = false;
+    failed = false;
+    probes.reset();
+    pack_message.clear();
+    loading = std::async(std::launch::async, [job = std::move(task), action = std::move(action)]() mutable {
+        try { action(*job); }
+        catch (const std::exception& e) { job->failed = true; job->pack_message = e.what(); }
+        if (job->failed || job->progress->cancel) job->native.reset();
+        return std::move(job);
+    });
+}
+
+void GuiLocalAiPanel::State::finish_setup() {
+    if (!loading.valid() || loading.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+    auto task = loading.get();
+    failed = task->failed || progress->cancel;
+    pack_message = progress->cancel ? "Setup cancelled." : std::move(task->pack_message);
+    worker_error = std::move(task->worker_error);
+    host = std::move(task->host);
+    preset = task->preset;
+    recommendation = std::move(task->recommendation);
+    if (!failed) native = std::move(task->native);
+    active = task->active && native && native->chat_ready();
+    pack_id = active ? std::move(task->pack_id) : string{};
+    pack_version = active ? std::move(task->pack_version) : string{};
+    probes = std::move(task->probes);
+    manager.reset();
+    if (board) {
+        controller = std::make_unique<cp::Controller>(board);
+        replies.clear();
+        predictions.clear();
+        prefix_hit = false;
+        if (active && host.predictions) predictions = host.predictions(board);
+    }
+}
+
+bool GuiLocalAiPanel::setup_busy() const { return state_->loading.valid(); }
+void GuiLocalAiPanel::auto_setup() { state_->show_auto(); }
+void GuiLocalAiPanel::import_async(const fs::path& path) { state_->start_import(path, false); }
+pilot::Gauges GuiLocalAiPanel::gauges() const {
+    return state_->native ? state_->native->gauges() : pilot::Gauges{};
+}
+
 std::string GuiLocalAiPanel::active_pack() const {
     const auto& s = *state_;
     if (!s.active || !s.native || !s.native->chat_ready()) return {};
@@ -519,12 +659,18 @@ bool GuiLocalAiPanel::verified() const { return state_->active && state_->native
 string GuiLocalAiPanel::selection_facts() const { return state_->facts; }
 packs::SelfTestReport GuiLocalAiPanel::self_test() { return state_->test(); }
 bool GuiLocalAiPanel::install(const fs::path& file, bool experimental) {
+    if (setup_busy() || state_->mail || !state_->draining.empty()) return false;
+    state_->active = false;
     const auto ok = state_->install(file, experimental);
+    state_->failed = !ok;
     state_->message = state_->pack_message;
     return ok;
 }
 void GuiLocalAiPanel::poll() { state_->poll(); }
-void GuiLocalAiPanel::stop() { state_->stop(); }
+void GuiLocalAiPanel::stop() {
+    if (setup_busy()) state_->progress->cancel = true;
+    state_->stop();
+}
 void GuiLocalAiPanel::ask(string text) {
     state_->question = std::move(text);
     state_->start();
@@ -651,6 +797,10 @@ void GuiLocalAiPanel::invalidate_board() {
     s.repair.reset();
     s.prefix_hit = false;
     s.board.reset();
+    s.map.reset();
+    s.map_revision = 0;
+    s.map_failed = false;
+    s.map_layer = 0;
     s.replies.clear();
     s.asked.clear();
     s.step.clear();
@@ -827,7 +977,7 @@ bool GuiLocalAiPanel::undo(GuiDocument& doc) {
 }
 
 void GuiLocalAiPanel::State::start() {
-    if (!board || question.empty() || mail) return;
+    if (!board || question.empty() || mail || loading.valid()) return;
     using namespace ai_reasoning;
     const auto hash = board->board_sha256;
     auto focus = selected;
@@ -1050,10 +1200,12 @@ void GuiLocalAiPanel::State::start() {
 }
 
 void GuiLocalAiPanel::State::poll() {
+    finish_setup();
     std::erase_if(draining, [](auto& task) {
         return task.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
     });
     if (active && (!native || !native->chat_ready())) {
+        failed = true;
         active = false;
         predictions.clear();
         probes.reset();
@@ -1514,7 +1666,7 @@ void GuiLocalAiPanel::State::refresh_packs() {
     if (GetPhysicallyInstalledSystemMemory(&installed_kib))
         memory_summary += " · " + to_string(installed_kib / 1048576) + " GiB installed";
 #endif
-    if (!manager) plan.tier = ai_moe::recommend_4tier_pack(budgets).primary;
+    if (!manager) plan.tier = preset ? preset->tier : ai_moe::recommend_4tier_pack(budgets).primary;
     auto check = [this](const fs::path& dir, const packs::Manifest& manifest) {
         auto next = std::make_shared<gui_ai::Worker>(host.worker_path, host.fixture_mode);
         if (!host.fixture_mode) next->load(dir, manifest);
@@ -1567,7 +1719,9 @@ bool GuiLocalAiPanel::State::install(const fs::path& file, bool allow) try {
     if (gui_path_text(file).starts_with("\\\\") || gui_path_text(file).starts_with("//"))
         throw std::runtime_error("Choose a local pack.");
     if (!manager) refresh_packs();
-    if (binary_pack(file)) {
+    const bool binary = binary_pack(file);
+    if (use_preset && !binary) throw std::runtime_error("Select a signed model archive.");
+    if (binary) {
         const auto verify = bundle_verifier(host.verify);
         string digest;
         const auto inspect = ai_hrpack::inspect_hrpack(file, [&](auto id, auto data, auto signature) {
@@ -1575,6 +1729,8 @@ bool GuiLocalAiPanel::State::install(const fs::path& file, bool allow) try {
             return verify(id, data, signature);
         });
         const auto pack = bundle_manifest(inspect);
+        if (use_preset && !pilot::matches_tier(*preset, inspect.metadata))
+            throw std::runtime_error("The pack does not match this computer.");
         if (!allow && !pack.approved()) throw std::runtime_error("Allow experimental packs to install this bundle.");
         // Signed display names are not filesystem names. Bind both reads to the same signed header.
         const auto destination = manager->install_bundle(digest, pack, [&](const auto& dir) {
@@ -1586,7 +1742,8 @@ bool GuiLocalAiPanel::State::install(const fs::path& file, bool allow) try {
                             " · Ed25519 and SHA-256 verified";
         try {
             auto next = std::make_shared<gui_ai::Worker>(host.worker_path, host.fixture_mode);
-            if (!host.fixture_mode) next->load(destination, pack);
+            if (progress && progress->cancel) return false;
+            if (!host.fixture_mode) next->load(destination, pack, use_preset ? preset : std::nullopt);
             probes = next->test();
             if (probes->outcome != packs::Outcome::Pass) throw std::runtime_error("Self-test did not pass");
             candidate = std::move(next);
@@ -1627,8 +1784,7 @@ void GuiLocalAiPanel::State::show_plan() {
         if (ImGui::RadioButton(names[i], tier == i)) plan.tier = static_cast<ai_moe::Tier>(i);
     }
     tier = static_cast<int>(plan.tier);
-    const bool parity = host.q4_parity && host.q4_parity(plan.tier);
-    plan.calculate(budgets, parity);
+    plan.calculate(budgets);
     if (plan.split.status == ai_moe::Status::Ok) {
         if (tier == 3) {
             const int layers = ai_moe::ProMoe_30B_A3B_Q4.n_moe_layers;
@@ -1638,7 +1794,7 @@ void GuiLocalAiPanel::State::show_plan() {
             if (ImGui::SliderInt("--n-cpu-moe", &value, plan.minimum_cpu_layers, layers, "%d CPU layers",
                                  ImGuiSliderFlags_AlwaysClamp)) {
                 plan.cpu_layers = value;
-                plan.calculate(budgets, parity);
+                plan.calculate(budgets);
             }
             ImGui::EndDisabled();
         }
@@ -1649,36 +1805,29 @@ void GuiLocalAiPanel::State::show_plan() {
     } else ImGui::TextWrapped("Insufficient memory after reserving viewport and system space.");
     if (plan.cache) {
         int kv = static_cast<int>(plan.precision);
-        constexpr const char* formats[]{"FP16", "Q8_0", "Q4_0"};
+        constexpr const char* formats[]{"FP16", "Q8_0"};
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 7);
-        if (ImGui::Combo("KV cache", &kv, formats, parity && plan.flash ? 3 : 2))
+        if (ImGui::Combo("KV cache", &kv, formats, 2))
             plan.precision = static_cast<ai_kv_quant::KvQuantType>(kv);
         ImGui::SameLine();
         ImGui::Checkbox("FlashAttention", &plan.flash);
-        plan.calculate(budgets, parity);
-        ImGui::TextWrapped("%s", !parity ? "Q4_0 unavailable until this runtime passes compatibility checks" :
-                           plan.flash ? "Q4_0 compatibility verified" : "Q4_0 needs FlashAttention");
+        plan.calculate(budgets);
+        ImGui::TextWrapped("Four-bit memory is blocked because it can give incorrect answers.");
         ImGui::TextWrapped("4096 tokens · GQA estimate %.1f MiB%s", static_cast<double>(plan.cache->bytes) / 1048576.,
                            plan.flash ? "" : " · FP16 values");
     }
     const bool can_configure = static_cast<bool>(host.configure) || (native && native->supports_plan());
     if (!can_configure) ImGui::TextWrapped("Planning only. This worker cannot change inference settings.");
     else if (plan.split.status == ai_moe::Status::Ok && ImGui::Button("Use plan")) {
-        if (host.configure) host.configure(plan);
-        else if (native) {
-            const char* kv_str = plan.precision == ai_kv_quant::KvQuantType::Q8_0 ? "q8_0" :
-                                 plan.precision == ai_kv_quant::KvQuantType::Q4_0 ? "q4_0" : "f16";
-            const std::optional<bool> flash =
-                plan.precision == ai_kv_quant::KvQuantType::FP16 ? std::optional<bool>{plan.flash}
-                                                                 : std::optional<bool>{true};
-            active = false;
-            probes.reset();
-            const auto applied = native->apply_plan(kv_str, flash, plan.split.n_cpu_moe);
-            if (applied.plan.flash_attn_mode == "on") plan.flash = true;
-            pack_message = "Applied worker plan · KV " + applied.plan.kv_type +
-                           " · FlashAttention " + applied.plan.flash_attn_mode +
-                           " · --n-cpu-moe " + to_string(applied.plan.n_cpu_moe);
-        }
+        submit([selected = plan](State& task) {
+            if (task.host.configure) task.host.configure(selected);
+            else {
+                const bool small = selected.precision == ai_kv_quant::KvQuantType::Q8_0;
+                task.native->apply_plan(small ? "q8_0" : "f16", small || selected.flash, selected.split.n_cpu_moe);
+            }
+            task.test();
+        });
+        return;
     }
     const bool has_offload = static_cast<bool>(host.slot) || (native && native->supports_kv_offload());
     ImGui::BeginDisabled(!has_offload);
@@ -1700,20 +1849,204 @@ void GuiLocalAiPanel::State::show_plan() {
     ImGui::TextWrapped("Accelerator   %s", npu.c_str());
 }
 
+void GuiLocalAiPanel::State::start_import(fs::path path, bool allow, bool recommended) {
+    submit([file = std::move(path), allow, recommended](State& task) {
+        task.use_preset = recommended;
+        task.failed = !task.install(file, allow);
+    });
+}
+
+namespace {
+#ifdef KR_AI_CURL
+string https_range(std::string_view url, std::uint64_t offset, std::size_t size) {
+    static const auto initialized = curl_global_init(CURL_GLOBAL_DEFAULT);
+    if (initialized != CURLE_OK) throw std::runtime_error("Cannot start downloads.");
+    std::unique_ptr<CURL, decltype(&curl_easy_cleanup)> client(curl_easy_init(), curl_easy_cleanup);
+    struct Buffer {
+        string data;
+        std::size_t limit;
+    } buffer{{}, size};
+    buffer.data.reserve(size);
+    const auto write = +[](char* data, std::size_t width, std::size_t count, void* context) -> std::size_t {
+        auto& out = *static_cast<Buffer*>(context);
+        if (width != 1 || count > out.limit - out.data.size()) return 0;
+        out.data.append(data, count);
+        return count;
+    };
+    const auto range = to_string(offset) + "-" + to_string(offset + size - 1);
+    const string address(url);
+    const auto option = [&](CURLoption key, auto value) {
+        if (!client || curl_easy_setopt(client.get(), key, value) != CURLE_OK)
+            throw std::runtime_error("Cannot set download limits.");
+    };
+    option(CURLOPT_URL, address.c_str());
+    option(CURLOPT_RANGE, range.c_str());
+    option(CURLOPT_NOSIGNAL, 1L);
+    option(CURLOPT_TIMEOUT, 60L);
+    option(CURLOPT_WRITEFUNCTION, write);
+    option(CURLOPT_WRITEDATA, &buffer);
+    long code = 0;
+    if (curl_easy_perform(client.get()) != CURLE_OK ||
+        curl_easy_getinfo(client.get(), CURLINFO_RESPONSE_CODE, &code) != CURLE_OK || code != 206)
+        throw std::runtime_error("Download stopped. Try again to resume.");
+    return buffer.data;
+}
+#endif
+} // namespace
+
+void GuiLocalAiPanel::State::download() {
+    if (!host.network_enabled || !host.read_range || !host.verify || !preset || preset->archive.empty()) return;
+    submit([](State& task) {
+        const string name(task.preset->archive);
+        const auto ticket = read_local(task.registry / "catalog" / (name + ".download"), 16 << 20);
+        std::istringstream lines(ticket);
+        string key, signature, format, archive, url;
+        std::getline(lines, key);
+        std::getline(lines, signature);
+        const auto body = ticket.substr(key.size() + signature.size() + 2);
+        if (!task.host.verify(key, body, signature) || !std::getline(lines, format) || format != "HRDOWNLOAD1" ||
+            !std::getline(lines, archive) || archive != name || !std::getline(lines, url) ||
+            !url.starts_with("https://") || url.find_first_of(" \t\r\n@") != string::npos ||
+            url.find('\0') != string::npos)
+            throw std::runtime_error("Cannot verify this download.");
+        ai_hrpack::TransferPlan transfer;
+        if (!(lines >> transfer.size_bytes >> transfer.chunk_size_bytes))
+            throw std::runtime_error("Missing download size.");
+        for (string hash; lines >> hash;) {
+            if (hash.size() != 64 || transfer.chunk_sha256.size() >= 200000)
+                throw std::runtime_error("Invalid download list.");
+            transfer.chunk_sha256.push_back(std::move(hash));
+        }
+        const auto file = task.registry / (input_sha256(body) + ".hrpack");
+        if (!fs::exists(file)) {
+            const auto size = transfer.size_bytes;
+            const std::uint64_t width = transfer.chunk_size_bytes;
+            ai_hrpack::ResumableTransferState state(file, std::move(transfer));
+            task.progress->total = size;
+            const auto& done = state.completed_chunks();
+            for (std::size_t i = 0; i < done.size(); ++i) {
+                if (task.progress->cancel) return;
+                const auto offset = i * width;
+                const auto count = std::min(width, size - offset);
+                if (!done[i]) state.accept_chunk(i, task.host.read_range(url, offset, static_cast<std::size_t>(count)));
+                task.progress->received = offset + count;
+            }
+            if (task.progress->cancel) return;
+            state.finish();
+        }
+        task.use_preset = true;
+        task.failed = !task.install(file, false);
+    });
+}
+
+void GuiLocalAiPanel::State::show_auto() {
+    ImGui::SeparatorText("Local AI Auto-Pilot");
+    static const bool offline = pilot::HardwareAutoPilot::verify_micro_pack(pilot::HardwareAutoPilot::embedded_pack());
+    ImGui::TextWrapped("%s", offline ? "Board heatmaps work offline. No download is necessary." :
+                                       "Board heatmaps are unavailable. Check the installation.");
+    if (loading.valid()) {
+        ImGui::TextWrapped("%s", progress->cancel ? "Stopping setup..." : "Checking your setup...");
+        const auto total = progress->total.load();
+        if (total) ImGui::ProgressBar(static_cast<float>(progress->received.load()) / static_cast<float>(total));
+        if (ImGui::Button("Cancel setup")) progress->cancel = true;
+        return;
+    }
+    if (!preset) recommend();
+    ImGui::TextWrapped("Recommended  %s", recommendation.c_str());
+    const bool isolated = !failed && native && native->isolated();
+    const bool ready = isolated && active && native->chat_ready();
+    ImGui::TextWrapped("%s", ready ? "Pack verified. Local chat is ready." :
+                               failed ? "Setup failed. Local chat is off." : "Local chat is off.");
+    ImGui::TextWrapped("%s", isolated ? "System isolation is active." : "System isolation is not confirmed.");
+    if (!host.verify) ImGui::TextWrapped("Open Local AI setup and select a trusted key in Advanced.");
+    ImGui::BeginDisabled(!host.verify || mail || !draining.empty());
+    if (ImGui::Button("Import .hrpack...")) {
+        string path;
+        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Local model pack", "Pack (*.hrpack)", {}, path))
+            start_import(gui_path(path), false);
+    }
+    if (!preset->archive.empty()) {
+        const auto path = registry / "catalog" / preset->archive;
+        std::error_code ec;
+        if (fs::is_regular_file(fs::symlink_status(path, ec))) {
+            if (ImGui::Button("Install recommended pack")) start_import(path, false, true);
+        } else if (host.network_enabled && host.read_range &&
+                   fs::is_regular_file(fs::symlink_status(path.string() + ".download", ec))) {
+            if (ImGui::Button("Download or resume recommended pack")) download();
+        }
+    }
+    ImGui::EndDisabled();
+}
+
+void GuiLocalAiPanel::State::show_map() {
+    if (!ImGui::CollapsingHeader("Routing heatmap")) return;
+    if (scoring.valid() && scoring.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
+        try {
+            auto result = scoring.get();
+            if (map_revision == revision && map_revision) map = std::move(result);
+        } catch (const std::exception&) { map_failed = map_revision == revision && map_revision; }
+    }
+    if (map_failed) {
+        ImGui::TextWrapped("Cannot estimate congestion for this board.");
+        return;
+    }
+    if (!map) {
+        if (!scoring.valid()) {
+            map_revision = revision;
+            scoring = std::async(std::launch::async, [text = engineering.design.board] {
+                const auto model = make_native_board_for_routing(read_kicad_input(text, "local.kicad_pcb"));
+                auto scores = pilot::HardwareAutoPilot::score_offline(model.board);
+                if (scores.priority.empty()) throw std::runtime_error("No copper layers.");
+                return scores;
+            });
+        }
+        ImGui::TextWrapped("Checking routing space...");
+        return;
+    }
+    constexpr int side = routability::side, tiles = side * side;
+    const auto layers = static_cast<int>(map->priority.size() / tiles);
+    if (layers > 1) ImGui::SliderInt("Layer index", &map_layer, 0, layers - 1, "%d", ImGuiSliderFlags_AlwaysClamp);
+    const auto origin = ImGui::GetCursorScreenPos();
+    const float cell = std::min(ImGui::GetContentRegionAvail().x / side, ImGui::GetFontSize() * 1.4f);
+    auto* draw = ImGui::GetWindowDrawList();
+    for (int i = 0; i < tiles; ++i) {
+        const float x = origin.x + cell * static_cast<float>(i % side);
+        const float y = origin.y + cell * static_cast<float>(side - 1 - i / side);
+        const auto pressure = static_cast<float>(map->pressure[map_layer * tiles + i]);
+        draw->AddRectFilled({x, y}, {x + cell - 1, y + cell - 1},
+                            ImGui::GetColorU32(ImVec4(.2f + .8f * pressure, .5f, .8f - .7f * pressure, 1)));
+    }
+    ImGui::Dummy({cell * side, cell * side});
+    ImGui::TextWrapped("Orange indicates less space. Check these areas first (estimate).");
+    for (std::size_t i = 0; i < 3; ++i) {
+        const auto tile = map->priority[i];
+        if (map->pressure[tile] <= 0) break;
+        ImGui::Text("%zu. Layer %zu, column %zu, row %zu  %.0f%%", i + 1, tile / tiles,
+                    tile % side + 1, side - tile / side % side, map->pressure[tile] * 100);
+    }
+}
+
 void GuiLocalAiPanel::State::show_setup() {
     if (!draining.empty()) {
         ImGui::TextWrapped("Stopping previous request...");
         return;
     }
+    show_auto();
+    if (loading.valid()) return;
+    if (ImGui::Button("Open copilot")) { setup = false; drawer = true; focus_question = true; return; }
+    if (!ImGui::CollapsingHeader("Advanced")) return;
     if (!manager) refresh_packs();
     ImGui::SeparatorText("Native worker");
     if (native) {
         ImGui::TextWrapped("%s  /  %s", native->caps.locality.c_str(),
-                           host.fixture_mode ? "Fixture mode" : native->caps.sandbox_enforced ? "Sandbox verified" : "Sandbox unavailable");
+                           host.fixture_mode ? "Fixture mode" : native->isolated() ? "Sandbox verified" : "Sandbox unavailable");
         ImGui::TextWrapped("Text runtime %s · Pack %s · Chat %s",
-            native->caps.llamacpp && !host.fixture_mode ? "available" : "unavailable",
-            native->loaded() ? "loaded" : "not loaded", active && native->chat_ready() ? "ready" : "unavailable");
-        if (ImGui::Button("Run model probes")) test();
+            native->caps.llamacpp && native->isolated() ? "available" : "unavailable",
+            native->isolated() && native->loaded() ? "loaded" : "not loaded", active && native->chat_ready() ? "ready" : "unavailable");
+        if (ImGui::Button("Run model probes")) {
+            submit([](State& task) { task.test(); });
+            return;
+        }
     } else ImGui::TextWrapped("%s", worker_error.c_str());
     if (native && !native->caps.llamacpp && !native->caps.onnxruntime) {
         ImGui::PushStyleColor(ImGuiCol_Text, ImGui::GetStyleColorVec4(ImGuiCol_PlotHistogram));
@@ -1727,13 +2060,18 @@ void GuiLocalAiPanel::State::show_setup() {
                                verdicts[static_cast<unsigned>(p.outcome)], p.elapsed_ms, p.reason.c_str());
     }
     show_plan();
+    if (loading.valid()) return;
     ImGui::SeparatorText("Trusted local catalog");
     if (ImGui::Button("Trust public key...")) {
         string path;
         if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Trust Ed25519 key for this session", "Public key (*.pub)", {}, path)) {
-            host.verify = gui_ai::TrustedKeyStore::load(gui_path(path));
-            host.trusted_key = gui_path(path);
             active = false;
+            pack_id.clear();
+            probes.reset();
+            host.verify = {};
+            host.trusted_key = gui_path(path);
+            manager.reset();
+            host.verify = gui_ai::TrustedKeyStore::load(host.trusted_key);
             pack_message.clear();
             refresh_packs();
         }
@@ -1749,17 +2087,12 @@ void GuiLocalAiPanel::State::show_setup() {
         ImGui::TextWrapped("%s  %s · %s · SPDX %s", m.pack_id.c_str(), m.version.c_str(),
                            tiers[static_cast<unsigned>(m.tier)], m.license_spdx.c_str());
         ImGui::TextWrapped("Ed25519 verified · %s", m.approved() ? "Release approved" : "Experimental");
-        if (active && pack_id == m.pack_id && pack_version == m.version)
+        if (active && native && native->chat_ready() && pack_id == m.pack_id && pack_version == m.version)
             ImGui::TextWrapped("Active · SHA-256 verified");
-        else if (ImGui::Button("Install and activate")) install(path, experimental);
+        else if (ImGui::Button("Install and activate")) start_import(path, experimental);
         ImGui::PopID();
     }
-    if (ImGui::Button("Import .hrpack...")) {
-        string path;
-        if (gui_pick_path_dialog(GuiDialogMode::OpenFile, "Local model pack", "Pack (*.hrpack)", {}, path))
-            install(gui_path(path), experimental);
-    }
-    ImGui::SameLine();
+    if (loading.valid()) return;
     if (ImGui::Button("Refresh")) refresh_packs();
     if (!pack_message.empty()) ImGui::TextWrapped("%s", pack_message.c_str());
     for (const auto& row : installed) {
@@ -1769,7 +2102,10 @@ void GuiLocalAiPanel::State::show_setup() {
         ImGui::TextWrapped("%s  %s  ·  %s", id.c_str(), ver.c_str(), fields.at("status").str_val.c_str());
         if (!fields.contains("license_spdx") || (active && id == pack_id && ver == pack_version)) continue;
         if (ImGui::Button(("Activate##" + id + "/" + ver).c_str())) {
-            activate(manager->activate(id, ver, experimental), id, ver);
+            submit([id, ver, allow = experimental](State& task) {
+                task.refresh_packs();
+                task.failed = !task.activate(task.manager->activate(id, ver, allow), id, ver);
+            });
             break;
         }
     }
@@ -1796,8 +2132,6 @@ void GuiLocalAiPanel::State::show_setup() {
         if (ImGui::Button("Reset local learning"))
             pack_message = learner->reset_all() ? "Local learning reset." : "Could not reset local learning.";
     }
-    ImGui::Separator();
-    if (ImGui::Button("Open copilot")) { setup = false; drawer = true; focus_question = true; }
 }
 
 float GuiLocalAiPanel::header_width() const {
@@ -1992,7 +2326,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
     }
     if (!s.page && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel) &&
         ImGui::IsKeyPressed(ImGuiKey_Escape, false)) {
-        if (s.mail) s.stop();
+        if (s.mail || s.loading.valid()) stop();
         else if (s.lasso) { s.lasso = false; s.anchor.reset(); s.drawer = true; }
         else if (s.setup) s.setup = false;
         else s.drawer = false;
@@ -2042,14 +2376,14 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
     if (!*show) s.stop();
     if (s.setup) {
         try { s.show_setup(); }
-        catch (const std::exception& e) { s.pack_message = e.what(); ImGui::TextWrapped("%s", e.what()); }
+        catch (const std::exception& e) { s.pack_message = e.what(); ImGui::TextWrapped("Setup is unavailable."); }
     } else {
         const auto names = join(s.selected.refs) + (s.selected.nets.empty() ? "" : "  " + join(s.selected.nets));
         ImGui::TextWrapped("Selected: %s", names.empty() ? "No selection" : names.c_str());
         if (!s.facts.empty()) ImGui::TextWrapped("%s", s.facts.c_str());
         if (s.source_point && ImGui::Button("Locate selection")) s.focus(pcb, *s.source_point);
         ImGui::TextWrapped("%s  ·  %s", verified() ? "Local model" : "Board tools only",
-                           s.prefix_hit ? "KV Prefix Hit" : "Fresh Context");
+                           s.prefix_hit ? "Board data reused" : "New board data");
         if (!s.board) {
             ImGui::SeparatorText("Start with a board");
             ImGui::TextWrapped("Open a local board to inspect a component, trace a net or review pre-flight findings.");
@@ -2066,6 +2400,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
             if (ImGui::GetItemRectMax().x + 7 * em < ImGui::GetWindowPos().x + width) ImGui::SameLine();
             s.watch.draw(now_ms());
         }
+        if (s.board) s.show_map();
         ImGui::SeparatorText("Ask about the board");
         if (std::exchange(s.focus_question, false)) ImGui::SetKeyboardFocusHere();
         ImGui::SetNextItemWidth(-1);
@@ -2087,6 +2422,14 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         if (s.mail || !s.step.empty()) {
             ImGui::SameLine();
             ImGui::TextWrapped("%s%s", s.step.c_str(), s.mail && std::fmod(ImGui::GetTime(), 1.) < .55 ? " |" : "");
+        }
+        if (s.mail && s.native && (verified() || s.host.fixture_mode)) {
+            const auto g = gauges();
+            ImGui::TextWrapped("%.1f tokens/s  |  First reply %.1f ms", g.tokens_per_second, g.first_token_ms);
+            if (g.vram_total_bytes)
+                ImGui::TextWrapped("Graphics memory in use %.2f of %.2f GB",
+                                   static_cast<double>(g.vram_bytes) / 1e9, static_cast<double>(g.vram_total_bytes) / 1e9);
+            else ImGui::TextWrapped("Graphics memory reading unavailable");
         }
         if (!s.message.empty()) ImGui::TextWrapped("%s", s.message.c_str());
         if (!s.replies.empty()) {

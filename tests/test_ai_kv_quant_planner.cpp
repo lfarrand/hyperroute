@@ -25,6 +25,7 @@ constexpr std::uint64_t q4_bytes = 1296 * mib;
 KvCacheRequest request_for(std::uint64_t budget) {
     KvCacheRequest request;
     request.model = gqa;
+    request.precision = Q8_0;
     request.model_weights_vram_bytes = 4096 * mib;
     request.viewport_3d_reserve_bytes = 1024 * mib;
     request.runtime_overhead_bytes = 512 * mib;
@@ -96,7 +97,7 @@ TEST_CASE("KV planner accounts for all slots, alignment and the default viewport
     CHECK(automatic.available_bytes == (12000 - 4608) * mib);
 }
 
-TEST_CASE("KV planner requires both parity and flash for Q4 and preserves the reserve", "[ai_kv_quant]") {
+TEST_CASE("Production rejects four-bit cache even with parity and flash", "[ai_kv_quant]") {
     auto request = request_for(q4_bytes);
     const auto blocked = plan_kv_cache(request);
     CHECK(blocked.status == PlanStatus::Reduced);
@@ -106,14 +107,21 @@ TEST_CASE("KV planner requires both parity and flash for Q4 and preserves the re
     CHECK_FALSE(std::string(blocked.warning()).empty());
 
     request.q4_parity_verified = true;
-    const auto approved = plan_kv_cache(request);
-    CHECK(approved.status == PlanStatus::Ready);
-    CHECK(approved.kv_bytes == q4_bytes);
-    CHECK(approved.runtime_parameters() == "--cache-type-k q4_0 --cache-type-v q4_0 --flash-attn on --ctx-size 32768");
+    CHECK(plan_kv_cache(request).type_k == Q8_0);
+    request.precision = Q4_0;
+    const auto refused = plan_kv_cache(request);
+    CHECK(refused.status == PlanStatus::Refused);
+    CHECK(refused.runtime_parameters().empty());
+    CHECK(std::string(refused.warning()).find("incorrect answers") != std::string::npos);
+    request.precision = KvCacheRequest{}.precision;
+    const auto standard = plan_kv_cache(request);
+    CHECK(standard.type_k == FP16);
+    CHECK(standard.type_v == FP16);
+    CHECK(standard.status == PlanStatus::Reduced);
+    request.precision = Q8_0;
     --request.vram_total_bytes;
     const auto reduced = plan_kv_cache(request);
     CHECK(reduced.status == PlanStatus::Reduced);
-    CHECK(reduced.context_tokens == tokens - 256);
     CHECK(reduced.kv_bytes < q4_bytes);
 
     request.flash_attn_supported = false;

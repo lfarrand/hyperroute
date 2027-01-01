@@ -193,14 +193,33 @@ void self_test(Response& result, bool fixture_mode) {
                         decode_request(encode(probe)).id == probe.id;
 }
 
+#ifdef KR_HAS_LLAMACPP
+void memory_reading(Response& out, ggml_backend_dev_t gpu) {
+    if (!gpu) return;
+    std::size_t available = 0, total = 0;
+    ggml_backend_dev_memory(gpu, &available, &total);
+    if (total && available <= total) {
+        out.vram_total_bytes = total;
+        out.vram_used_bytes = total - available;
+    }
+}
+#endif
+
 struct Stream {
     Response done;
     const std::atomic<bool>& cancel;
     std::string* capture = nullptr;
+#ifdef KR_HAS_LLAMACPP
+    ggml_backend_dev_t gpu = nullptr;
+#endif
     void token(std::string text) {
         Response part;
         part.id = done.id;
         part.event = Event::token;
+        part.generated_tokens = done.generated_tokens + 1;
+#ifdef KR_HAS_LLAMACPP
+        memory_reading(part, gpu);
+#endif
         part.token = std::move(text);
         if (capture) {
             (void)encode(part); // Same UTF-8 validation as the wire.
@@ -1688,6 +1707,7 @@ struct Engine {
     Engine(bool testing, bool enforced) : fixture(testing), sandbox(enforced) {}
 
     Response handle(const Request& r) {
+        require(fixture || r.kv_type != "q4_0", "unsafe_cache_precision");
         auto out = reply(r, Event::capabilities);
         out.chat_user = chat_user;
         out.sandbox_enforced = sandbox;
@@ -1700,6 +1720,13 @@ struct Engine {
             out.mtmd = true;
 #endif
             out.devices = devices();
+            for (std::size_t i = 0; i < ggml_backend_dev_count(); ++i) {
+                auto gpu = ggml_backend_dev_get(i);
+                if (device_name(gpu) == "vulkan" || device_name(gpu) == "metal") {
+                    memory_reading(out, gpu);
+                    break;
+                }
+            }
 #endif
 #ifdef KR_HAS_ONNXRUNTIME
             out.onnxruntime = true;
@@ -1853,6 +1880,7 @@ struct Engine {
         if (fixture) return fake.run(r, stream);
 #ifdef KR_HAS_LLAMACPP
         require(model != nullptr, "model_not_loaded");
+        stream.gpu = model->selected[0];
         model->run(r, stream);
 #else
         throw Failure{"backend_unavailable"};

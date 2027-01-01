@@ -38,6 +38,8 @@ struct Preset {
     int cpu_expert_layers;
 };
 
+bool matches_tier(const Preset&, const ai_hrpack::Metadata&);
+
 struct Heatmap {
     // Same tile order as routability::Forecast. Highest pressure first,
     // ties by tile index. Advisory scores only, never route certificates.
@@ -49,7 +51,7 @@ enum class Phase { Idle, Downloading, Verifying, Loading, Streaming, Failed, Can
 
 struct Gauges {
     double tokens_per_second = 0, first_token_ms = 0;
-    std::uint64_t vram_bytes = 0;
+    std::uint64_t vram_bytes = 0, vram_total_bytes = 0;
 };
 
 struct SetupView {

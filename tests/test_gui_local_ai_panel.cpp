@@ -779,12 +779,12 @@ TEST_CASE_METHOD(Workspace, "PDF drops require a matching selected part and relo
 }
 } // namespace
 
-TEST_CASE("Tier budgets keep the viewport reserve and gate Q4 by parity", "[gui_cl]") {
+TEST_CASE("Tier budgets keep the viewport reserve and block four-bit cache settings", "[gui_cl]") {
     GuiPackPlan plan;
     const ai_moe::Hardware host{128, 16};
     for (int tier = 0; tier < 4; ++tier) {
         plan.tier = static_cast<ai_moe::Tier>(tier);
-        plan.calculate(host, false);
+        plan.calculate(host);
         REQUIRE(plan.split.status == ai_moe::Status::Ok);
         CHECK(plan.cache.has_value() == (tier != 0));
     }
@@ -792,25 +792,20 @@ TEST_CASE("Tier budgets keep the viewport reserve and gate Q4 by parity", "[gui_
     CHECK(plan.split.gpu_vram_used == 7'960'000'000);
     CHECK(plan.split.system_ram_used == 11'200'000'000);
     plan.cpu_layers = 40;
-    plan.calculate(host, false);
+    plan.calculate(host);
     CHECK(plan.split.n_cpu_moe == 40);
     CHECK(plan.split.gpu_vram_used == 6'360'000'000);
     CHECK(plan.split.system_ram_used == 12'800'000'000);
     using enum ai_kv_quant::KvQuantType;
     plan.flash = true;
+    const auto bytes = plan.cache->bytes;
+    plan.precision = Q8_0;
+    plan.calculate(host);
+    CHECK(plan.cache->bytes < bytes);
     plan.precision = Q4_0;
-    plan.calculate(host, false);
-    CHECK(plan.precision == FP16);
-    auto bytes = plan.cache->bytes;
-    for (auto type : {Q8_0, Q4_0}) {
-        plan.precision = type;
-        plan.calculate(host, true);
-        CHECK(plan.cache->bytes < bytes);
-        bytes = plan.cache->bytes;
-    }
-    plan.flash = false;
-    plan.calculate(host, true);
-    CHECK(plan.precision == FP16);
+    CHECK_THROWS_AS(plan.calculate(host), std::invalid_argument);
+    CHECK_FALSE(plan.cache);
+    CHECK(plan.split.status == ai_moe::Status::InvalidHardware);
 }
 
 TEST_CASE_METHOD(Workspace, "Board BOM scanner ingests matched project PDFs and regenerates grounded turns", "[gui_cl]") {
@@ -1013,6 +1008,9 @@ TEST_CASE_METHOD(Workspace, "Pack manager uses the host slot only after idle off
     auto* setup = ImGui::FindWindowByName("Local AI setup & pack manager");
     REQUIRE(setup);
     CHECK(host.slot->telemetry().residency == offload::Residency::GpuResident);
+    ImGui::ActivateItemByID(setup->GetID("Advanced"));
+    frame.render(panel, doc, view);
+    frame.render(panel, doc, view);
     ImGui::ActivateItemByID(setup->GetID("Idle offload to RAM / NVMe"));
     frame.render(panel, doc, view);
     frame.render(panel, doc, view);
@@ -1037,6 +1035,7 @@ TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and X
     gui_ai::Worker worker(fs::path(KR_NATIVE_WORKER), true);
     CHECK(worker.supports_kv_offload());
     CHECK_FALSE(worker.has_warm_prefix());
+    CHECK_THROWS_AS(worker.apply_plan("q4_0", true, 12), std::invalid_argument);
     const auto applied = worker.apply_plan("q8_0", true, 12);
     CHECK(applied.plan.kv_type == "q8_0");
     CHECK(applied.plan.flash_attn_mode == "on");
@@ -1076,3 +1075,234 @@ TEST_CASE_METHOD(Workspace, "Native worker binds KV/MoE plan, idle offload and X
     CHECK_FALSE(worker.has_warm_prefix());
     REQUIRE_THROWS(worker.stream(req, board_hash, [](const auto&) {}));
 }
+namespace {
+using namespace kr;
+using namespace std::chrono_literals;
+
+template<typename Draw>
+std::string visible_labels(Draw draw) {
+    ImGui::NewFrame();
+    ImGui::LogToBuffer(0);
+    draw();
+    std::string labels = ImGui::GetCurrentContext()->LogBuffer.c_str();
+    ImGui::LogFinish();
+    ImGui::Render();
+    return labels;
+}
+
+void plain_setup(const std::string& labels) {
+    INFO(labels);
+    REQUIRE_FALSE(labels.empty());
+    for (const auto* word : {"GGUF", "imatrix", "KV quant", "--n-cpu-moe", "Item ", "Phase ", "Q4_0",
+                             "Q8_0", "FP16", "FlashAttention", "KV cache", "MoE", "HRPK0001"})
+        CHECK(labels.find(word) == std::string::npos);
+}
+
+void poll_setup(GuiLocalAiPanel& panel) {
+    auto deadline = std::chrono::steady_clock::now() + 10s;
+    while (panel.setup_busy() && std::chrono::steady_clock::now() < deadline) {
+        panel.poll();
+        std::this_thread::yield();
+    }
+    REQUIRE_FALSE(panel.setup_busy());
+}
+
+TEST_CASE_METHOD(Workspace, "First run and setup show only plain controls until Advanced", "[gui_local_ai_panel][autopilot]") {
+    Frame frame;
+    GuiDocument doc;
+    GuiPcb pcb;
+    GuiLocalAiPanel panel;
+    panel.initialize_async(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    REQUIRE(panel.setup_busy());
+    auto draw = [&] { panel.render(doc, pcb, frame.hit, GuiThemeId::Dark, 50, true); };
+    poll_setup(panel);
+    CHECK_FALSE(panel.verified());
+    GuiOnboardingWizard wizard;
+    GuiOnboardingWizard::Host host;
+    host.local_ai_setup = [&] { panel.auto_setup(); };
+    auto onboarding = [&] { draw_onboarding_wizard(wizard, host, gui_theme_tokens(GuiThemeId::Dark)); };
+    for (int i = 0; i < 3; ++i) {
+        visible_labels(onboarding);
+        auto labels = visible_labels(onboarding);
+        plain_setup(labels);
+        if (i == 0) {
+            CHECK(labels.find("Recommended") != labels.npos);
+            CHECK(labels.find("Local chat is off") != labels.npos);
+            CHECK(labels.find("Board heatmaps work offline") != labels.npos);
+        }
+        wizard.next();
+    }
+    wizard.finish();
+    panel.toggle();
+    for (int i = 0; i < 3; ++i) visible_labels(draw);
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    ImGui::ActivateItemByID(drawer->GetID("Pack manager"));
+    visible_labels(draw);
+    auto labels = visible_labels(draw);
+    plain_setup(labels);
+    REQUIRE(labels.find("Advanced") != labels.npos);
+    auto* setup = ImGui::FindWindowByName("Local AI setup & pack manager");
+    REQUIRE(setup);
+    ImGui::ActivateItemByID(setup->GetID("Advanced"));
+    visible_labels(draw);
+    labels = visible_labels(draw);
+    CHECK(labels.find("Pack planner") != labels.npos);
+    CHECK(labels.find("Idle offload") != labels.npos);
+    ImGui::ActivateItemByID(setup->GetID("Run model probes"));
+    visible_labels(draw);
+    poll_setup(panel);
+    CHECK_FALSE(panel.verified());
+}
+
+TEST_CASE_METHOD(Workspace, "Heatmap ranks pressure on the open board without a worker", "[gui_local_ai_panel][autopilot]") {
+    std::ofstream(path, std::ios::binary) << power_board;
+    GuiDocument doc;
+    doc.open(path);
+    GuiPcb pcb;
+    pcb.load(doc.snapshot(), true);
+    Frame frame;
+    GuiLocalAiPanel panel;
+    panel.toggle();
+    auto draw = [&] { panel.render(doc, pcb, frame.hit, GuiThemeId::Dark, 50, true); };
+    for (int i = 0; i < 3; ++i) visible_labels(draw);
+    auto* drawer = ImGui::FindWindowByName("Local copilot");
+    REQUIRE(drawer);
+    ImGui::ActivateItemByID(drawer->GetID("Routing heatmap"));
+    auto labels = visible_labels(draw);
+    const auto until = std::chrono::steady_clock::now() + 3s;
+    while (labels.find("Checking routing space") != labels.npos && std::chrono::steady_clock::now() < until)
+        labels = visible_labels(draw);
+    INFO(labels);
+    CHECK(labels.find("Check these areas first") != labels.npos);
+    CHECK(labels.find("column") != labels.npos);
+    CHECK_FALSE(panel.verified());
+}
+
+TEST_CASE_METHOD(Workspace, "The setup thread cannot block frame ticks or publish a cancelled import",
+                 "[gui_local_ai_panel][autopilot]") {
+    const auto source = root / "weights";
+    const auto archive = root / "Fast.hrpack";
+    fs::create_directory(source);
+    std::ofstream(source / "test.gguf") << "test";
+    ai_hrpack::create_hrpack(source, archive, {"fast", "1", "Fast4B", {"GGUF"}, "MIT", "id", true, true, 128},
+                             [](auto, auto) { return std::string(64, 'x'); });
+    std::atomic_bool inside{false}, release{false};
+    GuiLocalAiHost host;
+    host.verify = [&](auto, auto, auto) {
+        inside = true;
+        const auto end = std::chrono::steady_clock::now() + 3s;
+        while (!release && std::chrono::steady_clock::now() < end) std::this_thread::yield();
+        return true;
+    };
+    Frame frame;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    panel.import_async(archive);
+    const auto end = std::chrono::steady_clock::now() + 3s;
+    while (!inside && std::chrono::steady_clock::now() < end) std::this_thread::yield();
+    REQUIRE(inside);
+    for (int i = 0; i < 12; ++i) {
+        panel.poll();
+        REQUIRE(panel.setup_busy());
+        plain_setup(visible_labels([&] { panel.auto_setup(); }));
+    }
+    panel.stop();
+    release = true;
+    poll_setup(panel);
+    REQUIRE_FALSE(panel.verified());
+    const auto text = visible_labels([&] { panel.auto_setup(); });
+    CHECK(text.find("Local chat is off") != text.npos);
+    CHECK(text.find("isolation is not confirmed") != text.npos);
+}
+
+TEST_CASE_METHOD(Workspace, "A signed download resumes in the panel and cannot enable an unqualified worker",
+                 "[gui_local_ai_panel][autopilot]") {
+    const auto source = root / "source";
+    const auto archive = root / "archive.hrpack";
+    const auto catalog = root / "local-ai" / "catalog";
+    fs::create_directories(catalog);
+    fs::create_directory(source);
+    std::ofstream(source / "test.gguf") << std::string(512, 'a');
+    std::string header;
+    ai_hrpack::create_hrpack(source, archive, {"fast", "1", "Fast4B", {"GGUF"}, "MIT", "id", true, true, 128},
+        [&](auto, auto bytes) { header = bytes; return std::string(64, 'x'); });
+    auto plan = ai_hrpack::plan_transfer(archive, 128);
+    std::ifstream file(archive, std::ios::binary);
+    const std::string wire{std::istreambuf_iterator<char>(file), {}};
+    for (std::string name : {"Lite.hrpack", "Fast.hrpack", "Pro.hrpack", "MoE.hrpack"}) {
+        std::ofstream out(catalog / (name + ".download"), std::ios::binary);
+        out << "id\ntrusted\nHRDOWNLOAD1\n" << name << "\nhttps://example.invalid/model\n" << plan.size_bytes << " 128\n";
+        for (const auto& hash : plan.chunk_sha256) out << hash << '\n';
+    }
+    GuiLocalAiHost host;
+    host.fixture_mode = true;
+    host.verify = [&](auto key, auto bytes, auto signature) {
+        return key == "id" && ((signature == "trusted" && bytes.starts_with("HRDOWNLOAD1")) ||
+                               (bytes == header && signature.size() == 128));
+    };
+    std::vector<std::uint64_t> offsets;
+    host.read_range = [&](auto, std::uint64_t offset, std::size_t count) {
+        offsets.push_back(offset);
+        if (offsets.size() == 2) throw std::runtime_error("Interrupted");
+        return wire.substr(offset, count);
+    };
+    Frame frame;
+    GuiLocalAiPanel offline(host);
+    offline.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    auto label = "Download or resume recommended pack";
+    CHECK(visible_labels([&] { offline.auto_setup(); }).find(label) == std::string::npos);
+    CHECK(offsets.empty());
+    host.network_enabled = true;
+    GuiLocalAiPanel panel(host);
+    panel.initialize(root / "prefs", gui_path(KR_NATIVE_WORKER));
+    auto draw = [&] {
+        ImGui::Begin("Download");
+        panel.auto_setup();
+        ImGui::End();
+    };
+    visible_labels(draw);
+    REQUIRE(visible_labels(draw).find(label) != std::string::npos);
+    for (int i = 0; i < 2; ++i) {
+        ImGui::ActivateItemByID(ImGui::FindWindowByName("Download")->GetID(label));
+        visible_labels(draw);
+        REQUIRE(panel.setup_busy());
+        poll_setup(panel);
+        CHECK_FALSE(panel.verified());
+        const auto text = visible_labels(draw);
+        plain_setup(text);
+        CHECK(text.find("Setup failed") != text.npos);
+    }
+    REQUIRE(offsets.size() == plan.chunk_sha256.size() + 1);
+    CHECK(offsets[0] == 0);
+    CHECK(offsets[1] == 128);
+    CHECK(offsets[2] == 128);
+}
+
+TEST_CASE("The native stream reports live gauges and stops after the first token", "[gui_local_ai_panel][autopilot]") {
+    gui_ai::Worker worker(gui_path(KR_NATIVE_WORKER), true);
+    ai_copilot::InferenceRequest req;
+    req.question = "Board facts";
+    auto cancelled = std::make_shared<std::atomic<bool>>(false);
+    req.cancelled = cancelled;
+    int tokens = 0;
+    auto start = std::chrono::steady_clock::now();
+    auto run = std::async(std::launch::async, [&] {
+        worker.stream(req, input_sha256("board"), [&](std::string) {
+            ++tokens;
+            start = std::chrono::steady_clock::now();
+            *cancelled = true;
+        });
+    });
+    run.get();
+    const auto elapsed = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
+    CAPTURE(elapsed);
+    CHECK(tokens == 1);
+    CHECK(elapsed < 100);
+    const auto gauges = worker.gauges();
+    CHECK(gauges.first_token_ms > 0);
+    CHECK(gauges.tokens_per_second > 0);
+    CHECK(gauges.vram_total_bytes == 0);
+    CHECK_FALSE(worker.chat_ready());
+}
+} // namespace

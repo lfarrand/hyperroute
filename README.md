@@ -191,6 +191,14 @@ Windows builds use built-in Win32 and DirectX 11 libraries with vendored MIT Dea
 
 On macOS the GUI build also uses Python 3 and Apple's `iconutil` to create the icon in `build/hyperroute-gui.app`. The router stays separate. To start the GUI with this router, run `open build/hyperroute-gui.app --args --router "$PWD/build/hyperroute"`.
 
+The desktop build requires OpenSSL Crypto 1.1.1 or later. It includes a signed
+72-byte graph model. Open a board and select **Copilot** and **Routing heatmap**
+to see estimated congestion. This check needs no network or language model.
+For local chat, open **Local AI: Setup**. Use **Import .hrpack...** with an approved
+pack. If the build has libcurl and a trusted download list, you can also select
+**Download or resume recommended pack**. Only that button starts a pack download.
+Open **Advanced** to select a trusted public key or change the memory settings.
+
 On first launch, setup checks local tools and offers to open, import or start a design.
 Keep the generated `setup` folder beside the GUI for the starter board, IPC plugin and offline MCP server.
 Use `--no-onboarding` to bypass setup for one launch. **Open workspace** finishes setup without starting a route.

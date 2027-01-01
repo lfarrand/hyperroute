@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/ai_copilot_controller.hpp"
+#include "kr/ai_autopilot_setup.hpp"
 #include "kr/ai_kv_offload_manager.hpp"
 #include "kr/ai_kv_quant_planner.hpp"
 #include "kr/ai_moe_offload_planner.hpp"
@@ -25,12 +26,14 @@ struct GuiPackPlan {
     int cpu_layers = 0, minimum_cpu_layers = 0;
     ai_moe::OffloadPlan split{ai_moe::Status::InvalidHardware};
     std::optional<ai_kv_quant::KvFootprint> cache;
-    void calculate(ai_moe::Hardware, bool parity);
+    void calculate(ai_moe::Hardware);
 };
 
 struct GuiLocalAiHost {
     std::shared_ptr<ai_kv_offload::Slot0Manager> slot;
-    std::function<bool(ai_moe::Tier)> q4_parity;
+    // Only the application can grant network access or confirm accelerator parity.
+    bool network_enabled = false, flm_verified = false;
+    std::function<std::string(std::string_view, std::uint64_t, std::size_t)> read_range;
     std::function<void(const GuiPackPlan&)> configure;
     local_ai_manager::VerifyEd25519 verify;
     local_ai_manager::Infer infer;
@@ -48,6 +51,11 @@ public:
     explicit GuiLocalAiPanel(GuiLocalAiHost host = {});
     ~GuiLocalAiPanel();
     void initialize(const std::filesystem::path& preferences, const std::filesystem::path& worker = {});
+    void initialize_async(const std::filesystem::path& preferences, const std::filesystem::path& worker = {});
+    void auto_setup();
+    bool setup_busy() const;
+    void import_async(const std::filesystem::path&);
+    ai_autopilot::Gauges gauges() const;
     bool verified() const;
     std::string selection_facts() const;
     std::string active_pack() const;

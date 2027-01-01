@@ -7,6 +7,10 @@
 #include <array>
 #include <cmath>
 #include <numeric>
+#ifdef KR_AI_OPENSSL
+#include <openssl/evp.h>
+#include <memory>
+#endif
 #include <stdexcept>
 
 namespace kr::ai_autopilot {
@@ -16,10 +20,22 @@ namespace {
 // nonnegative linear readout. Unsigned fixed point, scale 128. Synthetic
 // training only. Fit the readout by least squares over x,y = 0..31 / 32
 // against d/(1+d), d = x/(1-x) + max(0,y/(1-y)-1)/4 (one-hop spill).
-constexpr unsigned char weights[]{112, 16, 0, 0, 127, 64, 128, 73};
+// The first eight bytes are the model. The last 64 bytes sign only this model.
+// This key cannot authorize a language pack.
+constexpr unsigned char micro[]{
+    112, 16, 0, 0, 127, 64, 128, 73,
+    0x50, 0x85, 0xc7, 0x11, 0x6c, 0xff, 0x17, 0xf9, 0x8f, 0xe0, 0xe0, 0xbc, 0x0f, 0x7a, 0x77, 0x0a,
+    0xf7, 0x0c, 0x01, 0xe2, 0x20, 0x90, 0x3e, 0x3c, 0x9d, 0x03, 0xbc, 0x51, 0x6f, 0xae, 0x14, 0x81,
+    0x20, 0x29, 0xba, 0xf4, 0x1c, 0x22, 0xe3, 0x4c, 0x60, 0xb9, 0xee, 0x8c, 0xf7, 0x7d, 0xc0, 0xb9,
+    0x45, 0xf3, 0x03, 0xab, 0x6e, 0x33, 0x20, 0x97, 0xb7, 0x28, 0xb1, 0x5e, 0x48, 0xdb, 0x9b, 0x04};
+#ifdef KR_AI_OPENSSL
+constexpr unsigned char public_key[]{
+    0x4d, 0xbf, 0xdc, 0x43, 0x15, 0x38, 0xe3, 0x7a, 0xf0, 0x9b, 0xe2, 0x15, 0xee, 0xb4, 0x05, 0xcf,
+    0xb8, 0x3d, 0xc9, 0x1a, 0xc3, 0xa3, 0x02, 0x17, 0x7a, 0x32, 0x65, 0x96, 0xa3, 0x15, 0xac, 0xa5};
+#endif
 constexpr auto pinned = "076bd58fb368db3569cc1930e6b7f723a8b061da1be769b6965833039f49d497";
-constexpr std::size_t micro_limit = 5 * 1024 * 1024;
-static_assert(sizeof(weights) <= micro_limit);
+constexpr std::size_t micro_limit = 5'000'000;
+static_assert(sizeof(micro) == 8 + 64 && sizeof(micro) < micro_limit);
 
 struct Offer {
     const char* archive;
@@ -57,16 +73,31 @@ Preset choose(Hardware host, Precision precision, bool parity) {
 
 } // namespace
 
+bool matches_tier(const Preset& preset, const ai_hrpack::Metadata& metadata) {
+    return !preset.archive.empty() && metadata.model_tier == offers[static_cast<int>(preset.tier)].signed_tier;
+}
+
 std::string_view HardwareAutoPilot::embedded_pack() {
-    return {reinterpret_cast<const char*>(weights), sizeof(weights)};
+    return {reinterpret_cast<const char*>(micro), sizeof(micro)};
 }
 
 bool HardwareAutoPilot::verify_micro_pack(std::string_view bytes) {
-    return bytes.size() <= micro_limit && input_sha256(bytes) == pinned;
+    if (bytes.size() != sizeof(micro) || input_sha256(bytes.substr(0, 8)) != pinned) return false;
+#ifdef KR_AI_OPENSSL
+    std::unique_ptr<EVP_PKEY, decltype(&EVP_PKEY_free)> key(
+        EVP_PKEY_new_raw_public_key(EVP_PKEY_ED25519, nullptr, public_key, sizeof(public_key)), EVP_PKEY_free);
+    std::unique_ptr<EVP_MD_CTX, decltype(&EVP_MD_CTX_free)> context(EVP_MD_CTX_new(), EVP_MD_CTX_free);
+    const auto* data = reinterpret_cast<const unsigned char*>(bytes.data());
+    return key && context && EVP_DigestVerifyInit(context.get(), nullptr, nullptr, nullptr, key.get()) == 1 &&
+           EVP_DigestVerify(context.get(), data + 8, 64, data, 8) == 1;
+#else
+    return false;
+#endif
 }
 
 Heatmap HardwareAutoPilot::score_offline(const Board& board) {
     if (!verify_micro_pack(embedded_pack())) throw std::runtime_error("Board checks unavailable.");
+    const auto* weights = micro;
     const auto demand = routability::predict(board, 0).congestion;
     constexpr int side = routability::side;
     Heatmap result;
@@ -141,7 +172,7 @@ bool HardwareAutoPilot::install_on_worker(const Install& job) {
             const auto& m = pack.metadata;
             return pack.signature == ai_hrpack::SignatureStatus::Verified && m.release_approved &&
                    m.item634_qualified && m.pack_id == job.pack_id && m.version == job.version &&
-                   m.model_tier == offers[static_cast<int>(preset_.tier)].signed_tier;
+                   matches_tier(preset_, m);
         };
         const auto header = ai_hrpack::inspect_hrpack(job.archive, job.verify_ed25519);
         {

@@ -8429,6 +8429,51 @@ and removes the old suffix. It replays at least the last prompt token for fresh
 logits. Slots rotate when full and a successful load resets them.
 The ONNX backend uses the C API.
 
+### Offline board checks and local model setup
+
+The GUI links `kr_autopilot`. The release ZIP contains the same executable.
+`include/kr/ai_autopilot_setup.hpp` and `src/ai_autopilot_setup.cpp` supply
+eight fixed-point weights and a 64-byte Ed25519 signature. The loader checks
+the exact length, the SHA-256 of the weights and the signature over those eight
+bytes. The embedded key is for this model only. The GUI requires OpenSSL
+Crypto 1.1.1 or later. A build without the verifier refuses the model.
+The graph has 64 tiles per copper layer. Two filters use the tile and up to
+four adjacent tiles. The highest estimated pressure comes first. Equal scores
+keep the layer and tile order. The weights use synthetic data. These estimates
+cannot certify a route or replace a clearance check.
+
+`src/gui_local_ai_panel.cpp` and `src/gui_onboarding_wizard.cpp` share one
+setup view. The worker lists its devices. Use the available memory budget
+after system and display reserves. A detected AMD accelerator alone cannot
+authorize FastFlowLM. The host must confirm parity and the provider must
+verify the publisher. The native chat worker supports CPU, Metal and Vulkan
+in this setup. The default cache uses FP16. Q8_0 needs an explicit selection.
+Production refuses Q4_0 even with parity data. The fixture can test its size.
+
+Keep an approved archive in `local-ai/catalog` beside the preferences.
+Use `Lite.hrpack`, `Fast.hrpack`, `Pro.hrpack` or `MoE.hrpack`. The signed
+archive tier must agree. The last two share the Pro header type. The worker
+checks the actual model layout. A local import needs no network.
+To offer a download, append `.download` to the archive name. Use LF lines
+in this order. Put the key ID on line 1 and the hexadecimal Ed25519 signature
+of all remaining bytes on line 2. The signed lines contain `HRDOWNLOAD1`,
+the archive name, the HTTPS URL, then the decimal file size and chunk size
+in bytes on one line. Add one SHA-256 hex digest per chunk in order. The
+list limit is 16 MiB. Use at most 200,000 chunks of at most 64 MiB each.
+The host must permit downloads. The GUI uses libcurl if available. Each
+range needs HTTP 206 within 60 seconds. Redirects are off. A private
+checkpoint saves complete chunks. The transfer cannot authorize a model.
+The installer checks the pack signature, approval, qualification and payload.
+The worker must confirm isolation, load the model and pass all three probes.
+
+The UI polls one setup task without waiting. A cancelled task cannot publish
+a worker. A transfer can finish its current range. A load can take up to 120
+seconds to return. During a reply the worker checks for cancellation every
+20 ms while it waits for a token. The display uses elapsed time from the
+start of the turn and the cumulative token count. Graphics memory is the
+device total less the available bytes. It includes other applications. The
+display marks missing readings as unavailable.
+
 `tools/package_ai_runtime.py` takes trusted local build outputs. Give the
 reviewed conflict GNN, its input width and the complete license and attribution
 text for each component. Combine any third-party notices with that component's
@@ -8449,12 +8494,12 @@ On Windows supply the .exe and pass `--launcher` with the trusted build's
 
 The extracted `tier2_gnn_onnx.json` names a local, self-contained model, its
 SHA-256 and its FP32 input shape. The model, descriptor and model notice
-together fit in 16 MiB. The caller owns the feature order and supplies one
+together must use less than 5,000,000 bytes. The caller owns the feature order and supplies one
 row per conflict. Packaging requires ONNX Runtime, runs the staged worker's
 capability probe and self-test with its network sandbox enforced and checks
 that a zero row produces a finite score. This checks offline loading and shape.
-Model quality and rights to redistribute need separate review. No weights or
-runtime downloads are part of the source tree.
+Model quality and rights to redistribute need separate review. The source tree
+contains no external ONNX weights or runtime downloads.
 
 The default ZIP has `release_approved` false. Inspection checks canonical ZIP
 bytes and payload hashes without executing files. To run a development archive,

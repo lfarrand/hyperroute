@@ -22,7 +22,7 @@ import build_ai_runtime as sdk
 
 RUNTIME = "ai_runtime_manifest.json"
 PLATFORMS = {"macos-arm64": "Darwin", "linux-x86_64": "Linux", "windows-x86_64": "Windows"}
-MAX_PACK = 16 << 20
+MAX_PACK = 5_000_000
 MAX_ARCHIVE = 512 << 20
 MODEL = "tier2_gnn_onnx.onnx"
 DESCRIPTOR = "tier2_gnn_onnx.json"
@@ -169,8 +169,8 @@ def metadata(runtime, files, approved):
     if MODEL in files:
         count = json.loads(files[DESCRIPTOR])["input_shape"][1]
         require(files[DESCRIPTOR] == descriptor(files[MODEL], count), "invalid model descriptor")
-        require(sum(len(files[n]) for n in (MODEL, DESCRIPTOR, "model.LICENSE.txt")) <= MAX_PACK,
-                "Tier 2 micro-pack exceeds 16 MiB")
+        require(sum(len(files[n]) for n in (MODEL, DESCRIPTOR, "model.LICENSE.txt")) < MAX_PACK,
+                "Tier 2 micro-pack must be smaller than 5 MB")
     return dict(schema=1, runtime=runtime, release_approved=approved, licenses=notices,
                 micro_pack=DESCRIPTOR if MODEL in files else None, files={n: digest(data) for n, data in files.items()})
 
