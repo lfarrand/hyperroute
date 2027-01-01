@@ -9022,8 +9022,10 @@ library against the source definitions.
   cannot establish opacity at 700 to 1100 nm.
   - Supply a complete set of additive ray bundles. Use separate bundles for separate
     contributions to the same pulse. Include source position and angle tolerances.
-    Unfold a reflected path into straight segments in one coordinate frame. Bound the
-    reflected fraction into the outgoing bundle at each specular or diffuse stop.
+    Use the same coordinate frame for the calibration and all unfolded paths. Specify
+    the measured slope limits in nm per micrometre of travel along each axis. The
+    calibration must cover the full angle range of every bundle. Bound the reflected
+    fraction into the outgoing bundle at each specular or diffuse stop.
     Leave the path set unbounded if any stray path lacks evidence.
   - Give each plane in front-to-back order. For a board, include both masks and each
     copper layer with FR-4 between layers. Reverse travel starts at the back plane.
