@@ -505,6 +505,7 @@ add_library(kr_core STATIC
   src/pad_align_snap.cpp
   src/copper_fault_overlay.cpp
   src/local_clearance.cpp
+  src/net_stackup_preview.cpp
   src/multi_trace_gesture.cpp
   src/gui_pcb.cpp
   src/viewport_rotation.cpp

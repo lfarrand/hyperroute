@@ -88,6 +88,7 @@ class Check {
     DruRuleEngine engine;
     std::vector<Item> items;
     double reach = kZeroGap;
+    NetClearance* selected = nullptr;
 
     std::string key(std::size_t offset, const std::string& uuid) {
         const auto it = design.object_keys.find(offset);
@@ -219,6 +220,18 @@ class Check {
         const auto rule = engine.query_clearance(q);
         const double limit = std::max({rule.effective_um, a.zone_limit, b.zone_limit});
         const double actual = gap(a, b);
+        if (selected && (a.side.net == selected->net || b.side.net == selected->net)) {
+            if (rule.conflict) report.problems.push_back("Conflicting clearance rules.");
+            auto& best = selected->minimum;
+            const double floor = std::max(limit, selected->floor_um);
+            if (!best || actual - floor < best->actual_um - best->limit_um) {
+                const bool extra = floor > limit;
+                best = ClearanceFinding{{a.side, b.side}, a.layer,
+                    extra ? "preview" : limit > rule.effective_um ? "zone" : rule_source_kind_name(rule.source_kind),
+                    extra ? "Selected gap" : limit > rule.effective_um ? "zone.clearance" : rule.source_name,
+                    actual, floor};
+            }
+        }
         // The route verifier allows 1 nm of rounding. Touching always fails.
         if (actual > kZeroGap && actual >= limit - 0.001) return;
         const bool zone = limit > rule.effective_um;
@@ -257,6 +270,21 @@ public:
 
     SiReport screen(const SiRules& paths) const {
         return screen_routed_si(pcb, paths);
+    }
+
+    void sweep(NetClearance& target, bool selected_only) {
+        selected = &target;
+        target.minimum.reset();
+        if (!selected_only) return full(Cause::requested);
+        for (const auto& a : items) {
+            if (a.side.net != target.net) continue;
+            for (const auto& b : items) {
+                if (b.side.net == target.net) continue;
+                if (b.side < a.side) measure(b, a);
+                else measure(a, b);
+            }
+        }
+        finish();
     }
 
     void full(Cause cause) {
@@ -318,6 +346,12 @@ bool ClearanceReport::agrees_with(const ClearanceReport& other) const {
 ClearanceReport complete_clearance(const GuiSnapshot& snapshot) {
     Check check(snapshot);
     check.full(Cause::requested);
+    return std::move(check.report);
+}
+
+ClearanceReport complete_clearance(const GuiSnapshot& snapshot, NetClearance& target, bool selected_only) {
+    Check check(snapshot);
+    check.sweep(target, selected_only);
     return std::move(check.report);
 }
 

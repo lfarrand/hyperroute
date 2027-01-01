@@ -358,6 +358,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `ai_device_select` | Item 622. `include/kr/ai_device_select.hpp` and `src/ai_device_select.cpp` check local AI devices against the CPU before use. See the startup procedure below. |
 | `ai_flm_npu_provider` | Item 791. `include/kr/ai_flm_npu_provider.hpp` and `src/ai_flm_npu_provider.cpp` provide an optional AMD-signed FastFlowLM (`flm`) loopback-only (`127.0.0.1`) XDNA2 NPU local LLM provider with WinVerifyTrust publisher checks, strict grammar/citation validation, and a roofline backend selector across discrete GPU, Apple Metal, XDNA2 NPU, integrated Vulkan, and CPU. |
 | `local_ai_model_manager` | Item 733. `src/local_ai_model_manager.cpp` recommends a tier from local hardware, checks signed Model Packs and file digests, and runs three offline probes before atomically switching the active pack. |
+| `net_stackup_preview` | Item 984. `include/kr/net_stackup_preview.hpp` and `src/net_stackup_preview.cpp` check a [selected net](#selected-net-preview-item-984) on a private revision. See `tests/test_net_stackup_preview.cpp` and `tests/test_gui_net_stackup_preview.cpp`. |
 | `gui_command_bar` | Item 838. `src/gui_command_bar.hpp` and `src/gui_command_bar.cpp` rank native PCB and schematic edits and draw the command list and radial menu. [Operating limits](#desktop-ai-edit-review). |
 | `gui_ghost_review` | Item 815. `include/kr/gui_ghost_review.hpp` and `src/gui_ghost_review.cpp` connect the three desktop editors to `GhostDiffPreview`. [Operating limits](#desktop-ai-edit-review). |
 | `gui_local_ai_panel` | Item 754. `src/gui_local_ai_panel.cpp` and `include/kr/gui_local_ai_panel.hpp` connect the desktop setup sheet and copilot to local pack checks, board queries, evidence, project PDFs, canvas hints and visual review. The panel indexes a live revision and shows selected pad, net, layer, peers and rule sources before inference. Stop or Esc cancels the current turn. Board replacement or close discards its evidence. A DFM-only hygiene preview cannot approve a repair while DRC, ERC or SI checks are missing. Items 777b and 781a add project datasheet indexing, cited page previews and regeneration. The pack sheet separates the four-tier memory budget and a 4096-token GQA estimate from worker capabilities. Only a trusted host can supply parity evidence, apply a runtime plan or report slot residency. |
@@ -13228,6 +13229,54 @@ One **Undo** restores the bytes from immediately before acceptance.
 Set `KR_TEST_REPLAY_KICAD=1` to run both boards through KiCad 10.0.9.
 `tests/test_gui_build_replay.cpp` drives the ImGui controls.
 `tests/test_ai_board_optimizer.cpp` compares the frames across worker counts.
+
+## Selected net preview (item 984)
+
+In the 2D board inspector, select a track, a pad or a via. Select **Preview stackup**.
+Enter the fabrication profile ID, current in amperes, required edge gap in micrometres
+and, for a via, the barrel plating thickness. For example, use `jlcpcb_2l_standard`
+for the two-layer test board. Use only a profile that has confirmed width and spacing
+limits for the board and copper weight.
+
+The editor makes a private copy of the board, project and rules. It checks the revision
+number and the SHA-256 of the board before it shows a result or releases a candidate.
+A change to the project or rules also invalidates the result. The width control adds the
+same width change to each straight segment on the selected net. The centre lines stay
+fixed. Copper weight applies to **all foils** at 35 um per oz/ft2. The dielectric controls
+apply to the first core or prepreg from the front. The total board thickness changes by
+the sum of these changes. The clearance setting adds a minimum for this check only.
+It cannot reduce a rule limit, move a neighbour or change the project rules.
+
+Use a single series path from one surface pad centre to the other. Each straight track
+must end at the next track, pad or through via. Branches, arcs, pours on this net,
+special via stacks and external stackup manifests are outside this model. Supply a
+native stack with one named dielectric between each pair of adjacent foils. Missing
+foil thickness, dielectric thickness, permittivity or required plating blocks approval.
+
+The bare line model uses adjacent foil geometry. It gives Z0 at the narrowest track
+and Zdiff for an equal track at the specified gap. This calculation does not certify
+a physical pair or its return plane. The full Ghost Diff check still applies to all
+declared and detected pairs. The IPC-2152 model uses 25 C ambient and 10 C rise.
+The least track or barrel rating sets the current limit. DC drop is the sum of the
+individual losses at the specified current. The panel also identifies the largest
+single drop. Copper margin is the least actual edge separation minus the applicable
+minimum on a common layer. The panel identifies both objects.
+
+During a drag, **Estimate** checks pairs that touch the selected net. On release the
+editor reads the candidate bytes again, checks all pairs and runs the board grade and
+weighted fabrication audit. **Review changes** sends a settled edit to the
+[desktop review](#desktop-ai-edit-review). **Apply** rebuilds the candidate from the
+original inputs, checks the bytes and repeats the audits and the Ghost Diff checks.
+Cancel and Reject discard private data. Undo restores the original document in one step.
+Use KiCad DRC for final sign-off.
+
+Run `kr_tests "[net-drag]"` in Release mode on StudyPC. It reports p50, p95, p99 and
+maximum elapsed time for 480 updates of the rail in `tests/net_preview_fixture.hpp`.
+The trace includes a neck, a via limit, a fabrication limit and missing material.
+The 60 FPS target is 16.7 ms at p95 for the engine. The test excludes drawing and
+the release checks. No time value affects approval. Run `kr_tests "[net-replay]"`
+to compare three runs with one and four workers. Set `KR_NET_PREVIEW_KICAD=1`
+and run `kr_gui_tests "[item984]"` to check the applied bytes with KiCad.
 
 ## Desktop AI edit review
 

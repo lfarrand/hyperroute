@@ -9,6 +9,7 @@
 #include "kr/gui_schematic.hpp"
 #include "kr/input_sha256.hpp"
 #include "kr/kicad_rule_support.hpp"
+#include "kr/net_stackup_preview.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/placement_rules.hpp"
 #include "kr/schematic_lint.hpp"
@@ -80,6 +81,12 @@ std::string constraints(const GhostProject& p) {
         }
     };
     numbers({p.max_parallel_mm, p.parallel_gap_mm, p.max_coupling, p.min_voltage, p.max_voltage, p.thermal_cell_um});
+    if (p.net_preview) {
+        const auto& sweep = p.net_preview->settings();
+        out << " net " << input_sha256(p.net_preview->net()) << input_sha256(sweep.fab);
+        numbers({sweep.copper_oz, sweep.dielectric_um, sweep.epsilon_r, sweep.neck_um,
+                 sweep.gap_um, sweep.current_a, sweep.plating_um});
+    }
     const auto& e = p.enclosure;
     numbers({e.wall_mm, e.clearance_mm, e.standoff_mm, e.headroom_mm, e.min_wall_mm,
              e.density_g_cm3, e.component_clearance_mm});
@@ -411,6 +418,13 @@ Revision measure(const GhostDesign& design, const GhostProject& p) {
         r.violation(id);
     }
     r.metrics["unrouted"] = grade.unrouted_connections;
+    if (p.net_preview) {
+        for (const auto& foil : pcb.stackup.copper_layers)
+            r.metrics["foil_um/" + foil.canonical_name] = foil.thickness_um.value();
+        const auto& ply = pcb.stackup.dielectrics.at(0);
+        r.metrics["dielectric_um"] = ply.thickness_um.value();
+        r.metrics["dielectric_er"] = ply.epsilon_r.value();
+    }
     layout(r, pcb, rules);
     electrical(r, pcb, rules, p);
     schematic_checks(r, design.schematic);
@@ -439,6 +453,11 @@ void qualify(const GhostDesign& before, const GhostDesign& after, const GhostPro
     d.before_sha256 = before.sha256();
     d.after_sha256 = after.sha256();
     d.rules_sha256 = constraints(p);
+    // Only a fresh reconstruction of the exact editor edit can change the stack.
+    if (p.net_preview)
+        require(before.schematic == after.schematic && before.enclosure == after.enclosure &&
+                p.net_preview->verifies(before.pcb, after.pcb, p.project_json, p.custom_rules),
+                "The selected net or its checks changed.");
     auto a = measure(before, p);
     auto b = measure(after, p);
     d.complete = a.incomplete.empty() && b.incomplete.empty();
@@ -461,7 +480,7 @@ void qualify(const GhostDesign& before, const GhostDesign& after, const GhostPro
     if (!d.complete) d.refusal = b.incomplete.empty() ? a.incomplete : b.incomplete;
     else if (!b.mechanical.empty()) d.refusal = b.mechanical;
     else if (!before.enclosure.empty() && after.enclosure.empty()) d.refusal = "The enclosure script is empty.";
-    else if (!p.cost && a.fixed != b.fixed) d.refusal = "Protected board or rule inputs changed";
+    else if (!p.cost && !p.net_preview && a.fixed != b.fixed) d.refusal = "Protected board or rule inputs changed";
     else if (auto lost = find_broken_connectivity_pair(a.connectivity, b.connectivity))
         d.refusal = "Disconnected " + *lost;
     else if (!added.empty()) d.refusal = "The edit adds a violation. Check " + added.front();
@@ -474,7 +493,9 @@ void qualify(const GhostDesign& before, const GhostDesign& after, const GhostPro
     std::ranges::set_difference(b.shapes, a.shapes, std::back_inserter(geometry.after));
     // Only an exact reconstruction can authorize a layer or part number change.
     if (p.cost && d.refusal.empty()) cost_cliff::detail::verify_cost(before, after, p, d, geometry);
-    if (d.refusal.empty() && geometry.before.empty() && geometry.after.empty()) d.refusal = "No visible geometry change";
+    // A stack-only edit has a visible table of layer changes and no XY change.
+    if (d.refusal.empty() && geometry.before.empty() && geometry.after.empty() &&
+        !(p.net_preview && a.fixed != b.fixed)) d.refusal = "No visible geometry change";
 }
 
 } // namespace

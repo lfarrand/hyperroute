@@ -62,6 +62,14 @@ struct ClearanceReport {
 // Keep the route verifier and the final board DRC before accepting edits.
 ClearanceReport complete_clearance(const GuiSnapshot& snapshot);
 
+// Include legal pairs. The smallest signed margin identifies the two objects.
+struct NetClearance {
+    std::string net;
+    double floor_um = 0;
+    std::optional<ClearanceFinding> minimum;
+};
+ClearanceReport complete_clearance(const GuiSnapshot&, NetClearance&, bool selected_only);
+
 enum class ClearanceMode { local, compare_with_full };
 
 // One worker per document. Supply immutable snapshots in increasing revision order,

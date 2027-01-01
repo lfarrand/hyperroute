@@ -2260,8 +2260,10 @@ void GuiApp::render_inspector(float width, float height) {
     ImGui::Separator();
     const auto& board = pcb_.board();
     const auto* obj = pcb_.selected();
-    const auto net = [](const std::string& name) {
+    const auto net = [&](const std::string& name) {
         ImGui::TextWrapped("Net  %s", name.empty() ? "(none)" : name.c_str());
+        if (!name.empty() && !document_.preview() && pcb_.revision() == document_.revision() &&
+            ImGui::Button("Preview stackup")) ghost_.open_net(name);
     };
     if (board_hit_) {
         const auto& hit = *board_hit_;

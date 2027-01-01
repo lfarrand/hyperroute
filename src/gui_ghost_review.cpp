@@ -68,6 +68,77 @@ bool GuiGhostReview::current() const {
                                     preview_->delta().after_sha256 : edit_->base_sha256);
 }
 
+void GuiGhostReview::open_net(const std::string& net, std::optional<NetSweep> initial) {
+    if (busy_ || board_.preview()) return;
+    try {
+        sweep_.emplace(board_.snapshot(), net);
+        parameters_ = initial.value_or(sweep_->settings());
+        sweep_->update(board_.snapshot(), parameters_, false);
+    } catch (const std::exception& e) { message_ = e.what(); }
+}
+
+bool GuiGhostReview::review_net(const NetStackupPreview& session) {
+    if (busy_ || board_.preview() || board_.path().empty()) return false;
+    auto bytes = session.candidate(board_.snapshot());
+    if (!bytes) return false;
+    request(GhostDomain::Copper, std::move(*bytes));
+    if (!edit_) return false;
+    inputs_.limits.net_preview = std::make_shared<const NetStackupPreview>(session);
+    return true;
+}
+
+void GuiGhostReview::draw_net() {
+    if (!sweep_) return;
+    bool open = true;
+    ImGui::SetNextWindowSize({560, 540}, ImGuiCond_Appearing);
+    if (ImGui::Begin("Selected net", &open)) {
+        ImGui::TextWrapped("Net  %s", sweep_->net().c_str());
+        ImGui::TextWrapped("Change all foils and the first dielectric. Keep the width differences on this net.");
+        auto& p = parameters_;
+        bool changed = ImGui::InputText("Fab profile ID", &p.fab);
+        ImGui::TextWrapped("Use a supported profile such as jlcpcb_2l_standard.");
+        bool dragging = false;
+        const auto drag = [&](const char* name, double& x, float step) {
+            changed |= ImGui::DragScalar(name, ImGuiDataType_Double, &x, step);
+            dragging |= ImGui::IsItemActive();
+            changed |= ImGui::IsItemDeactivatedAfterEdit();
+        };
+        drag("Copper (oz/ft2)", p.copper_oz, .05f);
+        drag("Dielectric (um)", p.dielectric_um, 1);
+        drag("Permittivity", p.epsilon_r, .01f);
+        drag("Neck width (um)", p.neck_um, 1);
+        drag("Required gap (um)", p.gap_um, 1);
+        drag("Current (A)", p.current_a, .01f);
+        drag("Via plating (um)", p.plating_um, .1f);
+        const auto live = board_.snapshot();
+        auto result = sweep_->result(live);
+        if (changed || dragging || result.status == NetPreviewStatus::Estimate)
+            result = sweep_->update(live, p, dragging);
+        constexpr const char* labels[]{"Estimate", "Settled", "Violation", "StaleRevision",
+                                       "MissingMaterial", "Unassessed"};
+        ImGui::SeparatorText(labels[static_cast<unsigned>(result.status)]);
+        if (!result.reason.empty()) ImGui::TextWrapped("%s", result.reason.c_str());
+        if (result.reading) {
+            const auto& r = *result.reading;
+            ImGui::TextWrapped("%s  Z0 %.2f ohm, Zdiff %.2f ohm (equal tracks at the required gap)",
+                               r.neck.c_str(), r.z0_ohm, r.zdiff_ohm);
+            ImGui::TextWrapped("Ampacity %.3f A at %s", r.ampacity_a, r.current_limit.c_str());
+            ImGui::TextWrapped("DC drop %.3f mV, largest %.3f mV at %s", r.drop_mv, r.largest_drop_mv,
+                               r.drop_limit.c_str());
+            const auto& c = r.clearance;
+            ImGui::TextWrapped("Clearance margin %+.3f um on %s between %s and %s", r.margin_um(),
+                               c.layer.c_str(), c.sides[0].object.c_str(), c.sides[1].object.c_str());
+        }
+        ImGui::BeginDisabled(dragging || board_.preview() || !sweep_->candidate(live));
+        if (ImGui::Button("Review changes") && review_net(*sweep_)) open = false;
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel")) open = false;
+    }
+    ImGui::End();
+    if (!open) sweep_.reset();
+}
+
 std::uint64_t GuiGhostReview::sheet_revision() const {
     return sheet_.path().empty() ? 0 : sheet_.document().revision();
 }
@@ -122,6 +193,8 @@ void GuiGhostReview::check(const GhostEdit& edit, GhostProject project, ai_prove
     Busy guard(busy_);
     const auto live = snapshot();
     const auto doc = board_.snapshot();
+    if (project.net_preview && project.net_preview->candidate(doc) != edit.replacement)
+        throw std::invalid_argument("The selected net changed. Start a new preview.");
     project.project_json = doc.design->project.value_or("");
     project.custom_rules = doc.design->rules.value_or("");
     project.enclosure = studio_.options();
@@ -431,6 +504,15 @@ std::string readings(const VerificationDelta& d) {
     auto line = [&](const char* name, auto a, auto b) {
         out << name << "  " << a << " -> " << b << " (" << std::showpos << b - a << std::noshowpos << ")\n";
     };
+    if (d.before.contains("dielectric_um")) {
+        out << std::setprecision(7);
+        for (const auto& [name, value] : d.before)
+            if (name.starts_with("foil_um/"))
+                line((name.substr(8) + " foil (um)").c_str(), value, d.after.at(name));
+        line("First dielectric (um)", d.before.at("dielectric_um"), d.after.at("dielectric_um"));
+        line("Permittivity", d.before.at("dielectric_er"), d.after.at("dielectric_er"));
+        out << std::setprecision(std::numeric_limits<double>::max_digits10);
+    }
     line("DRC", d.drc_before, d.drc_after);
     line("HPWL (um)", d.before.at("hpwl_um"), d.after.at("hpwl_um"));
     line("ERC", d.erc_before, d.erc_after);
@@ -743,6 +825,8 @@ void GuiGhostReview::canvas(GuiThemeId theme) {
 }
 
 void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
+    if (board_.path().empty()) sweep_.reset();
+    if (!embedded) draw_net();
     if (browsing_ || (!edit_ && message_.empty())) return;
     const auto size = ImGui::GetMainViewport()->WorkSize;
     if (!embedded) ImGui::SetNextWindowSize({std::min(660.f, size.x * .94f), std::min(620.f, size.y * .9f)}, ImGuiCond_Appearing);
@@ -802,15 +886,17 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
             }
         }
         if (valid && preview_ && preview_->state() == State::Pending) {
+            const bool stack_only = project_.net_preview && preview_->geometry().before.empty() &&
+                                    preview_->geometry().after.empty();
             if (replay_) draw_replay(theme);
             if (preview_->delta().complete && ready()) {
-                if (!replay_) canvas(theme);
+                if (!replay_ && !stack_only) canvas(theme);
                 ImGui::TextWrapped("%s", readings(preview_->delta()).c_str());
             }
-            const bool hidden = (!show_before_ || preview_->geometry().before.empty()) &&
+            const bool hidden = !stack_only && (!show_before_ || preview_->geometry().before.empty()) &&
                                 (!show_after_ || preview_->geometry().after.empty());
             ImGui::BeginDisabled(!preview_->can_accept() || hidden || (!intent_id_.empty() && !intent_fix_) || !ready());
-            if (ImGui::Button("Accept")) accept();
+            if (ImGui::Button(project_.net_preview ? "Apply" : "Accept")) accept();
             ImGui::EndDisabled();
             ImGui::SameLine();
         }

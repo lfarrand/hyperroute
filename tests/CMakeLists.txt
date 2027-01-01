@@ -354,6 +354,7 @@ add_executable(kr_tests
   test_save_review_markers.cpp
   test_copper_fault_overlay.cpp
   test_local_clearance.cpp
+  test_net_stackup_preview.cpp
   test_multi_trace_gesture.cpp
   test_cross_probe.cpp
   test_schematic_guided_place.cpp
@@ -681,6 +682,7 @@ endif()
 
 if(KR_BUILD_GUI)
   add_executable(kr_gui_tests test_gui_workspace.cpp test_cross_probe_view.cpp test_gui_runner.cpp
+    test_gui_net_stackup_preview.cpp
     ../src/gui_icon.cpp
     ../src/gui_schematic_view.cpp
     ../src/gui_quick_canvas.cpp

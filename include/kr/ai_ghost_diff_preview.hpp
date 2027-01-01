@@ -41,6 +41,7 @@ struct GhostModels {
     std::map<std::string, double> watts; // Footprint reference -> applied heat.
     std::optional<double> peak_amps{}; // Required for cost review.
 };
+class NetStackupPreview;
 struct GhostProject {
     std::string project_json, custom_rules;
     std::vector<GhostPath> paths;
@@ -52,6 +53,7 @@ struct GhostProject {
     EnclosureCodeOptions enclosure{};
     // Set only for a cost review. Accept repeats the audit with current inputs.
     std::shared_ptr<const cost_cliff::Config> cost{};
+    std::shared_ptr<const NetStackupPreview> net_preview{};
 };
 
 enum class GhostKind { Component, Courtyard, Ratline, Segment, Via, Symbol, Wire, Label, Bounds, Surface };

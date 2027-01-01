@@ -6,6 +6,7 @@
 #include "kr/ai_board_optimizer.hpp"
 #include "kr/gui_document.hpp"
 #include "kr/gui_theme.hpp"
+#include "kr/net_stackup_preview.hpp"
 
 namespace kr {
 
@@ -27,6 +28,8 @@ public:
     };
     Inputs& inputs() { return inputs_; }
     GhostDesign snapshot() const;
+    void open_net(const std::string& net, std::optional<NetSweep> initial = {});
+    bool review_net(const NetStackupPreview&);
     void request_optimization(pareto::Optimization = {});
     const auto& gallery() const { return gallery_; }
     void request(GhostDomain, std::string replacement, std::string requirement = {},
@@ -73,6 +76,9 @@ private:
     ai_design::IntentFix verify_intent() const;
     std::uint64_t board_revision_ = 0, sheet_revision_ = 0;
     Inputs inputs_;
+    std::optional<NetStackupPreview> sweep_;
+    NetSweep parameters_;
+    void draw_net();
     std::unique_ptr<TeardropParityPreview> drops_;
     std::uint64_t drop_revision_ = 0;
     std::vector<std::vector<Vec2>> added_, removed_;
