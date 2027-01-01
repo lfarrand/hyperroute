@@ -127,6 +127,7 @@ add_library(kr_core STATIC
   src/harness_nailboard.cpp
   src/multiboard.cpp
   src/package_codesign.cpp
+  src/adaptive_rdl_lithography.cpp
   src/multiboard_eco_prop.cpp
   src/multi_layout_project.cpp
   src/schematic_lint.cpp
