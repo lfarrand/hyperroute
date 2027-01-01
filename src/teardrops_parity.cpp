@@ -433,12 +433,22 @@ struct Scene {
                     edge = std::max(edge, v);
                 else if (c.kind.ends_with("clearance"))
                     base = std::max(base, v);
-                else if (c.kind == "length" || c.kind == "skew" || c.kind == "delay" || c.kind == "diff_pair_gap") {
+                else if (c.kind == "length" || c.kind == "skew" || c.kind == "delay" ||
+                         c.kind == "impedance" || c.kind.starts_with("diff_pair_")) {
                     for (const auto& n : pcb.nets) {
-                        bool matches =
-                            rule.condition.empty() || rule.condition.find("'" + n.name + "'") != std::string::npos;
-                        for (const auto& name : rules.net_classes_for_net(n.name))
-                            matches |= rule.condition.find("'" + name + "'") != std::string::npos;
+                        // Only narrow the guard for an exact selector. A wildcard,
+                        // negation or compound condition can cover other nets.
+                        const auto& expr = rule.condition;
+                        bool matches = true;
+                        if (expr.find_first_of("*?") == expr.npos && std::count(expr.begin(), expr.end(), '\'') == 2 &&
+                            expr.ends_with("'")) {
+                            if (expr.starts_with("A.NetName == '")) matches = expr == "A.NetName == '" + n.name + "'";
+                            if (expr.starts_with("A.NetClass == '")) {
+                                matches = false;
+                                for (const auto& name : rules.net_classes_for_net(n.name))
+                                    matches |= expr == "A.NetClass == '" + name + "'";
+                            }
+                        }
                         if (matches) protected_nets.insert(n.name);
                     }
                 }
@@ -1046,6 +1056,9 @@ std::vector<Existing> existing_drops(const KiCadPcb& pcb, std::set<std::string>&
             !tracks.contains(*ids.rbegin()))
             continue;
         auto& t = *tracks.at(*ids.begin());
+        const auto& other = *tracks.at(*ids.rbegin());
+        if (t.net_name != other.net_name || t.layer != other.layer)
+            throw std::invalid_argument("The two teardrop sides must use the same net and layer.");
         Existing e{id, t.net_name, t.layer, {group}};
         for (const auto& uuid : ids) {
             members.insert(uuid);
@@ -1077,6 +1090,12 @@ bool replace_checked(std::string& live, const std::string& from, const std::stri
     return true;
 }
 } // namespace
+
+std::set<std::string> teardrop_members(const KiCadPcb& pcb) {
+    std::set<std::string> members;
+    existing_drops(pcb, members);
+    return members;
+}
 
 TeardropParityOptions parse_teardrop_options(std::string_view settings, Options o) {
     while (!settings.empty()) {
@@ -1149,6 +1168,7 @@ TeardropParityOptions parse_teardrop_options(std::string_view settings, Options 
             if (steps < 1 || steps > 1024 || std::floor(steps) != steps) throw bad();
             o.curved_edge_steps = static_cast<int>(steps);
         } else throw bad();
+        o.explicit_keys.insert(key);
         if (end == settings.npos) break;
         settings.remove_prefix(end + 1);
     }
@@ -1279,10 +1299,18 @@ TeardropParityPreview preview_teardrops(std::string_view live, const Options& op
     std::set<std::string> selected;
     for (const auto& e : existing) {
         auto match = std::find_if(work.begin(), work.end(), [&](const Candidate& c) { return e.id == c.j.id; });
+        // A copied ID must not move copper from a different net or layer.
+        if (match != work.end() && (e.net != match->j.net || e.layer != match->j.layer))
+            throw std::invalid_argument("The teardrop ID refers to a different net or layer.");
         if (match == work.end())
             match = std::find_if(work.begin(), work.end(), [&](const Candidate& c) { return matches(e, c); });
         if (match == work.end()) {
             if (options.operation != TeardropOperation::Remove) continue;
+            const bool all_targets = options.enable_vias && options.enable_microvias &&
+                options.enable_through_vias && options.enable_blind_buried_vias && options.enable_pads &&
+                options.enable_pth_pads && options.enable_smd_pads && options.enable_rect_custom_pads &&
+                options.enable_round_oval_pads && options.enable_t_junctions && options.enable_width_changes;
+            if (!all_targets && !options.selected_uuids.contains(e.id)) continue;
             // An orphan has no reliable pad or footprint identity. Restrict removal to
             // explicit selection or a whole-board operation.
             if (e.frozen() || !options.footprint_allowlist.empty() ||
@@ -1330,11 +1358,18 @@ TeardropParityPreview preview_teardrops(std::string_view live, const Options& op
         if (o.board_setup) {
             inherit(o, setup, track ? "td_track_end" : c.round ? "td_round_shape" : "td_rect_shape", enabled);
             if (auto* node = pcb.root.find("setup")) enabled = local_options(o, *node, enabled);
+            // Job values override board defaults. A local pad or via can still opt out.
+            for (const auto& key : defaults.explicit_keys) {
+                if (auto n = numbers.find(key); n != numbers.end()) o.*n->second = defaults.*n->second;
+                if (auto b = switches.find(key); b != switches.end()) o.*b->second = defaults.*b->second;
+                if (key == "curved_edge_steps") o.curved_edge_steps = defaults.curved_edge_steps;
+            }
             if (track)
                 enabled &= j.target == Target::TJunction ? o.enable_t_junctions : o.enable_width_changes;
             else if (c.pad) {
                 enabled &= c.round || o.enable_rect_custom_pads;
-                enabled &= c.pad->pad_type == "thru_hole" ? o.enable_pth_pads : o.enable_smd_pads;
+                if (c.pad->pad_type == "thru_hole") enabled &= o.enable_pth_pads;
+                else if (c.pad->pad_type != "np_thru_hole") enabled &= o.enable_smd_pads;
             } else
                 enabled &= o.enable_vias;
         }

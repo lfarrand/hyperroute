@@ -3925,7 +3925,10 @@ TEST_CASE("cli: item 174 runs native stages from a saved plan with deterministic
     // Native PCB holds tuned pair metadata, length-match metadata, and teardrops.
     CHECK_THAT(pcb1_bytes, ContainsSubstring("hyperroute.tuned_skew_spans"));
     CHECK_THAT(pcb1_bytes, ContainsSubstring("hyperroute.length_matched_nets"));
-    CHECK_THAT(pcb1_bytes, ContainsSubstring("(teardrops "));
+    CHECK_THAT(pcb1_bytes, ContainsSubstring("(type padvia)"));
+    const auto routed = read_kicad_pcb(pcb1_bytes);
+    for (const auto& z : routed.zones)
+        if (z.name == "$teardrop_padvia$") CHECK(z.net_name == "SIG");
 
     // A shape that the outline reader cannot use gives one warning and a note for each stage. It does not
     // change the return code or the copper.
@@ -3945,7 +3948,7 @@ TEST_CASE("cli: item 174 runs native stages from a saved plan with deterministic
         CHECK(outline_warnings(r) == 1);
         CHECK(read_file(d.at("bad/routed.ses")) == ses1_bytes);
         const std::string notes = read_file(d.at("broken.json"));
-        for (const auto* stage : {"USB tuned; ", "bus meanders=1 ; ", "junctions=6; "})
+        for (const auto* stage : {"USB tuned; ", "bus meanders=1 ; ", "junctions=10; "})
             CHECK_THAT(notes, ContainsSubstring(stage + kOutlineMessage));
         // The same for teardrops after a route without a plan.
         const Run drops = cli({"--input", dsn_in, "--output", d.at("bad/drops.ses"), "--pcb-in", broken, "--pcb-out",
@@ -5796,4 +5799,37 @@ TEST_CASE("cli: project router profiles persist with the last direction for each
         CHECK_FALSE(failed.err.empty());
         CHECK_FALSE(fs::exists(t.at("bad.ses")));
     }
+}
+
+TEST_CASE("Teardrop CLI options share the guarded board editor", "[862][cli]") {
+    TempDir d;
+    const auto input = d.file("in.kicad_pcb", R"((kicad_pcb (version 20260206) (generator "pcbnew")
+        (general (thickness 1.6)) (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (net 1 "SIG")
+        (gr_rect (start 0 0) (end 30 30) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+        (via (at 5 5) (size 1.2) (drill 0.4) (layers "F.Cu" "B.Cu") (net "SIG"))
+        (segment (start 5 5) (end 15 5) (width 0.2) (layer "F.Cu") (net "SIG"))
+        (via (at 15 5) (size 1.2) (drill 0.4) (layers "F.Cu" "B.Cu") (net "SIG"))
+        (segment (start 5 5) (end 15 5) (width 0.2) (layer "B.Cu") (net "SIG"))))");
+    const auto output = d.at("out.kicad_pcb");
+    for (const auto* style : {"arc", "track", "zone"}) {
+        auto r = cli({"--pcb-in", input, "--pcb-out", output, "--add-teardrops", "--teardrop-style", style,
+                      "--teardrop-options", "sizing=AbsoluteDimension,width_mm=30mil,adjust_to_fit=yes"});
+        INFO(r.err);
+        REQUIRE(r.code == kExitOk);
+        CHECK_THAT(r.out, ContainsSubstring("teardrops=4"));
+        auto pcb = read_kicad_pcb(read_file(output));
+        if (std::string(style) == "arc") CHECK(pcb.arcs.size() == 8);
+        if (std::string(style) == "track") CHECK(pcb.segments.size() == 10);
+        if (std::string(style) == "zone") CHECK(pcb.zones.size() == 4);
+    }
+    for (const auto& spec : teardrop_parity_option_specs()) {
+        CAPTURE(spec.cli_flag);
+        const auto r = cli({"--add-teardrops", spec.cli_flag});
+        CHECK(r.code == kExitUsage);
+        CHECK_THAT(r.err, ContainsSubstring("needs key=value"));
+    }
+    CHECK(cli({"--teardrop-options", "bad=1"}).code == kExitUsage);
+    CHECK(cli({"--teardrop-style", "arc,allow_on_high_speed=yes"}).code == kExitUsage);
+    CHECK(cli({"--pcb-in", input, "--teardrop-style", "arc"}).code == kExitUsage);
 }

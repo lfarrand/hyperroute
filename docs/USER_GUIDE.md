@@ -3482,6 +3482,30 @@ Use `--save-plan FILE` to store the effective profile with the project.
 The GUI preset stores the profile path and the direction overrides.
 The version 1 plugin plan cannot store these settings.
 
+## Check teardrops before you apply them
+
+Open **Local Board** and select **Teardrop Properties**. Select **Add**, **Update** or
+**Remove**. Select **Zone** for a filled polygon, **Arc** for two circular arcs or
+**Track** for two straight flanks. The canvas shows the old and new outlines.
+**Cancel** discards the preview. **Apply** makes one edit. Use **Undo** to restore
+the previous board, including its original spacing and line endings.
+
+To limit the edit to the outer layers of one net, enter
+`net_allowlist=VIN,layer_scope=outer_only` in **Settings**. The IPC plugin accepts
+the same text in **Matching/Audit**. In a saved plan, set `teardrops` to `true`
+and put the text or a JSON object in `teardrop_options` in the cleanup stage.
+
+The project supplies the default geometry. Job settings take precedence over these
+defaults. A pad or via can have its own settings. The filter for protected signals
+stays active unless you set `allow_on_high_speed=yes`. Identify any additional
+controlled-impedance classes with `impedance_classes` before you start.
+
+The fit check can reduce one side first. Set `allow_asymmetric_fit=no` for equal
+sides. Force mode tries more sizes. It keeps the original copper if no size passes
+the clearance check. Zone creation sets `legacy_teardrops` so that KiCad keeps the
+checked shape on refill. Remove leaves this board setting in place. Refill the
+zones and run KiCad DRC on the output board before fabrication.
+
 ## Native stages in a saved plan
 
 Use `hyperroute --save-plan plan.json` to write the default sequence. Pair routing and
@@ -6276,7 +6300,7 @@ The circuit does not need a change. The finding is about appearance, assembly, p
 | `rule_coverage.unused-net-class`, `preflight.editor-lock` | The rule or the file has no effect on the copper. |
 | `placement.part_rule_violation`, `placement.utilization_refuse`, `placement.utilization_warn`, `preflight.utilisation`, `floorplan`, `hard_fence_violation`, `overfull_hard_fence`, `contradictory_hard_fences`, `member_too_large_for_fence`, `fixed_part_fence_conflict`, `fence_outside_outline`, `unresolved_ref`, `ambiguous_ref`, `unresolved_group`, `unresolved_glob`, `unresolved_sheet`, `no_board_outline`, `invalid_channel_array` | The placer cannot obey an instruction of the floorplan. The circuit does not need the instruction. |
 | `clearance_board_edge`, `clearance_foreign_pad`, `clearance_foreign_track`, `clearance_foreign_via`, `clearance_foreign_zone`, `clearance_graphic_copper`, `clearance_hole`, `clearance_keepout`, `too_short`, `filter_ratio`, `invalid_geometry`, `existing_teardrop`, `disabled` | The program did not add a teardrop. The connection is complete without it. |
-| `board-probe.location`, `diff_pair`, `net_class`, `net_name`, `npth_pad`, `pth_pad`, `pad`, `via`, `power`, `sense` | This is a name for an object or for a selector. It is not a fault. |
+| `board-probe.location`, `diff_pair`, `net_class`, `net_name`, `npth_pad`, `pth_pad`, `pad`, `via`, `tee`, `width_change`, `power`, `sense` | This is a name for an object or for a selector. It is not a fault. |
 | `no_microvias` | The HDI lamination check ran on a board with no laser microvias; standard fabrication rules apply instead. |
 
 ## Troubleshooting
@@ -6514,6 +6538,8 @@ or `status` field is an explanation and has no row.
 | [`pth_pad`](troubleshooting/more-drc-errors.md) | The drill finding identifies a plated through-hole pad. | Pad drill dimensions. | Check the pad drill and plating allowance. |
 | [`npth_pad`](troubleshooting/more-drc-errors.md) | The drill finding identifies a non-plated hole. | Mechanical hole dimensions. | Check the hole against the mechanical drawing. |
 | [`via`](troubleshooting/more-drc-errors.md) | The drill check or teardrop operation identifies a via. | Drill size or teardrop geometry at the via. | Use the reported limit or skip reason to adjust the via or track. |
+| [`tee`](troubleshooting/blocked-pad-entry.md) | A branch ends on a track. | The space on each side of the branch. | Check the trunk length and the clearance. |
+| [`width_change`](troubleshooting/blocked-pad-entry.md) | A narrow track meets a wider track. | Width ratio and available length. | Check the width ratio and the clearance. |
 | [`pad`](troubleshooting/blocked-pad-entry.md) | The teardrop operation identifies a pad. | Geometry at the track and pad junction. | Check the skip reason before you change the entry track. |
 | [`disabled`](troubleshooting/rule-not-supported.md) | Teardrops are off for this target. | The target option only. | Enable this target if it needs teardrops. |
 | [`filter_ratio`](troubleshooting/blocked-pad-entry.md) | The track is too wide for the teardrop base. | Track width relative to the anchor and available base width. | Check the width settings or keep the original joint. |

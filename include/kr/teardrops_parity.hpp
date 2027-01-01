@@ -71,6 +71,7 @@ struct TeardropParityOptions : TeardropOptions {
     // Inherit the project's board.design_settings, then apply local object overrides.
     bool board_setup = true;
     std::string project_json;
+    std::set<std::string> explicit_keys;
     bool adjust_to_fit = true, allow_asymmetric_fit = true, force_teardrops = false;
     bool enable_through_vias = true, enable_blind_buried_vias = true, enable_microvias = true;
     bool enable_pth_pads = true, enable_round_oval_pads = true, enable_rect_custom_pads = true;
@@ -91,6 +92,9 @@ struct TeardropParityOptions : TeardropOptions {
 };
 
 struct TeardropParityPreview;
+
+// Return only verified group members. Do not treat these flanks as extra route length.
+std::set<std::string> teardrop_members(const KiCadPcb& pcb);
 
 // All front ends use the same names, units and range checks.
 TeardropParityOptions parse_teardrop_options(std::string_view settings, TeardropParityOptions base = {});

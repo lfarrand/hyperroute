@@ -12,6 +12,7 @@
 #include "test_environment.hpp"
 #include "gui_pdf_fixture.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/teardrops_parity.hpp"
 #include "kr/ai_hrpack_bundle.hpp"
 #include "kr/ai_flm_npu_provider.hpp"
 #include <algorithm>
@@ -2589,5 +2590,73 @@ TEST_CASE_METHOD(Workspace, "Selected copper and Code Mode share a private input
     REQUIRE(review.reject());
     CHECK(review.snapshot() == base);
     CHECK_FALSE(doc.preview());
+}
+} // namespace
+
+namespace {
+TEST_CASE_METHOD(Workspace, "Teardrop Properties draws on a copy and applies one history entry", "[862]") {
+    Frame ui;
+    std::ofstream(path, std::ios::binary) << power_board;
+    std::ofstream(root / "example.kicad_pro") << "{}";
+    std::ofstream(root / "example.kicad_dru") << "(version 1)";
+    GuiDocument doc;
+    GuiSchematicEditor editor;
+    GuiEnclosureStudio studio;
+    GuiGhostReview review(doc, editor, studio);
+    CHECK_THROWS(review.preview_teardrops(""));
+    doc.open(path);
+    GuiPcb view;
+    view.load(doc.snapshot(), true);
+    view.resize({800, 600});
+    view.fit();
+    const auto revision = doc.revision();
+    auto draw = [&] {
+        ImGui::NewFrame();
+        ImGui::Begin("Board");
+        review.teardrop_dialog();
+        const auto count = ImGui::GetWindowDrawList()->VtxBuffer.Size;
+        review.overlay(view, {}, GuiThemeId::Dark);
+        bool ink = ImGui::GetWindowDrawList()->VtxBuffer.Size > count;
+        ImGui::End();
+        ImGui::Render();
+        return ink;
+    };
+    CHECK_FALSE(draw());
+    ImGui::ActivateItemByID(ImGui::FindWindowByName("Board")->GetID("Teardrop Properties"));
+    REQUIRE(draw());
+    REQUIRE(review.teardrop_preview());
+    for (const auto* style : {"zone", "arc", "track"}) {
+        review.preview_teardrops(std::string("style=") + style);
+        REQUIRE(draw());
+        CHECK(doc.snapshot().design->board == power_board);
+        CHECK(doc.revision() == revision);
+        CHECK_FALSE(doc.dirty());
+        CHECK_FALSE(doc.preview());
+        CHECK_FALSE(doc.can_undo());
+    }
+    ImGui::ActivateItemByID(ImGui::FindWindowByName("Teardrop Properties")->GetID("Cancel"));
+    draw();
+    CHECK_FALSE(review.teardrop_preview());
+    CHECK_FALSE(doc.can_undo());
+    for (const auto* op : {"add", "update", "remove"}) {
+        const auto before = doc.snapshot().design->board;
+        review.preview_teardrops(std::string("operation=") + op + (std::string(op) == "add" ? ",style=arc" : ""));
+        REQUIRE(review.teardrop_preview());
+        const auto after = review.teardrop_preview()->after;
+        REQUIRE(before != after);
+        CHECK(before == doc.snapshot().design->board);
+        review.apply_teardrops();
+        CHECK(after == doc.snapshot().design->board);
+        doc.undo();
+        CHECK(before == doc.snapshot().design->board);
+        doc.redo();
+    }
+    review.preview_teardrops("style=track");
+    doc.undo();
+    CHECK_THROWS(review.apply_teardrops());
+    CHECK_FALSE(doc.preview());
+    CHECK_THROWS(review.preview_teardrops("style=wrong"));
+    CHECK_FALSE(review.teardrop_preview());
+    CHECK_THROWS(review.apply_teardrops());
 }
 } // namespace

@@ -1326,8 +1326,8 @@ TEST_CASE("audit_report: Round-2 DRU, geometry, partition, native DRC, and CLI r
         // Teardrop extends from pad center (10, 10) toward (10.8, 10) with base ~1.6 mm.
         // Put a tiny 0.08x0.08 mm named rule area at (10.30..10.38, 10.22..10.30) — wholly inside
         // the teardrop flank, away from the teardrop centroid (which sits on y = 10.0)!
-        // Use a non-keepout named zone so plan_teardrops() emits the teardrop, proving grade_kicad_pcb()'s
-        // full-polygon containment check catches A.intersectsArea('NO_ZONE_TINY') + disallow zone!
+        // Use the same net so the fit check can admit this geometry. A foreign
+        // outline blocks the fit before the rule engine can test containment.
         const std::string pcb_text =
             "(kicad_pcb\n"
             "\t(version 20240108)\n"
@@ -1338,7 +1338,7 @@ TEST_CASE("audit_report: Round-2 DRU, geometry, partition, native DRC, and CLI r
             "\t(footprint \"T:P\" (layer \"F.Cu\") (at 20 10) (property \"Reference\" \"R2\")\n"
             "\t\t(pad \"1\" smd circle (at 0 0) (size 1.6 1.6) (layers \"F.Cu\") (net 1 \"SIG\") (uuid \"p2\")))\n"
             "\t(segment (start 10 10) (end 20 10) (width 0.25) (layer \"F.Cu\") (net 1) (uuid \"s1\"))\n"
-            "\t(zone (net 0) (net_name \"\") (layer \"F.Cu\") (uuid \"ra-1\") (name \"NO_ZONE_TINY\")\n"
+            "\t(zone (net 1) (net_name \"SIG\") (layer \"F.Cu\") (uuid \"ra-1\") (name \"NO_ZONE_TINY\")\n"
             "\t\t(polygon (pts (xy 10.30 10.22) (xy 10.38 10.22) (xy 10.38 10.30) (xy 10.30 10.30)))\n"
             "\t)\n"
             ")\n";

@@ -163,6 +163,12 @@ void lifecycle() {
         auto p = dialog.preview(live);
         std::string name = style == Style::Arc ? "arc" : style == Style::Track ? "track" : "zone";
         save(name, p.after);
+        const auto split = change(multi, "(start 5 28) (end 15 28)",
+            "(start 5 28) (end 10 28) (width 0.3) (layer \"F.Cu\") (net \"LOOP\")) "
+            "(segment (start 10 28) (end 15 28)");
+        auto split_fit = dialog.preview(split);
+        CHECK(split_fit.added == 14);
+        save(name + "-split", split_fit.after);
         CHECK(input_sha256(live) == digest);
         verify(p);
         CHECK(p.added == 14);
@@ -262,8 +268,22 @@ void channel() {
     CHECK(preview_teardrops(one, o).fitted_shrunk_symmetric == 1);
     o.force_teardrops = true;
     o.adjust_to_fit = false;
-    CHECK(preview_teardrops(one, o).added == 1);
-    CHECK(preview_teardrops(board(via + track + change(obstacle, "5.52", "5.12")), o).added == 0);
+    for (auto style : {Style::Zone, Style::Arc, Style::Track}) {
+        o.style = style;
+        auto forced = preview_teardrops(one, o);
+        CHECK(forced.added == 1);
+        save("force-" + std::to_string(int(style)), forced.after);
+        auto refusal = preview_teardrops(board(via + track + change(obstacle, "5.52", "5.12")), o);
+        CHECK(refusal.added == 0);
+        CHECK(refusal.before == refusal.after);
+        // The existing board passes DRC. No fillet can meet the extra job clearance.
+        auto strict = o;
+        strict.min_clearance_um = 500;
+        auto refused = preview_teardrops(one, strict);
+        CHECK(refused.added == 0 && refused.after == one);
+        CHECK(refused.junctions.front().skip == Reason::ClearanceForeignTrack);
+        save("refused-" + std::to_string(int(style)), refused.after);
+    }
 }
 
 void model() {
@@ -281,6 +301,7 @@ void model() {
     CHECK(preview_teardrops(board(track + npth)).added == 0);
     Options points;
     points.enable_npth_testpoints = true;
+    points.enable_smd_pads = false;
     CHECK(preview_teardrops(board(track + npth), points).added == 1);
     CHECK(p.added == 1 && p.junctions.front().length_um == 600);
     auto r = p.overlay.front();
@@ -325,6 +346,9 @@ void model() {
     CHECK(preview_teardrops(board(disable(via) + track + disable(pad)), o).added == 0);
     CHECK(preview_teardrops(board(disable(via) + track + pad), o).added == 1);
     CHECK(preview_teardrops(board(via + track + disable(pad)), o).added == 1);
+    auto locals = preview_teardrops(board(disable(via) + track + disable(pad) + junctions));
+    CHECK(locals.added == 9);
+    save("overrides", locals.after);
     o = {};
     o.filter_ratio = 0.1;
     CHECK(preview_teardrops(simple, o).junctions.at(0).skip == Reason::FilterRatio);
@@ -414,6 +438,18 @@ void filters() {
     CHECK(preview_teardrops(multi, o, &rules).added == 12);
     o.impedance_classes = {"BUS"};
     CHECK(preview_teardrops(simple, o, &rules).junctions.front().skip == Reason::ProtectedHighSpeedNet);
+    const auto existing = preview_teardrops(multi).after;
+    for (auto action : {Op::Update, Op::Remove}) {
+        auto protected_edit = o;
+        protected_edit.style = Style::Arc;
+        protected_edit.operation = action;
+        CHECK(preview_teardrops(existing, protected_edit, &rules).after == existing);
+        protected_edit.net_class_allowlist.clear();
+        protected_edit.impedance_classes.clear();
+        protected_edit.length_matched_nets = {"SIG"};
+        protected_edit.differential_nets = {"LOOP"};
+        CHECK(preview_teardrops(existing, protected_edit).after == existing);
+    }
     o.allow_on_high_speed = true;
     CHECK(preview_teardrops(simple, o, &rules).added == 1);
     o = {};
@@ -454,12 +490,19 @@ void pour_and_clearances() {
         return p.junctions.at(0).skip;
     };
     CHECK(test(zone) == Reason::ZoneConnection);
+    const auto poured = board(via + track + pad + junctions + zone);
+    const auto preferred = preview_teardrops(poured);
+    CHECK(preferred.added == 12);
+    save("pour", preferred.after);
     Options o;
     o.td_onpadinzone = true;
     CHECK(!test(zone, o));
     o.td_onpadinzone = false;
     o.prefer_zone_connections = false;
     CHECK(!test(zone, o));
+    const auto explicit_drops = preview_teardrops(poured, o);
+    CHECK(explicit_drops.added == 14);
+    save("pour-override", explicit_drops.after);
     auto thermal = change(zone, "pads yes", "pads");
     CHECK(!test(thermal));
     auto filled = change(thermal, polygon, polygon + change(polygon, "polygon", "filled_polygon (layer \"F.Cu\")"));
@@ -493,6 +536,8 @@ void pour_and_clearances() {
 
 void preservation() {
     auto original = preview_teardrops(simple);
+    auto moved = change(original.after, "(zone\n  (net \"SIG\")", "(zone\n  (net \"OTHER\")");
+    rejects([&] { preview_teardrops(moved); });
     CHECK(original.enabled_legacy_teardrops);
     auto flag = change(simple, "(thickness 1.6)", "(thickness 1.6) (legacy_teardrops no)");
     auto manual = preview_teardrops(flag);

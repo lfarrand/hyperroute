@@ -11,6 +11,8 @@
 
 #include "kr/kicad_pcb.hpp"
 #include "kr/teardrops.hpp"
+#include "kr/teardrops_parity.hpp"
+#include "kr/length_match.hpp"
 
 using Catch::Approx;
 
@@ -1372,4 +1374,96 @@ TEST_CASE("Decoupling round-2 regression: intermediate same-net PTH pad layer tr
     CHECK(rep.findings[0].nearest_cap_ref == "C1");
     REQUIRE(rep.findings[0].routed_distance_um.has_value());
     CHECK(*rep.findings[0].routed_distance_um == Approx(15000.0));
+}
+
+TEST_CASE("Teardrop option types and safe limits", "[862][teardrops]") {
+    using namespace kr;
+    for (const auto& spec : teardrop_parity_option_specs()) {
+        CAPTURE(spec.plan_key);
+        std::string value = spec.type.substr(0, spec.type.find('|'));
+        if (spec.type == "number") value = spec.plan_key.ends_with("_um") ? "500" : "1";
+        if (spec.type == "boolean") value = "false";
+        if (spec.type == "integer") value = "5";
+        if (spec.type == "string_list") value = "SIG;GND";
+        if (spec.type == "box") value = "-100:0:10000:20000";
+        CHECK_NOTHROW(parse_teardrop_options(spec.plan_key + "=" + value));
+    }
+    for (const auto* bad : {"bad", "bad=1", "style=wrong", "allow_on_high_speed=1", "width_mm=3x",
+                            "region_bbox_um=0:1:2", "region_bbox_um=1:0:0:1", "curved_edge_steps=3.1",
+                            "net_allowlist=A;", "net_allowlist=;B", "max_width_mm=-1", "min_clearance_um=1"})
+        CHECK_THROWS_AS(parse_teardrop_options(bad), std::invalid_argument);
+    const auto opt = parse_teardrop_options("style=SolidRegion,sizing=AbsoluteDimension,length_mm=50mil,"
+                                             "width_mm=1.2mm,max_width_mm=0.7,max_length_mm=0.3,net_allowlist=SIG");
+    const auto raw = make_synthetic_teardrop_board_v10();
+    auto preview = preview_teardrops(raw, opt);
+    REQUIRE(preview.added == 4);
+    for (const auto& j : preview.junctions) {
+        CHECK(j.length_um <= 300);
+        CHECK(j.left_width_um <= 350);
+    }
+    auto blocked = parse_teardrop_options("operation=Update,min_width_mm=5,max_width_mm=6");
+    auto unchanged = preview_teardrops(preview.after, blocked);
+    CHECK(unchanged.after == preview.after);
+    CHECK(unchanged.removed == 0);
+    auto pcb = read_kicad_pcb(raw);
+    KiCadEditSet protection;
+    protection.upsert_properties.push_back(encode_protected_nets_property({{"clock", "line", {"SIG"}, {}}}));
+    CHECK(preview_teardrops(pcb.write_with_edits(protection)).added == 0);
+    DiffPairIntent pair;
+    pair.name = "data";
+    pair.net_p = "SIG";
+    pair.net_n = "OTHER";
+    protection.upsert_properties = {encode_pair_intent_property(pair)};
+    CHECK(preview_teardrops(pcb.write_with_edits(protection)).added == 0);
+    protection.upsert_properties = {{"hyperroute.length_matched_nets", "broken"}};
+    CHECK_THROWS(preview_teardrops(pcb.write_with_edits(protection)));
+}
+
+TEST_CASE("The audit records each teardrop target and refusal", "[862][teardrops]") {
+    using namespace kr;
+    TeardropParityPreview preview;
+    for (int i = 0; i <= static_cast<int>(TeardropParitySkipReason::ClearanceGraphicCopper); ++i) {
+        TeardropParityJunction j{};
+        j.target = static_cast<TeardropTarget>(i % 4);
+        j.skip = static_cast<TeardropParitySkipReason>(i);
+        preview.junctions.push_back(j);
+    }
+    const auto report = teardrop_report(preview, {});
+    REQUIRE(report.skipped.size() == preview.junctions.size());
+    CHECK(report.skipped_for_clearance == 8);
+    CHECK(report.skipped_existing == 1);
+    CHECK(std::string(teardrop_anchor_kind_name(report.skipped[2].anchor_kind)) == "tee");
+    CHECK(std::string(teardrop_anchor_kind_name(report.skipped[3].anchor_kind)) == "width_change");
+}
+
+TEST_CASE("A job overrides project geometry and a local pad overrides the job", "[862][teardrops]") {
+    using namespace kr;
+    auto options = parse_teardrop_options("best_length_ratio=0.3,curved_edges=yes,curved_edge_steps=6");
+    options.project_json = R"({"board":{"design_settings":{"teardrop_parameters":[
+        {"td_target_name":"td_round_shape","td_length_ratio":0.1,"td_curve_segcount":0}]}}})";
+    std::string raw = make_synthetic_teardrop_board_v10();
+    auto planned = preview_teardrops(raw, options);
+    REQUIRE(planned.added == 4);
+    CHECK(planned.junctions.front().length_um == Approx(480));
+    raw.insert(raw.find("(size 1.6 1.6)"), "(teardrops (best_length_ratio 0.2)) ");
+    const auto local = preview_teardrops(raw, options);
+    CHECK(local.junctions.front().length_um == Approx(320));
+    KiCadDesignRules rules;
+    rules.netclass_assignments = {{"SIG", {"Fast"}}};
+    KiCadDruRule guard;
+    guard.condition = "A.NetClass == 'Fast'";
+    KiCadDruConstraint constraint;
+    constraint.kind = "skew";
+    guard.constraints.push_back(constraint);
+    rules.custom_rules.push_back(guard);
+    CHECK(preview_teardrops(raw, options, &rules).after == raw);
+    rules.custom_rules.front().condition = "A.NetName == 'S*'";
+    CHECK(preview_teardrops(raw, options, &rules).after == raw);
+    rules.custom_rules.front().condition = "A.NetName == 'OTHER'";
+    CHECK(preview_teardrops(raw, options, &rules).added == 4);
+    auto malformed = preview_teardrops(raw, parse_teardrop_options("style=track")).after;
+    const auto side = malformed.find("(segment ", raw.size() - 4);
+    REQUIRE(side != std::string::npos);
+    malformed.replace(malformed.find("(net \"SIG\")", side), 11, "(net \"GND\")");
+    CHECK_THROWS(preview_teardrops(malformed, parse_teardrop_options("operation=remove")));
 }
