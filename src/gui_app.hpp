@@ -84,6 +84,7 @@ public:
     Keymap& keymap() { return keymap_; }
     GuiOptionState& state() { return state_; }
     const GuiTdr& tdr() const { return tdr_; }
+    void show_local_board() { app_mode_ = GuiAppMode::AllOptions; board_view_ = true; }
     GuiGhostReview& ghost() { return ghost_; }
     GuiLocalAiPanel& copilot() { return local_ai_; }
     GuiSchematicEditor& sheet() { return schematic_.editor(); }

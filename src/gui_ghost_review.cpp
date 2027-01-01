@@ -8,12 +8,14 @@
 #include "kr/gui_pcb.hpp"
 #include "kr/gui_schematic_editor.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/version.hpp"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
 
 #include <algorithm>
 #include <cmath>
 #include <iomanip>
+#include <limits>
 #include <locale>
 #include <sstream>
 #include <stdexcept>
@@ -43,6 +45,8 @@ std::map<std::string, double> heat(const std::string& text) {
 GuiGhostReview::GuiGhostReview(GuiDocument& b, GuiSchematicEditor& s, GuiEnclosureStudio& e)
     : board_(b), sheet_(s), studio_(e) {}
 
+GuiGhostReview::~GuiGhostReview() = default;
+
 GhostDesign GuiGhostReview::snapshot() const {
     if (board_.path().empty() || board_.preview() || sheet_.pending() ||
         sheet_.path() != std::filesystem::path(board_.path()).replace_extension(".kicad_sch") ||
@@ -51,29 +55,32 @@ GhostDesign GuiGhostReview::snapshot() const {
     return {board_.snapshot().design->board, sheet_.document().files().begin()->second, std::string(studio_.script())};
 }
 
-bool GuiGhostReview::current() const {
+bool GuiGhostReview::same_source() const {
     return edit_ && board_revision_ == board_.revision() && sheet_revision_ == sheet_.document().revision() &&
            !board_.preview() && !sheet_.pending() &&
            sheet_.path() == std::filesystem::path(board_.path()).replace_extension(".kicad_sch") &&
-           sheet_.document().files().size() == 1 &&
-           snapshot().sha256() == (preview_ && preview_->state() == State::Accepted ?
+           sheet_.document().files().size() == 1;
+}
+
+bool GuiGhostReview::current() const {
+    return same_source() && snapshot().sha256() == (preview_ && preview_->state() == State::Accepted ?
                                     preview_->delta().after_sha256 : edit_->base_sha256);
 }
 
 void GuiGhostReview::request(GhostDomain domain, std::string replacement) {
     if (busy_) return;
     try {
-        const auto live = snapshot();
         if (preview_ && preview_->state() == State::Pending) reject();
+        edit_.reset();
         preview_.reset();
+        original_studio_.reset();
+        const auto live = snapshot();
         message_.clear();
         edit_ = {domain, live.sha256(), std::move(replacement)};
         board_revision_ = board_.revision();
         sheet_revision_ = sheet_.document().revision();
-        project_ = {};
-        project_.thermal_cell_um = 1000;
-        for (auto& deck : decks_) deck.clear();
-        for (auto& load : loads_) load.clear();
+        inputs_ = {};
+        inputs_.limits.thermal_cell_um = 1000;
     } catch (const std::exception& e) { message_ = e.what(); }
 }
 
@@ -87,6 +94,7 @@ void GuiGhostReview::check(const GhostEdit& edit, GhostProject project, ai_prove
     project.enclosure = studio_.options();
     board_revision_ = doc.revision;
     sheet_revision_ = sheet_.document().revision();
+    show_before_ = show_after_ = true;
     edit_ = edit;
     project_ = std::move(project);
     using ai_autofix_studio::AutoFix;
@@ -99,16 +107,26 @@ void GuiGhostReview::check_inputs() {
     // edit cannot supply a deck, heat load, rule, attestation or verdict.
     auto live = snapshot();
     const auto after = AiRemediationLoop::stage_ghost(live, *edit_);
-    GhostModels a{live.sha256(), decks_[0], heat(loads_[0])};
-    GhostModels b{after.sha256(), decks_[1], heat(loads_[1])};
-    auto p = project_;
+    GhostModels a{live.sha256(), inputs_.decks[0], heat(inputs_.loads[0])};
+    GhostModels b{after.sha256(), inputs_.decks[1], heat(inputs_.loads[1])};
+    auto p = inputs_.limits;
+    std::istringstream paths(inputs_.paths);
+    paths.imbue(std::locale::classic());
+    while (paths >> std::ws && !paths.eof()) {
+        auto& path = p.paths.emplace_back();
+        if (!(paths >> std::quoted(path.positive) >> std::quoted(path.negative)
+                    >> path.width_um >> path.gap_um >> path.tolerance_um >> path.impedance_ohm
+                    >> path.tolerance_ohm >> path.max_skew_ps >> path.max_reflection))
+            throw std::invalid_argument("Enter two net names and seven limits for each pair.");
+    }
     p.models = [a, b](const GhostDesign& d) { return d.sha256() == a.design_sha256 ? a : b; };
     ai_provenance::ReviewTurn turn;
     turn.runtime.board_sha256 = input_sha256(live.pcb);
     turn.runtime.model_pack_id = "native-editor";
-    turn.runtime.model_pack_sha256 = input_sha256(turn.runtime.model_pack_id);
+    turn.runtime.model_pack_sha256 = input_sha256(turn.runtime.model_pack_id + KR_BUILD_COMMIT);
     turn.prompt_sha256 = input_sha256(edit_->replacement);
-    check(*edit_, std::move(p), std::move(turn));
+    const auto proposal = *edit_;
+    check(proposal, std::move(p), std::move(turn));
 }
 
 bool GuiGhostReview::accept() {
@@ -127,8 +145,7 @@ bool GuiGhostReview::accept() {
     }
     // The solver can process events. Check the editors again before publication.
     try {
-        if (board_.revision() != board_revision_ || sheet_.document().revision() != sheet_revision_ ||
-            snapshot().sha256() != edit_->base_sha256) throw std::runtime_error("The design changed during verification.");
+        if (!same_source() || snapshot().sha256() != edit_->base_sha256) throw std::runtime_error("The design changed during verification.");
         if (edit_->domain == GhostDomain::Schematic) {
             auto copy = sheet_;
             copy.replace_root(live.schematic);
@@ -138,7 +155,9 @@ bool GuiGhostReview::accept() {
             copy->edit(live.enclosure, read_kicad_pcb(live.pcb));
             if (!copy->solid() || !copy->solid()->exportable() || !copy->solid()->collisions().empty())
                 throw std::runtime_error("Check the wall, mesh and component clearance.");
-            studio_ = std::move(*copy);
+            // Keep the preset, compiled solid and camera with the original script.
+            std::swap(studio_, *copy);
+            original_studio_ = std::move(copy);
         } else {
             board_.apply_placement(read_kicad_pcb(live.pcb), board_revision_);
         }
@@ -166,7 +185,7 @@ bool GuiGhostReview::undo() {
     auto live = snapshot();
     if (!preview_->undo(live, "Local editor")) return false;
     if (edit_->domain == GhostDomain::Schematic) sheet_.undo();
-    else if (edit_->domain == GhostDomain::Enclosure) studio_.edit(live.enclosure, read_kicad_pcb(live.pcb));
+    else if (edit_->domain == GhostDomain::Enclosure) studio_ = std::move(*original_studio_);
     else board_.undo();
     edit_.reset();
     return true;
@@ -176,7 +195,8 @@ namespace {
 using Point = std::array<double, 3>;
 ImU32 ink(GhostPalette::RGBA c) { return IM_COL32(c[0], c[1], c[2], c[3]); }
 
-void paint(const GhostDiffPreview& review, GuiThemeId theme, double scale, const auto& pixel, bool pcb_only) {
+void paint(const GhostDiffPreview& review, GuiThemeId theme, double scale, const auto& pixel,
+           bool pcb_only, bool before, bool after) {
     const auto pal = ghost_palette(theme == GuiThemeId::Dark);
     auto* list = ImGui::GetWindowDrawList();
     auto layer = [&](const auto& shapes, ImU32 color) {
@@ -212,8 +232,8 @@ void paint(const GhostDiffPreview& review, GuiThemeId theme, double scale, const
         }
     };
     // Draw the old width last so that both edges of a wider trace stay visible.
-    layer(review.geometry().after, ink(review.can_accept() ? pal.after : pal.blocked));
-    layer(review.geometry().before, ink(pal.before));
+    if (after) layer(review.geometry().after, ink(review.can_accept() ? pal.after : pal.blocked));
+    if (before) layer(review.geometry().before, ink(pal.before));
 }
 
 std::string readings(const VerificationDelta& d) {
@@ -237,17 +257,19 @@ void GuiGhostReview::overlay(const GuiPcb& pcb, Vec2 origin, GuiThemeId theme) c
     paint(*preview_, theme, pcb.camera().scale * 1000, [&](const Point& p) {
         auto v = origin + pcb.camera().screen({1000 * p[0], 1000 * p[1]});
         return ImVec2(static_cast<float>(v.x), static_cast<float>(v.y));
-    }, true);
+    }, true, show_before_, show_after_);
 }
 
 void GuiGhostReview::canvas(GuiThemeId theme) {
     const auto pal = ghost_palette(theme == GuiThemeId::Dark);
-    auto key = [](auto color, const char* text) {
-        ImGui::TextColored(ImGui::ColorConvertU32ToFloat4(ink(color)), "%s", text);
+    const auto key = [](auto color, const char* text, bool& visible) {
+        ImGui::PushStyleColor(ImGuiCol_Text, ink(color));
+        ImGui::Checkbox(text, &visible);
+        ImGui::PopStyleColor();
     };
-    key(pal.before, "- Before");
+    key(pal.before, "- Before", show_before_);
     ImGui::SameLine();
-    key(preview_->can_accept() ? pal.after : pal.blocked, preview_->can_accept() ? "+ After" : "+ Blocked");
+    key(preview_->can_accept() ? pal.after : pal.blocked, preview_->can_accept() ? "+ After" : "+ Blocked", show_after_);
     const bool solid = edit_->domain == GhostDomain::Enclosure;
     if (solid) {
         ImGui::SameLine();
@@ -279,7 +301,7 @@ void GuiGhostReview::canvas(GuiThemeId theme) {
     paint(*preview_, theme, scale, [&](const Point& p) {
         const auto v = (project(p) - Vec2{(bounds.x0 + bounds.x1)*.5, (bounds.y0 + bounds.y1)*.5}) * scale;
         return ImVec2(start.x + size.x/2 + static_cast<float>(v.x), start.y + size.y/2 + static_cast<float>(v.y));
-    }, false);
+    }, false, show_before_, show_after_);
     dl->PopClipRect();
 }
 
@@ -289,22 +311,31 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
     if (!embedded) ImGui::SetNextWindowSize({std::min(660.f, size.x * .94f), std::min(620.f, size.y * .9f)}, ImGuiCond_Appearing);
     if (embedded || ImGui::Begin("Review AI edit")) {
         const bool valid = current();
+        if (edit_) {
+            constexpr const char* names[]{"Placement", "Copper", "Schematic", "Enclosure"};
+            const auto index = static_cast<unsigned>(edit_->domain);
+            if (index < std::size(names)) ImGui::SeparatorText(names[index]);
+        }
         if (!message_.empty()) ImGui::TextWrapped("%s", message_.c_str());
         if (edit_ && !valid) ImGui::TextWrapped("The design changed. Request a new preview.");
         if (valid && !preview_) {
+            ImGui::Text("Candidate SHA-256   %.12s", input_sha256(edit_->replacement).c_str());
             ImGui::TextWrapped("Enter the project limits and the two SPICE and heat models. Include .probe in each deck.");
-            ImGui::InputText("Probe", &project_.probe);
-            ImGui::InputDouble("Minimum V", &project_.min_voltage);
-            ImGui::InputDouble("Maximum V", &project_.max_voltage);
-            ImGui::InputDouble("Parallel length limit (mm)", &project_.max_parallel_mm);
-            ImGui::InputDouble("Parallel gap (mm)", &project_.parallel_gap_mm);
-            ImGui::InputDouble("Coupling limit", &project_.max_coupling);
-            ImGui::InputDouble("Thermal cell (um)", &project_.thermal_cell_um);
+            auto& limits = inputs_.limits;
+            ImGui::InputText("Probe", &limits.probe);
+            ImGui::InputDouble("Minimum V", &limits.min_voltage);
+            ImGui::InputDouble("Maximum V", &limits.max_voltage);
+            ImGui::InputDouble("Parallel length limit (mm)", &limits.max_parallel_mm);
+            ImGui::InputDouble("Parallel gap (mm)", &limits.parallel_gap_mm);
+            ImGui::InputDouble("Coupling limit", &limits.max_coupling);
+            ImGui::InputDouble("Thermal cell (um)", &limits.thermal_cell_um);
+            ImGui::TextWrapped("Pairs (P N width gap tolerance in um, impedance tolerance in ohms, skew in ps, reflection)");
+            ImGui::InputText("Pairs", &inputs_.paths);
             for (int i = 0; i < 2; ++i) {
                 ImGui::PushID(i);
                 ImGui::SeparatorText(i ? "After" : "Before");
-                ImGui::InputTextMultiline("SPICE", &decks_[i], {-120, ImGui::GetFontSize()*5});
-                ImGui::InputText("Heat (ref W)", &loads_[i]);
+                ImGui::InputTextMultiline("SPICE", &inputs_.decks[i], {-120, ImGui::GetFontSize()*5});
+                ImGui::InputText("Heat (ref W)", &inputs_.loads[i]);
                 ImGui::PopID();
             }
             if (ImGui::Button("Check on CPU")) {
@@ -317,7 +348,9 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
                 canvas(theme);
                 ImGui::TextWrapped("%s", readings(preview_->delta()).c_str());
             }
-            ImGui::BeginDisabled(!preview_->can_accept());
+            const bool hidden = (!show_before_ || preview_->geometry().before.empty()) &&
+                                (!show_after_ || preview_->geometry().after.empty());
+            ImGui::BeginDisabled(!preview_->can_accept() || hidden);
             if (ImGui::Button("Accept")) accept();
             ImGui::EndDisabled();
             ImGui::SameLine();
