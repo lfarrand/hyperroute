@@ -397,6 +397,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `os_accessibility` | Item 521. `include/kr/os_accessibility.hpp` and `src/os_accessibility.cpp` convert host settings into UI colors, motion and status cues. Keep the copper palette separate. Send the initial OS values and each change to the monitor on the UI thread. Pass the DPI from WM_DPICHANGED to `windows_dpi_changed`. Use the larger of the OS and app text sizes. Measure complete labels with tabular digits and scroll the full area. Keep errors and warnings until dismissal or resolution. `tests/test_os_accessibility.cpp` checks the policy without a display. The host must still read OS settings, connect events, draw controls and use the queue. |
 | `a11y_tree_nav` | Item 522. `include/kr/a11y_tree_nav.hpp` and `src/a11y_tree_nav.cpp` project shell and canvas nodes for NSAccessibility, UIA and AT-SPI2. Send keyboard and assistive actions to the same controller. The host must publish the tree, apply requests, supply updated screen bounds and state, draw the focus ring and return focus on exit. `tests/test_a11y_tree_nav.cpp` checks the core without a display. |
 | `gui_daily_ergonomics` | Item 908. `include/kr/gui_daily_ergonomics.hpp` and `src/gui_daily_ergonomics.cpp` use the edit functions in `include/kr/daily_edit_ergonomics.hpp` and `src/daily_edit_ergonomics.cpp`. See [Daily edits](#daily-edits) and `tests/test_gui_daily_ergonomics.cpp`. |
+| `gui_daily_ergonomics_panel` | Item 908. `src/gui_daily_ergonomics_panel.hpp` and `src/gui_daily_ergonomics_panel.cpp` connect the controllers to the desktop. `tests/test_gui_daily_ergonomics_panel.cpp` sends key and mouse events to the widgets. |
 | `gui_document` | `include/kr/gui_document.hpp` and `src/gui_document.cpp` keep the board, project and rules in one history. Each worker receives a read-only copy with the source revision for its command. The document checks the source bytes before preview, acceptance and save. Save uses hard links for backups and new files where possible. On volumes without hard links, Save copies the originals for rollback and creates each new file with exclusive access. `tests/test_gui_document.cpp` exercises the model in `kr_core` without a display. |
 | `gui_schematic_editor` | `include/kr/gui_schematic_editor.hpp` and `src/gui_schematic_editor.cpp` turn pointer positions in sheet millimetres into snapped placement, selection, movement and routing gestures. Each edit uses the schematic editor's history and shared-sheet confirmation. The AI Coach audits root-sheet contacts, checks answers against the current netlist and revalidates a proposed patch before applying one undoable gesture. The viewer and netlist read unsaved sheet text. The split view reopens the saved files. `tests/test_gui_schematic_editor.cpp` checks editing, save and reload, connectivity and live ERC. |
 | `schematic_lod` | Item 704. `include/kr/schematic_lod.hpp` and `src/schematic_lod.cpp` lay out a read-only overlay from measured pixel widths and instance-qualified IDs. Below 3 effective px/mm it keeps references and net labels. Values return at 3, pin text at 6 and part numbers and footprints at 12. A known count below 40 symbols enables all kinds. Focus extends from a selected component to its nets and their pins. A spatial grid reserves padded boxes in priority order. Leaders connect moved text to unchanged anchors. Focus can extend the overlay below the local slots. JSON lists placements, omissions and metrics. The optional SVG compares both views. No change to picking or static plots. `tests/test_schematic_lod.cpp` checks the thresholds, ordering and dense overlays. |
@@ -461,7 +462,26 @@ The part data cache, the net bounds audit and the insulation audit use the same 
 
 ## Daily edits
 
-These controllers run without a display. The host supplies the selection, key events and project rule check.
+The desktop connection is complete. The controllers also run without a display.
+The desktop supports Ctrl and the Mac Command key.
+
+- Press Ctrl+P in the schematic editor. Enter the part. Click the sheet to place it.
+  The editor assigns the reference. It keeps the footprint ID and the ratings.
+- Press Ctrl+P in Local Board. Set the coordinates in mm. Press Enter to place the part.
+  The panel reads the two-pad footprint from a local KiCad library.
+  It searches the project folder, its `footprints` folder, `KICAD10_FOOTPRINT_DIR` and the system library in that order.
+  The new pads have no net.
+- Press Ctrl+E in Local Board. Select the parts. Select **Edit**.
+  Use Tab and Shift+Tab to move between values. Press Enter to apply all values in one step.
+- Select a part or pad. Press Ctrl+R. Enter the angle in degrees or radians.
+  Leave the angle field to use the arrow keys. Each arrow moves the part to the next 0.1 mm grid line.
+  Press Enter to apply the preview. Press Esc to cancel.
+  The preview uses the largest project clearance as a conservative limit. It checks saved copper fills.
+  Run KiCad DRC after you refill the board.
+- A number without a unit uses the field unit. Invalid text stays visible.
+  The field keeps the last valid number until the operator corrects the input.
+
+The controllers use these rules.
 
 - `parse_quick_place` reads a value, a package and optional ratings. It returns a local
   `Device:R`, `Device:C` or `Device:L` symbol with a KiCad footprint ID. Set its reference

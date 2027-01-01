@@ -37,7 +37,7 @@ TEST_CASE("Local AI controls have visible text and boundaries", "[gui_local_ai_p
     }
 }
 
-TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_local_ai_panel]") {
+TEST_CASE("The copilot shortcut leaves a focused text field alone", "[gui_local_ai_panel]") {
     auto* ctx = ImGui::CreateContext();
     auto& io = ImGui::GetIO();
     io.IniFilename = nullptr;
@@ -69,7 +69,7 @@ TEST_CASE("The copilot shortcut toggles through a focused text field", "[gui_loc
     io.AddKeyEvent(ImGuiKey_K, true);
     frame();
     frame();
-    CHECK_FALSE(drawer->Active);
+    CHECK(drawer->Active);
     ImGui::DestroyContext(ctx);
 }
 

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #pragma once
+#include "gui_daily_ergonomics_panel.hpp"
 #include "kr/ai_engineering_workflows.hpp"
 #include "kr/ai_spatial_tools.hpp"
 #include "kr/gui_document.hpp"
@@ -50,6 +51,7 @@ struct Engineering {
     std::map<std::string, GuiCommand> changes;
     std::string tool, result, detail, note, cli, focus, preview_hash;
     std::optional<std::string> project, rules;
+    MeasurementFields measurements;
     int input_mv = 0;
     bool verified = false, editing = false;
     std::uint64_t revision = 0, committed = 0;

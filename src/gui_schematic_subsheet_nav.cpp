@@ -13,6 +13,7 @@
 
 #ifdef KR_HAS_IMGUI
 #include "imgui.h"
+#include "gui_daily_ergonomics_panel.hpp"
 #endif
 
 namespace kr::schematic {
@@ -501,11 +502,14 @@ SubSheetCommand move_resize_subsheet_block(const Editor& editor, const std::stri
 
 #ifdef KR_HAS_IMGUI
 namespace {
-void geometry_fields(SubSheetDialog& d) {
-    ImGui::InputDouble("X (mm)", &d.at.x, 0, 0, "%.3f");
-    ImGui::InputDouble("Y (mm)", &d.at.y, 0, 0, "%.3f");
-    ImGui::InputDouble("Width (mm)", &d.size.x, 0, 0, "%.3f");
-    ImGui::InputDouble("Height (mm)", &d.size.y, 0, 0, "%.3f");
+bool geometry_fields(SubSheetDialog& d) {
+    MeasurementFields fields{std::move(d.measurement_drafts)};
+    fields.input("X (mm)", d.at.x, "mm");
+    fields.input("Y (mm)", d.at.y, "mm");
+    fields.input("Width (mm)", d.size.x, "mm");
+    fields.input("Height (mm)", d.size.y, "mm");
+    d.measurement_drafts = std::move(fields.drafts);
+    return d.measurement_drafts.empty();
 }
 
 NewSubSheet dialog_spec(const SubSheetDialog& d) {
@@ -586,14 +590,15 @@ std::optional<SubSheetCommand> draw_subsheet_breadcrumbs(Editor& editor, SubShee
                 ImGui::InputText("Name", d.name, sizeof d.name);
                 ImGui::InputText("File", d.file, sizeof d.file);
                 ImGui::InputText("Pins (comma separated)", d.pins, sizeof d.pins);
-                geometry_fields(d);
-                if (ImGui::Button("Preview creation")) d.preview = create_subsheet_block(editor, dialog_spec(d));
+                const bool valid = geometry_fields(d);
+                if (ImGui::Button("Preview creation") && valid) d.preview = create_subsheet_block(editor, dialog_spec(d));
             } else {
                 const auto& blocks = nav.blocks(editor);
                 if (blocks.empty()) ImGui::TextUnformatted("No child sheets.");
                 for (const auto& block : blocks) {
                     ImGui::PushID(block.uuid.c_str());
                     if (ImGui::Selectable(block.name.c_str(), block.uuid == d.selected_uuid)) {
+                        d.measurement_drafts.clear();
                         d.selected_uuid = block.uuid;
                         d.at = block.at;
                         d.size = block.size;
@@ -601,8 +606,8 @@ std::optional<SubSheetCommand> draw_subsheet_breadcrumbs(Editor& editor, SubShee
                     ImGui::PopID();
                 }
                 if (!d.selected_uuid.empty()) {
-                    geometry_fields(d);
-                    if (ImGui::Button("Move / Resize"))
+                    const bool valid = geometry_fields(d);
+                    if (ImGui::Button("Move / Resize") && valid)
                         d.preview = move_resize_subsheet_block(editor, d.selected_uuid, d.at, d.size);
                     ImGui::SameLine();
                     if (ImGui::Button("Sync Sheet Pins"))

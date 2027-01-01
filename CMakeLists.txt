@@ -1159,6 +1159,7 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_daily_ergonomics_panel.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_multiboard_systems_page.cpp
@@ -1494,6 +1495,8 @@ if(KR_BUILD_TESTS)
   add_subdirectory(tests)
   if(TARGET kr_gui_tests)
     target_sources(kr_gui_tests PRIVATE
+      src/gui_daily_ergonomics_panel.cpp
+      tests/test_gui_daily_ergonomics_panel.cpp
       src/gui_local_ai_panel.cpp
       src/gui_order_check_panel.cpp
       src/gui_multiboard_systems_page.cpp

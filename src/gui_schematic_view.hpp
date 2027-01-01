@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/gui_schematic_view.hpp"
+#include "gui_daily_ergonomics_panel.hpp"
 #include "kr/gui_schematic_editor.hpp"
 #include "kr/gui_schematic_subsheet_nav.hpp"
 #include "kr/gui_theme.hpp"
@@ -17,6 +18,7 @@ struct GuiSchematicCoach {
     SchematicAdvice advice;
     std::optional<SchematicPatchProposal> preview;
     std::string question, answer, sheet, error, ref, pin, bus, rail, output;
+    MeasurementFields measurements;
     PinIntent limits;
     PullUpIntent pull;
     double reference_v = 0;
@@ -55,6 +57,8 @@ private:
     }
 
     GuiSchematicEditor editor_;
+    DailyEdits daily_;
+    MeasurementFields geometry_;
     schematic::SubSheetNavigation subsheet_nav_;
     schematic::SubSheetDialog subsheet_dialog_;
     GuiSchematicCoach coach_;

@@ -758,6 +758,7 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
     constexpr const char* names[] = {"USB-C ESD + Reverse Polarity", "3.3 V LDO Rail", "CAN Protection", "Reset Supervisor"};
     int block = static_cast<int>(insert.intent);
     if (ImGui::Combo("Circuit", &block, names, 4)) {
+        measurements = {};
         insert.intent = static_cast<wf::Intent>(block);
         plan.reset();
     }
@@ -766,11 +767,11 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
         ImGui::InputText("Input", &insert.input);
         ImGui::InputText("Output", &insert.output);
         ImGui::InputText("Ground", &insert.ground);
-        ImGui::InputInt("Supply mV", &input_mv);
+        measurements.integer("Supply mV", input_mv, "mV");
         ImGui::InputText("Zone", &insert.zone);
         ImGui::InputText("Keepout", &insert.keepout);
-        ImGui::InputInt("Width um", &insert.width_um);
-        ImGui::InputInt("Gap um", &insert.clearance_um);
+        measurements.integer("Width um", insert.width_um, "um");
+        measurements.integer("Gap um", insert.clearance_um, "um");
         using Roles = std::map<string, std::vector<string>>;
         static const Roles roles[] = {
             {{"vbus_tvs", {"K","A"}}, {"series_diode", {"A","K"}}},
@@ -787,13 +788,15 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
                 ImGui::InputText("Package", &part.footprint);
                 ImGui::InputText("Datasheet", &part.datasheet);
                 ImGui::InputInt("Page", &part.page);
-                ImGui::InputInt("Rating mV", &part.rated_mv);
-                if (role == "ldo") ImGui::InputInt("Output mV", &part.regulated_mv);
+                measurements.integer("Rating mV", part.rated_mv, "mV", role + "Rating mV");
+                if (role == "ldo") measurements.integer("Output mV", part.regulated_mv, "mV", role + "Output mV");
                 for (const auto& pin : pins) ImGui::InputText(pin.c_str(), &part.pins[pin]);
                 ImGui::TreePop();
             }
         }
+        ImGui::BeginDisabled(!measurements.valid());
         action("Preview paired patches", [&] { preview_insert(); });
+        ImGui::EndDisabled();
         if (plan) ImGui::TextWrapped("%s", plan->refusal.c_str());
     } else {
         ImGui::SeparatorText("Schematic + PCB preview");

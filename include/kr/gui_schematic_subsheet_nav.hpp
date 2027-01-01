@@ -84,6 +84,7 @@ struct SubSheetDialog {
     char name[128] = {}, file[256] = {}, pins[512] = {};
     Point at, size = {30.48, 20.32};
     std::string error, selected_uuid;
+    std::map<std::string, std::string> measurement_drafts;
     std::optional<SubSheetCommand> preview;
 };
 

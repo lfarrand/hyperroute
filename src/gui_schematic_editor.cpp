@@ -378,6 +378,7 @@ void GuiSchematicEditor::choose(const std::string& id) {
 }
 
 void GuiSchematicEditor::activate(Tool tool) {
+    quick_part_.reset();
     tool_ = tool;
     selected_.clear();
     start_.reset();
@@ -390,12 +391,23 @@ void GuiSchematicEditor::activate(Tool tool) {
     }
 }
 
+void GuiSchematicEditor::choose_quick_part(SchematicSymbol part) {
+    choose(part.lib_id);
+    quick_part_ = std::move(part);
+    preview_part();
+}
+
 SchematicSymbol GuiSchematicEditor::symbol(Point p) const {
     const auto& part = library_.at(part_);
     SchematicSymbol s;
     s.lib_id = part.lib_id;
     s.value = part.default_value;
     s.footprint = part.default_footprint;
+    if (quick_part_) {
+        s.value = quick_part_->value;
+        s.footprint = quick_part_->footprint;
+        s.extra_properties = quick_part_->extra_properties;
+    }
     s.description = part.description;
     s.in_bom = part.in_bom;
     s.on_board = part.on_board;
