@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/cli.hpp"
 #include "kr/studio_post_stage.hpp"
+#include "kr/studio_rt_pathtracer.hpp"
 #include <catch2/catch_test_macros.hpp>
+#include <algorithm>
 #include <chrono>
+#include <cstdlib>
 #include <fstream>
 #include <set>
+#include <sstream>
 #include <stdexcept>
 #include <string_view>
 
@@ -125,6 +130,34 @@ TEST_CASE("One VRML mesh keeps distinct face paints and a concave outline", "[cu
     CHECK(models.at(0).prototypes[0].rgba != models.at(0).prototypes[1].rgba);
     CHECK(studio_load_parts(model_board("(model missing)"), tmp.roots()).diagnostics.size() == 2);
 }
+TEST_CASE("VRML face colors follow colorIndex and reuse both meshes", "[cu][872]") {
+    Temp tmp;
+    tmp.put("two.wrl", R"(Shape {
+      appearance Appearance { material Material { shininess 0.8 } }
+      geometry DEF Shell IndexedFaceSet {
+        coord Coordinate { point [0 0 0, 1 0 0, 1 1 0, 0 1 0] }
+        coordIndex [0 1 2 -1, 0 2 3 -1]
+        colorPerVertex FALSE
+        color Color { color [0.02 0.03 0.04, 0.71 0.72 0.73] }
+        colorIndex [1, 0] } }
+      Shape { geometry USE Shell })");
+    auto parts = studio_load_parts(model_board("(model two.wrl)"), tmp.roots());
+    REQUIRE(parts.loaded == 1);
+    REQUIRE(parts.assembly.stored_triangles == 2);
+    REQUIRE(parts.materials.size() == 4);
+    CHECK(parts.materials[0].metalness == 1);
+    CHECK(parts.materials[1].metalness == 0);
+    CHECK(parts.materials[2].base_rgb == parts.materials[0].base_rgb);
+    CHECK(parts.materials[3].base_rgb == parts.materials[1].base_rgb);
+    CHECK(parts.materials[0].roughness < parts.materials[2].roughness);
+    auto roots = tmp.roots();
+    roots.triangle_budget = 3;
+    auto limited = studio_load_parts(model_board("(model two.wrl)"), roots);
+    CHECK(limited.loaded == 0);
+    CHECK(limited.assembly.instances.empty());
+    CHECK(limited.assembly.prototypes.empty());
+}
+
 TEST_CASE("A circular B-rep strip tessellates into a smooth cylinder", "[cu]") {
     Temp tmp;
     tmp.put("pin.step", R"(/* ring */
@@ -142,6 +175,15 @@ TEST_CASE("A circular B-rep strip tessellates into a smooth cylinder", "[cu]") {
     REQUIRE(parts.loaded == 1);
     auto& m = parts.assembly.prototypes.at(0);
     REQUIRE(m.triangles.size() >= 60);
+    auto roots = tmp.roots();
+    roots.triangle_budget = 30;
+    auto coarse = studio_load_parts(model_board("(model pin.step)"), roots);
+    REQUIRE(coarse.loaded == 1);
+    CHECK(coarse.assembly.stored_triangles == 24);
+    roots.triangle_budget = 10;
+    auto small = studio_load_parts(model_board("(model pin.step)"), roots);
+    CHECK(small.loaded == 0);
+    CHECK(small.assembly.stored_triangles == 0);
     for (auto& v : m.vertices) {
         CHECK(dot(v.normal, {v.position_um.x, v.position_um.y, 0}) > 990);
     }
@@ -246,6 +288,251 @@ TEST_CASE("Generated packages seat toes on pads, split creases and preserve mark
     CHECK(letters);
     CHECK(p.models().size() == 11);
 }
+TEST_CASE("Studio uses local models and keeps each optical finish across device changes", "[cu][872]") {
+    Temp tmp;
+    tmp.put("cap.wrl", R"(#VRML V2.0 utf8
+        Shape { appearance Appearance { material Material {
+          diffuseColor 0.1 0.4 0.7 transparency 0.35 specularColor 0.5 0.5 0.5 } }
+          geometry IndexedFaceSet {
+            coord Coordinate { point [-1 -1 0, 1 -1 0, 0 1 0] }
+            normal Normal { vector [-0.6 0 0.8, 0.6 0 0.8, 0 0 1] }
+            coordIndex [0 1 2 -1] } })");
+    std::string text = R"((kicad_pcb (general (thickness 1.6))
+        (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+        (gr_rect (start 0 0) (end 12 10) (stroke (width 0.05) (type default)) (layer "Edge.Cuts"))
+        (footprint "LED" (layer "F.Cu") (at 6 5) (property "Reference" "D1")
+          (model "${KIPRJMOD}/cap.wrl" (scale (xyz 2 1 1)) (offset (xyz 0 0 1)))
+          (model "https://example.invalid/cap.wrl")
+          (model "//host/share/model.step"))))";
+    auto pcb = read_kicad_pcb(text);
+    auto parts = studio_load_parts(pcb, tmp.roots());
+    REQUIRE(parts.loaded == 1);
+    REQUIRE(parts.diagnostics.size() == 2);
+    REQUIRE(parts.materials[0].transmission == .35);
+    studio::Settings s;
+    s.width = 3;
+    s.height = 1;
+    s.spp = 128;
+    s.camera.eye_um = {6000, 5000, 20000};
+    s.camera.target_um = {6000, 5000, 0};
+    s.camera.ortho_width_um = 3000;
+    auto a = studio::render_pcb(pcb, s, tmp.roots());
+    REQUIRE(a.normal.size() == 3);
+    CHECK(a.normal[0].x < -.04f);
+    CHECK(a.normal[2].x > .04f);
+    CHECK(std::abs(a.normal[1].x) < .01f);
+    CHECK(std::abs(a.albedo[1].z - .49f) < .0001f);
+    auto baked = studio::bake(pcb);
+    parts.materials[0].metalness = 1;
+    auto b = studio::render(baked, s, parts);
+    CHECK(b.albedo == a.albedo);
+    CHECK(b.normal == a.normal);
+    CHECK(b.rgb != a.rgb);
+    for (auto p : b.rgb) CHECK(std::isfinite(p.x + p.y + p.z));
+
+    auto models = std::make_shared<StudioModels>(std::move(parts).take_models());
+    auto& model = models->at(0);
+    REQUIRE(model.library);
+    REQUIRE(model.materials[0].metalness == 1);
+    Scene3DGeometry scene;
+    scene.board_bounds_um = {{0, 0, -800}, {12000, 10000, 2000}};
+    auto& obj = scene.primitives.emplace_back();
+    obj.selection.kind = GuiPcbKind::Part;
+    StudioMeshReport report;
+    auto geometry = std::make_shared<Scene3DGeometry>(
+        enrich_scene_with_component_meshes(scene, report, nullptr, nullptr, models.get()));
+    CHECK(report.model_body_count == 1);
+    auto omitted = pcb;
+    omitted.footprints.front().dnp = true;
+    StudioMeshReport other;
+    CHECK(enrich_scene_with_component_meshes(scene, other, nullptr, nullptr, models.get(), &omitted)
+              .primitives.empty());
+    CHECK(geometry->primitives[0].bounds_um.max == Vec3{11080, 7540, 1820});
+    StudioSettings shot;
+    shot.width = 112;
+    shot.height = 96;
+    shot.camera = StudioCamera::Top;
+    shot.sample_count = 2;
+    shot.use_gpu = true;
+    StudioGpuOptions options{true, 1, 256, models};
+    auto pixels = [&] {
+        std::vector<Vec3> image(shot.width * shot.height);
+        auto backend = make_studio_gpu_backend(options);
+        REQUIRE(backend(*geometry, shot, 0, image, {}));
+        REQUIRE(std::all_of(image.begin(), image.end(),
+                            [](Vec3 p) { return std::isfinite(p.x + p.y + p.z); }));
+        return image;
+    };
+    auto first = pixels();
+    options.cpu_threads = 4;
+    CHECK(pixels() == first);
+    model.materials[0].metalness = 0;
+    auto cpu = pixels();
+    CHECK(cpu != first);
+    auto cpu_backend = make_studio_gpu_backend(options);
+    StudioRenderer worker([](auto&&...) { return false; }, {}, cpu_backend);
+    worker.submit(geometry, shot);
+    while (worker.progress().busy) std::this_thread::yield();
+    REQUIRE(worker.progress().frame);
+    CHECK_FALSE(worker.progress().frame->used_gpu);
+#ifdef __APPLE__
+    options.cpu_reference = false;
+    auto device = make_studio_gpu_backend(options);
+    std::vector<Vec3> metal(cpu.size());
+    if (device(*geometry, shot, 0, metal, {})) {
+        CHECK(pixels() == metal);
+        double error = 0;
+        for (size_t i = 0; i < metal.size(); ++i) {
+            auto delta = sub(cpu[i], metal[i]);
+            error += std::abs(delta.x) + std::abs(delta.y) + std::abs(delta.z);
+        }
+        CHECK(error / (3 * metal.size()) < .005);
+    } else {
+        CHECK_FALSE(std::getenv("KR_REQUIRE_STUDIO_GPU"));
+    }
+#endif
+    tmp.put("board.kicad_pcb", text);
+    std::ostringstream out, err;
+    auto code = run_cli({"--studio-render", (tmp.root / "board.kicad_pcb").string(), "--output",
+                         (tmp.root / "still.png").string(), "--width", "48", "--height", "32",
+                         "--spp", "1"}, out, err);
+    INFO(err.str());
+    REQUIRE(code == kExitOk);
+    CHECK(out.str().find("loaded_models=1") != std::string::npos);
+}
+
+TEST_CASE("Studio keeps the 2R2 glyphs on the ferrite lid and joins the leads to the pads",
+          "[cu][872]") {
+    KiCadPcb pcb;
+    auto header = package("J1", "PinHeader");
+    for (auto& pad : header.pads) {
+        pad.pad_type = "thru_hole";
+        pad.size_um = {1500, 1500};
+        pad.drill_um = 800;
+    }
+    pcb.footprints = {package("L1", "Inductor"), header, package("U1", "SOIC", 8)};
+    auto parts = studio_load_parts(pcb);
+    REQUIRE(parts.fallback == 3);
+    REQUIRE(parts.joints == 12);
+    double lid = 0;
+    size_t rings = 0, toes = 0, glyphs = 0;
+    for (size_t i = 0; i < parts.materials.size(); ++i) {
+        auto& inst = parts.assembly.instances[i];
+        auto& mesh = parts.assembly.prototypes.at(inst.prototype);
+        auto surface = parts.materials[i].surface;
+        if (surface == S::Ferrite)
+            for (auto v : mesh.vertices) lid = std::max(lid, v.position_um.z);
+        if (surface == S::Etch && parts.footprints[i] == 0 && mesh.triangles.size() == 64) {
+            ++glyphs;
+            Box3 box;
+            for (auto v : mesh.vertices) box.add(v.position_um);
+            REQUIRE(box.min.z == lid + 1);
+            REQUIRE(box.max.z == box.min.z);
+            double pitch = (box.max.y - box.min.y) / 5;
+            // Read the occupied cells from the triangles. Each cell has two faces.
+            std::array<std::string, 5> rows;
+            rows.fill(std::string(11, '.'));
+            for (auto t : mesh.triangles) {
+                Vec3 center{};
+                for (auto j : t) center = add(center, mul(mesh.vertices[j].position_um, 1. / 3));
+                auto row = size_t((box.max.y - center.y) / pitch);
+                auto col = size_t((center.x - box.min.x) / pitch);
+                rows.at(row).at(col) = '#';
+            }
+            CHECK(rows == std::array<std::string, 5>{"###.##..###", "..#.#.#...#", "###.##..###",
+                                                     "#...#.#.#..", "###.#.#.###"});
+        }
+        if (surface != S::Solder) continue;
+        if (parts.footprints[i] == 1) {
+            ++rings;
+            double wall = .85 * 400 / std::sqrt(2.);
+            for (auto v : mesh.vertices) {
+                auto p = v.position_um;
+                CHECK(std::hypot(p.x, p.y) <= 690.0001);
+                CHECK(point(inst.transform, p).z <= -820);
+                if (p.z == 120) CHECK(std::abs(std::max(std::abs(p.x), std::abs(p.y)) - wall) < .001);
+            }
+            CHECK(mesh.vertices.front().position_um.z == 120);
+        } else {
+            ++toes;
+            auto a = mesh.vertices.at(0).position_um;
+            auto mid = mesh.vertices.at(3 * 6).position_um;
+            auto end = std::min_element(mesh.vertices.begin(), mesh.vertices.end(),
+                [](auto& u, auto& v) { return u.position_um.z < v.position_um.z; })->position_um;
+            CHECK(a.z > mid.z);
+            CHECK(mid.z > end.z);
+            CHECK(end.z == 0);
+            CHECK(mid.z < (a.z + end.z) / 2);
+            CHECK(mid.x < (a.x + end.x) / 2);
+            CHECK(point(inst.transform, end).z == 820);
+        }
+    }
+    CHECK(glyphs == 1);
+    CHECK(rings == 2);
+    CHECK(toes == 10);
+}
+
+TEST_CASE("KiCad 10 library STEP and exported VRML agree on pads and model axes", "[cu][872]") {
+    auto file = std::getenv("KR_STUDIO_LIVE_BOARD");
+    if (!file) SKIP("Set KR_STUDIO_LIVE_BOARD to the three-part KiCad coupon");
+    std::ifstream stream(file);
+    REQUIRE(stream.good());
+    std::string text(std::istreambuf_iterator<char>{stream}, {});
+    StudioModelRoots roots;
+    roots.project = fs::path(file).parent_path();
+    auto step = studio_load_parts(read_kicad_pcb(text), roots);
+    auto transformed = [&](std::string model) {
+        auto board = model_board("(model \"" + model +
+                                 "\" (offset (xyz 1 2 3)) (scale (xyz 2 3 4)) (rotate (xyz 90 0 90)))");
+        auto opts = roots;
+        opts.solder = false;
+        auto parts = studio_load_parts(board, opts);
+        REQUIRE(parts.loaded == 1);
+        auto pos = point(parts.assembly.instances.at(0).transform, {100, 200, 300});
+        // Scale, turn about X and Z, translate, then turn the footprint.
+        CHECK(std::abs(pos.x - 8200) < 1.e-6);
+        CHECK(std::abs(pos.y - 17800) < 1.e-6);
+        CHECK(std::abs(pos.z - 3220) < 1.e-6);
+    };
+    transformed("${KICAD10_3DMODEL_DIR}/Resistor_SMD.3dshapes/R_0603_1608Metric.step");
+    transformed("${KIPRJMOD}/models/R_0603_1608Metric.wrl");
+    REQUIRE(step.loaded == 3);
+    REQUIRE(step.joints == 6);
+    for (size_t i = 0; i < text.size();) {
+        i = text.find("${KICAD10_3DMODEL_DIR}/", i);
+        if (i == std::string::npos) break;
+        auto end = text.find(".step", i);
+        REQUIRE(end != std::string::npos);
+        auto name = fs::path(text.substr(i, end - i)).filename().string();
+        text.replace(i, end + 5 - i, "${KIPRJMOD}/models/" + name + ".wrl");
+    }
+    auto wrl = studio_load_parts(read_kicad_pcb(text), roots);
+    REQUIRE(wrl.loaded == 3);
+    REQUIRE(wrl.joints == 6);
+    auto boxes = [](const StudioParts& p) {
+        std::map<size_t, Box3> result;
+        bool plated = false;
+        for (size_t i = 0; i < p.materials.size(); ++i) {
+            auto& inst = p.assembly.instances[i];
+            auto& mesh = p.assembly.prototypes.at(inst.prototype);
+            auto mat = p.materials[i];
+            if (mat.metalness == 1 && mat.base_rgb.x > .7 && mat.base_rgb.z < .3) plated = true;
+            if (mat.surface == S::Solder) continue;
+            for (auto v : mesh.vertices)
+                result[p.footprints[i]].add(point(inst.transform, v.position_um));
+        }
+        CHECK(plated);
+        return result;
+    };
+    auto a = boxes(step), b = boxes(wrl);
+    REQUIRE(a.size() == 3);
+    for (auto& [id, box] : a) {
+        auto lo = sub(box.min, b.at(id).min), hi = sub(box.max, b.at(id).max);
+        CHECK(dot(lo, lo) < 1);
+        CHECK(dot(hi, hi) < 1);
+    }
+}
+
 StudioAov frame(unsigned w = 16, unsigned h = 8) {
     size_t n = size_t(w) * h;
     return {w, h, std::vector<Vec3>(n, {.3, .3, .3}), std::vector<Vec3>(n, {.3, .3, .3}),

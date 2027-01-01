@@ -282,6 +282,23 @@ python3 tools/model_check.py board.kicad_pcb J1 part.obj --map pins.json --secti
 The report gives the board coordinates of each error. Open the HTML file for the top and side views.
 Without a terminal map, the result is `unknown`.
 
+### Render a board with local 3D models
+
+```bash
+build/hyperroute --studio-render board.kicad_pcb --output board.png --camera Iso --spp 32
+```
+
+Keep project models in the board folder or a subfolder. Use a relative path or
+`${KIPRJMOD}` in the footprint. For a separate KiCad library, set
+`KICAD10_3DMODEL_DIR` to its `3dmodels` folder. Studio reads local STEP, STP and
+VRML files. It does not download models.
+
+If a model is missing or cannot be read, Studio uses the pad layout to make a
+package. If the layout is insufficient, the still image uses a simple body.
+Studio reports the number of loaded models, solder joints and fallback bodies.
+The solder shapes are for display only. They do not change the board or its
+clearance checks.
+
 ### Compare hardware interfaces
 
 Use two saved boards for a revision check. Use one board and two variant names for an assembly check.

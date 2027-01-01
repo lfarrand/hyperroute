@@ -15,6 +15,7 @@ struct StudioModelRoots {
     std::vector<std::filesystem::path> libraries;
     double crease_deg = 42;
     bool solder = true;
+    std::size_t triangle_budget = 600000; // Count each placed triangle.
 };
 // Geometry is shared even when material overrides or markings differ.
 // Materials and footprint indices parallel instances, not prototypes.

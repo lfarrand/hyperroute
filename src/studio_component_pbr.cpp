@@ -76,13 +76,20 @@ struct Paint {
     Vec3 rgb{-1, 0, 0};
     double shine = -1, spec = 0, alpha = 1;
     int solid = -1;
+    void set_rgb(Vec3 color) {
+        auto [lo, hi] = std::minmax({color.x, color.y, color.z});
+        check(lo >= 0 && hi <= 1);
+        rgb = color;
+    }
     StudioOptics finish(S kind) const {
         if (solid >= 0) return studio_optics(solid == 0 ? kind : solid == 1 ? S::Etch : S::Steel);
         if (rgb.x < 0) return studio_optics(kind);
         auto [lo, hi] = std::minmax({rgb.x, rgb.y, rgb.z});
         if (alpha < .99)
             kind = S::Lens;
-        else if (hi - lo < .12 && lo > .48 && hi < .9 && (spec > .25 || kind != S::Cream))
+        else if (rgb.x > .8 && rgb.y > .65 && rgb.y < .8 && rgb.z < .55)
+            kind = S::Steel; // Gold plate on header pins.
+        else if (hi - lo < .12 && lo > .48 && hi < .89 && (spec > .25 || kind != S::Cream))
             kind = S::Steel;
         else if (lo > .84 && kind != S::Ceramic)
             kind = S::Cream;
@@ -196,7 +203,7 @@ struct Entity {
     int ref(size_t i = 0) const { return refs.at(i); }
     Vec3 vec() const { return {values.at(0), values.at(1), values.at(2)}; }
 };
-Pieces step_file(Str input, bool generated = false) {
+Pieces step_file(Str input, bool generated = false, int slices = 30) {
     std::map<int, Entity> entities;
     auto t = lex(input, true);
     for (size_t i = 0; i + 2 < t.size(); ++i) {
@@ -228,7 +235,7 @@ Pieces step_file(Str input, bool generated = false) {
                 if (!seen.insert(j).second) continue;
                 auto& x = get(j);
                 if (x.type == "COLOUR_RGB") {
-                    colors[e.refs.back()].rgb = x.vec();
+                    colors[e.refs.back()].set_rgb(x.vec());
                     break;
                 }
                 todo.insert(todo.end(), x.refs.begin(), x.refs.end());
@@ -288,7 +295,7 @@ Pieces step_file(Str input, bool generated = false) {
             auto x = sub(a, center), y = cross(axis, x), v = sub(bpt, center);
             double angle = atan2(dot(y, v), dot(x, v));
             if (angle < 1e-8) angle += 360 * rad;
-            int count = int(ceil(angle / (12 * rad)));
+            int count = int(ceil(angle / (360 * rad / slices)));
             auto [prior, firstUse] = circular.try_emplace(o.ref(), arcs.size());
             if (!firstUse) seam = prior->second;
             auto& arc = arcs.emplace_back();
@@ -309,11 +316,11 @@ Pieces step_file(Str input, bool generated = false) {
             Vec3 center = cart(frame.ref()), axis = unit(get(frame.ref(1)).vec());
             auto& profile = arcs.at(*seam);
             auto ring = [&](int i, size_t j) {
-                auto r = rotate(axis, (i % 30) * 12 * rad);
+                auto r = rotate(axis, (i % slices) * (360 * rad / slices));
                 auto p = profile[j].position_um;
                 return StepVertex{add(center, point(r, sub(p, center))), {}};
             };
-            for (int i = 0; i < 30; ++i)
+            for (int i = 0; i < slices; ++i)
                 for (size_t j = 1; j < profile.size(); ++j) {
                     tri(mesh, ring(i, j - 1), ring(i + 1, j - 1), ring(i + 1, j));
                     tri(mesh, ring(i, j - 1), ring(i + 1, j), ring(i, j));
@@ -342,7 +349,11 @@ struct Vrml {
     std::vector<size_t> end;
     Pieces out;
     size_t visits = 0;
-    std::set<size_t> parsed;
+    struct Group {
+        size_t geometry;
+        std::optional<Vec3> color;
+    };
+    std::map<size_t, std::vector<Group>> parsed;
     explicit Vrml(Str s) : t(lex(s, false)), end(t.size()) {
         std::vector<size_t> stack;
         for (size_t i = 0; i < t.size(); ++i) {
@@ -385,13 +396,12 @@ struct Vrml {
         if (!geo) return;
         auto g = node(geo);
         if (t[g] != "IndexedFaceSet") return;
-        auto& piece = out.emplace_back();
-        piece.local = tr;
+        Paint paint;
         if (auto ap = field(n, "appearance"))
             if (auto mat = field(node(ap), "material")) {
                 auto m = node(mat);
-                auto& p = piece.paint;
-                if (auto i = field(m, "diffuseColor")) p.rgb = vec(i);
+                auto& p = paint;
+                if (auto i = field(m, "diffuseColor")) p.set_rgb(vec(i));
                 if (auto i = field(m, "specularColor")) {
                     auto v = vec(i);
                     p.spec = std::max({v.x, v.y, v.z});
@@ -400,8 +410,24 @@ struct Vrml {
                 if (auto i = field(m, "transparency")) p.alpha = 1 - number(t.at(i));
                 check(p.alpha >= 0 && p.alpha <= 1 && p.shine <= 1 && p.spec <= 1);
             }
-        piece.geometry = g + 1;
-        if (!parsed.insert(g).second) return;
+        // A USE node can change the material. Face colors belong to the geometry.
+        auto [entry, fresh] = parsed.try_emplace(g);
+        auto& groups = entry->second;
+        auto add_group = [&](const Group& group) {
+            auto& piece = out.emplace_back();
+            piece.local = tr;
+            piece.paint = paint;
+            piece.geometry = group.geometry;
+            if (group.color) piece.paint.set_rgb(*group.color);
+        };
+        if (!fresh) {
+            for (const auto& group : groups) add_group(group);
+            return;
+        }
+        auto binding = field(g, "colorPerVertex"), indices = field(g, "colorIndex");
+        std::vector<Vec3> colors;
+        if (binding && t.at(binding) == "FALSE") colors = vectors(field(g, "color"), "color");
+        std::map<size_t, size_t> by_color;
         auto coords = vectors(field(g, "coord"), "point"),
              normals = vectors(field(g, "normal"), "vector");
         auto ci = field(g, "coordIndex"), ni = field(g, "normalIndex"),
@@ -414,7 +440,22 @@ struct Vrml {
             if (id < 0) {
                 if (poly.empty()) continue;
                 if (ccw && t.at(ccw) == "FALSE") std::reverse(poly.begin(), poly.end());
-                polygon(piece.mesh, std::move(poly));
+                size_t color = 0;
+                if (!colors.empty()) {
+                    color = face;
+                    if (indices && end.at(indices) > indices + 1) {
+                        check(indices + 1 + face < end[indices]);
+                        color = size_t(integer(t.at(indices + 1 + face)));
+                    }
+                }
+                auto [it, first] = by_color.try_emplace(color, out.size());
+                if (first) {
+                    Group group{out.size() + 1, {}};
+                    if (!colors.empty()) group.color = colors.at(color);
+                    groups.push_back(group);
+                    add_group(group);
+                }
+                polygon(out[it->second].mesh, std::move(poly));
                 poly.clear();
                 ++face;
                 continue;
@@ -478,13 +519,26 @@ fs::path resolve(std::string name, const StudioModelRoots& roots) {
             dirs.emplace_back(env);
         else if (auto current = std::getenv("KICAD10_3DMODEL_DIR"))
             dirs.emplace_back(current);
+#ifdef __APPLE__
+        else
+            dirs.emplace_back("/Applications/KiCad/KiCad.app/Contents/SharedSupport/3dmodels");
+#elif defined(_WIN32)
+        else if (auto program = std::getenv("ProgramFiles"))
+            dirs.push_back(fs::path(program) / "KiCad/10.0/share/kicad/3dmodels");
+#else
+        else
+            dirs.emplace_back("/usr/share/kicad/3dmodels");
+#endif
         name.erase(0, stop + 2);
     } else
         dirs.insert(dirs.begin(), roots.project);
     check(name.find('$') == std::string::npos && !name.starts_with("//") &&
+          name.find("://") == std::string::npos &&
           name.find('\0') == std::string::npos);
     for (auto& dir : dirs) {
-        if (dir.empty()) continue;
+        auto root = dir.string();
+        std::replace(root.begin(), root.end(), '\\', '/');
+        if (root.empty() || root.starts_with("//") || root.find("://") != std::string::npos) continue;
         std::error_code ec;
         auto base = fs::canonical(dir, ec);
         if (ec) continue;
@@ -495,7 +549,7 @@ fs::path resolve(std::string name, const StudioModelRoots& roots) {
     }
     throw std::invalid_argument("model missing or outside local roots");
 }
-Pieces load(const fs::path& path) {
+Pieces load(const fs::path& path, size_t remaining) {
     auto ext = lower(path.extension().string());
     check(ext == ".step" || ext == ".stp" || ext == ".wrl");
     auto size = fs::file_size(path);
@@ -503,7 +557,14 @@ Pieces load(const fs::path& path) {
     std::ifstream file(path, std::ios::binary);
     std::string s(size, '\0');
     check(bool(file.read(s.data(), size)));
-    if (ext != ".wrl") return step_file(s);
+    if (ext != ".wrl") {
+        auto pieces = step_file(s);
+        size_t count = 0;
+        for (const auto& piece : pieces) count += piece.mesh.triangles.size();
+        if (count <= remaining) return pieces;
+        // Reduce the arc resolution. Keep all edges of the package.
+        return step_file(s, false, 12);
+    }
     Vrml vrml(s);
     vrml.walk(0, vrml.t.size(), step_identity);
     return std::move(vrml.out);
@@ -667,13 +728,63 @@ StepMesh marking(Str text, const Box3& top) {
     }
     return m;
 }
-StepMesh fillet(double radius, double wall, bool square) {
+// Cut the installed leads in the pad frame. Use the cut for the wetting line.
+using Cut = std::vector<std::pair<Vec2, Vec2>>;
+Cut section(const StudioParts& parts, size_t id, const T& world, double height) {
+    Cut edges;
+    for (size_t i = parts.footprints.size(); i > 0 && parts.footprints[i - 1] == id; --i) {
+        const auto& inst = parts.assembly.instances[i - 1];
+        const auto& mesh = parts.assembly.prototypes.at(inst.prototype);
+        for (auto indices : mesh.triangles) {
+            std::array<Vec3, 3> points;
+            for (size_t j = 0; j < 3; ++j) {
+                auto p = point(inst.transform, mesh.vertices[indices[j]].position_um);
+                auto d = sub(p, point(world, {}));
+                auto axis = [&](int k) { return dot(d, {world[k], world[4 + k], world[8 + k]}); };
+                points[j] = {axis(0), axis(1), axis(2) - height};
+            }
+            std::optional<Vec2> start;
+            auto a = points.back();
+            for (auto b : points) {
+                if ((a.z < 0) != (b.z < 0)) {
+                    auto p = add(a, mul(sub(b, a), a.z / (a.z - b.z)));
+                    if (start) edges.emplace_back(*start, Vec2{p.x, p.y});
+                    start = Vec2{p.x, p.y};
+                }
+                a = b;
+            }
+        }
+    }
+    return edges;
+}
+
+StepMesh fillet(double radius, Vec2 center, const Cut& pins, bool pin) {
     StepMesh m{0xb9bec4ff, {}, {}};
+    std::array<double, 24> wall{};
+    for (int j = 0; j < 24; ++j) {
+        if (!pin) {
+            wall[j] = radius * .54;
+            continue;
+        }
+        Vec2 ray{cos(j * 15 * rad), sin(j * 15 * rad)};
+        double nearest = radius;
+        for (auto [a, b] : pins) {
+            Vec2 edge = b - a;
+            double den = cross(ray, edge);
+            if (std::abs(den) < 1.e-9) continue;
+            double t = cross(a - center, ray) / den;
+            double r = cross(a - center, edge) / den;
+            if (t >= -1.e-8 && t <= 1.00000001 && r > 0) nearest = std::min(nearest, r);
+        }
+        if (nearest == radius) return m;
+        wall[j] = nearest;
+    }
     auto v = [&](int i, int j) {
-        double t = i / 6., a = j * 15 * rad, c = cos(a), s = sin(a);
-        double inner = wall / (square ? std::max(abs(c), abs(s)) : 1.);
-        double r = inner + (radius - inner) * t * t;
-        return StepVertex{{r * c, r * s, (radius - wall) * (1 - t) * (1 - t)}, {}};
+        j %= 24;
+        double t = i / 6., a = j * 15 * rad;
+        double r = wall[j] + (radius - wall[j]) * t * t;
+        double rise = pin ? 120. : radius - wall[j];
+        return StepVertex{{r * cos(a), r * sin(a), rise * (1 - t) * (1 - t)}, {}};
     };
     for (int j = 0; j < 24; ++j)
         for (int i = 0; i < 6; ++i) {
@@ -684,10 +795,12 @@ StepMesh fillet(double radius, double wall, bool square) {
     return m;
 }
 void solder(StudioParts& out, size_t id, const KiCadFootprint& f, const Layout& l, const T& world,
-            double thickness) {
+            double thickness, size_t& remaining) {
     auto& fp = l.part;
     auto& s = fp.spec;
     auto append = [&](StepMesh m, T tr) {
+        if (m.triangles.size() > remaining) return;
+        remaining -= m.triangles.size();
         out.assembly.stored_triangles += m.triangles.size();
         out.assembly.prototypes.push_back(std::move(m));
         out.place(out.assembly.prototypes.size() - 1, tr, studio_optics(S::Solder), id);
@@ -707,8 +820,6 @@ void solder(StudioParts& out, size_t id, const KiCadFootprint& f, const Layout& 
             }
         }
         if (contact.empty() || contact.min.z > 25) return;
-    }
-    if (s.family == PackageFamily::Chip) {
         SolderComponent c{f.reference, true, {}, step_identity};
         for (auto& q : fp.pads) {
             double x = q.x_nm * .001, y = -q.y_nm * .001;
@@ -732,6 +843,12 @@ void solder(StudioParts& out, size_t id, const KiCadFootprint& f, const Layout& 
             append(std::move(m), world);
         if (preview.joints) return;
     }
+    bool through = std::any_of(fp.pads.begin(), fp.pads.end(),
+                               [](const auto& pad) { return pad.type == "thru_hole"; });
+    Cut pins = through ? section(out, id, world, -thickness - 40 - 120) : Cut{};
+    Cut feet;
+    if (s.family != PackageFamily::Chip && s.family != PackageFamily::Bga && !through)
+        feet = section(out, id, world, 60);
     // The preview owns R/C toes. Extend its same quadratic profile to
     // ferrite terminations and individual gull-wing feet.
     for (auto& q : fp.pads) {
@@ -742,18 +859,33 @@ void solder(StudioParts& out, size_t id, const KiCadFootprint& f, const Layout& 
             double center = (along_y ? q.y_nm : q.x_nm) * .001;
             bool round = q.shape == "circle" || q.shape == "oval";
             double extent = (along_y ? q.height_nm : q.width_nm) * (round ? .00034 : .00044);
-            double outer = (along_y ? s.lead_span_y_nm : s.lead_span_x_nm).nominal_nm * .0005;
-            if (s.family == PackageFamily::Chip) outer = center < 0 ? -contact.min.x : contact.max.x;
-            double reach = std::abs(center) + extent - outer;
+            double outer = -1.e30;
             double half = std::min(.00045 * s.lead_width_nm.nominal_nm,
                                    .00032 * (along_y ? q.width_nm : q.height_nm));
+            if (s.family == PackageFamily::Chip) {
+                outer = center < 0 ? -contact.min.x : contact.max.x;
+            } else {
+                // Find the outer wall of this lead at the wetting height.
+                double offset = (along_y ? q.x_nm : -q.y_nm) * .001;
+                for (auto [a, b] : feet) {
+                    if (along_y) {
+                        a = {-a.y, a.x};
+                        b = {-b.y, b.x};
+                    }
+                    if (a.y > b.y) std::swap(a, b);
+                    if (a.y > offset || b.y < offset || b.y == a.y) continue;
+                    double x = a.x + (b.x - a.x) * (offset - a.y) / (b.y - a.y);
+                    if (std::abs(x - center) < extent) outer = std::max(outer, center < 0 ? -x : x);
+                }
+            }
+            double reach = std::abs(center) + extent - outer;
             if (reach <= 0 || reach >= 2 * extent) continue;
             auto local = compose(translate({q.x_nm * .001, -q.y_nm * .001, 0}),
                                  rz((along_y ? -90 : 0) + (center < 0 ? 180 : 0)));
             StepMesh toe{0xb9bec4ff, {}, {}};
             auto v = [&](double t, double y) {
                 return StepVertex{
-                    {extent - reach * (1 - t * t), y, std::min(reach, 95.) * (1 - t) * (1 - t)}, {}};
+                    {extent - reach * (1 - t * t), y, 60. * (1 - t) * (1 - t)}, {}};
             };
             for (int j = 0; j < 6; ++j) {
                 double a = j / 6., b = (j + 1) / 6.;
@@ -765,10 +897,11 @@ void solder(StudioParts& out, size_t id, const KiCadFootprint& f, const Layout& 
             continue;
         }
         double r = .00046 * std::min(q.width_nm, q.height_nm);
-        double wall = pin ? s.lead_diameter_nm * .0005 / std::sqrt(2.) : r * .54;
-        if (r <= wall * 1.42 || r <= 0) continue;
-        auto tr = compose(world, translate({q.x_nm * .001, -q.y_nm * .001, pin ? -thickness - 40 : 0}));
-        append(fillet(r, wall, pin), pin ? compose(tr, scale({1, 1, -1})) : tr);
+        Vec2 center{q.x_nm * .001, -q.y_nm * .001};
+        auto m = fillet(r, center, pins, pin);
+        if (m.triangles.empty()) continue;
+        auto tr = compose(world, translate({center.x, center.y, pin ? -thickness - 40 : 0}));
+        append(std::move(m), pin ? compose(tr, scale({1, 1, -1})) : tr);
     }
 }
 } // namespace
@@ -930,12 +1063,20 @@ StudioParts studio_load_parts(const KiCadPcb& board, const StudioModelRoots& roo
     };
     std::map<fs::path, std::vector<Ref>> cache;
     std::map<std::string, std::vector<Ref>> generated;
+    size_t remaining = roots.triangle_budget;
     auto store = [&](Pieces pieces) {
+        size_t count = 0;
+        std::map<size_t, size_t> sizes;
+        for (const auto& p : pieces) {
+            for (double value : p.local) check(std::abs(value) < 1e15);
+            auto n = p.mesh.triangles.size();
+            if (p.geometry) n = sizes.try_emplace(p.geometry, n).first->second;
+            count += n;
+        }
+        if (count > remaining) throw std::length_error("Studio triangle budget exceeded");
         std::map<size_t, size_t> unique;
         std::vector<Ref> refs;
         for (auto& p : pieces) {
-            for (double value : p.local)
-                check(std::abs(value) < 1e15);
             if (p.geometry && unique.contains(p.geometry)) {
                 refs.push_back({unique.at(p.geometry), p.paint, p.local});
                 continue;
@@ -959,6 +1100,10 @@ StudioParts studio_load_parts(const KiCadPcb& board, const StudioModelRoots& roo
                              compose(rz(-f.rotation_deg), scale({1, -side, side})));
         auto kind = body(f);
         auto place = [&](const std::vector<Ref>& refs, const T& tr) {
+            size_t count = 0;
+            for (auto& ref : refs) count += assembly.prototypes[ref.id].triangles.size();
+            if (count > remaining) throw std::length_error("Studio triangle budget exceeded");
+            remaining -= count;
             Box3 top;
             for (auto& ref : refs) {
                 auto mat = ref.paint.finish(kind);
@@ -975,7 +1120,8 @@ StudioParts studio_load_parts(const KiCadPcb& board, const StudioModelRoots& roo
                 auto label = kind == S::Epoxy ? f.reference + " " + f.value : f.value;
                 if (!label.empty()) {
                     auto m = marking(label.substr(0, 16), top);
-                    if (!m.triangles.empty()) {
+                    if (!m.triangles.empty() && m.triangles.size() <= remaining) {
+                        remaining -= m.triangles.size();
                         assembly.stored_triangles += m.triangles.size();
                         assembly.prototypes.push_back(std::move(m));
                         out.place(assembly.prototypes.size() - 1, compose(world, tr),
@@ -997,7 +1143,7 @@ StudioParts studio_load_parts(const KiCadPcb& board, const StudioModelRoots& roo
                     name = m->atom_at(1);
                     auto path = resolve(name, roots);
                     auto tr = model_transform(*m);
-                    if (!cache.contains(path)) cache.emplace(path, store(load(path)));
+                    if (!cache.contains(path)) cache.emplace(path, store(load(path, remaining)));
                     place(cache.at(path), tr);
                     loaded = true;
                     ++out.loaded;
@@ -1026,7 +1172,7 @@ StudioParts studio_load_parts(const KiCadPcb& board, const StudioModelRoots& roo
                 place(generated.at(key), l.origin);
                 ++out.fallback;
             }
-            if (roots.solder) solder(out, i, f, l, compose(world, l.origin), thickness);
+            if (roots.solder) solder(out, i, f, l, compose(world, l.origin), thickness, remaining);
         } catch (const std::exception& e) {
             out.diagnostics.push_back(f.reference + " " + e.what());
         }
