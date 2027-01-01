@@ -1203,6 +1203,15 @@ The version 1 `kr.em3d.cutout` package includes the board hash and the hash of i
 `excluded` refers to a complete shape in `geometry`. A shape that crosses `clip_nm` occurs in
 both lists. The viewer clips each part at the box. Export does not start a solver or a route.
 
+### Exchange an EM component offline
+
+Use the C++ API in `include/kr/em3d_blackbox_comp.hpp` to write or read a
+`.hremcomp` file. Supply the outer box, terminal planes, passive network
+and tangential surface currents. Keep the restricted names and polygons
+in a local disclosure manifest. The FDTD, Palace and SBR mounts report
+that the model omits outer-boundary re-scattering and radiative feedback
+to the ports. See the [format and host limits](docs/ARCHITECTURE.md#open-em-component-exchange-item-939).
+
 ## Build a panel
 
 Use `python3 tools/panel_build.py --help` for a row of rectangular KiCad 10 boards.

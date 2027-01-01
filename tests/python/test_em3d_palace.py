@@ -304,6 +304,7 @@ class Adapter(unittest.TestCase):
             field = next(f for f in b["fields"] if f.get("field") == "E")
             self.assertEqual((field["minimum"], field["maximum"], field["units"]), (1, 6, "V/m"))
             self.assertEqual((out/a["touchstone"]).read_bytes(), (out/b["touchstone"]).read_bytes())
+            self.assertEqual(b["touchstone_sha256"], hashlib.sha256((out/b["touchstone"]).read_bytes()).hexdigest())
             s = em.touchstone(out/b["touchstone"], 2, 50)[-1][1]
             if coupled:
                 self.assertLess(abs(s[1][0]), .05)

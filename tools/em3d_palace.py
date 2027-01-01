@@ -824,6 +824,7 @@ def solve(folder, model, configs, binaries, options, hz):
         file = folder / f"network.s{n}p"
         write_touchstone(file, samples, options.ohm)
         stats["touchstone"] = file.relative_to(folder.parent).as_posix()
+        stats["touchstone_sha256"] = hashlib.sha256(file.read_bytes()).hexdigest()
     else:
         samples, data, metric, low = static(folder, options.mode, n, options.ohm, hz[0])
         checks = audit(samples, options.scattering_tolerance)

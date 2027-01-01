@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_cpu.hpp"
+#include "kr/em3d_blackbox_comp.hpp"
 #include "kr/fdtd_accel.hpp"
 #include "kr/fdtd_checkpoint.hpp"
 
@@ -9,6 +10,7 @@
 #include <cmath>
 #include <limits>
 #include <numeric>
+#include <numbers>
 #include <stdexcept>
 #include <thread>
 #include <utility>
@@ -323,6 +325,85 @@ struct Grid {
     }
 };
 
+// Split the integral of each surface current over the adjacent Yee sites.
+// Use two E edges on the sheet and four H faces across the sheet.
+class SheetDrive {
+    struct Term {
+        double* field;
+        EmPhasor scale;
+    };
+    std::vector<Term> electric, magnetic;
+    double phase_step = 0;
+
+    void face(Grid& g, Index p, int normal, const EmRayTile& tile) {
+        for (int i = 1; i <= 2; ++i) {
+            const int d = (normal + i) % 3, other = 3 - normal - d;
+            const auto& line = g.axis[normal][p[normal]];
+            for (unsigned side : {0, 1}) {
+                if (tile.j[d] != EmPhasor{}) {
+                    auto q = p;
+                    q[other] += side;
+                    auto n = g.offset({q[0], q[1], q[2], static_cast<FdtdSite::Component>(d)});
+                    require(g.active(q, n, d, true), "Electric sheet current on a conductor");
+                    double width = g.axis[other][p[other]].length;
+                    double area = g.axis[other][q[other]].dual * line.dual;
+                    double scale = -g.result.dt * width / (2 * eps * g.er[n][d] * area);
+                    electric.push_back({&g.result.fields[n][d], tile.j[d] * scale});
+                }
+                if (tile.m[d] == EmPhasor{}) continue;
+                for (unsigned half : {0, 1}) {
+                    auto q = p;
+                    q[d] += side;
+                    q[normal] -= half;
+                    auto n = g.offset({q[0], q[1], q[2], static_cast<FdtdSite::Component>(d + 3)});
+                    double width = g.axis[d][p[d]].length;
+                    double area = g.axis[d][q[d]].dual * g.axis[normal][q[normal]].length;
+                    double scale = -g.result.dt * width / (4 * mu * area);
+                    magnetic.push_back({&g.result.fields[n][d + 3], tile.m[d] * scale});
+                }
+            }
+        }
+    }
+
+public:
+    SheetDrive(Grid& g, const FieldMesh& mesh, const EmMount& mount) {
+        const double hz = mount.component.samples[mount.frequency].hz;
+        require(hz * g.result.dt < .5 && !g.request.decay_fraction, "Invalid continuous sheet drive");
+        phase_step = 2 * std::numbers::pi * (hz * g.result.dt);
+        const std::array axes{&mesh.x, &mesh.y, &mesh.z};
+        auto node = [&](int d, double metres) {
+            const auto& axis = *axes[d];
+            auto it = std::lower_bound(axis.begin(), axis.end(), metres * 1e6 - 1e-8);
+            auto i = static_cast<std::size_t>(it - axis.begin());
+            require(it != axis.end() && std::abs(*it - metres * 1e6) <= 1e-8 &&
+                    i > g.request.cpml[d] && i < g.last[d] - g.request.cpml[d],
+                    "Align the Huygens surface with mesh nodes outside the absorber");
+            return i;
+        };
+        for (const auto& tile : mount.source) {
+            Index lo{}, hi{};
+            int normal = 0;
+            for (int d = 0; d < 3; ++d) {
+                double radius = (tile.u_m[d] + tile.v_m[d]) / 2;
+                lo[d] = node(d, tile.centre_m[d] - radius);
+                hi[d] = node(d, tile.centre_m[d] + radius);
+                if (tile.direction[d]) normal = d;
+                else require(hi[d] > lo[d], "Empty current tile");
+            }
+            int u = (normal + 1) % 3, v = (normal + 2) % 3;
+            auto p = lo;
+            for (; p[v] < hi[v]; ++p[v])
+                for (p[u] = lo[u]; p[u] < hi[u]; ++p[u]) face(g, p, normal, tile);
+        }
+    }
+
+    void apply(bool update_e, std::size_t step) const {
+        const auto phase = std::polar(1., phase_step * (static_cast<double>(step) + (update_e ? .5 : 0.)));
+        for (const auto& term : update_e ? electric : magnetic)
+            *term.field += (term.scale * phase).real();
+    }
+};
+
 // Keep the same output range for each worker. Only the caller reads probes
 // and adds energy terms. Release waiting workers also on an allocation error.
 class Team {
@@ -377,8 +458,14 @@ FdtdResult solve_fdtd_cpu(const FieldMesh& mesh, const FdtdRequest& request) {
 
 namespace {
 FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, detail::FdtdCoupling* coupling,
-                         detail::FieldKernel* kernel, std::size_t bins, detail::FdtdObserver* observer) {
+                         detail::FieldKernel* kernel, std::size_t bins, detail::FdtdObserver* observer,
+                         const EmMount* mount = nullptr) {
     Grid grid(mesh, request, coupling);
+    std::optional<SheetDrive> sheet;
+    if (mount) {
+        grid.result.disclosure = em_disclosure;
+        sheet.emplace(grid, mesh, *mount);
+    }
     auto& result = grid.result;
     for (const auto& seed : request.initial) {
         const auto n = grid.offset(seed.site);
@@ -409,7 +496,9 @@ FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, deta
             if (kernel) kernel->advance(result);
             else {
                 team->advance(false);
+                if (sheet) sheet->apply(false, result.steps);
                 team->advance(true);
+                if (sheet) sheet->apply(true, result.steps);
             }
             if (coupling) grid.extra_energy = coupling->after_curl(result.steps);
             ++result.steps;
@@ -422,6 +511,12 @@ FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, deta
     return std::move(result);
 }
 }  // namespace
+
+FdtdResult solve_hremcomp_fdtd(const EmPlacement& p, const FieldMesh& mesh,
+                                const FdtdRequest& request) {
+    auto mount = mount_hremcomp(p.archive, EmHost::fdtd, p.translation_m, p.frequency, p.drive, p.restricted);
+    return run_fdtd_impl(mesh, request, nullptr, nullptr, 0, nullptr, &mount);
+}
 
 FdtdResult detail::solve_coupled(const FieldMesh& mesh, const FdtdRequest& request, FdtdCoupling* coupling) {
     return run_fdtd_impl(mesh, request, coupling, nullptr, 0, nullptr);

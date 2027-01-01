@@ -32,6 +32,10 @@ struct Em3dSample {
     std::vector<std::vector<std::complex<double>>> s;
 };
 
+// Check one square power-wave matrix with the same audit as verify_em3d.
+// Return the upper bound on the largest singular value. Reject an uncertain result.
+double verify_em3d_sample(const Em3dSample&, std::size_t ports, double scattering_tolerance);
+
 struct Em3dPortReference {
     std::string name;
     double ohm = 0;

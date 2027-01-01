@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/em3d_sbr.hpp"
+#include "kr/em3d_blackbox_comp.hpp"
 #include <algorithm>
 #include <cmath>
 #include <future>
@@ -526,6 +527,8 @@ EmSbrResult solve(const EmSbrScene& s, const RadiationBin* bin) {
         solver.tree.check_gap(t.centre_m, t.u_m, t.v_m, lambda);
     auto coarse = solver.run(1), fine = solver.run(2);
     EmSbrResult out;
+    if (std::any_of(s.source.begin(), s.source.end(), [](const auto& t) { return t.component_source; }))
+        out.disclosure = em_disclosure;
     out.hits = fine.hits;
     out.edge_terms = fine.edges;
     out.field = std::move(fine.field);

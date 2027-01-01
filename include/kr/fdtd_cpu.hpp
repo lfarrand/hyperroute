@@ -58,6 +58,7 @@ struct FdtdResult {
     // Final fields in component order. Use the mesh node counts, x first and fastest.
     // At step n, E is at n*dt and H is at (n-0.5)*dt.
     std::vector<std::array<double, 6>> fields;
+    std::string_view disclosure{};  // JSON for a mounted component. Empty for other runs.
 };
 
 // Use a mesh that passed its contact checks. Supply a duration in steps and a

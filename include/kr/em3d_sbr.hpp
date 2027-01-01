@@ -10,6 +10,7 @@ using EmComplex3 = std::array<EmPhasor, 3>;
 struct EmRayTile {
     EmPoint centre_m{}, u_m{}, v_m{}, direction{};
     EmComplex3 j{}, m{};
+    bool component_source = false;
 };
 struct EmRadomeLayer {
     double dk, loss_tangent, thickness_m;
@@ -42,6 +43,7 @@ struct EmSbrResult {
     double shift_db = 0, boresight_loss_db = 0, squint_deg = 0, shadow_ripple_db = 0;
     std::optional<double> abs_s21;
     std::size_t hits = 0, edge_terms = 0;
+    std::string_view disclosure{}; // JSON for a mounted component. Empty for other runs.
 };
 // Local flat-stack GO, exit-aperture PO and leading PEC half-plane
 // fringe waves. No resonant near-field or multiple edge diffraction.

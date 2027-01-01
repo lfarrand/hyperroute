@@ -325,6 +325,16 @@ void check_limits(const Em3dCheck& check, Errors& errors) {
 
 }  // namespace
 
+double verify_em3d_sample(const Em3dSample& sample, std::size_t ports, double tol) {
+    if (!ports || !nonnegative(sample.hz) || !nonnegative(tol) || tol >= 1)
+        throw std::invalid_argument("Invalid S parameter audit");
+    Audit audit;
+    Errors errors;
+    check_sample(sample, ports, tol, "", audit, errors);
+    if (!errors.empty()) throw std::invalid_argument(errors.front());
+    return audit.sigma_upper.value();
+}
+
 std::vector<std::string> audit_em3d_run(const Em3dRun& run, const Em3dCheck& check,
                                         const std::vector<std::string>& ports) {
     Errors errors;

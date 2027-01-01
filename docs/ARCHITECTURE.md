@@ -3782,6 +3782,129 @@ thread counts. Use the finer result for the gain pattern, boresight
 loss, peak angle, shadow ripple and optional matched `|S21|`. Use
 these values only for diagnosis unless the status is `valid`.
 
+## Open EM component exchange (item 939)
+
+Use `include/kr/em3d_blackbox_comp.hpp` and `src/em3d_blackbox_comp.cpp`
+to exchange a passive component offline. The format is open. It has no
+encryption, license check, external reference or executable content.
+The caller supplies the outer box, the terminal pairs, the network and
+the surface currents. Keep the PCB database and the private disclosure
+manifest on the local system.
+
+### The .hremcomp version 2 format
+
+Write one ASCII JSON line, the binary tables and one ASCII JSON manifest
+line. End each line with one LF. Do not insert padding, a byte order
+mark or an extra separator. Use this exact key order and spelling.
+
+```json
+{"disclosure":{"outer_boundary_re-scattering":"omitted","radiative_port_feedback":"omitted","source":"one-way"},"divisions":[2,2,1],"frequencies":1,"hremcomp":2,"ports":1}
+```
+
+Use decimal counts without leading zeros. Specify 1 to 1024 divisions
+per axis, 1 to 65536 frequencies and 1 to 64 ports. Limit the combined
+binary tables to 256 MiB. Use little-endian IEEE 754 binary64 for each
+scalar, including the signed axis number. Write the real part of each
+complex number first. Use finite values only.
+
+1. Write the low and high corners of the box in metres. Write each point
+   in X, Y, Z order. Use the host axes.
+2. For each port, write the signal point, return point, outward normal
+   and reference resistance in ohms. Use signed axes 1, 2 and 3 for X,
+   Y and Z. Both points must lie on the specified face. Use one positive
+   real resistance for all ports.
+3. For each frequency, write the frequency in Hz and the complex S matrix
+   in row order. The row selects the receiving port. The column selects
+   the driven port. Use positive frequencies in strictly increasing order.
+   This table holds the numeric content of a Touchstone 1 S file.
+   `em_component_snp` reads RI, MA or DB and removes comments.
+   `em_component_touchstone` restores Hz and RI with the two-port
+   Touchstone order S11, S21, S12, S22.
+4. For each frequency and then each driven port, write all six faces in
+   the order −X, +X, −Y, +Y, −Z, +Z. Include zero tiles. The tangent
+   axes U and V are Y and Z for X, Z and X for Y, and X and Y for Z.
+   Both tangents point along positive axes on both faces. Start at the
+   low corner and advance U first. Use the specified divisions on each
+   tangent. For each tile, write the four complex values Ju, Jv, Mu, Mv.
+   Use peak phasors with exp(+jωt), one watt incident at the drive port
+   and matched loads on the other ports. Use J = n × H in A/m and
+   M = −n × E in V/m with the outward unit normal n.
+
+The manifest has the form `{"sha256":"<digest>"}`. Replace `<digest>` with
+the 64 lower-case hexadecimal digits of SHA-256 over the first line
+including its LF and all binary bytes. The digest detects changes.
+Verify the publisher by a separate trusted channel.
+
+### Checks before release and use
+
+Pass the same local `disclosure::Manifest` to `export_hremcomp`,
+`import_hremcomp` and each `EmPlacement`. Include all restricted names,
+layers and polygons. The default policy knows no project names.
+Item 893 checks the XY outline as one mechanical body in integer
+micrometres. It rejects a collapsed outline and any match with a private
+polygon. The binary table keeps the original coordinates. The reader
+checks the exact inventory, lengths, header and digest. Both paths
+scan the bytes for restricted tokens and reject internal geometry
+records. There is no field for an internal layer, a via, a trace,
+a dielectric, a label or a comment. The scanner cannot prove the
+origin of numeric samples or detect arbitrary data hidden in their
+low bits. Use a trusted source for the fields.
+
+`src/em3d_verify.cpp` and `include/kr/em3d_verify.hpp` expose the item 559
+matrix audit. Reject an unconverged bound, a largest singular value
+bound above one or a reciprocity error above 1e-12. This test covers
+the stored frequencies only. There is no frequency interpolation.
+Version 1 lacks the disclosure. Both missing and changed disclosures
+stop the exchange.
+
+### Host limits
+
+Supply archive bytes, a translation in metres and zero-based frequency
+and drive indices in `EmPlacement`. Keep the bytes valid during the call.
+The solver returns the header disclosure as a JSON object in
+`disclosure`. Include this object in every report. The component
+does not scatter the incident field again at its outer boundary.
+The radiated field cannot change its port waves.
+
+- `solve_hremcomp_fdtd` in `src/fdtd_cpu.cpp` applies continuous electric
+  and magnetic sheet currents in the native CPU solver. Align all tile
+  edges with mesh nodes inside the absorber boundary. Keep active
+  electric sources off PEC edges. The solver divides each cell integral
+  between two electric edges and four magnetic faces. It applies M at
+  integer steps and J at half steps. Use a frequency below Nyquist.
+  Disable the decay stop. The observer and final `FdtdResult` in
+  `include/kr/fdtd_cpu.hpp` include the disclosure.
+- `solve_hremcomp_palace` takes the passing Driven manifest and the
+  fine-mesh `network.s2p` bytes from `tools/em3d_palace.py`. The bridge
+  records a digest for each network. Use a two-port host with the
+  same reference resistance and a scattering tolerance at most 0.001.
+  Match the selected landing to the ends of the port 2 sheet centre
+  line within 1e-15 m. Drive host port 1 with one watt. The incident
+  wave at the component is H21 / (1 − H22 Sdd), where H is the host
+  matrix and d is the drive index. Terminate all other component ports.
+  The solver returns the port waves and the scaled current tiles.
+  This is a connection at the port plane. The host mesh has no
+  component interior or distributed sheet excitation.
+- `solve_hremcomp_sbr` sends the tiles to `src/em3d_sbr.cpp`. Supply
+  an empty source list and the host scatterers. The limits of item 936
+  apply, including the one-wavelength gap. Omit the local landing
+  metal from the ray scene. Use FDTD for nearby copper.
+
+`tests/test_em3d_blackbox_comp.cpp` checks the 2.4 GHz aperture and SMA
+models. To repeat the live test on Linux, put Gmsh and Palace on
+the search path. Use the two-port microstrip from
+`tests/python/test_em3d_palace.py`. Run these commands from the
+repository root after you build the tests in `build`.
+
+```sh
+out=$(mktemp -d)
+PYTHONPATH=tests/python python3 -c 'import json, test_em3d_palace as t; print(json.dumps(t.fixture()))' > "$out/pcb.json"
+python3 tools/em3d_palace.py "$out/pcb.json" "$out/host" --points 2 \
+  --start-hz 2.3e9 --stop-hz 2.4e9 --mesh-mm 1.6 --edge-mesh-mm .24 1.4 \
+  --order 2 --max-elements 50000
+KR_HREMCOMP_PALACE="$out/host" build/tests/kr_tests '[component]'
+```
+
 ## Paired EM field slices (item 727)
 
 `include/kr/em3d_field_slices.hpp` and `src/em3d_field_slices.cpp` implement the offline
