@@ -618,6 +618,56 @@ Check `result["status"]` and `result["artifacts"]` before you use the output.
 Use `client.cancel(event["id"])` to stop the active job.
 After a transport error, call `start()` and open the document again.
 
+## Mobile Studio
+
+The hub is off by default. Start it from a checkout on the computer that renders the board.
+Select a local project folder. A paired device can list and render all eligible boards in that folder and its subfolders.
+Use only trusted boards and a local model library. The hub copies only the board to a temporary folder for each pass.
+Project-relative models can be absent. The renderer can then use substitute shapes.
+
+For a local check, run the command below. Open the private link on the same computer.
+The default address is `127.0.0.1`. Port `0` selects a free port.
+
+```sh
+python3 tools/studio_render_hub.py --project examples/tutorial --executable build/hyperroute --port 0
+```
+
+For a phone or tablet, connect both devices to the same trusted LAN.
+Replace `192.168.1.20` with the address of the selected desktop interface.
+Use a local PEM certificate chain and its private key. The device must trust the certificate.
+The certificate must include the selected IP address in its subject alternative names.
+Do not ignore a certificate warning.
+
+```sh
+python3 tools/studio_render_hub.py --project examples/tutorial --executable build/hyperroute \
+  --allow-lan-interface 192.168.1.20 --port 8080 --cert server.pem --key server-key.pem --qr pair.svg
+```
+
+1. Open the new SVG file on the desktop. Scan the code with the device. Open the link in Safari on iOS or Chrome on Android.
+   You can also open the address before the `#` and enter the token after the `#` in **Pair**.
+2. Select the board and camera. Drag one finger to turn the view. Pinch to zoom. Move two fingers together to pan.
+   Tap the board or a part to focus on the nearest surface. Select **Reset view** to clear the changes.
+3. Select the solder mask, finish, stage and tone map. Each change stops the previous render.
+   The first preview uses one sample per pixel at 320 × 200. The second uses four at 768 × 480.
+   The last pass uses 16 at 2048 × 1280. For less noise, select 64 or 256 samples per pixel.
+   Select **Save 2K PNG** after the last pass. Each pass has a limit of 300 seconds.
+   If the renderer reaches the limit, select fewer samples.
+4. Press Ctrl-C on the desktop to close the socket and remove the QR file. Remove the file manually after an abnormal stop.
+
+### Access limits
+
+- The hub accepts one numeric IPv4 address. Use loopback or an address in `10.0.0.0/8`, `172.16.0.0/12` or `192.168.0.0/16`.
+  Wildcards, public addresses, host names and IPv6 are refused. Do not forward the port. Keep the firewall restricted to the trusted LAN.
+- Keep the terminal, private link and QR file private. The link contains a new secret for each start.
+  The browser removes the fragment and signs each API request. Only the empty pairing page is public.
+  Keep the clocks less than 30 seconds apart. Repeated signatures and expired tokens fail.
+- The session expires after 600 idle seconds or one hour in total. Use `--idle N` for an idle limit of 1 to 3600 seconds.
+  Expiry stops active renders. Restart the hub and pair again to get a new token.
+- Without `--cert` and `--key`, the hub uses HTTP. Request signatures do not encrypt board names or images.
+  An intermediary can change the page and obtain the secret. Use TLS on a LAN. The hub needs no internet access.
+- The default device is automatic. The renderer can use the CPU if Metal is unavailable. Use `--device cpu` to select the CPU.
+  The default is one render at a time. Use `--concurrency N` for one to four render slots.
+
 ## Prompt Studio
 
 From a checkout, run `python tools/prompt_studio_ui.py --port 0 --browser`.

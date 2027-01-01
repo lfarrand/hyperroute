@@ -122,6 +122,16 @@ class MobileHubTests(unittest.TestCase):
             self.assertFalse(server.verify_request(None, ("203.0.113.1", 1)))
             self.assertRegex(server.pairing_url, r"^http://127\.0\.0\.1:\d+/#[-\w]{43}$")
 
+    def test_lan_interface(self):
+        # Check the address passed to bind without opening a LAN socket in CI.
+        private = "192.168.1.27"
+        with mock.patch.object(socket.socket, "bind") as bind, mock.patch.object(socket.socket, "listen"), \
+                mock.patch.object(socket.socket, "getsockname", return_value=(private, 8080)):
+            with hub.Hub(self.project, allow_lan_interface=private) as server:
+                bind.assert_called_once_with((private, 8080))
+                self.assertTrue(server.verify_request(None, ("192.168.1.4", 1)))
+                self.assertFalse(server.verify_request(None, ("203.0.113.1", 1)))
+
     def test_no_default_listener(self):
         source = "import socket, sys; sys.path.insert(0, sys.argv[1]); " \
                  "socket.socket.bind = socket.socket.listen = lambda *a: sys.exit(1); " \
@@ -175,6 +185,10 @@ class MobileHubTests(unittest.TestCase):
             for headers, status in (({}, 401), ({"Origin": "null"}, 403)):
                 malformed = {"Content-Type": "text/plain", **headers}
                 self.assertEqual(self.request("/api/render", b"", token="", **malformed)[0], status)
+            self.assertEqual(self.request("/", token="bad")[0], 401)
+            self.assertEqual(self.request("/health", **{"Content-Length": "5"})[0], 403)
+            self.assertEqual(self.request("/api/render", b"{}", "bad", **{"Content-Type": "text/plain"})[0], 401)
+            self.assertEqual(self.request("/api/render", b"{}", **{"Content-Length": "+2"})[0], 400)
             token = sign(self.key, "/health")
             self.assertEqual(self.request("/api/boards", token=token)[0], 401)
             self.assertEqual(self.request("/health", token=token)[0], 200)
@@ -232,7 +246,7 @@ class MobileHubTests(unittest.TestCase):
 
         def run(board, opts, cancel):
             if not opts["yaw"] and opts["width"] == 2048:
-                marker.touch()
+                marker.write_text(str(opts["spp"]), encoding="ascii")
                 try:
                     if executable:
                         return hub.studio.command_runner(executable)(board, opts, cancel)
@@ -279,6 +293,7 @@ async function test(){
   await pair();
   assert(poll,el('status').textContent);
   const touch=(type,pointerId,clientX,clientY)=>stage['on'+type]({type,pointerId,clientX,clientY});
+  el('samples').value='256';el('samples').onchange();
   const pending=poll();
   while(!require('node:fs').existsSync(process.argv[2]))
     await new Promise(resolve=>globalThis.setTimeout(resolve,10));
@@ -289,6 +304,7 @@ async function test(){
   touch('pointerup',1,60,40);touch('pointerup',2,180,60);
   assert.equal(pose.focus,null);
   touch('pointerdown',1,160,50);touch('pointerup',1,160,50);
+  el('samples').value='16';el('samples').onchange();
   el('mask').value='Red';el('mask').onchange();
   el('table').value='walnut';el('table').onchange();
   el('tone').value='aces';el('tone').onchange();
@@ -309,6 +325,7 @@ async function test(){
                                     text=True, capture_output=True, timeout=90)
             self.assertEqual(output.returncode, 0, output.stderr)
             self.assertTrue(stopped.is_set())
+            self.assertEqual(marker.read_text(encoding="ascii"), "256")
             self.assertEqual(output.stdout.strip(), images[-1])
             self.assertEqual([f["width"] for f in frames], list(hub.WIDTHS))
             self.assertEqual([f["spp"] for f in frames], list(hub.PASSES))
@@ -434,9 +451,33 @@ print(code?.messageString ?? "")
         with self.local(run), ThreadPoolExecutor(1) as pool:
             render = pool.submit(self.request, "/api/render", self.data)
             self.assertTrue(started.wait(5))
+            self.assertEqual(self.request("/api/cancel", {"id":"phone", "generation":True})[0], 400)
             self.assertEqual(self.request("/api/cancel", {"id":"phone", "generation":0})[0], 404)
             self.assertEqual(self.request("/api/cancel", {"id":"phone", "generation":1})[0], 200)
             self.assertEqual(render.result()[0], 409)
+
+    def test_no_server_connections(self):
+        # Permit only the test client to connect to the selected listener.
+        caller = threading.current_thread()
+        attempts = []
+        connect = socket.socket.connect
+
+        def check(sock, address):
+            if threading.current_thread() is not caller or address != self.address:
+                attempts.append(address)
+                raise AssertionError("Unexpected outbound connection")
+            return connect(sock, address)
+
+        def refused(*args):
+            attempts.append("outbound")
+            raise AssertionError("Unexpected network operation")
+
+        with mock.patch.object(socket.socket, "connect", check), mock.patch.object(socket, "getfqdn", refused), \
+                mock.patch.object(socket.socket, "connect_ex", refused), mock.patch.object(socket.socket, "sendto", refused), \
+                self.local(lambda *_: photo(64, 40, 1)):
+            self.assertEqual(self.request("/api/boards")[0], 200)
+            self.assertEqual(self.request("/api/render", self.data)[0], 200)
+        self.assertEqual(attempts, [])
 
     def test_loopback_frames(self):
         seen = []

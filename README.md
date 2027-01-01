@@ -490,6 +490,9 @@ Open Image Denoise 2 library. If the library is absent or fails, the renderer
 uses the local filter. Check the device and filter names in the CLI output.
 Use `--studio-device cpu --threads 4` to select four CPU workers.
 Use `--focus-mm 0` for automatic focus at the centre of the scene.
+To focus on a surface, omit `--focus-mm` and set both `--focus-x` and `--focus-y`.
+Each coordinate goes from 0 to 1. The origin is the top left of the image.
+The renderer uses the scene centre if the ray misses the board and its parts.
 
 In the desktop app, open the board. Select **All Options** and then
 **Studio Render**. Select the camera, lens, aperture, mask, finish, lights
@@ -509,6 +512,15 @@ package. A footprint without sufficient geometry can be absent from the image.
 Studio reports the number of loaded models, solder joints and fallback bodies.
 The solder shapes are for display only. They do not change the board or its
 clearance checks.
+
+### Use a phone or tablet for a Studio render
+
+From a checkout, run `python3 tools/studio_render_hub.py --project examples/tutorial --executable build/hyperroute --port 0`.
+Open the private link on the same computer. The hub listens only on loopback.
+For a phone, add `--allow-lan-interface PRIVATE_IP --cert server.pem --key server-key.pem --qr pair.svg`.
+Use the private IPv4 address of the computer and a certificate that the phone trusts for that address.
+Keep the link and QR code private. Stop the hub with Ctrl-C.
+See the mobile Studio section of docs/USER_GUIDE.md for the security limits.
 
 ### Compare hardware interfaces
 
