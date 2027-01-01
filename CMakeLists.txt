@@ -1276,6 +1276,7 @@ if(KR_BUILD_GUI)
     src/gui_app.cpp
     src/gui_keymap.cpp
     src/gui_history_panel.cpp
+    src/gui_hazard_explorer_panel.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_activebom_collab_panel.cpp

@@ -394,6 +394,7 @@ add_executable(kr_tests
   test_phase_cw_p0_dfm_edrc_redact.cpp
   test_ipc4761_dfsc_audit.cpp
   test_phase_cw_p1_reuse_cam_hazard.cpp
+  test_hazard_explorer_cockpit.cpp
   test_phase_cx_p1_ergo_dir_repair.cpp
   test_phase_cz_cx_fdtd_materials_keymaps.cpp
   test_keymap_presets.cpp
@@ -662,6 +663,7 @@ if(KR_BUILD_GUI)
     ../src/gui_layer_grid_canvas.cpp
     ../src/gui_xray_canvas.cpp
     test_gui_board_search.cpp ../src/gui_board_search.cpp
+    ../src/gui_hazard_explorer_panel.cpp test_gui_hazard_explorer_panel.cpp
     ../src/gui_app.cpp ../src/gui_history_panel.cpp ../src/gui_dialogs.cpp ../src/gui_project_files_panel.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")

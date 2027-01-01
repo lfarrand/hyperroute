@@ -716,7 +716,8 @@ void GuiApp::render_frame() {
         }
 
         ImGui::SetCursorPosY(ImGui::GetItemRectMax().y - ImGui::GetWindowPos().y);
-        render_execution_dock(right_w, dock_h);
+        if (board_view_ && hazards_.open && !document_.path().empty()) hazards_.draw(document_, right_w, dock_h);
+        else render_execution_dock(right_w, dock_h);
         ImGui::EndGroup();
 
         render_import_cli_modal();
@@ -1567,6 +1568,7 @@ void GuiApp::render_document() {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", reinterpret_cast<const char*>(path.c_str()));
         ImGui::Text("Rev %llu  |  %s", static_cast<unsigned long long>(document_.revision()),
                     document_.dirty() ? "Unsaved" : "Saved");
+        ImGui::Checkbox("Hazard Explorer", &hazards_.open);
         bool locked = document_.view_only();
         ImGui::BeginDisabled(runner_.is_running());
         if (ImGui::Checkbox("View Only", &locked))

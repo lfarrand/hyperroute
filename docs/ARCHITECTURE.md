@@ -11007,6 +11007,71 @@ library against the source definitions.
 from the StudyPC and scaling extract and the Apple field records. The
 [reproduction steps](BENCHMARKS.md#rebuild-the-charts) identify the inputs.
 
+## Hazard Explorer (item 897)
+
+Open a board in All Options. Select **Hazard Explorer** in the board controls.
+Drag the dock divider up for more space. Select **Inspect board**.
+The worker reads the accepted document, including unsaved edits.
+The panel blocks review during a preview or after a revision change.
+Inspect each accepted revision in sequence.
+
+Use **Group and filter** to select the group fields.
+Enter exact values for the filters. Select a row to see its witness.
+Teal shows copper on the stated layer. Blue shows other layers.
+The yellow arrow joins two witness points. A ring marks a single point.
+The diagram uses a plan view. The value can include depth.
+The panel shows no diagram when the checker gives no position.
+
+Enter an author and a note. Select **Post comment** or **Reply**.
+For a bulk waiver, use filters or flag rows and select **Flagged only**.
+Check the match count. Enter the reason in the note field.
+Select **Waive all matches**. Use **Undo review** or **Redo review** for one action.
+Use **Copy audit JSON** to keep a record before you close the app.
+The log uses Unix seconds. Reviews stay in memory for this session.
+They do not change the board, the checker verdict or any release gate.
+
+`src/gui_hazard_explorer_panel.hpp` and `src/gui_hazard_explorer_panel.cpp` control the dock.
+`include/kr/hazard_explorer_cockpit.hpp` and `src/hazard_explorer_cockpit.cpp` collect
+the reports and build the diagram. The model uses the review history in
+`include/kr/gui_hazard_explorer.hpp` and `src/gui_hazard_explorer.cpp`.
+The tests are in `tests/test_hazard_explorer_cockpit.cpp` and `tests/test_gui_hazard_explorer_panel.cpp`.
+
+The board check reads the unified audit, the project track width floor and
+live DFx results for copper features. It does not run KiCad DRC or infer
+supplier limits, design intent, electrical loads or mechanical models.
+Use `Reports::add` for native checker results. Supply only failed spans for
+SI and PI heatmaps. Supply the applicable rules and all copper in `Revision`.
+Use micrometres in the KiCad board frame. Give each violation a stable ID.
+The model keeps every member of a joined finding. A change of identity gives
+a fixed row and a new row. Each refresh starts a new undo history.
+
+For other checker results, copy a complete JSON report. Select
+**Inspect + clipboard report**. Supply a new report at each revision.
+Use the SHA-256 of the exact board text. Use the complete applicable rule
+definition. The first four witness values give the bounds of the full
+sensitive area, including clearance. The last four give the two arrow ends.
+Replace the example digest with the 64 hexadecimal digits.
+
+```json
+{"board_sha256":"BOARD_DIGEST","findings":[
+  {"id":"U1-3-J2-1","domain":"Electrical","severity":"error","net":"CLK",
+   "component":"U1","layer":"F.Cu","rule":"gap","definition":"gap >= 90 um",
+   "witness_um":[0,0,300,300,100,100,160,100],"measured":60,"required":90,"unit":"um"}
+]}
+```
+
+Use `DRC`, `LiveDFx`, `IPC4761`, `DFSC`, `Electrical`, `Clearance3D`, `SI`, `PI`,
+`EMC`, `Insulation`, `DFM`, `DFA` or `DFT`. Use severity `critical`, `error`,
+`warning` or `info`. The panel rejects stale board digests and duplicate IDs
+within a domain. It cannot verify that the producer supplied all results.
+
+The SHA-256 fingerprint includes the witness and all objects with bounds
+that touch it. A missing position makes the entire board sensitive.
+The document reader checks straight tracks locally. It checks other raw
+board records and companion files across the board. This can cancel a
+waiver after a distant change. A skipped revision also cancels waivers.
+The diagram approximates arcs with chords. It cannot certify clearance.
+
 ## Integration at Merge Train 30
 
 At `42e19c128` the desktop `GuiApp` initializes `GuiLocalAiPanel`, supplies
