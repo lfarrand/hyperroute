@@ -39,9 +39,11 @@ struct KvCacheRequest {
     bool flash_attn_supported = false, q4_parity_verified = false;
     // Include scratch space and other known allocations outside the cache.
     std::uint64_t runtime_overhead_bytes = 0;
+    // Parity evidence alone cannot select a smaller cache.
+    KvQuantType precision = KvQuantType::FP16;
 };
 
-enum class PlanStatus { Invalid, CpuFallback, Reduced, Ready };
+enum class PlanStatus { Invalid, CpuFallback, Reduced, Ready, Refused };
 
 struct KvCachePlan {
     PlanStatus status = PlanStatus::Invalid;

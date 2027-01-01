@@ -136,7 +136,7 @@ void GuiOnboardingWizard::probe(const Host& host) {
         const auto rec = ai::recommend(d.hardware);
         const auto gpu = d.hardware.gpu_vendor.empty() ? "GPU unknown" : "GPU " + d.hardware.gpu_vendor;
         const auto npu = d.npu.empty() ? "NPU unknown" : d.npu.starts_with("NPU") ? d.npu : "NPU " + d.npu;
-        constexpr const char* tiers[] = {"AI off", "Micro ONNX", "Fast 4B", "Pro 8B", "Pro 14B+"};
+        constexpr const char* tiers[] = {"AI off", "Lite", "Fast", "Pro", "Expert"};
         return Check{rec.tier == ai::Tier::Tier0_Disabled ? Status::Neutral : Status::Ready,
                      gpu + "  /  " + npu + "  /  Recommended: " + tiers[static_cast<unsigned>(rec.tier)]};
     });
@@ -303,6 +303,10 @@ void tools_page(Wizard& w, const Wizard::Host& host, const GuiThemeTokens& t, Im
     ImGui::Separator();
     readiness(t, bold, "ngspice", c.ngspice);
     ImGui::Separator();
+    if (host.local_ai_setup) {
+        host.local_ai_setup();
+        return;
+    }
     readiness(t, bold, "Local hardware", c.devices);
     ImGui::Separator();
     readiness(t, bold, "Local AI pack", c.pack);

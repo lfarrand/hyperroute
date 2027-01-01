@@ -101,6 +101,8 @@ struct Response {
     std::string recommended_tier, kv_residency;
     bool kv_quant_supported = false, moe_offload_supported = false;
     std::uint64_t snapshot_bytes = 0;
+    // Device totals. Zero capacity means the driver has no reading.
+    std::uint64_t vram_total_bytes = 0, vram_used_bytes = 0;
 };
 
 // One UTF-8 JSON object, without the line terminator. Invalid frames throw.

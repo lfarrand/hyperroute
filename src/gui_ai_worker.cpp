@@ -132,8 +132,10 @@ lm::SelfTestReport Worker::test() {
     prefix_text_.clear();
     const auto start = std::chrono::steady_clock::now();
     const auto out = call(req, Event::self_test, 30s);
-    if (!out.sandbox_enforced || !out.chat_user || out.fixture != caps.fixture || out.locality != caps.locality)
+    if (!out.sandbox_enforced || !out.chat_user || out.fixture != caps.fixture || out.locality != caps.locality) {
+        failed_ = true;
         throw std::runtime_error("Worker locality or framing changed during self-test");
+    }
     const auto elapsed = static_cast<unsigned>((std::chrono::steady_clock::now() - start) / 1ms);
     lm::SelfTestReport report;
     const bool runtime = !caps.fixture && caps.llamacpp && out.runtime_ok;
@@ -157,7 +159,13 @@ void Worker::installed_at(const fs::path& directory) {
     model_.pack_path.assign(path.begin(), path.end());
 }
 
-void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
+void Worker::load(const fs::path& directory, const lm::Manifest& pack,
+                  std::optional<ai_autopilot::Preset> preset) {
+    if (preset) {
+        using enum ai_autopilot::Backend;
+        model_.backend = preset->backend == Metal ? "metal" : preset->backend == Vulkan ? "vulkan" : "cpu";
+        model_.n_cpu_moe = preset->cpu_expert_layers;
+    }
     loaded_ = false;
     approved_ = !caps.fixture && pack.approved();
     qualified_ = false;
@@ -183,6 +191,8 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
         }
     }
     const auto loaded = call(model_, Event::loaded, 120s);
+    if (loaded.plan.kv_type != model_.kv_type)
+        throw std::runtime_error("The worker did not use the selected memory setting.");
     loaded_ = !caps.fixture;
     caps.plan = loaded.plan;
     caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
@@ -191,12 +201,16 @@ void Worker::load(const fs::path& directory, const lm::Manifest& pack) {
 }
 
 Response Worker::apply_plan(std::string kv_type, std::optional<bool> flash_attn, int n_cpu_moe) {
+    if (kv_type != "f16" && kv_type != "q8_0")
+        throw std::invalid_argument("This memory setting can give incorrect answers. Select standard precision.");
     qualified_ = false;
     model_.kv_type = std::move(kv_type);
     model_.flash_attn = flash_attn;
     model_.n_cpu_moe = std::max(0, n_cpu_moe);
     if (!model_.pack_path.empty() && model_.op == Operation::load_model) {
         const auto loaded = call(model_, Event::loaded, 120s);
+        if (loaded.plan.kv_type != model_.kv_type)
+            throw std::runtime_error("The worker did not use the selected memory setting.");
         caps.plan = loaded.plan;
         caps.kv_residency = loaded.kv_residency.empty() ? "resident" : loaded.kv_residency;
         caps.snapshot_bytes = loaded.snapshot_bytes;
@@ -261,6 +275,11 @@ bool Worker::stream(const ai_copilot::InferenceRequest& request, const std::stri
     if (*request.cancelled) return false;
     if (!client_ || (!caps.fixture && !chat_ready()) || score_only())
         throw std::runtime_error("Chat unavailable. Load a qualified text pack and run its probes.");
+    started_ = std::chrono::steady_clock::now();
+    {
+        std::lock_guard lock(metrics_);
+        gauges_ = {};
+    }
     const auto& prefix = request.context.board_prefix;
     const bool cache = !hash.empty() && !prefix.empty();
     if (cache && (prefix_board_ != hash || prefix_text_ != prefix)) {
@@ -317,6 +336,7 @@ Response Worker::receive(Request req, const ai_copilot::InferenceRequest& reques
 Response Worker::drain(const Request& req, const ai_copilot::InferenceRequest& request,
                        const std::function<void(std::string)>& emit) {
     bool cancelling = false;
+    int events = 0;
     auto deadline = std::chrono::steady_clock::now() + 90s;
     while (std::chrono::steady_clock::now() < deadline) {
         if (*request.cancelled && !cancelling) {
@@ -334,7 +354,17 @@ Response Worker::drain(const Request& req, const ai_copilot::InferenceRequest& r
         if (out->id != req.id) throw std::runtime_error("Worker stream ID mismatch");
         if (out->event == Event::done || out->event == Event::error) return *out;
         if (out->event != Event::token || !emit) throw std::runtime_error("Unexpected worker event");
-        if (!cancelling && !*request.cancelled) emit(out->token);
+        if (cancelling || *request.cancelled) continue;
+        const auto elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - started_).count();
+        ++events;
+        {
+            std::lock_guard lock(metrics_);
+            if (events == 1) gauges_.first_token_ms = elapsed * 1000;
+            if (elapsed > 0) gauges_.tokens_per_second = std::max(events, out->generated_tokens) / elapsed;
+            gauges_.vram_bytes = out->vram_used_bytes;
+            gauges_.vram_total_bytes = out->vram_total_bytes;
+        }
+        emit(out->token);
     }
     throw std::runtime_error("Worker stream timed out. Reload the local pack.");
 }

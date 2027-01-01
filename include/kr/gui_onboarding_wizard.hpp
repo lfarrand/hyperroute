@@ -36,6 +36,7 @@ public:
     // empty string for a missing tool. Only probes run automatically.
     struct Host {
         std::function<std::string()> kicad_version, ngspice_version;
+        std::function<void()> local_ai_setup;
         std::function<Devices()> devices;
         std::function<std::string()> installed_pack;
         std::function<local_ai_manager::SelfTestReport()> self_test;

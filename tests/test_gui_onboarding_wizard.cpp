@@ -137,7 +137,7 @@ TEST_CASE("Local probes are independent and side effects require an explicit act
     CHECK(c.ngspice.detail == "Executable unavailable");
     CHECK(c.devices.detail.find("GPU integrated") != std::string::npos);
     CHECK(c.devices.detail.find("NPU available") != std::string::npos);
-    CHECK(c.devices.detail.find("4B") != std::string::npos);
+    CHECK(c.devices.detail.find("Fast") != std::string::npos);
     CHECK(c.pack.detail == "Bundled pack");
     CHECK(c.ipc.status == Status::Attention);
     w.run_self_test(host);

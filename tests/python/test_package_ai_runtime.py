@@ -299,7 +299,7 @@ class PackageTests(unittest.TestCase):
         with patch.object(pack.subprocess, "run") as run:
             gui.seal_runtime(app, files, run)
             run.assert_called_once_with(["codesign", "--force", "--sign", "-", str(app)], check=True)
-        self.assertEqual((binaries/"setup").resolve(), resources/"setup")
+        self.assertEqual((binaries/"setup").resolve(), (resources/"setup").resolve())
         self.assertEqual((resources/pack.RUNTIME).read_bytes(), b"{}")
         self.assertEqual((resources/"llama_cpp.LICENSE.txt").read_bytes(), MIT)
         self.assertTrue(os.access(binaries/"llama-cli", os.X_OK))
@@ -310,6 +310,7 @@ class PackageTests(unittest.TestCase):
             gui.verify_gui_zip(unsafe, "macos-arm64")
 
     def test_notices_and_micro_pack_limit(self):
+        self.assertEqual(pack.MAX_PACK, 5_000_000)
         with self.assertRaises(ValueError):
             pack.descriptor(IDENTITY, 0)
         for data in (b"", b"MIT", b'Permission is hereby granted, free of charge ... Copyright ... AS IS'):

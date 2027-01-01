@@ -658,21 +658,19 @@ offer a different set. Round 6 and verifier-guided training are planned.
 
 ### Run with zero cloud access
 
-1. Open **Local AI: Setup**. Check **Native worker** for **Sandbox verified**.
-   If the sandbox is unavailable or the worker reports a fixture-only build,
-   leave AI disabled. A protocol check alone cannot confirm live inference.
-2. Select the trusted public key from your administrator. Leave **Allow
-   experimental packs** off. Use **Import .hrpack...** for a local file or
-   **Install and activate** for a verified, release-approved catalog entry.
-   If no approved pack is available, continue with the CPU router.
-3. Select **Run 2-Second Self-Test**. Check Health, Grounding and Refusal.
-   Stop if any result fails. Chat requires a qualified pack and a sandboxed
-   worker whose loaded model answers a known question and refuses a missing
-   fact. A local file path and digest alone do not enable chat. Choose **Open
-   copilot**. Press Ctrl+K or Command+K to toggle the panel. Select **Ask** to
-   submit a board question or **Stop** (Esc) to cancel. Open the citations and
-   check the board revision before acting. Use **Export Review Pack...** to
-   save the local evidence.
+1. Open a board. Select **Copilot** and **Routing heatmap**. Check the
+   orange areas first. This local estimate works before you add a language
+   model. The first layer has index zero. Rows start at the top.
+2. Open **Local AI: Setup**. Read the recommendation. If necessary, open
+   **Advanced** and select **Trust public key...**. Use the public key from
+   your administrator. Select **Import .hrpack...** or **Install recommended
+   pack**. Leave experimental packs off. For an online installation with a
+   signed download list, select **Download or resume recommended pack**.
+   Select the same button after an interruption to resume.
+3. Wait for **Pack verified. Local chat is ready.** Check that system isolation
+   is active. If a check fails, use the board tools. Press Ctrl+K or Command+K
+   to open the copilot. Select **Ask** to submit a board question. Select
+   **Stop** or press Esc to cancel. Check the citations and board revision.
 4. For the separate [Prompt Studio](#prompt-studio) translator, set
    `HYPERROUTE_AI_PACK_PATH` to a verified local GGUF file and
    `HYPERROUTE_AI_PACK_SHA256` to that file's digest. Set `KR_AI_WORKER` to the
@@ -713,9 +711,10 @@ Allow extra memory for the board, other applications and longer conversations.
 | Sparse MoE Expert (~30B-A3B) | GPU with 12–16 GB VRAM and 32–128 GB system RAM | Use `--n-cpu-moe` on a compatible backend to keep some expert layers in RAM |
 
 On a Windows 11 Copilot+ PC with an AMD XDNA2 NPU, use a qualified INT8 QDQ
-model with `VitisAIExecutionProvider` if your runtime supports it. For a large
-conversation, try `Q8_0` for the key/value (KV) cache first. Use `Q4_0` if memory
-is tight and your model passes the quality checks. Where supported, offload idle
+model with `VitisAIExecutionProvider` if your runtime supports it. Keep the default
+FP16 cache for normal use. To use less memory, select Q8_0 in **Advanced**.
+The production worker refuses Q4_0 because it can give incorrect answers.
+Where supported, offload idle
 state to RAM or local NVMe storage. Resuming can take longer.
 
 ### Share signed packs on an air-gapped team

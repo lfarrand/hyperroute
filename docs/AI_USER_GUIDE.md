@@ -108,7 +108,7 @@ Run `hyperroute --ai-npus` on its own. Windows enumerates ComputeAccelerator dev
 
 - **Model and device checks (items 621 and 622).** Test the exact runtime and device. The selector checks outputs against CPU, discards warm-up and alternates order for at least three rounds. Overlap with the CPU latency range favours CPU. If CPU verification fails, show evidence only.
 - **NPU eligibility (item 641).** GGUF skips NPUs. Eligible ONNX scoring tasks require output agreement, including a cosine threshold of 0.999 for nonzero vectors. On supported AMD XDNA2 systems, check for a qualified INT8 QDQ model and `VitisAIExecutionProvider`.
-- **Memory pressure.** Try a shorter context. Where supported, test `Q8_0` before `Q4_0` for the KV cache and recheck answer quality. `--n-cpu-moe` belongs to compatible inference backends. Use the backend’s settings to configure it.
+- **Memory pressure.** Try a shorter context. Keep the default FP16 cache or select `Q8_0` in **Advanced**. The production worker refuses `Q4_0`. `--n-cpu-moe` belongs to compatible inference backends. Use the backend’s settings to configure it.
 
 ---
 
@@ -120,7 +120,7 @@ Run `hyperroute --ai-npus` on its own. Windows enumerates ComputeAccelerator dev
 
 ### Check the native worker
 
-The host starts `hyperroute-ai-worker` as a separate process. It exchanges UTF-8 JSON over private standard input and output, with protocol version 1 and a 1 MiB line limit. Check **Sandbox verified** before loading a model. Stop if the worker is missing, unconfined or fixture-only.
+The host starts `hyperroute-ai-worker` as a separate process. It exchanges UTF-8 JSON over private standard input and output, with protocol version 1 and a 1 MiB line limit. Check that system isolation is active before loading a model. Stop if the worker is missing, unconfined or fixture-only.
 
 - **Windows** uses an AppContainer without capabilities and a single-process Job Object with a 16 GiB memory limit.
 - **macOS** uses Seatbelt. **Linux** sets no-new-privileges, limits file descriptors and filters network calls and io_uring with seccomp. The release dossier separately requires evidence of Linux network namespace isolation.
@@ -173,9 +173,9 @@ Open the tutorial PCB from section 2 in `hyperroute-gui`. Toggle **Copilot** wit
 
 ### Enable inference only with an approved pack
 
-1. Open **Local AI: Setup**. Under **Native worker**, check for **Sandbox verified**. Leave inference disabled if the worker is missing, unconfirmed or fixture-only.
-2. Select **Trust public key...** and open the administrator’s `.pub` file. Leave **Allow experimental packs** off. Use **Import .hrpack...** for a local file or **Install and activate** for an approved catalog entry. If none is available, continue with board tools.
-3. Choose **Run 2-Second Self-Test**. Stop on any failed Health, Grounding or Refusal check. Chat requires a qualified pack and a sandboxed worker whose loaded model answers a known question and refuses a missing fact.
+1. Open **Local AI: Setup**. Check that system isolation is active. Leave inference disabled if the worker is missing, unconfirmed or fixture-only.
+2. Open **Advanced**. Select **Trust public key...** and open the administrator’s `.pub` file. Leave **Allow experimental packs** off. Use **Import .hrpack...** for a local file or **Install and activate** for an approved catalog entry. If none is available, continue with board tools.
+3. Wait for the automatic checks. To repeat them, select **Run model probes** in **Advanced**. Stop on any failed Health, Grounding or Refusal check. Chat requires a qualified pack and a sandboxed worker whose loaded model answers a known question and refuses a missing fact.
 4. Choose **Open copilot**. Recheck the selection, citations and board revision. Use **Export Review Pack...** and select a private destination.
 
 ### Before applying a repair

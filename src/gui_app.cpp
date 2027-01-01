@@ -103,7 +103,12 @@ bool write_text_file(const std::string& path, const std::string& content, std::s
 
 }  // namespace
 
-GuiApp::GuiApp() {
+GuiApp::GuiApp() : local_ai_([] {
+    GuiLocalAiHost host;
+    // Only a click on a signed catalog entry can start a transfer.
+    host.network_enabled = true;
+    return host;
+}()) {
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
     tokens_ = gui_theme_tokens(active_theme_id_);
@@ -116,9 +121,9 @@ void GuiApp::initialize(const GuiFonts& fonts,
     persist_prefs_ = persist_prefs;
     prefs_path_ = prefs_path_override.empty() ? gui_default_prefs_path() : prefs_path_override;
 #ifdef KR_AI_WORKER_PATH
-    local_ai_.initialize(gui_path(prefs_path_), gui_path(KR_AI_WORKER_PATH));
+    local_ai_.initialize_async(gui_path(prefs_path_), gui_path(KR_AI_WORKER_PATH));
 #else
-    local_ai_.initialize(gui_path(prefs_path_));
+    local_ai_.initialize_async(gui_path(prefs_path_));
 #endif
     system_theme_ = gui_detect_system_theme();
 
@@ -2918,11 +2923,7 @@ void GuiApp::render_onboarding_wizard() {
     }
     host.kicad_version = [this] { return tool_version(kicad_probe_); };
     host.ngspice_version = [this] { return tool_version(ngspice_probe_); };
-    host.devices = [this] {
-        return GuiOnboardingWizard::Devices{local_ai_.detected_hardware(), local_ai_.npu_summary()};
-    };
-    host.installed_pack = [this] { return local_ai_.active_pack(); };
-    host.self_test = [this] { return local_ai_.self_test(); };
+    host.local_ai_setup = [this] { local_ai_.auto_setup(); };
     host.ipc_status = [&] { return detail::ipc_check(false, resources, gui_path(router_binary_), plugin_folder()); };
     host.register_ipc = [&] { return detail::ipc_check(true, resources, gui_path(router_binary_), plugin_folder()); };
     const auto script = resources / "tools/hyperroute_mcp_server.py";

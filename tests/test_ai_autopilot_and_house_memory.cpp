@@ -43,6 +43,11 @@ void check_labels(const SetupView& view) {
 TEST_CASE("The pinned graph scores and ranks offline before any language model", "[autopilot]") {
     HardwareAutoPilot setup({{8}});
     const auto view = setup.view();
+#ifndef KR_TEST_ED25519
+    CHECK_FALSE(view.offline_ready);
+    CHECK_THROWS(setup.score_offline({}));
+    return;
+#endif
     CHECK(view.offline_ready);
     CHECK(view.phase == Phase::Idle);
     CHECK_FALSE(view.pack_verified);
@@ -50,7 +55,11 @@ TEST_CASE("The pinned graph scores and ranks offline before any language model",
     CHECK_FALSE(setup.report_runtime(true, true));
     check_labels(view);
     std::string bytes(setup.embedded_pack());
-    REQUIRE(bytes.size() <= 5 * 1024 * 1024);
+    REQUIRE(bytes.size() < 5'000'000);
+    CHECK_FALSE(setup.verify_micro_pack(bytes.substr(0, 8)));
+    bytes.front() ^= 1;
+    CHECK_FALSE(setup.verify_micro_pack(bytes));
+    bytes.front() ^= 1;
     REQUIRE(setup.verify_micro_pack(bytes));
     bytes.back() ^= 1;
     CHECK_FALSE(setup.verify_micro_pack(bytes));
@@ -73,7 +82,16 @@ TEST_CASE("The pinned graph scores and ranks offline before any language model",
     CHECK(map.pressure[15] == map.pressure[6]);
     CHECK(map.pressure[8] == 0);
     CHECK(map.pressure[71] == 0);
-    CHECK(setup.score_offline(board).priority == map.priority);
+    for (int threads : {1, 4}) {
+        std::vector<std::future<Heatmap>> jobs;
+        for (int i = 0; i < threads; ++i)
+            jobs.push_back(std::async(std::launch::async, [&] { return setup.score_offline(board); }));
+        for (auto& job : jobs) {
+            auto replay = job.get();
+            CHECK(replay.priority == map.priority);
+            CHECK(replay.pressure == map.pressure);
+        }
+    }
 }
 
 TEST_CASE("One hardware recommendation locks verified precision and hides knobs", "[autopilot]") {
@@ -103,7 +121,7 @@ TEST_CASE("One hardware recommendation locks verified precision and hides knobs"
     npu.flm_trusted = false;
     CHECK(HardwareAutoPilot(npu).preset().backend == Backend::Cpu);
     HardwareAutoPilot offline(Hardware{});
-    CHECK(offline.view().offline_ready);
+    CHECK(offline.view().offline_ready == offline.verify_micro_pack(offline.embedded_pack()));
     CHECK(offline.view().phase == Phase::OfflineOnly);
     CHECK(offline.preset().archive.empty());
     CHECK_FALSE(offline.install_on_worker({}));

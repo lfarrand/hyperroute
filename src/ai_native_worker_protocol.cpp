@@ -548,6 +548,10 @@ std::string encode(const Response& r) {
                ",\"npu_precision_mode\":" + quote(r.npu.precision_mode) +
                ",\"npu_fallback_reason\":" + quote(r.npu.fallback_reason);
     }
+    if (r.vram_total_bytes) {
+        out += ",\"vram_total_bytes\":" + std::to_string(r.vram_total_bytes) +
+               ",\"vram_used_bytes\":" + std::to_string(r.vram_used_bytes);
+    }
     if (!r.kv_residency.empty())
         out += ",\"kv_residency\":" + quote(r.kv_residency) +
                ",\"snapshot_bytes\":" + std::to_string(r.snapshot_bytes);
@@ -598,7 +602,7 @@ std::string encode(const Response& r) {
                ",\"generated_tokens\":" + std::to_string(r.generated_tokens);
         break;
     case Event::token:
-        out += ",\"token\":" + quote(r.token);
+        out += ",\"token\":" + quote(r.token) + ",\"generated_tokens\":" + std::to_string(r.generated_tokens);
         break;
     case Event::score:
         out += ",\"score\":" + number(r.score);
@@ -637,6 +641,9 @@ Response decode_response(std::string_view line) {
     }
     r.kv_residency = f.str("kv_residency", "");
     r.snapshot_bytes = f.bytes("snapshot_bytes");
+    r.vram_total_bytes = f.bytes("vram_total_bytes");
+    r.vram_used_bytes = f.bytes("vram_used_bytes");
+    check(r.vram_used_bytes <= r.vram_total_bytes);
     if (r.event == Event::loaded || r.event == Event::capabilities) {
         r.plan.kv_type = f.str("kv_type", "f16");
         r.plan.flash_attn_mode = f.str("flash_attn_mode", "auto");
@@ -692,6 +699,7 @@ Response decode_response(std::string_view line) {
         break;
     case Event::token:
         r.token = f.str("token");
+        r.generated_tokens = f.integer("generated_tokens", 0, 32768, 0);
         break;
     case Event::loaded:
         r.backend = f.str("backend");
