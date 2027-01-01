@@ -2,6 +2,7 @@
 // Copyright (C) 2027 Lee Farrand
 #include "kr/native_build_replay.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/visual_time_machine.hpp"
 #include "../src/strict_json.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -95,6 +96,26 @@ std::set<std::size_t> issues(const NativeTimeline& t) {
     std::set<std::size_t> steps;
     for (const auto& c : t.conflicts()) steps.insert(c.step_index);
     return steps;
+}
+
+TEST_CASE_METHOD(Document, "918 native decisions form one assisted turn and one editor command", "[918][912]") {
+    history::VisualTimeMachine h(fs::canonical(board.path()), history::Project::capture(board.snapshot(), {}));
+    const auto run = build();
+    REQUIRE(run.commit(board, 317));
+    h.observe(board.last_build());
+    REQUIRE(h.head() == run.size());
+    const auto cards = h.timeline({history::Domain::All, history::Actor::LocalAI});
+    REQUIRE(cards.size() == 1);
+    CHECK(cards.front().by.elapsed_ms == 317);
+    CHECK(cards.front().by.edits == run.size());
+    for (std::size_t i = 1; i <= run.size(); ++i) {
+        CHECK(h.version(i).snapshot->bytes.board == run.scrub(i)->pcb);
+        CHECK(h.step(i).cursor_label == "Local AI");
+    }
+    CHECK(h.step(4).cursor->y == 12000000);
+    board.undo();
+    CHECK(board.last_build().frames.empty());
+    CHECK(bytes() == initial);
 }
 
 TEST_CASE_METHOD(Document, "912 private native frames retain all decisions and the live SHA-256", "[912]") {

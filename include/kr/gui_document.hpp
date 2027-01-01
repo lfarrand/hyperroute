@@ -18,6 +18,11 @@
 namespace kr {
 
 class LibraryRepair;
+namespace replay { struct NativeFrame; }
+struct GuiBuild {
+    std::vector<std::shared_ptr<const replay::NativeFrame>> frames;
+    std::uint64_t elapsed_ms = 0;
+};
 
 struct GuiDesign {
     std::string board;
@@ -53,6 +58,8 @@ struct GuiToolSettings {
 // Only the desktop thread owns the document. Give each worker a snapshot.
 class GuiDocument {
 public:
+    enum class Action { Edit, Undo, Redo };
+    Action last_action() const { return action_; }
     using LinkFile = void(const std::filesystem::path&, const std::filesystem::path&, std::error_code&);
     explicit GuiDocument(LinkFile& link_file = std::filesystem::create_hard_link) : link_file_(link_file) {}
     GuiDocument(const GuiDocument&) = delete;
@@ -65,6 +72,7 @@ public:
     const std::filesystem::path& path() const { return path_; }
     std::uint64_t revision() const { return revision_; }
     GuiSnapshot snapshot() const;
+    static GuiSnapshot inspect(GuiDesign design);
     // Use this identity for desktop caches. Worker snapshots remain independent.
     std::shared_ptr<const GuiDesign> current_design() const { return history_.at(cursor_).design; }
     const GuiDesign* preview() const { return preview_.get(); }
@@ -79,7 +87,8 @@ public:
     void activate(GuiPcbTool tool) { tool_ = tool; selection_.clear(); }
 
     void stage(const GuiCommand& command);
-    void apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision);
+    void apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision, GuiBuild build = {});
+    const GuiBuild& last_build() const { return build_; }
     void accept(std::string label = {});
     void cancel() { preview_.reset(); }
     void undo();
@@ -98,11 +107,13 @@ private:
         GuiToolSettings settings;
         bool keeps_indices;
     };
-    struct Action {
+    struct ActionRecord {
         GuiHistoryAction edit;
         std::shared_ptr<const LibraryRepair> repair;
     };
-    std::vector<Action> actions_;
+    std::vector<ActionRecord> actions_;
+    Action action_ = Action::Edit;
+    GuiBuild build_;
     std::uint64_t announced_revision_ = 0;
     bool redone_ = false;
     void commit(Entry entry, std::shared_ptr<const LibraryRepair> repair);

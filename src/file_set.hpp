@@ -21,6 +21,8 @@ struct FileUpdate {
     explicit FileUpdate(const std::filesystem::path& destination);
 };
 
+// For a full project replacement, a null candidate removes the checked original.
+void replace_files(std::span<const FileUpdate> files, const std::function<bool()>& cancel = {});
 void publish_files(std::span<const FileUpdate> files, const std::function<bool()>& cancel);
 
 // Publish the sheets and the project files in one transaction.

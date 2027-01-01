@@ -329,12 +329,15 @@ bool NativeTimeline::rebase(const GuiSnapshot& live) {
     return rebuild(std::move(trial), *frames_[1]->callout);
 }
 
-bool NativeTimeline::commit(GuiDocument& document) const {
+bool NativeTimeline::commit(GuiDocument& document, std::uint64_t elapsed_ms) const {
     if (!ready() || document.preview()) return false;
     const auto live = document.snapshot();
     if (live.design->board != frames_.front()->pcb || live.design->project.value_or("") != project_ ||
         live.design->rules.value_or("") != rules_) return false;
-    document.apply_placement(read_kicad_pcb(frames_.back()->pcb), live.revision);
+    GuiBuild build;
+    build.elapsed_ms = elapsed_ms;
+    for (std::size_t i = 0; i <= size(); ++i) build.frames.push_back(scrub(i));
+    document.apply_placement(read_kicad_pcb(frames_.back()->pcb), live.revision, std::move(build));
     return true;
 }
 } // namespace kr::replay

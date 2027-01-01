@@ -306,12 +306,20 @@ detail::FileUpdate::FileUpdate(const fs::path& destination)
     : path(fs::absolute(destination)), original(read_file(path)) {}
 
 void detail::publish_files(std::span<const FileUpdate> files, const std::function<bool()>& cancel) {
-    std::vector<Target> updates;
-    for (const auto& file : files) {
+    for (const auto& file : files)
         if (!file.candidate) throw std::logic_error("The output has no candidate.");
+    replace_files(files, cancel);
+}
+
+void detail::replace_files(std::span<const FileUpdate> files, const std::function<bool()>& cancel) {
+    std::vector<Target> updates;
+    for (const auto& file : files)
         updates.push_back({file.path, file.original ? &*file.original : nullptr, file.candidate, {}, {}});
-    }
     publish(updates, fs::create_hard_link, cancel);
+}
+
+GuiSnapshot GuiDocument::inspect(GuiDesign design) {
+    return {0, make_design(std::move(design))};
 }
 
 bool GuiDocument::view_only() const { return inspect::locked(path_); }
@@ -323,6 +331,7 @@ void GuiDocument::close() {
     path_.clear();
     history_.clear();
     actions_.clear();
+    build_ = {};
     activate(GuiPcbTool::Select);
     saved_.reset();
     saved_hr_.clear();
@@ -345,6 +354,8 @@ void GuiDocument::open(const fs::path& board) {
     if (!binary.empty()) files[0].before = &binary;
     for (const auto& file : files) file.check();
     saved_hr_ = std::move(binary);
+    build_ = {};
+    action_ = Action::Edit;
     history_ = {{design, {}, false}};
     actions_.clear();
     activate(GuiPcbTool::Select);
@@ -394,7 +405,7 @@ void GuiDocument::stage(const GuiCommand& command) {
                             command.rules ? command.rules : current.rules, {}});
 }
 
-void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision) {
+void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revision, GuiBuild build) {
     inspect::require_write(path_);
     if (revision_ != base_revision || history_.empty()) throw std::logic_error("Reopen Fast Placement for this revision.");
     if (preview_) throw std::logic_error("Accept or cancel the preview first.");
@@ -403,6 +414,7 @@ void GuiDocument::apply_placement(const KiCadPcb& pcb, std::uint64_t base_revisi
     preview_ = make_design({pcb.raw_text, current.project, current.rules, {}});
     try {
         accept();
+        build_ = std::move(build);
     } catch (...) {
         cancel();
         throw;

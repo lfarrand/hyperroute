@@ -775,6 +775,7 @@ std::string GuiSchematicEditor::prepare_coach(const SchematicIntent& intent, con
 void GuiSchematicEditor::replace_root(const std::string& bytes) {
     require_write();
     doc_->replace_root(bytes);
+    last_action_ = Action::Coach;
     activate(Tool::Select);
     refresh();
 }
@@ -799,6 +800,7 @@ void GuiSchematicEditor::execute(Action action, const std::optional<SheetImpact>
     const bool changed = action == Action::Apply ? doc_->apply(gesture_, impact) :
                          action == Action::Undo ? doc_->undo(impact) : doc_->redo(impact);
     if (!changed) return;
+    last_action_ = action;
     start_.reset();
     if (action == Action::Apply) {
         if (!next_label_.empty()) label = next_label_;

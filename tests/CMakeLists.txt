@@ -473,6 +473,7 @@ add_executable(kr_tests
   test_multidomain_pdn_gen7.cpp
   test_phase_cx_git_kicad11.cpp
   test_project_files.cpp
+  test_visual_time_machine.cpp
   test_phase_cx_p0_power_guard.cpp
   test_phase_da_stream_framing_lifecycle.cpp
   test_phase_db_eigenmode.cpp
@@ -593,8 +594,8 @@ if(SQLite3_FOUND AND KR_SQLITE_DESERIALIZE)
 endif()
 if(KR_BUILD_GUI)
   target_sources(kr_tests PRIVATE ../src/gui_xray_canvas.cpp ../src/gui_dialogs.cpp
-    ../src/gui_activebom_collab_panel.cpp ../src/gui_history_panel.cpp ../src/gui_project_files_panel.cpp)
-  set_property(SOURCE test_project_files.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_PROJECT_PANEL)
+    ../src/gui_activebom_collab_panel.cpp ../src/gui_history_panel.cpp ../src/gui_project_files_panel.cpp ../src/gui_visual_time_machine.cpp)
+  set_property(SOURCE test_project_files.cpp test_visual_time_machine.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_PROJECT_PANEL)
   set_property(SOURCE test_gui_activebom_collab.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_BOM_PANEL)
   set_property(SOURCE test_gui_history.cpp APPEND PROPERTY COMPILE_DEFINITIONS KR_TEST_HISTORY_PANEL)
   target_link_libraries(kr_tests PRIVATE kr_imgui)
@@ -695,7 +696,7 @@ if(KR_BUILD_GUI)
     ../src/gui_xray_canvas.cpp
     test_gui_board_search.cpp ../src/gui_board_search.cpp
     ../src/gui_hazard_explorer_panel.cpp test_gui_hazard_explorer_panel.cpp
-    ../src/gui_app.cpp ../src/gui_matrix_panel.cpp ../src/gui_history_panel.cpp ../src/gui_dialogs.cpp ../src/gui_project_files_panel.cpp)
+    ../src/gui_app.cpp ../src/gui_matrix_panel.cpp ../src/gui_history_panel.cpp ../src/gui_dialogs.cpp ../src/gui_project_files_panel.cpp ../src/gui_visual_time_machine.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)

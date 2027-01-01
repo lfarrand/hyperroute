@@ -10,6 +10,7 @@
 #include "gui_board_search.hpp"
 #include "gui_history_panel.hpp"
 #include "gui_project_files_panel.hpp"
+#include "gui_visual_time_machine.hpp"
 #include "gui_hazard_explorer_panel.hpp"
 #include "gui_padstack_editor.hpp"
 #include "gui_daily_ergonomics_panel.hpp"
@@ -204,6 +205,7 @@ private:
     GuiDocument document_;
     GuiHistoryPanel history_panel_;
     GuiProjectFilesPanel project_files_;
+    GuiVisualTimeMachine history_;
     DailyEdits daily_;
     MeasurementFields measurements_;
     GuiInspector inspector_{document_};

@@ -710,6 +710,7 @@ add_library(kr_core STATIC
   src/build_replay_callouts.cpp
   src/native_build_replay.cpp
   src/design_time_machine.cpp
+  src/visual_time_machine.cpp
   src/em3d_blackbox_comp.cpp
   src/em3d_field_calc.cpp
   src/em3d_sbr.cpp
@@ -1386,6 +1387,7 @@ if(KR_BUILD_GUI)
     src/gui_activebom_collab_panel.cpp
     src/gui_output_job_panel.cpp
     src/gui_project_files_panel.cpp
+    src/gui_visual_time_machine.cpp
     src/gui_multiboard_systems_page.cpp
     src/gui_onboarding_wizard.cpp
     src/gui_enclosure_studio.cpp

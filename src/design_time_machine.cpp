@@ -293,7 +293,7 @@ optional<Box> Diff::zoom_to_change(Nm padding, Domain domain) const {
     return Box{{box->min.x - padding, box->min.y - padding}, {box->max.x + padding, box->max.y + padding}};
 }
 
-Diff compare(const Revision& a, const Revision& b, const Attribution& by, Domain filter) {
+Diff compare(const Revision& a, const Revision& b, const Attribution& by, Domain filter, bool include_setup) {
     Diff diff;
     diff.cursor_label = by.actor == Actor::LocalAI ? "Local AI" : "You";
     diff.cursor = by.cursor;
@@ -310,7 +310,7 @@ Diff compare(const Revision& a, const Revision& b, const Attribution& by, Domain
         const Object* old = left != a.objects.end() && left->first == key ? &(left++)->second : nullptr;
         const Object* now = right != b.objects.end() && right->first == key ? &(right++)->second : nullptr;
         const auto& obj = now ? *now : *old;
-        if (filter != Domain::All && filter != obj.domain) continue;
+        if (filter != Domain::All && filter != obj.domain && !(include_setup && obj.domain == Domain::Setup)) continue;
         if (old && now && old->record == now->record && old->net == now->net) continue;
         const bool moves =
             old && now && obj.part() && old->anchor && now->anchor && old->anchor != now->anchor;
@@ -514,7 +514,7 @@ Version read_commit(const LocalGit& repo, const string& hash) {
             throw std::runtime_error("History requires regular files");
         auto tab = row.find('\t');
         files.at(row.substr(tab + 1)) =
-            git(repo, {"show", "--no-textconv", "--no-ext-diff", row.substr(12, tab - 12)});
+            git(repo, {"cat-file", "blob", row.substr(12, tab - 12)});
     }
     Project p{std::move(files[repo.stem + ".kicad_pcb"]),
               std::move(files[repo.stem + ".kicad_sch"]),
@@ -525,10 +525,10 @@ Version read_commit(const LocalGit& repo, const string& hash) {
     std::istringstream info(git(repo, {"show", "-s", "--no-show-signature", "--format=%an%n%B", hash}));
     std::getline(info, by.author);
     if (!by.author.empty() && by.author.back() == '\r') by.author.pop_back();
-    if (by.author == "Local AI") by.actor = Actor::LocalAI;
+    if (by.author == "Local AI" || by.author == "Autorouter") by.actor = Actor::LocalAI;
     for (string line; std::getline(info, line);) {
         if (!line.empty() && line.back() == '\r') line.pop_back();
-        if (line == "Actor: LocalAI") by.actor = Actor::LocalAI;
+        if (line == "Actor: LocalAI" || line == "Actor: Autorouter") by.actor = Actor::LocalAI;
         if (line.starts_with("Turn: ")) by.turn = line.substr(6);
         auto read_count = [&](std::string_view prefix, auto& value) {
             if (!line.starts_with(prefix)) return;
@@ -561,12 +561,16 @@ std::vector<Version> LocalGit::first_parent(const string& ref, std::size_t limit
     return versions;
 }
 
-TimeMachine::TimeMachine(inspect::ProjectLock& lock, std::vector<Version> versions)
-    : lock_(lock), log_(std::move(versions)) {
+Timeline::Timeline(std::vector<Version> entries) : log_(std::move(entries)) {
     if (log_.empty()) throw std::invalid_argument("Missing live revision");
+    for (const auto& entry : log_)
+        if (!entry.snapshot) throw std::invalid_argument("Missing snapshot");
+}
+
+TimeMachine::TimeMachine(inspect::ProjectLock& lock, std::vector<Version> versions)
+    : Timeline(std::move(versions)), lock_(lock) {
     for (std::size_t i = 0; i < log_.size(); ++i) {
         const auto& entry = log_[i];
-        if (!entry.snapshot) throw std::invalid_argument("Missing snapshot");
         if (i == 0 || entry.event == Event::Git) continue;
         auto previous = log_[i - 1].snapshot;
         if (entry.event == Event::Undo || entry.event == Event::Redo) {
@@ -580,16 +584,16 @@ TimeMachine::TimeMachine(inspect::ProjectLock& lock, std::vector<Version> versio
     }
 }
 
-Diff TimeMachine::step(std::size_t dot, Domain domain) const {
+Diff Timeline::step(std::size_t dot, Domain domain) const {
     const auto& v = version(dot);
     return compare(dot ? *version(dot - 1).snapshot : empty_revision(), *v.snapshot, v.by, domain);
 }
 
-Diff TimeMachine::changes(Domain domain) const {
+Diff Timeline::changes(Domain domain) const {
     return step(selected_.value_or(head()), domain);
 }
 
-std::vector<std::size_t> TimeMachine::versions(Filter f) const {
+std::vector<std::size_t> Timeline::versions(Filter f) const {
     std::vector<std::size_t> out;
     for (std::size_t i = 0; i < log_.size(); ++i) {
         const auto& v = log_[i];
@@ -600,7 +604,7 @@ std::vector<std::size_t> TimeMachine::versions(Filter f) const {
     return out;
 }
 
-std::vector<Card> TimeMachine::timeline(Filter f) const {
+std::vector<Card> Timeline::timeline(Filter f) const {
     std::vector<Card> cards;
     for (auto dot : versions(f)) {
         const auto& by = version(dot).by;
@@ -624,7 +628,7 @@ std::vector<Card> TimeMachine::timeline(Filter f) const {
     return cards;
 }
 
-void TimeMachine::scrub(std::size_t dot) {
+void Timeline::scrub(std::size_t dot) {
     version(dot);
     if (dot == head())
         back_to_now();
@@ -718,7 +722,7 @@ const Revision& checked(const Version& v) {
 
 Review::Review(Version before, Version after, Domain lane)
     : panes{std::move(before), std::move(after)}, domain(lane),
-      diff(compare(checked(panes[0]), checked(panes[1]), panes[1].by, lane)) {
+      diff(compare(checked(panes[0]), checked(panes[1]), panes[1].by, lane, lane == Domain::Pcb)) {
     if (lane != Domain::Pcb && lane != Domain::Schematic)
         throw std::invalid_argument("Select PCB or schematic for visual review");
 }
@@ -766,6 +770,8 @@ button:focus{outline:2px solid #2563eb}li{overflow-wrap:anywhere}
                 os << "<circle fill='none' stroke='#7b879b' stroke-width='"
                    << std::max<Nm>(obj.width_nm, 50000) << "' cx='" << a.x << "' cy='" << a.y << "' r='"
                    << std::hypot(a.x - b.x, a.y - b.y) << "'/>";
+            } else if (obj.kind.ends_with("_rect") && obj.path.size() == 2) {
+                rectangle(os, *obj.bounds, "#789", 0);
             } else if (obj.kind == "via" && obj.anchor) {
                 os << "<circle fill='#789' cx='" << obj.anchor->x << "' cy='" << obj.anchor->y << "' r='"
                    << obj.width_nm / 2 << "'/>";
@@ -790,7 +796,7 @@ button:focus{outline:2px solid #2563eb}li{overflow-wrap:anywhere}
         }
         for (const auto& o : diff.overlays) {
             if (!o.bounds) continue;
-            rectangle(os, (i ? o.after : o.before).value_or(*o.bounds), o.color, 200000);
+            rectangle(os, *o.bounds, o.color, 200000);
             if (o.change == Change::Moved)
                 os << "<line stroke='" << o.color
                    << "' vector-effect='non-scaling-stroke' stroke-dasharray='4 2' x1='" << o.from->x

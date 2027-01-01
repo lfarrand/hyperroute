@@ -43,7 +43,7 @@ public:
     bool rebase(const GuiSnapshot&);
     const Conflicts& conflicts() const { return conflicts_; }
     bool ready() const { return size() && conflicts_.empty(); }
-    bool commit(GuiDocument&) const;
+    bool commit(GuiDocument&, std::uint64_t elapsed_ms = 0) const;
 
 private:
     struct Checked;

@@ -83,7 +83,8 @@ struct Diff {
     std::optional<Point> cursor;
     std::optional<Box> zoom_to_change(std::int64_t padding_nm, Domain = Domain::All) const;
 };
-Diff compare(const Revision&, const Revision&, const Attribution& = {}, Domain = Domain::All);
+Diff compare(const Revision&, const Revision&, const Attribution& = {}, Domain = Domain::All,
+             bool include_setup = false);
 
 struct Version {
     Snapshot snapshot;
@@ -113,24 +114,36 @@ struct Card {
     std::string summary;
 };
 
-// The document thread owns the controller. Workers can retain immutable Snapshots.
-// Scrubbing never sends a command to the live document. On an accepted Restore,
-// Undo or Redo, publish view().snapshot as one project replacement.
-class TimeMachine {
+// A read-only index can also show edits from independent editor stacks.
+class Timeline {
 public:
-    // Oldest first. Supply a Git prefix followed by local events, or a
-    // single live Edit. Only the local events participate in Undo and Redo.
-    TimeMachine(inspect::ProjectLock&, std::vector<Version>);
     const Version& version(std::size_t dot) const { return log_.at(dot); }
     std::vector<std::size_t> versions(Filter = {}) const;
     std::vector<Card> timeline(Filter = {}) const;
     std::size_t head() const { return log_.size() - 1; }
-    std::size_t undo_depth() const { return undo_.size(); }
     void scrub(std::size_t dot);
     void back_to_now() { selected_.reset(); }
     bool earlier_version() const { return selected_.has_value(); }
     const Version& view() const { return version(selected_.value_or(head())); }
     Diff changes(Domain = Domain::All) const;
+    std::size_t selected() const { return selected_.value_or(head()); }
+    Diff step(std::size_t, Domain = Domain::All) const;
+
+protected:
+    explicit Timeline(std::vector<Version> entries);
+    std::vector<Version> log_;
+    std::optional<std::size_t> selected_;
+};
+
+// The document thread owns the controller. Workers can retain immutable Snapshots.
+// Scrubbing never sends a command to the live document. On an accepted Restore,
+// Undo or Redo, publish view().snapshot as one project replacement.
+class TimeMachine : public Timeline {
+public:
+    // Oldest first. Supply a Git prefix followed by local events, or a
+    // single live Edit. Only the local events participate in Undo and Redo.
+    TimeMachine(inspect::ProjectLock&, std::vector<Version>);
+    std::size_t undo_depth() const { return undo_.size(); }
     inspect::Decision checkpoint(Project, Attribution = {});
     inspect::Decision restore();
     inspect::Decision undo();
@@ -138,10 +151,7 @@ public:
 
 private:
     inspect::ProjectLock& lock_;
-    std::vector<Version> log_;
     std::vector<Snapshot> undo_, redo_;
-    std::optional<std::size_t> selected_;
-    Diff step(std::size_t, Domain) const;
     inspect::Decision apply(Event, inspect::Action, Version);
 };
 

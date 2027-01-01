@@ -13854,3 +13854,75 @@ nets plus 2,000 um per via. It must decrease. The private KiCad 10.0.9 check
 uses the same project and custom rules. It refills zones and requires empty
 violation and unconnected item lists. Failure to run the check prevents a
 preview. No diagnostic option changes the default router or the session.
+
+## Visual design history (item 918)
+
+Open a local KiCad board. In **Local Board**, select **Design history**.
+The **Timeline** tab shows one dot per changed domain in each revision.
+Drag along a row to inspect the nearest dot. Select **Versions** for the
+individual steps in a turn. Select an actor and a domain to filter the list.
+The domain counts include the actor and Undo filters.
+
+- `include/kr/design_time_machine.hpp` and `src/design_time_machine.cpp`
+  index immutable KiCad records and compare adjacent revisions. The
+  `Timeline` class serves both the single-stack controller and the desktop.
+  Measurements use integer nanometres. Positive Y points down. A blue
+  vector goes from the old anchor to the new anchor. Its label gives X
+  and Y in nanometres. Green indicates an addition. Red indicates a
+  removal. Amber indicates another change.
+- `include/kr/visual_time_machine.hpp` and `src/visual_time_machine.cpp`
+  keep the local editor events after the Git entries. **Load Git history**
+  reads up to 100 first-parent commits from HEAD. **Load trace** uses
+  the JSON output of `tools/git_history_trace.py`. It checks the order
+  against the local first-parent chain. It reads the project blobs from
+  Git. It does not use a checkout, a remote, or a network service.
+  Use the author name `Local AI` or `Autorouter`, or the commit trailer
+  `Actor: LocalAI` or `Actor: Autorouter`, for assisted work. Consecutive
+  steps with the same actor, author and nonempty `Turn` form a card.
+  `Edits` and `Elapsed-ms` give the totals for each step. The defaults
+  are one edit and zero recorded milliseconds.
+  `src/native_build_replay.cpp` attaches the approved frames to the
+  desktop command. Each decision has a dot and a cursor. The last step
+  carries the elapsed time from the producer. One editor Undo reverses
+  the complete build.
+- `src/gui_visual_time_machine.hpp` and `src/gui_visual_time_machine.cpp`
+  use private PCB and sheet scenes. **Changes** shows the differences.
+  **Zoom** fits their combined bounds. **Back to now** ends inspection.
+  In **Before / After**, select two checkpoints or enter local Git refs.
+  Drag or use the wheel in either pane. Both panes use one camera and
+  the same change bounds. Add comments before you select **Export HTML**.
+  Use a new local file with the `.html` extension. The report contains
+  the two SVG views, comments, controls and scripts. It needs no server.
+- **Restore this version** checks the saved bytes of the PCB, root
+  schematic, project and rules. It can add or remove a companion file.
+  `src/file_set.hpp` and `src/gui_document.cpp` stage replacements on
+  the destination volume and keep backups until the last write succeeds.
+  A failed check stops publication. A failed write starts rollback.
+  A successful restore adds an event and reloads the editors.
+  **Undo restore** and **Redo restore** each add one event. The Git
+  branch, index and commits stay intact.
+
+### Operating limits
+
+- Open a `.kicad_pcb` file. Use the same stem for the root schematic,
+  project and rules. Child sheets, libraries, binary HR archives and
+  file renames are outside the snapshot. A revision without a PCB is
+  available for review only. Save or discard edits before Restore.
+- Local history and review comments stay in memory for the open board.
+  The desktop records a checkpoint when it sees a changed editor revision
+  at a frame boundary. Changes in one frame form one checkpoint. The
+  next independent edit clears the restore stacks. Earlier events stay
+  available for inspection. A reload resets the native editor stacks.
+- Memory use increases with the total size of the indexed revisions.
+  Git reads are synchronous. Each Git command can return up to 128 MiB.
+  Use a short trace for large boards. The trace can contain 1 to 100
+  consecutive commits. It must refer to objects in the local repository.
+- The desktop shows native copper, board outlines and root sheet graphics.
+  The HTML report shows paths, part bounds and references. It is a review
+  drawing. Use KiCad to check fabrication output. A rule change without
+  geometry has a summary and no zoom target. A missing cursor defaults to
+  the first changed anchor. Identity uses a UUID, a timestamp or a legacy
+  record key. A change of identity can appear as a removal and an addition.
+
+`tests/test_visual_time_machine.cpp` checks the model and the ImGui controls.
+Set `KR_TEST_GIT_TRACE=1` to test the Python trace producer with local commits.

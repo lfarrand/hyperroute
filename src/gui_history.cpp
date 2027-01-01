@@ -142,7 +142,7 @@ void GuiDocument::commit(Entry entry, std::shared_ptr<const LibraryRepair> repai
     } else {
         edit = difference(*history_[cursor_].design, *entry.design, parts);
     }
-    Action action{std::move(edit), std::move(repair)};
+    ActionRecord action{std::move(edit), std::move(repair)};
     // Finish allocations before publication. A refusal must also preserve the redo tail.
     if (history_.capacity() < cursor_ + 2) history_.reserve((cursor_ + 1) * 2);
     if (actions_.capacity() < cursor_ + 1) actions_.reserve((cursor_ + 1) * 2);
@@ -157,6 +157,8 @@ void GuiDocument::commit(Entry entry, std::shared_ptr<const LibraryRepair> repai
     history_.push_back(std::move(entry));
     actions_.push_back(std::move(action));
     cancel();
+    build_ = {};
+    action_ = Action::Edit;
     ++cursor_;
     ++revision_;
 }
@@ -171,6 +173,8 @@ void GuiDocument::replay(bool forward) {
         saved_ = history_[next].design;
     }
     cancel();
+    build_ = {};
+    action_ = forward ? Action::Redo : Action::Undo;
     if (!forward && !history_[cursor_].keeps_indices) selection_.clear();
     cursor_ = next;
     if (forward && !history_[cursor_].keeps_indices) selection_.clear();

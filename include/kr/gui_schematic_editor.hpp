@@ -33,6 +33,8 @@ public:
         std::string style = "default";
         bool segment() const { return kind == Kind::Wire || kind == Kind::Bus; }
     };
+    enum class Action { Apply, Undo, Redo, Coach };
+    Action last_action() const { return last_action_; }
     GuiSchematicEditor();
     void set_project(const std::filesystem::path& file) { project_ = file; }
     void require_write() const;
@@ -95,7 +97,6 @@ private:
     friend class GuiGhostReview;
     friend class GuiCommandBar;
     void replace_root(const std::string& bytes);
-    enum class Action { Apply, Undo, Redo };
     using Commands = std::vector<SchematicCommand>;
     std::optional<SchematicEditor> doc_;
     SchematicEditor::Files saved_;
@@ -115,7 +116,7 @@ private:
     std::string mirror_;
     bool dirty_ = false, checked_ = false, vertical_ = false;
     std::optional<Point> start_;
-    Action action_ = Action::Apply;
+    Action action_ = Action::Apply, last_action_ = Action::Apply;
     std::optional<SheetImpact> pending_;
     SchematicGesture gesture_;
     std::string next_label_;

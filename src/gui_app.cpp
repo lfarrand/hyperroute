@@ -757,6 +757,14 @@ void GuiApp::render_frame() {
         sync_document_view(false);
     }
     if (local_ai_.wants_board()) show_local_board();
+    if (history_.draw(document_, schematic_.editor(), document_.revision() != revision)) {
+        document_action([&] { document_.open(document_.path()); }, true);
+        if (auto& sheet = schematic_.editor();
+            sheet.path() == std::filesystem::path(document_.path()).replace_extension(".kicad_sch")) {
+            if (!history_.history()->view().snapshot->bytes.schematic) sheet.new_schematic();
+            else schematic_.reload_after_checkout();
+        }
+    }
     render_order_check_window();
     render_systems_window();
     render_onboarding_wizard();
@@ -1351,6 +1359,8 @@ void GuiApp::render_sidebar(float width, float height) {
         }
         rdl->PopClipRect();
         if (local && board_view_) render_document();
+        if (local && document_.path().extension() == ".kicad_pcb" && ImGui::Button("Design history"))
+            history_.open = true;
         if (local && project_files_.draw(document_, schematic_.dirty())) {
             if (!document_.path().empty()) open_quick_board(gui_path_text(document_.path()));
             schematic_.reload_after_checkout();
