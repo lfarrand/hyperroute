@@ -3931,13 +3931,29 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                     const std::size_t sidx = v.outgoing[0].first;
                     const auto& seg = pcb.segments[sidx];
                     const double half_w = 0.5 * seg.width_um;
+                    const bool is_start = norm(v.pos - seg.start_um) <= norm(v.pos - seg.end_um);
+                    const Vec2 opp = is_start ? seg.end_um : seg.start_um;
+                    // A short stub branching off a wide track can stay within the combined
+                    // half-width of the host track at its free tip. Mirror KiCad's rule:
+                    // credit a track or arc only if the opposite end does not touch it or
+                    // this endpoint is strictly nearer to it.
+                    auto track_anchors_end = [&](Vec2 a, Vec2 z, double other_w) {
+                        const double reach = half_w + 0.5 * other_w + options.connect_tol_um;
+                        const double d_v = dist_point_segment(v.pos, a, z);
+                        if (d_v > reach) return false;
+                        const double d_opp = dist_point_segment(opp, a, z);
+                        if (d_opp > reach) return true;
+                        if (std::abs(d_v - d_opp) > kEpsUm) return d_v < d_opp;
+                        const double na = std::min(norm(v.pos - a), norm(v.pos - z));
+                        const double nb = std::min(norm(opp - a), norm(opp - z));
+                        return is_start ? (na < nb - kEpsUm) : (na <= nb + kEpsUm);
+                    };
                     bool anchored = false;
                     // Width-aware contact with another same-net track on the same layer.
                     for (std::size_t oidx : lsegs) {
                         if (oidx == sidx) continue;
                         const auto& o = pcb.segments[oidx];
-                        if (dist_point_segment(v.pos, o.start_um, o.end_um) <=
-                            half_w + 0.5 * o.width_um + options.connect_tol_um) {
+                        if (track_anchors_end(o.start_um, o.end_um, o.width_um)) {
                             anchored = true;
                             break;
                         }
@@ -3945,8 +3961,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                     if (!anchored) {
                         for (const KiCadSegment* aseg : arc_segs_by_net[net_name]) {
                             if (aseg->layer == layer &&
-                                dist_point_segment(v.pos, aseg->start_um, aseg->end_um) <=
-                                    half_w + 0.5 * aseg->width_um + options.connect_tol_um) {
+                                track_anchors_end(aseg->start_um, aseg->end_um, aseg->width_um)) {
                                 anchored = true;
                                 break;
                             }
@@ -3991,6 +4006,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                         f.end_um = seg.end_um;
                         f.measured_value = seg.length_um();
                         f.element_index = sidx;
+                        f.element_uuid = seg.uuid;
                         f.reason = "orphan track stub (" + format_num(seg.length_um() / 1000.0, 3) +
                                    " mm) with unconnected end on " + layer;
                         record_finding(report, std::move(f));
@@ -4083,66 +4099,68 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
     // -----------------------------------------------------------------------
     for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
         const auto& via = pcb.vias[vi];
-        const auto& net_segs = segs_by_net[via.net_name];
-        const auto& net_pads = pads_by_net[via.net_name];
-        const auto& net_zones = zones_by_net[via.net_name];
-        const auto& net_vias = vias_by_net[via.net_name];
-
         std::set<std::string> connected_layers;
-        for (const auto& layer : via.span_layers) {
-            bool hit = false;
-            for (std::size_t sidx : net_segs) {
-                const auto& seg = pcb.segments[sidx];
-                if (seg.layer != layer) continue;
-                if (dist_point_segment(via.position_um, seg.start_um, seg.end_um) <=
-                    0.5 * (via.size_um + seg.width_um) + options.connect_tol_um) {
-                    hit = true;
-                    break;
-                }
-            }
-            if (!hit) {
-                for (const KiCadSegment* aseg : arc_segs_by_net[via.net_name]) {
-                    if (aseg->layer == layer &&
-                        dist_point_segment(via.position_um, aseg->start_um, aseg->end_um) <=
-                            0.5 * (via.size_um + aseg->width_um) + options.connect_tol_um) {
+        if (!via.net_name.empty()) {
+            const auto& net_segs = segs_by_net[via.net_name];
+            const auto& net_pads = pads_by_net[via.net_name];
+            const auto& net_zones = zones_by_net[via.net_name];
+            const auto& net_vias = vias_by_net[via.net_name];
+
+            for (const auto& layer : via.span_layers) {
+                bool hit = false;
+                for (std::size_t sidx : net_segs) {
+                    const auto& seg = pcb.segments[sidx];
+                    if (seg.layer != layer) continue;
+                    if (dist_point_segment(via.position_um, seg.start_um, seg.end_um) <=
+                        0.5 * (via.size_um + seg.width_um) + options.connect_tol_um) {
                         hit = true;
                         break;
                     }
                 }
-            }
-            if (!hit) {
-                for (const KiCadPad* pad : net_pads) {
-                    if (point_touches_pad_on_layer(via.position_um, *pad, layer,
-                                                   0.5 * via.size_um + options.connect_tol_um)) {
-                        hit = true;
-                        break;
+                if (!hit) {
+                    for (const KiCadSegment* aseg : arc_segs_by_net[via.net_name]) {
+                        if (aseg->layer == layer &&
+                            dist_point_segment(via.position_um, aseg->start_um, aseg->end_um) <=
+                                0.5 * (via.size_um + aseg->width_um) + options.connect_tol_um) {
+                            hit = true;
+                            break;
+                        }
                     }
                 }
-            }
-            if (!hit) {
-                for (std::size_t vj : net_vias) {
-                    if (vj == vi) continue;
-                    const auto& other = pcb.vias[vj];
-                    if (other.spans_layer(layer) &&
-                        norm(via.position_um - other.position_um) <=
-                            0.5 * (via.size_um + other.size_um) + options.connect_tol_um) {
-                        hit = true;
-                        break;
+                if (!hit) {
+                    for (const KiCadPad* pad : net_pads) {
+                        if (point_touches_pad_on_layer(via.position_um, *pad, layer,
+                                                       0.5 * via.size_um + options.connect_tol_um)) {
+                            hit = true;
+                            break;
+                        }
                     }
                 }
-            }
-            if (!hit) {
-                for (const KiCadFilledPolygon* poly : net_zones) {
-                    if (poly->layer == layer &&
-                        (point_in_filled_poly(via.position_um, *poly) ||
-                         dist_point_polyline_closed(via.position_um, poly->pts_um) <=
-                             0.5 * via.size_um + options.connect_tol_um)) {
-                        hit = true;
-                        break;
+                if (!hit) {
+                    for (std::size_t vj : net_vias) {
+                        if (vj == vi) continue;
+                        const auto& other = pcb.vias[vj];
+                        if (other.spans_layer(layer) &&
+                            norm(via.position_um - other.position_um) <=
+                                0.5 * (via.size_um + other.size_um) + options.connect_tol_um) {
+                            hit = true;
+                            break;
+                        }
                     }
                 }
+                if (!hit) {
+                    for (const KiCadFilledPolygon* poly : net_zones) {
+                        if (poly->layer == layer &&
+                            (point_in_filled_poly(via.position_um, *poly) ||
+                             dist_point_polyline_closed(via.position_um, poly->pts_um) <=
+                                 0.5 * via.size_um + options.connect_tol_um)) {
+                            hit = true;
+                            break;
+                        }
+                    }
+                }
+                if (hit) connected_layers.insert(layer);
             }
-            if (hit) connected_layers.insert(layer);
         }
 
         if (connected_layers.size() <= 1) {
@@ -4155,6 +4173,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
             f.measured_value = static_cast<double>(connected_layers.size());
             f.threshold_value = 2.0;
             f.element_index = vi;
+            f.element_uuid = via.uuid;
             f.reason = "dangling via connected on only " + std::to_string(connected_layers.size()) +
                        " copper layer(s)";
             record_finding(report, std::move(f));
@@ -4446,39 +4465,76 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
         std::string kind_name;  // "pad" or "via"
         std::string net_name;
         std::string label;
+        std::string uuid;
         Vec2 pos_um;
-        Shape shape;            // base copper shape
-        double margin_um = 0.0; // effective solder-mask expansion (>= 0 expands outward)
+        std::vector<Shape> shapes;  // exact base copper shapes
+        double margin_um = 0.0;     // effective solder-mask expansion (>= 0 expands outward)
         Box expanded_bbox;
         std::size_t element_index = 0;
+        std::size_t footprint_index = static_cast<std::size_t>(-1);
+        bool allow_bridges = false;
     };
     double board_mask_margin_um = 0.0;
+    double board_mask_min_width_um = 0.0;
     if (pcb.root.is_list) {
         if (const auto* setup = pcb.root.find("setup")) {
             if (const auto* pmc = setup->find("pad_to_mask_clearance"); pmc && pmc->size() >= 2) {
                 const double v = pmc->number_at(1) * 1000.0;
                 if (std::isfinite(v)) board_mask_margin_um = v;
             }
+            if (const auto* smw = setup->find("solder_mask_min_width"); smw && smw->size() >= 2) {
+                const double v = smw->number_at(1) * 1000.0;
+                if (std::isfinite(v) && v >= 0.0) board_mask_min_width_um = v;
+            }
         }
     }
+    const double mask_bridge_limit_um =
+        options.use_board_mask_min_width
+            ? std::max(0.0, options.board_solder_mask_min_width_um.value_or(board_mask_min_width_um))
+            : options.solder_mask_clearance_um;
+    auto mask_gap_violates = [&](double gap_um) {
+        if (options.use_board_mask_min_width && mask_bridge_limit_um <= kEpsUm) {
+            return gap_um <= kZeroGap;
+        }
+        return gap_um < mask_bridge_limit_um - kEpsUm;
+    };
+    auto fp_allows_mask_bridges = [](const KiCadSExpr* fp_node) {
+        if (!fp_node) return false;
+        if (const auto* attr = fp_node->find("attr")) {
+            for (const auto& a : attr->items) {
+                if (a.atom == "allow_soldermask_bridges") return true;
+            }
+        }
+        const auto* allow = fp_node->find("allow_soldermask_bridges");
+        return allow && (allow->size() == 1 || allow->atom_at(1) == "yes" || allow->atom_at(1) == "true");
+    };
+    const auto exact_pads = detail::exact_pad_geometry(pcb);
+    std::set<std::string> allow_bridge_fp_refs;
     std::vector<GeneratedMaskOpening> f_gen_masks;
     std::vector<GeneratedMaskOpening> b_gen_masks;
     {
         auto add_gen = [&](const std::string& mask_layer, std::string kind_name, std::string net_name,
-                           std::string label, Vec2 pos, Shape sh, double margin, std::size_t idx) {
-            Box bb = sh.bbox().inflated(std::max(0.0, margin));
+                           std::string label, std::string uuid, Vec2 pos, std::vector<Shape> shapes,
+                           double margin, std::size_t idx, std::size_t fp_idx, bool allow_br) {
+            Box bb;
+            for (const auto& sh : shapes) bb.add(sh.bbox());
+            bb = bb.inflated(std::max(0.0, margin));
             GeneratedMaskOpening g{mask_layer, std::move(kind_name), std::move(net_name),
-                                   std::move(label), pos, std::move(sh), margin, bb, idx};
+                                   std::move(label), std::move(uuid), pos, std::move(shapes),
+                                   margin, bb, idx, fp_idx, allow_br};
             if (mask_layer == "F.Mask") f_gen_masks.push_back(std::move(g));
             else b_gen_masks.push_back(std::move(g));
         };
 
         std::size_t pad_seq_gen = 0;
-        for (const auto& fp : pcb.footprints) {
+        for (std::size_t fpi = 0; fpi < pcb.footprints.size(); ++fpi) {
+            const auto& fp = pcb.footprints[fpi];
             const KiCadSExpr* fp_node =
                 (pcb.root.is_list && fp.top_level_index > 0 && fp.top_level_index < pcb.root.size())
                     ? &pcb.root.items[fp.top_level_index]
                     : nullptr;
+            const bool allow_br = fp_allows_mask_bridges(fp_node);
+            if (allow_br && !fp.reference.empty()) allow_bridge_fp_refs.insert(fp.reference);
             std::vector<const KiCadSExpr*> pad_nodes;
             if (fp_node) pad_nodes = fp_node->find_all("pad");
             double fp_mask_margin = board_mask_margin_um;
@@ -4514,10 +4570,21 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                     }
                 }
                 if (!has_f_mask && !has_b_mask) continue;
-                Shape sh = p.copper_shape_world();
+                std::vector<Shape> shapes;
+                if (const auto it = exact_pads.find(&p); it != exact_pads.end() && !it->second.shapes.empty()) {
+                    shapes = it->second.shapes;
+                } else {
+                    shapes.push_back(p.copper_shape_world());
+                }
                 const std::string lbl = fp.reference + "." + p.pad_number;
-                if (has_f_mask) add_gen("F.Mask", "pad", p.net_name, lbl, p.position_um, sh, pad_margin, pidx);
-                if (has_b_mask) add_gen("B.Mask", "pad", p.net_name, lbl, p.position_um, std::move(sh), pad_margin, pidx);
+                if (has_f_mask) {
+                    add_gen("F.Mask", "pad", p.net_name, lbl, p.uuid, p.position_um, shapes,
+                            pad_margin, pidx, fpi, allow_br);
+                }
+                if (has_b_mask) {
+                    add_gen("B.Mask", "pad", p.net_name, lbl, p.uuid, p.position_um, std::move(shapes),
+                            pad_margin, pidx, fpi, allow_br);
+                }
             }
         }
         for (std::size_t vi = 0; vi < pcb.vias.size(); ++vi) {
@@ -4537,10 +4604,16 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
             const bool open_f = on_f && protection.tent_front == ViaFeature::No;
             const bool open_b = on_b && protection.tent_back == ViaFeature::No;
             if (!open_f && !open_b) continue;
-            Shape sh = Shape::circle(v.position_um, 0.5 * v.size_um);
+            std::vector<Shape> shapes{Shape::circle(v.position_um, 0.5 * v.size_um)};
             const std::string lbl = "via#" + std::to_string(vi);
-            if (open_f) add_gen("F.Mask", "via", v.net_name, lbl, v.position_um, sh, via_margin, vi);
-            if (open_b) add_gen("B.Mask", "via", v.net_name, lbl, v.position_um, std::move(sh), via_margin, vi);
+            if (open_f) {
+                add_gen("F.Mask", "via", v.net_name, lbl, v.uuid, v.position_um, shapes,
+                        via_margin, vi, static_cast<std::size_t>(-1), false);
+            }
+            if (open_b) {
+                add_gen("B.Mask", "via", v.net_name, lbl, v.uuid, v.position_um, std::move(shapes),
+                        via_margin, vi, static_cast<std::size_t>(-1), false);
+            }
         }
     }
 
@@ -4554,6 +4627,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
         struct FaceCopperItem {
             std::string kind_name;  // "track", "pad", "via", "zone"
             std::string net_name;
+            std::string uuid;
             Vec2 pos_um;
             std::optional<Vec2> start_um;
             std::optional<Vec2> end_um;
@@ -4571,7 +4645,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
             if (seg.layer != "F.Cu" && seg.layer != "B.Cu") continue;
             Shape sh = Shape::capsule(seg.start_um, seg.end_um, 0.5 * seg.width_um);
             Box bb = sh.bbox();
-            FaceCopperItem item{"track", seg.net_name, (seg.start_um + seg.end_um) * 0.5,
+            FaceCopperItem item{"track", seg.net_name, seg.uuid, (seg.start_um + seg.end_um) * 0.5,
                                 seg.start_um, seg.end_um, std::move(sh), bb, si};
             if (seg.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
             else b_cu_copper.push_back(std::move(item));
@@ -4580,7 +4654,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
             if (aseg.layer != "F.Cu" && aseg.layer != "B.Cu") continue;
             Shape sh = Shape::capsule(aseg.start_um, aseg.end_um, 0.5 * aseg.width_um);
             Box bb = sh.bbox();
-            FaceCopperItem item{"arc", aseg.net_name, (aseg.start_um + aseg.end_um) * 0.5,
+            FaceCopperItem item{"arc", aseg.net_name, aseg.uuid, (aseg.start_um + aseg.end_um) * 0.5,
                                 aseg.start_um, aseg.end_um, std::move(sh), bb, aseg.top_level_index};
             if (aseg.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
             else b_cu_copper.push_back(std::move(item));
@@ -4597,12 +4671,12 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                 Box bb = sh.bbox();
                 if (on_f) {
                     f_cu_pads.push_back({&p, sh, bb});
-                    f_cu_copper.push_back({"pad", p.net_name, p.position_um, std::nullopt, std::nullopt,
+                    f_cu_copper.push_back({"pad", p.net_name, p.uuid, p.position_um, std::nullopt, std::nullopt,
                                            sh, bb, pidx});
                 }
                 if (on_b) {
                     b_cu_pads.push_back({&p, sh, bb});
-                    b_cu_copper.push_back({"pad", p.net_name, p.position_um, std::nullopt, std::nullopt,
+                    b_cu_copper.push_back({"pad", p.net_name, p.uuid, p.position_um, std::nullopt, std::nullopt,
                                            std::move(sh), bb, pidx});
                 }
             }
@@ -4615,11 +4689,11 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
             Shape sh = Shape::circle(v.position_um, 0.5 * v.size_um);
             Box bb = sh.bbox();
             if (on_f) {
-                f_cu_copper.push_back({"via", v.net_name, v.position_um, std::nullopt, std::nullopt,
+                f_cu_copper.push_back({"via", v.net_name, v.uuid, v.position_um, std::nullopt, std::nullopt,
                                        sh, bb, vi});
             }
             if (on_b) {
-                b_cu_copper.push_back({"via", v.net_name, v.position_um, std::nullopt, std::nullopt,
+                b_cu_copper.push_back({"via", v.net_name, v.uuid, v.position_um, std::nullopt, std::nullopt,
                                        std::move(sh), bb, vi});
             }
         }
@@ -4633,7 +4707,7 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                 Shape sh = Shape::polygon(poly.pts_um);
                 Box bb = sh.bbox();
                 Vec2 mid{0.5 * (bb.x0 + bb.x1), 0.5 * (bb.y0 + bb.y1)};
-                FaceCopperItem item{"zone", poly.net_name, mid, std::nullopt, std::nullopt,
+                FaceCopperItem item{"zone", poly.net_name, z.uuid, mid, std::nullopt, std::nullopt,
                                     std::move(sh), bb, zidx};
                 if (poly.layer == "F.Cu") f_cu_copper.push_back(std::move(item));
                 else b_cu_copper.push_back(std::move(item));
@@ -4644,9 +4718,17 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
             const auto& g = graphics[gi];
             if (g.shapes.empty()) continue;
             if (g.layer == "F.Mask" || g.layer == "B.Mask") {
+                if (options.ignore_solder_mask_bridge) continue;
+                if (options.use_board_mask_min_width) {
+                    const auto colon = g.label.find(':');
+                    if (colon != std::string::npos &&
+                        allow_bridge_fp_refs.contains(g.label.substr(0, colon))) {
+                        continue;
+                    }
+                }
                 const std::string cu_layer = (g.layer == "F.Mask") ? "F.Cu" : "B.Cu";
                 const auto& face_copper = (g.layer == "F.Mask") ? f_cu_copper : b_cu_copper;
-                const Box test_box = g.bbox.inflated(options.solder_mask_clearance_um + 10.0);
+                const Box test_box = g.bbox.inflated(mask_bridge_limit_um + 10.0);
                 std::set<std::string> exposed_nets;
                 std::vector<std::pair<std::size_t, double>> hits;
 
@@ -4657,12 +4739,13 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                         continue;
                     }
                     const double dist = dist_shape_to_graphic(item.shape, g);
-                    if (dist < options.solder_mask_clearance_um - kEpsUm) {
+                    if (mask_gap_violates(dist)) {
                         if (!item.net_name.empty()) exposed_nets.insert(item.net_name);
                         hits.emplace_back(ci, dist);
                     }
                 }
                 const bool multi_net_bridge = (exposed_nets.size() >= 2);
+                if (options.use_board_mask_min_width && !multi_net_bridge) continue;
                 for (const auto& [ci, dist] : hits) {
                     const auto& item = face_copper[ci];
                     HygieneFinding f;
@@ -4674,15 +4757,16 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                     f.start_um = item.start_um;
                     f.end_um = item.end_um;
                     f.measured_value = dist;
-                    f.threshold_value = options.solder_mask_clearance_um;
+                    f.threshold_value = mask_bridge_limit_um;
                     f.reference = g.label;
                     f.element_index = item.element_index;
+                    f.element_uuid = item.uuid;
                     f.reason = multi_net_bridge
                                    ? ("solder-mask bridge hazard: opening " + g.label +
                                       " exposes multiple nets on " + cu_layer + " (" + item.kind_name + ")")
                                    : ("copper " + item.kind_name + " clearance to solder-mask opening " +
                                       g.label + " is " + format_num(dist, 1) + " um (required >= " +
-                                      format_num(options.solder_mask_clearance_um, 1) + " um)");
+                                      format_num(mask_bridge_limit_um, 1) + " um)");
                     record_finding(report, std::move(f));
                 }
             } else if (g.layer == "F.SilkS" || g.layer == "B.SilkS") {
@@ -4716,31 +4800,54 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
 
         // Check generated pad & via solder-mask openings for different-net solder-mask bridges
         // (both opening-to-opening overlap/sliver and opening exposing different-net copper).
+        auto shapes_min_dist = [](const std::vector<Shape>& a_shapes, const std::vector<Shape>& b_shapes) {
+            double best = std::numeric_limits<double>::infinity();
+            for (const auto& sa : a_shapes) {
+                for (const auto& sb : b_shapes) {
+                    best = std::min(best, dist_shape_shape(sa, sb));
+                }
+            }
+            return best;
+        };
+        auto shapes_dist_to_one = [](const std::vector<Shape>& a_shapes, const Shape& sb) {
+            double best = std::numeric_limits<double>::infinity();
+            for (const auto& sa : a_shapes) {
+                best = std::min(best, dist_shape_shape(sa, sb));
+            }
+            return best;
+        };
         auto check_generated_mask_face = [&](const std::string& mask_layer,
                                              const std::string& cu_layer,
                                              const std::vector<GeneratedMaskOpening>& openings,
                                              const std::vector<FaceCopperItem>& face_copper) {
+            if (options.ignore_solder_mask_bridge && !fab) return;
             auto* row = fab ? fab->find(cu_layer) : nullptr;
             const double bridge = row ? row->mask_bridge.preferred_um() : 0;
+            const double query_pad = std::max(bridge, mask_bridge_limit_um) + 1.0;
             for (std::size_t a = 0; a < openings.size(); ++a) {
                 const auto& oa = openings[a];
                 for (std::size_t b = a + 1; b < openings.size(); ++b) {
                     const auto& ob = openings[b];
                     if (oa.net_name == ob.net_name) continue;
+                    if (oa.allow_bridges && ob.allow_bridges &&
+                        oa.footprint_index != static_cast<std::size_t>(-1) &&
+                        oa.footprint_index == ob.footprint_index) {
+                        continue;
+                    }
                     if (row) row->mask_required = true;
-                    const Box ta = oa.expanded_bbox.inflated(std::max(bridge, options.solder_mask_clearance_um) + 1.0);
+                    const Box ta = oa.expanded_bbox.inflated(query_pad);
                     if (ob.expanded_bbox.x1 < ta.x0 || ob.expanded_bbox.x0 > ta.x1 ||
                         ob.expanded_bbox.y1 < ta.y0 || ob.expanded_bbox.y0 > ta.y1) {
                         continue;
                     }
-                    const double dam_um = dist_shape_shape(oa.shape, ob.shape) - oa.margin_um - ob.margin_um;
+                    const double dam_um = shapes_min_dist(oa.shapes, ob.shapes) - oa.margin_um - ob.margin_um;
                     if (bridge > 0 && dam_um < bridge - kEpsUm) {
                         const auto pos = (oa.pos_um + ob.pos_um) * 0.5;
                         fab->mask_findings.push_back({"below_min_mask_bridge", "hard_limit", mask_layer,
                             pos.x, pos.y, dam_um, bridge, "", oa.label, ob.label,
                             "The mask strip between the openings is below the supplier minimum"});
                     }
-                    if (dam_um < options.solder_mask_clearance_um - kEpsUm) {
+                    if (!options.ignore_solder_mask_bridge && mask_gap_violates(dam_um)) {
                         HygieneFinding f;
                         f.kind = HygieneKind::SolderMaskHazard;
                         f.severity = "error";
@@ -4748,17 +4855,20 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                         f.layer = mask_layer;
                         f.pos_um = (oa.pos_um + ob.pos_um) * 0.5;
                         f.measured_value = dam_um;
-                        f.threshold_value = options.solder_mask_clearance_um;
+                        f.threshold_value = mask_bridge_limit_um;
                         f.reference = oa.label + " vs " + ob.label;
                         f.element_index = oa.element_index;
+                        f.element_uuid = oa.uuid;
+                        f.partner_uuid = ob.uuid;
                         f.reason = "solder-mask bridge hazard: generated " + oa.kind_name + "/" + ob.kind_name +
                                    " mask openings (" + oa.label + " vs " + ob.label + ") on " + cu_layer +
                                    " have " + format_num(dam_um, 1) + " um mask dam (required >= " +
-                                   format_num(options.solder_mask_clearance_um, 1) + " um)";
+                                   format_num(mask_bridge_limit_um, 1) + " um)";
                         record_finding(report, std::move(f));
                     }
                 }
-                const Box test_box = oa.expanded_bbox.inflated(options.solder_mask_clearance_um + 1.0);
+                if (options.ignore_solder_mask_bridge) continue;
+                const Box test_box = oa.expanded_bbox.inflated(mask_bridge_limit_um + 1.0);
                 for (const auto& item : face_copper) {
                     if (item.kind_name == "pad" || item.kind_name == "via") continue;
                     if (item.net_name == oa.net_name) continue;
@@ -4766,8 +4876,8 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                         item.bbox.y1 < test_box.y0 || item.bbox.y0 > test_box.y1) {
                         continue;
                     }
-                    const double dist = dist_shape_shape(oa.shape, item.shape) - oa.margin_um;
-                    if (dist < options.solder_mask_clearance_um - kEpsUm) {
+                    const double dist = shapes_dist_to_one(oa.shapes, item.shape) - oa.margin_um;
+                    if (mask_gap_violates(dist)) {
                         HygieneFinding f;
                         f.kind = HygieneKind::SolderMaskHazard;
                         f.severity = "error";
@@ -4777,13 +4887,15 @@ static HygieneAuditReport audit_hygiene(const KiCadPcb& pcb, const KiCadDesignRu
                         f.start_um = item.start_um;
                         f.end_um = item.end_um;
                         f.measured_value = dist;
-                        f.threshold_value = options.solder_mask_clearance_um;
+                        f.threshold_value = mask_bridge_limit_um;
                         f.reference = oa.label;
                         f.element_index = item.element_index;
+                        f.element_uuid = oa.uuid;
+                        f.partner_uuid = item.uuid;
                         f.reason = "solder-mask bridge hazard: generated " + oa.kind_name + " mask opening " +
                                    oa.label + " exposes different-net " + item.kind_name + " on " + cu_layer +
                                    " (clearance " + format_num(dist, 1) + " um, required >= " +
-                                   format_num(options.solder_mask_clearance_um, 1) + " um)";
+                                   format_num(mask_bridge_limit_um, 1) + " um)";
                         record_finding(report, std::move(f));
                     }
                 }

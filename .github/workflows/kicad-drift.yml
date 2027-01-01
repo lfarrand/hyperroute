@@ -1,5 +1,5 @@
 name: KiCad upstream drift
-# Advisory only. Use identical routed inputs and project rules in both runs.
+# Advisory only. Run pinned KiCad 10.0.9 and upstream KiCad on identical board copies.
 on:
   schedule:
     - cron: "37 5 * * 3"
@@ -14,7 +14,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
-      - uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
+        with:
+          persist-credentials: false
+      - name: Install KiCad 10
+        uses: lfarrand/kicad-packages@ae141b87213936c3b8d472889a5ad0f48c2a652a
         with:
           version: "10.0.9"
           packages: kicad kicad-demos
@@ -22,50 +25,32 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir drift
+          mkdir -p drift
           docker pull kicad/kicad:nightly
           docker image inspect --format '{{index .RepoDigests 0}}' kicad/kicad:nightly > drift/image.txt
+          python3 tools/drc_defect_parity.py --drift \
+            --out drift \
+            --upstream-image kicad/kicad:nightly \
+            --boards \
+              /usr/share/kicad/demos/ecc83/ecc83-pp.kicad_pcb \
+              /usr/share/kicad/demos/pic_programmer/pic_programmer.kicad_pcb \
+              /usr/share/kicad/demos/interf_u/interf_u.kicad_pcb \
+              /usr/share/kicad/demos/stickhub/StickHub.kicad_pcb \
+              /usr/share/kicad/demos/multichannel/multichannel_mixer.kicad_pcb
           python3 - <<'PY'
-          from collections import Counter
           import json
           import os
           from pathlib import Path
-          import shutil
-          import subprocess
-          import tempfile
 
-          rows = {}
-          with tempfile.TemporaryDirectory() as root:
-              for demo in ("ecc83/ecc83-pp", "pic_programmer/pic_programmer",
-                           "interf_u/interf_u", "multichannel/multichannel_mixer"):
-                  src = Path("/usr/share/kicad/demos") / demo
-                  row = rows[src.name] = {}
-                  for label in ("pinned", "upstream"):
-                      work = Path(root) / label / src.name
-                      work.mkdir(parents=True)
-                      for suffix in (".kicad_pcb", ".kicad_pro", ".kicad_dru"):
-                          if src.with_suffix(suffix).is_file():
-                              shutil.copyfile(src.with_suffix(suffix), work / (src.name + suffix))
-                      cmd = ["kicad-cli"]
-                      if label == "upstream":
-                          cmd = ["docker", "run", "--rm", "--network=none", "--user", "0:0",
-                                 "--volume", f"{work}:/work", "--workdir", "/work",
-                                 "--entrypoint", "kicad-cli", "kicad/kicad:nightly"]
-                      subprocess.run(cmd + ["pcb", "drc", "--refill-zones", "--format", "json",
-                                            "--severity-all", "-o", "report.json", src.name + ".kicad_pcb"],
-                                     cwd=work, check=True)
-                      data = json.loads((work / "report.json").read_bytes())
-                      counts = Counter(v["severity"] + "/" + v["type"]
-                                       for v in data["violations"] + data["unconnected_items"])
-                      row[label] = dict(version=data["kicad_version"], total=sum(counts.values()), kinds=counts)
-                  delta = row["upstream"]["kinds"].copy()
-                  delta.subtract(row["pinned"]["kinds"])
-                  row["delta"] = {key: value for key, value in delta.items() if value}
-                  if row["delta"]:
-                      print(f"::warning::{src.name} DRC drift {row['delta']}")
-                  Path("drift/report.json").write_text(json.dumps(rows, sort_keys=True, indent=2) + "\n")
-          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as summary:
-              print("### KiCad DRC drift\n```json", json.dumps(rows, indent=2), "```", sep="\n", file=summary)
+          report = json.loads(Path("drift/report.json").read_text(encoding="utf-8"))
+          for name, row in sorted(report["boards"].items()):
+              if row["drifted"]:
+                  print(
+                      f"::warning::{name} KiCad DRC drift "
+                      f"(verdict={row['physical_verdict']}, count_delta={row['count_delta']})"
+                  )
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a", encoding="utf-8") as summary:
+              print("### KiCad upstream DRC drift\n```json", json.dumps(report, indent=2), "```", sep="\n", file=summary)
           PY
       - uses: actions/upload-artifact@v7
         if: always()

@@ -1,0 +1,562 @@
+{
+  "aggregate_confusion_matrix": {
+    "crossing_short": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "cut_track": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "dangling_stub": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "floating_via": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 4,
+      "tp": 6,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "pad_short": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "padless_island": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 6,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "preexisting_unrelated_defect_control": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 0,
+      "tp": 6,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "shortened_link": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "solder_mask_bridge": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "track_touch_short": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "via_short": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 5,
+      "tp": 5,
+      "unobservable": 0,
+      "unsupported": 0
+    },
+    "zone_short": {
+      "fn": 0,
+      "fp": 0,
+      "skipped": 0,
+      "tn": 7,
+      "tp": 7,
+      "unobservable": 0,
+      "unsupported": 0
+    }
+  },
+  "all_passed": true,
+  "boards": {
+    "ecc83/ecc83-pp": {
+      "cases": 40,
+      "checker": "native_cpp",
+      "confusion_matrix": {
+        "crossing_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "cut_track": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "dangling_stub": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "floating_via": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 0,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "pad_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "padless_island": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "preexisting_unrelated_defect_control": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 0,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "shortened_link": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "solder_mask_bridge": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "track_touch_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "zone_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        }
+      },
+      "elapsed_s": 115.08,
+      "non_agree_count": 0,
+      "passed": true
+    },
+    "interf_u/interf_u": {
+      "cases": 46,
+      "checker": "native_cpp",
+      "confusion_matrix": {
+        "crossing_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "cut_track": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "dangling_stub": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "floating_via": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "pad_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "padless_island": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "preexisting_unrelated_defect_control": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 0,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "shortened_link": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "solder_mask_bridge": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "track_touch_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "via_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "zone_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        }
+      },
+      "elapsed_s": 94.03,
+      "non_agree_count": 0,
+      "passed": true
+    },
+    "pic_programmer/pic_programmer": {
+      "cases": 46,
+      "checker": "native_cpp",
+      "confusion_matrix": {
+        "crossing_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "cut_track": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "dangling_stub": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "floating_via": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "pad_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "padless_island": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "preexisting_unrelated_defect_control": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 0,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "shortened_link": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "solder_mask_bridge": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "track_touch_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "via_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "zone_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 2,
+          "tp": 2,
+          "unobservable": 0,
+          "unsupported": 0
+        }
+      },
+      "elapsed_s": 86.67,
+      "non_agree_count": 0,
+      "passed": true
+    },
+    "stickhub/StickHub": {
+      "cases": 19,
+      "checker": "native_cpp",
+      "confusion_matrix": {
+        "crossing_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "cut_track": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "dangling_stub": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "pad_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "padless_island": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 0,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "shortened_link": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "solder_mask_bridge": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "track_touch_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "via_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        },
+        "zone_short": {
+          "fn": 0,
+          "fp": 0,
+          "skipped": 0,
+          "tn": 1,
+          "tp": 1,
+          "unobservable": 0,
+          "unsupported": 0
+        }
+      },
+      "elapsed_s": 53.97,
+      "non_agree_count": 0,
+      "passed": true
+    }
+  },
+  "checker": "native_cpp",
+  "kicad_version": "10.0.9",
+  "seed_replay_cases": 8,
+  "seed_replay_verified": true,
+  "total_cases": 151,
+  "unique_mutated_copies": 151
+}
