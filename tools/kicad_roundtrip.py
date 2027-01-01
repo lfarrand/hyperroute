@@ -1857,12 +1857,17 @@ def _signature(key):
     return key[0] + "|" + json.dumps(key[1:], separators=(",", ":"))
 
 
+def uuid_violation_signature(v):
+    """UUID-only violation identity: type plus sorted item UUIDs (or descriptions)."""
+    items = sorted(i.get("uuid") or i.get("description", "") for i in v.get("items", []))
+    return v.get("type", "") + "|" + "|".join(items)
+
+
 def violation_signature(v, units="mm"):
     """Use physical identity. Keep the old format for archived UUID lists without geometry."""
     # Diagnostic snapshots can name only the objects. The gate checks raw geometry in _findings.
     if not any("pos" in i for i in v.get("items", [])):
-        items = sorted(i.get("uuid") or i.get("description", "") for i in v.get("items", []))
-        return v.get("type", "") + "|" + "|".join(items)
+        return uuid_violation_signature(v)
     physical = _physical()
     return _signature(physical._finding(dict(v, severity=v.get("severity", "error")),
                                         physical._SCALE[units], {}, {}).physical_key)

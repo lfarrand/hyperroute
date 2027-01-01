@@ -69,6 +69,7 @@ class BenchmarkComparison(unittest.TestCase):
         row = self.check_pair(first, last, "clean")
         self.assertEqual(row["drc_comparison"]["old_uuid_verdict"], "new")
         self.assertEqual(row["drc"]["signatures"], row["unrouted_baseline"]["signatures"])
+        self.assertNotEqual(kr.uuid_violation_signature(v), kr.uuid_violation_signature(first["violations"][0]))
         self.assertEqual(row["drc"]["physical_report"]["violations"][0]["items"][1]["uuid"], "changed")
         v["items"][1]["uuid"] = "a"
         last["coordinate_units"] = "nm"
