@@ -2898,6 +2898,11 @@ item's work can be done on a cloud machine.
 | 1053 | Retained batched/instanced GPU 2D board renderer (D3D11/Metal/GL3.3/Vulkan) for dense 10+ layer boards with < 16 ms drag start and < 1 ms zero-rebuild GPU layer switching | CI, PC, Mac | gui_pcb, gui_quick_canvas, gui_app, CMakeLists, tests | 785, 878, 1048 | open |
 | 1054 | Reproducible Windows installer (.msi/.exe) bundling GUI, CLI, AI worker, and libraries with Start Menu shortcuts, optional KiCad file associations, clean uninstaller, and signing/SBOM hooks | CI, PC | build_release_attestation, release.yml, CMakeLists, tests | 137, 785, 1048 | open |
 | 1055 | Explicit off-by-default BYO-key frontier LLM adapter in the AI sidebar gated by user consent and item 893 outbound redaction, preserving item 286 offline default and verified Ghost Diff/DRC loop | CI, PC, Mac | gui_local_ai_panel, gui_ai_worker, export_redaction, tests | 286, 810, 829, 893, 920, 1021, 1048 | open |
+| 1056 | Show transient EM fields as animated arrows in 3D | CI | desktop, tests | 1048 | open |
+| 1057 | Import SVG board art and shape traces along a guide spline | CI | desktop, tests | 1048 | open |
+| 1058 | Add chord menus, area zoom, clearance display and refill cancellation | CI | desktop, tests | 1050 | open |
+| 1059 | Offer automatic software update checks only after opt-in | CI | desktop, tests | 137, 286, 1054 | open |
+| 1060 | Investigate a reduction of at least 24× in full EM solves | CI | field sweeps, macromodels | 999 | open |
 
 ### Order of work
 
@@ -2991,7 +2996,8 @@ stays in the item table.
 | 70 | Medium term · Package, isolation and channel design | 1034, 1035, 1036, 1037, 1038 | Phase DT (items 1034 to 1038, 3 to 18 months). Trace light paths, compensate die shift, check isolation and guard rings, and confirm the intent of a repeated layout. |
 | 71 | Longer term · Buried interfaces, cold optics and field solvers | 1039, 1040, 1041, 1042 | Phase DT (items 1039 to 1042, 18 months to 5+ years). Find the last valid inspection, bound molecular films, qualify dense GPU products and test through-wall ultrasonic links. |
 | 72 | PR follow-up audit hardening and portability | 1043, 1044, 1045, 1046, 1047 | Phase DU (items 1043 to 1047, [PR audit](research/pr-followup-audit-2026-12-31/NOTES.md)). Fix verified cross-platform file, symbol library, placement preview, HIP build, and two-face backdrill importer follow-ups from PRs `#484` to `#504`. |
-| 73 | Unified desktop UX, GPU 2D renderer, Windows installer, and opt-in frontier LLM adapter | 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055 | Phase DV (items 1048 to 1055, Lee 2027-01-01 desktop UX audit; decisions 55 and 56). Adopt the unified dockable workspace with Altium-style default hotkeys, menus, and saturated layer palette (KiCad and HyperRoute Classic presets selectable), retained GPU 2D rendering, reproducible Windows installer, and explicit off-by-default BYO-key frontier LLM adapter gated by consent and item 893 redaction. |
+| 73 | Unified desktop UX, GPU 2D renderer, Windows installer, and opt-in frontier LLM adapter | 1048, 1049, 1050, 1051, 1052, 1053, 1054, 1055, 1056, 1057, 1058, 1059 | Phase DV (items 1048 to 1059, Lee 2027-01-01 desktop UX audit; decisions 55 and 56). Adopt the unified dockable workspace with Altium-style default hotkeys, menus, and saturated layer palette (KiCad and HyperRoute Classic presets selectable), retained GPU 2D rendering, reproducible Windows installer, and explicit off-by-default BYO-key frontier LLM adapter gated by consent and item 893 redaction. |
+| 74 | Certified EM solve reduction | 1060 | Compare with item 999 on the same blind geometries. |
 
 <!-- plan_graph: begin order. Written by tools/plan_graph.py. Do not edit. -->
 
@@ -4038,6 +4044,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1054** Reproducible Windows installer (.msi/.exe) bundling GUI, CLI, AI worker, and libraries with Start Menu shortcuts, optional KiCad file associations, clean uninstaller, and signing/SBOM hooks (follows 137, 785, 1048).
     <!-- 1055 -->
     - **1055** Explicit off-by-default BYO-key frontier LLM adapter in the AI sidebar gated by user consent and item 893 outbound redaction, preserving item 286 offline default and verified Ghost Diff/DRC loop (follows 810, 829, 893, 920, 1021, 1048).
+    <!-- 1056 -->
+    - **1056** Show transient EM fields as animated arrows in 3D (follows 1048).
+    <!-- 1057 -->
+    - **1057** Import SVG board art and shape traces along a guide spline (follows 1048).
+    <!-- 1058 -->
+    - **1058** Add chord menus, area zoom, clearance display and refill cancellation (follows 1050).
+    <!-- 1059 -->
+    - **1059** Offer automatic software update checks only after opt-in (follows 137, 1054).
+
+74. **Wave 74.** Certified EM solve reduction.
+    <!-- 1060 -->
+    - **1060** Investigate a reduction of at least 24× in full EM solves (follows 999).
 
 <!-- plan_graph: end order -->
 
@@ -5064,6 +5082,8 @@ flowchart LR
     i999["999 Bound the error of a passive parametric EM model"]
     %% 1000
     i1000["1000 Close jitter, crosstalk and PLL limits across radio channels"]
+    %% 1060
+    i1060["1060 Investigate a reduction of at least 24× in full EM solves"]
   end
   %% Lane: Drive electronics, field failures and production
   subgraph drive_electronics_field_failures_and_production ["Lane: Drive electronics, field failures and production"]
@@ -5209,6 +5229,10 @@ flowchart LR
   subgraph unified_dockable_desktop_workspace ["Lane: Unified dockable desktop workspace"]
     %% 1048
     i1048["1048 Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette"]
+    %% 1056
+    i1056["1056 Show transient EM fields as animated arrows in 3D"]
+    %% 1057
+    i1057["1057 Import SVG board art and shape traces along a guide spline"]
   end
   %% Lane: Grid, snap, copy ghost, and layer strip
   subgraph grid_snap_copy_ghost_and_layer_strip ["Lane: Grid, snap, copy ghost, and layer strip"]
@@ -5219,6 +5243,8 @@ flowchart LR
   subgraph interactive_segment_drag_and_route_gloss ["Lane: Interactive segment drag and route gloss"]
     %% 1050
     i1050["1050 Ctrl+Click unselected segment drag with obstacle-stop clamping, Ctrl+Click 45-degree route auto-complete, Ctrl+W routing options popover, and live 45-degree pad/via entry glossing"]
+    %% 1058
+    i1058["1058 Add chord menus, area zoom, clearance display and refill cancellation"]
   end
   %% Lane: Live polygon editing and board outlines
   subgraph live_polygon_editing_and_board_outlines ["Lane: Live polygon editing and board outlines"]
@@ -5239,6 +5265,8 @@ flowchart LR
   subgraph reproducible_windows_installer ["Lane: Reproducible Windows installer"]
     %% 1054
     i1054["1054 Reproducible Windows installer (.msi/.exe) bundling GUI, CLI, AI worker, and libraries with Start Menu shortcuts, optional KiCad file associations, clean uninstaller, and signing/SBOM hooks"]
+    %% 1059
+    i1059["1059 Offer automatic software update checks only after opt-in"]
   end
   %% Lane: Opt-in BYO-key frontier LLM adapter
   subgraph opt_in_byo_key_frontier_llm_adapter ["Lane: Opt-in BYO-key frontier LLM adapter"]
@@ -7967,6 +7995,18 @@ flowchart LR
   i1021 --> i1055
   %% 1055 follows 1048
   i1048 --> i1055
+  %% 1056 follows 1048
+  i1048 --> i1056
+  %% 1057 follows 1048
+  i1048 --> i1057
+  %% 1058 follows 1050
+  i1050 --> i1058
+  %% 1059 follows 137
+  i137 --> i1059
+  %% 1059 follows 1054
+  i1054 --> i1059
+  %% 1060 follows 999
+  i999 --> i1060
 ```
 
 <!-- plan_graph: end graph -->
@@ -8437,7 +8477,7 @@ file before the next writer starts. File order does not add a technical prerequi
 | Route choices in the editor | `src/cut_capacity.cpp`, `src/placement_crossing_cost.cpp`, `src/router_incremental.cpp`, `src/route_quality.cpp`, `src/rule_area_editor.cpp`, `src/layer_impedance_preview.cpp` | **981**, **982**, **983**, **984** | Show the cost of a choice before committing copper. Keep the routing evidence separate from the interactive preview. |
 | Assembly and fabrication checks before ordering | `src/assembly_variant.cpp`, `src/pin_voltage_limits.cpp`, `src/aperture_check.cpp`, `src/plug_cable_transit.cpp`, `src/fab_price_tier.cpp`, `src/smt_feeder_planner.cpp`, `src/stencil_tooling.cpp`, `src/test_program_gen.cpp` | **985**, **986**, **987**, **988**, **989**, **990** | Find a concrete failure on the selected build, price the correction and check whether the workshop can reuse existing tools. |
 | First power, repair and review | `src/spice_sim.cpp`, `src/ground_join_audit.cpp`, `src/test_point_inserter.cpp`, `src/existing.cpp`, `src/semantic_silkscreen.cpp`, `src/live_view_3d.cpp`, `src/audit_report.cpp`, `src/cli.cpp` | **991**, **992**, **993**, **994**, **995**, **996** | Use the same revision and variant for bench predictions, repair drawings, offline handoff and change review. |
-| Route bounds and signal integrity | `src/router_negotiate.cpp`, `src/conflict_sat.cpp`, `src/router_search.cpp`, `src/ai_routing_guidance.cpp`, `src/em3d_macromodel.cpp`, `src/protocol_compliance.cpp` | **997**, **998**, **999**, **1000** | Test a bound against exact small instances before using it to guide search or reduce the number of field solves. |
+| Route bounds and signal integrity | `src/router_negotiate.cpp`, `src/conflict_sat.cpp`, `src/router_search.cpp`, `src/ai_routing_guidance.cpp`, `src/em3d_macromodel.cpp`, `src/protocol_compliance.cpp` | **997**, **998**, **999**, **1000**, **1060** | Test a bound against exact small instances before using it to guide search or reduce the number of field solves. |
 | Drive electronics, field failures and production | `src/commutation_loop.cpp`, `src/emc_system_receiver.cpp`, `src/board_reliability_mech.cpp`, `src/insulation_surface.cpp`, `src/fmeda_safety.cpp`, `src/msl_reflow_audit.cpp`, `src/cam_compare_aoi_audit.cpp` | **1001**, **1002**, **1003**, **1004**, **1005** | Trace a measured failure to a design choice or a production step. Keep the conditions under which that conclusion holds. |
 | Safety cases and hardware assurance | `src/compliance_audit.cpp`, `src/insulation_construction.cpp`, `src/fmeda_safety.cpp`, `src/pdn_impedance.cpp`, `src/eco_reqif_governance.cpp` | **1006**, **1007**, **1008** | Connect claims to evidence, expose missing coverage and limit what leaves the project. |
 | Patterned surfaces and package interfaces | `src/em3d_optimetrics.cpp`, `src/em3d_floquet_array.cpp`, `src/thermal_transient_nl.cpp`, `src/vibro_acoustic_piezo.cpp`, `src/package_codesign.cpp`, `src/tsv_rc_extract.cpp`, `src/hdi_lamination.cpp` | **1009**, **1010**, **1011**, **1012**, **1013** | Design copper, cooling and signal paths together, then check the manufactured geometry against independent measurements. |
@@ -8466,13 +8506,13 @@ file before the next writer starts. File order does not add a technical prerequi
 | Fast Placement cancel and DSN polygon preview | `src/gui_fast_placement_panel.cpp`, `src/gui_quick_view.cpp`, `src/gui_quick_canvas.cpp` | **1045** | Cancel Fast Placement mid-solve, protect tracked boards on move, and draw exact polygon pads in DSN preview. |
 | AMD HIP Windows portability and opt-in build wiring | `src/amd_bvh_hip.hip`, `CMakeLists.txt` | **1046** | Remove Linux-only `<dlfcn.h>` from `src/amd_bvh_hip.hip` and wire cross-platform opt-in HIP flags. |
 | Two-face via backdrill routing importer | `include/kr/board.hpp`, `src/native_plan.cpp`, `src/via_spans.cpp` | **1047** | Extend `ViaPadstack` and `import_tracks()` to preserve two-face via backdrill cuts without dropping the second cut. |
-| Unified dockable desktop workspace | `src/gui_app.cpp`, `src/gui_inspector.cpp`, `src/gui_keymap.cpp`, `src/gui_project_files_panel.cpp` | **1048** | Unify dockable tabs, split views, multi-project tree, right inspector, and Altium-style default hotkeys, menus, and layer palette. |
+| Unified dockable desktop workspace | `src/gui_app.cpp`, `src/gui_inspector.cpp`, `src/gui_keymap.cpp`, `src/gui_project_files_panel.cpp` | **1048**, **1056**, **1057** | Unify dockable tabs, split views, multi-project tree, right inspector, and Altium-style default hotkeys, menus, and layer palette. |
 | Grid, snap, copy ghost, and layer strip | `src/gui_app.cpp`, `src/gui_pcb.cpp`, `src/gui_inspector.cpp` | **1049** | Add G grid popup, Snap Options panel, anchored Copy/Paste ghost, align shortcuts, bottom layer strip, and cursor-anchored zoom. |
-| Interactive segment drag and route gloss | `src/gui_interactive_router.cpp`, `src/pns_shove.cpp`, `src/topological_sketch_router.cpp` | **1050** | Add Ctrl+Click obstacle-clamped drag, 45-degree auto-complete, Ctrl+W routing popover, and live pad/via entry glossing. |
+| Interactive segment drag and route gloss | `src/gui_interactive_router.cpp`, `src/pns_shove.cpp`, `src/topological_sketch_router.cpp` | **1050**, **1058** | Add Ctrl+Click obstacle-clamped drag, 45-degree auto-complete, Ctrl+W routing popover, and live pad/via entry glossing. |
 | Live polygon editing and board outlines | `src/incremental_copper_healer.cpp`, `src/zone_refiller.cpp`, `src/gui_pcb.cpp`, `src/gui_app.cpp` | **1051** | Drag polygon edges with incremental repour, manage and shelve polygons safely, derive board outlines, and round or chamfer corners. |
 | Crosshair, dim modes, and schematic themes | `src/gui_app.cpp`, `src/gui_pcb.cpp`, `src/gui_schematic_editor.cpp` | **1052** | Add solid green full-viewport crosshair, Shift+S single-layer greyscale dim mode, transparent 2D edit mode, and 8 dark schematic themes. |
 | Retained GPU 2D board renderer | `src/gui_pcb.cpp`, `src/gui_quick_canvas.cpp`, `src/gui_app.cpp`, `CMakeLists.txt` | **1053** | Batch and instance 2D board geometry on D3D11, Metal, OpenGL 3.3, or Vulkan for sub-16 ms dense drags and sub-1 ms layer switches. |
-| Reproducible Windows installer | `tools/build_release_attestation.py`, `.github/workflows/release.yml`, `CMakeLists.txt` | **1054** | Package GUI, CLI, AI worker, and libraries into a reproducible signed Windows installer with clean uninstall and SBOM hooks. |
+| Reproducible Windows installer | `tools/build_release_attestation.py`, `.github/workflows/release.yml`, `CMakeLists.txt` | **1054**, **1059** | Package GUI, CLI, AI worker, and libraries into a reproducible signed Windows installer with clean uninstall and SBOM hooks. |
 | Opt-in BYO-key frontier LLM adapter | `src/gui_local_ai_panel.cpp`, `src/gui_ai_worker.cpp`, `src/export_redaction.cpp` | **1055** | Add an off-by-default BYO-key frontier LLM sidebar adapter gated by explicit consent and item 893 redaction over the verified edit loop. |
 
 ### Scope and dependency record
@@ -36938,6 +36978,60 @@ Keep board data local. Use the existing CPU checks for every proposed edit and r
 **Done when.** The BYO-key frontier adapter stays 100% inactive by default (zero sockets), requires explicit user consent and passing Item `893` redaction before any outbound request, and verifies every edit through the same CPU Ghost Diff and KiCad DRC loop as local models.
 
 **Kill criterion.** Stop immediately if any default code path opens a network socket, transmits unredacted board data without explicit consent, bypasses CPU Ghost Diff/DRC verification, or writes an API key to disk logs or project files.
+
+### 1056. Show transient EM fields as animated arrows in 3D
+
+**Status:** open
+
+**Depends on.** 1048.
+
+**Scope.** Inspect field direction and magnitude over time.
+
+**Done when.** Check arrow direction, units and playback against a known field sequence. Keep the source data unchanged.
+
+### 1057. Import SVG board art and shape traces along a guide spline
+
+**Status:** open
+
+**Depends on.** 1048.
+
+**Scope.** Validate the supported SVG subset and check copper clearance before applying edits.
+
+**Done when.** Verify exact undo and no new KiCad DRC violations or opens on the artwork and bus fixtures. Reject unsupported inputs.
+
+### 1058. Add chord menus, area zoom, clearance display and refill cancellation
+
+**Status:** open
+
+**Depends on.** 1050.
+
+**Scope.** Show key choices and routing clearances at the cursor. Allow cancellation between zones.
+
+**Done when.** Verify zoom bounds, clearance parity, undo and cancellation without partial edits.
+
+### 1059. Offer automatic software update checks only after opt-in
+
+**Status:** open
+
+**Depends on.** 137, 286, 1054.
+
+**Scope.** Keep checks off by default. Require a configured HTTPS feed and trusted signing key. Verify the signed manifest, version, size and digest before staging. Require user approval for installation after exit.
+
+**Done when.** Trace zero network calls by default and when disabled by policy. Reject invalid signatures and downgrades. Preserve unsaved edits and the installed version on failure.
+
+### 1060. Investigate a reduction of at least 24× in full EM solves
+
+**Status:** open
+
+**Depends on.** 999.
+
+**Scope.** Compare adaptive geometry selection and tighter independently justified error bounds with the item 999 model. Keep the same frequency band, tolerance and blind set. Use the full solver outside certified regions.
+
+**Tests.** Reproduce the reported six-solve baseline on 96 blind geometries at 256 frequencies each. Freeze the sample selection rule before scoring. Never use blind reference data to fit or tune. Report reference validation solves separately for both methods. Test high-Q resonances, out-of-cell queries, causality, stability and passivity between frequencies. Distinguish sampled agreement from certification.
+
+**Done when.** Demonstrate at least 24× fewer full solves than direct evaluation, with zero unflagged misses and no loss of certified coverage. For 96 geometries this permits at most four full solves, including all fitting, bound estimation, refinement and fallback calls.
+
+**Kill criterion.** Reject any candidate that misses a resonance, violates passivity, stability or causality, or understates observed error. If the target is missed, report the best valid solve count and retain item 999. Make no timing claim from solve counts.
 
 ## 5. Findings for later stages, and left out on purpose
 

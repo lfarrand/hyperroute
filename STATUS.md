@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**1 January 2027 · Items 1056 to 1060.** Track the four pending desktop changes and investigate reducing full EM solves from six to at most four for the same 96 geometries (item 1060). The 24× target is unverified.
+
 **1 January 2027 · [StudyPC Slot 5B](bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5b/README.md).** Item 867 closes Phase CT (7 of 7), bringing the plan to 892 of 1,055 done. The slowest of 3,600 measured 3D drag updates took 1.0134 ms. Item 745 detected the seeded delay but still needs individual probe checks. The combined item 853 options lost one KiCad connection each on interf_u and coldfire. Item 998 matched sessions and expansions on 19 boards. Git activity limits the timing evidence and a Codex CPU burst stopped recalibration.
 
 **1 January 2027 · Merge Train 32 Wave 10C-1 (7 completed items: 855, 856, 904, 913, 920, 961, and 973 -> 891 / 1,055 done; Phase DV items 1048–1055 and Decisions 55–56 added).** Wave 10C-1 advances the plan to **1,055 items** with **891 done** (`84.45%`) and **164 not done**: Phase CS items **855** exact dual-LP weighted HPWL placement lower bound, `--roles-from` fixed-role vs free-role A/B placement comparison under KiCad `10.0.9`, and finite-pose local group certifier (`include/kr/placement_compare.hpp`, `src/placement_compare.cpp`, `src/placement_lower_bound.cpp`, `src/placement_closure.cpp`) and **856** opt-in deterministic UCB1 bandit placement routability closure loop (`--place-closure`, `--closure-prior`, `--decap-hold-mm`, `--decap-standoff-mm`), dynamic decoupling hinge, and movable footprint-owned keepouts (`include/kr/placement_closure.hpp`, `src/placement_closure.cpp`, `src/place_route_loop.cpp`, `src/placement_io.cpp`, `2/2` incomplete base fixtures plus `closure-box` closed with `0` new KiCad `10.0.9` DRC violations and `1t == 4t` in [bench/sweeps/2027-01-01_item856-placement-closure/README.md](bench/sweeps/2027-01-01_item856-placement-closure/README.md)); Phase CX items **904** Option A (approved by Lee on `2027-01-01`) inner `power`-layer automatic routing protection by default, outer power-layer reporting in `notes`, plan `"power_layer_allowlist"` grants, and opt-in `--protect-outer-power-layers` (`include/kr/power_layer_route_guard.hpp`, `src/power_layer_route_guard.cpp`, `29/29` benchmark sessions byte-identical at `6,729/7,523` and `5,007,410,822` expansions with `0` new KiCad `10.0.9` DRC violations in [bench/sweeps/2027-01-01_item904-power-layer-guard/README.md](bench/sweeps/2027-01-01_item904-power-layer-guard/README.md)) and **913** resumable state-verified 9-step First-Board and offline RC-filter SPICE quick-start tutorials inside the setup wizard (`include/kr/gui_tutorial_engine.hpp`, `src/gui_tutorial_engine.cpp`, `src/gui_onboarding_wizard.cpp`, `0` network calls); Phase DA item **920** streaming `hyperroute-ai-worker` NDJSON token and live tool-progress pills, instant `Esc`/Stop cancellation preserving verified net-check citations and cancelling sandboxed `ngspice` (`include/kr/external_spice_adapter.hpp`, `src/external_spice_adapter.cpp`), and speculative hover Ghost Diff pre-computation (`src/ai_native_worker_main.cpp`, `src/gui_ai_worker.cpp`, `src/gui_local_ai_panel.cpp`, keeping Item `815` Ghost Review and Item `906` SPICE sandbox intact); Phase DE item **961** physical-noise-aware firmware activity and precision ADC quiet-window co-scheduler verified against native SPICE (`include/kr/adc_quiet_scheduler.hpp`, `src/adc_quiet_scheduler.cpp`, `>= 12 dB` sampling error reduction, `1t == 4t`); and Phase DH item **973** proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions, actuator safety, and fail-closed masking of unknown BSDL cells (`include/kr/boundary_scan_ict_proof.hpp`, `src/boundary_scan_ict_proof.cpp`, `src/bsdl.cpp`, `src/hw_fw_fpga_cosynth.cpp`). Also adds Lee's `2027-01-01` desktop UX audit items **1048 to 1055** (**Wave 73 / Phase DV**, `status: open`) plus **Decisions 55 and 56** (Altium-style default hotkeys, menus, and saturated layer palette with KiCad and HyperRoute Classic presets selectable; explicit off-by-default BYO-key frontier LLM adapter gated by consent and Item `893` redaction), opens `KR_CDT_FIXTURES` output files in binary mode for cross-platform LF parity in `tests/test_topological_cdt_router.cpp`, and synchronizes all six new CLI/GUI options (`--protect-outer-power-layers`, `--roles-from`, `--place-closure`, `--closure-prior`, `--decap-hold-mm`, `--decap-standoff-mm`) across `src/gui_options.cpp`, `docs/CLI_USER_GUIDE.md`/`.pdf` (`457` CLI options), and `docs/GUI_USER_GUIDE.md`/`.pdf` (`449` GUI settings).
@@ -67,15 +69,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1055.
+- Items in the plan: 1060.
 
 - Done: 892.
 
-- Not done: 163.
+- Not done: 168.
 
 - In progress: 45.
 
-- Open: 117.
+- Open: 122.
 
 - Blocked: 1.
 
@@ -3067,6 +3069,18 @@ Beside the waves: item 7 in a separate visible editor session.
     - **1054** Reproducible Windows installer (.msi/.exe) bundling GUI, CLI, AI worker, and libraries with Start Menu shortcuts, optional KiCad file associations, clean uninstaller, and signing/SBOM hooks (follows 137, 785, 1048).
     <!-- 1055 -->
     - **1055** Explicit off-by-default BYO-key frontier LLM adapter in the AI sidebar gated by user consent and item 893 outbound redaction, preserving item 286 offline default and verified Ghost Diff/DRC loop (follows 810, 829, 893, 920, 1021, 1048).
+    <!-- 1056 -->
+    - **1056** Show transient EM fields as animated arrows in 3D (follows 1048).
+    <!-- 1057 -->
+    - **1057** Import SVG board art and shape traces along a guide spline (follows 1048).
+    <!-- 1058 -->
+    - **1058** Add chord menus, area zoom, clearance display and refill cancellation (follows 1050).
+    <!-- 1059 -->
+    - **1059** Offer automatic software update checks only after opt-in (follows 137, 1054).
+
+74. **Wave 74.** Certified EM solve reduction.
+    <!-- 1060 -->
+    - **1060** Investigate a reduction of at least 24× in full EM solves (follows 999).
 
 <!-- plan_graph: end order -->
 
