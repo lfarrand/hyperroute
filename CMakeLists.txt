@@ -566,6 +566,7 @@ add_library(kr_core STATIC
   src/gui_hazard_explorer.cpp
   src/hazard_explorer_cockpit.cpp
   src/hdi_via_structures.cpp
+  src/hdi_via_templates.cpp
   src/ip_export_redactor.cpp
   src/export_redaction.cpp
   src/ipc4761_dfsc_altfit.cpp

@@ -220,6 +220,7 @@ add_executable(kr_tests
   test_power_stage_pours.cpp
   test_ccd_domains.cpp
   test_via_spans.cpp
+  test_hdi_via_templates.cpp
   test_via_stubs.cpp
   test_backdrill.cpp
   test_via_span_congestion.cpp

@@ -6416,6 +6416,31 @@ repeatability, full footprint catalog and both layer counts. In the live CI job
 it runs KiCad DRC with refill and routes an indicator board through HyperRoute's
 native board reader, then checks again for violations and opens.
 
+## Interactive HDI transitions (item 882)
+
+`include/kr/hdi_via_templates.hpp` and `src/hdi_via_templates.cpp` define the
+`HdiViaTemplates` library. The version 1 JSON format stores named templates
+in key order. Each template has one land size, drill size, clearance and signed
+step vector. The physical layer pair sets the number of hops. The resolver
+checks the press count and each adjacent laser step in `HdiLaminationGraph`.
+It supports 8, 10 and 12 copper layers. It cannot substitute a mechanical drill
+for a missing laser operation. The fabrication audit still requires coupon evidence.
+
+`HdiLayerSwitcher` expands the ordered hops into native edits and clearance shapes.
+Each stagger adds a link on the common layer. A pair repeats the full path on
+the other signal and at two positions symmetric about the pair midpoint.
+The preview checks the candidate in file coordinates on a copy of the canvas
+layout. It applies the stack and stagger limits in `via_spans.cpp`, the board
+and fabricator permissions for VIPPO, the project limits, and the clearance
+and connectivity checks for all affected nets. Each terminal needs existing
+copper. A zone outline alone cannot supply a return contact.
+
+`src/gui_app.cpp` shows the clearance shapes for the current contact.
+`GuiInteractiveRouter::preview_vias` in `src/gui_interactive_router.cpp` clears
+the previous draft before each new selection. A failed selection leaves no edit.
+The controller checks the document revision and the board, project and rule
+bytes before it submits the complete edit set as one `GuiCommand`.
+
 ## HDI coupon evidence
 
 `HdiLaminationGraph` starts with a core press. Each sequential press adds a mirrored

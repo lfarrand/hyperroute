@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
 #include "tdr_fixture.hpp"
+#include "hdi_template_fixture.hpp"
 #include <algorithm>
 #include <chrono>
 #include <cstdlib>
@@ -1676,6 +1677,45 @@ TEST_CASE_METHOD(Workspace, "Join a live host and replay its routes in the GUI",
     CHECK(app.pcb().board().raw_text == host.view().board);
 }
 #endif
+
+TEST_CASE_METHOD(Workspace, "Place one HDI structure from the canvas and switch layers", "[gui_workspace][hdi882]") {
+    const WorkspaceTemp temp;
+    const auto file = temp.dir / "template.kicad_pcb";
+    const bool pair = GENERATE(false, true);
+    const auto kind = pair ? krtest::HdiKind::DifferentialWithReturnVias : krtest::HdiKind::StaggeredMicrovia;
+    const auto original = krtest::hdi_fixture(8, kind);
+    REQUIRE(std::ofstream(file, std::ios::binary) << original);
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    const auto path = file.u8string();
+    io.AddInputCharactersUTF8(reinterpret_cast<const char*>(path.c_str()));
+    frame();
+    tap("##SidebarScroll", "Open");
+    const auto& view = app.pcb();
+    REQUIRE(view.board().raw_text == original);
+    tap("##Board2D", "Route");
+    tap("##Board2D", "##RouteTool");
+    const auto list = find_pane("##Combo_00")->WorkRect;
+    const float row = ImGui::GetTextLineHeightWithSpacing();
+    click(list.Min.x + 10, list.Min.y + (pair ? 5.5f : 1.5f) * row);
+    tap("##Board2D", "To layer");
+    tap("##Combo_00", "In2.Cu");
+    const auto canvas = find_pane("##Board2D")->WorkRect;
+    const auto pixel = view.camera().screen({8000, 5000});
+    const float x = canvas.Min.x + float(pixel.x), y = canvas.Max.y + float(pixel.y - view.camera().size.y);
+    io.AddMousePosEvent(x, y);
+    frame();
+    CHECK(view.board().raw_text == original);
+    click(x, y);
+    REQUIRE(view.board().vias.size() == (pair ? 8 : 2));
+    CHECK(view.active() == 2);
+    const auto edited = view.board().raw_text;
+    tap("##SidebarScroll", "Undo");
+    CHECK(view.board().raw_text == original);
+    tap("##SidebarScroll", "Redo");
+    CHECK(view.board().raw_text == edited);
+}
 }  // namespace
 
 TEST_CASE_METHOD(Workspace, "Studio dock shows only the latest revision and cancels a still", "[873][gui_workspace]") {

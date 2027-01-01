@@ -1376,6 +1376,60 @@ static skew limits. Use `hyperroute.phase_limit_ps.DATA_P` or
 Use a positive window length and nonnegative limits. The bars give guidance
 only. Check the completed pair before release.
 
+### Stamp an HDI via structure
+
+Use this tool to join existing copper on an 8-, 10- or 12-layer board.
+Get the process limits from the fabricator. Set one board property named
+`HdiTemplates` to a JSON object. This example gives four templates.
+The dimensions are in nanometers. Replace them with the approved values.
+
+```json
+{
+  "schema_version": 1, "build": "2+N+2", "presses": 2, "max_stack": 2,
+  "min_stagger_nm": 500000, "width_nm": 200000,
+  "ipc4761_vii": false, "reference": "GND",
+  "templates": {
+    "A": {"kind": "stack", "diameter_nm": 400000, "drill_nm": 150000,
+          "antipad_nm": 300000, "step_nm": [0,0], "mate_nm": [0,0], "return_nm": [0,0]},
+    "B": {"kind": "stagger", "diameter_nm": 400000, "drill_nm": 150000,
+          "antipad_nm": 300000, "step_nm": [600000,0], "mate_nm": [0,0], "return_nm": [0,0]},
+    "C": {"kind": "vippo", "diameter_nm": 400000, "drill_nm": 150000,
+          "antipad_nm": 300000, "step_nm": [0,0], "mate_nm": [0,0], "return_nm": [0,0]},
+    "D": {"kind": "pair", "diameter_nm": 400000, "drill_nm": 150000,
+          "antipad_nm": 300000, "step_nm": [0,0], "mate_nm": [0,2000000], "return_nm": [0,-2000000]}
+  }
+}
+```
+
+1. In **Local Board**, show the source layer. Select **Route**.
+2. Change **Track** to **HDI Auto**. The tool tries single-signal templates in name order.
+   To limit the choice, select **HDI Stack**, **HDI Stagger**, or **VIPPO**.
+   For two signals and two return paths, select **HDI Pair**.
+3. Select **To layer**. Point to a pad, via, or track end on the source layer.
+   For a pair, point to the positive signal. Check the template name, via count,
+   links, and clearance circles. Press Esc to cancel.
+4. Click once to place all the vias and links. The destination layer becomes active.
+   **Undo** and **Redo** apply to the complete structure.
+5. Save the board. Refill the zones in KiCad and run the design rule check.
+
+Use `1+N+1`, `2+N+2`, `3+N+3`, or `any` for the build. Only `any` permits laser
+drilling through the center gap. Each hop crosses one gap. The tool refuses a
+missing laser step or too many sequential presses. Set `max_stack` to the permitted
+number of filled microvias at one position. Set `width_nm` to the dogbone width.
+Use integer X and Y offsets. Positive Y points down. `step_nm` moves each successive
+via from front to back. The tool reverses the step for travel toward the front.
+
+For VIPPO, center one end on a surface mount pad. Set `ipc4761_vii` to `true` only
+if the fabricator permits IPC-4761 Type VII. Also set the separate board property
+`HdiVIPPO` to `allow`. The example keeps VIPPO disabled. A board prohibition takes priority.
+
+For a pair, measure `mate_nm` and `return_nm` from the positive signal. The second
+return is at `mate_nm` minus `return_nm`. Both returns use the `reference` net.
+All four paths must touch copper at both ends. The check uses existing zone
+fills for contact. It reserves the plane outlines and respects their windows.
+The `antipad_nm` value is a minimum edge clearance to other nets. The tool checks
+the available space. It does not cut a plane or change the zone rules.
+
 ### Automated screenshots and options
 
 Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.

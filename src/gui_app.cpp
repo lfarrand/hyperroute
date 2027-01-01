@@ -1548,8 +1548,10 @@ void GuiApp::sync_document_view(bool reset) {
     route_request_.corners.clear();
     route_status_.clear();
     trunk_ = {};
+    hdi_preview_.reset();
     if (reset) {
         routing_ = trunk_mode_ = false;
+        hdi_mode_ = 0;
 #ifdef KR_HAS_CONCURRENT_LAN
         lan_peer_.reset();
         lan_host_.reset();
@@ -2015,6 +2017,8 @@ void GuiApp::render_lan() {
                     lan_paused_ = false;
                     route_pair_ = route_request_.arc = false;
                     route_mode_ = 0;
+                    hdi_mode_ = 0;
+                    hdi_preview_.reset();
                     sync_document_view(false);
                     apply();
                 }
@@ -2222,9 +2226,11 @@ void GuiApp::render_canvas(float width, float height) {
     if (single || bundle || ImGui::IsKeyPressed(ImGuiKey_Escape) || document_.preview() || document_.view_only()) {
         trunk_ = {};
         route_.reset();
+        hdi_preview_.reset();
         route_request_.corners.clear();
         route_status_.clear();
-        if (document_.preview() || document_.view_only()) routing_ = trunk_mode_ = false;
+        if (document_.preview() || document_.view_only() || (hdi_mode_ && ImGui::IsKeyPressed(ImGuiKey_Escape)))
+            routing_ = trunk_mode_ = false;
     }
     ImGui::EndDisabled();
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
@@ -2238,6 +2244,32 @@ void GuiApp::render_canvas(float width, float height) {
     if (tdr_.view || tdr_.worker.valid() || !tdr_.overlay_error.empty()) tdr_.toolbar();
     else ImGui::TextDisabled("0 resets angle  /  Shift + drag measures");
     if (routing_) {
+#ifdef KR_HAS_CONCURRENT_LAN
+        ImGui::BeginDisabled(bool(lan_peer_));
+#endif
+        ImGui::SetNextItemWidth(135 * ui_scale());
+        if (ImGui::Combo("##RouteTool", &hdi_mode_, "Track\0HDI Auto\0HDI Stack\0HDI Stagger\0VIPPO\0HDI Pair\0")) {
+            route_.reset();
+            hdi_preview_.reset();
+            route_request_.corners.clear();
+            route_status_.clear();
+        }
+#ifdef KR_HAS_CONCURRENT_LAN
+        ImGui::EndDisabled();
+#endif
+        ImGui::SameLine();
+    }
+    if (routing_ && hdi_mode_) {
+        const auto layers = pcb_.board().copper_layer_names();
+        if (hdi_to_ == pcb_.active()) hdi_to_ = pcb_.active() == 0 ? 1 : 0;
+        ImGui::SetNextItemWidth(110 * ui_scale());
+        if (ImGui::BeginCombo("To layer", hdi_to_ < layers.size() ? layers[hdi_to_].c_str() : "Select")) {
+            for (std::size_t i = 0; i < layers.size(); ++i)
+                if (i != pcb_.active() && ImGui::Selectable(layers[i].c_str(), hdi_to_ == i)) hdi_to_ = i;
+            ImGui::EndCombo();
+        }
+        ImGui::TextUnformatted(route_status_.empty() ? "Point to a contact. Click to place all vias." : route_status_.c_str());
+    } else if (routing_) {
 #ifdef KR_HAS_CONCURRENT_LAN
         ImGui::BeginDisabled(bool(lan_peer_));
 #endif
@@ -2531,13 +2563,51 @@ void GuiApp::render_canvas(float width, float height) {
             const auto& layer = pcb_.layers()[pcb_.active()];
             const auto cursor = pcb_.camera().world(pixel);
             const auto anchor = route_anchor(pcb_.board(), layer, cursor, 10 / pcb_.camera().scale,
-                                             route_ ? route_->start().net : "");
+                                             route_ && !hdi_mode_ ? route_->start().net : "");
             const auto target = anchor ? anchor->point : cursor;
             try {
                 if (!pcb_.visible(pcb_.active())) throw std::invalid_argument("Show the active layer.");
-                if (!route_ && route_click && anchor)
+                if (hdi_mode_ && route_hover && anchor) {
+                    if (hdi_to_ >= pcb_.board().copper_layer_names().size())
+                        throw std::invalid_argument("Select a destination layer.");
+                    // Keep the checked edit while the cursor stays on the same contact.
+                    if (!hdi_preview_ || hdi_preview_->from != pcb_.active() || hdi_preview_->to != hdi_to_ ||
+                        !route_ || route_->start().net != anchor->net || norm(route_->start().point - target) >= kZeroGap) {
+                        hdi_preview_.reset();
+                        std::optional<ViaStructureKind> kind;
+                        if (hdi_mode_ > 1) kind = static_cast<ViaStructureKind>(hdi_mode_ - 2);
+                        const bool pair = kind == ViaStructureKind::DifferentialWithReturnVias;
+                        route_.emplace(document_.snapshot(), *anchor, pair);
+                        hdi_preview_ = HdiPreview{pcb_.active(), hdi_to_,
+                                                  route_->preview_vias(layer, pcb_.layers()[hdi_to_], kind)};
+                    }
+                    const auto& stamp = hdi_preview_->stamp;
+                    route_status_ = stamp.id + "  " + std::to_string(stamp.edits.add_vias.size()) + " vias";
+                    const auto color = to_imu32(tokens_.accent_secondary_fg);
+                    for (const auto& o : stamp.occupied) {
+                        if (norm(o.a_um - o.b_um) > 0)
+                            capsule(Shape::capsule(o.a_um, o.b_um, o.radius_um), color);
+                        else {
+                            capsule(Shape::circle(o.a_um, o.radius_um), color);
+                            draw->AddCircle(point(o.a_um), static_cast<float>((o.radius_um + o.clearance_um) *
+                                            pcb_.camera().scale), color);
+                        }
+                    }
+                    if (route_click) document_action([&] {
+                        const auto from = pcb_.active();
+                        hdi_preview_.reset();
+                        route_->commit(document_);
+                        pcb_.activate(hdi_to_);
+                        pcb_.show(hdi_to_, true);
+                        hdi_to_ = from;
+                    });
+                } else if (hdi_mode_) {
+                    hdi_preview_.reset();
+                    route_.reset();
+                    route_status_.clear();
+                } else if (!route_ && route_click && anchor)
                     route_.emplace(document_.snapshot(), *anchor, route_pair_, 4);
-                if (route_) {
+                if (route_ && !hdi_mode_) {
                     const auto size_um = route_->dimensions(layer);
                     std::ostringstream status;
                     status << route_->start().net << "  " << layer << "  Width " << size_um.width_um << " um";

@@ -405,6 +405,21 @@ const KiCadEditSet& GuiInteractiveRouter::preview(const std::string& layer, Vec2
     return *draft_;
 }
 
+ViaStamp GuiInteractiveRouter::preview_vias(const std::string& from, const std::string& to,
+                                             std::optional<ViaStructureKind> kind) {
+    reject();
+    const auto lib = HdiViaTemplates::from_board(model_.pcb);
+    const auto& b = layout_.board;
+    const ViaOffset cursor{static_cast<int>(std::round(start_.point.x * 1000)),
+                           static_cast<int>(std::round(start_.point.y * 1000))};
+    LayerSwitch request{b.layer_index(from), b.layer_index(to), cursor, start_.net, mate_, lib.reference, kind};
+    auto options = model_.options();
+    options.threads = threads_;
+    auto stamp = lib.preview(model_.pcb, layout_, model_.rules.board_rules, options, request);
+    draft_ = stamp.edits;
+    return stamp;
+}
+
 void GuiInteractiveRouter::commit(GuiDocument& document) {
     const auto current = document.snapshot().design;
     if (!draft_ || document.revision() != revision_ || current->board != source_->board ||
@@ -412,7 +427,12 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
         throw std::logic_error("Start the route again.");
     auto edits = std::move(*draft_);
     draft_.reset();
-    verify_edits(edits, copper_.get());
+    // The HDI preview checked the complete writeback on this revision.
+    if (edits.add_vias.empty()) verify_edits(edits, copper_.get());
+    publish(document, std::move(edits));
+}
+
+void GuiInteractiveRouter::publish(GuiDocument& document, KiCadEditSet edits) {
     GuiCommand command;
     command.base_revision = revision_;
     command.edits = std::move(edits);

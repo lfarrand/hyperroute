@@ -11,6 +11,7 @@
 #include "kr/dynamic_phase_hud.hpp"
 #include "kr/gui_document.hpp"
 #include "kr/incremental_copper_healer.hpp"
+#include "kr/hdi_via_templates.hpp"
 #include "kr/layer_impedance_preview.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/pns_shove.hpp"
@@ -42,11 +43,15 @@ public:
     const KiCadEditSet& preview(const std::string& layer, Vec2 end, const CanvasRoute& request);
     const zone::IncrementalCopperHealer* copper() const { return draft_ ? copper_.get() : nullptr; }
     const RouteTimingHud& timing() const { return timing_; }
+    ViaStamp preview_vias(const std::string& from, const std::string& to,
+                          std::optional<ViaStructureKind> kind = {});
+    void reject() { draft_.reset(); }
     void commit(GuiDocument& document);
     // Check the complete set of session tracks against the initial board.
     std::string checked_tracks(std::vector<KiCadSegment> tracks, zone::IncrementalCopperHealer& healer) const;
 
 private:
+    void publish(GuiDocument& document, KiCadEditSet edits);
     std::uint64_t revision_;
     std::shared_ptr<const GuiDesign> source_;
     RouteAnchor start_;

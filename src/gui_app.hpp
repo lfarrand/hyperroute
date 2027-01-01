@@ -287,6 +287,13 @@ private:
         std::string layer, error;
     } trunk_;
     int route_mode_ = 0;
+    int hdi_mode_ = 0;
+    std::size_t hdi_to_ = 1;
+    struct HdiPreview {
+        std::size_t from, to;
+        ViaStamp stamp;
+    };
+    std::optional<HdiPreview> hdi_preview_;
     CanvasRoute route_request_;
     std::optional<GuiInteractiveRouter> route_;
     std::string route_status_;
