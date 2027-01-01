@@ -1244,7 +1244,8 @@ The canvas moves tracks. Vias and parts stay fixed during a shove.
 An editor that moves a via or a part can pass the changed board to
 `zone::IncrementalCopperHealer::update`. Include all lands and drills.
 Use `InstanceRule` with the zone, pad or stroke index in that snapshot.
-Use a separate rule for each via land. Select solid, thermal or isolated
+Use a separate rule for each via land. A pad setting takes precedence
+over the zone setting. Select solid, thermal or isolated
 copper. For relief, use two or four spokes and an angle in steps of
 45 degrees. Give widths, gaps and clearances in nanometres. A smaller
 clearance than the input floor stops the edit. These API settings affect

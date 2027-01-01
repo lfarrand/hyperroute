@@ -68,8 +68,13 @@ std::string fixture(const char* path = "interactive-866.kicad_pcb") {
     return {std::istreambuf_iterator<char>(file), {}};
 }
 
-TEST_CASE_METHOD(Files, "Heal both copper layers and commit the route in one step", "[canvas866][heal878]") {
-    const auto text = fixture("interactive-878.kicad_pcb");
+TEST_CASE_METHOD(Files, "Heal two or four copper layers and commit the route in one step", "[canvas866][heal878]") {
+    auto text = fixture("interactive-878.kicad_pcb");
+    const bool inner = GENERATE(false, true);
+    if (inner) {
+        text.insert(text.find("(2 \"B.Cu\""), "(4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) ");
+        text.insert(text.find("\"B.Cu\"", text.find("(zone ")), "\"In1.Cu\" \"In2.Cu\" ");
+    }
     open(text);
     GuiInteractiveRouter router(doc.snapshot(), start, false, 4);
     CHECK_FALSE(router.copper());
@@ -85,9 +90,9 @@ TEST_CASE_METHOD(Files, "Heal both copper layers and commit the route in one ste
     router.preview("F.Cu", finish, q);
     const auto& h = *router.copper();
     CHECK(h.fills() == zone::refill_zones(h.board()));
-    REQUIRE(h.fills().size() == 2);
+    REQUIRE(h.fills().size() == (inner ? 4 : 2));
     CHECK(partial[0] != h.fills()[0]);
-    CHECK(partial[1].islands == h.fills()[1].islands);
+    for (std::size_t i = 1; i < partial.size(); ++i) CHECK(partial[i].islands == h.fills()[i].islands);
     CHECK_FALSE(doc.can_undo());
     router.commit(doc);
     CHECK_FALSE(router.copper());

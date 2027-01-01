@@ -216,7 +216,8 @@ TEST_CASE("Measure each copper edit on the four split layers", "[.][heal878_late
     for (std::size_t i = 0; i < times.size(); ++i)
         std::cout << 1 + i / 54 << ',' << i % 54 << ',' << times[i] << '\n';
     std::sort(times.begin(), times.end());
-    std::cout << "Copper edits (ms) min " << times.front() << " median " << times[times.size() / 2]
+    const double median = (times[(times.size() - 1) / 2] + times[times.size() / 2]) / 2;
+    std::cout << "Copper edits (ms) min " << times.front() << " median " << median
               << " max " << times.back() << " over 16 ms " << std::count_if(times.begin(), times.end(),
                      [](double t) { return t >= 16; }) << '\n';
     CHECK(times.back() < 16);
