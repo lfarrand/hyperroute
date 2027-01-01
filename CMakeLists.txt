@@ -1123,10 +1123,11 @@ add_library(kr_ai_native STATIC src/ai_native_worker_protocol.cpp)
 target_link_libraries(kr_ai_native PUBLIC kr_worker_io)
 add_executable(hyperroute-ai-worker
   src/ai_native_worker_main.cpp
+  src/ai_engineering_rpc.cpp
   src/ai_kv_offload_manager.cpp
   src/ai_kv_quant_planner.cpp
   src/ai_moe_offload_planner.cpp)
-target_link_libraries(hyperroute-ai-worker PRIVATE kr_ai_native)
+target_link_libraries(hyperroute-ai-worker PRIVATE kr_ai_native kr_core)
 if(WIN32)
   target_compile_definitions(kr_ai_native PRIVATE _WIN32_WINNT=0x0A00)
   target_compile_definitions(hyperroute-ai-worker PRIVATE _WIN32_WINNT=0x0A00)

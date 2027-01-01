@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_native_worker_protocol.hpp"
 #include "strict_json.hpp"
+#include "kr/ai_tool_reasoning_loop.hpp"
 #include "kr/input_sha256.hpp"
 
 #include <cstdlib>
@@ -44,7 +45,7 @@ using Value = detail::JsonValue;
 using Kind = Value::Kind;
 constexpr std::array ops{"probe_capabilities", "load_model", "infer_stream", "cancel",
                          "onnx_score",         "self_test",  "shutdown", "prewarm_board",
-                         "load_vision", "infer_vision", "evict_kv", "restore_kv"};
+                         "load_vision", "infer_vision", "evict_kv", "restore_kv", "engineering"};
 constexpr std::array events{"capabilities", "loaded", "token", "done", "score", "self_test", "shutdown", "error"};
 
 void check(bool ok) {
@@ -331,7 +332,18 @@ std::string encode(const Request& r) {
         out += ",\"pack_path\":" + quote(r.pack_path) + ",\"sha256\":" + quote(r.sha256);
     if (r.strict_fp32) out += ",\"strict_fp32\":true";
     if (r.op == Operation::onnx_score && r.int8_qdq) out += ",\"int8_qdq\":true";
-    if (r.op == Operation::evict_kv || r.op == Operation::restore_kv) {
+    if (r.op == Operation::engineering) {
+        out += ",\"prompt\":" + quote(r.prompt) + ",\"snapshot\":" + quote(r.snapshot) +
+               ",\"max_steps\":" + std::to_string(r.max_steps);
+        if (!r.replay.empty()) {
+            out += ",\"replay\":[";
+            for (const auto& frame : r.replay) {
+                if (out.back() != '[') out += ',';
+                out += quote(frame);
+            }
+            out += ']';
+        }
+    } else if (r.op == Operation::evict_kv || r.op == Operation::restore_kv) {
         out += ",\"board_sha256\":" + quote(r.board_sha256) + ",\"slot_id\":" + std::to_string(r.slot_id);
         if (r.op == Operation::evict_kv) out += ",\"storage\":" + quote(r.storage);
     } else if (r.op == Operation::load_model) {
@@ -421,7 +433,26 @@ Request decode_request(std::string_view line, std::string* request_id, bool* unk
         r.pack_path = f.str("pack_path", "");
         r.sha256 = f.str("sha256", "");
     }
-    if (r.op == Operation::load_model) {
+    if (r.op == Operation::engineering) {
+        r.prompt = f.str("prompt");
+        r.snapshot = f.str("snapshot");
+        for (const auto& field : f.root.obj_val) {
+            const auto& name = field.first;
+            check(name == "protocol_version" || name == "op" || name == "id" || name == "request_id" ||
+                  name == "snapshot" || name == "prompt" || name == "max_steps" || name == "replay");
+        }
+        check(!r.id.empty() && !r.prompt.empty() && r.prompt.size() <= 16384 && !r.snapshot.empty());
+        r.board_sha256 = input_sha256(r.snapshot);
+        r.max_steps = f.integer("max_steps", 1, static_cast<int>(ai_reasoning::hard_step_limit), 6);
+        if (f.root.obj_val.contains("replay")) {
+            const auto& frames = f.field("replay", Kind::Array).arr_val;
+            check(!frames.empty() && frames.size() <= static_cast<std::size_t>(r.max_steps));
+            for (const auto& frame : frames) {
+                check(frame.kind == Kind::String && frame.str_val.size() <= 512);
+                r.replay.push_back(frame.str_val);
+            }
+        }
+    } else if (r.op == Operation::load_model) {
         r.kv_type = f.str("kv_type", "f16");
         check(r.kv_type == "f16" || r.kv_type == "q8_0" || r.kv_type == "q4_0");
         if (f.root.obj_val.contains("flash_attn")) r.flash_attn = f.flag("flash_attn");
@@ -584,6 +615,9 @@ std::string encode(const Response& r) {
         out += boolean(r.missing_input_refused);
         break;
     case Event::done:
+        if (!r.engineering_answer.empty())
+            out += ",\"engineering_answer\":" + quote(r.engineering_answer) +
+                   ",\"snapshot_sha256\":" + quote(r.snapshot_sha256);
         out += ",\"kv_cache_hit\":";
         out += boolean(r.kv_cache_hit);
         out += ",\"cancelled\":";
@@ -680,6 +714,12 @@ Response decode_response(std::string_view line) {
         r.missing_input_refused = f.flag("missing_input_refused");
         break;
     case Event::done:
+        if (f.root.obj_val.contains("engineering_answer")) {
+            r.engineering_answer = f.str("engineering_answer");
+            r.snapshot_sha256 = f.str("snapshot_sha256");
+            check(!f.flag("cancelled") && !r.engineering_answer.empty() && r.snapshot_sha256.size() == 64 &&
+                  r.snapshot_sha256.find_first_not_of("0123456789abcdef") == std::string::npos);
+        }
         r.kv_cache_hit = f.flag("kv_cache_hit");
         r.cancelled = f.flag("cancelled");
         r.reused_tokens = f.integer("reused_tokens", 0, 131072);
@@ -1065,7 +1105,11 @@ struct NativeWorkerClient::Process {
         char* argv[] = {name, sandbox, nullptr, nullptr, nullptr};
         if (fixture) argv[2] = mode;
         if (chat_user) argv[fixture ? 3 : 2] = chat;
-        char* env[] = {nullptr};
+        // Pass only the host scratch directory and fixed solver locations.
+        // Do not inherit the shell search path or runtime loader variables.
+        std::string tmp = "TMPDIR=" + fs::temp_directory_path().string();
+        char paths[] = "PATH=/usr/bin:/usr/local/bin:/opt/homebrew/bin";
+        char* env[] = {tmp.data(), paths, nullptr};
         io(posix_spawn(&pid, path.c_str(), &actions, &attr, argv, env) == 0);
     }
     ~Process() {
@@ -1099,6 +1143,18 @@ NativeWorkerClient::NativeWorkerClient(const std::filesystem::path& path, bool f
 NativeWorkerClient::~NativeWorkerClient() = default;
 
 void NativeWorkerClient::send(const Request& r) { send_line(encode(r)); }
+void NativeWorkerClient::send_engineering(std::string id, std::string question, std::string snapshot,
+                                          int max_steps, std::vector<std::string> replay) {
+    Request r;
+    r.op = Operation::engineering;
+    r.id = std::move(id);
+    r.prompt = std::move(question);
+    r.snapshot = std::move(snapshot);
+    r.max_steps = max_steps;
+    r.replay = std::move(replay);
+    send(r);
+}
+
 void NativeWorkerClient::send_line(std::string_view line) {
     io(child_ != nullptr);
     check(line.size() <= max_line && line.find_first_of("\r\n") == line.npos);

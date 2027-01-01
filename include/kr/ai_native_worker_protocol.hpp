@@ -17,7 +17,7 @@ inline constexpr int protocol_version = 1;
 inline constexpr std::size_t max_line = 1 << 20;
 
 enum class Operation { probe_capabilities, load_model, infer_stream, cancel, onnx_score, self_test, shutdown,
-                       prewarm_board, load_vision, infer_vision, evict_kv, restore_kv };
+                       prewarm_board, load_vision, infer_vision, evict_kv, restore_kv, engineering };
 enum class Event { capabilities, loaded, token, done, score, self_test, shutdown, error };
 
 struct NamedTensor {
@@ -34,6 +34,10 @@ struct Request {
     int context_size = 4096, kv_slots = 1;
     std::string board_sha256, prompt, grammar;
     int max_tokens = 256;
+    // Only the host supplies the snapshot and optional replay frames.
+    std::string snapshot;
+    int max_steps = 6;
+    std::vector<std::string> replay;
     std::vector<float> features;
     std::vector<NamedTensor> tensors;
     int speculative_k = 4; // zero selects target-only decoding
@@ -85,6 +89,7 @@ NpuInfo npu_policy(bool xdna2, bool strict_fp32);
 struct Response {
     Event event = Event::error;
     std::string id, error, token, backend, locality;
+    std::string engineering_answer, snapshot_sha256;
     bool sandbox_enforced = false, fixture = false, llamacpp = false, onnxruntime = false;
     std::vector<std::string> devices;
     bool chat_user = false, model_loaded = false;
@@ -120,6 +125,8 @@ class NativeWorkerClient {
     NativeWorkerClient& operator=(const NativeWorkerClient&) = delete;
 
     void send(const Request&);
+    void send_engineering(std::string id, std::string question, std::string snapshot,
+                          int max_steps = 6, std::vector<std::string> replay = {});
     void send_line(std::string_view);
     // One reader. A timeout preserves any partial frame. EOF and I/O failures throw.
     std::optional<Response> read(std::chrono::milliseconds timeout);

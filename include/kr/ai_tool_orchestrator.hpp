@@ -16,6 +16,8 @@
 #include <variant>
 #include <vector>
 
+namespace kr::ai_worker_proto { struct Request; }
+
 namespace kr::ai {
 
 // Indices are zero-based in this turn's immutable snapshot. Only the host can
@@ -84,12 +86,23 @@ struct EngineeringQuestion {
     bool requires_datasheet = false;
     bool requires_3d_em = false;
 };
+// The index selects the source in this snapshot. Coordinates are in um.
+struct CitationTarget {
+    std::string kind;
+    std::size_t index;
+    std::string ref{}, pin{}, net{}, file{};
+    std::size_t page = 0;
+    std::optional<Vec2> position{};
+    std::optional<Box> bounds{};
+};
 struct EngineeringEvidence {
     std::size_t grant;  // Index into EngineeringQuestion::grants.
     std::string tool;
     ai_reasoning::Facts facts;
     std::vector<std::string> citations;
+    std::vector<CitationTarget> targets{};
 };
+bool verified_targets(const EngineeringEvidence&, const EngineeringHost&, const EngineeringCall&);
 struct EngineeringAnswer {
     std::size_t steps = 0;
     bool abstained = true;
@@ -108,5 +121,9 @@ public:
     using Decode = std::function<std::string(std::string_view prompt, std::string_view gbnf)>;
     static EngineeringAnswer run(const EngineeringQuestion&, const EngineeringHost&, const Decode&);
 };
+
+// Worker only. Parse the host snapshot before calling the decoder.
+EngineeringAnswer run_engineering(const ai_worker_proto::Request&,
+                                  const EngineeringToolOrchestrator::Decode&);
 
 }  // namespace kr::ai

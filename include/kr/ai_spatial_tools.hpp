@@ -21,6 +21,9 @@ struct Snapshot {
     std::string board_sha256;
 };
 
+// Union of the copper bounds on all layers. A pad can have no copper.
+std::optional<Box> pad_bounds(const Pad& pad);
+
 // Shortest planar copper centreline between two board pads on one net.
 // Missing pads, different nets and open circuits have no length.
 std::optional<double> routed_pad_length_um(const Board&, std::size_t from, std::size_t to);
