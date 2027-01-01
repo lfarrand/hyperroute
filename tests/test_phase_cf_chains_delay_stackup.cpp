@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/constraint_workbook.hpp"
+#include "kr/native_board_model.hpp"
+#include "route_checks.hpp"
 #include "kr/diff_channel_audit.hpp"
 #include "kr/diff_pair_router.hpp"
 #include "kr/native_plan.hpp"
@@ -475,6 +477,10 @@ TEST_CASE("CF layer profile supplies the rounded pair, single trace and nominal 
         CHECK(pair.segments_p.front().width_um == g.width_um);
         CHECK(pair.segments_p.front().layer == p.layer);
         CHECK(pair.metrics.target_gap_um == g.gap_um);
+        CHECK(audit_xsignals(read_kicad_pcb(routed), cfg.xsignals, {}, opt).status == "unassessed");
+        ConstraintWorkbook reloaded(blank, rules);
+        REQUIRE(reloaded.commit(reloaded.preview_json(json)));
+        opt.profiles = reloaded.bind_profile("DATA_P", p.layer, p.stack, &intent);
         const auto checked = audit_xsignals(read_kicad_pcb(routed), cfg.xsignals, {}, opt);
         CHECK(checked.status == "pass");
     }
@@ -545,5 +551,206 @@ TEST_CASE("CF editable meanders remeasure the bound path and reject stale timing
     CHECK(changed[0].measured_path->status == "fail");
     CHECK_THROWS_AS(preview_length_pattern({2, design}, pattern.id, edit, timing), std::invalid_argument);
     CHECK(read_length_patterns(saved, timing)[0].measured_path->status == "pass");
+}
+}  // namespace
+
+namespace {
+
+KiCadPcb profile_board(bool inner) {
+    auto text = board_text();
+    text.resize(text.find("(segment"));
+    text += ")";
+    change(text, "(net 2 \"DATA_N\")", "(net 2 \"DATA_N\") (net 3 \"CLK\")");
+    for (auto token : {"(die_length 1)", "(die_delay 2)", "(die_delay 3)", "(die_delay 3)"})
+        change(text, token, "");
+    for (int i = 0; i < 2; ++i) {
+        change(text, "(pad \"1\" smd", R"((pad "3" smd rect (at 0 6) (size 0.4 0.4)
+            (layers "F.Cu") (net 3 "CLK")) (pad 1 smd)");
+    }
+    if (inner) {
+        change(text, "(2 \"B.Cu\" signal)", "(4 \"In1.Cu\" signal) (6 \"In2.Cu\" signal) (2 \"B.Cu\" signal)");
+        while (text.find("(layers \"F.Cu\")") != text.npos)
+            change(text, "(layers \"F.Cu\")", "(layers \"In1.Cu\")");
+    }
+    return read_kicad_pcb(text);
+}
+
+KiCadDesignRules profile_rules() {
+    auto rules = bus_rules();
+    rules.netclass_assignments.push_back({"CLK", {"Bus"}});
+    return rules;
+}
+
+DiffPairIntent data_intent() {
+    DiffPairIntent pair;
+    pair.name = "DATA";
+    pair.net_p = "DATA_P";
+    pair.net_n = "DATA_N";
+    return pair;
+}
+
+LengthMatchOptions clock_group(const SignalTraceProfiles& rates, double target) {
+    LengthMatchOptions options;
+    options.mode = LengthMatchMode::Time;
+    options.xsignal_profiles = rates;
+    auto& group = options.groups.emplace_back();
+    group.name = "clock";
+    group.net_patterns = {"CLK"};
+    group.target_delay_ps = target;
+    group.tolerance_ps = 0.1;
+    return options;
+}
+
+TEST_CASE("One class profile routes and times reloaded traces and pairs", "[profile741][stackup]") {
+    for (const bool inner : {false, true}) {
+        CAPTURE(inner);
+        const auto p = profile_for(inner);
+        const auto board = profile_board(inner);
+        auto rules = profile_rules();
+        ConstraintWorkbook book(board, rules);
+        const auto preview = book.preview_profile(p);
+        INFO(preview.error);
+        REQUIRE(preview.affected_nets == std::set<std::string>{"CLK", "DATA_N", "DATA_P"});
+        REQUIRE(book.commit(preview));
+        const auto saved = book.to_json();
+        const auto single = book.route_profile("CLK", p.layer, p.stack);
+        CHECK(single.board_text == book.route_profile("CLK", p.layer, p.stack, {}, 4).board_text);
+        const auto clock_board = read_kicad_pcb(single.board_text);
+        ConstraintWorkbook loaded(clock_board, rules);
+        REQUIRE(loaded.commit(loaded.preview_json(saved)));
+        const auto pair = loaded.route_profile("DATA_P", p.layer, p.stack, data_intent());
+        const auto both = read_kicad_pcb(pair.board_text);
+        const auto model = make_native_board_for_routing(read_kicad_input(pair.board_text, "reload.kicad_pcb"), rules);
+        RouteResult fixed;
+        fixed.nets.resize(model.board.nets.size());
+        CHECK(verify_routes(model.board, fixed, model.options()).empty());
+        auto rates = single.profiles;
+        rates.insert(pair.profiles.begin(), pair.profiles.end());
+        const auto delays = measure_profile_copper(both, rates, &rules);
+        REQUIRE(delays.size() == 3);
+        const auto pos = both.segments_on_net("DATA_P");
+        const auto neg = both.segments_on_net("DATA_N");
+        REQUIRE_FALSE(pos.empty());
+        REQUIRE_FALSE(neg.empty());
+        const double gap = std::abs(pos.front()->start_um.y - neg.front()->start_um.y) -
+                           (pos.front()->width_um + neg.front()->width_um) / 2;
+        CHECK(gap == Approx(300).margin(0.002));
+        CHECK(loaded.limit("DATA_N", p.layer, "diff_pair_gap").value == gap);
+        for (const auto& [net, delay] : delays) {
+            CAPTURE(net);
+            CHECK(krtest::copper_connected(model.board, fixed, model.board.net_index(net), true));
+            double mm = 0;
+            for (const auto* segment : both.segments_on_net(net)) {
+                CHECK(segment->layer == p.layer);
+                CHECK(segment->width_um == 200);
+                CHECK(loaded.limit(net, p.layer, "width").value == segment->width_um);
+                mm += norm(segment->end_um - segment->start_um) / 1000;
+            }
+            StackupTrace q{p.region, p.layer, p.geometry, p.frequency_hz, 200, 0, net != "CLK", gap};
+            const auto calc = ImpedanceSynthesizer(p.stack).solve(q);
+            CHECK(std::abs(calc.impedance_ohm - (q.differential ? p.zdiff_ohm : p.z0_ohm)) <= p.tolerance_ohm);
+            CHECK(delay.nominal_ps == Approx(mm * calc.delay.ps_per_mm));
+            REQUIRE(delay.weave_range_ps);
+            CHECK(delay.weave_range_ps->first == Approx(mm * (calc.delay.ps_per_mm - 0.02)));
+            CHECK(delay.weave_range_ps->second == Approx(mm * (calc.delay.ps_per_mm + 0.02)));
+        }
+        auto options = clock_group(rates, delays.at("CLK").nominal_ps + 15);
+        const auto matched = match_board_lengths(both, &rules, options);
+        REQUIRE(matched.ok);
+        REQUIRE(matched.modified);
+        const auto& clock = matched.groups.at(0).members.at(0);
+        CHECK(clock.initial_delay_ps == Approx(delays.at("CLK").nominal_ps));
+        const auto tuned = measure_profile_copper(read_kicad_pcb(matched.tuned_pcb_text), rates);
+        CHECK(clock.achieved_delay_ps == Approx(tuned.at("CLK").nominal_ps).margin(0.001));
+        options.groups[0].driver_pin = "J1-3";
+        options.groups[0].receiver_pins = {"U1-3"};
+        const auto branch = match_board_lengths(both, &rules, options);
+        REQUIRE(branch.ok);
+        CHECK(branch.groups.at(0).members.at(0).initial_delay_ps == Approx(delays.at("CLK").nominal_ps));
+        CHECK_THROWS_AS(loaded.route_profile("CLK", p.layer, p.stack), std::invalid_argument);
+    }
+}
+
+TEST_CASE("Profile previews preserve floors and retire stale timing", "[profile741][stackup]") {
+    auto p = profile_for(false);
+    const auto pcb = profile_board(false);
+    auto rules = profile_rules();
+    ConstraintWorkbook book(pcb, rules);
+    REQUIRE(book.commit(book.preview_profile(p)));
+    const auto route = book.route_profile("CLK", p.layer, p.stack);
+    auto copper = read_kicad_pcb(route.board_text);
+    auto options = clock_group(route.profiles, 110);
+    SECTION("material and fixed dimensions") {
+        auto changed = p;
+        changed.stack.library.materials.at("core").dk += 0.04;
+        changed.min_gap_um = changed.max_gap_um = 300;
+        changed.min_width_um = changed.max_width_um = 200;
+        changed.weave_bound_ps_per_mm = 0;
+        REQUIRE(book.commit(book.preview_profile(changed)));
+        CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
+        const auto next = book.route_profile("CLK", p.layer, changed.stack);
+        const auto& delay = next.delays.at("CLK");
+        CHECK_FALSE(delay.weave_range_ps);
+        CHECK(delay.nominal_ps != route.delays.at("CLK").nominal_ps);
+        StackupTrace q{p.region, p.layer, p.geometry, p.frequency_hz, 200};
+        CHECK(delay.nominal_ps == Approx(delay.length_mm * ImpedanceSynthesizer(changed.stack).solve(q).delay.ps_per_mm));
+        REQUIRE(book.undo());
+        CHECK_THROWS_AS(measure_profile_copper(copper, next.profiles), std::invalid_argument);
+        CHECK(book.route_profile("CLK", p.layer, p.stack).delays.at("CLK").nominal_ps == route.delays.at("CLK").nominal_ps);
+        REQUIRE(book.redo());
+        CHECK_THROWS_AS(book.profile("CLK", p.layer, p.stack), std::invalid_argument);
+    }
+    SECTION("pair matrix floor") {
+        ConstraintWorkbook guarded(pcb, rules, {}, {{{"Bus", "clearance", "Bus", p.layer}, 330}});
+        const auto preview = guarded.preview_profile(p);
+        CHECK_FALSE(preview.ok());
+        CHECK(preview.affected_nets.contains("DATA_N"));
+        CHECK_FALSE(guarded.commit(preview));
+        CHECK_FALSE(guarded.preview({{{"Bus", "clearance", "Bus", p.layer}, "100 um"}}).ok());
+    }
+    SECTION("rule and assignment edits") {
+        rules.board_rules.min_track_width_um = 210;
+        CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
+        CHECK_FALSE(ConstraintWorkbook(pcb, rules).preview_json(book.to_json()).ok());
+        rules = profile_rules();
+        rules.netclass_assignments.pop_back();
+        CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
+        REQUIRE(book.commit(book.preview({{{"Bus", "clearance"}, "110 um"}})));
+        CHECK_THROWS_AS(measure_profile_copper(copper, route.profiles), std::invalid_argument);
+    }
+    SECTION("width, layer, material and rate edits") {
+        copper.segments.front().layer = "B.Cu";
+        CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
+        copper.segments.front().layer = p.layer;
+        copper.stackup = p.stack.sample_stackup(copper, p.region, p.frequency_hz);
+        copper.stackup.dielectrics.front().epsilon_r = 5;
+        CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
+        copper.stackup = {};
+        options.xsignal_profiles.begin()->second.ps_per_mm += 0.1;
+        CHECK_FALSE(match_board_lengths(copper, &rules, options).ok);
+        XSignalTuneOptions x;
+        x.profiles = options.xsignal_profiles;
+        CHECK_FALSE(tune_xsignals(copper, signals(), &rules, x).ok);
+    }
+    SECTION("gap changes behind a correct minimum") {
+        const auto pair = book.route_profile("DATA_P", p.layer, p.stack, data_intent());
+        auto bent = read_kicad_pcb(pair.board_text);
+        bent.segments.front().end_um.y += 5;
+        CHECK_THROWS_AS(measure_profile_copper(bent, pair.profiles), std::invalid_argument);
+        bent.segments.front().end_um.y -= 10;
+        CHECK_THROWS_AS(measure_profile_copper(bent, pair.profiles), std::invalid_argument);
+        bent.segments.clear();
+        CHECK_THROWS_AS(measure_profile_copper(bent, pair.profiles), std::invalid_argument);
+    }
+    SECTION("grid and version checks") {
+        p.grid_um = 0.0001;
+        CHECK_FALSE(book.preview_profile(p).ok());
+        p.grid_um = 10;
+        p.min_gap_um = p.max_gap_um = 301;
+        CHECK_FALSE(book.preview_profile(p).ok());
+        auto json = p.to_json();
+        change(json, "schema_version\":1", "schema_version\":2");
+        CHECK_THROWS_AS(RoutingProfile::from_json(json), std::invalid_argument);
+    }
 }
 }  // namespace

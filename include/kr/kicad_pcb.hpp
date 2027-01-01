@@ -532,6 +532,7 @@ struct KiCadBoardRules {
 };
 
 struct KiCadNetClass {
+    bool operator==(const KiCadNetClass&) const = default;
     std::string name;
     int priority = 2147483647;
     std::optional<double> clearance_um;
@@ -558,6 +559,7 @@ struct KiCadDiffPairDimension {
 };
 
 struct KiCadLayerConstraint {
+    bool operator==(const KiCadLayerConstraint&) const = default;
     std::string name;                     // human-readable rule label
     std::string layer_pattern;            // "outer", "inner", canonical layer name, or glob
     std::string net_class_pattern;        // optional net-class glob (empty = all)
@@ -574,6 +576,7 @@ struct KiCadLayerConstraint {
 };
 
 struct KiCadDruConstraint {
+    bool operator==(const KiCadDruConstraint&) const = default;
     std::string kind;                     // "track_width", "diff_pair_gap", "clearance", "skew", ...
     std::optional<double> min_um;
     std::optional<double> opt_um;
@@ -584,6 +587,7 @@ struct KiCadDruConstraint {
 };
 
 struct KiCadDruRule {
+    bool operator==(const KiCadDruRule&) const = default;
     std::string name;
     std::string layer_filter;             // "", "outer", "inner", or canonical layer name
     std::string condition;

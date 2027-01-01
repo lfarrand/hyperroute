@@ -214,7 +214,11 @@ void check_bounds(const WorkbookLimit& low, const WorkbookLimit& high) {
 struct ConstraintWorkbook::State {
     Sheet sheet;
     Profiles profiles;
-    std::map<std::pair<std::string, std::string>, ProfileGeometry> geometry;
+    struct Selection {
+        ProfileGeometry solved;
+        const RoutingProfile* profile;  // Points into this immutable state's profiles.
+    };
+    std::map<std::pair<std::string, std::string>, Selection> geometry;
     KiCadDesignRules rules;
     Values values;
     DruRuleEngine engine;
@@ -342,23 +346,10 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
             check_bounds(get("min"), get("max"));
         }
     }
-    for (const auto& [scope, profile] : profiles) {
+    for (const auto& [scope, profile] : state->profiles) {
         const auto& [row, layer] = scope;
         const auto stack = profile.stack.sample_stackup(board_, profile.region, profile.frequency_hz);
-        if (board_.stackup.has_stackup) {
-            const auto& native = board_.stackup;
-            auto foil = [](const auto& a, const auto& b) {
-                return a.canonical_name == b.canonical_name && a.thickness_um == b.thickness_um;
-            };
-            auto ply = [](const auto& a, const auto& b) {
-                return a.material == b.material && a.thickness_um == b.thickness_um &&
-                       a.epsilon_r == b.epsilon_r && a.loss_tangent == b.loss_tangent;
-            };
-            if (!std::ranges::equal(stack.copper_layers, native.copper_layers, foil) ||
-                !std::ranges::equal(stack.dielectrics, native.dielectrics, ply) ||
-                !std::ranges::equal(stack.solder_masks, native.solder_masks, ply))
-                throw std::invalid_argument("profile and board stack differ");
-        }
+        detail::check_profile_stack(board_, stack);
         const auto solved = solve_routing_profile(profile);
         if (!sheet.contains({row, "width", {}, layer}) || !sheet.contains({row, "diff_pair_gap", {}, layer}))
             throw std::invalid_argument("incomplete profile geometry");
@@ -376,7 +367,7 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
             if (width.conflict || width.effective_um != solved.width_um || gap.value != solved.gap_um ||
                 clearance.value.value_or(0) > solved.gap_um)
                 throw std::invalid_argument("profile conflicts with effective rules for " + net.name);
-            if (!state->geometry.emplace(std::make_pair(net.name, layer), solved).second)
+            if (!state->geometry.emplace(std::make_pair(net.name, layer), State::Selection{solved, &profile}).second)
                 throw std::invalid_argument("ambiguous profile for " + net.name);
         }
         if (!matched) throw std::invalid_argument("profile class has no board nets");
@@ -388,7 +379,8 @@ ConstraintWorkbook::Snapshot ConstraintWorkbook::compile(const Sheet& sheet, con
                 const auto n = state->geometry.find({pair.net_n, layer});
                 if (p == state->geometry.end() || n == state->geometry.end()) continue;
                 auto intent = pair;
-                apply_pair_profile(board_, rules, intent, layer, p->second);
+                detail::check_pair_clearance(e, intent, layer, p->second.solved.gap_um);
+                apply_pair_profile(board_, rules, intent, layer, p->second.solved);
             }
         }
         state->rules = std::move(rules);
@@ -493,8 +485,14 @@ ConstraintWorkbook::Preview ConstraintWorkbook::preview_profile(const RoutingPro
         const Cell gap{profile.net_class, "diff_pair_gap", {}, profile.layer};
         auto bindings = live_->profiles;
         bindings[{profile.net_class, profile.layer}] = profile;
-        return stage({{width, literal(solved.width_um, width)}, {gap, literal(solved.gap_um, gap)}},
-                     false, &bindings);
+        auto preview = stage({{width, literal(solved.width_um, width)}, {gap, literal(solved.gap_um, gap)}},
+                             false, &bindings);
+        for (int i = 0; i < engine().num_nets(); ++i) {
+            const auto& classes = engine().net_classes_for(i);
+            if (std::find(classes.begin(), classes.end(), profile.net_class) != classes.end())
+                preview.affected_nets.insert(engine().net_name(i));
+        }
+        return preview;
     } catch (const std::invalid_argument& e) {
         return rejected(e.what());
     }
@@ -504,12 +502,13 @@ ProfileGeometry ConstraintWorkbook::profile(std::string_view net, std::string_vi
                                              const StackupModel& current) const {
     const auto it = live_->geometry.find({std::string(net), std::string(layer)});
     if (it == live_->geometry.end()) throw std::invalid_argument("unassessed net or layer");
-    for (const auto& cls : engine().net_classes_for(engine().net_index(net))) {
-        auto binding = live_->profiles.find({cls, std::string(layer)});
-        if (binding != live_->profiles.end() && binding->second.stack.to_json() == current.to_json())
-            return it->second;
-    }
-    throw std::invalid_argument("stale profile material or layer");
+    if (it->second.profile->stack.to_json() != current.to_json())
+        throw std::invalid_argument("stale profile material or layer");
+    return it->second.solved;
+}
+
+const KiCadDesignRules& ConstraintWorkbook::profile_rules() const {
+    return live_->rules;
 }
 
 SignalTraceProfiles ConstraintWorkbook::bind_profile(std::string_view net, std::string_view layer,
@@ -518,23 +517,33 @@ SignalTraceProfiles ConstraintWorkbook::bind_profile(std::string_view net, std::
     const auto& d = pair ? g.pair.delay : g.single.delay;
     SignalTraceProfile rate{g.width_um, d.ps_per_mm, d.effective_er};
     SignalTraceProfiles rates;
+    const auto& selected = *live_->geometry.at({std::string(net), std::string(layer)}).profile;
+    auto protect = [&] {
+        detail::protect_profile_rates(rates, current.sample_stackup(board_, selected.region, selected.frequency_hz),
+                                      rules_, g.weave_bound_ps_per_mm, revision_.token);
+    };
     if (!pair) {
         rates[{std::string(net), std::string(layer)}] = rate;
+        protect();
         return rates;
     }
     auto intent = *pair;
     const auto other = profile(intent.net_n, layer, current);
+    if (live_->geometry.at({intent.net_n, std::string(layer)}).profile != &selected)
+        throw std::invalid_argument("pair spans different profile selections");
     if (intent.net_p != net || intent.net_p == intent.net_n || other.width_um != g.width_um ||
         other.gap_um != g.gap_um || other.pair.delay.ps_per_mm != d.ps_per_mm ||
         (!intent.allowed_layers.empty() &&
          std::find(intent.allowed_layers.begin(), intent.allowed_layers.end(), layer) == intent.allowed_layers.end()))
         throw std::invalid_argument("pair profile mismatch");
+    detail::check_pair_clearance(engine(), intent, std::string(layer), g.gap_um);
     apply_pair_profile(board_, live_->rules, intent, std::string(layer), g);
     rate.gap_um = g.gap_um;
     rate.mate = intent.net_n;
     rates[{intent.net_p, std::string(layer)}] = rate;
     rate.mate = intent.net_p;
     rates[{intent.net_n, std::string(layer)}] = rate;
+    protect();
     *pair = std::move(intent);
     return rates;
 }
@@ -638,6 +647,7 @@ bool ConstraintWorkbook::commit(const Preview& p) {
     if (!p.ok() || p.base_ != live_) return false;
     if (live_ != p.next_) {
         undo_.push_back(live_);
+        revision_.renew();
         live_ = p.next_;
         redo_.clear();
     }
@@ -647,6 +657,7 @@ bool ConstraintWorkbook::commit(const Preview& p) {
 bool ConstraintWorkbook::undo() {
     if (undo_.empty()) return false;
     redo_.push_back(live_);
+    revision_.renew();
     live_ = undo_.back();
     undo_.pop_back();
     return true;
@@ -655,6 +666,7 @@ bool ConstraintWorkbook::undo() {
 bool ConstraintWorkbook::redo() {
     if (redo_.empty()) return false;
     undo_.push_back(live_);
+    revision_.renew();
     live_ = redo_.back();
     redo_.pop_back();
     return true;

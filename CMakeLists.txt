@@ -372,6 +372,7 @@ add_library(kr_core STATIC
   src/pin_audit.cpp
   src/pex_extract.cpp
   src/stackup_dispersion.cpp
+  src/stackup_profile_binder.cpp
   src/receiver_noise_inspect.cpp
   src/schematic_sweeps.cpp
   src/em3d_contract.cpp

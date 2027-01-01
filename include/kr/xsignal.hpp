@@ -16,6 +16,7 @@
 
 #include <cstddef>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -357,10 +358,12 @@ struct XSignalPairAuditSummary {
 
 // Net and layer scoped, so applying a pair profile cannot recalibrate
 // unrelated tracks on the same foil.
+struct TraceProfileBinding;
 struct SignalTraceProfile {
     double width_um, ps_per_mm, effective_er;
     std::string mate = {};
     double gap_um = 0;
+    std::shared_ptr<const TraceProfileBinding> binding = {};
 };
 using SignalTraceProfiles = std::map<std::pair<std::string, std::string>, SignalTraceProfile>;
 
