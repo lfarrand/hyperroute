@@ -22,15 +22,19 @@ struct Link {
     std::optional<Net> mate;
     double single_ohm = 50, differential_ohm = 90, tolerance_ohm = 2;
     double max_delay_ps = 500, max_skew_ps = 5;
+    double min_width_um = 0; // Optional current-carrying floor.
 };
 struct Block {
     std::vector<Link> links;
     double clearance_um = 100, edge_um = 250, frequency_hz = 1e9;
+    // Optional return connection. Bind both plated lands to the reference plane.
+    std::optional<Net> reference;
 };
 
 struct Pad {
     std::string pin, ref, number, footprint;
     double diameter_um = 0;
+    double drill_um = 0; // Zero selects a surface land.
 };
 struct Route {
     std::string net;
@@ -49,18 +53,26 @@ struct Layout {
     // Explicit opt-in to move the entire secondary leg, including both lands.
     // Fixed layouts are checked at their actual pitch. Coupled runs must be parallel.
     bool movable_mates = false;
+    // These process limits can only tighten the block contract.
+    double min_clearance_um = 0, min_edge_um = 0, grid_um = 0.001;
 };
 
 struct Measurement {
     Route adapted;
     double width_um = 0, gap_um = 0, single_delta_ohm = 0, pair_delta_ohm = 0;
-    double delay_ps = 0, delay_margin_ps = 0, skew_margin_ps = 0;
+    double single_ps_per_mm = 0, pair_ps_per_mm = 0;
+    double single_margin_ohm = 0, pair_margin_ohm = 0;
+    bool paired = false, reference = false;
+    double delay_ps = 0, delay_margin_ps = 0, skew_ps = 0, skew_margin_ps = 0;
 };
 struct Qualification {
     std::size_t layers = 0;
     std::map<std::string, Measurement> nets;
     std::vector<std::string> failures;
-    bool pass() const { return failures.empty(); }
+    // Signed minimum slack per feature. A negative value fails the row.
+    std::map<std::string, double> margins_um;
+    std::string board_text; // Standalone KiCad board. Empty on failure.
+    bool pass() const { return failures.empty() && !board_text.empty(); }
 };
 using Matrix = std::map<std::string, Qualification>;
 
