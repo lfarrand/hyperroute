@@ -23,6 +23,58 @@ The synthetic examples show what each check can detect. They do not certify a bo
 Run `kr_tests "[item142]"` for the gap fixtures and the additional controls.
 The [board audit cases](../tests/test_board_audit.cpp) use test dimensions. Do not use these values as design limits.
 
+## Guarded input coupon
+
+Item 1037 uses the [ADA4530-1 input coupon](../tests/fixtures/ada4530-guard.kicad_pcb).
+The [tests](../tests/test_guard_tia_seebeck_audit.cpp) read its pads and through vias.
+The coupon has two empty inner layers.
+KiCad 10.0.9 found no DRC violations or open connections.
+This fixture tests the input region only.
+
+Supply the full summing node and the feedback input land.
+Supply four continuous guard bars per face.
+Give each bar its actual uninterrupted mask opening.
+Include all legend ink that can touch a bar.
+Supply a verified void for each inner layer.
+Use a qualified buffer or input reference.
+The audit rejects a TIA output connection.
+It requires a common through stitch on each side.
+
+The fixture uses assumed circuit values.
+The film has a sheet resistance of 10 teraohms at 85% relative humidity.
+The guard offset is 100 microvolts.
+The bulk path carries 0.05 fA at 5 V through 100 petaohms.
+The input face has all exposed signal lands.
+The reverse guard gets no extra leakage credit.
+At a mesh pitch of 150 micrometres, the model gives 1063.65 fA without the guard.
+The guard reduces this to 0.133 fA.
+
+Use a local extraction for the product of guard capacitance and gap.
+The screening model divides this product by the minimum gap.
+Do not extrapolate it beyond the qualified geometry.
+The SPICE deck includes the driver resistance and shunt load.
+The load check adds the full coupling capacitance to the shunt load.
+The 8 pF shunt load gives total loads of 10 pF and 18 pF.
+The fixture uses a 20 pF limit.
+The single-pole amplifier has a 1 gigaohm feedback resistor.
+The uncompensated fixture retains 0.03 pF of feedback capacitance.
+At gaps of 1 mm and 0.2 mm, ngspice 47 gave 50.72 and 40.95 degrees.
+At 0.2 mm, 0.15 pF of total feedback capacitance gave 86.00 degrees.
+Set `KR_TEST_NGSPICE=1` to repeat the live comparison.
+
+Supply local temperatures from a thermal profile for both legs.
+Use a common scale for all measured coefficients.
+The coupon uses [copper at 300 K](https://pmc.ncbi.nlm.nih.gov/articles/PMC10623571/) at +1.94 microvolts per kelvin.
+[Figure 3](https://arxiv.org/html/2410.09545v2#S3.F3) gives about -32 microvolts per kelvin for Fe-Ni at 300 K.
+The sample has 40 atomic percent nickel.
+This gives 41.2 percent nickel by mass, near the [nominal Alloy 42 composition](https://www.efineametals.com/controlled-expansion-alloys/glass-to-metal-sealing-alloy/).
+Use measured data for the actual leadframe lot before release.
+The coupon assumes a radial temperature rise of 15 K mm divided by distance.
+The 1.5 W regulator sits 5 mm from the centre of the pair.
+The radial pair gives -42.425 microvolts.
+Rotation puts both junctions on one isotherm.
+The model then gives zero differential offset.
+
 ## Evidence by check
 
 Run `python3 tests/python/test_checks.py` from the repository root.
@@ -361,6 +413,7 @@ A clean control applies only to the check in its row. Skipped, unknown and unass
 | Sleep current and diode stability `audit_sleep_leakage` `sleep.budget_exceeded` `sleep.thermal_runaway` `sleep.unassessed` | `sleep_leakage:Hot Schottky` | `sleep_leakage:Sleep pulls` | API Fault | Checks declared live rails at fixed voltage. Missing drive states or curves prevent a total. The check excludes capacitor charging. |
 | Shunt copper spreading and PWM sample window `audit_shunt_spreading` `audit_shunt_spreading_kicad` | `shunt_spreading_audit:A clipped window or excess ADC impedance` | `shunt_spreading_audit:Each sense pair uses its own copper drop` | API Fault | Solves 2D intra-pad shunt spreading resistance and gates trip limits on the straight sum of error terms; incomplete data return no trip decision. |
 | Exposed-pad surface flux and humidity leakage `audit_surface_leakage` | `phase_cn_sensing_leakage:KiCad pads, a test point and milled slots` | `phase_cn_sensing_leakage:A driven ring intercepts current` | API Fault | Solves 2D sheet conductance across exposed KiCad pads, test points, guard rings and milled slots; never infers humidity curves. |
+| Buffered guard, TIA and thermal EMF `audit_guard_tia_seebeck` | `guard_tia_seebeck_audit:ADA4530-1 rejects wrong guards` | `guard_tia_seebeck_audit:ADA4530-1 guard intercepts` | API Clean | Check all three budgets. Use the rectangular coupon model only within its calibration range. |
 | Bootstrap gate-drive UVLO and nonlinear ZVS boundaries `audit_bootstrap_gate_loop` `audit_switching_boundaries` | `phase_cn_power_protection:797 requires charge balance and ZVS` | `phase_cn_power_protection:797 gives the startup and refill times` | API Fault | Checks floating bootstrap refill charge balance at UVLO and nonlinear Coss/Eoss ZVS limits across operating points without constant-Coss extrapolation. |
 | Planar spiral copper plane overlap `audit_spiral_plane` `rf_power.spiral_plane_inductance_collapse` | `inductor_stray_field_audit:Only a complete plane under a spiral` | Same | API Fault | Flags an intact ground or supply plane covering the spiral footprint; partial plane overlap gives no estimate. |
 | Three-terminal feedthrough copper bypass, DC limits and ground vias `pdn.three_term_dc_current_exceeded` `pdn.three_term_ir_drop_exceeded` `pdn.three_term_non_through_plane` `pdn.three_term_via_starved` | `pdn_impedance:PDN detects a bypass through two vias` | `pdn_impedance:PDN keeps both line pads` | API Fault | Checks three-terminal feedthrough cut-trace isolation, ground-via pairing, DC current and IR drop; rejects incomplete data without shunt fallback. |

@@ -658,6 +658,7 @@ add_library(kr_core STATIC
   src/studio_rt_pathtracer.cpp
   src/supply_chain_risk_msri.cpp
   src/surface_flux_leakage_2d.cpp
+  src/guard_tia_seebeck_audit.cpp
   src/thermal_bci_rom_fmu_idf.cpp
   src/thermal_solder_specialty.cpp
   src/specialty_power_rf.cpp

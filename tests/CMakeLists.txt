@@ -429,6 +429,7 @@ add_executable(kr_tests
   test_phase_cn_power_protection.cpp
   test_phase_cn_sensing_leakage.cpp
   test_photoelectric_wlcsp_audit.cpp
+  test_guard_tia_seebeck_audit.cpp
   test_phase_cp_dru_author.cpp
   test_phase_cp_subcircuit_synth.cpp
   test_phase_cq_amd_rdna.cpp
