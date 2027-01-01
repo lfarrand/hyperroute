@@ -1,10 +1,12 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
 import contextlib
+import ctypes as ct
 import io
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
@@ -22,6 +24,50 @@ IDENTITY = bytes.fromhex(
     "5a130a0178120e0a0c080112080a0208010a02080162130a0179120e0a0c080112080a0208010a02080142040a00100b")
 MIT = (Path(__file__).resolve().parents[2]/"third_party/imgui/LICENSE.txt").read_bytes()
 APACHE = b"Apache License\nVersion 2.0, January 2004\nEND OF TERMS AND CONDITIONS"
+
+
+def set_dacl(path, entries):
+    """Use a protected DACL. Do not depend on the permissions of the temp folder."""
+    api = ct.WinDLL("advapi32", use_last_error=True)
+    sd = ct.c_void_p()
+    if not api.ConvertStringSecurityDescriptorToSecurityDescriptorW("D:P" + entries, 1, ct.byref(sd), None):
+        raise ct.WinError(ct.get_last_error())
+    try:
+        acl, present, defaulted = ct.c_void_p(), ct.c_int(), ct.c_int()
+        if not api.GetSecurityDescriptorDacl(sd, ct.byref(present), ct.byref(acl), ct.byref(defaulted)):
+            raise ct.WinError(ct.get_last_error())
+        error = api.SetNamedSecurityInfoW(str(path), 1, 0x80000004, None, None, acl, None)
+        if error:
+            raise ct.WinError(error)
+    finally:
+        ct.windll.kernel32.LocalFree(sd)
+
+
+def dacl(path):
+    """Return each ACE as (type, flags, mask, SID). Use numeric SIDs on all locales."""
+    api = ct.WinDLL("advapi32", use_last_error=True)
+    sd, acl = ct.c_void_p(), ct.c_void_p()
+    error = api.GetNamedSecurityInfoW(str(path), 1, 4, None, None, ct.byref(acl), None, ct.byref(sd))
+    if error:
+        raise ct.WinError(error)
+    try:
+        result = []
+        count = ct.c_ushort.from_address(acl.value + 4).value
+        for index in range(count):
+            ace, sid = ct.c_void_p(), ct.c_wchar_p()
+            if not api.GetAce(acl, index, ct.byref(ace)):
+                raise ct.WinError(ct.get_last_error())
+            kind, flags = ct.string_at(ace, 2)
+            mask = ct.c_ulong.from_address(ace.value + 4).value
+            if not api.ConvertSidToStringSidW(ct.c_void_p(ace.value + 8), ct.byref(sid)):
+                raise ct.WinError(ct.get_last_error())
+            try:
+                result.append((kind, flags, mask, sid.value))
+            finally:
+                ct.windll.kernel32.LocalFree(sid)
+        return result
+    finally:
+        ct.windll.kernel32.LocalFree(sd)
 
 
 class PackageTests(unittest.TestCase):
@@ -407,48 +453,115 @@ class PackageTests(unittest.TestCase):
     @unittest.skipUnless(os.name == "nt" and os.getenv("KR_AI_PROBE"), "needs the Windows launcher")
     def test_fresh_extraction_and_denied_repair(self):
         runtime = json.loads(Path(os.environ["KR_AI_MANIFEST"]).read_bytes())
-        if not runtime["libraries"]:
-            self.skipTest("needs staged runtime DLLs")
         worker = Path(os.environ["KR_NATIVE_WORKER"])
         launcher = os.environ["KR_AI_PROBE"]
-        raw = pack.archive({n: (worker.parent/n).read_bytes() for n in [worker.name, *runtime["libraries"]]})
-        sid = pack.appcontainer_sid()
-        for denied in (False, True):
-            with self.subTest(denied=denied), tempfile.TemporaryDirectory() as tmp:
-                root = Path(tmp)
-                with zipfile.ZipFile(io.BytesIO(raw)) as z:
-                    z.extractall(root)
-                before = subprocess.check_output(["icacls", tmp, "/T"]).decode("oem")
-                for principal in (sid, "HyperRoute.NativeAI", "ALL APPLICATION PACKAGES", "S-1-15-2-1:"):
-                    self.assertNotIn(principal, before)
-                if denied:
-                    # OWNER RIGHTS suppresses the owner's implicit WRITE_DAC.
-                    subprocess.run(["icacls", tmp, "/deny", "*S-1-3-4:(WDAC)"], check=True, capture_output=True)
-                    with self.assertRaisesRegex(ValueError, "HyperRoute.NativeAI RX ACL.*icacls.*" + sid):
-                        pack.probe(root/worker.name, runtime, launcher=launcher)
-                    continue
-                caps = pack.probe(root/worker.name, runtime, launcher=launcher)
-                self.assertTrue(caps["sandbox_enforced"])
-                self.assertFalse(caps["fixture"])
-                after = subprocess.check_output(["icacls", tmp, "/T"]).decode("oem")
-                self.assertIn(sid + ":(OI)(CI)(RX)", after)
-                self.assertEqual(after.count(sid + ":(I)(RX)"), len(runtime["libraries"]) + 1)
-                pack.probe(root/worker.name, runtime, launcher=launcher)
-                self.assertEqual(after, subprocess.check_output(["icacls", tmp, "/T"]).decode("oem"))
-                # A protected file won't inherit the folder grant. Repair only
-                # that file, including when the worker and directory already have RX.
-                dll = root/runtime["libraries"][0]
-                for flags in (["/inheritance:d"], ["/remove:g", "*" + sid]):
-                    subprocess.run(["icacls", dll, *flags], check=True, capture_output=True)
-                self.assertNotIn(sid, subprocess.check_output(["icacls", dll]).decode("oem"))
-                pack.probe(root/worker.name, runtime, launcher=launcher)
-                self.assertIn(sid + ":(RX)", subprocess.check_output(["icacls", dll]).decode("oem"))
-                model = root/"test.hrpack"
-                model.touch()
-                pack.main(["--provision-windows-acls", tmp])
-                acl = subprocess.check_output(["icacls", model]).decode("oem")
-                self.assertIn(sid + ":(R)", acl)
-                self.assertIn(sid + ":(DENY)(X)", acl)
+        sid, group = pack.appcontainer_sid(), "S-1-15-2-1"
+        user = re.search(rb"S-1-5-[0-9-]+", subprocess.check_output(
+            ["whoami.exe", "/user", "/fo", "csv", "/nh"])).group().decode()
+        private = f"(A;OICI;FA;;;{user})"
+        set_dacl(self.root, private)
+        root = self.root/"runtime"
+        root.mkdir()
+        set_dacl(root, private)
+        names = [worker.name, *runtime["libraries"]]
+        if runtime.get("asset_sha256"):
+            notices = {n.split(".")[0]: worker.parent/n for n in runtime["required_notices"]}
+            raw = pack.package(worker, runtime, None, None, notices, launcher=launcher)
+        else:
+            raw = pack.archive({n: (worker.parent/n).read_bytes() for n in names})
+        with zipfile.ZipFile(io.BytesIO(raw)) as z:
+            z.extractall(root)
+        paths = [root, *root.iterdir()]
+
+        def probe():
+            return pack.probe(root/worker.name, runtime, launcher=launcher)
+
+        def blocked(path):
+            with self.assertRaises(ValueError) as error:
+                probe()
+            msg = str(error.exception)
+            for part in ("HyperRoute.NativeAI ACL", str(path), "administrator", "--provision-windows-acls"):
+                self.assertIn(part, msg)
+            self.assertNotIn("transport failed", msg)
+
+        # Keep WRITE_DAC on a handle for cleanup. OWNER RIGHTS removes the
+        # implicit WRITE_DAC of the owner on each subsequent open.
+        kernel = ct.WinDLL("kernel32", use_last_error=True)
+        kernel.CreateFileW.restype = ct.c_void_p
+        api = ct.WinDLL("advapi32", use_last_error=True)
+        original = ct.c_void_p()
+        handle = ct.c_void_p(kernel.CreateFileW(str(root), 0x60000, 7, None, 3, 0x02000000, None))
+        self.assertNotEqual(handle.value, ct.c_void_p(-1).value)
+        try:
+            self.assertEqual(api.GetSecurityInfo(handle, 1, 4, None, None, None, None, ct.byref(original)), 0)
+            set_dacl(root, "(D;;WD;;;S-1-3-4)" + private)
+            self.assertIn((1, 0, 0x40000, "S-1-3-4"), dacl(root))
+            blocked(root)
+            with self.assertRaisesRegex(OSError, "WRITE_DAC"):
+                pack.provision_windows_acls(root)
+            for path in paths:
+                self.assertFalse(any(ace[3] in (sid, group) for ace in dacl(path)))
+        finally:
+            try:
+                if original.value and not api.SetKernelObjectSecurity(handle, 4, original):
+                    raise ct.WinError(ct.get_last_error())
+            finally:
+                kernel.LocalFree(original)
+                kernel.CloseHandle(handle)
+        model = root/"test.HRPACK"
+        model.touch()
+        paths.append(model)
+        for path in paths:
+            self.assertEqual({ace[3] for ace in dacl(path)}, {user}, path)
+
+        if runtime["llama_cpp"] or runtime["onnxruntime"]:
+            caps = probe()
+            self.assertTrue(caps["sandbox_enforced"])
+            self.assertFalse(caps["fixture"])
+            if runtime.get("asset_sha256"):
+                self.assertTrue(caps["llamacpp"] and caps["mtmd"] and caps["onnxruntime"])
+                self.assertIn("cpu", caps["devices"])
+        else:
+            with self.assertRaisesRegex(ValueError, "worker self-test failed"):
+                probe()
+        rx, read, execute = 0x1200a9, 0x120089, 0x20
+
+        def check_access(principal):
+            for path in paths:
+                entries = [a[:3] for a in dacl(path) if a[3] == principal]
+                self.assertTrue(any(kind == 0 for kind, _, _ in entries), path)
+                if path == root:
+                    self.assertIn((0, 3, rx), entries)
+                if path == model:
+                    self.assertIn((1, 0, execute), entries)
+                    self.assertIn((0, 0, read), entries)
+                for kind, flags, mask in entries:
+                    if kind == 0:
+                        self.assertEqual(mask, read if path == model and not flags & 16 else rx, path)
+
+        check_access(sid)
+        before = [dacl(p) for p in paths]
+        self.assertFalse(any(a[3] == group for acl in before for a in acl))
+        if runtime["libraries"]:
+            probe()
+            self.assertEqual(before, [dacl(p) for p in paths])
+            dll = root/runtime["libraries"][0]
+            set_dacl(dll, private)
+            probe()
+            self.assertIn((0, 0, rx, sid), dacl(dll))
+            set_dacl(dll, f"(D;;FX;;;{sid})" + private)
+            blocked(dll)
+            set_dacl(dll, private)
+        other = self.root/"other.hrpack"
+        other.touch()
+        pack.main(["--provision-windows-acls", str(root), "--hrpack", str(other)])
+        check_access(sid)
+        self.assertIn((0, 0, read, sid), dacl(other))
+        self.assertFalse(any(a[3] == group for p in paths for a in dacl(p)))
+        pack.main(["--provision-windows-acls", str(root), "--all-application-packages"])
+        check_access(group)
+        if runtime["libraries"]:
+            probe()
 
     @unittest.skipUnless(sys.platform == "linux" and os.getenv("KR_NATIVE_WORKER"), "Linux build required")
     def test_linux_worker_closes_rejected_snapshots(self):

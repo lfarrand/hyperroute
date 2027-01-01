@@ -196,9 +196,19 @@ jobs:
             --notice "onnxruntime=ai-sdk/onnxruntime.LICENSE.txt"
           sha=$(python -c "import hashlib; print(hashlib.file_digest(open('ai-runtime.zip','rb'),'sha256').hexdigest())")
           python "$tool" verify ai-runtime.zip --expected-sha256 "$sha" "${launcher[@]}"
-          unzip -q ai-runtime.zip -d cli-check
           cli=cli-check/llama-cli
-          if [[ "$RUNNER_OS" == Windows ]]; then cli="$cli.exe"; fi
+          if [[ "$RUNNER_OS" == Windows ]]; then
+            python -m zipfile -e ai-runtime.zip cli-check
+            export KR_NATIVE_WORKER="$(cygpath -aw "$worker")"
+            export KR_AI_MANIFEST="$(cygpath -aw "$build/ai_runtime_manifest.json")"
+            export KR_AI_PROBE="$(cygpath -aw "$build/kr_ai_package_probe.exe")"
+            python "${{ matrix.src_dir }}/tests/python/test_package_ai_runtime.py" \
+              PackageTests.test_fresh_extraction_and_denied_repair
+            python "$tool" --provision-windows-acls cli-check
+            cli="$cli.exe"
+          else
+            unzip -q ai-runtime.zip -d cli-check
+          fi
           "$cli" --version 2>&1 | tee cli-version.txt
           grep -F "commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)" cli-version.txt
       - uses: actions/upload-artifact@v7

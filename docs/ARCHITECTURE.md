@@ -8300,8 +8300,28 @@ and answers are never part of the reusable chat prefix.
 The default `--sandbox` uses Seatbelt on macOS. Linux limits file descriptors,
 sets no-new-privileges and filters network calls and io_uring with seccomp. On
 Windows the launcher assigns a one-process, 16 GiB Job Object and an AppContainer
-without capabilities. The executable and model files must be readable by the
-container. A direct Windows launch outside this confinement, a failed sandbox
+without capabilities. Before `CreateProcessW`, `NativeWorkerClient` checks the
+worker directory, the executable and all DLLs and `.hrpack` files in that directory (item 821).
+The trusted host can also supply extra staged `.hrpack` paths to the constructor.
+Wire requests cannot change permissions.
+
+The client opens each object before repair
+and rejects reparse points and files with more than one hard link.
+It checks the standard allow and deny entries for the package and ALL APPLICATION PACKAGES.
+A null DACL, a package write grant or a denial of required access stops the launch.
+The client needs `WRITE_DAC` only for repairs. It checks each repair again.
+It never starts a second process without the sandbox.
+
+Use a dedicated local NTFS directory with trusted parent directories.
+Windows propagates the directory grant to children that accept inheritance.
+The client grants only read and execute access to `HyperRoute.NativeAI`.
+An explicit execute denial limits model access to read only.
+
+The installation step in `tools/package_ai_runtime.py` also handles files with protected DACLs.
+Only its explicit `--all-application-packages` option adds the same rights for `S-1-15-2-1`.
+ZIP files do not retain these permissions. The release job runs the installation step after extraction.
+
+A direct Windows launch outside this confinement, a failed sandbox
 or diagnostic `--sandbox=off` reports false and prevents real model loads.
 The sandbox restricts network access. It does not validate model provenance.
 
