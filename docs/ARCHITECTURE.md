@@ -1411,6 +1411,56 @@ verified parts, a passing SPICE result, complete routing, zero DRC violations an
 Warnings stay visible. `tests/python/test_prompt_studio_ui.py` exercises the controller and
 HTTP API with a local runner and a stand-in for the desktop opener.
 
+## Watch pills and incremental co-design (item 816)
+
+`QuietCanvas::start_watch` in `src/gui_ai_quiet_canvas.cpp` starts one controller per
+project. Supply a nonempty session ID. Replace the complete overlay with the result
+of `watch_pills` on each draw. The marker list stays empty while Watch is active.
+A worker cannot open a window, change the input focus or send a key. The canvas
+accepts a click only for a visible key with the same geometry. Save `pill_memory()`
+with the project. Dismiss applies across sessions. Snooze applies to the current
+session. A material geometry change or an explicit reset clears the entry.
+
+`src/ai_ambient_coach.cpp` submits verified findings to the same pass as board
+checks. The default quiet interval is 250 ms after the last edit or drag. The
+view can reduce the limit from three to zero. A score below 0.9 cannot produce a
+pill. Confidence, severity and improvement ratio determine priority. Rule, net,
+reference and layer identify one hazard. Use a local geometry ID independent of
+the revision. The fallback grid is 50 micrometres. The full review retains all
+evidence. See `tests/test_ai_quiet_watch_incremental_codesign.cpp`.
+
+Build `kr_studio_patch` and `hyperroute` in the same directory. Set `KR_ROUTER`
+to the router path. Set `KR_STUDIO_PATCH` if the helper is elsewhere.
+`src/studio_patch.cpp` reads one JSON request of at most 32 MiB from standard
+input. It has no command options. It calls the parser in `src/ai_prompt_refiner.cpp`
+or the Code Mode compiler in `src/enclosure_code_mode.cpp`. It returns a diff, a
+starter script or the SHA-256 of the verified STL. The studio allows 90 seconds
+per helper call. The Code Mode limits include 65536 script bytes, 256 operations
+and 100000 triangles. The solid must pass the mesh, wall and collision checks.
+Fit depends on the component dimensions in the board and the compiler defaults.
+
+Start with a verified Prompt-to-PCB project. Enter one instruction per turn.
+Use a reference such as `Move connector J1 to the left edge`, then
+`Tighten enclosure height to 12 mm`, then `Swap regulator U1 to AMS1117-2.5`.
+The first patch supplies `enclosure.hr` if absent. Height sets the single numeric
+`let head` binding above the PCB in millimetres. The connector must have an edge
+placement. Only its nets can change copper. A regulator swap requires one
+catalog AMS1117, a separate BOM row, one VOUT rail and sufficient input voltage.
+Check load ratings before manufacture. The SPICE test uses an ideal regulator.
+The C++ host API also accepts a buck with a host-supplied model and proof.
+
+The studio stages the current files in a new folder. It compares the edited
+objects with the last published revision and retains manual protections between
+turns. It replaces only selected JSON tokens, KiCad fields and script parameters.
+A conflict shows the operation paths and old and proposed values. The studio
+cannot override a conflict. A host can confirm an exact manual diff in C++.
+Only the editor can remove a lock. A full rebuild stops if files changed or if
+a patch exists. The studio checks the source inventory again after verification.
+KiCad 10 must report zero ERC errors, DRC violations and open connections. The
+local circuit probes use ngspice when installed and the existing analytical check
+otherwise. The live test in `tests/python/test_prompt_studio_ui.py` requires both
+environment variables, KiCad 10 and ngspice.
+
 ## Fitted assembly compliance and alternate parts (item 685)
 
 Construct `ComplianceAuditor` with the review date and jurisdiction. Call `ingest`

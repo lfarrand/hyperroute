@@ -130,7 +130,8 @@ std::string measurement(const Finding& f) {
 
 void submit_watch_findings(AiWatchController::Pass& pass, const View& view,
                            std::span<const Finding> findings) {
-    if (!view.max_visible_hints || !digest(view.board_sha256) || !valid(view.viewport_mm)) return;
+    if (!digest(view.board_sha256) || !valid(view.viewport_mm)) return;
+    pass.limit_pills(view.max_visible_hints);
     for (const auto& f : findings) {
         if (pass.cancelled()) return;
         const auto& t = f.target;
@@ -173,7 +174,8 @@ void submit_watch_findings(AiWatchController::Pass& pass, const View& view,
         Box bounds{r.left * 1000, r.top * 1000, r.right * 1000, r.bottom * 1000};
         pass.submit(bounds, {kind, t.ref.empty() ? t.net_name : t.ref, t.net_name, action,
                              {bounds.x0, bounds.y0}, f.severity == Severity::error,
-                             WatchEvidence::SolverVerified, 1, {}, {}, t.layer, t.geometry_fingerprint});
+                             WatchEvidence::SolverVerified, 1, {}, {}, t.layer, t.geometry_fingerprint,
+                             f.severity == Severity::advisory});
     }
 }
 

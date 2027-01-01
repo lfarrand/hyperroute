@@ -651,6 +651,166 @@ class HTTPTest(unittest.TestCase):
         self.assertEqual(failed["warnings"], ["Routing failed"])
         self.assertEqual(self.request("/api/job/current"), first)
 
+    def test_refuse_destructive_rebuild_and_unverified_turn(self):
+        first = self.submit()
+        rejected = self.submit("move connector J1 to left edge", edit=True)
+        self.assertIn("verified Prompt-to-PCB", rejected["warnings"][0])
+        path = Path(first["folder"], "bom.json")
+        saved = path.read_bytes()
+        path.write_bytes(saved + b" ")
+        rejected = self.submit("make board 5 mm narrower", edit=True)
+        self.assertIn("manual diff", rejected["warnings"][0])
+        path.write_bytes(saved)
+        for bad in (dict(erc={"status": "failed", "errors": 1}),
+                    dict(drc_summary={"violations": 1, "unconnected": 0})):
+            self.server.controller.runner = lambda *a, **kw: dict(generate(*a, **kw), **bad)
+            self.assertEqual(self.submit("4 layers", edit=True)["status"], "error")
+            self.assertEqual(self.request("/api/job/current"), first)
+
+    def test_stale_source_during_edit_cannot_publish(self):
+        first = self.submit()
+
+        def concurrent(*args, **kwargs):
+            result = generate(*args, **kwargs)
+            (kwargs["edit_from"] / "bom.json").write_bytes(b"manual")
+            return result
+
+        self.server.controller.runner = concurrent
+        failed = self.submit("make board 5 mm narrower", edit=True)
+        self.assertIn("source changed", failed["warnings"][0])
+        self.assertEqual(self.request("/api/job/current"), first)
+
+    def test_patch_replaces_scalar_tokens_only(self):
+        path = self.root / "parts.json"
+        path.write_bytes(b' { "manual": [1.00000, "R\\/1" ], "height":14 }\n')
+        old = json.loads(path.read_bytes())
+        ui._json_leaves(path, old, dict(old, height=12))
+        self.assertEqual(path.read_bytes(), b' { "manual": [1.00000, "R\\/1" ], "height":12 }\n')
+        with self.assertRaisesRegex(ValueError, "Duplicate"):
+            json.loads('{"ref":"U1","ref":"U2"}', object_pairs_hook=ui._unique)
+        with self.assertRaisesRegex(ValueError, "candidate"):
+            ui._json_leaves(path, old, dict(old, other=1))
+        with self.assertRaisesRegex(ValueError, "Ambiguous"):
+            ui._json_leaves(path, {"different": 2}, {})
+
+    @unittest.skipUnless(os.getenv("KR_ROUTER") and os.getenv("KR_STUDIO_PATCH")
+                         and shutil.which("kicad-cli") and shutil.which("ngspice"),
+                         "Set KR_ROUTER and KR_STUDIO_PATCH. Install KiCad 10 and ngspice.")
+    def test_live_incremental_project_and_manual_conflict(self):
+        self.server.controller.runner = bridge._run
+        first = self.translate("9 V input, 3.3 V LDO with a screw terminal on the right edge", enabled=False)
+        self.assertEqual(first["status"], "verified", first["warnings"])
+        folder = Path(first["folder"])
+        board = Path(first["board"])
+        sheet = board.with_suffix(".kicad_sch")
+        project = board.with_suffix(".kicad_pro")
+        # Include insignificant whitespace. A parse and rewrite of a complete
+        # artifact would fail these byte comparisons.
+        def insert(path, marker, extra):
+            data = path.read_bytes()
+            self.assertIn(marker, data)
+            path.write_bytes(data.replace(marker, extra + marker, 1))
+
+        insert(folder / "netlist.json", b'"name": "VCC"', b'"note" :  "manual net",  ')
+        insert(folder / "netlist.json", b'"ref": "C1"', b'"note" :  "manual part",  ')
+        insert(folder / "bom.json", b'"part_id": "Bulk"', b'"note" :  "manual row",  ')
+        project.write_bytes(project.read_bytes().replace(b'"min_clearance": 0.2', b'"min_clearance" : 0.201'))
+        insert(sheet, b'(property "Reference" "C1"', b'     ')
+        insert(board, b'(property "Reference" "C1"', b'     ')
+        from tools.prompt_to_pcb import pcb
+        source = board.read_bytes().decode()
+        root, = pcb.parse_sexpr(source)
+        track = next(t for t in root.find_all("segment") if t.find("net").atom(1) == "VCC")
+        before = source[track.start:track.end]
+        manual_track = before.replace("(width 0.25)", "(width 0.24)")
+        self.assertNotEqual(before, manual_track)
+        board.write_bytes(source.replace(before, manual_track).encode())
+        constraints = project.read_bytes()
+        self.assertIn(b'"min_clearance" : 0.201', constraints)
+        feature = b"\n# Manual vent\ncut cylinder(10,10,-1,0.7,4)\n"
+        turns = ("Move connector J1 to the left edge", "Tighten enclosure height to 12 mm",
+                 "Swap regulator U1 to AMS1117-2.5")
+        jobs = []
+        for i, text in enumerate(turns):
+            job = self.translate(text, edit=True, enabled=False)
+            self.assertEqual(job["status"], "verified", job["warnings"])
+            result = job["result"]
+            patch = result["patch"]
+            self.assertEqual(patch["base_revision"], i)
+            self.assertEqual(len(patch["operations"]), (1, 1, 3)[i])
+            self.assertEqual(patch["conflicts"], [])
+            self.assertTrue(all(op["op"] == "replace" and op["before"] != op["value"]
+                                for op in patch["operations"]))
+            if jobs:
+                self.assertEqual(patch["base_digest"], jobs[-1]["result"]["patch"]["candidate_digest"])
+            jobs.append(job)
+            self.assertEqual(result["erc"]["errors"], 0)
+            self.assertEqual(result["drc_summary"]["violations"], 0)
+            self.assertEqual(result["drc_summary"]["unconnected"], 0)
+            self.assertEqual(result["spice"]["engine"], "ngspice")
+            self.assertEqual(result["spice"]["status"], "passed")
+            self.assertEqual(len(result["enclosure_stl_sha256"]), 64)
+            folder = Path(job["folder"])
+            self.assertIn(b'"note" :  "manual net",  ', (folder / "netlist.json").read_bytes())
+            self.assertIn(b'"note" :  "manual part",  ', (folder / "netlist.json").read_bytes())
+            self.assertIn(b'"note" :  "manual row",  ', (folder / "bom.json").read_bytes())
+            for name in (sheet.name, board.name):
+                self.assertIn(b'     (property "Reference" "C1"', (folder / name).read_bytes())
+            self.assertIn(manual_track.encode(), (folder / board.name).read_bytes())
+            self.assertEqual((folder / project.name).read_bytes(), constraints)
+            code = folder / "enclosure.hr"
+            if i == 0:
+                self.assertIn(b"(at 6.75 17.5 270)", (folder / board.name).read_bytes())
+                code.write_bytes(code.read_bytes() + feature)
+            else:
+                self.assertIn(b"let head = 12\n", code.read_bytes())
+                self.assertTrue(code.read_bytes().endswith(feature))
+        self.assertEqual(result["spice"]["checks"][0]["measured"], 2.5)
+        for name in (sheet.name, board.name, "netlist.json", "bom.json", "HR.kicad_sym"):
+            self.assertIn(b"AMS1117-2.5", (folder / name).read_bytes())
+        self.assertEqual(self.request("/api/undo", {}), jobs[1])
+        folder = Path(jobs[1]["folder"])
+        path = folder / "bom.json"
+        path.write_bytes(path.read_bytes().replace(b'"value": "AMS1117-3.3"', b'"value": "Hand selected"'))
+        manual = path.read_bytes()
+        conflict = self.translate(turns[2], edit=True)
+        self.assertEqual(conflict["status"], "error")
+        self.assertIn("/bom/parts/U1", conflict["patch"]["conflicts"])
+        for fragment in ('"conflicts"', '"/bom/parts/U1"', '"before": "AMS1117-3.3"', '"value": "AMS1117-2.5"'):
+            self.assertIn(fragment, conflict["warnings"][0])
+        self.assertEqual(path.read_bytes(), manual)
+        self.assertEqual(self.request("/api/job/current"), jobs[1])
+        for text in ("tighten enclosure height to 12 mm", "tighten enclosure height to 1 mm",
+                     "move connector J1 to unknown edge"):
+            self.assertEqual(self.translate(text, edit=True)["status"], "error")
+            self.assertEqual(self.request("/api/job/current"), jobs[1])
+
+        # The manual BOM change must stay protected after a successful
+        # independent turn. A failed check cannot advance the history.
+        next_job = self.translate("tighten enclosure height to 11 mm", edit=True)
+        self.assertEqual(next_job["status"], "verified", next_job["warnings"])
+        self.assertEqual(Path(next_job["folder"], "bom.json").read_bytes(), manual)
+        self.assertIn("/bom/parts/U1", self.translate(turns[2], edit=True)["patch"]["conflicts"])
+        with mock.patch.object(prompt_schematic, "_erc", return_value={"status": "failed", "errors": 1}):
+            failed = self.translate("tighten enclosure height to 10 mm", edit=True)
+            self.assertIn("ERC or SPICE failed", failed["warnings"][0])
+        with mock.patch.object(prompt_schematic, "_spice", return_value={"status": "failed"}):
+            failed = self.translate("tighten enclosure height to 10 mm", edit=True)
+            self.assertIn("ERC or SPICE failed", failed["warnings"][0])
+        pcb = Path(next_job["board"])
+        data = pcb.read_bytes()
+        insert(pcb, b'(property "Reference" "U1"', b'(locked yes) ')
+        self.assertIn("/bom/parts/U1", self.translate(turns[2], edit=True)["patch"]["conflicts"])
+        pcb.write_bytes(data.replace(b"(at 25 17.5)", b"(at 17.65 17.5)"))
+        failed = self.translate("tighten enclosure height to 10 mm", edit=True)
+        self.assertIn("KiCad DRC failed", failed["warnings"][0])
+        code = Path(next_job["folder"], "enclosure.hr")
+        code.write_bytes(code.read_bytes() + b"let head = 8\n")
+        self.assertIn("one numeric", self.translate(turns[2], edit=True)["warnings"][0])
+        code.unlink()
+        self.assertIn("removed", self.translate(turns[2], edit=True)["warnings"][0])
+        self.assertEqual(self.request("/api/job/current"), next_job)
+
     def test_bad_preview_and_external_symlink(self):
         def bad(prompt, folder, **kwargs):
             result = generate(prompt, folder, **kwargs)

@@ -51,6 +51,7 @@ struct WatchAdvisory {
     // Supply a local, material geometry ID, independent of prose and board
     // revision. If absent, submit uses the location on a 50 um grid.
     std::string layer = {}, geometry_fingerprint = {};
+    bool advisory_only = false;
     HazardKey fingerprint() const;
 };
 
@@ -76,6 +77,8 @@ struct WatchReport {
 
 // The controller lives on the editor thread. Move a pass to a worker, then
 // return it to the editor for publication. No callbacks into the editor.
+inline constexpr std::size_t max_watch_pills = 3;
+
 class AiWatchController {
     struct Finding {
         Box bounds;
@@ -96,6 +99,7 @@ public:
         std::stop_token stop_;
         WatchPreferences preferences_;
         std::set<Finding> findings_;
+        std::size_t limit_ = max_watch_pills;
 
     public:
         Pass(Pass&&) = default;
@@ -105,6 +109,8 @@ public:
 
         // Supply every dependency intersecting dirty(), including unchanged
         // partners. Evidence labels are assigned only by trusted host checks.
+        // A view can reduce the shared display limit for this pass.
+        void limit_pills(std::size_t count);
         void submit(Box bounds, WatchAdvisory advisory);
         void decoupling(std::string capacitor, std::string vdd_pin, Vec2 cap, Vec2 pin);
         void return_path(std::string net, Vec2 start, Vec2 end, Box ground_void, bool high_speed);
@@ -148,6 +154,7 @@ private:
     std::set<Finding> findings_;
     std::vector<Mute> mutes_;
     std::vector<WatchAdvisory> ranked_;
+    std::size_t limit_ = max_watch_pills;
     bool suppressed(const WatchAdvisory& a, std::uint64_t now_ms) const;
 };
 

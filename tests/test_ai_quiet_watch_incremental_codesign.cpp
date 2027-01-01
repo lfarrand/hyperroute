@@ -4,6 +4,7 @@
 #include "kr/ai_prompt_refiner.hpp"
 #include "kr/ai_watch_review_pack.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/gui_ai_quiet_canvas.hpp"
 #include "strict_json.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -182,6 +183,69 @@ TEST_CASE("Verified coach findings share the board pill budget and geometry iden
     CHECK(publish(5, {f}).empty());
 }
 
+TEST_CASE("One passive overlay handles edit bursts and rejects stale clicks", "[816][watch]") {
+    using namespace kr::gui_ai;
+    using namespace kr::ai_coach;
+    QuietCanvas canvas;
+    auto snapshot = std::make_shared<ai_copilot::BoardSnapshot>();
+    for (int i = 0; i < 24; ++i)
+        snapshot->findings["gap" + std::to_string(i)].focus = ai_copilot::Point{double(i), double(i)};
+    CanvasIndex index{snapshot, {}, {}, {}};
+    CHECK(canvas.hazard_badges(index).size() == 3);
+    CHECK(canvas.watch_pills(0).empty());
+    CHECK_THROWS_AS(canvas.start_watch(""), std::invalid_argument);
+    auto& watch = canvas.start_watch("A");
+    REQUIRE(canvas.key("Ctrl+K"));
+    auto tick = [&](unsigned revision, std::size_t cap, const std::string& geometry) {
+        const unsigned start = revision * 1000;
+        for (unsigned i = 0; i < 25; ++i) {
+            REQUIRE(watch.edit(start + i, start + i, board));
+            CHECK_FALSE(watch.begin_pass(start + i));
+            CHECK(canvas.watch_pills(start + i).empty());
+        }
+        CHECK_FALSE(watch.begin_pass(start + 273));
+        auto pass = watch.begin_pass(start + 274);
+        REQUIRE(pass);
+        View view{std::string(64, 'a'), "Top", {0, 0, 10, 10}, cap};
+        std::vector<Finding> batch;
+        for (int i = 0; i < 24; ++i) {
+            const auto severity = i == 23 ? Severity::error : i == 22 ? Severity::warning : Severity::advisory;
+            batch.push_back({{view.board_sha256, "VIN", "U" + std::to_string(i), "Top", geometry,
+                              {1, 1, 2, 2}}, "ERC", "ratings", Kind::unverified_datasheet, severity, {}, {}, {}});
+        }
+        submit_watch_findings(*pass, view, batch);
+        std::reverse(batch.begin(), batch.end());
+        submit_watch_findings(*pass, view, batch);
+        REQUIRE(watch.publish(std::move(*pass)));
+        CHECK_FALSE(watch.begin_pass(start + 500));
+        CHECK(canvas.hazard_badges(index).empty());
+        CHECK(canvas.command_bar());
+        CHECK_FALSE(canvas.drawer());
+        CHECK_FALSE(canvas.popover());
+        CHECK_FALSE(canvas.request(CanvasSurface::Modal));
+        auto pills = canvas.watch_pills(start + 500);
+        CHECK(pills.size() <= 3);
+        return pills;
+    };
+    const auto first = tick(1, 100, "a");
+    REQUIRE(first.size() == 3);
+    CHECK(first[0].object == "U23");
+    CHECK(first[1].object == "U22");
+    CHECK(canvas.click_pill(first[0], PillAction::Dismiss, 1500));
+    CHECK(canvas.click_pill(first[1], PillAction::Snooze, 1500));
+    CHECK_FALSE(canvas.click_pill(first[1], PillAction::Snooze, 1500));
+    for (unsigned i = 2; i < 6; ++i) {
+        const auto pills = tick(i, 1, "a");
+        REQUIRE(pills.size() == 1);
+        CHECK(pills[0].object == first[2].object);
+    }
+    CHECK(tick(6, 0, "a").empty());
+    REQUIRE(tick(7, 2, "b").size() == 2);
+    CHECK_FALSE(canvas.click_pill(first[0], PillAction::Dismiss, 7500));
+    CHECK(watch.pill_memory().empty());
+    CHECK(canvas.command_bar());
+}
+
 CoDesignState design() {
     CoDesignState state;
     state.components = {{"U1", "Buck-A"}, {"U2", "Custom"}};
@@ -289,7 +353,7 @@ TEST_CASE("Explicit confirmation is bound to the complete protected diff", "[816
     CoDesignEngine engine(state);
     const auto turn = engine.preview("swap buck to NewPart");
     const auto report = parse(turn.to_json());
-    REQUIRE(report.obj_val.at("conflicts").arr_val.size() == 2);
+    REQUIRE(report.obj_val.at("conflicts").arr_val.size() == 3);
     const auto& first = report.obj_val.at("operations").arr_val.front().obj_val;
     CHECK(first.at("op").str_val == "replace");
     CHECK(first.at("before").str_val == "Buck-A");
@@ -306,11 +370,15 @@ TEST_CASE("Explicit confirmation is bound to the complete protected diff", "[816
     CHECK(engine.apply(engine.preview("move J1 to top edge"), clean) == TurnResult::ManualConflict);
     CHECK(engine.apply(engine.preview("set enclosure height to 14mm"), clean) == TurnResult::ManualConflict);
     CHECK(engine.current().to_json() == state.to_json());
-    REQUIRE(engine.apply(turn, clean, {true, turn.diff_digest()}) == TurnResult::Applied);
-    CHECK(engine.current().manually_edited == state.manually_edited);
-    CHECK(engine.apply(net, clean, {true, net.diff_digest()}) == TurnResult::StaleDiff);
-    CHECK(engine.undo());
-    CHECK(engine.current().to_json() == state.to_json());
+    REQUIRE(engine.apply(turn, clean, {true, turn.diff_digest()}) == TurnResult::ManualConflict);
+    state.user_locked.clear();
+    CoDesignEngine unlocked(state);
+    const auto manual = unlocked.preview("swap regulator U1 to NewPart");
+    REQUIRE(unlocked.apply(manual, clean, {true, manual.diff_digest()}) == TurnResult::Applied);
+    CHECK(unlocked.current().manually_edited == state.manually_edited);
+    CHECK(unlocked.apply(net, clean, {true, net.diff_digest()}) == TurnResult::StaleDiff);
+    CHECK(unlocked.undo());
+    CHECK(unlocked.current().to_json() == state.to_json());
     state.user_locked = {"/components/U1"};
     CHECK(CoDesignEngine(state).preview("swap buck to NewPart").conflicts.size() == 3);
 }

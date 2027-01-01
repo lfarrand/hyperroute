@@ -150,11 +150,11 @@ class PromptStudioController:
     def submit_prompt(self, prompt, progress=None):
         return self._submit(prompt, [], progress)
 
-    def submit_edit(self, edit, progress=None):
+    def submit_edit(self, edit, progress=None, *, runner=None):
         previous = self.current
         if not previous or not previous["board"]:
             raise ValueError("Generate a board before refining it.")
-        return self._submit(previous["prompt"], previous["edits"] + [edit], progress)
+        return self._submit(previous["prompt"], previous["edits"] + [edit], progress, runner=runner)
 
     @staticmethod
     def safety_blocked(request):
@@ -165,7 +165,7 @@ class PromptStudioController:
         """Record a translator safety refusal without calling the board generator."""
         return self._submit(prompt, edits, progress, refusal=reason)
 
-    def _submit(self, prompt, edits, progress, refusal=None):
+    def _submit(self, prompt, edits, progress, refusal=None, runner=None):
         if not all(isinstance(s, str) and s.strip() for s in [prompt, *edits]):
             raise ValueError("Describe the board or change first.")
         folder = Path(tempfile.mkdtemp(prefix="board-", dir=self.root))
@@ -190,8 +190,18 @@ class PromptStudioController:
                         or resolved.name != self._history[-1]["id"]):
                     folder.rmdir()
                     raise ValueError("Unsafe edit source")
-                source = resolved
-            result = self.runner(request, folder, edit_from=source, progress_cb=report)
+            try:
+                if source and not runner:
+                    last = self._history[-1]
+                    if last["result"].get("patch") or _collect(source) != last["files"]:
+                        raise ValueError("This edit would rebuild the project. Review the manual diff first.")
+                result = (runner or self.runner)(request, folder, edit_from=resolved if source else None,
+                                                 progress_cb=report)
+                if source and not runner and _collect(source) != last["files"]:
+                    raise ValueError("The source changed during the edit. Check the files again.")
+            except Exception:
+                shutil.rmtree(folder, ignore_errors=True)
+                raise
         # Preserve diagnostic boards for review, but never publish a failed edit
         # or a request that stopped before it could produce a board.
         if result.get("status") == "incomplete" and (edits or not any(folder.glob("*.kicad_pcb"))):
@@ -223,6 +233,12 @@ class PromptStudioController:
                 warnings.extend(_verification_warnings(result, details["bom"], files))
             if status != "verified" or warnings or safety.get("status", "ok") != "ok":
                 status = "review"
+        erc = result.get("erc") or {}
+        needs_erc = erc or any(f["path"].endswith(".kicad_sch") for f in files)
+        if edits and status != "refused" and (status != "verified" or
+                (needs_erc and (erc.get("errors") != 0 or erc.get("status") != "passed"))):
+            shutil.rmtree(folder)
+            raise ValueError(" ".join(warnings) or "The edit failed verification.")
         snapshot = dict(id=folder.name, prompt=prompt, edits=edits, status=status, warnings=warnings,
                         result=result, details=details, files=files, folder=str(folder), board=board,
                         project=project, can_undo=bool(self._history))

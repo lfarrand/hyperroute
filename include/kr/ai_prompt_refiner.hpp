@@ -192,6 +192,9 @@ struct CoDesignTurn {
     std::string diff_digest() const;
 };
 
+// The studio keeps file revisions. Use the same parser and leaf protections.
+CoDesignTurn preview_codesign(CoDesignState state, std::string_view prompt, RevisionId revision);
+
 struct DiffConfirmation {
     bool allow_override_manual = false;
     std::string diff_digest = {};

@@ -625,7 +625,8 @@ CoDesignTurn prepare(std::string_view prompt, CoDesignState& candidate, Revision
     auto replace = [&](std::string path, auto& field, const auto& value, std::string identity = {}) {
         if (field == value) return;
         auto locked = [&](const auto& paths) {
-            return protects(paths, path) || (!identity.empty() && protects(paths, identity));
+            return protects(paths, path) || (!identity.empty() &&
+                   (protects(paths, identity) || protects(paths, "/schematic" + identity)));
         };
         if (locked(candidate.user_locked) || locked(candidate.manually_edited))
             turn.conflicts.push_back(path);
@@ -674,8 +675,8 @@ CoDesignTurn prepare(std::string_view prompt, CoDesignState& candidate, Revision
                 std::string(edge), "/components/" + token);
     } else if (cmd.take("swap ")) {
         cmd.take("the ");
-        cmd.expect("buck ");
-        cmd.take("regulator ");
+        if (cmd.take("buck ") || cmd.take("ldo ")) cmd.take("regulator ");
+        else cmd.expect("regulator ");
         const auto ref = target(candidate.spice_models);
         const auto part = word();
         const auto token = pointer_token(ref);
@@ -808,9 +809,12 @@ void CoDesignEngine::record_manual(std::string path, CoDesignValue value) {
     current_ = std::move(candidate);
 }
 
+CoDesignTurn preview_codesign(CoDesignState state, std::string_view prompt, RevisionId revision) {
+    return prepare(prompt, state, revision);
+}
+
 CoDesignTurn CoDesignEngine::preview(std::string_view prompt) const {
-    auto candidate = current();
-    return prepare(prompt, candidate, history_.size());
+    return preview_codesign(current(), prompt, history_.size());
 }
 
 TurnResult CoDesignEngine::apply(const CoDesignTurn& turn, const CoDesignVerifier& verify,
@@ -824,9 +828,15 @@ TurnResult CoDesignEngine::apply(const CoDesignTurn& turn, const CoDesignVerifie
     auto expected = prepare(turn.prompt, candidate, history_.size());
     if (expected.diff_digest() != digest) return TurnResult::StaleDiff;
     if (expected.operations.empty()) return TurnResult::NoChange;
-    if (!expected.conflicts.empty() &&
-        (!confirmation.allow_override_manual || confirmation.diff_digest != digest))
-        return TurnResult::ManualConflict;
+    if (!expected.conflicts.empty()) {
+        if (!confirmation.allow_override_manual || confirmation.diff_digest != digest)
+            return TurnResult::ManualConflict;
+        // Only the editor can remove a lock. A manual diff cannot remove it.
+        auto locked = current();
+        locked.manually_edited.clear();
+        if (!prepare(turn.prompt, locked, history_.size()).conflicts.empty())
+            return TurnResult::ManualConflict;
+    }
     if (!verify) return TurnResult::VerificationFailed;
     const auto id = history_.size() + 1;
     const auto proof = verify(candidate, id, expected.candidate_digest);

@@ -3,6 +3,7 @@
 #pragma once
 
 #include "kr/ai_copilot_controller.hpp"
+#include "kr/ai_watch_review_pack.hpp"
 
 #include <compare>
 #include <functional>
@@ -57,6 +58,7 @@ struct InlinePopover {
     CanvasSize size;
     std::string explanation;
 };
+enum class PillAction { Dismiss, Snooze };
 enum class CanvasAction { GhostDiff, Undo };
 enum class CanvasSurface { HazardBadge, CommandBar, Drawer, FloatingDock, Modal };
 
@@ -67,6 +69,12 @@ public:
     bool request(CanvasSurface, bool user_gesture = false);
     bool key(std::string_view chord);
     std::vector<EntityChip> hazard_badges(const CanvasIndex&) const;
+    // Use one controller per project. While it is active, pills replace all
+    // marker badges. The host saves pill_memory() before it changes projects.
+    AiWatchController& start_watch(std::string session, PillMemory memory = {},
+                                   WatchPreferences preferences = {});
+    std::vector<WatchAdvisory> watch_pills(std::uint64_t now_ms) const;
+    bool click_pill(const WatchAdvisory&, PillAction, std::uint64_t now_ms);
     bool command_bar() const { return command_bar_; }
     std::optional<DrawerTab> drawer() const { return drawer_; }
     DrawerState& select(DrawerTab);
@@ -79,6 +87,7 @@ public:
     void click(CanvasPoint);
 
 private:
+    std::optional<AiWatchController> watch_;
     bool command_bar_ = false;
     std::optional<DrawerTab> drawer_;
     std::map<DrawerTab, DrawerState> tabs_;

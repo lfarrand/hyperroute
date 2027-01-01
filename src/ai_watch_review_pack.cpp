@@ -119,11 +119,15 @@ bool AiWatchController::Finding::operator<(const Finding& other) const {
     auto key = [](const Finding& f) {
         const auto& a = f.advisory;
         return std::tie(a.rule, a.object, a.net, a.layer, a.geometry_fingerprint,
-                        a.location.x, a.location.y, a.note, a.critical,
+                        a.location.x, a.location.y, a.note, a.critical, a.advisory_only,
                         a.evidence, a.confidence, a.citation.file, a.citation.page, a.improvement_ratio,
                         f.bounds.x0, f.bounds.y0, f.bounds.x1, f.bounds.y1);
     };
     return key(*this) < key(other);
+}
+
+void AiWatchController::Pass::limit_pills(std::size_t count) {
+    limit_ = std::min(limit_, count);
 }
 
 void AiWatchController::Pass::submit(Box bounds, WatchAdvisory advisory) {
@@ -191,13 +195,15 @@ bool AiWatchController::publish(Pass&& pass) {
     std::erase_if(findings_, [&](const Finding& f) { return overlaps(f.bounds, dirty_); });
     findings_.merge(pass.findings_);
     published_ = pass.revision_;
+    limit_ = pass.limit_;
     // Rank once per publication. The ordered set breaks ties deterministically.
     ranked_.clear();
     for (const auto& f : findings_)
-        if (f.advisory.confidence >= 0.9 && !f.advisory.note.empty()) ranked_.push_back(f.advisory);
+        if (f.advisory.confidence >= 0.9 && f.advisory.note.find_first_not_of(" \r\n\t") != std::string::npos)
+            ranked_.push_back(f.advisory);
     std::stable_sort(ranked_.begin(), ranked_.end(), [](const auto& a, const auto& b) {
-        return std::tie(a.confidence, a.critical, a.improvement_ratio) >
-               std::tie(b.confidence, b.critical, b.improvement_ratio);
+        return std::tuple(a.confidence, a.critical, !a.advisory_only, a.improvement_ratio) >
+               std::tuple(b.confidence, b.critical, !b.advisory_only, b.improvement_ratio);
     });
     std::set<HazardKey> seen;
     std::erase_if(ranked_, [&](const auto& a) {
@@ -265,7 +271,7 @@ void AiWatchController::clear_silence(const HazardKey& key) {
 }
 
 std::vector<WatchAdvisory> AiWatchController::inline_pills(std::uint64_t now_ms) const {
-    if (dragging_ || !dirty_.empty()) return {};
+    if (dragging_ || !dirty_.empty() || !limit_) return {};
     std::vector<WatchAdvisory> pills;
     for (const auto& a : ranked_) {
         if (suppressed(a, now_ms)) continue;
@@ -273,7 +279,7 @@ std::vector<WatchAdvisory> AiWatchController::inline_pills(std::uint64_t now_ms)
         if (muted != memory_.end() && muted->second.geometry_fingerprint == a.geometry_fingerprint &&
             (!muted->second.until_revision || published_ < *muted->second.until_revision)) continue;
         pills.push_back(a);
-        if (pills.size() == 3) break;
+        if (pills.size() == limit_) break;
     }
     return pills;
 }

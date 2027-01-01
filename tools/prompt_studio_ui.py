@@ -3,11 +3,14 @@
 # Copyright (C) 2026 Lee Farrand
 """Offline Describe Your Board studio. Run with --browser or visit the printed URL."""
 import argparse
+import copy
 from concurrent.futures import CancelledError, ThreadPoolExecutor
+from functools import partial
 import hashlib
 import html
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -15,15 +18,16 @@ import secrets
 import shutil
 import sys
 import threading
+from types import SimpleNamespace
 import webbrowser
 
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 if __name__ == "__main__" and (Path(__file__).resolve().parents[1] / "prompt_studio.py").is_file():
-    from prompt_studio import PromptStudioController
+    from prompt_studio import PromptStudioController, _collect
 else:
-    from kicad_plugin.hyperroute_ipc.prompt_studio import PromptStudioController
+    from kicad_plugin.hyperroute_ipc.prompt_studio import PromptStudioController, _collect
 from tools import visual_report as vr
 
 
@@ -226,6 +230,354 @@ def _check_translation(job, translation):
         job["status"] = "review"
 
 
+# Co-design uses the native parser and the local solid verifier. The browser
+# supplies only a sentence. Paths, reference data and proof stay on the host.
+_PATCH = re.compile(r"(?:move (?:the )?(?:connector |J\w* )|swap |(?:set|shrink|tighten) (?:the )?"
+                    r"(?:code-mode |3d |enclosure ))", re.I)
+_HEAD = re.compile(r"(?m)^[ \t]*let[ \t]+head[ \t]*=[ \t]*(\d+(?:\.\d+)?)[ \t]*(?:#.*)?$")
+_HEIGHT = "/enclosure_code_mode/parameters/height_mm"
+
+
+def _native(**request):
+    from tools.prompt_schematic import run_hidden
+
+    name = "kr_studio_patch.exe" if os.name == "nt" else "kr_studio_patch"
+    router = os.getenv("KR_ROUTER") or shutil.which("hyperroute")
+    binary = Path(router).with_name(name) if router else name
+    proc = run_hidden([os.getenv("KR_STUDIO_PATCH") or binary], input=json.dumps(request, allow_nan=False),
+                      capture_output=True, text=True, timeout=90)
+    if proc.returncode:
+        raise ValueError(proc.stderr.strip())
+    return proc.stdout
+
+
+def _splice(source, edits):
+    for start, end, value in sorted(edits, reverse=True):
+        source = source[:start] + value + source[end:]
+    return source
+
+
+def _json_leaves(path, before, after):
+    """Replace scalar tokens only. Keep whitespace, escapes and unrelated values."""
+    source = path.read_bytes().decode()
+    tokens = iter(re.finditer(r'"(?:[^"\\]|\\.)*"|[^\s\[\]{},:"]+', source))
+    edits = []
+
+    def visit(old, new):
+        if isinstance(old, dict):
+            for key, value in old.items():
+                if json.loads(next(tokens)[0]) != key:
+                    raise ValueError("Ambiguous JSON member.")
+                visit(value, new[key])
+        elif isinstance(old, list):
+            for a, b in zip(old, new, strict=True):
+                visit(a, b)
+        else:
+            token = next(tokens)
+            if old != new:
+                edits.append((*token.span(), json.dumps(new, allow_nan=False)))
+
+    visit(before, after)
+    data = _splice(source, edits)
+    if next(tokens, None) or json.loads(data) != after:
+        raise ValueError("The JSON patch does not match the candidate.")
+    path.write_bytes(data.encode())
+
+
+def _property(node, name):
+    field, = (p for p in node.find_all("property") if p.atom(1) == name)
+    return field.items[2]
+
+
+def _unique(pairs):
+    result = {}
+    for key, value in pairs:
+        if key in result:
+            raise ValueError(f"Duplicate design key {key}.")
+        result[key] = value
+    return result
+
+
+def _read_project(folder):
+    from tools.prompt_to_pcb import pcb
+
+    board, = folder.glob("*.kicad_pcb")
+    sheet = board.with_suffix(".kicad_sch")
+    text = board.read_bytes().decode()
+    schematic = sheet.read_bytes().decode()
+    root, = pcb.parse_sexpr(text)
+    sch, = pcb.parse_sexpr(schematic)
+    footprints = _unique((_property(f, "Reference").value, f) for f in root.find_all("footprint"))
+    symbols = _unique((_property(s, "Reference").value, s) for s in sch.find_all("symbol"))
+    files = {name: json.loads((folder / name).read_bytes(), object_pairs_hook=_unique)
+             for name in ("netlist.json", "bom.json", "spec.json", "placement_report.json")}
+    netlist = files["netlist.json"]
+    parts = _unique((c["ref"], c) for c in netlist["components"])
+    bom = _unique((ref, row) for row in files["bom.json"]["items"] for ref in row["refs"])
+    script_file = folder / "enclosure.hr"
+    script = script_file.read_bytes().decode() if script_file.exists() else None
+    # The starter script uses 14 mm of headroom.
+    height = "14"
+    if script is not None:
+        matches = _HEAD.findall(script)
+        if len(matches) != 1:
+            raise ValueError("The script needs one numeric let head binding. Review the script diff.")
+        height = matches[0]
+    models = {ref: c["part_id"] for ref, c in parts.items()
+              if c["part_id"].startswith("AMS1117-") or c["part_id"] == "TPS562200"}
+    edges = {ref: part["edge_preference"] for ref, part in parts.items() if ref.startswith("J")}
+    projection = dict(components={ref: c["part_id"] for ref, c in parts.items()},
+                      parts={ref: row["part_id"] for ref, row in bom.items()},
+                      models=models, edges=edges, height=float(height))
+    # Retain the preimage of each editable object across turns. Changes to
+    # unrelated rows, notes and code outside the head binding stay independent.
+    guards = {_HEIGHT: height if script is not None else None}
+    library = (folder / "HR.kicad_sym").read_bytes().decode()
+    lib, = pcb.parse_sexpr(library)
+    definitions = [(schematic, sch.find("lib_symbols"), "HR:"), (library, lib, "")]
+    placement = files["placement_report.json"]
+    for ref in sorted(models.keys() | edges.keys()):
+        fp, sym = footprints[ref], symbols[ref]
+        related = [parts[ref], bom[ref], text[fp.start:fp.end], schematic[sym.start:sym.end],
+                   [c for c in netlist["checks"] if ref in c["refs"]]]
+        if ref in edges:
+            for owner in (files["spec.json"], netlist["inputs"]):
+                related.append([b for b in owner["blocks"] if b["id"] == parts[ref]["block_id"]])
+            nets = set(parts[ref]["connections"].values())
+            related.extend([[row for row in placement[key] if row["ref"] == ref]
+                            for key in ("placements", "edge_placements")])
+            related.append([text[n.start:n.end] for n in root.items
+                            if n.head in ("segment", "arc", "via") and n.find("net").atom(1) in nets])
+        else:
+            for owner in (files["spec.json"], netlist["inputs"]):
+                related.append([r for r in owner["rails"] if r["name"] == "VOUT"])
+            for source, nodes, prefix in definitions:
+                related.append([source[n.start:n.end] for n in nodes.find_all("symbol")
+                                if n.atom(1) == prefix + models[ref]])
+        guards["/components/" + ref] = hashlib.sha256(json.dumps(related).encode()).hexdigest()
+    return SimpleNamespace(board=board, sheet=sheet, text=text, definitions=definitions, files=files,
+                           parts=parts, bom=bom, footprints=footprints, symbols=symbols, script=script,
+                           projection=projection, guards=guards)
+
+
+def _move_connector(project, ref, edge):
+    from tools import prompt_board_build as layout, prompt_to_pcb as pipeline
+
+    netlist = project.files["netlist.json"]
+    spec = project.files["spec.json"]
+    part = project.parts[ref]
+    part["edge_preference"] = edge
+    for owner in (spec, netlist["inputs"]):
+        block, = (b for b in owner["blocks"] if b["id"] == part["block_id"])
+        (block if owner is spec else block["params"])["edge"] = edge
+    proposed, = (row for row in layout.place_components(spec, netlist)["placements"] if row["ref"] == ref)
+    for key in ("placements", "edge_placements"):
+        row, = (r for r in project.files["placement_report.json"][key] if r["ref"] == ref)
+        for field in ("x", "y", "rot", "edge", "courtyard_mm"):
+            row[field] = proposed[field]
+    fp = project.footprints[ref]
+    at = fp.find("at")
+    delta = proposed["rot"] - at.num(3)
+    edits = [(at.start, at.end, "(at {x} {y} {rot})".format(**proposed))]
+    for child in fp.find_all("pad") + fp.find_all("property"):
+        pos = child.find("at")
+        angle = (pos.num(3) + delta) % 360
+        edits.append((pos.start, pos.end, f"(at {pos.atom(1)} {pos.atom(2)} {angle:g})"))
+    board = project.board
+    board.write_bytes(_splice(project.text, edits).encode())
+    nets = sorted(set(part["connections"].values()) - {None})
+    if not nets or not all(re.fullmatch(r"[A-Za-z0-9_./+-]+", n) for n in nets):
+        raise ValueError("Check the connector net names.")
+    selected = ",".join(nets)
+    routed = board.with_suffix(".tmp.kicad_pcb")
+    report = board.with_name("route.json")
+    pipeline._run(os.getenv("KR_ROUTER") or "hyperroute", "--pcb-in", board, "--pcb-out", routed,
+                  "--only-nets", selected, "--reroute-nets", selected, "--report", report)
+    route = pipeline._read(report)
+    if (route["verifier_violations"] or route["nets_complete"] != len(nets)
+            or route["connections_routed"] != route["connections"] or route["connections_off_board"]
+            or route["connections_not_attempted"] or route["existing_violations"] or route["stopped_early"]):
+        raise ValueError("The connector route failed verification.")
+    # The router may only change copper on the selected nets.
+    def protected(path):
+        text = path.read_bytes().decode()
+        root, = pipeline.pcb.parse_sexpr(text)
+        return [text[item.start:item.end] for item in root.items
+                if item.head not in ("arc", "segment", "via") or item.find("net").atom(1) not in nets]
+
+    if protected(board) != protected(routed):
+        raise ValueError("The route changed unrelated board objects.")
+    routed.replace(board)
+
+
+def _swap_regulator(project, ref, part_id):
+    from tools.prompt_schematic import VERIFIED_PART_CATALOG
+
+    netlist = project.files["netlist.json"]
+    component, row = project.parts[ref], project.bom[ref]
+    old = component["part_id"]
+    if (not old.startswith("AMS1117-") or not part_id.startswith("AMS1117-")
+            or part_id not in VERIFIED_PART_CATALOG or row["refs"] != [ref]
+            or any(c["part_id"] in (old, part_id) and c["ref"] != ref for c in project.parts.values())):
+        raise ValueError("Select a single compatible catalog LDO and a separate BOM row.")
+    voltage = float(part_id.split("-")[1])
+    check, = (c for c in netlist["checks"] if ref in c["refs"] and c["metric"] == "ldo_v")
+    if check["supply"] < voltage + 1.3:
+        raise ValueError("Insufficient regulator input voltage.")
+    check["target"] = voltage
+    for owner in (project.files["spec.json"], netlist["inputs"]):
+        rail, = (r for r in owner["rails"] if r["name"] == "VOUT")
+        rail["voltage_v"] = voltage
+    for item in (component, row):
+        item.update(part_id=part_id, value=part_id, rating=VERIFIED_PART_CATALOG[part_id]["rating"])
+    # Bind each replacement to its exact instance or library definition.
+    symbol = project.symbols[ref]
+    for source, nodes, prefix in project.definitions:
+        definition, = (n for n in nodes.find_all("symbol") if n.atom(1) == prefix + old)
+        unit, = definition.find_all("symbol")
+        fields = [(definition.items[1], prefix + part_id), (_property(definition, "Value"), part_id),
+                  (unit.items[1], part_id + "_1_1")]
+        path = project.board.with_name("HR.kicad_sym")
+        if prefix:
+            path = project.sheet
+            fields.extend([(symbol.find("lib_id").items[1], prefix + part_id),
+                           (_property(symbol, "Value"), part_id)])
+        edits = [(field.start, field.end, json.dumps(value)) for field, value in fields]
+        path.write_bytes(_splice(source, edits).encode())
+    value = _property(project.footprints[ref], "Value")
+    project.board.write_bytes(_splice(project.text, [(value.start, value.end, json.dumps(part_id))]).encode())
+
+
+def _verify_patch(project, result, script, progress):
+    from tools import prompt_schematic as schematic, prompt_to_pcb as pipeline
+
+    board = project.board
+    folder = board.parent
+    netlist = project.files["netlist.json"]
+    progress("schematic", 60, "Check the candidate schematic and analog circuits")
+    files = {path.name: path.read_bytes() for path in
+             (project.sheet, board.with_suffix(".kicad_pro"), folder / "netlist.json", folder / "bom.json",
+              folder / "HR.kicad_sym", folder / "sym-lib-table")}
+    erc = schematic._erc(files, board.stem, True)
+    # Only numeric inputs can enter the built-in circuit cards.
+    numbers = [c.get("nominal") for c in netlist["components"]]
+    numbers += [c.get(k) for c in netlist["checks"] for k in ("supply", "target")]
+    if any(x is not None and (type(x) not in (int, float) or not math.isfinite(x)) for x in numbers):
+        raise ValueError("Invalid analog input.")
+    spice = schematic._spice(netlist, True)
+    if (erc["status"] != "passed" or erc["errors"] != 0
+            or spice["status"] not in ("passed", "not_applicable")
+            or len(spice["checks"]) < len(result["spice"]["checks"])):
+        raise ValueError("ERC or SPICE failed. Keep the previous revision.")
+    report = pipeline._read(folder / "schematic_report.json")
+    keys = sorted({p["part_id"] for p in netlist["components"]})
+    catalog = schematic.VERIFIED_PART_CATALOG
+    report.update(erc=erc, spice=spice, passed=True, digests={n: schematic._sha(v) for n, v in files.items()},
+                  verified_parts=[dict(part_id=k, source=catalog[k]["source"],
+                                       sha256=schematic._sha(schematic._json(catalog[k]))) for k in keys])
+    pipeline._json(folder / "schematic_report.json", report)
+    progress("verification", 80, "Check copper, connectivity and the enclosure")
+    # Do not ask KiCad to save the board. This keeps unrelated source bytes.
+    drc_path = folder / "drc.json"
+    drc_path.unlink(missing_ok=True)
+    pipeline._run("kicad-cli", "pcb", "drc", "--format", "json", "--severity-all", "--all-track-errors",
+                  "--refill-zones", "--output", drc_path, board)
+    drc = pipeline._read(drc_path)
+    if drc["violations"] != [] or drc["unconnected_items"] != [] or not drc["kicad_version"].startswith("10."):
+        raise ValueError("KiCad DRC failed or connections are open. Keep the previous revision.")
+    solid = _native(pcb=board.read_bytes().decode(), script=script)
+    if not re.fullmatch("[0-9a-f]{64}", solid):
+        raise ValueError("Missing solid verification.")
+    stats = pipeline.pcb.copper_stats(str(board))
+    routing = dict(result["routing_summary"], vias=stats["vias"], length_mm=stats["track_mm"])
+    result.update(erc=erc, spice=spice, enclosure_stl_sha256=solid, routing_summary=routing,
+                  drc_summary=dict(violations=0, unconnected=0, kicad_version=drc["kicad_version"],
+                                   zones_refilled=True))
+    for stage in result["stages"]:
+        if stage["stage"] == "routing":
+            stage["metrics"] = routing
+        if stage["stage"] == "verification":
+            stage["metrics"] = result["drc_summary"]
+    result["artifacts"] = sorted(set(result["artifacts"]) | {"enclosure.hr"})
+    (folder / "preview.svg").write_bytes(render_board_svg(board.read_bytes().decode()).encode())
+    result["sha256"] = {p.name: schematic._sha(p.read_bytes()) for p in folder.iterdir()
+                        if p.is_file() and (p.suffix.startswith(".kicad_") or p.name in
+                                            ("bom.json", "netlist.json", "spec.json", "enclosure.hr"))}
+    pipeline._json(folder / "pipeline_report.json", result)
+
+
+class _PatchConflict(ValueError):
+    def __init__(self, turn):
+        self.turn = turn
+        super().__init__("Manual or locked edit. Review the diff. " + json.dumps(turn, sort_keys=True))
+
+
+def _patch_project(previous, baseline, request, folder, *, edit_from, progress_cb):
+    if previous["status"] != "verified" or baseline is None:
+        raise ValueError("Start with a verified Prompt-to-PCB project.")
+    inventory = _collect(edit_from)
+    if previous["result"].get("patch") and not (edit_from / "enclosure.hr").is_file():
+        raise ValueError("The enclosure script was removed. Review the file diff first.")
+    for entry in inventory:
+        path = Path(entry["path"])
+        target = folder / path.relative_to(edit_from)
+        target.parent.mkdir(parents=True, exist_ok=True)
+        data = path.read_bytes()
+        if hashlib.sha256(data).hexdigest() != entry["sha256"]:
+            raise ValueError("The project changed during the copy.")
+        target.write_bytes(data)
+    project = _read_project(folder)
+    manual = set(previous["result"].get("manual", []))
+    manual.update(key for key in project.guards.keys() | baseline.keys()
+                  if baseline.get(key) != project.guards.get(key))
+    for ref, fp in project.footprints.items():
+        lock = fp.find("locked")
+        if lock and lock.atom(1) != "no":
+            manual.add("/components/" + ref)
+    progress_cb("parts", 20, "Compare the edit with the current files")
+    turn = json.loads(_native(**project.projection, prompt=request, revision=len(previous["edits"]),
+                              manual=sorted(manual)))
+    if turn["conflicts"]:
+        raise _PatchConflict(turn)
+    if not turn["operations"]:
+        raise ValueError("No change detected.")
+    original = copy.deepcopy(project.files)
+    op = turn["operations"][0]
+    path, value = op["path"], op["value"]
+    if path.startswith("/pcb_constraints/connector_edges/"):
+        _move_connector(project, path.split("/")[-1], value)
+    elif path.startswith("/bom/parts/"):
+        _swap_regulator(project, path.split("/")[-1], value)
+    elif path != _HEIGHT:
+        raise ValueError("Unsupported studio patch.")
+    for name, data in project.files.items():
+        if data != original[name]:
+            _json_leaves(folder / name, original[name], data)
+    script = project.script or _native(pcb=project.board.read_bytes().decode())
+    if path == _HEIGHT:
+        head, = _HEAD.finditer(script)
+        script = _splice(script, [(*head.span(1), str(value))])
+    (folder / "enclosure.hr").write_bytes(script.encode())
+    # Read back the physical candidate before running the checks. The native
+    # projection must describe exactly the operations that we materialized.
+    expected = copy.deepcopy(project.projection)
+    bindings = {"/bom/parts": "parts", "/ngspice_checks/models": "models",
+                "/schematic/components": "components", "/pcb_constraints/connector_edges": "edges"}
+    for change in turn["operations"]:
+        parent, ref = change["path"].rsplit("/", 1)
+        if change["path"] == _HEIGHT:
+            expected["height"] = change["value"]
+        else:
+            expected[bindings[parent]][ref] = change["value"]
+    if _read_project(folder).projection != expected:
+        raise ValueError("The project does not match the patch.")
+    result = dict(copy.deepcopy(previous["result"]), patch=turn, manual=sorted(manual))
+    _verify_patch(project, result, script, progress_cb)
+    if inventory != _collect(edit_from):
+        raise ValueError("The source changed during verification. Review the diff again.")
+    return result
+
+
 class StudioServer(ThreadingHTTPServer):
     """One writer per session. GETs see only published snapshots or the current stage."""
 
@@ -234,6 +586,7 @@ class StudioServer(ThreadingHTTPServer):
         self.token = secrets.token_urlsafe(32)
         self.jobs = {}
         self.previews = {}
+        self.guards = {}
         self.schematics = {}
         self.current = self.running = None
         self.lock = threading.Lock()
@@ -268,7 +621,10 @@ class StudioServer(ThreadingHTTPServer):
         note = ""
         provenance = "Deterministic Fallback"
         try:
-            if local_ai and not self.controller.safety_blocked(prompt):
+            patch = edit and _PATCH.match(prompt) and not self.controller.safety_blocked(prompt)
+            if patch:
+                provenance = "Incremental co-design"
+            elif local_ai and not self.controller.safety_blocked(prompt):
                 progress("spec", 0, "Checking requirements with the local translator")
                 try:
                     from tools import prompt_ai_translator as translator
@@ -290,6 +646,9 @@ class StudioServer(ThreadingHTTPServer):
                 elif not note and not refusal:
                     note = "Local model unconfigured. Using the deterministic parser."
             submit = self.controller.submit_edit if edit else self.controller.submit_prompt
+            if patch:
+                runner = partial(_patch_project, previous, self.guards.get(self.current))
+                submit = partial(submit, runner=runner)
             revision = (self.controller.refuse(original, edits, refusal, progress)
                         if refusal is not None else submit(prompt, progress))
             job = dict(revision, id=job_id, previous=self.current, prompt=original, edits=edits)
@@ -307,6 +666,8 @@ class StudioServer(ThreadingHTTPServer):
             if job["board"]:
                 try:
                     self.previews[job_id] = render_board_svg(self.controller.board_text())
+                    if any(Path(f["path"]).name == "placement_report.json" for f in job["files"]):
+                        self.guards[job_id] = _read_project(Path(job["folder"])).guards
                     sheet = self.controller.schematic_text()
                     if sheet is not None:
                         self.schematics[job_id] = sheet
@@ -318,6 +679,8 @@ class StudioServer(ThreadingHTTPServer):
             job = {"id": job_id, "status": "cancelled", "previous": self.current}
         except Exception as exc:
             job = {"id": job_id, "status": "error", "warnings": [str(exc)], "previous": self.current}
+            if isinstance(exc, _PatchConflict):
+                job["patch"] = exc.turn
         with self.lock:
             job.update(local_ai=local_ai, provenance=provenance, translator_note=note)
             job["stage"] = self.jobs[job_id]["stage"]
@@ -783,6 +1146,12 @@ async function inspect(job) {
   $("ideas").replaceChildren();
   const board = r.spec?.board;
   if (board?.width_mm > 5) add($("ideas"), "option", "Make board 5 mm narrower");
+  for (const part of r.bom || []) {
+    if (part.ref?.startsWith("J")) add($("ideas"),"option","Move connector "+part.ref+" to the left edge");
+    if (part.part_id?.startsWith("AMS1117-")) add($("ideas"),"option","Swap regulator "+part.ref+" to AMS1117-2.5");
+  }
+  add($("ideas"),"option","Tighten enclosure height to 12 mm");
+  if (job.result.patch) add($("changes"), "li", JSON.stringify(job.result.patch.operations));
   const usb = r.spec?.blocks?.find(block => block.kind === "usb_c_power");
   if (usb) add($("ideas"), "option", "Move USB-C to " + (usb.edge === "left" ? "right" : "left") + " edge");
   if (board) add($("ideas"), "option", board.layers === 4 ? "Switch to 2 layers" : "Switch to 4 layers");

@@ -3,6 +3,7 @@
 #include "kr/gui_ai_quiet_canvas.hpp"
 
 #include <algorithm>
+#include <stdexcept>
 #include <utility>
 
 namespace kr::gui_ai {
@@ -76,11 +77,35 @@ bool QuietCanvas::key(std::string_view chord) {
 
 std::vector<EntityChip> QuietCanvas::hazard_badges(const CanvasIndex& index) const {
     std::vector<EntityChip> badges;
-    if (index.board) {
-        for (const auto& [id, finding] : index.board->findings)
+    if (!watch_ && index.board) {
+        for (const auto& [id, finding] : index.board->findings) {
             if (!id.empty() && finding.focus) badges.push_back({EntityKind::DrcMarker, id});
+            if (badges.size() == max_watch_pills) break;
+        }
     }
     return badges;
+}
+
+AiWatchController& QuietCanvas::start_watch(std::string session, PillMemory memory,
+                                           WatchPreferences preferences) {
+    if (session.empty()) throw std::invalid_argument("Supply a Watch session ID.");
+    return watch_.emplace(std::move(preferences), std::move(memory), std::move(session));
+}
+
+std::vector<WatchAdvisory> QuietCanvas::watch_pills(std::uint64_t now_ms) const {
+    return watch_ ? watch_->inline_pills(now_ms) : std::vector<WatchAdvisory>{};
+}
+
+bool QuietCanvas::click_pill(const WatchAdvisory& pill, PillAction action, std::uint64_t now_ms) {
+    // A delayed click must not silence a new hazard at the same reference.
+    for (const auto& live : watch_pills(now_ms)) {
+        if (live.fingerprint() != pill.fingerprint() ||
+            live.geometry_fingerprint != pill.geometry_fingerprint) continue;
+        if (action == PillAction::Dismiss) watch_->dismiss(live);
+        else watch_->snooze(live, {}, true);
+        return true;
+    }
+    return false;
 }
 
 DrawerState& QuietCanvas::select(DrawerTab tab) {
