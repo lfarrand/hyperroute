@@ -197,6 +197,12 @@ Report candidates(const GhostDesign& live, const GhostProject& project) {
         diff.after.pcb = write(pcb, base, diff.after);
         if (diff.after.pcb.empty() || diff.after.pcb == live.pcb) c.remediation.reset();
     }
+    if (cfg.shop) {
+        auto original = base.board;
+        original.pcb = live.pcb;
+        reprice(report, original, cfg);
+        rank(report);
+    }
     return report;
 }
 
@@ -227,6 +233,8 @@ void verify_cost(const GhostDesign& before, const GhostDesign& after, const Ghos
         metrics(delta.before, c.before, limits(c.mpn));
         metrics(delta.after, *c.after, limits(c.alternate));
         delta.before["cost/source/" + source.timestamp_utc + "/" + source.sha256] = cfg.order_quantity;
+        if (report.shop_price && c.tier == Tier::Supply)
+            delta.before["cost/shop/" + report.fab_source->sha256] = cfg.order_quantity;
         delta.after["cost/savings_cents"] = static_cast<double>(c.savings_cents);
         if (c.tier == Tier::Supply) {
             std::set<std::string> seen;

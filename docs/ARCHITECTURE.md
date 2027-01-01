@@ -12773,6 +12773,74 @@ One **Undo** restores the original bytes. Use KiCad for final DRC.
 `tests/optimizer_fixture.hpp`, `tests/test_ai_board_optimizer.cpp` and
 `tests/test_gui_local_ai_panel.cpp` cover the native paths and desktop controls.
 
+### Shop quote and panel feed (item 989)
+
+Use the in-memory API in `include/kr/shop_preview.hpp`. The host supplies
+local data. The preview does not read a clock, contact a shop or place an
+order. Use `assess_shop` for a feature list. Set `Config::shop` to apply the
+same tariff to Item 827. Give the host a measurement function for the base
+and each trial. In native review it must read the supplied PCB bytes again.
+In projection review it must read the supplied objects. Return no measurement
+if the list is incomplete. The shop tariff replaces the fabrication prices
+in the ranking. A supply edit also includes the affected BOM line. Without
+shop mode, Item 827 keeps its original profile and catalog rules.
+
+`src/shop_tariff.cpp` checks one shop, finish, order quantity and UTC issue
+time against the reference time. Give all five scales, including an explicit
+maximum for each free scale. Each fee adds whole cents once above its limit.
+Give the complete surcharge list, with unique line IDs. Exclude tax, freight
+and the fixed base price. A wrong amount, an extra or missing line, a future
+or invalid date or a value above a maximum prevents assessment. A trial must
+stay inside the same tariff and lower the total. The limit on the total is
+2^53 - 1 cents. Use a new tariff for a different finish or order quantity.
+
+Supply unique physical IDs in process order. Each new slot width or plating
+combination adds one class. Each new round drill diameter adds one tool.
+Count all round hits separately. Give widths and diameters in micrometres.
+Sum disjoint finished areas in square micrometres. List each copper layer
+once. Each charged line identifies the first feature that crosses the limit,
+the contributing IDs, the total and the marginal cents. The source digest
+covers the tariff fields in scale order and the fees in input order.
+The host records the measurement inputs with the design revision.
+
+`src/panel_designs.cpp` returns the distinct count and one index per unit.
+Supply final, simple polygon rings for copper, mask and silk. Identify the
+layer, holes and exact legend text. Resolve overlapping artwork and flatten
+curves before comparison. Use integer nanometres within one metre of zero
+on each axis. Each ring check compares all edge pairs. The comparison uses
+one origin per unit and four quarter turns. Signed edge ends cancel internal
+seams and extra collinear vertices. Layer, material, text and exact boundary
+coordinates remain in the comparison. Reflection is a design change unless
+the reflected regions already coincide after rotation and translation.
+
+`src/strip_feed.cpp` uses Item 681 to plan and verify one complete panel.
+Give its units in `SmtJob::panels`. The order quantity repeats this panel.
+Use tape with one pitch and pickup orientation per strip. Use quarter turns
+from 0 to 3. The required turn is the placement angle less the pickup angle,
+modulo one revolution. Trays and other angles are outside this proof.
+For a substitution, supply each approved reference and both part numbers.
+The dated catalog must allow the active Basic alternate. Match the package,
+value and pinout and maintain all ratings. The host must also confirm the
+electrical and mechanical checks on the complete changed job. The preview
+changes a copy. Physical tape determines stock for this proof.
+
+Give each physical strip one unique ID. Indices start at zero. Remove the
+leader once. Cut at each damaged or splice pocket and discard that pocket.
+Each separate piece loses the specified reload pockets at its start, including
+the first load. A piece can continue across panel boundaries. Reload only
+between equal blocks of panels. The interval must divide the order quantity.
+Zero locks the full order. A piece of usable length L supplies floor(L / B)
+whole blocks of B picks on that feeder. Independent pieces can run in any
+order. Keep the longest remainder last. Thus the schedule reaches the longest
+possible prefix for this placement order. Memory grows with the scheduled
+picks. On failure, stop all feeders at the first unavailable placement.
+The failed index can equal the strip length. An empty strip ID means no tape
+matches the line and pitch. An unassessed result gives no program.
+
+`tests/test_shop_preview.cpp` covers the price boundaries, geometry, catalog,
+strip losses and exhaustive small cut orders. `tests/test_ai_cost_cliff_native.cpp`
+also checks the native shop review.
+
 ## Desktop AI edit review
 
 The canvas command bar ranks up to three edits on the editor thread. The ranker

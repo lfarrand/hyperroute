@@ -6,6 +6,8 @@
 #include "kr/fab_profile_audit.hpp"
 #include "kr/verification_scorecard.hpp"
 
+#include <memory>
+
 namespace kr { struct GhostDesign; struct GhostProject; }
 
 namespace kr::cost_cliff {
@@ -52,6 +54,8 @@ struct Snapshot {
 struct Limits {
     double volts = 0, amps = 0, watts = 0, max_temp_c = 0;
 };
+struct ShopRequest;
+struct ShopPrice;
 struct Config {
     std::optional<FabProfile> fab;
     std::optional<Snapshot> supply;
@@ -60,6 +64,7 @@ struct Config {
     pareto::Engines engines;
     Limits limits{}; // Required for native review. Use derated limits.
     std::set<std::string> movable_passives{}; // Approved footprint references.
+    std::shared_ptr<const ShopRequest> shop{}; // Use the exact quote in shop_preview.hpp.
 };
 struct Offender {
     std::string id, refdes, net, layer;
@@ -96,6 +101,7 @@ struct Report {
     std::optional<Citation> fab_source, supply_source;
     std::vector<std::string> warnings;
     std::vector<Cliff> ranked;
+    std::shared_ptr<const ShopPrice> shop_price{};
 };
 // Use projections without native PCB bytes only for analysis.
 Report assess(const pareto::Board&, const Config&);

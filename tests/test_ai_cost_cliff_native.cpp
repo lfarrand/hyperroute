@@ -3,6 +3,7 @@
 #include "kr/ai_autofix_studio_bridge.hpp"
 #include "kr/ai_cost_cliff_optimizer.hpp"
 #include "kr/kicad_pcb.hpp"
+#include "kr/shop_preview.hpp"
 #include "assisted_fixture.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -391,5 +392,40 @@ TEST_CASE("827 repeat the same offline review on one and four threads", "[cost]"
             pending.emplace(entry.first, std::async(std::launch::async, run, entry.first));
         for (auto& [tier, result] : pending) REQUIRE(result.get() == expected.at(tier));
     }
+}
+
+TEST_CASE("Apply the shop tariff to the exact native copies before approval", "[cost][shop989]") {
+    auto cfg = inputs();
+    auto request = std::make_shared<ShopRequest>();
+    cfg.shop = request;
+    using enum Measure;
+    request->tariff = ShopTariff{"shop", cfg.reference_timestamp_utc, "ENIG", cfg.order_quantity,
+        {{CopperLayers, {4, {{"four", 2, 500}}}}, {DrillTools, {2, {{"tool", 1, 120}}}},
+         {DrillHits, {2, {}}}, {FinishUm2, {10000, {}}}, {SlotClasses, {0, {}}}}};
+    request->measure = [](const pareto::Board& copy) {
+        const auto pcb = read_kicad_pcb(copy.pcb);
+        ShopFeatures result{"ENIG", {}, {{"pad", 100}}, {}, pcb.copper_layer_names()};
+        if (!pcb.vias.empty()) {
+            result.drills.push_back({"datum", 300});
+            result.drills.push_back({"via", static_cast<unsigned>(pcb.vias.front().drill_um)});
+        }
+        return result;
+    };
+    request->quote = {{"four", 500}, {"tool", 120}};
+    auto r = assess_native(board(Tier::HDI), review(cfg));
+    REQUIRE(r.shop_price);
+    REQUIRE(r.ranked.size() == 1);
+    REQUIRE(r.ranked[0].verification);
+    CHECK(r.ranked[0].savings_cents == 120);
+    CHECK(r.ranked[0].after->cents == 500);
+    CHECK(r.ranked[0].verification->before.at("cost/order_cents") == 620);
+    request->quote.pop_back();
+    CHECK(assess_native(board(Tier::HDI), review(cfg)).ranked.empty());
+    CHECK(assess_native(board(Tier::FinePitch), review(cfg)).ranked.empty());
+    auto supply = assess_native(board(Tier::Supply), review(cfg));
+    REQUIRE(supply.ranked.size() == 1);
+    REQUIRE(supply.ranked[0].verification);
+    CHECK(supply.ranked[0].savings_cents == 550);
+    CHECK(supply.ranked[0].verification->before.contains("cost/shop/" + supply.fab_source->sha256));
 }
 } // namespace

@@ -323,6 +323,9 @@ void fabricate(Report& report, const Board& b, const Config& cfg, const detail::
     report.fab = Status::Assessed;
 }
 
+} // namespace
+
+namespace detail {
 std::optional<std::chrono::sys_seconds> timestamp(const std::string& s) {
     using namespace std::chrono;
     constexpr std::string_view format = "0000-00-00T00:00:00Z";
@@ -344,10 +347,13 @@ bool qualified(const CatalogPart& a, const CatalogPart& b) {
            b.max_temp_c >= a.max_temp_c && std::isfinite(b.volts + b.amps + b.watts + b.max_temp_c);
 }
 
+} // namespace detail
+
+namespace {
 void source(Report& report, const Board& b, const Config& cfg) {
     const auto& snapshot = *cfg.supply;
     const auto& catalog = snapshot.part_catalog;
-    auto then = timestamp(snapshot.snapshot_timestamp_utc), now = timestamp(cfg.reference_timestamp_utc);
+    auto then = detail::timestamp(snapshot.snapshot_timestamp_utc), now = detail::timestamp(cfg.reference_timestamp_utc);
     if (!then || !now || *then > *now || catalog.empty()) return;
     if ((*now - *then).count() > 86400LL * cfg.stale_days)
         report.warnings.push_back("Stale local supply snapshot: " + snapshot.snapshot_timestamp_utc);
@@ -386,7 +392,7 @@ void source(Report& report, const Board& b, const Config& cfg) {
             if (locked || name == mpn || !catalog.contains(name)) continue;
             const auto& alt = catalog.at(name);
             auto extra = groups.contains(name) ? demand(groups.at(name)) : 0;
-            if (!qualified(a, alt) || *alt.stock_qty < qty + extra) continue;
+            if (!detail::qualified(a, alt) || *alt.stock_qty < qty + extra) continue;
             const int setup = *a.setup_cents - (extra ? 0 : *alt.setup_cents);
             const int price = *a.unit_price_cents - *alt.unit_price_cents;
             // Keep cents exact even at the largest representable order.
@@ -427,8 +433,8 @@ Report detail::assess_projection(const pareto::Board& board, const Config& cfg, 
     Report report;
     if (!cfg.order_quantity || !evaluate(base, cfg.engines)) return report;
     if (cfg.fab && usable(*cfg.fab, base.layers)) {
-        const auto then = timestamp(cfg.fab->snapshot_timestamp_utc);
-        const auto now = timestamp(cfg.reference_timestamp_utc);
+        const auto then = detail::timestamp(cfg.fab->snapshot_timestamp_utc);
+        const auto now = detail::timestamp(cfg.reference_timestamp_utc);
         if (then && now && *then <= *now) {
             if ((*now - *then).count() > 86400LL * cfg.stale_days)
                 report.warnings.push_back("Stale local fabrication profile " + cfg.fab->snapshot_timestamp_utc);
@@ -436,6 +442,7 @@ Report detail::assess_projection(const pareto::Board& board, const Config& cfg, 
         }
     }
     if (cfg.supply) source(report, base, cfg);
+    if (cfg.shop && !audit) reprice(report, base, cfg);
     rank(report);
     return report;
 }
