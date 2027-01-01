@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2027 Lee Farrand
-// Standalone hrproof version 1. This file and hrproof_wide.hpp need only C++20.
+// Standalone hrproof versions 1 and 2. This file and hrproof_wide.hpp need only C++20.
 #include "hrproof_wide.hpp"
 
 #include <algorithm>
@@ -289,7 +289,113 @@ std::vector<I> distances(const Matrix& edges, size_t source) {
     return d;
 }
 
-void verify(string_view file) {
+// Version 2. Each term gives an upper bound on a projection of the event origin.
+// Check each term against the solid and the reflected event before summation.
+void spatial_term(const Row<10>& c, const Row<5>& event, const Row<6>& term, Row<3>& balance, I& total) {
+    using kr::hrproof::wide::radial;
+    const auto [index, x, y, z, copper, damage] = term;
+    for (size_t i = 0; i < 3; ++i) {
+        const I n = term[i + 1];
+        check(n >= -1'000'000 && n <= 1'000'000, "Invalid spatial normal");
+        balance[i] += n;
+    }
+    const I xy = sq(x) + sq(y);
+    I upper = z * (z < 0 ? c[8] : c[9]);
+    if (c[2]) {
+        upper += std::max(x*c[3], x*c[5]) + std::max(y*c[4], y*c[6]);
+    } else {
+        upper += radial(c[7], xy) + std::max(x*c[3] + y*c[4], x*c[5] + y*c[6]);
+    }
+    check(upper == copper, "Incorrect copper projection");
+    const auto [type, r, a, b, d] = event;
+    I reach;
+    if (type == 0) {
+        reach = radial(r, xy + sq(z));
+    } else if (type == 1) {
+        reach = radial(r, xy) - std::min<I>(0, d*z);
+    } else {
+        const I axial = -(a*x + b*y + d*z);
+        reach = std::max<I>(0, axial + radial(r, xy + sq(z), axial, sq(a) + sq(b) + sq(d)));
+    }
+    check(reach == damage, "Incorrect event projection");
+    total += upper + reach;
+}
+
+void spatial(Reader& r) {
+    r.take(R"({"channels":)");
+    std::set<I> nets;
+    const auto channels = r.list(32, [&] {
+        auto members = r.list(64, [&] {
+            const I id = r.number();
+            check(id >= 0 && id <= 2'147'483'647 && nets.insert(id).second, "Invalid channel net");
+            return id;
+        });
+        check(!members.empty(), "Empty channel");
+        return members;
+    });
+    r.take(R"(,"copper":)");
+    std::vector<std::vector<size_t>> shapes(channels.size());
+    size_t index = 0;
+    const auto copper = r.list(4096, [&] {
+        const auto c = r.row<10>();
+        check(c[0] >= 0 && c[0] < static_cast<I>(channels.size()), "Invalid copper channel");
+        const auto id = static_cast<size_t>(c[0]);
+        const auto& members = channels[id];
+        check(std::find(members.begin(), members.end(), c[1]) != members.end(), "Unassigned net");
+        nets.erase(c[1]);
+        for (size_t i = 3; i < c.size(); ++i)
+            check(c[i] >= -limit && c[i] <= limit, "Invalid solid coordinate");
+        check(c[8] >= 0 && c[9] >= c[8] &&
+              ((c[2] == 0 && c[7] > 0) || (c[2] == 1 && c[7] == 0 && c[3] <= c[5] && c[4] <= c[6])),
+              "Invalid solid");
+        shapes[id].push_back(index++);
+        return c;
+    });
+    check(nets.empty(), "Missing channel copper");
+    r.take(R"(,"event":)");
+    const auto event = r.row<5>();
+    const auto [type, radius, a, b, c] = event;
+    for (I x : event) check(x >= -limit && x <= limit, "Invalid volume dimension");
+    check(radius > 0 && ((type == 0 && !a && !b && !c) ||
+          (type == 1 && !a && !b && c > 0) || (type == 2 && (a || b || c))), "Invalid volume");
+    r.take(R"(,"max_hits":)");
+    const I k = r.number();
+    check(k > 0 && k < static_cast<I>(channels.size()), "Invalid hit limit");
+    r.take(R"(,"version":2,"witnesses":[)");
+    // Enumerate all tuples independently. Consume exactly one witness for each tuple.
+    std::vector<size_t> tuple;
+    size_t terms = 0;
+    auto verify_tuple = [&](auto& self, size_t first, size_t need) -> void {
+        if (need) {
+            for (size_t i = first; i + need <= shapes.size(); ++i) {
+                for (size_t item : shapes[i]) {
+                    tuple.push_back(item);
+                    self(self, i + 1, need - 1);
+                    tuple.pop_back();
+                }
+            }
+            return;
+        }
+        r.take(terms ? ",[" : "[");
+        terms += tuple.size();
+        check(terms <= 32'768, "Too many spatial terms");
+        Row<3> balance{};
+        I total = 0;
+        for (size_t i = 0; i < tuple.size(); ++i) {
+            if (i) r.take(",");
+            const auto term = r.row<6>();
+            check(term[0] == static_cast<I>(tuple[i]), "Wrong spatial witness index");
+            spatial_term(copper[tuple[i]], event, term, balance, total);
+        }
+        r.take("]");
+        check(balance == Row<3>{} && total < 0, "No strict spatial separation");
+    };
+    verify_tuple(verify_tuple, 0, static_cast<size_t>(k + 1));
+    r.take("]}");
+    check(r.rest.empty(), "Trailing spatial data");
+}
+
+int verify(string_view file) {
     constexpr string_view prefix = R"({"proof":)";
     constexpr string_view marker = R"(,"sha256":")";
     constexpr size_t suffix = marker.size() + 64 + 2;
@@ -298,6 +404,10 @@ void verify(string_view file) {
     const auto payload = file.substr(prefix.size(), file.size() - prefix.size() - suffix);
     check(digest(payload) == file.substr(file.size() - 66, 64), "SHA-256 mismatch");
     Reader r{payload};
+    if (payload.starts_with(R"({"channels":)")) {
+        spatial(r);
+        return 2;
+    }
     r.take(R"({"barriers":)");
     const auto rules = r.list(32, [&] { return r.row<4>(); });
     r.take(R"(,"board":)");
@@ -386,6 +496,7 @@ void verify(string_view file) {
             check(cases[id][k] == Row<2>{c, s}, where + " incorrect barrier witness");
         }
     }
+    return 1;
 }
 
 } // namespace
@@ -401,8 +512,8 @@ int main(int argc, char** argv) {
         check(input.gcount() <= max_bytes, "Certificate exceeds 1 MiB");
         check(input.eof() && !input.bad(), "Cannot read certificate");
         file.resize(static_cast<size_t>(input.gcount()));
-        verify(file);
-        std::cout << "Valid hrproof 1\n";
+        const int version = verify(file);
+        std::cout << "Valid hrproof " << version << '\n';
         return 0;
     } catch (const std::exception& e) {
         std::cerr << "hrproof-verify: " << e.what() << '\n';

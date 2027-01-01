@@ -673,6 +673,7 @@ add_library(kr_core STATIC
   src/backpower_audit.cpp
   src/power_tree_smt.cpp
   src/hrproof.cpp
+  src/spatial_redundancy.cpp
   src/sleep_leakage.cpp
   src/power_layer_route_guard.cpp
   src/project_git_sidebar.cpp
@@ -1300,7 +1301,7 @@ add_executable(hrproof-verify src/hrproof_verify_main.cpp)
 if(MSVC)
   target_compile_options(hrproof-verify PRIVATE /W4 /permissive- /utf-8 $<$<BOOL:${KR_WERROR}>:/WX>)
 else()
-  target_compile_options(hrproof-verify PRIVATE -Wall -Wextra -Wpedantic $<$<BOOL:${KR_WERROR}>:-Werror>)
+  target_compile_options(hrproof-verify PRIVATE -Wall -Wextra -Wpedantic -ffp-contract=off $<$<BOOL:${KR_WERROR}>:-Werror>)
 endif()
 kr_coverage(hrproof-verify)
 
@@ -1835,9 +1836,6 @@ if(KR_BUILD_TESTS)
   target_sources(kr_tests PRIVATE tests/test_wire_antenna_mom.cpp)
   find_package(Python3 COMPONENTS Interpreter QUIET)
   if(Python3_Interpreter_FOUND)
-    add_test(NAME hrproof_cli COMMAND "${Python3_EXECUTABLE}"
-             "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/hrproof_cli.py"
-             "$<TARGET_FILE:kr_tests>" "$<TARGET_FILE:hrproof-verify>")
     add_test(NAME python_wire_antenna_nec2 COMMAND "${Python3_EXECUTABLE}"
              "${CMAKE_CURRENT_SOURCE_DIR}/tests/python/test_wire_antenna_nec2.py")
     set_tests_properties(python_wire_antenna_nec2 PROPERTIES

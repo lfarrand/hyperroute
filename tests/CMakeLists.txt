@@ -169,6 +169,7 @@ add_executable(kr_tests
   test_fuzz.cpp
   test_reverse_bar.cpp
   test_golden.cpp
+  test_spatial_redundancy.cpp
   test_table_bounds.cpp
   test_estimate.cpp
   test_profile.cpp
@@ -717,6 +718,8 @@ endif()
 
 find_package(Python3 COMPONENTS Interpreter QUIET)
 if(Python3_Interpreter_FOUND)
+  add_test(NAME hrproof_cli COMMAND "${Python3_EXECUTABLE}"
+    "${CMAKE_CURRENT_SOURCE_DIR}/python/hrproof_cli.py" "$<TARGET_FILE:kr_tests>" "$<TARGET_FILE:hrproof-verify>")
   set_property(SOURCE test_circuit_advisor_bridge.cpp test_ai_answer_verifier.cpp APPEND PROPERTY COMPILE_DEFINITIONS
     "KR_ADVISOR_PYTHON=\"${Python3_EXECUTABLE}\"")
   set_property(SOURCE test_gui_runner.cpp APPEND PROPERTY COMPILE_DEFINITIONS

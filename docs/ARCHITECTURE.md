@@ -632,8 +632,8 @@ Write the result to a binary file without a final newline.
 Use `hrproof-verify FILE.hrproof` to check the file offline.
 Exit code 0 indicates success. Exit code 1 indicates a file error or a failed check.
 
-The count of 457 physical lines includes comments and blank lines.
-`src/hrproof_verify_main.cpp` contains 411 lines. `src/hrproof_wide.hpp` contains 46 lines.
+The count of 601 physical lines includes comments and blank lines.
+`src/hrproof_verify_main.cpp` contains 522 lines. `src/hrproof_wide.hpp` contains 79 lines.
 The two files need only the C++20 standard library. The compiler also uses the integer product helpers in the header.
 
 ### Input limits and trust
@@ -716,6 +716,105 @@ The compiler uses Floyd-Warshall. The verifier uses Dijkstra on the complete net
 
 Both include paths through floating conductors and reject a short across a barrier.
 The scope excludes simultaneous faults and analog component models.
+
+## Spatial redundancy (item 971)
+
+Use `kr::spatial::route` in `include/kr/spatial_redundancy.hpp` and
+`src/spatial_redundancy.cpp` to route a board with redundant channels.
+Supply a complete `Board`, the top and bottom Z coordinates of each copper layer,
+the groups and a thread count. All dimensions in the spatial API use integer nanometers.
+The board API retains its micrometer units. Z increases from the front to the back.
+
+Each group lists the board net indices in each channel. For example, use
+`{{0, 2}, {1, 3}}` for two power and sense pairs. Each net can occur only once
+in a group. Groups can share nets. For N channels and a minimum of S survivors,
+set `max_hits` to N minus S. Use 1 for one survivor of two or two survivors of three.
+No exposed conductor can survive every possible direct hit. A zero hit limit fails.
+
+The event is a closed solid. A contact counts as a hit. Supply a positive radius R.
+
+- For a sphere, set the axis to zero. The origin is the center.
+- For a cylinder, use `{0, 0, height}`. The origin is the center of the lower Z end.
+- For a cone, supply the vector A from the apex to the center of the base.
+  The origin is the apex. The direction is A divided by its length.
+  The half-angle is `atan(R / |A|)`. This form avoids angle rounding.
+
+The orientation stays fixed. The origin can move to **any real point in space**.
+This includes the board edges and events that start outside the board.
+
+### Route and check
+
+With no groups the function calls the standard router. With groups it first checks
+the fixed copper. It then routes each net in board order and retains its new copper
+as fixed copper for subsequent searches. For each set of k other channels, the search
+uses the intersection of their expanded bounds as a keepout. The expansion covers
+the full event width on each axis. Wire keepouts apply to the affected layers.
+Via keepouts apply through the stack because a barrel can cross a gap between layers.
+
+The router checks connectivity, route clearance and the final spatial proofs before
+it returns the combined net routes, connection counts and one file per group.
+The result does not combine per-pass search statistics. The search can miss a legal
+path. A failed check or an incomplete route raises `std::invalid_argument`.
+The function does not publish partial copper.
+
+Use `kr::spatial::certify` to check one group on an existing route.
+Supply the complete retained board and route. The check includes all original fixed
+copper even if a separate routing operation marked some of it for removal.
+It includes each wire segment with round ends, each pad and the full drill span of
+each via, including backdrill stubs. It fills the drill holes. Multilayer pad shapes
+extend through their combined span. Polygon pads and planes use their outer boxes.
+The model also includes net copper in pad clearance records and all-copper keepouts.
+Subnanometer endpoint rounding adds 1 nm to the radius. Curved route segments cause
+a refusal. Supply a complete outer envelope for any feature absent from the board model.
+
+### Version 2 certificate
+
+Write the returned bytes without a newline. Run `hrproof-verify FILE.hrproof`.
+The version 1 envelope and SHA-256 rule also apply to version 2.
+Keep the approved digest and the board with its net index table separately.
+The kernel checks the embedded model. It cannot detect a different board, an omitted
+input feature or a change made after export. Check the final copper after any change.
+
+The payload gives the channel lists, copper rows, event, hit limit, version and witnesses.
+Each copper row gives channel, net, box flag, two XY points, radius and two Z limits.
+The points specify opposite box corners or the ends of a segment. A circle has equal
+endpoints. The event row gives type (0 sphere, 1 cylinder, 2 cone), radius and axis.
+
+For every choice of k + 1 distinct channels, select one solid from each channel.
+The compiler and the kernel enumerate all such tuples in channel and solid index order.
+For each solid C the witness gives its index, three integer normal components and
+two upper bounds. Write h(C,n) for the largest dot product of n with a point of C.
+If the event D at translation t hits C, then
+
+```
+n.t <= h(C,n) + h(D,-n).
+```
+
+The kernel calculates both upper bounds. For a disk it uses the radius times
+the length of the normal in the disk plane. For the cone it takes the larger
+projection of the apex and the base disk. The kernel rounds each radical up by
+an integer square comparison with products of up to 192 bits. It checks that the
+normals sum to zero and the bounds sum to a strictly negative number.
+Thus no translation can hit all solids of the tuple. Each possible set of hits
+has such a tuple. The proof needs no grid of strike locations.
+
+The compiler tries coordinate planes first. It then uses at most 512 numerical
+steps to select integer normals. Only the exact integer test can accept a tuple.
+The conservative envelopes and the search limit can cause a refusal on safe copper.
+A refusal does not prove that damage is possible.
+
+### Operating limits
+
+Use 1 to 64 ordered, disjoint copper layers, 2 to 32 channels per group,
+1 to 64 nets per channel and 1 to 64 threads. The absolute limit for each XY
+coordinate, radius and axis component is 500,000,000 nm. Z is between zero and
+500,000,000 nm. Each normal component has magnitude at most 1,000,000.
+The limits per group are 4,096 solids, 32,768 terms per enumeration and 1 MiB per file.
+At most 32 terms enter one sum. These limits keep signed projection sums within 64 bits.
+
+`tests/test_spatial_redundancy.cpp` checks routes and separation.
+`tests/python/hrproof_cli.py` checks the standalone files and changes individual
+witnesses. Set `KR_REQUIRE_LIVE=1` to check the six routed boards with KiCad.
 ## Power and reset sequences (item 959)
 
 The library entry point is `kr::power_tree::check` in `include/kr/power_tree_smt.hpp`.

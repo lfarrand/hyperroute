@@ -392,6 +392,10 @@ jobs:
         env:
           KR_CTEST_BUILD: build
         run: python3 tests/python/test_ci_python.py
+      - name: Check spatial proofs and route clearance with KiCad
+        env:
+          KR_REQUIRE_LIVE: "1"
+        run: python3 tests/python/hrproof_cli.py build/tests/kr_tests build/hrproof-verify
       - name: Verify live KiCad via-span write-back DRC
         env:
           KR_REQUIRE_LIVE: "1"
