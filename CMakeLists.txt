@@ -554,6 +554,7 @@ add_library(kr_core STATIC
   src/ai_pack_lifecycle_guard.cpp
   src/ai_stream_speculative.cpp
   src/ai_subcircuit_synth.cpp
+  src/ai_subcircuit_pdf.cpp
   src/ai_tool_orchestrator.cpp
   src/ai_trusted_framing_compact.cpp
   src/ai_voice_lab_companion.cpp
