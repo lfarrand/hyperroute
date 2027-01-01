@@ -1639,6 +1639,11 @@ void GuiApp::render_board_search() {
 void GuiApp::focus_board_hit(const BoardSearchIndex& index) {
     const auto& hit = *board_hit_;
     const auto& target = hit.target;
+    board_hit_shapes_.clear();
+    if (target.kind != BoardObjectKind::Net) {
+        for (std::size_t i = 0; i < pcb_.objects().size(); ++i)
+            if (matches_board_hit(pcb_.object(i))) board_hit_shapes_.push_back(i);
+    }
     if (!target.has_position) return;
     const auto& item = index.items().at(hit.item_id);
     for (std::size_t i = 0; i < pcb_.layers().size(); ++i) {
@@ -1799,11 +1804,16 @@ void GuiApp::render_canvas(float width, float height) {
         };
         const auto* selected = pcb_.selected();
         const auto rgba = [](GuiColor c) { return gpu2d::Color{c.r, c.g, c.b, c.a}; };
+        const int net = board_hit_ && board_hit_->target.kind == BoardObjectKind::Net
+            ? pcb_.board().nets[board_hit_->target.primary_index].id : 0;
         const auto texture = board_renderer_.editor(pcb_, rgba(tokens_.accent_primary),
-            rgba(tokens_.text_muted), rgba(tokens_.canvas_bg));
+            rgba(tokens_.text_muted), rgba(tokens_.canvas_bg), net);
         if (texture) gpu2d::paint(draw, texture, origin.x, origin.y, size.x, size.y);
-        if (!texture || selected || board_hit_) for (auto id : pcb_.draw_order()) {
+        const auto selection = texture && !board_hit_ ? pcb_.selection_shapes() : std::vector<std::size_t>{};
+        const auto& ids = !texture ? pcb_.draw_order() : board_hit_ ? board_hit_shapes_ : selection;
+        for (auto id : ids) {
             const auto& obj = pcb_.object(id);
+            if (texture && std::ranges::none_of(obj.layers, [&](auto l) { return pcb_.visible(l); })) continue;
             const auto& s = obj.shape;
             const bool active = pcb_.visible(pcb_.active()) &&
                 std::find(obj.layers.begin(), obj.layers.end(), pcb_.active()) != obj.layers.end();

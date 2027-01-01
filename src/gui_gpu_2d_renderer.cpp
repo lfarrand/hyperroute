@@ -72,7 +72,7 @@ Instance triangle(GuiVec2 a, GuiVec2 b, GuiVec2 c, std::uint64_t mask, int id) {
 }
 
 Box bounds(const Instance& p) {
-    if (p.kind == Zone)
+    if (p.kind == Zone || p.kind == PadTriangle)
         return {std::min({p.x, p.half_x, p.cosine}), std::min({p.y, p.half_y, p.sine}),
                 std::max({p.x, p.half_x, p.cosine}), std::max({p.y, p.half_y, p.sine})};
     const float w = std::abs(p.cosine) * p.half_x + std::abs(p.sine) * p.half_y;
@@ -88,7 +88,7 @@ int layer_of(const Instance& p, const Uniforms& u) {
 }
 
 bool inside(const Instance& p, float x, float y, float scale) {
-    if (p.kind == Zone) {
+    if (p.kind == Zone || p.kind == PadTriangle) {
         // Include the top and left edges only. Adjacent triangles share one sample.
         const auto edge = [&](ZoneTriVertex a, ZoneTriVertex b) {
             const float dx = b[0] - a[0], dy = b[1] - a[1];
@@ -103,7 +103,8 @@ bool inside(const Instance& p, float x, float y, float scale) {
         const float r = std::hypot(dx, dy) * scale;
         return r >= 2 && r <= 4;
     }
-    const float r = p.kind == Outline ? .75f / scale : p.radius;
+    float r = p.kind == Outline ? .75f / scale : p.radius;
+    if (p.kind == Track) r = std::max(r, .6f / scale);
     const float qx = std::max(0.f, std::abs(dx * p.cosine + dy * p.sine) - (p.half_x - p.radius));
     const float qy = std::max(0.f, std::abs(dy * p.cosine - dx * p.sine) - (p.half_y - p.radius));
     return qx * qx + qy * qy <= r * r;
@@ -145,6 +146,12 @@ void Batch::build(const GuiQuickBoardScene& s, unsigned workers) {
         for (unsigned i = 1; i < workers; ++i) pool.emplace_back(fill, i);
         fill(0);
     }
+    // Keep the front copper above the back copper. The order in each layer is stable.
+    const auto back_first = [](const Instance& a, const Instance& b) {
+        return a.layers_hi != b.layers_hi ? a.layers_hi > b.layers_hi : a.layers_lo > b.layers_lo;
+    };
+    std::stable_sort(items_.begin(), items_.begin() + tracks, back_first);
+    std::stable_sort(items_.begin() + tracks, items_.begin() + pads, back_first);
     index();
 }
 
@@ -179,11 +186,18 @@ bool Batch::build(const GuiPcb& pcb) {
             for (auto v : s.pts) pts.push_back({mm(v.x), mm(v.y)});
             auto mesh = gui_triangulate_polygon(pts);
             if (mesh.tris.empty()) return false;
-            for (auto t : mesh.tris)
-                items_.push_back(triangle(mesh.vertices[t.i0], mesh.vertices[t.i1], mesh.vertices[t.i2], mask, id));
+            for (auto t : mesh.tris) {
+                auto face = triangle(mesh.vertices[t.i0], mesh.vertices[t.i1], mesh.vertices[t.i2], mask, id);
+                face.kind = PadTriangle;
+                items_.push_back(face);
+            }
         } else {
             capsule(s, o.kind == GuiPcbKind::Part ? Marker : o.kind == GuiPcbKind::Edge ? Outline : Track);
-            if (o.kind == GuiPcbKind::Via) items_.back().drill = mm(board.vias[o.index].drill_um / 2);
+            if (o.kind == GuiPcbKind::Via) {
+                items_.back().kind = Via;
+                items_.back().drill = mm(board.vias[o.index].drill_um / 2);
+            }
+            if (o.kind == GuiPcbKind::Pad) items_.back().kind = Pad;
         }
         if (o.kind == GuiPcbKind::Pad) {
             if (auto hole = board.footprints[o.index].pads[o.pad].hole_shape_world()) capsule(*hole, Drill);
@@ -334,13 +348,14 @@ const char* vertex_body() {
     F2 base = (rect.xy-camera.xy)*camera.z;
     F2 extent = (rect.zw-axis.zz)*camera.z;
     float radius = axis.z*camera.z;
+    if (ids.w == 1u) radius = max(radius,0.6);
     if (ids.w == 6u) radius = 0.75;
     if (ids.w == 5u) radius = 4.0;
     F2 localPos = corner*(extent + F2(radius+0.5,radius+0.5));
     F2 pos = base+F2(dot(localPos,F2(axis.x,-axis.y)),dot(localPos,axis.yx));
-    if (ids.w == 0u) {
+    if (ids.w == 0u || ids.w == 7u) {
         pos = ((v==0u ? rect.xy : v==1u ? rect.zw : axis.xy)-camera.xy)*camera.z;
-        tint.a *= 0.375;
+        if (ids.w == 0u) tint.a *= 0.375;
         localPos = F2(0.0,0.0);
     }
     if (ids.w == 4u) tint = hole;
@@ -358,7 +373,7 @@ const char* fragment_body() {
     return R"(
     F2 q = max(abs(IN_LOCAL)-IN_SHAPE.xy,F2(0.0,0.0));
     float d = dot(IN_LOCAL,IN_LOCAL);
-    if (IN_KIND != 0u && (dot(q,q)>IN_SHAPE.z*IN_SHAPE.z || (IN_KIND==5u && d<4.0))) KILL;
+    if (IN_KIND != 0u && IN_KIND != 7u && (dot(q,q)>IN_SHAPE.z*IN_SHAPE.z || (IN_KIND==5u && d<4.0))) KILL;
     F4 value = d < IN_SHAPE.w*IN_SHAPE.w ? IN_HOLE : IN_COLOR;
     RETURN_COLOR(value);
 )";
@@ -776,6 +791,7 @@ Renderer::Renderer(bool software) : surface_(std::make_unique<Surface>()) {
 Renderer::~Renderer() = default;
 
 bool Renderer::update(const Uniforms& u) {
+    uniforms_ = {};
     if (!u.view[0] || !u.view[1] || u.view[0] > 16384 || u.view[1] > 16384 || !(u.camera[2] > 0) ||
         !std::ranges::all_of(u.camera, [](float x) { return std::isfinite(x); }))
         return false;
@@ -830,16 +846,18 @@ std::uintptr_t Renderer::quick(const GuiQuickBoardScene& scene, const GuiLayerFi
     return present(u);
 }
 
-std::uintptr_t Renderer::editor(const GuiPcb& pcb, Color active, Color muted, Color background) {
-    if (!desktop) return 0;
+std::uintptr_t Renderer::editor(const GuiPcb& pcb, Color active, Color muted, Color background, int net_id) {
+    const auto& c = pcb.camera();
+    if (!desktop || pcb.layers().empty() ||
+        !(c.size.x >= 1 && c.size.x <= 16384 && c.size.y >= 1 && c.size.y <= 16384))
+        return 0;
     if (source_ != pcb.geometry_key()) {
         if (!batch_.build(pcb)) return 0;
         source_ = pcb.geometry_key();
     }
     Uniforms u;
-    const auto& c = pcb.camera();
     u.view = {static_cast<unsigned>(c.size.x), static_cast<unsigned>(c.size.y), static_cast<unsigned>(pcb.active()),
-              0};
+              net(net_id)};
     u.camera = {static_cast<float>(c.center.x * .001), static_cast<float>(c.center.y * .001),
                 static_cast<float>(c.scale * 1000), 1};
     u.hole = background;

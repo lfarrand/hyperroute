@@ -57,6 +57,7 @@ public:
     void pick(Vec2 pixel);
     void clear_selection() { selection_.reset(); }
     const GuiPcbObject* selected() const;
+    std::vector<std::size_t> selection_shapes() const;
     bool can_edit_value() const;
     void stage_value(GuiDocument& document, const std::string& value);
     bool value_pending() const { return pending_.has_value(); }

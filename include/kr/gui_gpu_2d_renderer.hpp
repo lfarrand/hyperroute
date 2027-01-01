@@ -35,7 +35,7 @@ private:
 
 // The three devices use the same 48 bytes per instance. A triangle uses
 // the first six floats for its three vertices. Other shapes use local axes.
-enum Kind : std::uint32_t { Zone, Track, Pad, Via, Drill, Marker, Outline };
+enum Kind : std::uint32_t { Zone, Track, Pad, Via, Drill, Marker, Outline, PadTriangle };
 struct Instance {
     float x, y, half_x, half_y;
     float cosine, sine, radius, drill;
@@ -119,7 +119,7 @@ public:
     unsigned buffer_rebuilds() const { return builds_; }
     std::uintptr_t quick(const GuiQuickBoardScene&, const GuiLayerFilter&, const GuiCamera2D&, unsigned w, unsigned h,
                          std::optional<Vec2> press);
-    std::uintptr_t editor(const GuiPcb&, Color active, Color muted, Color background);
+    std::uintptr_t editor(const GuiPcb&, Color active, Color muted, Color background, int net_id = 0);
 
 private:
     std::uintptr_t present(const Uniforms&);

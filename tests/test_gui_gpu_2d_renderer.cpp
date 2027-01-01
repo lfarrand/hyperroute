@@ -12,6 +12,12 @@
 #ifndef _WIN32
 #define GLFW_INCLUDE_NONE
 #include <GLFW/glfw3.h>
+#else
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <d3d11.h>
+#include <wrl/client.h>
 #endif
 
 namespace {
@@ -88,6 +94,21 @@ TEST_CASE("The retained board keeps the same bytes and drag order on four worker
     CHECK(d.connected.size() > 60);
     CHECK(d.neighbors.size() < 100);
     const auto ref = reference(a, u);
+    // Check one sample per object. Hide the other types so they cannot fill a gap.
+    const auto check = [&](Kind kind, int count, int columns, int dx, int dy, int x, int y) {
+        auto isolated = u;
+        isolated.mask[2] = 1u << kind;
+        const auto image = reference(a, isolated);
+        for (int i = 0; i < count; ++i) {
+            const auto row = std::size_t(i / columns * dy + y + 50);
+            const auto col = std::size_t(i % columns * dx + x);
+            REQUIRE(image[row * 1600 + col] != 0);
+        }
+    };
+    check(Kind::Track, 20000, 200, 8, 8, 4, 2);
+    check(Kind::Pad, 4862, 100, 16, 16, 5, 6);
+    check(Kind::Via, 3235, 100, 16, 24, 13, 6);
+    check(Kind::Zone, 125, 25, 64, 160, 24, 15);
     for (unsigned workers : {4u, 1u, 4u}) {
         Batch b;
         b.build(s, workers);
@@ -105,6 +126,8 @@ TEST_CASE("The retained board keeps the same bytes and drag order on four worker
     REQUIRE(software.render(a, &pixels));
     CHECK(pixels == ref);
     CHECK_FALSE(software.render(a, nullptr));
+    CHECK_FALSE(software.update({}));
+    CHECK_FALSE(software.render(a, &pixels));
     auto moved = a.data()[*d.hit];
     moved.x = -12;
     moved.net_id = 0;
@@ -181,6 +204,10 @@ GuiPcb editor_board() {
 TEST_CASE("The editor retains arcs, zone edges, polygon pads and holes", "[gpu2d]") {
     auto pcb = editor_board();
     REQUIRE(pcb.has_visible_objects());
+    CHECK(pcb.selection_shapes().empty());
+    CHECK_FALSE(pcb.draw_order().empty());
+    pcb.pick(pcb.camera().screen({2000, 1000}));
+    CHECK(pcb.selection_shapes().size() > 1);
     pcb.pick(pcb.camera().screen({6000, 6000}));
     REQUIRE(pcb.selected());
     CHECK(pcb.selected()->kind == GuiPcbKind::Pad);
@@ -193,9 +220,11 @@ TEST_CASE("The editor retains arcs, zone edges, polygon pads and holes", "[gpu2d
     CHECK(reference(b, u)[188 * 320 + 188] == 0xff1a140fu);
     for (unsigned i = 0; i < pcb.layers().size(); ++i) pcb.show(i, false);
     CHECK_FALSE(pcb.has_visible_objects());
+    CHECK(pcb.draw_order().empty());
     CHECK_FALSE(pcb.selected());
 }
 
+#ifndef _WIN32
 using Clock = std::chrono::steady_clock;
 template <class Action> double ms(Action action) {
     const auto start = Clock::now();
@@ -208,6 +237,7 @@ void stats(const char* name, std::vector<double> values) {
               << values[values.size() / 2] << " max " << values.back() << '\n';
 }
 
+#endif
 #ifdef __APPLE__
 TEST_CASE("Metal draws the dense board and changes only uniforms", "[gpu2d][metal]") {
     const auto s = dense();
@@ -222,6 +252,7 @@ TEST_CASE("Metal draws the dense board and changes only uniforms", "[gpu2d][meta
     REQUIRE(r.render(b, &pixels));
     REQUIRE(r.accelerated());
     parity(pixels, reference(b, u));
+    REQUIRE(b.start_drag({1.5, .75}, 2, u).hit);
     const auto before = r.buffer_rebuilds();
     REQUIRE(before == 1);
     std::vector<double> frames, switches, drags, readbacks;
@@ -273,6 +304,25 @@ TEST_CASE("Metal draws the dense board and changes only uniforms", "[gpu2d][meta
     b.replace(b.data().size() - 1, p);
     REQUIRE(r.render(b, &pixels));
     CHECK(r.buffer_rebuilds() == before + 1);
+    GuiQuickBoardScene small;
+    small.copper_layers.resize(64);
+    small.tracks = {{0, 0, 1, 0, .01f, 63, 1}, {0, 2, 1, 3, .5f, 0, 2}};
+    small.vias = {{3, 3, 1, .5f, 32, 63, 1}};
+    b.build(small);
+    u = parameters(small, {}, {2, 2, 8}, 48, 48);
+    u.view[2] = 63;
+    u.show(0, false);
+    REQUIRE(r.update(u));
+    REQUIRE(r.render(b, &pixels));
+    parity(pixels, reference(b, u));
+    u.mask[1] = 0;
+    REQUIRE(r.update(u));
+    REQUIRE(r.render(b, &pixels));
+    CHECK(pixels == Image(48 * 48));
+    b.build(GuiQuickBoardScene{});
+    REQUIRE(r.render(b, &pixels));
+    CHECK(pixels == Image(48 * 48));
+    REQUIRE(r.accelerated());
 }
 #endif
 } // namespace
@@ -352,4 +402,29 @@ TEST_CASE("The OpenGL target and the desktop copy keep the board in the correct 
     ImGui::DestroyContext();
 }
 } // namespace
+#endif
+
+#ifdef _WIN32
+TEST_CASE("Direct3D 11 draws the retained board with WARP", "[gpu2d][dx11]") {
+    Microsoft::WRL::ComPtr<ID3D11Device> device;
+    if (FAILED(D3D11CreateDevice(nullptr, D3D_DRIVER_TYPE_WARP, nullptr, 0, nullptr, 0, D3D11_SDK_VERSION, &device,
+                                 nullptr, nullptr)) ||
+        device->GetFeatureLevel() < D3D_FEATURE_LEVEL_11_0)
+        SKIP("No Direct3D 11 WARP device");
+    struct Reset {
+        ~Reset() { desktop_context(nullptr); }
+    } reset;
+    desktop_context(device.Get());
+    Renderer renderer;
+    REQUIRE(renderer.accelerated());
+    const auto scene = dense();
+    Batch batch;
+    batch.build(scene);
+    auto u = view(scene);
+    Image image;
+    REQUIRE(renderer.update(u));
+    REQUIRE(renderer.render(batch, &image));
+    REQUIRE(renderer.accelerated());
+    parity(image, reference(batch, u));
+}
 #endif

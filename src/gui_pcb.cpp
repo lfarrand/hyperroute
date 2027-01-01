@@ -6,8 +6,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <stdexcept>
 #include <numeric>
+#include <stdexcept>
 
 namespace kr {
 
@@ -150,14 +150,14 @@ void GuiPcb::load(const GuiSnapshot& snapshot, bool reset) {
     if (fit_) fit();
 }
 
-// Areas go behind the copper. Within each group, draw the active layer last.
-// A via or pad that spans several visible layers occurs only once.
 bool GuiPcb::has_visible_objects() const {
     for (std::size_t i = 0; i < occupied_.size(); ++i)
         if (occupied_[i] && visible_[i]) return true;
     return false;
 }
 
+// Draw areas first. Draw the active layer last in each group.
+// Show each via or pad only once.
 void GuiPcb::order_objects() const {
     order_dirty_ = false;
     order_.clear();
@@ -241,6 +241,21 @@ void GuiPcb::pan(Vec2 pixels) {
 
 const GuiPcbObject* GuiPcb::selected() const {
     return selection_ ? &objects_[*selection_] : nullptr;
+}
+
+// All chords of an arc and all shapes of a pad are consecutive.
+std::vector<std::size_t> GuiPcb::selection_shapes() const {
+    const auto* obj = selected();
+    if (!obj) return {};
+    const auto same = [&](std::size_t i) {
+        const auto& other = objects_[i];
+        return obj->kind == other.kind && obj->index == other.index && obj->pad == other.pad;
+    };
+    auto first = *selection_;
+    while (first && same(first - 1)) --first;
+    std::vector<std::size_t> result;
+    for (auto i = first; i < objects_.size() && same(i); ++i) result.push_back(i);
+    return result;
 }
 
 void GuiPcb::pick(Vec2 pixel) {

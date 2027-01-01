@@ -181,6 +181,7 @@ private:
     std::string board_query_;
     std::uint64_t board_results_generation_ = 0;
     std::optional<BoardSearchHit> board_hit_;
+    std::vector<std::size_t> board_hit_shapes_;
     GuiSchematicView schematic_;
     GuiPcb pcb_;
     gpu2d::Renderer board_renderer_;
