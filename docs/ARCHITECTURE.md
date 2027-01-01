@@ -597,8 +597,9 @@ the limits and the pin change. The Ghost Diff overlay is for review only.
 An empty result gives no permission to cut.
 
 For Rev A, pass the optional native escape pad, isolation link and branch
-track records to `prepare_a`. Keep the removal manifest and save its SHA-256
-digest separately. For Rev B, use one sheet with a local label at the pin.
+track records to `prepare_a`. Save the exact bytes of `Manifest::json()`.
+Keep the SHA-256 digest separately. Use `read_manifest` to verify the file.
+For Rev B, use one sheet with a local label at the pin.
 The direct branch must start at that pad. The replacement pad must be on
 the same face. `RevisionB` checks the recorded objects and the three ECO
 objects before it changes any bytes. It uses the Ghost Diff staging code

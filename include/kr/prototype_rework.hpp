@@ -60,8 +60,11 @@ struct Manifest {
     Change change;
     std::string label_uuid, track_uuid, destination_pad_uuid;
     std::string pad_sha256, label_sha256, track_sha256;
+    std::string json() const;
     std::string sha256() const;
 };
+
+Manifest read_manifest(const std::string& bytes, const std::string& trusted_sha256);
 
 struct Prototype {
     GhostEdit edit;
@@ -75,7 +78,7 @@ Prototype prepare_a(const GhostDesign&, const Change&, const std::string& label_
 
 // Keep the original digest separate from the editable removal list.
 class RevisionB {
-public:
+  public:
     RevisionB(const GhostDesign&, const Manifest&, const std::string& trusted_sha256);
     const GhostDesign& preview() const { return after_; }
     const GhostGeometry& geometry() const { return geometry_; }
@@ -83,7 +86,7 @@ public:
     bool approve(GhostDesign&, const std::string& kicad_cli);
     bool undo(GhostDesign&);
 
-private:
+  private:
     GhostDesign before_, after_;
     GhostGeometry geometry_;
     GhostDiffPreview::State state_ = GhostDiffPreview::State::Pending;
