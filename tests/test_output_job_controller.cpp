@@ -239,7 +239,7 @@ TEST_CASE("The order window edits a pipeline and opens the review inventory", "[
     for (const auto& f : gate->gate.files()) gate->gate.approve(f.path, "Checked", "2027-01-01T00:00:00Z");
     const auto approval = gate->gate.export_approved_package(d.root / "approved");
     panel.previous = (d.root / order_manifest_name).string();
-    std::ofstream(panel.previous) << approval;
+    std::ofstream(panel.previous, std::ios::binary) << approval;
     std::ofstream(panel.review_dir / "bom.csv") << "changed";
     panel.review(gate);
     CHECK(gate->gate.files()[1].change == OrderChange::Modified);
