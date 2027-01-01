@@ -173,6 +173,7 @@ add_executable(kr_tests
   test_estimate.cpp
   test_profile.cpp
   test_incremental.cpp
+  test_preroute_pinout.cpp
   test_astar_heap.cpp
   test_radix_heap.cpp
   test_search_memo.cpp

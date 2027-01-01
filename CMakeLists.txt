@@ -539,6 +539,7 @@ add_library(kr_core STATIC
   src/concurrent_project_reconciler.cpp
   src/copper_legalize.cpp
   src/cut_capacity.cpp
+  src/preroute_pinout.cpp
   src/daily_edit_ergonomics.cpp
   src/diff_pair_stagger_crossover.cpp
   src/electrical_drc_pack.cpp

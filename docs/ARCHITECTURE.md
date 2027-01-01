@@ -12124,6 +12124,48 @@ The map cannot identify a unique fault.
   The board scan reports the smallest sampled slack in tracks. The samples
   never restrict the search. A null interval list means that the scan has no
   free interval or used a bounding box.
+- Item 981 adds the offline library API in `include/kr/preroute_pinout.hpp`
+  and `src/preroute_pinout.cpp`. The default router does not call this API.
+  - Give `xray` an item 847 layout and a unique name for each feature. The
+    result identifies both ends of each overfull channel and gives its
+    shortfall in nm. For the tightest cut, it lists the pins on each side
+    by net, the pads at free interval ends, the capacity by layer and the
+    shortfall in tracks. Each net counts once. Axis intervals use nm.
+    Diagonal intervals use nm divided by the square root of two. A sampled
+    or diagonal cut gives advice only. The item 847 limits apply. Use round
+    features and track segments within 1 m of the origin on each axis.
+  - Give `rank_poses` the ratsnest edges and up to three disjoint sets of
+    pins. Supply each part centroid in nm. Each allowed pose can reflect
+    the x offset and then turn the part 0, 90, 180 or 270 degrees about
+    that fixed centroid. The score counts interior crossings between
+    different nets. Ties use the pose list in part order. The score gives
+    no placement or layer guarantee.
+  - Give `certify` a permutation of opposite pin indices. Read both rows
+    in the same direction. The strip must be empty. Use one layer per
+    path, with no swaps, vias or exits at the ends. Ignore track width and
+    spacing in this model. Every pair in the decreasing subsequence must
+    cross. Each increasing chain fits on one layer. The two counts agree
+    and give the exact minimum for this strip only. A board request or an
+    invalid permutation returns no certificate.
+  - Give `replay` two to four distinct pinouts. Each lists the net of
+    every pad in board order and keeps the count per net. Give up to six
+    disjoint groups of wire and via indices in priority order. The first
+    group has the highest priority. Test subsets in descending binary order
+    with this group at the most significant bit. Each trial starts with a
+    private board copy. Keep permanent locks and the selected records in
+    source order. Route all remaining connections again. A static clearance
+    conflict excludes that subset. Check the retained copper, the new
+    routes, every pad connection and the copper for loose ends. Reject
+    removals and partial replacements. Only a complete set of witnesses
+    for all pinouts permits a lock offer.
+  - A trial covers one subset and one pinout. The default limits are 256
+    trials and 1,000,000 A* expansions per trial. Each search uses one
+    thread. Up to four workers can check separate copies. Exhaustion or
+    a failed search returns `Unknown` with no locks. Missing pins, native
+    pad clearance overrides, planes and via instance span or kind overrides
+    also give `Unknown`. Use a valid routing board with named copper nets.
+    The checks use board rules and default router settings. Run KiCad DRC
+    on the final design. The library does not run external programs.
 - **Routing, legalization, DRC, and CAD parity (Phases CS–CX):** `zone_refiller.cpp`
   (item 848), `drc_defect_check.cpp` (item 849), `copper_legalize.cpp` and `cut_capacity.cpp` (items 846–847),
   `diff_pair_stagger_crossover.cpp`, `open_repair_diagnosis.cpp`, and
