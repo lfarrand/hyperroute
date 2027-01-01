@@ -5647,7 +5647,9 @@ void GridRouter::route_net_work(Ctx& cx, int net, std::vector<Conn> seed_conns, 
             ok = route_connection(cx, net, src, tree_nodes, path, &tree_state);
             cx.route_pad = -1;
             if (!ok && cx.clipped) cx.clip_failed = true;
-            else if (!ok && !(cx.ov && cx.ov->aborted) && detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
+            // A memory limit can exclude a legal detour. Do not mark that pad as boxed in.
+            else if (!ok && !opt_.search_mem_mb && !(cx.ov && cx.ov->aborted) &&
+                     detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
                 st.unreachable[best] = 1;
         }
         if (ok) {
@@ -6487,7 +6489,8 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
             cx.no_track_layers = 0;
             if (!ok) {
                 if (cx.clipped) cx.clip_failed = true;
-                else if (!(cx.ov && cx.ov->aborted) && detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
+                else if (!opt_.search_mem_mb && !(cx.ov && cx.ov->aborted) &&
+                         detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
                     st.unreachable[k] = 1;
                 continue;
             }
@@ -6848,7 +6851,8 @@ void GridRouter::route_fanout(Ctx& cx, int net) {
         cx.no_track_layers = 0;
         if (!ok) {
             if (cx.clipped) cx.clip_failed = true;
-            else if (!(cx.ov && cx.ov->aborted) && detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
+            else if (!opt_.search_mem_mb && !(cx.ov && cx.ov->aborted) &&
+                     detail::may_mark_unreachable(is_hard(cx), cx.forbid_on, cx.forbid_any))
                 st.unreachable[k] = 1;
             continue;
         }
