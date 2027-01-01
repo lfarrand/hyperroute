@@ -2600,7 +2600,7 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
     try {
         if (board_visible || s.drawer || s.setup || s.pdf_revision || s.board || s.active || s.host.fixture_mode || s.host.flm)
             sync(doc, pcb, hit);
-        if (s.board && s.revision == doc.revision()) s.watch.tick(doc, now_ms());
+        if (s.board && s.revision == doc.revision()) s.watch.tick(doc, now_ms(), s.ghost);
         if (s.suggestions.valid() && s.suggestions.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
             auto cards = s.suggestions.get();
             if (s.placement_progress.cancel) s.message = "Placement search cancelled.";
@@ -2634,7 +2634,10 @@ void GuiLocalAiPanel::render(GuiDocument& doc, GuiPcb& pcb, std::optional<BoardS
         }
         s.finish_pdf();
     } catch (const std::exception& e) { s.message = e.what(); }
-    if (!s.drawer && !s.setup) return;
+    if (!s.drawer && !s.setup) {
+        if (s.board && doc.revision() == s.revision) s.watch.overlay(now_ms(), header_height);
+        return;
+    }
     Chrome chrome(theme);
     OsAppearance appearance;
     appearance.theme = theme;

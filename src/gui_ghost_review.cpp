@@ -68,7 +68,31 @@ bool GuiGhostReview::current() const {
                                     preview_->delta().after_sha256 : edit_->base_sha256);
 }
 
-void GuiGhostReview::request(GhostDomain domain, std::string replacement) {
+std::uint64_t GuiGhostReview::sheet_revision() const {
+    return sheet_.path().empty() ? 0 : sheet_.document().revision();
+}
+
+std::string GuiGhostReview::watch_sheet() const {
+    if (!sheet_.path().empty() && !sheet_.pending() && sheet_.document().files().size() == 1 &&
+        sheet_.path() == std::filesystem::path(board_.path()).replace_extension(".kicad_sch"))
+        return sheet_.document().files().begin()->second;
+    return {};
+}
+
+const ai_design::IntentFix* GuiGhostReview::verified_intent() const {
+    if (!intent_fix_ || !preview_ || !preview_->can_accept() || !same_source()) return nullptr;
+    return &*intent_fix_;
+}
+
+ai_design::IntentFix GuiGhostReview::verify_intent() const {
+    const auto dir = board_.path().parent_path();
+    const auto live = snapshot();
+    return ai_design::verify_intent_fix(ai_design::IntentContract::load(dir), intent_id_, *preview_,
+        live, AiRemediationLoop::stage_ghost(live, *edit_), ai_design::local_inputs(dir), solver_);
+}
+
+void GuiGhostReview::request(GhostDomain domain, std::string replacement, std::string requirement,
+                             ai_design::MeasureIntent solver) {
     if (busy_) return;
     try {
         if (preview_ && preview_->state() == State::Pending) reject();
@@ -79,6 +103,9 @@ void GuiGhostReview::request(GhostDomain domain, std::string replacement) {
         original_studio_.reset();
         const auto live = snapshot();
         message_.clear();
+        intent_fix_.reset();
+        intent_id_ = std::move(requirement);
+        solver_ = std::move(solver);
         edit_ = {domain, live.sha256(), std::move(replacement)};
         board_revision_ = board_.revision();
         sheet_revision_ = sheet_.document().revision();
@@ -101,11 +128,22 @@ void GuiGhostReview::check(const GhostEdit& edit, GhostProject project, ai_prove
     sheet_revision_ = sheet_.document().revision();
     show_before_ = show_after_ = true;
     browsing_ = false;
+    if (!edit_ || edit_->base_sha256 != edit.base_sha256 || edit_->replacement != edit.replacement ||
+        edit_->domain != edit.domain) intent_id_.clear();
+    intent_fix_.reset();
     edit_ = edit;
     project_ = std::move(project);
     using ai_autofix_studio::AutoFix;
     preview_.reset(new GhostDiffPreview(AutoFix::preview_edit(live, edit, project_, std::move(turn), ledger_)));
     message_ = preview_->refusal();
+    if (!intent_id_.empty() && preview_->can_accept()) {
+        try {
+            intent_fix_ = verify_intent();
+            message_ = "Verified Ghost Fix for " + intent_id_;
+        } catch (const std::exception& e) {
+            message_ = e.what();
+        }
+    }
 }
 
 GhostProject GuiGhostReview::limits() const {
@@ -240,6 +278,19 @@ bool GuiGhostReview::accept() {
         message_ = "The design changed. Request a new preview.";
         return false;
     }
+    if (!intent_id_.empty()) {
+        try {
+            if (!intent_fix_) return false;
+            auto fresh = verify_intent();
+            if (fresh.contract_sha256 != intent_fix_->contract_sha256 ||
+                fresh.before.verification_sha256 != intent_fix_->before.verification_sha256 ||
+                fresh.after.verification_sha256 != intent_fix_->after.verification_sha256)
+                throw std::invalid_argument("The intent evidence changed. Check the copies again.");
+        } catch (const std::exception& e) {
+            message_ = e.what();
+            return false;
+        }
+    }
     auto live = snapshot();
     auto p = project_;
     p.enclosure = studio_.options();
@@ -265,6 +316,20 @@ bool GuiGhostReview::accept() {
             original_studio_ = std::move(copy);
         } else {
             board_.apply_placement(read_kicad_pcb(live.pcb), board_revision_);
+        }
+        if (intent_fix_) {
+            try {
+                auto inputs = ai_design::local_inputs(board_.path().parent_path());
+                inputs.board = live.pcb;
+                inputs.schematic = live.schematic;
+                if (inputs.digest() != intent_fix_->after_revision || snapshot() != live)
+                    throw std::invalid_argument("The project changed during the check.");
+                ai_design::append_intent_eco(board_.path().parent_path(), *intent_fix_, *preview_);
+            } catch (...) {
+                if (edit_->domain == GhostDomain::Schematic) sheet_.undo();
+                else board_.undo();
+                throw;
+            }
         }
     } catch (const std::exception& e) {
         preview_->undo(live, "Local editor");
@@ -607,7 +672,7 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
             }
             const bool hidden = (!show_before_ || preview_->geometry().before.empty()) &&
                                 (!show_after_ || preview_->geometry().after.empty());
-            ImGui::BeginDisabled(!preview_->can_accept() || hidden);
+            ImGui::BeginDisabled(!preview_->can_accept() || hidden || (!intent_id_.empty() && !intent_fix_));
             if (ImGui::Button("Accept")) accept();
             ImGui::EndDisabled();
             ImGui::SameLine();

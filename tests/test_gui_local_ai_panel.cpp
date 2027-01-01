@@ -2326,6 +2326,255 @@ GhostDesign trace_design() {
     return base;
 }
 
+GhostDesign intent_board() { return trace_design(); }
+
+TEST_CASE_METHOD(GhostWindow, "Intent Watch checks full copper width and records only accepted fixes", "[840]") {
+    using namespace ai_design;
+    auto base = intent_board();
+    const auto fixed = base;
+    base.pcb = widen(base).replacement;
+    load(base);
+    const auto c = IntentContract::english("RF1",
+        "Keep OUT outside RF antenna on F.Cu from 24000000 20110000 to 26000000 20200000 nm");
+    c.append_to(root);
+    const auto file = root / eco_filename;
+    const auto hash = base.sha256();
+    auto p = project();
+    p.paths.clear();
+    auto check = [&] {
+        review.request(GhostDomain::Copper, fixed.pcb, "RF1");
+        review.check({GhostDomain::Copper, hash, fixed.pcb}, p, turn(base));
+        INFO(review.message());
+        REQUIRE(review.message() == "Verified Ghost Fix for RF1");
+        REQUIRE(review.preview()->delta().drc_after == 0);
+    };
+    check();
+    REQUIRE(review.reject());
+    CHECK(review.snapshot().sha256() == hash);
+    CHECK_FALSE(fs::exists(file));
+    check();
+    SECTION("Refuse a different revision and a different contract") {
+        CHECK_THROWS(verify_intent_fix(c, "RF1", *review.preview(), fixed, base, {}));
+        CHECK_THROWS(verify_intent_fix(IntentContract::english("RF1", "Keep U3 case at most 1 mC"),
+                                       "RF1", *review.preview(), base, fixed, {}));
+        auto fix = verify_intent_fix(c, "RF1", *review.preview(), base, fixed, {});
+        CHECK_THROWS(append_intent_eco(root, fix, *review.preview()));
+        IntentContract::english("aux", "Keep U3 ambient at most 31000 mC").append_to(root);
+        CHECK_FALSE(review.accept());
+        CHECK_FALSE(fs::exists(file));
+    }
+    SECTION("Block a new drift on a second pin") {
+        IntentContract::english("aux", "Keep OUT current at most 100 mA").append_to(root);
+        auto solve = [&](const Revision& rev, const Requirement& r) {
+            if (r.id != "aux") return Reading{};
+            return Reading{{"F.Cu", {}, "OUT"}, rev.board == base.pcb ? 90 : 110, {}, {}};
+        };
+        CHECK_THROWS(verify_intent_fix(IntentContract::load(root), "RF1", *review.preview(),
+                                       base, fixed, {}, solve));
+    }
+    SECTION("Refuse stale firmware") {
+        std::ofstream(root / "pinmux.c") << "PINMUX(RX, PA2);";
+        CHECK_FALSE(review.accept());
+        CHECK_FALSE(fs::exists(file));
+        CHECK(review.snapshot().sha256() == hash);
+    }
+    SECTION("Roll back if the chain is invalid") {
+        std::ofstream(file) << "{}";
+        CHECK_FALSE(review.accept());
+        CHECK(review.snapshot().sha256() == hash);
+    }
+    SECTION("Refuse a change to the last ECO record") {
+        REQUIRE(review.accept());
+        REQUIRE(review.undo());
+        std::ifstream log(file);
+        std::string row;
+        REQUIRE(std::getline(log, row));
+        log.close();
+        std::ofstream(file) << replace(row, "RF1", "RF2") << "\n";
+        check();
+        CHECK_FALSE(review.accept());
+        CHECK(review.snapshot().sha256() == hash);
+    }
+    SECTION("Reject an unrelated ID") {
+        review.request(GhostDomain::Copper, fixed.pcb, "missing");
+        review.check({GhostDomain::Copper, hash, fixed.pcb}, p, turn(base));
+        CHECK_FALSE(review.accept());
+        CHECK_FALSE(fs::exists(file));
+    }
+    SECTION("Accept and undo twice") {
+        std::string first;
+        for (int i = 0; i != 2; ++i) {
+            if (i) check();
+            REQUIRE(review.accept());
+            REQUIRE(review.snapshot() == fixed);
+            if (auto target = krtest::environment("KR_GHOST_DRC_DIR")) {
+                std::ofstream out(fs::path(*target) / "intent.kicad_pcb", std::ios::binary);
+                REQUIRE(out << review.snapshot().pcb);
+            }
+            std::ifstream log(file);
+            std::string row;
+            REQUIRE(std::getline(log, row));
+            if (!i) first = row;
+            else {
+                CHECK(row == first);
+                REQUIRE(std::getline(log, row));
+                CHECK(row.find(input_sha256(first)) != std::string::npos);
+            }
+            for (const auto* key : {R"("requirement_id":"RF1")", R"("before":"1")",
+                                    R"("after":"0")", "ghost_sha256", "before_revision",
+                                    "after_revision", "before_verification", "after_verification"})
+                CHECK(row.find(key) != std::string::npos);
+            CHECK_FALSE(std::getline(log, row));
+            REQUIRE(review.undo());
+            CHECK(review.snapshot().sha256() == hash);
+        }
+    }
+}
+
+TEST_CASE_METHOD(GhostWindow, "Desktop Watch reads project revisions and the pin card", "[840]") {
+    using namespace ai_design;
+    auto base = intent_board();
+    load(base);
+    GuiDocument local;
+    local.open(path);
+    gui_ai::LiveWatch watch;
+    watch.expanded = true;
+    std::uint64_t clock_ms = 0;
+    auto run = [&] {
+        watch.tick(local, clock_ms, &review);
+        if (!watch.task.valid()) watch.tick(local, clock_ms += 300, &review);
+        REQUIRE(watch.task.valid());
+        watch.task.wait();
+        watch.tick(local, ++clock_ms, &review);
+        REQUIRE(watch.checked);
+        CHECK_FALSE(watch.report.badge.stale_revision);
+    };
+    auto render = [&](const char* button) {
+        for (int step = 0; step < 2; ++step) {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowSize({750, 680});
+            ImGui::Begin("Watch test");
+            ImGui::SetNextItemOpen(true);
+            if (button && !step) {
+                ImGui::PushID("Pin a requirement");
+                ImGui::ActivateItemByID(ImGui::GetID(button));
+                ImGui::PopID();
+            }
+            watch.card();
+            ImGui::End();
+            ImGui::Render();
+        }
+    };
+    run();
+    CHECK(watch.checked->results.empty());
+    render(nullptr);
+    watch.id = "rail";
+    watch.object = "OUT";
+    watch.value = "3300";
+    render("Pin card");
+    INFO(watch.status);
+    REQUIRE(fs::exists(root / intent_filename));
+    watch.metric = 1;
+    watch.value = "50";
+    watch.id = "ripple";
+    render("Pin card");
+    watch.sentence = "Keep PA2 pinmux at RX";
+    watch.id = "rx";
+    render("Pin English");
+    render("Pin English");
+    CHECK(watch.status.find("duplicate") != std::string::npos);
+    run();
+    REQUIRE(watch.checked->results.size() == 3);
+    CHECK(watch.checked->results.at("rx").assessment == Assessment::Unassessed);
+    std::ofstream(root / "pinmux.c") << "PINMUX(TX, PA2);";
+    run();
+    REQUIRE(watch.report.advisories.size() == 1);
+    CHECK(watch.report.advisories.front().object == "rx");
+    ImGui::NewFrame();
+    ImGui::Begin("Watch test");
+    auto* list = ImGui::GetForegroundDrawList();
+    auto initial = list->VtxBuffer.Size;
+    watch.overlay(clock_ms, 50);
+    CHECK(list->VtxBuffer.Size > initial);
+    watch.draw(clock_ms);
+    ImGui::End();
+    ImGui::Render();
+    std::ofstream(root / insulation_filename) << "{}";
+    run();
+    CHECK(watch.checked->revision.insulation == "{}");
+    fs::remove(root / "pinmux.c");
+    run();
+    CHECK(watch.report.advisories.empty());
+    fs::remove(root / intent_filename);
+    run();
+    CHECK(watch.checked->results.empty());
+    std::ofstream(root / intent_filename) << "bad";
+    run();
+    CHECK_FALSE(watch.checked->error.empty());
+}
+
+TEST_CASE_METHOD(Workspace, "Watch offers the last clean copper copy for explicit review", "[840]") {
+    Frame ui;
+    auto base = intent_board();
+    std::ofstream(path, std::ios::binary) << base.pcb;
+    std::ofstream(root / "example.kicad_sch", std::ios::binary) << base.schematic;
+    std::ofstream(root / "example.kicad_pro") << project().project_json;
+    ai_design::IntentContract::english("antenna",
+        "Keep OUT outside RF RX on F.Cu from 24000000 20110000 to 26000000 20200000 nm").append_to(root);
+    GuiDocument doc;
+    doc.open(path);
+    GuiSchematicEditor editor;
+    GuiEnclosureStudio studio;
+    GuiGhostReview ghost(doc, editor, studio);
+    gui_ai::LiveWatch watch;
+    watch.tick(doc, 0, &ghost);
+    REQUIRE(watch.task.valid());
+    watch.task.wait();
+    watch.tick(doc, 1, &ghost);
+    REQUIRE(watch.checked);
+    CHECK(watch.checked->revision.schematic == base.schematic);
+    editor.open(root / "example.kicad_sch");
+    base.pcb = widen(base).replacement;
+    doc.apply_placement(read_kicad_pcb(base.pcb), doc.revision());
+    watch.tick(doc, 2, &ghost);
+    REQUIRE(watch.task.valid());
+    watch.task.wait();
+    watch.tick(doc, 3, &ghost);
+    REQUIRE(watch.report.advisories.size() == 1);
+    for (int i = 0; i < 3; ++i) {
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize({750, 680});
+        ImGui::Begin("Check drift");
+        watch.expanded = i != 0;
+        watch.draw(3);
+        if (i == 1) {
+            ImGui::PushID(1);
+            ImGui::ActivateItemByID(ImGui::GetID("Check previous revision as Ghost Fix"));
+            ImGui::PopID();
+        }
+        ImGui::End();
+        ImGui::Render();
+    }
+    CHECK(ghost.snapshot() == base);
+    auto limits = project();
+    limits.paths.clear();
+    auto fixed = intent_board();
+    ghost.check({GhostDomain::Copper, base.sha256(), fixed.pcb}, limits, turn(base));
+    REQUIRE(ghost.verified_intent());
+    watch.tick(doc, 4, &ghost);
+    const auto& pill = watch.checked->results.at("antenna").pill;
+    REQUIRE(pill);
+    REQUIRE(pill->fix);
+    CHECK(pill->fix->handle == ghost.verified_intent()->ghost_sha256);
+    CHECK(pill->fix->before_sha256 == input_sha256(base.pcb));
+    CHECK(pill->fix->after_sha256 == input_sha256(fixed.pcb));
+    CHECK(pill->fix->zero_drc_verified);
+    REQUIRE(ghost.reject());
+    watch.tick(doc, 5, &ghost);
+    CHECK_FALSE(pill->fix);
+    CHECK(ghost.snapshot() == base);
+}
+
 TEST_CASE_METHOD(GhostWindow, "The panel widens real KiCad copper and invalidates old evidence", "[815]") {
     auto base = trace_design();
     load(base);

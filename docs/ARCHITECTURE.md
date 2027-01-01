@@ -12569,6 +12569,36 @@ The map cannot identify a unique fault.
   score, lower cost change, primary ID and alternate ID. Each candidate
   retains a full outage table. Memory use increases with the number of
   candidates, groups and short lines.
+- **Design intent (item 840).** The types in `include/kr/ai_intent_watch.hpp` connect
+  `src/ai_intent_watch.cpp` to the contract, Watch Mode and Ghost review.
+  The contract uses schema 1 and one unique ID per requirement. The card and English
+  compiler use the same validation as the JSON reader. An optional GBNF generator
+  must return the exact requested fields. A single editor appends pins to the project
+  file with an atomic write. Invalid files and duplicate IDs block the write.
+  - `src/gui_ai_engineering.cpp` checks the editor revisions and the modification
+    times of the contract, root sheet, firmware and insulation files on each tick.
+    A new revision cancels the previous pass. A worker checks all pins on an
+    immutable copy. Watch keeps the complete report and shows at most three pills.
+    `src/gui_local_ai_panel.cpp` uses the foreground draw list for passive alerts.
+  - The zone check includes the boundary, track width, circular vias and rectangular,
+    circular or oval pads. Coordinates are in nm within +/-1 m. Unresolved nets,
+    layers, parser warnings, arcs, pours or unsupported pads on a specified net
+    prevent a pass. The insulation audit uses the specified domain pair, standard
+    and voltage. The DRU adapter uses measured same-layer distances for a class.
+    A surface path is necessary for creepage.
+  - Thermal checks use the steady-state CPU solver with the board power fields,
+    explicit ambient temperature and package resistances. The result describes
+    the specified loads only. The schematic check covers direct ties to named rails
+    on one root sheet. The firmware check uses the item 822 parser for one active
+    pin map. A host solver can supply electrical measurements for each revision.
+    Missing or invalid evidence gives `unassessed`.
+  - `src/gui_ghost_review.cpp` checks the previous board or sheet as a candidate.
+    It requires a complete item 815 preview, zero DRC violations on the copy,
+    correction of the specified drift and no loss of a passing result. It repeats
+    the checks before acceptance. A failed ECO write causes an editor undo.
+    The JSON Lines log links each record to the SHA-256 of the previous line
+    without its LF. Each record also has a digest of its JSON before the digest
+    field. The log records accepted edits even after an undo. It assumes one writer.
 - **Apple Metal backends, escape/placement closure, Studio PBR, Time Machine, and
   continuum physics (Items 94, 211, 213, 216, 829, 838–844, 855–856, 862, 872–873,
   907, 911–913, 918, 936–939, 944–946):** `metal_explain_unrouted.mm`,

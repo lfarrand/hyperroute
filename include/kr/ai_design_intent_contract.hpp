@@ -3,6 +3,7 @@
 #pragma once
 
 #include <cstdint>
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
@@ -27,6 +28,7 @@ struct Anchor {
 // All callbacks here and in the review room are trusted offline C++ adapters.
 struct Revision {
     std::string board, schematic, firmware;
+    std::string insulation = {};
     std::string board_sha256() const;
     std::string digest() const;
 };
@@ -69,7 +71,9 @@ enum class Metric {
     QuietAnalog,
     Pinmux,
     MinSequenceUs,
-    BootPolarity
+    BootPolarity,
+    VoltageWindowMv,
+    DeratedCurrentMa
 };
 
 struct Requirement {
@@ -81,6 +85,8 @@ struct Requirement {
     std::string expected;            // pinmux function or high/low
     std::vector<PointNm> polygon_nm; // two opposite corners for a box, otherwise simple polygon
     std::set<std::string> excluded_nets, layers;
+    std::int64_t upper_mv = 0, percent = 0;
+    bool operator==(const Requirement&) const = default;
 };
 
 class IntentContract {
@@ -89,6 +95,12 @@ public:
     static IntentContract parse(std::string_view json);
     static IntentContract author(std::string_view structured_output);
     static std::string gbnf();
+    static IntentContract card(const Requirement&);
+    using Generator = std::function<std::string(std::string_view, std::string_view)>;
+    static IntentContract english(std::string_view id, std::string_view sentence, const Generator& = {});
+    static IntentContract load(const std::filesystem::path& directory);
+    // Append only. Reject duplicate IDs and invalid files before the atomic write.
+    void append_to(const std::filesystem::path& directory) const;
     std::string json() const;
     const auto& pins() const { return pins_; }
 
@@ -109,6 +121,9 @@ struct Reading {
     // Host supplies the complete set of occupied spans, including copper width.
     // An absent inventory is distinct from an assessed empty layer.
     std::optional<std::vector<CopperSpan>> copper;
+    // Exact shape checks can supply the number of contacts directly.
+    std::optional<std::size_t> contacts = {};
+    std::string reason = {};
 };
 using MeasureIntent = std::function<Reading(const Revision&, const Requirement&)>;
 
@@ -121,7 +136,7 @@ struct DriftPill {
 struct IntentResult {
     Assessment assessment = Assessment::Unassessed;
     std::optional<DriftPill> pill;
-    std::string verification_sha256;
+    std::string verification_sha256, measured, required, reason;
 };
 using IntentReport = std::map<std::string, IntentResult>;
 

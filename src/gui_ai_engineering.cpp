@@ -494,23 +494,160 @@ void Engineering::red_team() {
     });
 }
 
-void LiveWatch::tick(const GuiDocument& doc, std::uint64_t now) {
-    controller.edit(doc.revision(), now, {-1e12, -1e12, 1e12, 1e12});
+void LiveWatch::tick(const GuiDocument& doc, std::uint64_t now, GuiGhostReview* ghost) {
+    review = ghost;
+    const auto dir = doc.path().parent_path();
+    const auto sheet = fs::path(doc.path()).replace_extension(".kicad_sch");
+    auto modified = [](const fs::path& file) {
+        return fs::exists(file) ? fs::last_write_time(file) : fs::file_time_type::min();
+    };
+    const auto contract = modified(dir / ai_design::intent_filename);
+    const bool active = contract != fs::file_time_type::min();
+    const auto safety = active ? modified(dir / ai_design::insulation_filename) : fs::file_time_type{};
+    const auto fw = active ? modified(dir / "pinmux.c") : fs::file_time_type{};
+    const auto sch = active ? modified(sheet) : fs::file_time_type{};
+    const auto rev = active && ghost ? ghost->sheet_revision() : 0;
+    if (!generation || board_path != doc.path() || board_revision != doc.revision() ||
+        safety != safety_time || contract != contract_time || fw != firmware_time || sch != sheet_time || rev != sheet_revision) {
+        if (board_path != doc.path() || contract != contract_time) {
+            previous.reset();
+            checked.reset();
+            if (board_path != doc.path()) status.clear();
+        }
+        board_path = doc.path();
+        board_revision = doc.revision();
+        sheet_revision = rev;
+        contract_time = contract;
+        safety_time = safety;
+        firmware_time = fw;
+        sheet_time = sch;
+        controller.edit(++generation, now, {-1e12, -1e12, 1e12, 1e12});
+    }
     if (task.valid() && task.wait_for(std::chrono::seconds(0)) == std::future_status::ready) {
         auto pass = task.get();
-        if (!discard_pending) controller.publish(std::move(pass));
+        if (!discard_pending && pass.revision() == generation && controller.publish(std::move(pass))) {
+            previous = std::move(checked);
+            checked = std::move(pending);
+        }
         discard_pending = false;
     }
     if (!task.valid()) {
-        if (auto pass = controller.begin_pass(now))
-            task = std::async(std::launch::async, [job = std::move(*pass), design = doc.snapshot().design]() mutable {
+        if (auto pass = controller.begin_pass(now, active)) {
+            pending = std::make_shared<Check>();
+            if (active && ghost) pending->revision.schematic = ghost->watch_sheet();
+            task = std::async(std::launch::async, [job = std::move(*pass), design = doc.snapshot().design,
+                work = pending, active, dir, sheet, solve = solver]() mutable {
+                if (active) {
+                    auto& revision = work->revision;
+                    revision.board = design->board;
+                    try {
+                        auto pins = ai_design::IntentContract::load(dir);
+                        auto inputs = ai_design::local_inputs(dir);
+                        revision.firmware = std::move(inputs.firmware);
+                        revision.insulation = std::move(inputs.insulation);
+                        if (revision.schematic.empty() && fs::exists(sheet)) {
+                            std::ifstream data(sheet, std::ios::binary);
+                            std::ostringstream text;
+                            text << data.rdbuf();
+                            if (!text || data.bad()) throw std::runtime_error("Cannot read the schematic.");
+                            revision.schematic = text.str();
+                        }
+                        work->results = ai_design::watch_intent(pins, revision, solve);
+                        ai_design::submit_intent(job, work->results);
+                    } catch (const std::exception& e) {
+                        work->error = e.what();
+                    }
+                }
                 return inspect(std::move(job), *design);
             });
+        }
     }
     report = controller.report(now);
+    if (checked && !report.badge.stale_revision) {
+        const auto* verified = review ? review->verified_intent() : nullptr;
+        for (auto& [key, item] : checked->results) {
+            if (!item.pill) continue;
+            if (verified && verified->id == key &&
+                verified->before.verification_sha256 == item.verification_sha256)
+                item.pill->fix = verified->before.pill->fix;
+            else item.pill->fix.reset();
+        }
+    }
     if (report.badge.stale_revision) {
         report.advisories.clear();
         report.badge = {0, 0, 0, true};
+    }
+}
+
+void LiveWatch::card() {
+    if (!ImGui::TreeNode("Pin a requirement")) return;
+    ImGui::InputText("Requirement ID", &id);
+    ImGui::InputTextWithHint("English", "Keep VDD ripple at most 25 mV", &sentence);
+    constexpr const char* choices[] = {"voltage", "ripple", "drop", "current", "creepage",
+        "clearance", "junction", "case", "ambient", "RF", "analog", "pinmux", "delay", "boot",
+        "window", "derated"};
+    ImGui::Combo("Metric", &metric, choices, IM_ARRAYSIZE(choices));
+    ImGui::InputText("Net, class, part or port", &object);
+    constexpr const char* fields[] = {"mV", "mV", "mV", "mA", "nm per STANDARD at N mV",
+        "nm per STANDARD at N mV", "mC", "mC", "mC", "ZONE on LAYER from X Y to X Y nm",
+        "ZONE on LAYER from X Y to X Y nm", "Signal", "us", "high or low", "MIN and MAX mV",
+        "mA at N percent"};
+    ImGui::InputText(fields[metric], &value);
+    const bool structured = ImGui::Button("Pin card");
+    const bool english = ImGui::Button("Pin English");
+    if (structured || english) {
+        try {
+            using ai_design::IntentContract;
+            auto pin = [&] {
+                if (english) return IntentContract::english(id, sentence);
+                if (object.empty() || object.find_first_of(" \r\n\t") != string::npos)
+                    throw std::invalid_argument("Enter one object.");
+                if (metric == 0) {
+                    ai_design::Requirement r;
+                    r.id = id;
+                    r.object = object;
+                    size_t used = 0;
+                    r.limit = std::stoll(value, &used);
+                    if (used != value.size()) throw std::invalid_argument("Enter millivolts.");
+                    return IntentContract::card(r);
+                }
+                constexpr const char* prefixes[] = {"", "ripple at most ", "drop at most ", "current at most ",
+                    "creepage at least ", "clearance at least ", "junction at most ", "case at most ",
+                    "ambient at most ", "outside RF ", "outside analog ", "pinmux at ", "delay at least ",
+                    "boot at ", "voltage between ", "current at most "};
+                const bool unit = metric <= 3 || (metric >= 6 && metric <= 8) || metric == 12;
+                const auto text = "Keep " + object + " " + prefixes[metric] + value +
+                                  (unit ? " " + string(fields[metric]) : "");
+                auto result = IntentContract::english(id, text);
+                if (static_cast<int>(result.pins().at(id).metric) != metric)
+                    throw std::invalid_argument("Check the metric and its units.");
+                return result;
+            }();
+            pin.append_to(board_path.parent_path());
+            status = "Saved " + id;
+        } catch (const std::exception& e) {
+            status = e.what();
+        }
+    }
+    ImGui::TextWrapped("%s", status.c_str());
+    ImGui::TreePop();
+}
+
+void LiveWatch::overlay(std::uint64_t now, float header_height) const {
+    if (report.badge.stale_revision || !checked) return;
+    const auto* viewport = ImGui::GetMainViewport();
+    auto* list = ImGui::GetForegroundDrawList();
+    const float pad = ImGui::GetStyle().FramePadding.x;
+    float y = viewport->WorkPos.y + header_height + pad;
+    for (const auto& pill : controller.inline_pills(now)) {
+        if (pill.rule != "Intent Drift") continue;
+        const auto size = ImGui::CalcTextSize(pill.note.c_str());
+        const float right = viewport->WorkPos.x + viewport->WorkSize.x - pad;
+        const float left = std::max(viewport->WorkPos.x, right - size.x - 4 * pad);
+        list->AddRectFilled({left, y}, {right, y + size.y + 2 * pad},
+                            ImGui::GetColorU32(ImGuiCol_FrameBg), size.y * .5f);
+        list->AddText({left + 2 * pad, y + pad}, ImGui::GetColorU32(ImGuiCol_Text), pill.note.c_str());
+        y += size.y + 3 * pad;
     }
 }
 
@@ -521,11 +658,40 @@ void LiveWatch::draw(std::uint64_t now) {
     if (ImGui::Button(label.c_str())) expanded = !expanded;
     ImGui::PopStyleVar();
     if (ImGui::IsItemHovered()) ImGui::SetTooltip("Verified advisories · click to expand");
+    if (!report.badge.stale_revision && checked) {
+        if (!checked->error.empty()) ImGui::TextWrapped("Intent unassessed. %s", checked->error.c_str());
+        if (!expanded) {
+            for (const auto& pill : controller.inline_pills(now))
+                if (pill.rule == "Intent Drift") ImGui::TextWrapped("%s", pill.note.c_str());
+        }
+    }
     if (!expanded) return;
+    card();
+    if (!report.badge.stale_revision && checked) {
+        for (const auto& [key, item] : checked->results)
+            if (item.assessment == ai_design::Assessment::Unassessed)
+                ImGui::TextWrapped("%s unassessed. %s", key.c_str(), item.reason.c_str());
+    }
     int i = 0;
     for (const auto& row : report.advisories) {
         ImGui::PushID(++i);
         ImGui::TextWrapped("%s  /  %s", row.object.c_str(), row.note.c_str());
+        if (row.rule == "Intent Drift" && review && previous && checked &&
+            previous->results.contains(row.object) &&
+            previous->results.at(row.object).assessment == ai_design::Assessment::Pass) {
+            const auto& a = previous->revision;
+            const auto& b = checked->revision;
+            const auto& pill = checked->results.at(row.object).pill;
+            if (pill && pill->fix) {
+                ImGui::TextWrapped("Verified Ghost Fix %.12s", pill->fix->handle.c_str());
+            } else if (a.firmware == b.firmware && a.insulation == b.insulation &&
+                       (a.board != b.board) != (a.schematic != b.schematic) &&
+                       ImGui::Button("Check previous revision as Ghost Fix")) {
+                const bool pcb = a.board != b.board;
+                review->request(pcb ? GhostDomain::Copper : GhostDomain::Schematic,
+                                pcb ? a.board : a.schematic, row.object, solver);
+            }
+        }
         if (ImGui::Button("Snooze 10 min")) controller.mute(row.rule, row.object, now + 600000);
         ImGui::SameLine();
         if (ImGui::Button("Dismiss")) controller.mute(row.rule, row.object);

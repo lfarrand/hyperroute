@@ -2,6 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/ai_design_review_room.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/ai_intent_watch.hpp"
+#include "assisted_fixture.hpp"
+#include "test_environment.hpp"
+#include <fstream>
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -371,13 +375,13 @@ void validate_pdf(const string& pdf) {
     auto xref = std::stoull(pdf.substr(pdf.rfind("startxref\n") + 10));
     REQUIRE(pdf.substr(xref, 5) == "xref\n");
     std::istringstream input(pdf.substr(xref + 5));
-    size_t first, count;
+    size_t first = 0, count = 0;
     REQUIRE(bool(input >> first >> count));
     REQUIRE(first == 0);
     REQUIRE(count >= 6);
     for (size_t i = 0; i < count; ++i) {
-        size_t offset, generation;
-        char flag;
+        size_t offset = 0, generation = 0;
+        char flag = 0;
         REQUIRE(bool(input >> offset >> generation >> flag));
         if (i == 0) {
             CHECK(flag == 'f');
@@ -486,5 +490,182 @@ TEST_CASE("Independent concurrent revisions and reversed input orders produce id
         workers.push_back(std::async(std::launch::async, run, i % 2 != 0));
     for (auto& worker : workers)
         CHECK(serial == worker.get());
+}
+} // namespace
+
+namespace {
+struct IntentFiles {
+    std::filesystem::path dir = krtest::create_test_directory(std::filesystem::temp_directory_path() /
+                                                             "kr-intent-test");
+    ~IntentFiles() {
+        std::error_code error;
+        std::filesystem::remove_all(dir, error);
+    }
+};
+
+TEST_CASE_METHOD(IntentFiles, "Pin cards and English sentences share a lossless contract", "[840]") {
+    const auto c = IntentContract::parse(contract);
+    c.append_to(dir);
+    CHECK_THROWS(c.append_to(dir));
+    REQUIRE(IntentContract::load(dir).json() == c.json());
+    const std::vector<string> sentences{
+        "Keep VCC voltage between 3100 and 3500 mV", "Keep VCC current at most 501 mA at 80 percent",
+        "Keep CLK outside RF J1 on F.Cu from 10 20 to 30 40 nm",
+        "Keep CLK outside analog ADC on B.Cu from -100 0 to 0 5 nm",
+        "Keep U1 junction at most 95000 mC", "Keep U1 case at most 75000 mC",
+        "Keep U1 ambient at most 50000 mC", "Keep VCC drop at most 200 mV",
+        "Keep VCC current at most 500 mA", "Keep VCC ripple at most 20 mV",
+        "Keep VCC:PLL delay at least 500 us", "Keep HV creepage at least 1000 nm per IEC at 25000 mV",
+        "Keep HV clearance at least 1000 nm per IEC at 25000 mV",
+        "Keep U1.1 boot at low", "Keep PA2 pinmux at RX"};
+    for (size_t i = 0; i < sentences.size(); ++i) {
+        const auto id = "pin" + to_string(i);
+        auto pin = IntentContract::english(id, sentences[i]);
+        pin.append_to(dir);
+        auto generated = IntentContract::english(id, sentences[i], [&](auto prompt, auto grammar) {
+            CHECK(prompt.find(id) == 0);
+            CHECK(grammar.find("voltage_window_mv") != string::npos);
+            CHECK(grammar.find("derated_current_ma") != string::npos);
+            return pin.json();
+        });
+        CHECK(generated.pins() == pin.pins());
+        CHECK(IntentContract::card(pin.pins().at(id)).json() == pin.json());
+    }
+    const auto saved = IntentContract::load(dir);
+    CHECK(saved.pins().size() == c.pins().size() + sentences.size());
+    CHECK(kr::input_sha256(saved.json()) == kr::input_sha256(IntentContract::parse(saved.json()).json()));
+    for (const auto* bad : {"cool", "Keep VCC ripple low", "Keep X voltage between 12 and 3 mV",
+                            "Keep PA2 pinmux at", "Keep A ambient at most 1.5 mC", "Keep VDD boot at any",
+                            "Keep R1 outside somewhere", "Keep R1 cost at most 12 cents",
+                            "Keep VCC current at most 30 mA at 101 percent", "Keep VCC ripple at most 5 mV or 6"})
+        CHECK_THROWS(IntentContract::english("bad", bad));
+    CHECK_THROWS(IntentContract::english("p", sentences.front(), [&](auto, auto) { return c.json(); }));
+    auto invalid = c.pins().at("mux");
+    invalid.limit = 10;
+    CHECK_THROWS(IntentContract::card(invalid));
+    std::ofstream(dir / intent_filename) << "{bad";
+    CHECK_THROWS(c.append_to(dir));
+    CHECK(std::filesystem::file_size(dir / intent_filename) == 4);
+}
+
+TEST_CASE("Watch checks voltage and derating at both boundaries", "[840]") {
+    const auto c = IntentContract::parse(R"({"schema_version":1,"requirements":[
+      {"id":"v","metric":"voltage_window_mv","object":"VCC","limit":3100,"upper_mv":3500},
+      {"id":"i","metric":"derated_current_ma","object":"VCC","limit":501,"percent":80}]})");
+    for (int mv : {3099, 3100, 3500, 3501}) {
+        auto result = watch_intent(c, live, [&](const auto&, const auto& r) {
+            return Reading{at, r.id == "v" ? mv : mv - 2700, {}, {}};
+        });
+        CHECK((result.at("v").assessment == Assessment::Pass) == (mv >= 3100 && mv <= 3500));
+        CHECK((result.at("i").assessment == Assessment::Pass) == (mv <= 3100));
+        CHECK(result.at("i").required == "400");
+    }
+    auto missing = watch_intent(c, live, [](auto&, auto&) -> Reading { throw std::invalid_argument("No deck"); });
+    CHECK(missing.at("v").reason == "No deck");
+}
+
+TEST_CASE("Watch checks surface paths, class rules and the complete advisory list", "[840]") {
+    auto c = IntentContract::parse(contract);
+    kr::dru_author::Board b;
+    b.layers = {"F.Cu", "B.Cu"};
+    b.nets = {{"AC", {{"HV"}}}, {"GND", {{"Ground"}}}};
+    b.objects = {{"a", "AC", "F.Cu"}, {"b", "GND", "F.Cu"}};
+    auto& measurements = b.distances[{0, 1}].actual_nm;
+    measurements = {{"creepage", 2900000}, {"clearance", 1800000}};
+    auto deck = kr::dru_author::author_english(b, "3 mm reinforced creepage between AC and GND nets");
+    REQUIRE_FALSE(deck.dru.empty());
+    auto report = watch_intent(c, live, [&](const auto& rev, const Requirement& pin) {
+        if (pin.id == "creep") return safety_distance(b, deck.dru, pin);
+        if (pin.id == "gap") return safety_distance(b, {}, pin);
+        return measure(rev, pin);
+    });
+    CHECK(report.at("creep").measured == "2900000");
+    CHECK(report.at("gap").measured == "1800000");
+    measurements.clear();
+    CHECK_FALSE(safety_distance(b, {}, c.pins().at("creep")).value);
+    kr::AiWatchController controller;
+    REQUIRE(controller.edit(1, 0, {-100, -100, 100, 100}));
+    auto pass = controller.begin_pass(250);
+    REQUIRE(pass);
+    submit_intent(*pass, report);
+    submit_intent(*pass, report);
+    REQUIRE(controller.publish(std::move(*pass)));
+    CHECK(controller.inline_pills(250).size() == 3);
+    CHECK(controller.report(250).advisories.size() == c.pins().size());
+}
+
+TEST_CASE("Native Watch reruns on each schematic, board and firmware revision", "[840]") {
+    namespace f = kr::assisted_fixture;
+    const auto c = IntentContract::parse(R"({"schema_version":1,"requirements":[
+      {"id":"boot","metric":"boot_polarity","object":"R1.1","expected":"high"},
+      {"id":"mux","metric":"pinmux","object":"PA2","expected":"RX"},
+      {"id":"rf","metric":"keepout","object":"ant","excluded_nets":["CLK"],"layers":["F.Cu"],
+       "polygon_nm":[[9000000,5700000],[10000000,5900000]]}]})");
+    Revision start{f::routed(false), f::sheet(true), "PINMUX(RX, PA2);"};
+    Revision changed{f::move_clock(start.board), f::replace(start.schematic, "\"VCC\"", "\"GND\""),
+                     "// active\nPINMUX(TX, PA2);"};
+    const auto clean = watch_intent(c, start);
+    const auto drift = watch_intent(c, changed);
+    for (const auto& [key, row] : clean) {
+        INFO(key << " " << row.reason << " " << row.measured);
+        CHECK(row.assessment == Assessment::Pass);
+        CHECK(drift.at(key).assessment == Assessment::Drift);
+    }
+    auto check = [&] {
+        string digest;
+        for (const auto& [key, row] : watch_intent(c, changed)) digest += row.verification_sha256;
+        return digest;
+    };
+    const auto expected = check();
+    for (int run = 0; run < 3; ++run) {
+        std::vector<std::future<string>> tasks;
+        for (int worker = 0; worker < 4; ++worker) tasks.push_back(std::async(std::launch::async, check));
+        for (auto& task : tasks) CHECK(task.get() == expected);
+    }
+    start.firmware += "\nPINMUX(TX, PA2);";
+    CHECK(watch_intent(c, start).at("mux").assessment == Assessment::Unassessed);
+    start.firmware = "unknown";
+    CHECK(watch_intent(c, start).at("mux").assessment == Assessment::Unassessed);
+    start.schematic = f::sheet(false);
+    CHECK(watch_intent(c, start).at("boot").assessment == Assessment::Unassessed);
+}
+} // namespace
+
+namespace {
+TEST_CASE("Intent Watch solves insulation and package heat on the edited board", "[840]") {
+    const auto c = IntentContract::parse(R"({"schema_version":1,"requirements":[
+      {"id":"tj","metric":"max_junction_mc","object":"J1","limit":30000},
+      {"id":"gap","metric":"min_clearance_nm","object":"HV:LV","standard":"EXAMPLE-1",
+       "working_mv":400000,"limit":7500000},
+      {"id":"path","metric":"min_creepage_nm","object":"HV:LV","standard":"EXAMPLE-1",
+       "working_mv":400000,"limit":7500000}]})");
+    Revision rev;
+    rev.board = R"((kicad_pcb (version 20260206) (generator "pcbnew")
+      (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
+      (net 0 "") (net 1 "HV1") (net 2 "LV")
+      (gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type solid)) (layer "Edge.Cuts"))
+      (footprint "Test:Pad" (layer "F.Cu") (at 10 10) (property "Reference" "J1")
+        (property "PowerDissipation" "1mW") (property "HR_Ambient_C" "25")
+        (property "HR_ThetaJB_C_per_W" "20")
+        (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 1 "HV1")))
+      (footprint "Test:Pad" (layer "F.Cu") (at 20 10) (property "Reference" "J2")
+        (pad "1" smd rect (at 0 0) (size 2 2) (layers "F.Cu") (net 2 "LV")))))";
+    rev.insulation = R"({"schema_version":1,"domains":{"HV":["HV1"],"LV":["LV"]},
+      "pairs":[{"between":["HV","LV"],"working_voltage_v":400,"peak_voltage_v":565.5,
+      "insulation_type":"reinforced","pollution_degree":2,"material_group":"IIIa","standard":"EXAMPLE-1",
+      "edition":"2025","supplied_by":"Board owner","min_clearance_mm":8,"min_creepage_mm":8}]})";
+    const auto before = watch_intent(c, rev);
+    rev.board = replace(replace(rev.board, "at 20 10", "at 18 10"), "1mW", "1W");
+    const auto after = watch_intent(c, rev);
+    for (const auto& [id, pin] : before) {
+        INFO(id << " " << pin.reason << " " << pin.measured << " " << after.at(id).reason);
+        CHECK(pin.assessment == Assessment::Pass);
+        CHECK(after.at(id).assessment == Assessment::Drift);
+    }
+    CHECK(after.at("path").measured == "6000000");
+    rev.board = replace(rev.board, "HR_ThetaJB_C_per_W", "unknown");
+    rev.insulation = replace(rev.insulation, "EXAMPLE-1", "other");
+    for (const auto& [id, pin] : watch_intent(c, rev))
+        CHECK(pin.assessment == Assessment::Unassessed);
 }
 } // namespace

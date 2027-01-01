@@ -694,6 +694,7 @@ add_library(kr_core STATIC
   src/widebus_swizzle_opt.cpp
   src/ai_command_bar_actions.cpp
   src/ai_design_intent_contract.cpp
+  src/ai_intent_watch.cpp
   src/ai_design_review_room.cpp
   src/build_replay_callouts.cpp
   src/design_time_machine.cpp

@@ -703,6 +703,23 @@ std::optional<Anchor> resolve(const Board& b, const Contact& c, const std::strin
     return Anchor{c, net, a};
 }
 
+std::optional<std::string> configured_signal(const Firmware& file, const std::string& port) {
+    std::istringstream lines(file.text);
+    std::map<std::string, std::string> ports;
+    std::set<std::string> signals;
+    for (std::string line; std::getline(lines, line);) {
+        line = trim(line);
+        if (line.empty() || line.starts_with("//")) continue;
+        for (const auto& record : records(file.file, line)) {
+            auto req = parse(file.file, record);
+            if (!req || !ports.emplace(req->port, req->signal).second ||
+                !signals.insert(req->signal).second) return {};
+        }
+    }
+    if (!ports.contains(port)) return {};
+    return ports.at(port);
+}
+
 Report analyse(const Board& b, const Database& db, const std::vector<Firmware>& files) {
     const auto part = b.fitted.find(b.mcu);
     const auto model = part == b.fitted.end() ? db.end() : db.find(part->second);

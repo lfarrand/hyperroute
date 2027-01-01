@@ -108,9 +108,9 @@ AiWatchController::Pass::Pass(std::uint64_t revision, Box dirty, std::stop_token
                               WatchPreferences preferences)
     : revision_(revision), dirty_(dirty), stop_(std::move(stop)), preferences_(std::move(preferences)) {}
 
-std::optional<AiWatchController::Pass> AiWatchController::begin_pass(std::uint64_t now_ms) {
+std::optional<AiWatchController::Pass> AiWatchController::begin_pass(std::uint64_t now_ms, bool immediate) {
     if (dragging_ || dirty_.empty() || active_ || now_ms < edited_ms_ ||
-        now_ms - edited_ms_ < preferences_.debounce_ms)
+        (!immediate && now_ms - edited_ms_ < preferences_.debounce_ms))
         return {};
     return Pass(*latest_, dirty_, active_.emplace().get_token(), preferences_);
 }

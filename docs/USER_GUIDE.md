@@ -656,6 +656,48 @@ passed every check. No Round 5 pack was signed, installed or activated. The
 tiers below describe hardware targets. The catalog in an installed build can
 offer a different set. Round 6 and verifier-guided training are planned.
 
+### Pin a design requirement
+
+Open the board and its root schematic. Select **Copilot**, **Watch**, then
+**Pin a requirement**. Enter a unique ID. Select a metric and enter the object
+and value. Select **Pin card**. For a sentence, enter the ID and select **Pin English**.
+
+The editor accepts complete sentences in a limited vocabulary. Examples follow.
+
+- `Keep VDD voltage between 3100 and 3500 mV`
+- `Keep VDD ripple at most 25 mV`
+- `Keep VDD current at most 500 mA at 80 percent`
+- `Keep HV:LV creepage at least 8000000 nm per IEC60664-1 at 400000 mV`
+- `Keep U1 junction at most 95000 mC`
+- `Keep CLK outside analog ADC on F.Cu from 1000000 2000000 to 3000000 4000000 nm`
+- `Keep PA2 pinmux at UART_RX`
+- `Keep U1.1 boot at low`
+- `Keep VDD:PLL delay at least 200 us`
+
+The editor adds the pin to `.hrintent.json` in the board directory.
+The current example permits 400 mA. The voltage window includes both endpoints.
+Use integer values. The unit `mC` means millidegrees Celsius.
+
+Use `.hrintent.insulation.json` in the same directory for the two named domains.
+Use the format of `--insulation-domains`. Use `pinmux.c` for active item 822
+records such as `PINMUX(UART_RX, PA2);`. The boot check reads direct
+connections to GND, VCC or VDD. It cannot determine the state of a floating pin.
+
+For each heat source, supply `PowerDissipation` with units, `HR_Ambient_C`
+and `HR_ThetaJB_C_per_W` as footprint properties. Supply `HR_ThetaJC_C_per_W`
+for a case temperature. Use the same ambient temperature for all heat sources.
+Rail and sequence checks need a host measurement for the current revision.
+**Unassessed** means that the check lacks evidence. It does not indicate compliance.
+
+An **Intent Drift** alert gives the ID, the measurement and the limit.
+If only the board or sheet changed since a pass, select **Check previous revision
+as Ghost Fix**. This candidate restores the complete previous document.
+Enter the Ghost review inputs and select **Check on CPU**. Examine all changes
+before you select **Accept**. Reject leaves the document unchanged.
+Undo restores the original bytes in one step. For the Rev B changelog,
+use `.hrintent.eco.jsonl` in the same directory. Each accepted fix adds
+one record with the revision hashes, the measured values and the Ghost digest.
+
 ### Read a table or curve from a PDF on macOS
 
 1. Activate a local vision pack with its matching `mmproj` file. Select one

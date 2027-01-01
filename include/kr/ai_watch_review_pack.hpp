@@ -125,7 +125,7 @@ public:
     bool set_dragging(bool dragging, std::uint64_t now_ms);
     // Dirty covers both old and new geometry. All times are host logical milliseconds.
     bool edit(std::uint64_t revision, std::uint64_t now_ms, Box dirty);
-    std::optional<Pass> begin_pass(std::uint64_t now_ms);
+    std::optional<Pass> begin_pass(std::uint64_t now_ms, bool immediate = false);
     bool publish(Pass&& pass);
     // Empty object matches the whole rule. No expiry means dismissal.
     void mute(std::string rule, std::string object = {},

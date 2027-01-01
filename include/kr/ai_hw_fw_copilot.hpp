@@ -106,6 +106,9 @@ struct Firmware {
     std::string file, text;
 };
 
+// Return the unique signal on this port in an active configuration file.
+std::optional<std::string> configured_signal(const Firmware&, const std::string& port);
+
 struct Source {
     std::string file;
     unsigned line = 0;

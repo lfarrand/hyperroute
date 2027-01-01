@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2027 Lee Farrand
 #pragma once
+#include "kr/ai_intent_watch.hpp"
 
 #include "kr/ai_board_optimizer.hpp"
 #include "kr/gui_document.hpp"
@@ -28,7 +29,11 @@ public:
     GhostDesign snapshot() const;
     void request_optimization(pareto::Optimization = {});
     const auto& gallery() const { return gallery_; }
-    void request(GhostDomain, std::string replacement);
+    void request(GhostDomain, std::string replacement, std::string requirement = {},
+                 ai_design::MeasureIntent solver = {});
+    std::uint64_t sheet_revision() const;
+    std::string watch_sheet() const;
+    const ai_design::IntentFix* verified_intent() const;
     void check(const GhostEdit&, GhostProject, ai_provenance::ReviewTurn);
     const GhostDiffPreview* preview() const { return preview_.get(); }
     const std::string& message() const { return message_; }
@@ -59,7 +64,10 @@ private:
     std::optional<GhostEdit> edit_;
     std::unique_ptr<GuiEnclosureStudio> original_studio_;
     GhostProject project_;
-    std::string message_;
+    std::string message_, intent_id_;
+    ai_design::MeasureIntent solver_;
+    std::optional<ai_design::IntentFix> intent_fix_;
+    ai_design::IntentFix verify_intent() const;
     std::uint64_t board_revision_ = 0, sheet_revision_ = 0;
     Inputs inputs_;
     std::unique_ptr<TeardropParityPreview> drops_;

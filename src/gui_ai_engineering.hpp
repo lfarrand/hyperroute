@@ -24,7 +24,22 @@ struct LiveWatch {
     std::future<AiWatchController::Pass> task;
     WatchReport report;
     bool expanded = false, discard_pending = false;
-    void tick(const GuiDocument&, std::uint64_t);
+    struct Check {
+        ai_design::Revision revision;
+        ai_design::IntentReport results;
+        std::string error;
+    };
+    std::shared_ptr<Check> pending, checked, previous;
+    std::filesystem::path board_path;
+    std::uint64_t board_revision = 0, sheet_revision = 0, generation = 0;
+    std::filesystem::file_time_type contract_time{}, firmware_time{}, sheet_time{}, safety_time{};
+    GuiGhostReview* review = nullptr;
+    ai_design::MeasureIntent solver;
+    std::string id, sentence, object, value, status;
+    int metric = 0;
+    void tick(const GuiDocument&, std::uint64_t, GuiGhostReview* = nullptr);
+    void card();
+    void overlay(std::uint64_t now, float header_height) const;
     void draw(std::uint64_t);
 };
 
