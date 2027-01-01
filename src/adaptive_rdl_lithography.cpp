@@ -157,6 +157,8 @@ bool joins(Box a, Box b) {
 bool too_close(Box a, Box b, Nm gap) {
     const Nm dx = std::max({Nm{0}, a.lo.x - b.hi.x, b.lo.x - a.hi.x});
     const Nm dy = std::max({Nm{0}, a.lo.y - b.hi.y, b.lo.y - a.hi.y});
+    if (dx >= gap || dy >= gap)
+        return false;
     return squared(dx) + squared(dy) < squared(gap);
 }
 
