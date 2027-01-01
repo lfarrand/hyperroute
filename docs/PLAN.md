@@ -2665,9 +2665,9 @@ item's work can be done on a cloud machine.
 | 822 | Hardware-to-firmware AI co-pilot for pinmux, devicetree, power-sequencing verification, and clickable anti-smoke bring-up checklists | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, pin_voltage_limits, tests | 411, 772, 792, 812 | done 2027-01-01 |
 | 823 | Closed-loop offline datasheet-to-verified-subcircuit and SPICE synthesis with aged MLCC derating and live ngspice Bode/transient gating | CI | ai_schematic_copilot, ai_bom_datasheet_indexer, spice_sim, capacitor_eol_aging, tests | 642, 771, 799, 812, 817 | done 2027-01-01 |
 | 824 | Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards | CI, PC | ai_remediation_loop, ai_portfolio_selector, ai_autofix_studio_bridge, tests | 280, 627, 746, 786, 812, 815 | open |
-| 825 | Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates | CI, PC, Mac | ai_vlm_board_critique, ai_visual_lasso, inductor_stray_nearfield, cascaded_tdr_correlator, tests | 752, 798, 802, 814, 815 | open |
+| 825 | Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates | CI, PC, Mac | ai_vlm_board_critique, ai_visual_lasso, inductor_stray_nearfield, cascaded_tdr_correlator, tests | 752, 798, 802, 814, 815 | done 2027-01-01 |
 | 826 | Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview | CI | ai_copilot_controller, constraint_workbook, gui_app, tests | 598, 654, 748, 812, 819 | open |
-| 827 | Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews | CI | fab_profile_audit, assembly_variant, ai_autofix_studio_bridge, tests | 607, 616, 703, 812, 815 | open |
+| 827 | Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews | CI | fab_profile_audit, assembly_variant, ai_autofix_studio_bridge, tests | 607, 616, 703, 812, 815 | done 2027-01-01 |
 | 828 | Interactive clickable board bring-up guide, pogo-pin test-point coverage auditor, and offline Python/SCPI lab validation script generator | CI | ai_engineering_workflows, dft_coverage, ai_spatial_tools, tests | 610, 757, 758, 812, 822 | done 2027-01-01 |
 | 829 | Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card | CI, PC, Mac | ai_project_memory, ai_house_style_learner, ai_provenance_ledger, gui_local_ai_panel, tests | 634, 738, 753, 813, 818 | open |
 | 830 | Apple Metal 4 unified compute/ML timeline, MTLResidencySet, Indirect Command Buffers, in-place BVH refit, and M5 cooperative_tensor acceleration | CI, Mac | exact_raster, fdtd_metal, studio_gpu_path_tracer_metal, tests | 202, 212, 213, 216, 546 | open |
@@ -3616,11 +3616,9 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 824 -->
     - **824** Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards (follows 280, 627, 746, 786, 812, 815).
     <!-- 825 -->
-    - **825** Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates (follows 752, 798, 802, 814, 815).
     <!-- 826 -->
     - **826** Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview (follows 598, 654, 748, 812, 819).
     <!-- 827 -->
-    - **827** Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews (follows 607, 616, 703, 812, 815).
     <!-- 828 -->
     <!-- 829 -->
     - **829** Private air-gapped .hrvault institutional memory indexing past boards, Rev A-to-B Git fixes, and proven golden sub-circuits with a transparent Local AI Trust Card (follows 634, 738, 753, 813, 818).
@@ -4735,14 +4733,12 @@ flowchart LR
     %% 824
     i824["824 Autonomous copy-verified multi-step Optimize-My-Board Pareto explorer combining C++ tools, Tier-2 GNN, Fast Placement, autorouting, and physics scorecards"]
     %% 825
-    i825["825 Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates"]
   end
   %% Lane: Interactive rule authoring and offline cost-cliff advisor
   subgraph interactive_rule_authoring_and_offline_cost_cliff_advisor ["Lane: Interactive rule authoring and offline cost-cliff advisor"]
     %% 826
     i826["826 Sub-200 ms selection/hover rule explainer and GBNF plain-English-to-verified KiCad 10 .kicad_dru custom rule authoring with live canvas impact preview"]
     %% 827
-    i827["827 Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews"]
   end
   %% Lane: Interactive bring-up test scripts and air-gapped institutional vault
   subgraph interactive_bring_up_test_scripts_and_air_gapped_institutional_vault ["Lane: Interactive bring-up test scripts and air-gapped institutional vault"]
@@ -6646,7 +6642,6 @@ flowchart LR
   i826 --> i840
   %% 841 follows 810
   %% 841 follows 825
-  i825 --> i841
   %% 841 follows 828
   %% 841 follows 829
   i829 --> i841
@@ -6663,7 +6658,6 @@ flowchart LR
   %% 844 follows 815
   %% 844 follows 822
   %% 844 follows 827
-  i827 --> i844
   %% 844 follows 828
   %% 844 follows 829
   i829 --> i844
@@ -6686,7 +6680,6 @@ flowchart LR
   %% 854 follows 741
   %% 854 follows 744
   %% 854 follows 827
-  i827 --> i854
   %% 855 follows 300
   i300 --> i855
   %% 855 follows 350
@@ -6947,7 +6940,6 @@ flowchart LR
   %% 902 follows 686
   %% 902 follows 697
   %% 902 follows 827
-  i827 --> i902
   %% 902 follows 869
   %% 903 follows 443
   %% 903 follows 566
@@ -7287,7 +7279,6 @@ flowchart LR
   %% 955 follows 923
   i923 --> i955
   %% 956 follows 825
-  i825 --> i956
   %% 956 follows 829
   i829 --> i956
   %% 956 follows 906
@@ -7378,7 +7369,6 @@ flowchart LR
   %% 965 follows 798
   %% 965 follows 802
   %% 965 follows 825
-  i825 --> i965
   %% 965 follows 828
   %% 965 follows 956
   i956 --> i965
@@ -7609,7 +7599,6 @@ flowchart LR
   %% 989 follows 681
   %% 989 follows 815
   %% 989 follows 827
-  i827 --> i989
   %% 990 follows 264
   %% 990 follows 446
   %% 990 follows 488
@@ -32413,6 +32402,8 @@ Lee (2026-12-30) requested switching HyperRoute's local inference stack from ups
 
 **Merge Train 30 (2026-12-31):** Standalone `ai_gpu_arbiter` and tests added; StudyPC Slot 4 (`bench/sweeps/2026-12-31_studypc-exclusive-m2-slot4-29boards-and-tail/README.md`) verified `32 MiB` Slot-0 NVMe restore passes `<= 200 ms` (`129.68 ms` med, `5/5`), `64 MiB` at `259.32 ms` (above `200 ms`), arbiter yield `0.91`–`1.70 ms`, DraftVerify `0.048 ms`. Live `lfarrand/llama.cpp` Pro 8B speculative decoding and GUI wiring remain open.
 
+**Merge Train 32 (2027-01-01):** Wired project-open Slot-0 board-prefix pre-warming, authenticated NVMe snapshots, greedy speculative draft-verify decoding with mismatch fallback, roofline backend admission, and non-blocking foreground GPU revocation (`src/gui_ai_worker.cpp`, `src/gui_local_ai_panel.cpp`, `src/gui_runner.cpp`, `src/ai_native_worker_main.cpp`). On `ub-5` RX 7900 XTX Vulkan with Qwen3 v6 Q4_K_M 8B + 4B draft (`bench/sweeps/2027-01-01_item819-ub5-vulkan/README.md`), 5/5 live Catch2 Slot-0 disk hits ran in `118.046`–`195.247 ms` (`<= 200 ms`, vs `3,293.233 ms` cold), greedy verification matched `49/49` tokens (61.1% draft acceptance, slower than width-0 due to independent greedy verification), and UI foreground revocation returned in `14`–`31 us` (`45.139 ms` live KV release). Stays `in progress` pending exclusive StudyPC/`ub-5` Pro 8B + Lite 1.7B speedup checks, Metal, and XDNA2 verification.
+
 **Priority / Source.** `P1` (Lee, 2026-12-30, Local AI First-Class UX Pillar 5).
 
 **Depends on.** 762, 767, 768, 769, 782, 791, 810.
@@ -32529,7 +32520,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 825. Bench-to-board multimodal VLM (mtmd) lab diagnosis registering FLIR thermal, assembly photos, scope captures, and TDR/near-field plots onto live PCB coordinates
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Wired local bench capture drops (FLIR thermal PNG, assembly optical PNG, scope, TDR, and near-field CSV) with SHA-256-checked `.bench` calibration files, projective fiducial registration (`<= 0.5 mm` max residual), launch-pad and dual-editor `GuiCrossProbe` target checks, bounded `mtmd` vision corroboration returning only verified finding indices with deterministic C++ fallback, and copy-verified Rev B Ghost Diff width/10-ohm damping previews (`include/kr/ai_bench_multimodal_diag.hpp`, `src/ai_bench_multimodal_diag.cpp`, `src/gui_bench_diag.hpp`, `src/gui_bench_diag.cpp`, `src/gui_local_ai_panel.cpp`, `tests/test_gui_bench_diag.cpp`, `tests/test_phase_cp_bench_diag.cpp`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #4).
 
@@ -32565,7 +32558,9 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 827. Offline fabrication cost-cliff, DFM/DFA, and local supply-chain snapshot optimizer with Ghost Diff zero-DRC remediation previews
 
-**Status:** open
+**Status:** done 2027-01-01
+
+**Result (Merge Train 32, 2027-01-01).** Connected timestamped local fabrication-tier and supply-chain snapshot assessment with SHA-256 input provenance, integer-cent savings and lead-time ranking, native KiCad copy editing for second-side passives, fine-pitch tracks, HDI/small vias, and approved MPN alternates, fail-closed `unassessed` refusal for absent/future/incomplete snapshots, and full Item `815` CPU DRC/SPICE/thermal/derating Ghost Diff verification with single-step Reject and Undo (`include/kr/ai_cost_cliff_optimizer.hpp`, `src/ai_cost_cliff_optimizer.cpp`, `src/ai_cost_cliff_native.hpp`, `src/ai_cost_cliff_native.cpp`, `src/ai_ghost_diff_preview.cpp`, `tests/test_ai_cost_cliff_native.cpp`, `tests/test_phase_cp_pareto_cost_cliff.cpp`).
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Next-Generation Local AI #6).
 
@@ -32640,6 +32635,8 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 ### 831. Apple Silicon M1-M5 CPU microarchitecture squeeze: ARMv9 SME/AMX Accelerate kernels, 128-byte cache-line alignment, P-core QoS capping, and default arm64 NEON exact-copper SIMD
 
 **Status:** open
+
+**Merge Train 32 (2027-01-01):** Expanded the opt-in `KR_APPLE_CPU_TRIAL=OFF` / `KR_EXACT_SIMD_NEON=OFF` Arm64 trial (`src/apple_wave.hpp`, `src/apple_vector.hpp`, `src/exact_raster.cpp`, `src/placer.cpp`, `src/thermal_dc.cpp`) and recorded the Apple M5 Max study in `bench/sweeps/2027-01-01_item831-m5max-squeeze/README.md`: all `29/29` benchmark boards preserved byte-identical full sessions, `5,007,410,822` expansions, and `0` new KiCad `10.0.9` DRC violations (`99.2%` changed production line coverage); dense Accelerate Schur ran `110.75x` faster (`0.00157 s` vs `0.17402 s`, `8.88e-16` max error), whereas vDSP prolongation (`1.58x` slower) and star gradient (`2.02x` slower) regressed and router timing ranges overlapped across `28/29` completed blocks. Both build options stay opt-in `OFF` and item `831` stays `open` pending an exclusive `video` timing block, single-pass vector trials, and the M4 Pro cross-check.
 
 **Priority / Source.** `P1` (Lee, 2026-12-30, Cross-Vendor Silicon Performance Squeeze — Phase CQ #2).
 

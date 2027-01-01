@@ -6,20 +6,37 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 completes 77 items across Phase CF (**740**, **741**, **743**), Phase CN
-(**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **821**), Phase CP (**822**, **823**, **828**), Phase CR (**839**),
+Merge Train 32 completes 79 items across Phase CF (**740**, **741**, **743**), Phase CN
+(**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **821**), Phase CP (**822**, **823**, **825**, **827**, **828**), Phase CR (**839**),
 Phase CS (**846**, **849**, **850**, **851**, **858**, **859**), Phase CT (**864**, **865**,
 **868**, **869**), Phase CV (**880**, **884**, **885**, **886**), Phase CW (**891**, **893**, **895**, **896**, **897**, **898**, **900**, **901**, **903**),
 Phase CX (**906**, **907**, **908**, **909**, **910**, **914**, **915**, **916**, **917**), Phase DB (**926**, **927**, **928**,
 **929**, **930**, **931**, **933**, **936**, **937**, **938**), Phase DC (**941**, **949**), Phase DK (**985**, **986**,
 **987**, **990**), Phase DL (**991**, **992**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
-**1046**), and integrates three open-item foundations (**853** opt-in strict-search
+**1046**), and integrates five open or in-progress foundations (**819** project-open
+Slot-0 NVMe prefix warm-up, greedy draft-verify decoding, and GPU revocation
+verified on `ub-5` RX 7900 XTX Vulkan pending exclusive Pro 8B + Lite 1.7B,
+Metal, and XDNA2 checks; **831** opt-in Arm64 worker/NEON/Accelerate trial with
+29/29 byte-identical sessions and `110.75x` dense Schur on M5 Max pending
+exclusive `video` timing and M4 Pro cross-check; **853** opt-in strict-search
 efficiency controls pending exclusive StudyPC Step M2 wall-clock timing;
 **867** live 2D/3D MCAD pending exclusive `< 16 ms` timing; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards pending exclusive StudyPC Step M2 timing), bringing the plan to
-**1,047 items** with **841 done**.
+**1,047 items** with **843 done**.
+
+- **Bench-to-board multimodal diagnosis and offline fabrication/supply cost-cliff optimizer (`825`, `827`).**
+  Dropping a local FLIR thermal PNG, assembly optical PNG, or scope/TDR/near-field
+  CSV capture with its SHA-256 `.bench` calibration file registers coordinates
+  within `0.5 mm`, cross-probes both PCB and schematic, limits local `mtmd`
+  vision corroboration to verified finding indices with deterministic C++
+  fallback, and stages copy-verified Rev B Ghost Diff width or 10-ohm damping
+  previews (825). Offline fabrication-tier and local BOM snapshot audits rank
+  exact integer-cent and lead-time cliffs with SHA-256 input provenance, refuse
+  absent/future/incomplete snapshots as `unassessed`, and verify second-side
+  passive flips, trace widening, standard via replacements, and approved MPN
+  swaps through Item `815` CPU DRC/SPICE/thermal/derating Ghost Diffs (827).
 
 - **Ghost Diff-Before-Apply, Windows AppContainer ACL preflight, bring-up fixtures & SCPI lab scripts, and offline VLM datasheet digitizer (`815`, `821`, `828`, `839`).**
   Every desktop AI PCB, schematic, and Code-Mode 3D enclosure edit previews on
