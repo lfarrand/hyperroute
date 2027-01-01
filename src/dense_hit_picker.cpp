@@ -42,7 +42,7 @@ double area(const Shape& shape) {
 }
 
 bool same_camera(const GuiCamera& a, const GuiCamera& b) {
-    return a.scale == b.scale && a.size.x == b.size.x && a.size.y == b.size.y &&
+    return a.theta_deg == b.theta_deg && a.scale == b.scale && a.size.x == b.size.x && a.size.y == b.size.y &&
            a.center.x == b.center.x && a.center.y == b.center.y;
 }
 

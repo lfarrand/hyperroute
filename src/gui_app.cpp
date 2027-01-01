@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
+#include "gui_viewport.hpp"
 #include "gui_app.hpp"
 
 #include <algorithm>
@@ -361,8 +363,16 @@ bool GuiApp::trigger_run() {
     }
     JobRequest request;
     request.args = gui_build_cli_args(state_);
+    const bool locked = document_.view_only() || state_.value("view_only").bool_val ||
+                        inspect::locked_arguments(request.args);
+    if (locked && !inspect::inspection_command(request.args)) {
+        toast_message_ = inspect::refusal;
+        toast_until_time_ = ImGui::GetTime() + 4.0;
+        return false;
+    }
     const std::string bin = router_binary_.empty() ? gui_find_hyperroute_binary() : router_binary_;
-    const bool started = state_.value("job_file").str_val.empty()
+    // A GUI job normally adds a result file. Inspection must use stdout only.
+    const bool started = !locked && state_.value("job_file").str_val.empty()
         ? runner_.start_job(bin, request) : runner_.start(bin, request.args);
     // A spawned process has not yet parsed the input. Only successfully opened
     // boards belong in Recent Boards.
@@ -602,6 +612,10 @@ void GuiApp::render_frame() {
         cb.on_open_board_path = [this](const std::string& path) { open_quick_board(path); };
         cb.on_switch_all_options = [this]() { app_mode_ = GuiAppMode::AllOptions; };
         cb.on_route_board = [this]() {
+            if (document_.view_only() || state_.value("view_only").bool_val) {
+                quick_view_.preview_error = inspect::refusal;
+                return;
+            }
             if (runner_.is_running()) return;
             std::vector<std::string> route_args;
             std::string route_err;
@@ -644,6 +658,10 @@ void GuiApp::render_frame() {
             toast_until_time_ = ImGui::GetTime() + 3.0;
         };
         cb.on_export_layers_png = [this]() {
+            if (document_.view_only() || state_.value("view_only").bool_val) {
+                quick_view_.preview_error = inspect::refusal;
+                return;
+            }
             std::string initial;
             if (!quick_view_.scene.file_path.empty()) {
                 const auto p = gui_path(quick_view_.scene.file_path);
@@ -1096,7 +1114,9 @@ void GuiApp::render_header_bar(float width, float header_h, float sidebar_w, boo
             if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Save HyperRoute GUI Preset",
                                      "Preset JSON (*.json)", "hyperroute_preset.json", picked)) {
                 std::string err;
-                if (write_text_file(picked, gui_serialize_preset_json(state_), err)) {
+                if (document_.view_only() || inspect::locked(gui_path(picked))) {
+                    toast_message_ = inspect::refusal;
+                } else if (write_text_file(picked, gui_serialize_preset_json(state_), err)) {
                     gui_prefs_record_recent(prefs_.recent_presets, picked);
                     save_prefs_if_enabled();
                     toast_message_ = "Saved preset to " + gui_path_text(gui_path(picked).filename());
@@ -1543,6 +1563,12 @@ void GuiApp::render_document() {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", reinterpret_cast<const char*>(path.c_str()));
         ImGui::Text("Rev %llu  |  %s", static_cast<unsigned long long>(document_.revision()),
                     document_.dirty() ? "Unsaved" : "Saved");
+        bool locked = document_.view_only();
+        ImGui::BeginDisabled(runner_.is_running());
+        if (ImGui::Checkbox("View Only", &locked))
+            document_action([&] { document_.set_view_only(locked); });
+        ImGui::EndDisabled();
+        if (locked) ImGui::TextWrapped("%s", inspect::refusal);
         history_panel_.controls(document_, schematic_.dirty(), [&](const auto& run) {
             const auto rev = document_.revision();
             document_action(run);
@@ -1654,7 +1680,7 @@ void GuiApp::focus_board_hit(const BoardSearchIndex& index) {
         }
     }
     const auto& camera = pcb_.camera();
-    pcb_.pan((camera.center - target.position_um) * camera.scale);
+    pcb_.pan(camera.size * 0.5 - camera.screen(target.position_um));
 }
 
 // The nearest shape at a hit's coordinates can belong to a different object.
@@ -1756,9 +1782,11 @@ void GuiApp::render_canvas(float width, float height) {
     ImGui::TextUnformatted("2D");
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     if (ImGui::Button("Fit")) pcb_.fit();
+    const double degrees = angle_control(pcb_.camera().theta_deg);
+    if (degrees != pcb_.camera().theta_deg) pcb_.rotate_to(degrees);
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
-    ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
+    ImGui::TextDisabled("0 resets angle  /  Shift + drag measures");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
     if (size.x > 0 && size.y > 0) pcb_.resize({size.x, size.y});
@@ -1769,13 +1797,14 @@ void GuiApp::render_canvas(float width, float height) {
         const auto& io = ImGui::GetIO();
         const Vec2 pixel{io.MousePos.x - origin.x, io.MousePos.y - origin.y};
         ImGui::InvisibleButton("##Canvas", size, ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle | ImGuiButtonFlags_MouseButtonRight);
+        if (reset_view_angle()) pcb_.rotate_to(0);
         if (ImGui::IsItemHovered() && io.MouseWheel && !ImGui::IsAnyItemActive())
             pcb_.zoom(pixel, io.MouseWheel);
         if (ImGui::IsItemActive() && (ImGui::IsMouseDragging(ImGuiMouseButton_Middle) ||
             ImGui::IsMouseDragging(ImGuiMouseButton_Right) ||
             (ImGui::IsKeyDown(ImGuiKey_Space) && ImGui::IsMouseDragging(ImGuiMouseButton_Left))))
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
-        const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
+        const bool lasso = io.KeyShift || local_ai_.canvas(pcb_, {origin.x, origin.y});
         if (!lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
@@ -1786,6 +1815,7 @@ void GuiApp::render_canvas(float width, float height) {
 
         auto* draw = ImGui::GetWindowDrawList();
         draw->PushClipRect(origin, ImVec2(origin.x + size.x, origin.y + size.y), true);
+        draw_grid(*draw, origin, pcb_.camera(), 1000, to_imu32(tokens_.border_subtle));
         const auto point = [&](Vec2 p) {
             const auto xy = pcb_.camera().screen(p);
             return ImVec2(origin.x + static_cast<float>(xy.x), origin.y + static_cast<float>(xy.y));
@@ -1841,6 +1871,7 @@ void GuiApp::render_canvas(float width, float height) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
         }
+        draw_ruler(*draw, origin, pcb_.camera(), 1000);
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         draw->PopClipRect();
     }
@@ -2897,6 +2928,8 @@ void GuiApp::render_onboarding_wizard() {
                 "EasyEDA (*.json;*.epro;*.epro2;*.eprj2;*.eprj3;*.zip)", "", picked)) return std::nullopt;
         auto file = gui_path(picked);
         if (entry == Entry::Starter || entry == Entry::Import) {
+            inspect::require_write(document_.path());
+            inspect::require_write(workspace);
             fs::create_directories(workspace);
             const std::string name = entry == Entry::Starter ? "Starter" : "Imported";
             auto folder = workspace / name;
@@ -2946,7 +2979,8 @@ void GuiApp::render_enclosure_window() {
             ImGui::TextWrapped("Open a KiCad or .hr board in Quick Start or Local Board to design its enclosure.");
         } else enclosure_studio_.draw(
             pcb_.board(), tokens_,
-            [](EnclosureFormat fmt, const std::string& bytes) {
+            [this](EnclosureFormat fmt, const std::string& bytes) {
+                inspect::require_write(document_.path());
                 const char* filter = fmt == EnclosureFormat::Step ? "STEP (*.step)"
                                    : fmt == EnclosureFormat::ThreeMF ? "3MF (*.3mf)"
                                    : fmt == EnclosureFormat::Obj ? "OBJ (*.obj)"
@@ -2954,6 +2988,7 @@ void GuiApp::render_enclosure_window() {
                 std::string out_path;
                 if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export Enclosure Solid", filter, "", out_path) &&
                     !out_path.empty()) {
+                    inspect::require_write(gui_path(out_path));
                     std::ofstream out(gui_path(out_path), std::ios::binary | std::ios::trunc);
                     out.write(bytes.data(), static_cast<std::streamsize>(bytes.size()));
                     if (!out) throw std::runtime_error("Failed to write enclosure file.");

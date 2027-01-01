@@ -186,6 +186,8 @@ std::optional<UndoToast> GuiDocument::history_toast(Box viewport, double padding
 Box GuiCamera::viewport() const {
     Box box;
     box.add(world({}));
+    box.add(world({size.x, 0}));
+    box.add(world({0, size.y}));
     box.add(world(size));
     return box;
 }

@@ -8,6 +8,7 @@
 #include <filesystem>
 
 #include "gui_app.hpp"
+#include "gui_viewport.hpp"
 #include "gui_layer_grid_canvas.hpp"
 
 namespace fs = std::filesystem;
@@ -69,6 +70,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     if (fonts.bold) ImGui::PushFont(fonts.bold);
     ImGui::TextColored(q_imvec4(tokens.text_primary), "2D Layout");
     if (fonts.bold) ImGui::PopFont();
+    qstate.cam2d.theta_deg = angle_control(qstate.cam2d.theta_deg);
     const char* hint_2d = "Drag: pan  |  Scroll: zoom  |  Double-click: fit";
     const float hint_w = ImGui::CalcTextSize(hint_2d).x;
     const float title_end = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
@@ -99,6 +101,10 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
     ImGui::InvisibleButton("##Quick2DCanvas", ImVec2(cv_w, cv_h),
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonMiddle);
     const bool hovered = ImGui::IsItemHovered();
+    if (reset_view_angle()) {
+        qstate.cam2d.theta_deg = 0;
+        if (qstate.fit_2d) qstate.cam2d.fit(qstate.scene, cv_w, cv_h);
+    }
     const bool active = ImGui::IsItemActive();
     const ImGuiIO& io = ImGui::GetIO();
 
@@ -106,7 +112,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         qstate.fit_2d = true;
         qstate.cam2d.fit(qstate.scene, cv_w, cv_h);
     }
-    if (active && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f) ||
+    if (active && !io.KeyShift && (ImGui::IsMouseDragging(ImGuiMouseButton_Left, 0.0f) ||
                    ImGui::IsMouseDragging(ImGuiMouseButton_Middle, 0.0f))) {
         qstate.fit_2d = false;
         qstate.cam2d.pan_pixels(io.MouseDelta.x, io.MouseDelta.y);
@@ -131,21 +137,8 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         else if (qstate.cam2d.px_per_mm >= 6.0f) grid_mm = 5.0f;
         else if (qstate.cam2d.px_per_mm < 1.5f) grid_mm = 25.0f;
 
-        const GuiVec2 tl = qstate.cam2d.screen_to_world(cv_x, cv_y, cv_x, cv_y, cv_w, cv_h);
-        const GuiVec2 br = qstate.cam2d.screen_to_world(cv_x + cv_w, cv_y + cv_h, cv_x, cv_y, cv_w, cv_h);
-        const float gx0 = std::floor(tl.x / grid_mm) * grid_mm;
-        const float gy0 = std::floor(tl.y / grid_mm) * grid_mm;
-        const ImU32 grid_col = dark ? IM_COL32(28, 36, 48, 170) : IM_COL32(210, 218, 228, 190);
-        int lines = 0;
-        for (float gx = gx0; gx <= br.x && lines < 160; gx += grid_mm, ++lines) {
-            const GuiVec2 p = qstate.cam2d.world_to_screen(gx, 0.0f, cv_x, cv_y, cv_w, cv_h);
-            dl->AddLine(ImVec2(p.x, cv_y), ImVec2(p.x, cv_y + cv_h), grid_col, 1.0f);
-        }
-        lines = 0;
-        for (float gy = gy0; gy <= br.y && lines < 160; gy += grid_mm, ++lines) {
-            const GuiVec2 p = qstate.cam2d.world_to_screen(0.0f, gy, cv_x, cv_y, cv_w, cv_h);
-            dl->AddLine(ImVec2(cv_x, p.y), ImVec2(cv_x + cv_w, p.y), grid_col, 1.0f);
-        }
+        draw_grid(*dl, cmin, qstate.cam2d.camera(cv_w, cv_h), grid_mm,
+                  dark ? IM_COL32(28, 36, 48, 170) : IM_COL32(210, 218, 228, 190));
     }
 
     const auto& scene = qstate.scene;
@@ -200,8 +193,10 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
             const ImU32 fill = part.on_back ? IM_COL32(74, 128, 214, 28) : IM_COL32(226, 232, 240, 26);
             const ImU32 stroke = tokens.id == GuiThemeId::Light ? IM_COL32(48, 65, 87, 205) :
                                  part.on_back ? IM_COL32(110, 165, 242, 165) : IM_COL32(215, 224, 235, 175);
-            dl->AddRectFilled(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), fill, 2.0f);
-            dl->AddRect(ImVec2(p0.x, p0.y), ImVec2(p1.x, p1.y), stroke, 2.0f, 0, 1.0f);
+            const auto b = qstate.cam2d.world_to_screen(part.max_x, part.min_y, cv_x, cv_y, cv_w, cv_h);
+            const auto d = qstate.cam2d.world_to_screen(part.min_x, part.max_y, cv_x, cv_y, cv_w, cv_h);
+            dl->AddQuadFilled({p0.x, p0.y}, {b.x, b.y}, {p1.x, p1.y}, {d.x, d.y}, fill);
+            dl->AddQuad({p0.x, p0.y}, {b.x, b.y}, {p1.x, p1.y}, {d.x, d.y}, stroke);
         }
     }
 
@@ -267,8 +262,8 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
             if (part.ref.empty()) continue;
             const GuiVec2 p0 = qstate.cam2d.world_to_screen(part.min_x, part.min_y, cv_x, cv_y, cv_w, cv_h);
             const GuiVec2 p1 = qstate.cam2d.world_to_screen(part.max_x, part.max_y, cv_x, cv_y, cv_w, cv_h);
-            const float bw = p1.x - p0.x;
-            const float bh = p1.y - p0.y;
+            const float bw = (part.max_x - part.min_x) * qstate.cam2d.px_per_mm;
+            const float bh = (part.max_y - part.min_y) * qstate.cam2d.px_per_mm;
             if (bw < 18.0f || bh < 10.0f) continue;
             const ImVec2 ts = rf->CalcTextSizeA(font_px, FLT_MAX, 0.0f, part.ref.c_str());
             if (ts.x > bw + 14.0f) continue;
@@ -278,6 +273,7 @@ void render_quick_2d_pane(GuiQuickViewState& qstate,
         }
     }
 
+    draw_ruler(*dl, cmin, qstate.cam2d.camera(cv_w, cv_h), 1);
     dl->PopClipRect();
     ImGui::EndChild();
     ImGui::PopStyleVar();

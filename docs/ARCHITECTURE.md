@@ -412,6 +412,8 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | IPC plugin API | `tools/check_kipy.py` checks the calls in `kicad_plugin/hyperroute_ipc/hr_kicad.py` on request. The plugin interpreter checks signatures, properties, message descriptors and enum values without a connection to KiCad. The parent process reports only known member names, result codes and the package version. `tools/ipc_headless_check.py` checks the live editor separately. |
 | `gui_options` | Headless desktop GUI option model (`include/kr/gui_options.hpp`, `src/gui_options.cpp`). Catalogs all CLI options parsed by `src/cli.cpp` with typed metadata, 10 workspace categories, 6 quick presets, fuzzy search, validation rules, exact CLI argument generation and parsing, and strict versioned JSON preset persistence. Always compiled in `kr_core` and verified against `src/cli.cpp` by `tests/test_gui_model.cpp` and `tests/python/test_gui_options.py`. |
 | `complete_route.cpp`, `complete_route.hpp`, `file_set.hpp` | Item 491. The CLI records pad groups before routing. It reloads the session and checks native pad partitions and violation identities. The shared file writer in `gui_document.cpp` checks the old bytes and keeps backups until all replacements pass. |
+| `project_view_only` | Item 907. `include/kr/project_view_only.hpp` and `src/project_view_only.cpp` check the project directory before a change. The board and schematic editors check the source and the destination. The CLI checks arguments before dispatch and checks job requests after the directory change. Only inspection commands can run with the lock. |
+| `viewport_rotation` | Item 907. `src/viewport_rotation.cpp` maps board points to pixels about the camera centre. It uses the inverse angle for selection and pan. `src/gui_viewport.hpp` supplies the angle field, grid, ruler and reset key for Local Board and Quick Start. The grid uses the bounds of all four corners. |
 | `gui_pcb` | `include/kr/gui_pcb.hpp` and `src/gui_pcb.cpp` convert a document revision to board shapes for the 2D canvas. The canvas and the inspector use one coordinate transform and one list of visible objects. The inspector checks the part layer before preview and acceptance. It changes only the Value atom through `GuiDocument`. The tests in `tests/test_gui_document.cpp` use the model without a display. |
 | `gui_board_search` | `src/gui_board_search.hpp` and `src/gui_board_search.cpp` build and query the index on one worker from the accepted, immutable document snapshot. Each keystroke cancels the last query. The Local board pane in `src/gui_app.cpp` shows only the current page. It checks the page and document revision again before focusing the object by identity in the canvas and inspector. Use filters such as `cat:pin layer:F.Cu net:GND x:0mm..25mm y:0mil..500mil`. Rules without geometry appear in the inspector. `tests/test_gui_board_search.cpp` checks this flow. The 100 ms p95 target still needs an exclusive StudyPC run on all 29 boards under M2. |
 | `board_search` | `include/kr/board_search.hpp` and `src/board_search.cpp` build one immutable local search index per board revision in memory (plan item 418). The index stores parts, references, values, manufacturer part numbers, footprints, nets, pins, rules, coordinates, and audit results without file reads. Queries combine category, layer, net, and coordinate filters in millimetres or mils, break ties by object identity, cancel earlier queries through an atomic generation counter, and reject stale-revision selections. `tests/test_board_search.cpp` checks exact parity against a full linear scan across all categories. |
@@ -10462,6 +10464,25 @@ other sheets. Unattached pins are checked individually. Batch ERC rebuilds all g
 using a unique reference when a path is unavailable. It returns a copy with the effective
 fields and separate view, SVG and PDF overlays in sheet coordinates. Both plots use
 the text audit's stroke font and reject unsupported glyphs.
+
+## View Only and 2D inspection (item 907)
+
+Open a board in Local Board. Select **View Only** to create an empty `.hr-view-only` directory beside the board.
+Clear the box at the same level to remove the directory. The lock stays in effect after a restart.
+It covers the directory and its subdirectories. The switch needs permission to change the directory.
+Select the switch before you start a job. It cannot stop a separate process that already started a write.
+
+The CLI and the local MCP server also accept `--view-only` for one process.
+The flag does not change the project lock. The lock takes precedence over MCP `--allow-writes`.
+The server checks the lock at dispatch and before publication.
+The CLI permits console queries such as board facts, rule checks and board audits.
+It refuses output files, job results and commands outside the inspection list.
+Inspection can use temporary files outside the project. The lock does not control other programs or replace file permissions.
+
+Enter a clockwise angle in **deg**. Put the pointer over the 2D canvas. Press **0** to reset the angle.
+Hold **Shift** and drag the left mouse button to measure a distance.
+Local Board uses micrometres. Quick Start uses millimetres. Both views show the distance in millimetres.
+The angle changes only the camera. It does not change board coordinates, layer order, 3D views or files.
 
 ## Release packages (item 137)
 

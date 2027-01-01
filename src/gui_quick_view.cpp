@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/gui_pcb.hpp"
 #include "kr/gui_quick_view.hpp"
 #include "kr/gui_layer_grid.hpp"
 
@@ -1061,6 +1062,10 @@ bool gui_quick_build_webgl_args(const GuiOptionState& opt_state,
     return true;
 }
 
+GuiCamera GuiCamera2D::camera(float width, float height) const {
+    return {{width, height}, {center_x_mm, center_y_mm}, std::max(0.01f, px_per_mm), theta_deg};
+}
+
 void GuiCamera2D::fit(const GuiQuickBoardScene& scene, float view_w, float view_h, float margin_frac) {
     center_x_mm = static_cast<float>(scene.center_x_mm());
     center_y_mm = static_cast<float>(scene.center_y_mm());
@@ -1068,30 +1073,26 @@ void GuiCamera2D::fit(const GuiQuickBoardScene& scene, float view_w, float view_
     const float bh = std::max(1.0f, static_cast<float>(scene.height_mm()));
     const float usable_w = std::max(32.0f, view_w * (1.0f - 2.0f * margin_frac));
     const float usable_h = std::max(32.0f, view_h * (1.0f - 2.0f * margin_frac));
-    px_per_mm = std::clamp(std::min(usable_w / bw, usable_h / bh), 0.25f, 400.0f);
+    const auto span = camera(view_w, view_h).rotated_size({bw, bh});
+    px_per_mm = static_cast<float>(std::clamp(std::min(usable_w / span.x, usable_h / span.y), 0.25, 400.));
 }
 
 GuiVec2 GuiCamera2D::world_to_screen(float wx_mm, float wy_mm, float origin_x, float origin_y,
                                      float view_w, float view_h) const {
-    return {
-        origin_x + view_w * 0.5f + (wx_mm - center_x_mm) * px_per_mm,
-        origin_y + view_h * 0.5f + (wy_mm - center_y_mm) * px_per_mm,
-    };
+    const auto p = camera(view_w, view_h).screen({wx_mm, wy_mm});
+    return {static_cast<float>(origin_x + p.x), static_cast<float>(origin_y + p.y)};
 }
 
 GuiVec2 GuiCamera2D::screen_to_world(float sx, float sy, float origin_x, float origin_y,
                                      float view_w, float view_h) const {
-    const float scale = std::max(0.01f, px_per_mm);
-    return {
-        center_x_mm + (sx - (origin_x + view_w * 0.5f)) / scale,
-        center_y_mm + (sy - (origin_y + view_h * 0.5f)) / scale,
-    };
+    const auto p = camera(view_w, view_h).world({sx - origin_x, sy - origin_y});
+    return {static_cast<float>(p.x), static_cast<float>(p.y)};
 }
 
 void GuiCamera2D::pan_pixels(float dx_px, float dy_px) {
-    const float scale = std::max(0.01f, px_per_mm);
-    center_x_mm -= dx_px / scale;
-    center_y_mm -= dy_px / scale;
+    const auto p = camera(0, 0).world({-dx_px, -dy_px});
+    center_x_mm = static_cast<float>(p.x);
+    center_y_mm = static_cast<float>(p.y);
 }
 
 void GuiCamera2D::zoom_at_screen(float factor, float sx, float sy, float origin_x, float origin_y,

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "kr/gui_local_ai_panel.hpp"
 
 #include "gui_dialogs.hpp"
@@ -448,7 +449,7 @@ struct GuiLocalAiPanel::State {
     void focus(GuiPcb& pcb, Vec2 point) {
         const auto& camera = pcb.camera();
         if (camera.size.x <= 0 || camera.size.y <= 0) pending_focus = point;
-        else pcb.pan((camera.center - point) * camera.scale);
+        else pcb.pan(camera.size * 0.5 - camera.screen(point));
         focus_board = true;
     }
     bool active = false, focus_question = false, prefix_hit = false;
@@ -1549,7 +1550,8 @@ void GuiLocalAiPanel::State::live_review(GuiDocument& doc) {
             if (datasheets) for (const auto& match : datasheets->components) for (const auto& f : match.findings)
                 if (f.page && f.observed) input.citations.push_back({f.filename, static_cast<unsigned>(f.page)});
             input.append_event("Reviewed " + input.revision_sha256);
-            message = "Exported " + gui_path_text(gui_ai::write_review(input, gui_path(folder)));
+            if (doc.view_only() || inspect::locked(gui_path(folder))) message = inspect::refusal;
+            else message = "Exported " + gui_path_text(gui_ai::write_review(input, gui_path(folder)));
         }
     }
     if (placement.selected && (!doc.preview() || placement.revision != revision ||
@@ -2210,8 +2212,16 @@ void GuiLocalAiPanel::pins(const GuiPcb& pcb, Vec2 origin) {
     auto& s = *state_;
     const auto& cam = pcb.camera();
     auto* draw = ImGui::GetWindowDrawList();
-    if (s.anchor) draw->AddRect(xy(origin + cam.screen(*s.anchor)), ImGui::GetIO().MousePos,
-                                ImGui::GetColorU32(ImGuiCol_Text), 0, 0, 2);
+    const auto outline = [&](Vec2 a, Vec2 b, bool fill) {
+        const auto p = xy(origin + cam.screen(a)), q = xy(origin + cam.screen({b.x, a.y}));
+        const auto r = xy(origin + cam.screen(b)), t = xy(origin + cam.screen({a.x, b.y}));
+        if (fill) draw->AddQuadFilled(p, q, r, t, ImGui::GetColorU32(ImGuiCol_NavCursor, .3f));
+        draw->AddQuad(p, q, r, t, ImGui::GetColorU32(fill ? ImGuiCol_NavCursor : ImGuiCol_Text), 2);
+    };
+    if (s.anchor) {
+        const auto mouse = ImGui::GetIO().MousePos;
+        outline(*s.anchor, cam.world(Vec2{mouse.x, mouse.y} - origin), false);
+    }
     if (!s.board || s.revision == 0) return;
     if (s.placement.selected && s.placement.revision == s.revision) {
         const auto& card = s.placement.moves.at(s.placement.selected - 1);
@@ -2220,17 +2230,15 @@ void GuiLocalAiPanel::pins(const GuiPcb& pcb, Vec2 origin) {
             part.pos_um = change.after.pos_um;
             part.angle_deg = change.after.angle_deg;
             const auto box = placer_part_courtyard_world(part);
-            const auto a = xy(origin + cam.screen({box.x0, -box.y1}));
-            const auto b = xy(origin + cam.screen({box.x1, -box.y0}));
             draw->AddLine(xy(origin + cam.screen({change.before.pos_um.x, -change.before.pos_um.y})),
                           xy(origin + cam.screen({part.pos_um.x, -part.pos_um.y})), ImGui::GetColorU32(ImGuiCol_Text), 2);
-            draw->AddRectFilled(a, b, ImGui::GetColorU32(ImGuiCol_NavCursor, .3f));
-            draw->AddRect(a, b, ImGui::GetColorU32(ImGuiCol_NavCursor), 0, 0, 2);
+            outline({box.x0, -box.y1}, {box.x1, -box.y0}, true);
         }
     }
-    if (!s.last_view || s.last_view->scale != cam.scale || s.last_view->size.x != cam.size.x ||
+    if (!s.last_view || s.last_view->theta_deg != cam.theta_deg || s.last_view->scale != cam.scale || s.last_view->size.x != cam.size.x ||
         s.last_view->size.y != cam.size.y || s.last_view->center.x != cam.center.x || s.last_view->center.y != cam.center.y) {
-        auto a = mm(cam.world({0, 0})), b = mm(cam.world(cam.size));
+        const auto half = cam.rotated_size(cam.size) * (0.5 / cam.scale);
+        auto a = mm(cam.center - half), b = mm(cam.center + half);
         s.visible = s.coach.refresh({s.board->board_sha256, {}, {a.x_mm, a.y_mm, b.x_mm, b.y_mm}},
                                     s.predictions, s.review.hints);
         s.last_view = cam;

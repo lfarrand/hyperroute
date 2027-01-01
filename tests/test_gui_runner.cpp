@@ -33,6 +33,10 @@ TEST_CASE("All Options runs a structured job and a saved request", "[gui_runner]
     CHECK_FALSE(app.trigger_run());
     app.state().set_bool("version", true);
     REQUIRE(run());
+    app.state().set_bool("view_only", true);
+    CHECK_FALSE(run());  // The query must not add a job result file.
+    CHECK(app.runner().snapshot().launch_args == app.runner().snapshot().executed_args);
+    app.state().set_bool("view_only", false);
     app.state().set_bool("version", false);
     struct RequestFile {
         std::filesystem::path path = std::filesystem::temp_directory_path() /

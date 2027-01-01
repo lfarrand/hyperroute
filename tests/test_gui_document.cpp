@@ -1,18 +1,29 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/job_spec.hpp"
+#include "kr/project_view_only.hpp"
+#include "gui_png.hpp"
+#include "kr/ai_schematic_copilot.hpp"
+#include "kr/gui_schematic_editor.hpp"
+#include "kr/gui_quick_view.hpp"
+#include "kr/gui_options.hpp"
+#include "kr/cli.hpp"
 #include "kr/gui_document.hpp"
 #include "kr/gui_pcb.hpp"
 #include "test_environment.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_string.hpp>
 
 #include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <future>
 #include <iterator>
+#include <limits>
 #include <set>
+#include <sstream>
 #include <type_traits>
 
 namespace {
@@ -56,6 +67,219 @@ struct BoardFiles {
         return command;
     }
 };
+
+TEST_CASE_METHOD(BoardFiles, "907 View Only protects all project bytes and editor history", "[907][gui_document]") {
+    using namespace kr;
+    write_bytes(project, "{}\n");
+    write_bytes(rules, "(version 1)\n");
+    const auto sheet = directory / "board.kicad_sch";
+    GuiSchematicEditor editor;
+    editor.save_as(sheet);
+    const auto schematic = read_bytes(sheet);
+    CHECK_THROWS(doc.set_view_only(true));
+    doc.open(board);
+    doc.stage(edit());
+    doc.accept();
+    doc.stage(edit());
+    const auto revision = doc.revision();
+    const auto before = doc.snapshot().design;
+    const auto preview = doc.preview();
+    doc.set_view_only(true);
+    REQUIRE(doc.view_only());
+    const auto nested = directory / "child" / "nested.kicad_pcb";
+    fs::create_directory(nested.parent_path());
+    write_bytes(nested, blank);
+    GuiDocument child;
+    child.open(nested);
+    REQUIRE(child.view_only());
+    CHECK_THROWS(child.set_view_only(false));
+    CHECK(doc.view_only());
+    CHECK(read_bytes(nested) == blank);
+    GuiDocument other;
+    other.open(board);
+    REQUIRE(other.view_only());
+    const auto unchanged = [&] {
+        CHECK(read_bytes(board) == blank);
+        CHECK(read_bytes(project) == "{}\n");
+        CHECK(read_bytes(rules) == "(version 1)\n");
+        CHECK(read_bytes(sheet) == schematic);
+        CHECK_FALSE(fs::exists(copy));
+        CHECK(doc.revision() == revision);
+        const auto current = doc.snapshot().design;
+        CHECK(current->board == before->board);
+        CHECK(current->project == before->project);
+        CHECK(current->rules == before->rules);
+        CHECK(doc.preview() == preview);
+        CHECK_FALSE(editor.dirty());
+    };
+    const auto blocked = [&](auto command) {
+        CHECK_THROWS_WITH(command(), inspect::refusal);
+        unchanged();
+    };
+    auto command = edit();
+    command.project = "{ }\n";
+    command.rules = "(version 1)\r\n";
+    blocked([&] { other.stage(command); });
+    blocked([&] { doc.accept(); });
+    blocked([&] { doc.undo(); });
+    blocked([&] { doc.redo(); });
+    blocked([&] { doc.save(); });
+    blocked([&] { doc.save_as(copy); });
+    blocked([&] { doc.apply_placement({}, revision); });
+    editor.activate(GuiSchematicEditor::Tool::Label);
+    blocked([&] { editor.click({10, 20}, 0.1); });
+    blocked([&] { editor.new_schematic(); });
+    blocked([&] { editor.undo(); });
+    blocked([&] { editor.redo(); });
+    blocked([&] { editor.save(); });
+    blocked([&] { editor.apply_coach({}, {}); });
+    std::string error;
+    const std::uint8_t pixel[4]{};
+    CHECK_FALSE(gui_write_png_rgba(board.string(), 1, 1, pixel, 4, error));
+    CHECK(error == inspect::refusal);
+    unchanged();
+    blocked([&] { editor.save_as(directory / "copy.kicad_sch"); });
+    GuiSchematicEditor linked;
+    linked.set_project(board);
+    linked.open(sheet);
+    blocked([&] { linked.new_schematic(); });
+    CHECK_FALSE(fs::exists(directory / "copy.kicad_sch"));
+    const auto other_root = directory.parent_path() / (directory.filename().string() + "-outside.kicad_sch");
+    write_bytes(other_root, schematic);
+    linked.open(other_root);
+    blocked([&] { linked.save(); });
+    CHECK(read_bytes(other_root) == schematic);
+    fs::remove(other_root);
+    doc.set_view_only(false);
+    CHECK_FALSE(other.view_only());
+    doc.cancel();
+    doc.undo();
+    doc.redo();
+    doc.save();
+    CHECK(read_bytes(board) == before->board);
+}
+
+TEST_CASE_METHOD(BoardFiles, "907 CLI refuses outputs before dispatch and permits inspection", "[907][gui_model]") {
+    using namespace kr;
+    const auto pcb = board.string();
+    const auto target = copy.string();
+    const auto check = [&](const std::vector<std::string>& args) {
+        std::ostringstream out, err;
+        CAPTURE(args);
+        CHECK(run_cli(args, out, err) == kExitUsage);
+        CHECK(err.str().find("View Only") != std::string::npos);
+        CHECK(read_bytes(board) == blank);
+        CHECK_FALSE(fs::exists(copy));
+    };
+    for (const auto& flag : {"--pcb-out", "--output", "--save-hr", "--report", "--audit-json",
+                             "--save-plan", "--prompt-out", "--studio-render", "--job-file"}) {
+        check({"--pcb-in", pcb, flag, target, "--view-only"});
+    }
+    const auto job = directory / "job.json";
+    JobRequest request;
+    request.args = {"--view-only", "--version"};
+    request.result_path = copy.generic_string();
+    write_bytes(job, serialize_job_request(request));
+    check({"--job-file", job.string()});
+    request.result_path.reset();
+    request.working_dir = directory.generic_string();
+    request.args = {"--prompt", "new board"};
+    const auto default_folder = directory / "prompt-project";
+    fs::create_directories(default_folder / ".hr-view-only");
+    write_bytes(job, serialize_job_request(request));
+    check({"--job-file", job.string()});
+    CHECK(fs::is_empty(default_folder / ".hr-view-only"));
+    check({"session", "--view-only"});
+    check({"--view-only", "--pcb-in", pcb, "--audit-board", "--report", target});
+    doc.open(board);
+    doc.set_view_only(true);
+    check({"--pcb-in", pcb, "--save-hr", target});
+    check({"--finding-page", "1=" + target});
+    check({"--only-nets", "@" + pcb, "--output", "test.ses"});
+    check({"--prompt", "test project", "--prompt-out", directory.string()});
+    check({"--prompt", "test project", "--prompt-edit", directory.string()});
+    CHECK_FALSE(inspect::locked_arguments({"--prompt", pcb}));
+    CHECK_FALSE(inspect::locked_arguments({"--only-nets", std::string(50000, 'a')}));
+    CHECK_FALSE(inspect::locked_arguments({"--only-parts"}));
+    check({"--output", (directory / "sub" / "x.ses").string()});
+    for (const auto& args : std::vector<std::vector<std::string>>{
+             {"--view-only", "--board-facts", pcb}, {"--list-diff-pairs", pcb},
+             {"--view-only", "--input", "cross_format/dsn/hr_crossfmt_4l.dsn", "--query-point", "SIG_A@5000,5000,F.Cu"},
+             {"--input", "cross_format/dsn/hr_crossfmt_4l.dsn", "--query-via-sites", "SIG_A@5000,5000,100",
+              "--grid-um", "100", "--view-only"},
+             {"--view-only", "--version"}, {"--view-only", "--pcb-in", "native-front.kicad_pcb", "--audit-board"}}) {
+        std::ostringstream out, err;
+        const int status = run_cli(args, out, err);
+        CAPTURE(args, err.str());
+        if (args.back() == "--audit-board") {
+            std::ostringstream baseline, errors;
+            const auto normal = run_cli({"--pcb-in", "native-front.kicad_pcb", "--audit-board"}, baseline, errors);
+            REQUIRE(normal == kExitPartial);
+            CHECK(status == normal);
+            CHECK(out.str() == baseline.str());
+        } else CHECK(status == kExitOk);
+        CHECK_FALSE(out.str().empty());
+        CHECK(read_bytes(board) == blank);
+    }
+    GuiOptionState state;
+    state.set_bool("view_only", true);
+    state.set_string("board_facts", pcb);
+    CHECK_FALSE(gui_has_validation_errors(gui_validate_state(state)));
+    const auto args = gui_build_cli_args(state);
+    CHECK(std::find(args.begin(), args.end(), "--view-only") != args.end());
+    state.set_string("pcb_out", target);
+    CHECK(gui_has_validation_errors(gui_validate_state(state)));
+    doc.set_view_only(false);
+    CHECK(inspect::inspection_command({"--inspect-hr", "board.hr"}));
+    CHECK(inspect::inspection_command({"--explain-rule", "board.kicad_pcb", "clearance", "F.Cu", "pad:A"}));
+    CHECK_FALSE(inspect::inspection_command({"--explain-rule", "board.kicad_pcb", "--output", "file"}));
+    CHECK_FALSE(inspect::inspection_command({"--view-only", "--pcb-in"}));
+    CHECK_FALSE(inspect::inspection_command({"--pcb-in", "--output", "--audit-board"}));
+}
+
+TEST_CASE_METHOD(BoardFiles, "907 PCB rotation preserves saved geometry and pixel anchors", "[907][gui_pcb]") {
+    using namespace kr;
+    const auto bytes = read_bytes("native-front.kicad_pcb");
+    write_bytes(board, bytes);
+    doc.open(board);
+    doc.set_view_only(true);
+    GuiPcb pcb;
+    pcb.load(doc.snapshot(), true);
+    pcb.resize({1050, 840});
+    const Vec2 pad{10500, 9000};
+    for (double degrees : {15., 37.5, 90., 180., 243.}) {
+        pcb.fit();
+        pcb.rotate_to(degrees);
+        const auto& cam = pcb.camera();
+        const auto pixel = cam.screen(pad);
+        pcb.pick(pixel);
+        REQUIRE(pcb.selected());
+        CHECK(pcb.selected()->kind == GuiPcbKind::Pad);
+        pcb.zoom(pixel, 2);
+        CHECK(norm(cam.world(pixel) - pad) < 1e-8);
+        pcb.pan({20, -15});
+        CHECK(norm(cam.screen(pad) - (pixel + Vec2{20, -15})) < 1e-8);
+        pcb.fit_at(pad);
+        CHECK(norm(cam.center - pad) < 1e-8);
+        GuiCamera2D quick;
+        quick.theta_deg = degrees;
+        quick.fit({}, 500, 400);
+        const auto q = quick.world_to_screen(0.1f, 0.2f, 5, 9, 500, 400);
+        quick.pan_pixels(13, 18);
+        quick.zoom_at_screen(1.2f, q.x + 13, q.y + 18, 5, 9, 500, 400);
+        const auto w = quick.screen_to_world(q.x + 13, q.y + 18, 5, 9, 500, 400);
+        CHECK(std::abs(w.x - 0.1) < 1e-5);
+        CHECK(std::abs(w.y - 0.2) < 1e-5);
+        CHECK(doc.snapshot().design->board == bytes);
+        CHECK(read_bytes(board) == bytes);
+    }
+    CHECK_THROWS(pcb.rotate_to(std::numeric_limits<double>::infinity()));
+    pcb.rotate_to(0);
+    CHECK(pcb.camera().theta_deg == 0);
+    doc.set_view_only(false);
+    doc.save_as(copy);
+    CHECK(read_bytes(copy) == bytes);
+}
 
 void no_links(const fs::path&, const fs::path&, std::error_code& ec) {
     ec = std::make_error_code(std::errc::operation_not_supported);

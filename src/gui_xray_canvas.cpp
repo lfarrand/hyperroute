@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/project_view_only.hpp"
 #include "gui_xray_canvas.hpp"
 
 #include "gui_dialogs.hpp"
+#include "gui_runner.hpp"
 #include "misc/cpp/imgui_stdlib.h"
 
 #include <algorithm>
@@ -194,7 +196,8 @@ void XrayCanvas::controls(float scale) {
     }
     if (button("Export PNG...", false, true)) {
         std::string path;
-        if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export X-Ray", "PNG image (*.png)", "xray.png", path)) {
+        if (inspect::locked(gui_path(input))) error = inspect::refusal;
+        else if (gui_pick_path_dialog(GuiDialogMode::SaveFile, "Export X-Ray", "PNG image (*.png)", "xray.png", path)) {
             export_path = std::move(path);
             export_frame = ImGui::GetFrameCount();
             if (ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopup)) ImGui::CloseCurrentPopup();

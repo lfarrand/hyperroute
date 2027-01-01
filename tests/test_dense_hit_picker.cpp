@@ -48,6 +48,41 @@ std::vector<DensePrimitive> board() {
 
 const Hits front{"via", "pad-A", "pad-B", "trace", "part", "inner", "back", "zone"};
 
+TEST_CASE("907 Dense picking and ruler use the same inverse as the grid", "[907][dense452]") {
+    DenseHitPicker picker;
+    auto view = make_view();
+    picker.load(1, stack, board());
+    picker.build_after_frame();
+    auto& cam = view.camera;
+    cam.center = {11, 13};
+    cam.scale = 2.5;
+    for (double angle : {15., 37.5, 90., 180., 243.}) {
+        cam.theta_deg = angle;
+        const double radians = angle * std::acos(-1.) / 180;
+        const Vec2 pixel{512 + 2.5 * (49 * std::cos(radians) + 13 * std::sin(radians)),
+                         384 + 2.5 * (49 * std::sin(radians) - 13 * std::cos(radians))};
+        REQUIRE(norm(cam.world(pixel) - Vec2{60, 0}) < 1e-10);
+        CHECK(norm(cam.screen({60, 0}) - pixel) < 1e-10);
+        CHECK(picker.hits(view, pixel) == Hits{"trace", "zone"});
+        CHECK(picker.scan(view, pixel) == picker.hits(view, pixel));
+        CHECK(std::abs(cam.measure(pixel, cam.screen({63, 4})) - 5) < 1e-10);
+        CHECK(picker.cycle(view, cam.screen(cam.center)) == "part");
+        CHECK(picker.cycle(view, cam.screen(cam.center)) == "zone");
+        const auto lines = cam.grid(10);
+        REQUIRE_FALSE(lines.empty());
+        for (const auto& line : lines) {
+            const auto a = cam.world(line.a), b = cam.world(line.b);
+            const double axis = std::abs(a.x - b.x) < 1e-9 ? a.x : a.y;
+            CHECK(std::min(std::abs(a.x - b.x), std::abs(a.y - b.y)) < 1e-9);
+            CHECK(std::abs(std::remainder(axis, 10.)) < 1e-9);
+        }
+    }
+    cam.reset_rotation();
+    CHECK(cam.theta_deg == 0);
+    CHECK(cam.grid(0).empty());
+    CHECK(cam.grid(0.001).size() <= 402);
+}
+
 TEST_CASE("Dense picking matches the scan at two scales and after layer changes", "[dense452]") {
     DenseHitPicker picker;
     auto view = make_view();
