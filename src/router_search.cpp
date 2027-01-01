@@ -3900,7 +3900,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         const uint8_t next_since_via = n_since_via < 255 ? static_cast<uint8_t>(n_since_via + 1) : 255;
         const bool term_n = (nrec.flags & kFlagTerm) != 0;
         const bool tracks_here =
-            !(cx.no_track_layers & (1u << l)) && (!policy_.net_layers_active || policy_.is_layer_allowed(net, l));
+            (l >= 32 || !(cx.no_track_layers & (1u << l))) && (!policy_.net_layers_active || policy_.is_layer_allowed(net, l));
         const uint32_t sc_n = static_cell_[n];
         const uint32_t u_net = static_cast<uint32_t>(net);
         const float* bend_row = bend_tab[pd < 8 ? pd : 8];

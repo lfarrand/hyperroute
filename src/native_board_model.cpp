@@ -19,6 +19,13 @@
 #include <stdexcept>
 
 namespace kr {
+
+bool native_zone_is_teardrop(const KiCadPcb& pcb, const KiCadZone& zone) {
+    if (zone.name == "$teardrop_padvia$") return true;
+    const auto* attr = pcb.root.items.at(zone.top_level_index).find("attr");
+    return attr && attr->find("teardrop");
+}
+
 namespace {
 
 Vec2 up(Vec2 p) { return {p.x, -p.y}; }
@@ -537,6 +544,7 @@ void add_areas(Board& b, const KiCadPcb& pcb, const PlacementBoard& layout,
             Plane plane;
             plane.layer = b.layer_index(name);
             plane.net = b.net_index(z.net_name);
+            plane.generated = native_zone_is_teardrop(pcb, z);
             plane.outline = up(z.outline_um);
             for (const auto& hole : z.cutouts_um) plane.windows.push_back(up(hole));
             b.planes.push_back(std::move(plane));

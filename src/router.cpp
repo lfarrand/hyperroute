@@ -4,6 +4,7 @@
 // Part of GridRouter: see router_internal.hpp.
 #include "router_internal.hpp"
 #include "kr/topological_cdt_router.hpp"
+#include "kr/power_layer_route_guard.hpp"
 #include "kr/route_tidy.hpp"
 #include "kr/rigid_flex_audit.hpp"
 #include "existing.hpp"
@@ -3057,7 +3058,7 @@ RouteResult route_board_with_gate_loops(const Board& board, const RouterOptions&
     for (const auto& zone : combined.power_planes.zones) {
         const auto layers = zone.layers.empty() ? std::vector<int>{zone.layer} : zone.layers;
         for (int layer : layers) {
-            Plane plane{zone.net, layer, zone.outline_dsn, {}};
+            Plane plane{zone.net, layer, zone.outline_dsn, {}, true};
             for (const auto& other : combined.power_planes.zones) {
                 if (zone.family_id.empty() || other.net == zone.net || other.priority <= zone.priority) continue;
                 if (other.layers.empty() ? other.layer == layer : named(other.layers, layer))
@@ -3825,6 +3826,7 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
     }
     if (opt.power_width_fallback) {
         RouteResult fb_res = route_with_power_width_fallback(board, opt);
+        PowerLayerRouteGuard::check_output(board, opt, fb_res);
         if (opt.live_view || opt.stage_hashes) publish_final_live_snapshot(board, fb_res, opt);
         return fb_res;
     }
@@ -3833,6 +3835,7 @@ RouteResult route_board(const Board& board, const RouterOptions& opt) {
                           : (opt.bus_lane_orders ? detail::route_board_bus_lane_orders(board, opt)
                                                  : detail::route_board_single(board, opt));
     if (opt.regional_stacks) detail::finish_regional_route(board, res, opt);
+    PowerLayerRouteGuard::check_output(board, opt, res);
     if (opt.live_view || opt.stage_hashes) publish_final_live_snapshot(board, res, opt);
     return res;
 }

@@ -71,7 +71,7 @@ std::vector<DiffPairIntent> native_pair_requests(const DiffPairsStageParams& par
                                                 const KiCadPcb& pcb, const std::set<std::string>& keep,
                                                 const std::vector<std::string>& skipped = {});
 bool needs_native_board(const RoutingPlan& plan);
-// Identify the DSN copies of native rule areas before routing or verification.
+// Match native power layers and rule areas to the DSN before routing or verification.
 void match_rule_areas(Board& board, const KiCadPcb& pcb);
 bool needs_zone_refill(const RoutingPlan& plan);
 // KiCad writes a track arc as one straight line in the DSN. Put the chords of the arc in its place.

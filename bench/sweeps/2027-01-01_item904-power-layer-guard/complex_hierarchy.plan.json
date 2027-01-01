@@ -1,0 +1,17 @@
+{
+  "schema_version": 1,
+  "protect_outer_power_layers": true,
+  "power_layer_allowlist": [
+    "GND:top_copper",
+    "+12V:top_copper",
+    "-VAA:top_copper"
+  ],
+  "stages": [
+    {
+      "stage": "route"
+    },
+    {
+      "stage": "verify"
+    }
+  ]
+}

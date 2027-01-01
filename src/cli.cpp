@@ -297,6 +297,8 @@ Options:
                          rerouting or moving endpoints (repeatable)
   --plane-fanout-um N    for a skipped net with a pour (DSN plane), give each pad not on a pour
                          layer a stub and via into the pour within N (default 3000, 0 = off)
+  --protect-outer-power-layers
+                         protect outer power layers as well as inner power layers
   --auto-planes          auto-detect power/GND rails (4+ layer inner whole/split/local planes,
                          and safe island-verified 2-layer B.Cu GND pours; default off)
   --power-stage-pours    Synthesize priority-nested switching power-stage polygon bridges
@@ -1126,6 +1128,7 @@ RoutingPlan build_cli_autoroute_plan(const RouterOptions& opt) {
     plan.schema_version = kRoutingPlanSchemaVersion;
     const bool has_planes = opt.auto_planes || !opt.plane_specs.empty() || opt.power_stage_pours || !opt.zone_families.empty();
     plan.router_profile = opt.router_profile;
+    plan.protect_outer_power_layers = opt.protect_outer_power_layers;
     plan.name = has_planes ? "power-plane-autoroute" : "default-autoroute";
     plan.fab_tier = opt.escalation.fab_tier;
     plan.no_neckdown_classes = opt.no_neckdown_classes;
@@ -5504,6 +5507,10 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             opt.plane_fanout_um = v;
             continue;
         }
+        if (a == "--protect-outer-power-layers") {
+            opt.protect_outer_power_layers = true;
+            continue;
+        }
         if (a == "--auto-planes") {
             opt.auto_planes = true;
             continue;
@@ -7968,6 +7975,9 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         } else {
             plan.router_profile = opt.router_profile;
         }
+        opt.protect_outer_power_layers = opt.protect_outer_power_layers || plan.protect_outer_power_layers;
+        plan.protect_outer_power_layers = opt.protect_outer_power_layers;
+        opt.power_layer_allowlist = plan.power_layer_allowlist;
         if (plan.fab_tier && (strict_sizes_set || fab_tier_set) && *plan.fab_tier != opt.escalation.fab_tier) {
             err << "error: the plan and the command line specify different fab tiers\n";
             return false;
@@ -10786,7 +10796,14 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             return fail(code, object, issue.message);
         }
     }
-    if (pcb_in_doc && !native_pcb_only) match_rule_areas(board, *pcb_in_doc);
+    if (pcb_in_doc && !native_pcb_only) {
+        try {
+            match_rule_areas(board, *pcb_in_doc);
+        } catch (const std::invalid_argument& e) {
+            err << "error: " << e.what() << "\n";
+            return fail("input.invalid", pcb_in, e.what());
+        }
+    }
     if (opt.reroute_box && board.net_index(opt.reroute_nets.front()) < 0) {
         const auto& name = opt.reroute_nets.front();
         err << "error: --reroute-box names an unknown net '" << name << "'.\n";
@@ -10847,6 +10864,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 Plane pl;
                 pl.net = ni;
                 pl.layer = li;
+                pl.generated = native_zone_is_teardrop(*pcb_in_doc, kz);
                 pl.outline.reserve(kz.outline_um.size());
                 for (const Vec2& p : kz.outline_um) pl.outline.push_back({p.x, -p.y});
                 pl.windows = kz.cutouts_um;

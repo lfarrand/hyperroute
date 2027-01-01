@@ -48,9 +48,9 @@ const PhaseProfile& find_phase(const RouteResult& r, std::string_view name) {
     return r.phases.front();
 }
 
-// Crowded 1- or 2-layer board with enough nets to force both succeeding and failing rip-up
-// repair attempts, blocker reroutes, and multi-round repair_waits boxes.
-Board crowded_board(int seed, bool classes = false, int layers = 0) {
+// Crowded boards exercise successful and failed repair attempts, blocker reroutes
+// and the waits between repair rounds.
+Board crowded_board(int seed, bool classes = false, int layers = 0, bool planes = false) {
     std::mt19937 rng(static_cast<unsigned>(seed + 6400));
     BoardSpec s;
     s.w = 16000;
@@ -75,11 +75,26 @@ Board crowded_board(int seed, bool classes = false, int layers = 0) {
         for (int n = 0; n < nnets; n += 3) c += " N" + std::to_string(n);
         s.classes = c + " (rule (width 300) (clearance 320)))\n";
     }
-    return read_dsn(make_dsn(s));
+    if (!planes) return read_dsn(make_dsn(s));
+
+    // Two through-hole nets must cross the barrier on different power layers.
+    s.h = 18000;
+    s.comps.insert(s.comps.end(), {{"TP1", "G1", 2000, 13000}, {"TP1", "G2", 14000, 13000},
+                                   {"TP1", "D1", 2000, 16000}, {"TP1", "D2", 14000, 16000}});
+    s.nets.push_back({"GND", {"G1-1", "G2-1"}});
+    s.nets.push_back({"DATA", {"D1-1", "D2-1"}});
+    s.extra_structure = "    (keepout wall (rect signal 7000 11000 9000 18000))\n"
+                        "    (plane GND (polygon In1.Cu 0 1000 12000 15000 12000 15000 14000 1000 14000))\n";
+    auto dsn = make_dsn(s);
+    for (const auto* layer : {"In1.Cu", "In2.Cu"}) {
+        const auto pos = dsn.find(std::string("(layer ") + layer);
+        constexpr std::string_view type = "(type signal)";
+        dsn.replace(dsn.find(type, pos), type.size(), "(type power)");
+    }
+    return read_dsn(dsn);
 }
 
-void check_sound(const Board& b, const RouteResult& r) {
-    RouterOptions v;
+void check_sound(const Board& b, const RouteResult& r, RouterOptions v = {}) {
     v.edge_clearance_um = 300;
     CHECK(verify_routes(b, r, v).empty());
     CHECK(r.nets_dropped_by_verifier == 0);
@@ -140,6 +155,45 @@ RouteResult run_with_budget(const Board& b, const RouterOptions& raw, long long 
 }
 
 }  // namespace
+
+TEST_CASE("Negotiation, endgame and repair keep signal tracks off power layers", "[power_guard]") {
+    for (int layers : {4, 6}) {
+        CAPTURE(layers);
+        const auto b = crowded_board(3, true, layers, true);
+        REQUIRE(b.layers[1].power);
+        REQUIRE(b.layers[2].power);
+        auto o = base_opts();
+        o.power_layer_allowlist = {"DATA:In2.Cu"};
+        o.net_layer_restrictions = {{NetLayerRestriction::Target::Net, "GND", {"In1.Cu"}},
+                                    {NetLayerRestriction::Target::Net, "DATA", {"In2.Cu"}}};
+        o.max_iterations = 1;
+        o.parallel_endgame = true;
+        o.threads = 1;
+        const auto first = route_board(b, o);
+        check_sound(b, first, o);
+        CHECK(find_phase(first, "negotiate 1").batches > 0);
+        CHECK(find_phase(first, "endgame").expansions > 0);
+        CHECK(find_phase(first, "repair").expansions > 0);
+        for (std::size_t i = 0; i < first.nets.size(); ++i) {
+            const auto& net = first.nets[i];
+            const auto& name = b.nets[i].name;
+            const int plane = name == "GND" ? 1 : (name == "DATA" ? 2 : -1);
+            if (plane >= 0) {
+                REQUIRE(net.complete());
+                REQUIRE_FALSE(net.wires.empty());
+            }
+            for (const auto& w : net.wires) {
+                if (plane >= 0) CHECK(w.layer == plane);
+                else CHECK_FALSE(b.layers.at(w.layer).power);
+            }
+            for (const auto& a : net.arcs) CHECK_FALSE(b.layers.at(a.layer).power);
+        }
+        o.threads = 4;
+        const auto other = route_board(b, o);
+        check_sound(b, other, o);
+        check_identical(b, first, other);
+    }
+}
 
 TEST_CASE("parallel repair: byte-identical sessions, work and self-check across thread counts and shuffle",
           "[router][parallel_repair]") {

@@ -18,6 +18,7 @@ struct PowerLayerPermissions {
     using Grants = std::map<std::string, std::set<std::string>>;  // exact net -> power layer names
     Grants per_net;
     Grants plan;
+    bool protect_outer_power_layers = false;
 };
 
 struct PowerLayerFinding {
@@ -34,6 +35,10 @@ struct PowerLayerFinding {
 class PowerLayerRouteGuard {
 public:
     PowerLayerRouteGuard(const Board& board, const KiCadPcb& pcb, const PowerLayerPermissions& permissions = {});
+
+    // An empty vector means that the stack has no protected power layers.
+    static std::vector<std::uint64_t> automatic_masks(const Board& board, const RouterOptions& options);
+    static void check_output(const Board& board, const RouterOptions& options, const RouteResult& result);
 
     // Identical policy at every stage. Intersect after resolving rules and before
     // snapshotting worker state. A zero mask means the net cannot be routed.
@@ -56,6 +61,7 @@ private:
     const Board& board_;
     std::vector<std::string> layers_;
     std::uint64_t power_ = 0;
+    std::uint64_t protected_power_ = 0;
     std::vector<std::uint64_t> masks_;
 };
 

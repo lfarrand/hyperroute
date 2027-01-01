@@ -640,6 +640,9 @@ std::vector<GuiOptionSpec> build_catalog() {
     // -----------------------------------------------------------------------
     // 4. Power Planes & Pours
     // -----------------------------------------------------------------------
+    add(SpecBuilder("protect_outer_power_layers", "--protect-outer-power-layers", "Protect Outer Power Layers",
+                    C::PowerPlanes, "Plane Synthesis", T::BoolFlag)
+            .desc("Apply the inner power layer rules to outer layers of type power."));
     add(SpecBuilder("auto_planes", "--auto-planes", "Auto-Detect Power & GND Planes", C::PowerPlanes, "Plane Synthesis", T::BoolFlag)
             .desc("Auto-detect 4+ layer inner planes and island-verified 2-layer B.Cu GND pours."));
     add(SpecBuilder("power_stage_pours", "--power-stage-pours", "Power-Stage Polygon Bridges", C::PowerPlanes, "Plane Synthesis", T::BoolFlag)

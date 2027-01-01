@@ -23,6 +23,7 @@ Python on Windows) and `KR_ROUTER` are available; fails instead of skipping when
 """
 import json
 import os
+from pathlib import Path
 import shutil
 import subprocess
 import sys
@@ -286,6 +287,33 @@ def _make_synthetic_4layer_kicad_pcb(path, dense_gnd_cluster=False):
         f.write(content)
 
 
+def _power_guard_board(layers):
+    """A direct track must cross a keepout on each signal layer."""
+    extra = '(8 "In3.Cu" signal) (10 "In4.Cu" signal)' if layers == 6 else ''
+    s = f"""(kicad_pcb (version 20260206) (generator "pcbnew")
+    (general (thickness 1.6))
+    (layers (0 "F.Cu" signal) (4 "In1.Cu" power) (6 "In2.Cu" power) {extra}
+    (2 "B.Cu" signal) (1 "F.Mask" user) (3 "B.Mask" user) (25 "Edge.Cuts" user))
+    (gr_rect (start 0 0) (end 30 20) (stroke (width 0.1) (type solid)) (fill none) (layer "Edge.Cuts"))
+    """
+    for k, net in enumerate(["GND", "DATA", "+3V3"]):
+        for i, x in enumerate([5, 25]):
+            s += f"""(footprint "" (layer "F.Cu") (at {x} {5+5*k})
+            (property "Reference" "J{1+2*k+i}" (at 0 -2) (layer "F.SilkS") (hide yes))
+            (attr through_hole board_only exclude_from_bom exclude_from_pos_files)
+            (pad "1" thru_hole circle (at 0 0) (size 1.5 1.5) (drill 0.8) (layers "*.Cu" "*.Mask") (net "{net}")))"""
+    for i, net in enumerate(['GND', '+3V3']):
+        s += f"""(zone (net "{net}") (layer "In{i+1}.Cu") (hatch edge 0.5)
+        (connect_pads yes (clearance 0.25)) (min_thickness 0.25)
+        (fill yes (thermal_gap 0.4) (thermal_bridge_width 0.4))
+        (polygon (pts (xy 1 1) (xy 29 1) (xy 29 19) (xy 1 19))))"""
+    for layer in ['F', 'B'] + (['In3', 'In4'] if layers == 6 else []):
+        s += f"""(zone (net "") (layer "{layer}.Cu") (hatch edge 0.5)
+        (keepout (tracks not_allowed) (vias not_allowed) (pads allowed) (footprints allowed) (copperpour allowed))
+        (polygon (pts (xy 14 1) (xy 16 1) (xy 16 17) (xy 14 17))))"""
+    return s + ')'
+
+
 class PowerPlanesLiveTests(unittest.TestCase):
     def _require_live(self):
         missing = _live_missing()
@@ -293,6 +321,69 @@ class PowerPlanesLiveTests(unittest.TestCase):
             if REQUIRE_LIVE:
                 self.fail(f"KR_REQUIRE_LIVE=1 but live prerequisites missing: {missing}")
             self.skipTest(missing)
+
+    def test_declared_power_layers_and_exact_grant(self):
+        self._require_live()
+        for layers, outer in ((4, False), (6, False), (4, True)):
+            with self.subTest(layers=layers, outer=outer), tempfile.TemporaryDirectory() as folder:
+                root = Path(folder)
+                source = root / "input.kicad_pcb"
+                text = _power_guard_board(layers)
+                if outer:
+                    text = text.replace('(0 "F.Cu" signal)', '(0 "F.Cu" power)')
+                source.write_text(text, encoding="utf-8")
+                board = root / "board.kicad_pcb"
+                # Let KiCad assign the item IDs once, before the two worker counts.
+                _refill_and_inspect_zones(str(source), str(board))
+                self.assertEqual(board.read_text(encoding="utf-8").count(" power)"), 3 if outer else 2)
+                plan = root / "plan.json"
+                plan.write_text(json.dumps({
+                    "schema_version": 1, "protect_outer_power_layers": outer,
+                    "power_layer_allowlist": ["DATA:F.Cu" if outer else "DATA:In2.Cu"],
+                    "stages": [{"stage": "route"}, {"stage": "verify"}],
+                }), encoding="utf-8")
+                for mode in (("default", "protect", "grant") if outer else ("default", "grant")):
+                    runs = []
+                    for threads in (1, 4):
+                        output = root / f"out-{mode}-{threads}.kicad_pcb"
+                        report = output.with_suffix(".json")
+                        cmd = [ROUTER, "--pcb-in", str(board), "--pcb-out", str(output),
+                               "--threads", str(threads), "--report", str(report)]
+                        if mode == "protect":
+                            cmd.append("--protect-outer-power-layers")
+                        elif mode == "grant":
+                            cmd.extend(["--plan", str(plan)])
+                        proc = _run(cmd)
+                        self.assertEqual(proc.returncode, 0, proc.stderr)
+                        result = json.loads(report.read_text(encoding="utf-8"))
+                        self.assertEqual(result["connections_routed"], 3)
+                        self.assertEqual(result["verifier_violations"], [])
+                        notes = [line for line in result["notes"] if "power layer" in line]
+                        self.assertEqual(len(notes), 3 if outer else 2)
+                        if outer:
+                            self.assertIn("F.Cu", notes[0])
+                            self.assertEqual("--protect-outer-power-layers" in notes[0], mode == "default")
+                        self.assertIn("In1.Cu", notes[-2])
+                        self.assertIn("In2.Cu", notes[-1])
+                        runs.append((output.read_bytes(), notes, result["expansions"]))
+                        inspect = _run([PCBNEW_PYTHON, "-c", """
+import json, pcbnew, sys
+board = pcbnew.LoadBoard(sys.argv[1])
+print(json.dumps(sorted(set((t.GetNetname(), board.GetLayerName(t.GetLayer()))
+                            for t in board.GetTracks() if t.GetClass() != 'PCB_VIA'))))
+""", str(output)])
+                        self.assertEqual(inspect.returncode, 0, inspect.stderr)
+                        tracks = json.loads(inspect.stdout.strip().splitlines()[-1])
+                        self.assertIn(["GND", "In1.Cu"], tracks)
+                        self.assertIn(["+3V3", "In2.Cu"], tracks)
+                        self.assertNotIn(["DATA", "In1.Cu"], tracks)
+                        self.assertEqual(["DATA", "In2.Cu"] in tracks, not outer and mode == "grant")
+                        if outer:
+                            self.assertEqual(["DATA", "F.Cu"] in tracks, mode != "protect")
+                        drc = _run_kicad_drc(str(output), str(root / "drc.json"))
+                        self.assertEqual(drc["violations"], [])
+                        self.assertEqual(drc["unconnected_items"], [])
+                    self.assertEqual(runs[0], runs[1])
 
     def test_synthetic_4layer_auto_planes_kicad_refill_and_zero_drc(self):
         self._require_live()

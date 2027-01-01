@@ -883,6 +883,19 @@ the findings, DRC results, verdict or exit code.
 
 ### Apply design rules and power constraints
 
+By default, the router protects inner copper layers of type `power` from
+automatic tracks and arcs. It reports each outer power layer in `notes`
+and leaves it available for routing. To protect these layers too, use
+`--protect-outer-power-layers` or set `"protect_outer_power_layers": true`
+at the top level of the routing plan.
+
+On a protected layer, only nets with permission can use tracks and arcs.
+An input plane or an explicit `--plane NET:LAYER` assignment permits its own net.
+To permit a different net, add `"power_layer_allowlist": ["DATA:In2.Cu"]` to the
+top level of a pipeline plan. Use exact names, including the layer name in the DSN.
+Check the `notes` array in the route report for layers the router skipped.
+A grant cannot override a layer restriction or a clearance rule.
+
 ```bash
 hyperroute --input board.dsn --output rules.ses --net-layers "DPA*:F.Cu,B.Cu" --net-width-um DPA_P=200 --keep-away "net:DPA_P:net:DPB_P:0.25" --report rules.json
 hyperroute --input board.dsn --pcb-in board.kicad_pcb --output power.ses --pcb-out power.kicad_pcb --auto-planes --report power.json
@@ -1515,6 +1528,7 @@ The terminal reads the last complete progress line in each file.
 | `--net-width-um NET=N`, `--net-clearance-um NET=N` | | The same for single nets. |
 | `--widen-kept NET=UM` | off | Widen kept and routed segments on `NET` up to `UM` micrometres without rerouting or moving endpoints (repeatable). Checks exact clearance against foreign copper, pads, holes, keepouts and board edges behind `ImprovementGate`, and lists remaining thin runs with their layer, coordinates and blocker in `--report`. |
 | `--plane-fanout-um N` | 3000 | For a skipped net with a copper pour (a DSN `plane`), connect each pad with no copper on a pour layer to the pour with a short stub and a via within N µm, placed far enough inside the pour for the refill to reach it. 0 = off. |
+| `--protect-outer-power-layers` | off | Apply the inner power layer rules to outer layers of type `power`. |
 | `--auto-planes` | off | Auto-detect power and GND rails on 4+ layer boards (whole-board, inner multi-net split-plane, or local power pour zones) and safe island-verified `B.Cu` `GND` pours on 2-layer boards, with plane-layer track discipline, thermal-spoke reservation, post-route island flood-fill stitching, and off-layer via taps. |
 | `--power-stage-pours` | off | Synthesize priority-nested switching power-stage polygon bridges (`SW` priority 4, `VIN` and `VOUT` priority 3, multilayer `GND` priority 0) and linked parallel output zones with a deterministic multi-via transfer cluster at the inductor terminal pad. Default routes do not change when this option is off. |
 | `--plane SPEC` | | Explicit plane assignment `NET:LAYER` (repeatable or comma-separated, e.g. `GND:In1.Cu,+3V3:In2.Cu,+5V:In2.Cu`). Works standalone on 2+ layer boards or as overrides on top of `--auto-planes`. |

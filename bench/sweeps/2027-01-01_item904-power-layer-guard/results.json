@@ -1,0 +1,1283 @@
+[
+  {
+    "board": "ecc83-pp",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "10.0",
+      "--min-clearance-um",
+      "0.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "9ea0098433ffb3409fc8716f2231371069c158e60cc494615df1d38875053647",
+    "arms": {
+      "base": {
+        "routed": 20,
+        "connections": 20,
+        "expansions": 51955,
+        "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      "1": {
+        "routed": 20,
+        "connections": 20,
+        "expansions": 51955,
+        "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      },
+      "4": {
+        "routed": 20,
+        "connections": 20,
+        "expansions": 51955,
+        "session_sha256": "5ac6e1e20abe486347c8f10d15136b868023756557adbb64b31f54026f116056"
+      }
+    },
+    "kicad": {
+      "base": 20,
+      "guard": 20,
+      "connections": 20,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "interf_u",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "0.0",
+      "--min-clearance-um",
+      "0.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "8cf9a9f236752ee90050d9a12b05f5cbe535ef9483cba4f1d8c685e59be609e9",
+    "arms": {
+      "base": {
+        "routed": 198,
+        "connections": 200,
+        "expansions": 32889047,
+        "session_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      "1": {
+        "routed": 198,
+        "connections": 200,
+        "expansions": 32889047,
+        "session_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      },
+      "4": {
+        "routed": 198,
+        "connections": 200,
+        "expansions": 32889047,
+        "session_sha256": "4eac340394912ca1fc47462b57f376296cb0957b4af1f48e257ad20cc7c6f6ff"
+      }
+    },
+    "kicad": {
+      "base": 198,
+      "guard": 198,
+      "connections": 200,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "pic_programmer",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "10.0",
+      "--min-clearance-um",
+      "0.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "c197d2f655f8805ecb98c802bae8905cccf7d6bcd7acb8e9248aa23803270f4a",
+    "arms": {
+      "base": {
+        "routed": 125,
+        "connections": 125,
+        "expansions": 3247439,
+        "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      "1": {
+        "routed": 125,
+        "connections": 125,
+        "expansions": 3247439,
+        "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      },
+      "4": {
+        "routed": 125,
+        "connections": 125,
+        "expansions": 3247439,
+        "session_sha256": "b322b8dbcba09e189d7fa123f7670eb469cb0aea5f526942b3150e0c61993107"
+      }
+    },
+    "kicad": {
+      "base": 125,
+      "guard": 125,
+      "connections": 125,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "StickHub",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "0.0",
+      "--min-clearance-um",
+      "150.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "e8ea5f90c2958b034eb4ca23128b86e424e6381c9619735f054df2c4341490e1",
+    "arms": {
+      "base": {
+        "routed": 222,
+        "connections": 226,
+        "expansions": 8840897,
+        "session_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      "1": {
+        "routed": 222,
+        "connections": 226,
+        "expansions": 8840897,
+        "session_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      },
+      "4": {
+        "routed": 222,
+        "connections": 226,
+        "expansions": 8840897,
+        "session_sha256": "49109c462cdea6b306a6fde37a4fd788804256530d4a1bc13c5497bfe17396b8"
+      }
+    },
+    "kicad": {
+      "base": 222,
+      "guard": 222,
+      "connections": 226,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "multichannel_mixer-unrouted",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "694dd32d2bd8da9ff82b643072b78ad732795027ef2ce89110bf726d39dd8e1c",
+    "arms": {
+      "base": {
+        "routed": 160,
+        "connections": 160,
+        "expansions": 4342918,
+        "session_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      "1": {
+        "routed": 160,
+        "connections": 160,
+        "expansions": 4342918,
+        "session_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      },
+      "4": {
+        "routed": 160,
+        "connections": 160,
+        "expansions": 4342918,
+        "session_sha256": "624e8084bcdd8b091622f73e219ab0f8a8d9d0f4e342071849d03ab1663ed485"
+      }
+    },
+    "kicad": {
+      "base": 160,
+      "guard": 160,
+      "connections": 160,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "complex_hierarchy",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "10.0",
+      "--min-clearance-um",
+      "200.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "18153a7a6e6ea9042d6d81772ddb624ee3b4c697c64c7b00d6c5d2abbe58bcba",
+    "arms": {
+      "base": {
+        "routed": 112,
+        "connections": 112,
+        "expansions": 1029658,
+        "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      "1": {
+        "routed": 112,
+        "connections": 112,
+        "expansions": 1029658,
+        "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      },
+      "4": {
+        "routed": 112,
+        "connections": 112,
+        "expansions": 1029658,
+        "session_sha256": "14f6a629341c598c650bf44321674a20bbf0477847afe02422dd66e49c9abf12"
+      }
+    },
+    "kicad": {
+      "base": 112,
+      "guard": 112,
+      "connections": 112,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    },
+    "outer_protection": {
+      "no_grants": {
+        "1": {
+          "routed": 109,
+          "connections": 112,
+          "expansions": 41282333,
+          "session_sha256": "cda2377839afaee5bb52565d29fba4aaf67b5780fabb6af4843d92bd7afb14b8"
+        },
+        "4": {
+          "routed": 109,
+          "connections": 112,
+          "expansions": 41282333,
+          "session_sha256": "cda2377839afaee5bb52565d29fba4aaf67b5780fabb6af4843d92bd7afb14b8"
+        },
+        "kicad": {
+          "routed": 109,
+          "connections": 112,
+          "unconnected": 3,
+          "existing_errors": {
+            "silk_overlap": 1
+          },
+          "new_errors": 0,
+          "new_vs_routed_base": [],
+          "routed_comparison": "clean",
+          "open_nets": {
+            "+12V": 1,
+            "/ampli_ht_horizontal/S_OUT+": 1,
+            "Net-(D203-K)": 1
+          }
+        },
+        "options": [
+          "--protect-outer-power-layers"
+        ],
+        "top_copper_paths": {}
+      },
+      "three_rail_plan": {
+        "1": {
+          "routed": 112,
+          "connections": 112,
+          "expansions": 3514123,
+          "session_sha256": "ee3407e8de885d7baabd0da04d42d3ff5bfe348d11e6786be567e7f8da8ac9a5"
+        },
+        "4": {
+          "routed": 112,
+          "connections": 112,
+          "expansions": 3514123,
+          "session_sha256": "ee3407e8de885d7baabd0da04d42d3ff5bfe348d11e6786be567e7f8da8ac9a5"
+        },
+        "kicad": {
+          "routed": 112,
+          "connections": 112,
+          "unconnected": 0,
+          "existing_errors": {
+            "silk_overlap": 1
+          },
+          "new_errors": 0,
+          "new_vs_routed_base": [],
+          "routed_comparison": "clean",
+          "open_nets": {}
+        },
+        "options": [
+          "--plan",
+          "complex_hierarchy.plan.json"
+        ],
+        "top_copper_paths": {
+          "GND": 22,
+          "+12V": 4,
+          "-VAA": 3
+        }
+      }
+    },
+    "default_outer_layer_notes": [
+      "policy warning: outer power layer top_copper is available for routing. Use --protect-outer-power-layers to restrict it."
+    ]
+  },
+  {
+    "board": "kit-dev-coldfire-xilinx_5213",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "10.0",
+      "--min-clearance-um",
+      "100.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "4716c9ef71f598551bda3a7d4c9fd582f2dd51501063319a3c7764bf32a384e4",
+    "arms": {
+      "base": {
+        "routed": 534,
+        "connections": 534,
+        "expansions": 251654514,
+        "session_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      "1": {
+        "routed": 534,
+        "connections": 534,
+        "expansions": 251654514,
+        "session_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      },
+      "4": {
+        "routed": 534,
+        "connections": 534,
+        "expansions": 251654514,
+        "session_sha256": "17f4e0bcff0ebc8f937d745b8807561e220ea5644ef366f02c1aaf47ff121390"
+      }
+    },
+    "kicad": {
+      "base": 534,
+      "guard": 534,
+      "connections": 534,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [
+        "unconnected_items"
+      ],
+      "new_vs_stripped": {
+        "via_dangling warning": 1,
+        "track_not_centered_on_via warning": 5
+      },
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "video",
+    "suite": "demo",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "10.0",
+      "--min-clearance-um",
+      "100.0",
+      "--hole-clearance-um",
+      "0.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "b330761854914c34ca72397b79b0bdbf66cca03bab5cb869bb7f78fe22fac8d4",
+    "arms": {
+      "base": {
+        "routed": 1434,
+        "connections": 1458,
+        "expansions": 1003230893,
+        "session_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd"
+      },
+      "1": {
+        "routed": 1434,
+        "connections": 1458,
+        "expansions": 1003230893,
+        "session_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd"
+      },
+      "4": {
+        "routed": 1434,
+        "connections": 1458,
+        "expansions": 1003230893,
+        "session_sha256": "355cc5450a1dc9926e320e912fff4fad2b31cf2dfa72fc722e4034d4146679cd"
+      }
+    },
+    "kicad": {
+      "base": 1434,
+      "guard": 1434,
+      "connections": 1458,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [
+        "unconnected_items"
+      ],
+      "new_vs_stripped": {
+        "track_not_centered_on_via warning": 2
+      },
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "cap_chain",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "fa4d3871b2cc392e3bf516b8057b7e12d2bcb63567d1977e5f1bfc0a10e111c1",
+    "arms": {
+      "base": {
+        "routed": 4,
+        "connections": 4,
+        "expansions": 3252,
+        "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      "1": {
+        "routed": 4,
+        "connections": 4,
+        "expansions": 3252,
+        "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      },
+      "4": {
+        "routed": 4,
+        "connections": 4,
+        "expansions": 3252,
+        "session_sha256": "024ff4874f0030f0f054890a6edb29e4a9ba723dc0d5c72886469972311215a2"
+      }
+    },
+    "kicad": {
+      "base": 4,
+      "guard": 4,
+      "connections": 4,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "esp_prog",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "1f99ab8ca5f1538c2545b203951483dfc6ceaff917468840df7624386e2caadd",
+    "arms": {
+      "base": {
+        "routed": 45,
+        "connections": 46,
+        "expansions": 882569,
+        "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      "1": {
+        "routed": 45,
+        "connections": 46,
+        "expansions": 882569,
+        "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      },
+      "4": {
+        "routed": 45,
+        "connections": 46,
+        "expansions": 882569,
+        "session_sha256": "2af46792f43e7e1b599478d67b0254982ccab429274085b86cda5558aa73375c"
+      }
+    },
+    "kicad": {
+      "base": 45,
+      "guard": 45,
+      "connections": 46,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "fb_t2q_fresh",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "200.0",
+      "--min-clearance-um",
+      "88.9",
+      "--hole-clearance-um",
+      "100.0",
+      "--hole-to-hole-um",
+      "127.0"
+    ],
+    "canonical_dsn_sha256": "bcdda108f10442b19c0714091a27a261f3679e5fc1ad302d941c98de3c7e2016",
+    "arms": {
+      "base": {
+        "routed": 115,
+        "connections": 139,
+        "expansions": 155665937,
+        "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      "1": {
+        "routed": 115,
+        "connections": 139,
+        "expansions": 155665937,
+        "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      },
+      "4": {
+        "routed": 115,
+        "connections": 139,
+        "expansions": 155665937,
+        "session_sha256": "5e640224a63fd10a7ebbf4a651b32a50f17447823ca31a939ed2f6b078093d81"
+      }
+    },
+    "kicad": {
+      "base": 115,
+      "guard": 115,
+      "connections": 139,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "fb_t2q_human",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "0.0",
+      "--min-clearance-um",
+      "88.9",
+      "--hole-clearance-um",
+      "127.0",
+      "--hole-to-hole-um",
+      "127.0"
+    ],
+    "canonical_dsn_sha256": "48f183edf9cd65c15980d158672cb1d73eed3bcb7fb15245a14c3197352cca8a",
+    "arms": {
+      "base": {
+        "routed": 118,
+        "connections": 139,
+        "expansions": 127439869,
+        "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      "1": {
+        "routed": 118,
+        "connections": 139,
+        "expansions": 127439869,
+        "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      },
+      "4": {
+        "routed": 118,
+        "connections": 139,
+        "expansions": 127439869,
+        "session_sha256": "f0aa971844284160bd9cf02d60dc3e23b6186e1d0bde45e0b66769ebab79a8f8"
+      }
+    },
+    "kicad": {
+      "base": 118,
+      "guard": 118,
+      "connections": 139,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "fb_t2q_pairs",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "200.0",
+      "--min-clearance-um",
+      "88.9",
+      "--hole-clearance-um",
+      "100.0",
+      "--hole-to-hole-um",
+      "127.0"
+    ],
+    "canonical_dsn_sha256": "6e8c7456d1d650f353d89be06bce5f4f98fb71e8768ebdbed11d6b0d48fef5b0",
+    "arms": {
+      "base": {
+        "routed": 115,
+        "connections": 139,
+        "expansions": 155665937,
+        "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      "1": {
+        "routed": 115,
+        "connections": 139,
+        "expansions": 155665937,
+        "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      },
+      "4": {
+        "routed": 115,
+        "connections": 139,
+        "expansions": 155665937,
+        "session_sha256": "89500748628d62e1b1bd109f2e3d4e151216dff6877850d75f01972c5803ff29"
+      }
+    },
+    "kicad": {
+      "base": 115,
+      "guard": 115,
+      "connections": 139,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "fb_t2q_pairs2",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "200.0",
+      "--min-clearance-um",
+      "88.9",
+      "--hole-clearance-um",
+      "100.0",
+      "--hole-to-hole-um",
+      "127.0"
+    ],
+    "canonical_dsn_sha256": "cef8fcda653266ee6470e60738d7de913f4c2875dd0ed76d138ba046ca5882a2",
+    "arms": {
+      "base": {
+        "routed": 118,
+        "connections": 139,
+        "expansions": 117590150,
+        "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      "1": {
+        "routed": 118,
+        "connections": 139,
+        "expansions": 117590150,
+        "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      },
+      "4": {
+        "routed": 118,
+        "connections": 139,
+        "expansions": 117590150,
+        "session_sha256": "5c25823320491e6b679474251f72ec136157529ac364dfe3aedbfcd08596b3cd"
+      }
+    },
+    "kicad": {
+      "base": 118,
+      "guard": 118,
+      "connections": 139,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "flat_hierarchy",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "500.0",
+      "--min-clearance-um",
+      "200.0",
+      "--hole-clearance-um",
+      "250.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "448f1756efe474cfb6cbe191f846ac7a16ba86cb1674ddcbe00a809026e02436",
+    "arms": {
+      "base": {
+        "routed": 127,
+        "connections": 127,
+        "expansions": 5283367,
+        "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      "1": {
+        "routed": 127,
+        "connections": 127,
+        "expansions": 5283367,
+        "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      },
+      "4": {
+        "routed": 127,
+        "connections": 127,
+        "expansions": 5283367,
+        "session_sha256": "c98734013d5dfea28ef4faf7f3471f1c71438538b37153248cae20c7bec38729"
+      }
+    },
+    "kicad": {
+      "base": 127,
+      "guard": 127,
+      "connections": 127,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "glasgow_revC",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [
+      "--edge-clearance-um",
+      "500.0",
+      "--min-clearance-um",
+      "0.0",
+      "--hole-clearance-um",
+      "250.0",
+      "--hole-to-hole-um",
+      "250.0"
+    ],
+    "canonical_dsn_sha256": "4286252a0e76126cb86f4a60b15182fe51b21012a9749cbbc72e8088e76d9500",
+    "arms": {
+      "base": {
+        "routed": 807,
+        "connections": 879,
+        "expansions": 233218779,
+        "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      "1": {
+        "routed": 807,
+        "connections": 879,
+        "expansions": 233218779,
+        "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      },
+      "4": {
+        "routed": 807,
+        "connections": 879,
+        "expansions": 233218779,
+        "session_sha256": "43b00beb142b84aec5b15c74154e1460c69a4c1fdd0a9c7f58a9b14d6f4c7ad0"
+      }
+    },
+    "kicad": {
+      "base": 739,
+      "guard": 739,
+      "connections": 811,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [
+        "unconnected_items"
+      ],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "haasoscope_pro_max_test",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "452e2cb4f71e2de2c2d8230c700f99a79532a504b3969c0377a89cecf2b023f2",
+    "arms": {
+      "base": {
+        "routed": 336,
+        "connections": 544,
+        "expansions": 2046280318,
+        "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      "1": {
+        "routed": 336,
+        "connections": 544,
+        "expansions": 2046280318,
+        "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      },
+      "4": {
+        "routed": 336,
+        "connections": 544,
+        "expansions": 2046280318,
+        "session_sha256": "ff710888e50cec55509869ceb05a91d4ac98cd5885fbc266e94577022d29b35f"
+      }
+    },
+    "kicad": {
+      "base": 336,
+      "guard": 336,
+      "connections": 544,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [
+        "unconnected_items"
+      ],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "lvds_converter_dualclk",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "9345c1490b399ba0454b234abf7f58912fed46e3d429c2b3b0fef8943344697b",
+    "arms": {
+      "base": {
+        "routed": 54,
+        "connections": 54,
+        "expansions": 1547820,
+        "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      "1": {
+        "routed": 54,
+        "connections": 54,
+        "expansions": 1547820,
+        "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      },
+      "4": {
+        "routed": 54,
+        "connections": 54,
+        "expansions": 1547820,
+        "session_sha256": "8f4493e169730e9d9627551d21bb52fb9d9a0e260dc21c524ce62c7498c8a15a"
+      }
+    },
+    "kicad": {
+      "base": 54,
+      "guard": 54,
+      "connections": 54,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "orangecrab_ext_pll",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "d009f11c76772db1e1832d2172eb9db0013636fb0a8d7c552e614ea2f017cf6a",
+    "arms": {
+      "base": {
+        "routed": 547,
+        "connections": 740,
+        "expansions": 220780953,
+        "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      "1": {
+        "routed": 547,
+        "connections": 740,
+        "expansions": 220780953,
+        "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      },
+      "4": {
+        "routed": 547,
+        "connections": 740,
+        "expansions": 220780953,
+        "session_sha256": "8a41b844722e01f4c08e53fc6dbdfa3778823b4db996770377979dbafac74422"
+      }
+    },
+    "kicad": {
+      "base": 542,
+      "guard": 542,
+      "connections": 735,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [
+        "unconnected_items"
+      ],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "qfn_csi_underpad_diff",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "ef6f4d448d7179e9b5b76f937751b90c324fbefd37c7fe5e39668218e1887b2c",
+    "arms": {
+      "base": {
+        "routed": 4,
+        "connections": 4,
+        "expansions": 1511886,
+        "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      "1": {
+        "routed": 4,
+        "connections": 4,
+        "expansions": 1511886,
+        "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      },
+      "4": {
+        "routed": 4,
+        "connections": 4,
+        "expansions": 1511886,
+        "session_sha256": "83f91e23ce3360f2491a458134218423978f507b4e5ad52cccdea36f43354edc"
+      }
+    },
+    "kicad": {
+      "base": 4,
+      "guard": 4,
+      "connections": 4,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "qfn_diffpair_escape",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "0758f40be7564e3efd05830763a811649d07fad1dfe6beff14d79adefe0e7ae8",
+    "arms": {
+      "base": {
+        "routed": 1,
+        "connections": 1,
+        "expansions": 4,
+        "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      "1": {
+        "routed": 1,
+        "connections": 1,
+        "expansions": 4,
+        "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      },
+      "4": {
+        "routed": 1,
+        "connections": 1,
+        "expansions": 4,
+        "session_sha256": "fc071c4d42d217e474475a4ed256bc1246602557e92465888d8aed587e6a9489"
+      }
+    },
+    "kicad": {
+      "base": 1,
+      "guard": 1,
+      "connections": 1,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "qfn_interior_pads",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "468c8537c005997eb52c85185942915c9d0858bd74488ad8b4b7f2b82ea9a3bd",
+    "arms": {
+      "base": {
+        "routed": 3,
+        "connections": 3,
+        "expansions": 38,
+        "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      "1": {
+        "routed": 3,
+        "connections": 3,
+        "expansions": 38,
+        "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      },
+      "4": {
+        "routed": 3,
+        "connections": 3,
+        "expansions": 38,
+        "session_sha256": "8dc7bf63837fe4a92a35c8a8beb6b98e4aa031ab8f50d8e3d7cb527765e9d4b9"
+      }
+    },
+    "kicad": {
+      "base": 3,
+      "guard": 3,
+      "connections": 3,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "qfn_underpad_coupling",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "93adfd0f723f14c0c071ed836ce1ec80a5c201bb456b87ca166a5609cf950a61",
+    "arms": {
+      "base": {
+        "routed": 0,
+        "connections": 0,
+        "expansions": 0,
+        "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      "1": {
+        "routed": 0,
+        "connections": 0,
+        "expansions": 0,
+        "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      },
+      "4": {
+        "routed": 0,
+        "connections": 0,
+        "expansions": 0,
+        "session_sha256": "36097d1896f2e6a71f23eb783390a9502bae3cda5d6c2d2fecb8ae4bf4db1770"
+      }
+    },
+    "kicad": {
+      "base": 0,
+      "guard": 0,
+      "connections": 0,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "rp2350_fpga_eensy_prePlane",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "902519b83c54a5c20da930f7f99a910acf97a4b234674039d4733593c473267d",
+    "arms": {
+      "base": {
+        "routed": 193,
+        "connections": 241,
+        "expansions": 98788999,
+        "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      "1": {
+        "routed": 193,
+        "connections": 241,
+        "expansions": 98788999,
+        "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      },
+      "4": {
+        "routed": 193,
+        "connections": 241,
+        "expansions": 98788999,
+        "session_sha256": "edec6f97ff12070bef98831f73b9ee48655aa22f377a7e38fd5c460e2ab41410"
+      }
+    },
+    "kicad": {
+      "base": 179,
+      "guard": 179,
+      "connections": 227,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "sonde_u",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "998953a89d77b49d7d5641d1b440fd22b9cc71b3bad1fec3ddbebce96cc55f91",
+    "arms": {
+      "base": {
+        "routed": 66,
+        "connections": 66,
+        "expansions": 1221785,
+        "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      "1": {
+        "routed": 66,
+        "connections": 66,
+        "expansions": 1221785,
+        "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      },
+      "4": {
+        "routed": 66,
+        "connections": 66,
+        "expansions": 1221785,
+        "session_sha256": "314c0e8d05f116f32c562cfd750d039b8a2e46aa558ea1aedb876acf60fa2a1c"
+      }
+    },
+    "kicad": {
+      "base": 66,
+      "guard": 66,
+      "connections": 66,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "splitflap_driver",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "05e594c5b6dbdf1e24d62ecc38b632b0192683bc3bd35ced0a87695795dc09e2",
+    "arms": {
+      "base": {
+        "routed": 201,
+        "connections": 201,
+        "expansions": 9764432,
+        "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      "1": {
+        "routed": 201,
+        "connections": 201,
+        "expansions": 9764432,
+        "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      },
+      "4": {
+        "routed": 201,
+        "connections": 201,
+        "expansions": 9764432,
+        "session_sha256": "b2b6f69af4c7db18c74f09c47514a8746a9b785edde4765ea2dcbe35e41ca438"
+      }
+    },
+    "kicad": {
+      "base": 201,
+      "guard": 201,
+      "connections": 201,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "tigard",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "ceb6568f584487d171e5bc2b6207b7743fa1acebb2b99426d81d77af4bde4c13",
+    "arms": {
+      "base": {
+        "routed": 311,
+        "connections": 311,
+        "expansions": 16395620,
+        "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      "1": {
+        "routed": 311,
+        "connections": 311,
+        "expansions": 16395620,
+        "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      },
+      "4": {
+        "routed": 311,
+        "connections": 311,
+        "expansions": 16395620,
+        "session_sha256": "44731192382d98601652b55e49cd2f7bfec791805bd91e08b2e3643e5f5f979c"
+      }
+    },
+    "kicad": {
+      "base": 290,
+      "guard": 290,
+      "connections": 290,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "ulx3s",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "ce9f188d04930f798fb343c2304649416317d106417c9573c174f1c4df025f61",
+    "arms": {
+      "base": {
+        "routed": 693,
+        "connections": 831,
+        "expansions": 502891487,
+        "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      "1": {
+        "routed": 693,
+        "connections": 831,
+        "expansions": 502891487,
+        "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      },
+      "4": {
+        "routed": 693,
+        "connections": 831,
+        "expansions": 502891487,
+        "session_sha256": "151d6b499988643bae34ba44378c1beb72552dec11bc9376f2813cf5ecbaa479"
+      }
+    },
+    "kicad": {
+      "base": 689,
+      "guard": 689,
+      "connections": 827,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [
+        "unconnected_items"
+      ],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  },
+  {
+    "board": "watchy",
+    "suite": "krt",
+    "keep_pours": false,
+    "rules": [],
+    "canonical_dsn_sha256": "6aa658a694f09f9fecb5d5a75cf26059c4bd46c9956d2f8cda8ca81674545c31",
+    "arms": {
+      "base": {
+        "routed": 178,
+        "connections": 192,
+        "expansions": 7190299,
+        "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      "1": {
+        "routed": 178,
+        "connections": 192,
+        "expansions": 7190299,
+        "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      },
+      "4": {
+        "routed": 178,
+        "connections": 192,
+        "expansions": 7190299,
+        "session_sha256": "178cec1a3b3d28434b67c1b082b2ced017f5a45ab5017620cef128b036f79a49"
+      }
+    },
+    "kicad": {
+      "base": 178,
+      "guard": 178,
+      "connections": 192,
+      "new_vs_routed_base": [],
+      "routed_comparison": "clean",
+      "input_caps": [],
+      "new_vs_stripped": {},
+      "installed_library_table": true
+    }
+  }
+]

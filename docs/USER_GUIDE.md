@@ -4074,6 +4074,43 @@ without routing, use `hyperroute --plan plan.json --save-plan copy.json`.
 Specify `--plan` only once. Run pair inspection, standalone length matching and
 placement in separate commands.
 
+### Protect power layers
+
+Set the layer type to `power` in KiCad. Check the layer names after export.
+The router protects inner power layers automatically. On some two-layer
+boards, an outer power layer also carries signal tracks. The router keeps
+that layer available and gives its name in the report under `notes`.
+
+To protect outer power layers, select **Protect Outer Power Layers** in
+the GUI, use `--protect-outer-power-layers`, or set
+`"protect_outer_power_layers": true` at the top level of the routing plan.
+A value of `false` in the plan does not cancel the command-line flag.
+
+An input pour permits its own net on that layer. A teardrop or a net name
+such as `GND_SENSE` gives no permission. A via can cross a protected plane
+if it meets the clearance rules.
+
+To permit one more net, use a pipeline plan such as this one.
+
+```json
+{
+  "schema_version": 1,
+  "power_layer_allowlist": ["DATA:In2.Cu"],
+  "stages": [{"stage": "route"}, {"stage": "verify"}]
+}
+```
+
+Use the exact net name and layer name. Use the session name if the layer has
+a custom name. The last colon separates the names. A pattern or a class rule
+cannot give permission. Use `--plan` to run the plan. The IPC plugin plan
+format cannot store this list or the outer layer protection setting.
+
+The router reports each skipped power layer and the number of nets without
+permission in `notes`. Check the open nets before you apply a session.
+A protected layer can remove the last available path.
+
+### Set up the board and the session
+
 For pairs, length matching or teardrops, export the DSN from the same board before you add tracks.
 Use the same copper layer order, pad references, pad numbers and nets. Keep the project
 and custom rule files beside the PCB. Specify separate output paths.

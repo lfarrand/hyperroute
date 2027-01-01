@@ -280,6 +280,8 @@ struct RoutingPlan {
     bool fail_fast = false;
     std::vector<PlanStage> stages;
     std::optional<FabTier> fab_tier;  // Explicit "none" requires strict sizes.
+    bool protect_outer_power_layers = false;  // Always protect inner power layers.
+    std::vector<std::string> power_layer_allowlist;  // Exact NET:LAYER grants for automatic tracks.
     std::vector<std::string> no_neckdown_classes;
     std::vector<ProtectedArea> protected_areas;
     std::vector<PinConstraint> pin_constraints;

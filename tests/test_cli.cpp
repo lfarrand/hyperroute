@@ -104,6 +104,41 @@ detail::JsonValue query_json(const Run& run) {
 }
 }  // namespace
 
+TEST_CASE("An outer power layer needs an explicit protection request", "[cli][power_guard]") {
+    TempDir t;
+    auto dsn = good_dsn();
+    dsn.replace(dsn.find("type signal"), 11, "type power");
+    const auto input = t.file("outer.dsn", dsn);
+    const auto session = t.at("outer.ses");
+    const auto report = t.at("outer.json");
+    const auto saved = t.at("saved.json");
+    const auto route = [&](std::vector<std::string> args, bool protect, bool front) {
+        args.insert(args.end(), {"--input", input, "--output", session, "--report", report, "--save-plan", saved});
+        const auto run = cli(args);
+        INFO(run.err);
+        REQUIRE(run.code == kExitOk);
+        const auto plan = parse_routing_plan_json(read_file(saved));
+        REQUIRE(plan.ok);
+        CHECK(plan.plan.protect_outer_power_layers == protect);
+        const auto bytes = read_file(session);
+        CHECK((bytes.find("(path F.Cu ") != std::string::npos) == front);
+        CHECK((bytes.find("(path B.Cu ") != std::string::npos) != front);
+        const auto notes = read_file(report);
+        CHECK((notes.find("outer power layer F.Cu") != std::string::npos) != protect);
+        CHECK((notes.find("--protect-outer-power-layers") != std::string::npos) != protect);
+        return bytes;
+    };
+    const auto one = route({"--threads", "1"}, false, true);
+    CHECK(route({"--threads", "4"}, false, true) == one);
+    route({"--protect-outer-power-layers"}, true, false);
+    const auto plan = t.file("guard.json", R"({"schema_version":1,"protect_outer_power_layers":true,
+        "stages":[{"stage":"route"},{"stage":"verify"}]})");
+    route({"--plan", plan}, true, false);
+    const auto grant = t.file("grant.json", R"({"schema_version":1,"protect_outer_power_layers":false,
+        "power_layer_allowlist":["A:F.Cu"],"stages":[{"stage":"route"},{"stage":"verify"}]})");
+    route({"--plan", grant, "--protect-outer-power-layers"}, true, true);
+}
+
 TEST_CASE("cli: a point query measures the track gap on the selected layer", "[cli][coordinate-query]") {
     TempDir t;
     krtest::BoardSpec s;

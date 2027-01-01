@@ -1444,6 +1444,11 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
     os << "]";
     os << ", \"no_neckdown_classes\": ";
     write_string_array(os, opt.no_neckdown_classes);
+    if (opt.protect_outer_power_layers) os << ", \"protect_outer_power_layers\": true";
+    if (!opt.power_layer_allowlist.empty()) {
+        os << ", \"power_layer_allowlist\": ";
+        write_string_array(os, sorted_copy(opt.power_layer_allowlist));
+    }
     os << ", \"normalize_existing\": " << (ctx.normalize_existing ? "true" : "false");
     os << ", \"obstacle_zones\": " << (opt.obstacle_zones ? "true" : "false");
     os << ", \"only_nets\": ";
