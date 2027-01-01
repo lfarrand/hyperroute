@@ -9,14 +9,17 @@ layout(std430,binding=1) readonly buffer Normals { vec4 normals[]; };
 layout(std430,binding=2) readonly buffer Textures { uint texels[]; };
 layout(std430,binding=3) buffer Pixels { vec4 pixels[]; };
 layout(push_constant) uniform Batch {uint first; uint count;} batch;
-struct Hit {float t; uint id;};
+struct Hit {float t; uint id; float u; float v;};
 Hit closest(vec3 o,vec3 d,float limit){
     rayQueryEXT query;
     rayQueryInitializeEXT(query,scene,gl_RayFlagsOpaqueEXT,255,o,0.04,d,limit);
     while(rayQueryProceedEXT(query)) {}
-    if(rayQueryGetIntersectionTypeEXT(query,true)==gl_RayQueryCommittedIntersectionTriangleEXT)
-        return Hit(rayQueryGetIntersectionTEXT(query,true),rayQueryGetIntersectionPrimitiveIndexEXT(query,true));
-    return Hit(limit,0xffffffffu);
+    if(rayQueryGetIntersectionTypeEXT(query,true)==gl_RayQueryCommittedIntersectionTriangleEXT) {
+        vec2 uv=rayQueryGetIntersectionBarycentricsEXT(query,true);
+        return Hit(rayQueryGetIntersectionTEXT(query,true),rayQueryGetIntersectionPrimitiveIndexEXT(query,true),
+                   uv.x,uv.y);
+    }
+    return Hit(limit,0xffffffffu,0,0);
 }
 // Compile the same camera, BSDF, MIS and sampling kernel as the reference.
 #define KR_SHADER

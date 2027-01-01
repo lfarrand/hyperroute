@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 #include "kr/studio_pcb_surface_baker.hpp"
+#include "kr/studio_component_pbr.hpp"
 #include <optional>
 
 namespace kr::studio {
@@ -38,5 +39,6 @@ struct Frame {
 Ray camera_ray(const Settings&, unsigned pixel, unsigned pass);
 Settings studio_setup(const Board&, unsigned width, unsigned height);
 // Invalid inputs throw. GPU failures return an empty frame with an error.
-Frame render(const Board&, const Settings&);
+Frame render(const Board&, const Settings&, const StudioParts& parts = {});
+Frame render_pcb(const KiCadPcb&, const Settings&, const StudioModelRoots& roots = {});
 } // namespace kr::studio

@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-#include "kr/studio_gpu_path_tracer.hpp"
+#include "kr/studio_component_pbr.hpp"
 
 #include "board_shapes.hpp"
 #include "kr/gui_xray_view.hpp"
@@ -35,6 +35,7 @@ V max(V a, V b) { return {max(a.x, b.x), max(a.y, b.y), max(a.z, b.z)}; }
 // clang-format off
 #define KR_DEVICE
 #define KR_THREAD
+#define KR_SCENE const Node*
 #define KR_STUDIO_CODE(name, ...) __VA_ARGS__ [[maybe_unused]] constexpr char name[] = #__VA_ARGS__;
 
 KR_STUDIO_CODE(layout_code,
@@ -43,9 +44,10 @@ struct Node {
     uint skip, first, count, pad;
 };
 struct Triangle {
-    V a, ab, ac, colour;
-    float metalness, roughness;
-    uint material, pad;
+    V a, ab, ac, colour, n0, n1, n2;
+    float metalness, roughness, reflectance, transmission;
+    uint material;
+    float coat;
 };
 struct Params {
     V centre, right, down, eye;
@@ -61,7 +63,7 @@ struct Hit {
 };
 )
 
-static_assert(sizeof(Node) == 48 && sizeof(Triangle) == 80 && sizeof(Params) == 128);
+static_assert(sizeof(Node) == 48 && sizeof(Triangle) == 144 && sizeof(Params) == 128);
 
 KR_STUDIO_CODE(trace_code,
 float random01(KR_THREAD Word& state) {
@@ -79,6 +81,12 @@ V disk(KR_THREAD Word& state) {
 }
 
 float inverse(float x) { return abs(x) < 1e-18f ? 1e18f : 1.0f/x; }
+
+V shading_normal(KR_DEVICE const Triangle& f, float u, float v, V d) {
+    V n = f.n0*(1.0f-u-v) + f.n1*u + f.n2*v;
+    if (dot(n,n) < 1e-20f) n = cross(f.ab,f.ac);
+    return normalize(n) * (dot(n,d) > 0 ? -1.0f : 1.0f);
+}
 
 // Depth-first layout with an escape index for a missed subtree. No private
 // traversal stack, no stack-depth limit and no recursion on the device.
@@ -114,7 +122,7 @@ Hit trace(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
             if (v < 0 || u+v > 1) continue;
             float t = dot(f.ac,q)/det;
             if (t <= 0.01f || t >= hit.t) continue;
-            hit = Hit{normalize(cross(f.ab,f.ac)) * (det > 0 ? 1.0f : -1.0f), t, j, 0, 0};
+            hit = Hit{shading_normal(f,u,v,d), t, j, 0, 0};
         }
     }
     return hit;
@@ -132,7 +140,7 @@ float grid_distance(float x) { return abs(x-1000.0f*floor(x*0.001f+0.5f)); }
 )
 
 KR_STUDIO_CODE(sample_code,
-V sample_pixel(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
+V sample_pixel(KR_SCENE nodes, KR_DEVICE const Triangle* tris,
                Params p, uint i) {
     Word state = p.seed ^ ((Word(p.pass)<<32) | Word(i));
     float x = float(i%p.width) + random01(state) - 0.5f*float(p.width);
@@ -149,7 +157,7 @@ V sample_pixel(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
         V n = hit.normal;
         V point = o+d*hit.t;
         V base;
-        float metalness = 0, roughness = 0.75f;
+        float metalness = 0, roughness = 0.75f, f0 = 0.04f, transmit = 0, coat = 0;
         if (hit.index == 0xffffffffu) {
             float line = min(grid_distance(point.x),grid_distance(point.y));
             base = line < 25 ? V{0.20f,0.27f,0.31f} : V{0.052f,0.081f,0.11f};
@@ -158,6 +166,9 @@ V sample_pixel(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
             base = f.colour;
             metalness = f.metalness;
             roughness = f.roughness;
+            f0 = f.reflectance;
+            transmit = f.transmission;
+            coat = f.coat;
             if (f.material == 1 || (f.material == 2 && abs(n.z)>0.9f)) {
                 float t = p.transmission;
                 V mask{0.008f,0.174f,0.064f};
@@ -173,12 +184,16 @@ V sample_pixel(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
         V r = disk(state);
         V radial = tangent*r.x + bitangent*r.y;
         float grazing = 1.0f-min(1.0f,abs(dot(d,n)));
-        float f = 0.04f+0.96f*grazing*grazing*grazing*grazing*grazing;
+        float f = f0+(1.0f-f0)*grazing*grazing*grazing*grazing*grazing;
         if (random01(state) < f + (1.0f-f)*metalness) {
+            if (coat > 0 && random01(state) < coat) roughness = 0.1f;
             V h = normalize(radial*(roughness*roughness)+n*r.z);
             d = d - h*(2.0f*dot(d,h));
             if (dot(n,d)<=0) return V{0,0,0};
             if (metalness > 0) weight = weight*(base*(1.0f-f)+V{f,f,f});
+        } else if (transmit > 0 && random01(state) < transmit) {
+            weight = weight*base;
+            n = n*(-1.0f);
         } else {
             d = radial+n*r.z;
             weight = weight*base;
@@ -189,6 +204,7 @@ V sample_pixel(KR_DEVICE const Node* nodes, KR_DEVICE const Triangle* tris,
 }
 )
 #undef KR_STUDIO_CODE
+#undef KR_SCENE
 #undef KR_THREAD
 #undef KR_DEVICE
 // clang-format on
@@ -203,6 +219,8 @@ struct Finish {
     V colour;
     float metalness = 0, roughness = 0.5f;
     uint material = 0;
+    V n0{}, n1{}, n2{};
+    float reflectance = .04f, transmission = 0, coat = 0;
 };
 
 Finish finish(const Scene3DPrimitive& obj) {
@@ -231,25 +249,36 @@ template <class Emit> std::size_t model_faces(const StudioModels* models, std::s
     if (!models || !models->contains(id)) return 0;
     const auto& assembly = models->at(id);
     std::size_t count = 0;
-    for (const auto& instance : assembly.instances) {
-        const auto& mesh = assembly.prototypes.at(instance.prototype);
-        const auto& m = instance.transform;
-        auto world = [&](std::size_t index) {
-            const auto p = mesh.vertices.at(index).position_um;
-            auto row = [&](int i) { return m[i] * p.x + m[i + 1] * p.y + m[i + 2] * p.z + m[i + 3]; };
-            return Vec3{row(0), row(4), row(8)};
-        };
+    const auto& meshes = assembly.library ? *assembly.library : assembly.prototypes;
+    for (std::size_t i = 0; i < assembly.instances.size(); ++i) {
+        const auto& instance = assembly.instances[i];
+        const auto& mesh = meshes.at(instance.prototype);
         auto linear = [&](int shift) {
             float c = float((mesh.rgba >> shift) & 255) / 255.0f;
             return c * c;
         };
-        for (const auto& face : mesh.triangles) {
-            auto a = world(face[0]), b = world(face[1]), c = world(face[2]);
-            auto normal = cross(narrow(b) - narrow(a), narrow(c) - narrow(a));
-            if (dot(normal, normal) == 0) continue;
-            emit(a, b, c, Finish{{linear(24), linear(16), linear(8)}});
-            ++count;
+        Finish f{{linear(24), linear(16), linear(8)}};
+        if (!assembly.materials.empty()) {
+            const auto& m = assembly.materials.at(i);
+            f.colour = narrow(studio_math::add(m.base_rgb, studio_math::mul(m.subsurface_tint, .18)));
+            f.metalness = float(m.metalness);
+            f.roughness = float(m.roughness);
+            double r = (m.ior - 1) / (m.ior + 1);
+            f.reflectance = float(r * r);
+            f.transmission = float(m.transmission);
+            f.coat = float(m.clearcoat);
         }
+        studio_faces(mesh, instance.transform, [&](const StudioFace& face) {
+            auto [a, b, c] = face;
+            auto p = narrow(a.position_um);
+            auto normal = cross(narrow(b.position_um) - p, narrow(c.position_um) - p);
+            if (dot(normal, normal) == 0) return;
+            f.n0 = narrow(a.normal);
+            f.n1 = narrow(b.normal);
+            f.n2 = narrow(c.normal);
+            emit(a.position_um, b.position_um, c.position_um, f);
+            ++count;
+        });
     }
     return count;
 }
@@ -301,7 +330,8 @@ struct Index {
         const auto normal = cross(u, w);
         if (tris.size() >= 10000000) throw std::length_error("Studio triangle budget exceeded");
         if (dot(normal, normal) > 0)
-            tris.push_back({v, u, w, f.colour, f.metalness, f.roughness, f.material, 0});
+            tris.push_back({v, u, w, f.colour, f.n0, f.n1, f.n2, f.metalness, f.roughness,
+                            f.reflectance, f.transmission, f.material, f.coat});
     }
 
     void extrude(const Scene3DPrimitive& obj) {
@@ -438,10 +468,15 @@ struct Backend {
         if (!index.tris.empty() && !index.build(0, uint(index.tris.size()), cancel)) return false;
 #ifdef __APPLE__
         if (!options.cpu_reference) {
-            std::string source = std::string(layout_code) + trace_code + sample_code;
+            std::string source = std::string(layout_code) + trace_code;
+            std::vector<V> vertices;
+            vertices.reserve(3 * index.tris.size());
+            for (const auto& t : index.tris)
+                vertices.insert(vertices.end(), {t.a, t.a + t.ab, t.a + t.ac});
             dispatch = studio_detail::make_metal_dispatch(
-                source.c_str(), std::as_bytes(std::span(index.nodes)),
-                std::as_bytes(std::span(index.tris)), options.tile_pixels);
+                source.c_str(), sample_code, std::as_bytes(std::span(index.nodes)),
+                std::as_bytes(std::span(index.tris)), std::as_bytes(std::span(vertices)), options.tile_pixels);
+            std::vector<Triangle>().swap(index.tris);
             if (!dispatch) return false;
         }
 #endif
@@ -575,8 +610,11 @@ Scene3DGeometry enrich_scene_with_component_meshes(const Scene3DGeometry& scene,
     for (auto& obj : out.primitives) {
         if (obj.selection.kind == GuiPcbKind::Pad || obj.selection.kind == GuiPcbKind::Via) {
             // Keep exposed metal just above tracks and pours on the same layer.
-            obj.bounds_um.min.z -= 4;
-            obj.bounds_um.max.z += 4;
+            // Keep the pad surface at the base of the solder joint.
+            if (obj.selection.kind == GuiPcbKind::Via) {
+                obj.bounds_um.min.z -= 4;
+                obj.bounds_um.max.z += 4;
+            }
             out.board_bounds_um.merge(obj.bounds_um);
         }
         if (obj.selection.kind == GuiPcbKind::Edge && placement && placement->outlines.size() == 1) {

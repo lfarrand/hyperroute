@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/project_view_only.hpp"
-#include "kr/studio_gpu_path_tracer.hpp"
+#include "kr/studio_component_pbr.hpp"
 #include "kr/gui_xray_view.hpp"
 #include "kr/placement_io.hpp"
 #include "kr/cli.hpp"
@@ -4094,17 +4094,26 @@ static int run_studio(const std::vector<std::string>& args, std::ostream& out, s
         auto board = read_kicad_pcb(design->board, UnknownBoardToken::Preserve);
         auto placement = extract_placement_board(board);
         auto heights = resolve_part_heights(board, placement, {});
+        StudioModelRoots roots;
+        roots.project = std::filesystem::absolute(input).parent_path();
+        auto parts = studio_load_parts(board, roots);
+        StudioGpuOptions options;
+        options.models = std::make_shared<StudioModels>(std::move(parts).take_models());
         StudioMeshReport report;
-        auto geometry = std::make_shared<Scene3DGeometry>(
-            enrich_scene_with_component_meshes(scene, report, &placement, &heights, nullptr, &board));
-        StudioRenderer renderer(make_studio_gpu_backend());
+        auto geometry = std::make_shared<Scene3DGeometry>(enrich_scene_with_component_meshes(
+            scene, report, &placement, &heights, options.models.get(), &board));
+        auto device = make_studio_gpu_backend(options);
+        options.cpu_reference = true;
+        options.cpu_threads = std::thread::hardware_concurrency();
+        StudioRenderer renderer(std::move(device), {}, make_studio_gpu_backend(options));
         renderer.submit(geometry, s);
         StudioProgress status;
         while ((status = renderer.progress()).busy)
             std::this_thread::sleep_for(std::chrono::milliseconds(10));
         if (!status.frame) throw std::runtime_error(status.error);
         write_studio_still(*status.frame, output);
-        out << "fallback_body_count=" << report.fallback_body_count << '\n';
+        out << "loaded_models=" << parts.loaded << " solder_joints=" << parts.joints << '\n';
+        out << "fallback_body_count=" << report.fallback_body_count + parts.fallback << '\n';
         return 0;
     } catch (const std::exception& e) {
         err << "error: studio render failed: " << e.what() << '\n';

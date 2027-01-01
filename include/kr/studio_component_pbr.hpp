@@ -5,14 +5,6 @@
 #include <cmath>
 
 namespace kr {
-enum class StudioSurface { Nylon, Cream, Steel, Ceramic, Lens, Epoxy, Ferrite, Etch, Solder, Mask };
-struct StudioOptics {
-    StudioSurface surface = StudioSurface::Nylon;
-    Vec3 base_rgb{.026, .028, .032};
-    double metalness = 0, roughness = .48, clearcoat = 0;
-    Vec3 subsurface_tint{};
-    double ior = 1.52, transmission = 0;
-};
 StudioOptics studio_optics(StudioSurface surface);
 Vec3 studio_interpolate(Vec3 a, Vec3 b, Vec3 c, double u, double v);
 // Splits indexed corners where needed. Authored nonzero normals take precedence.
@@ -35,8 +27,14 @@ struct StudioParts {
     void place(std::size_t prototype, const StepTransform& transform, StudioOptics material,
                std::size_t footprint);
     StudioModels models() const;
+    StudioModels take_models() &&;
 };
 StudioParts studio_load_parts(const KiCadPcb& board, const StudioModelRoots& roots = {});
+
+// Apply the inverse transpose to each corner. Normalize after interpolation.
+std::array<Vec3, 3> studio_normal_matrix(const StepTransform& transform);
+using StudioFace = std::array<StepVertex, 3>;
+void studio_faces(const StepMesh&, const StepTransform&, const std::function<void(const StudioFace&)>&);
 
 namespace studio_math {
 inline Vec3 add(Vec3 a, Vec3 b) { return {a.x + b.x, a.y + b.y, a.z + b.z}; }
