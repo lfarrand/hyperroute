@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_options.hpp"
+#include "kr/layer_direction_profile.hpp"
 #include "gui_runner.hpp"
 
 #include <algorithm>
@@ -409,6 +410,12 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("widen_kept", "--widen-kept", "Widen Kept Segments", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
             .adv().unit("um").hint("+5V=600")
             .desc("Widen kept and routed segments on NET up to UM without moving endpoints."));
+    add(SpecBuilder("layer_dir", "--layer-dir", "Preferred Layer Directions", C::RoutingSearch, "Negotiation Engine", T::RepeatableList)
+            .hint("F.Cu=H")
+            .desc("Set H, V, 45, 135 or ANY for each physical copper layer."));
+    add(SpecBuilder("router_profile", "--router-profile", "Project Router Profile", C::RoutingSearch, "Negotiation Engine", T::FilePath)
+            .filter("Router Profile JSON (*.json)").hint("board.router.json")
+            .desc("Load via weights, off-axis costs, layer avoidance and directions."));
     add(SpecBuilder("layer_cost", "--layer-cost", "Per-Layer Cost Multipliers", C::RoutingSearch, "Design Rules & Escalation", T::RepeatableList)
             .adv().hint("In1.Cu:4.0")
             .desc("Scale planar routing cost on a copper layer using LAYER:MULT (finite MULT > 0)."));
@@ -1747,6 +1754,13 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
             if (eq == std::string::npos || eq == 0 || !parse_double_strict(entry.substr(eq + 1), num) || num <= 0.0) {
                 add_err(eq_id, spec->flag + " entry '" + entry + "' must use NAME=POSITIVE_UM format");
             }
+        }
+    }
+    for (const auto& entry : state.value("layer_dir").list_val) {
+        try {
+            LayerDirectionProfile::project().set_direction(entry);
+        } catch (const std::invalid_argument& e) {
+            add_err("layer_dir", "--layer-dir " + entry + ": " + e.what());
         }
     }
     for (const auto& entry : state.value("layer_cost").list_val) {

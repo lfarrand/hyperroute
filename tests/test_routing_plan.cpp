@@ -6884,3 +6884,108 @@ TEST_CASE("Item 92 RoutingPlanRunner forwards bus_corridors and User.* guide pol
     REQUIRE(rep.stages.size() == 1);
     CHECK(rep.stages[0].executed);
 }
+
+TEST_CASE("The grid follows physical layer directions in both thread modes", "[routing_plan][item909]") {
+    struct Channel {
+        const char* preferred;
+        const char* other;
+        int dx, dy;
+    };
+    for (const auto& channel : {Channel{"H", "V", 1, 0}, Channel{"V", "H", 0, 1},
+                                Channel{"45", "135", 1, 1}, Channel{"135", "45", -1, 1},
+                                Channel{"ANY", "V", 1, 0}}) {
+        CAPTURE(channel.preferred);
+        BoardSpec spec;
+        spec.w = spec.h = 20000;
+        const double dx = 6000.0 * channel.dx, dy = 6000.0 * channel.dy;
+        spec.comps = {{"TP1", "A", 10000 - dx, 10000 - dy}, {"TP1", "B", 10000 + dx, 10000 + dy}};
+        spec.nets = {{"SIG", {"A-1", "B-1"}}};
+        const Board board = read_dsn(make_dsn(spec));
+        for (int preferred : {0, 1}) {
+            CAPTURE(preferred);
+            RouterOptions options;
+            options.threads = 1;
+            options.grid_um = 200;
+            options.global_route = true;
+            options.global_min_cells = 1;
+            if (std::string_view(channel.preferred) == "ANY") options.layer_direction_cost = 3;
+            options.router_profile = LayerDirectionProfile::project();
+            options.router_profile->set_direction(layer_name(preferred, 2) + "=" + channel.preferred);
+            options.router_profile->set_direction(layer_name(1 - preferred, 2) + "=" + channel.other);
+            const auto result = route_board(board, options);
+            REQUIRE(verify_routes(board, result, options).empty());
+            REQUIRE(copper_connected(board, result, 0));
+            double aligned = 0;
+            for (const auto& wire : result.nets[0].wires) {
+                REQUIRE(wire.layer == preferred);
+                for (std::size_t i = 1; i < wire.pts.size(); ++i) {
+                    const auto step = wire.pts[i] - wire.pts[i - 1];
+                    if (step.x * channel.dy == step.y * channel.dx) aligned += std::hypot(step.x, step.y);
+                }
+            }
+            CHECK(aligned > 0.9 * std::hypot(2 * dx, 2 * dy));
+            options.threads = 4;
+            const auto parallel = route_board(board, options);
+            CHECK(render_ses(board, result) == render_ses(board, parallel));
+            CHECK(result.expansions == parallel.expansions);
+        }
+    }
+}
+
+TEST_CASE("A saved project profile changes the route and rejects absent copper", "[routing_plan][item909]") {
+    BoardSpec spec;
+    spec.layers = 4;
+    spec.comps = {{"TP1", "A", 4000, 5000}, {"TP1", "B", 16000, 5000}};
+    spec.nets = {{"SIG", {"A-1", "B-1"}}};
+    const auto board = read_dsn(make_dsn(spec));
+    auto plan = make_default_autoroute_plan();
+    plan.stages.resize(1);
+    const auto initial = RoutingPlanRunner().run(board, plan);
+    REQUIRE(initial.ok);
+    plan.router_profile = LayerDirectionProfile::project(R"({
+        "via_weight":1.25, "off_axis_penalty":2,
+        "avoidance":{"F.Cu":5,"In2.Cu":4,"B.Cu":3},
+        "directions":{"In1.Cu":"H"}
+    })");
+    const auto parsed = parse_routing_plan_json(serialize_routing_plan_json(plan));
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.plan == plan);
+    const auto report = RoutingPlanRunner().run(board, parsed.plan);
+    REQUIRE(report.ok);
+    REQUIRE(copper_connected(board, report.result, 0));
+    REQUIRE(verify_routes(board, report.result, {}).empty());
+    REQUIRE_FALSE(report.result.nets[0].wires.empty());
+    for (const auto& wire : report.result.nets[0].wires) CHECK(wire.layer == 1);
+    CHECK(render_ses(board, initial.result) != render_ses(board, report.result));
+    CHECK_THROWS_AS(serialize_plugin_routing_plan_json(plan), std::invalid_argument);
+    RouterOptions options;
+    options.router_profile = plan.router_profile;
+    CHECK_THROWS_AS(serialize_plugin_routing_plan_json(make_default_autoroute_plan(), options), std::invalid_argument);
+    const auto two = make_simple_2layer_board();
+    CHECK_THROWS_AS(route_board(two, options), std::invalid_argument);
+    CHECK(has_error_at(RoutingPlanRunner().run(two, plan).validation_errors, "router_profile"));
+    KiCadPcb pcb;
+    std::vector<PlanValidationError> errors;
+    validate_native_plan(board, plan, NativePlanInputs{pcb, {}, {}, {}}, 0, errors);
+    CHECK(has_error_at(errors, "router_profile"));
+}
+
+TEST_CASE("Plan and standalone routing profiles use one strict schema", "[routing_plan][item909]") {
+    const auto plan = serialize_routing_plan_json(make_default_autoroute_plan());
+    for (const std::string bad : {"null", "[]", R"({"speed":2})", R"({"off_axis_penalty":true})",
+                                  R"({"via_weight":0})", R"({"via_weight":101})", R"({"via_weight":1e100})",
+                                  R"({"via_weight":1,"via_weight":2})", R"({"off_axis_penalty":-1})",
+                                  R"({"off_axis_penalty":101})", R"({"avoidance":{"B.Cu":0.5}})",
+                                  R"({"avoidance":{"B.Cu":101}})", R"({"directions":{"In31.Cu":"V"}})",
+                                  R"({"directions":{"In01.Cu":"V"}})", R"({"directions":{"F.Cu":45}})",
+                                  R"({"directions":{"F.Cu":"v"}})", R"({"directions":{"F.Cu":"H "}})"}) {
+        CAPTURE(bad);
+        CHECK_THROWS_AS(LayerDirectionProfile::project(bad), std::invalid_argument);
+        CHECK_FALSE(parse_routing_plan_json("{\"router_profile\":" + bad + "," + plan.substr(1)).ok);
+    }
+    auto profile = LayerDirectionProfile::project(R"({"via_weight":0.01,"off_axis_penalty":0,"avoidance":{"B.Cu":100}})");
+    profile.bind(make_simple_2layer_board());
+    CHECK(profile.steps(1).cost[0] == 100);
+    CHECK(profile.via_cost(100) == 1);
+    CHECK_THROWS_AS(profile.via_cost(1e20), std::invalid_argument);
+}

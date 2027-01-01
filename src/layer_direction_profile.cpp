@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/layer_direction_profile.hpp"
 
+#include "kr/board.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
@@ -31,9 +32,9 @@ bool copper_name(std::string_view s) {
     return r.ec == std::errc{} && r.ptr == end && n >= 1 && n <= 30;
 }
 
-double weight(const Json& v) {
-    if (v.kind != Json::Kind::Number || v.num_val < 0 || v.num_val > std::numeric_limits<float>::max())
-        throw std::invalid_argument("expected a finite nonnegative routing weight");
+double weight(const Json& v, double minimum, const std::string& field) {
+    if (v.kind != Json::Kind::Number || !std::isfinite(v.num_val) || v.num_val < minimum || v.num_val > 100)
+        throw std::invalid_argument(field + " must be a number from " + std::to_string(minimum) + " to 100");
     return v.num_val;
 }
 
@@ -46,7 +47,7 @@ std::string decimal(double value) {
 }  // namespace
 
 void LayerDirectionProfile::check_layer(const std::string& name) const {
-    if (std::find(layers_.begin(), layers_.end(), name) == layers_.end())
+    if (!copper_name(name) || (!layers_.empty() && std::count(layers_.begin(), layers_.end(), name) != 1))
         throw std::invalid_argument("unknown copper layer: " + name);
 }
 
@@ -56,18 +57,45 @@ LayerDirectionProfile::LayerDirectionProfile(std::vector<std::string> copper, st
     if (layers_.empty()) throw std::invalid_argument("empty stack");
     for (const auto& layer : layers_)
         if (!copper_name(layer) || !seen.insert(layer).second) throw std::invalid_argument("invalid copper stack");
+    read_json(json);
+}
+
+LayerDirectionProfile LayerDirectionProfile::project(std::string_view json) {
+    LayerDirectionProfile profile;
+    profile.read_json(json);
+    return profile;
+}
+
+void LayerDirectionProfile::bind(const Board& board) {
+    std::vector<std::string> names;
+    for (const auto& layer : board.layers) names.push_back(layer.name);
+    bind(names);
+}
+
+void LayerDirectionProfile::bind(const std::vector<std::string>& copper) {
+    if (copper.empty()) throw std::invalid_argument("empty copper stack");
+    auto require_layer = [&](const std::string& name) {
+        if (std::count(copper.begin(), copper.end(), name) != 1)
+            throw std::invalid_argument("unknown or ambiguous copper layer: " + name);
+    };
+    for (const auto& entry : directions_) require_layer(entry.first);
+    for (const auto& entry : avoidance_) require_layer(entry.first);
+    layers_ = copper;
+}
+
+void LayerDirectionProfile::read_json(std::string_view json) {
     Json root;
     std::string error;
     if (!detail::StrictJsonParser(json).parse(root, error)) throw std::invalid_argument(error);
     if (root.kind != Json::Kind::Object) throw std::invalid_argument("expected routing profile object");
     for (const auto& [key, value] : root.obj_val) {
-        if (key == "via_weight") via_weight_ = weight(value);
-        else if (key == "off_axis_penalty") penalty_ = weight(value);
+        if (key == "via_weight") via_weight_ = weight(value, 0.01, key);
+        else if (key == "off_axis_penalty") penalty_ = weight(value, 0, key);
         else if ((key == "directions" || key == "avoidance") && value.kind == Json::Kind::Object) {
             for (const auto& [name, v] : value.obj_val) {
                 check_layer(name);
                 if (key == "directions") directions_[name] = axis_of(v.str_val);
-                else avoidance_[name] = weight(v);
+                else avoidance_[name] = weight(v, 1, "avoidance." + name);
             }
         } else throw std::invalid_argument("invalid routing profile field: " + key);
     }
@@ -99,12 +127,12 @@ std::string LayerDirectionProfile::json() const {
 
 double LayerDirectionProfile::via_cost(double resolved_legacy_cost) const {
     const double cost = via_weight_ * resolved_legacy_cost;
-    if (!std::isfinite(cost) || resolved_legacy_cost < 0) throw std::invalid_argument("invalid via cost");
+    if (!std::isfinite(cost) || cost > std::numeric_limits<int>::max() / 8 || resolved_legacy_cost < 0) throw std::invalid_argument("invalid via cost");
     return cost;
 }
 
 LayerSteps LayerDirectionProfile::steps(std::size_t layer, double legacy_penalty, float split_penalty,
-                                        float layer_scale) const {
+                                        float layer_scale, bool coarse) const {
     const auto& name = layers_.at(layer);
     const auto selected = directions_.find(name);
     const auto avoid = avoidance_.find(name);
@@ -112,7 +140,8 @@ LayerSteps LayerDirectionProfile::steps(std::size_t layer, double legacy_penalty
     const auto axis = custom ? selected->second : (layer % 2 ? LayerAxis::vertical : LayerAxis::horizontal);
     // An explicit direction must work even with the router's zero default.
     const double fallback = custom && legacy_penalty == 0 ? 1.0 : (layers_.size() > 1 || custom ? legacy_penalty : 0);
-    const float k = static_cast<float>(penalty_.value_or(fallback));
+    const double base = coarse && !custom && !legacy_penalty ? 0.05 : fallback;
+    const float k = static_cast<float>(penalty_.value_or(base));
     if (!std::isfinite(k) || k < 0 || split_penalty < 0 || layer_scale < 0)
         throw std::invalid_argument("invalid grid weights");
     LayerSteps result{axis, {}};

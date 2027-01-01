@@ -538,6 +538,30 @@ post-export narrow-gap recovery for sub-grid signal corridors. Trials with pours
 used more vias, closed `/X_IRQ` on `video` with zero signal opens, and added zero
 KiCad DRC errors. Check open power connections after refill.
 
+To set preferred directions, use physical copper names.
+For example, use `--layer-dir F.Cu=H --layer-dir B.Cu=V`.
+The router can cross the preferred axis to reach a pad or avoid an obstacle.
+Use `ANY` to remove the direction penalty on one layer.
+
+To keep these settings with the project, save a file such as `board.router.json`.
+
+```json
+{
+  "via_weight": 1.25,
+  "off_axis_penalty": 2,
+  "avoidance": {"B.Cu": 3},
+  "directions": {"F.Cu": "45", "B.Cu": "135"}
+}
+```
+
+```bash
+hyperroute --router-profile board.router.json --layer-dir F.Cu=H --save-plan board.plan.json
+hyperroute --input board.dsn --output board.ses --plan board.plan.json
+```
+
+The first command saves the effective profile in the plan.
+Use one profile source per run. See docs/USER_GUIDE.md for the limits.
+
 For `--dc-cases`, put these optional fields in the root JSON object.
 
 - Set `audit_pth` to true to include plated component holes in `via_currents`.
@@ -1117,6 +1141,8 @@ also skips zone refill and gives at best `needs_review`. Exit codes are 0 for
 | `--portfolio N` | 1 (off) | Opt-in deterministic parallel portfolio (plan item 78, `1..16`). Runs `N` independent deterministic routing configurations concurrently across available CPU cores (attempt 0 is always the unmodified baseline, so quality never regresses below a single run) and picks the single best legal solution by a strict total order: fewest verifier violations (`0` beats `>0`), most connections routed, fewest vias, shortest total track length, then lowest attempt index. Output is byte-identical for any `--threads` count. Per-attempt telemetry appears under `portfolio` in `--report`. |
 | `--portfolio-pareto` | off | With `--portfolio 2` through `16`, `--input`, `--output` and `--report`, include the verified alternatives in `portfolio_pareto.frontier`. The automatic session still goes to `--output`. Use a direct route without plans, placement, estimates, replay, checkpoints, power width fallback, `--require-complete` or `--swap-was-is`. |
 | `--variant-portfolio` | off | Compare the normal route with five variants that must pass verification and keep the original pad connections. All attempts share one time limit. Only the first writes session checkpoints. In `--report`, `variant_portfolio` shows each rejection, the selected route and the gap to the best clean attempt. Do not combine this option with `--portfolio` above 1, `--pass-rollback`, `--no-pass-rollback`, `--prune-unroutable`, `--parallel-astar`, `--global-route` or `--bus-lane-orders`. Do not use it with `--plan`, `--autoroute`, `--save-plan`, `--resume` or `--replay-wave`. |
+| `--layer-dir LAYER=DIR` | | Prefer `H`, `V`, `45`, `135` or `ANY` on one copper layer. Repeat for other layers. The last value for each layer wins. |
+| `--router-profile FILE` | | Load a project JSON file with via weight, off-axis penalty, avoidance multipliers and layer directions. |
 | `--layer-direction-cost N` | 0 | Extra cost, as a multiple of a step, for moving against a layer's preferred direction (even layers horizontal, odd layers vertical; diagonals pay half). |
 | `--pres-growth N` | 1.7 | Tuning flag: how fast the cost of sharing a cell grows with each negotiation pass. The tuning sweep found no setting better than the default on the demos. |
 | `--hist-increment N` | 0.5 | Tuning flag: history cost added to a cell per conflict per negotiation pass. The sweep found no better setting. |

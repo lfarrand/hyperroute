@@ -1398,6 +1398,7 @@ std::string build_native_checkpoint_options_json(const RouterOptions& opt,
            << ", \"multiplier\": " << json_double(opt.layer_cost_multipliers[i].multiplier) << "}";
     }
     os << "]";
+    if (opt.router_profile) os << ", \"router_profile\": " << opt.router_profile->json();
     os << ", \"layer_direction_cost\": " << json_double(opt.layer_direction_cost);
     os << ", \"max_expansions\": " << opt.max_expansions;
     os << ", \"max_iterations\": " << opt.max_iterations;

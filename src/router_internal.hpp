@@ -524,6 +524,7 @@ public:
     GridRouter(const Board& b, const RouterOptions& o, const RouterOptions& raw,
                const detail::EscalatedNetFloorMap* escalated_floors = nullptr)
         : input_(&b), work_(b), b_(work_), opt_(o), raw_opt_(raw) {
+        if (opt_.router_profile) opt_.router_profile->bind(b_);
         if (escalated_floors) escalated_floors_ = *escalated_floors;
         if (opt_.bus_corridors || !opt_.guide_polylines.empty()) {
             opt_.global_route = true;

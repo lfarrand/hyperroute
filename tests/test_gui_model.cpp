@@ -637,3 +637,22 @@ TEST_CASE("Studio output requires an independent render and bounded PNG", "[gui_
     state.set_string("input", "board.dsn");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
+
+TEST_CASE("GUI presets retain the project profile and layer overrides", "[gui_model][item909]") {
+    kr::GuiOptionState state;
+    state.set_string("input", "test.dsn");
+    state.set_string("output", "test.ses");
+    state.set_string("router_profile", "board.router.json");
+    state.set_list("layer_dir", {"F.Cu=45", "B.Cu=135"});
+    CHECK_FALSE(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    kr::GuiOptionState saved;
+    std::string error;
+    REQUIRE(kr::gui_parse_preset_json(kr::gui_serialize_preset_json(state), saved, error));
+    CHECK(saved.value("layer_dir").list_val == state.value("layer_dir").list_val);
+    CHECK(saved.value("router_profile").str_val == "board.router.json");
+    const auto args = kr::gui_build_cli_args(saved);
+    CHECK(std::count(args.begin(), args.end(), "--layer-dir") == 2);
+    CHECK(std::count(args.begin(), args.end(), "--router-profile") == 1);
+    state.add_list_item("layer_dir", "In0.Cu=H");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}

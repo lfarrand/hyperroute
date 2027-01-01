@@ -5748,3 +5748,40 @@ TEST_CASE("cli: removed --shove option returns usage error", "[cli][item233]") {
     CHECK(r.code == kExitUsage);
     CHECK_THAT(r.err, ContainsSubstring("--shove"));
 }
+
+TEST_CASE("cli: project router profiles persist with the last direction for each layer", "[cli][item909]") {
+    TempDir t;
+    const auto dsn = t.file("board.dsn", good_dsn());
+    const auto profile = t.file("board.router.json", R"({"via_weight":2,"off_axis_penalty":3,
+        "avoidance":{"F.Cu":4},"directions":{"B.Cu":"V","F.Cu":"H"}})");
+    const auto plan = t.at("plan.json");
+    const auto out = t.at("out.ses");
+    const auto save = cli({"--layer-dir", "B.Cu=135", "--router-profile", profile,
+                           "--layer-dir", "B.Cu=H", "--save-plan", plan});
+    INFO(save.err);
+    REQUIRE(save.code == kExitOk);
+    const auto parsed = parse_routing_plan_json(read_file(plan));
+    REQUIRE(parsed.ok);
+    REQUIRE(parsed.plan.router_profile);
+    CHECK(parsed.plan.router_profile->json() ==
+          R"({"via_weight":2,"off_axis_penalty":3,"avoidance":{"F.Cu":4},"directions":{"B.Cu":"H","F.Cu":"H"}})");
+    const auto updated = t.at("updated.json");
+    const auto route = cli({"--plan", plan, "--input", dsn, "--output", out,
+                            "--layer-dir", "F.Cu=V", "--save-plan", updated});
+    INFO(route.err);
+    REQUIRE(route.code == kExitOk);
+    CHECK_THAT(read_file(out), ContainsSubstring("(path B.Cu"));
+    CHECK_THAT(read_file(updated), ContainsSubstring(R"("F.Cu":"V")"));
+    CHECK(cli({"--plan", plan, "--router-profile", profile, "--save-plan", updated}).code == kExitUsage);
+    CHECK(cli({"--router-profile", profile, "--save-plan", profile}).code == kExitUsage);
+    CHECK(cli({"--router-profile", profile, "--router-profile", profile}).code == kExitUsage);
+    CHECK(cli({"--router-profile"}).code == kExitUsage);
+    CHECK(cli({"--layer-dir"}).code == kExitUsage);
+    CHECK(cli({"--router-profile", t.file("bad.json", R"({"bogus":1})"), "--save-plan", updated}).code == kExitUsage);
+    for (const auto* bad : {"=ANY", "F.Cu=H=V", "inner=H", "B.Cu=v", "F.Cu", "In1.Cu=45", "B.Cu=90"}) {
+        const auto failed = cli({"--input", dsn, "--output", t.at("bad.ses"), "--layer-dir", bad});
+        CHECK(failed.code == kExitUsage);
+        CHECK_FALSE(failed.err.empty());
+        CHECK_FALSE(fs::exists(t.at("bad.ses")));
+    }
+}

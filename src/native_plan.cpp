@@ -1107,6 +1107,14 @@ void validate_native_plan(const Board& board, const RoutingPlan& plan, const Nat
     const auto& pcb = inputs.pcb;
     auto reject = [&](std::string path, std::string why) { errors.push_back({std::move(path), std::move(why)}); };
     const auto layers = pcb.copper_layer_names();
+    if (plan.router_profile) {
+        try {
+            auto profile = *plan.router_profile;
+            profile.bind(layers);
+        } catch (const std::invalid_argument& e) {
+            reject("router_profile", e.what());
+        }
+    }
     if (layers.size() != board.layers.size()) {
         reject("stages", "The PCB and DSN copper layer counts differ.");
     } else {

@@ -290,6 +290,7 @@ struct RoutingPlan {
     std::vector<ProtectionCheckSpec> protection_checks;
     std::map<std::string, PassiveRailVoltage> rail_voltages;
     std::optional<PassiveMarginPlanConfig> passive_margins;
+    std::optional<LayerDirectionProfile> router_profile;
     std::vector<PdnRailTargetSpec> pdn_rails;
     std::optional<GroundJoinSpec> ground_joins;
     CopperOverlapSpec copper_overlap;

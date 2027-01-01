@@ -1747,6 +1747,7 @@ void GridRouter::choose_grid(RouteResult& res) {
     double max_dv = 0;
     for (const auto& v : b_.vias) max_dv = std::max(max_dv, v.diameter);
     via_cost_ = opt_.via_cost > 0 ? opt_.via_cost : std::max(4.0, 2.0 * (max_dv + c_def_ + sx_) / g_);
+    if (opt_.router_profile) via_cost_ = opt_.router_profile->via_cost(via_cost_);
     clearance_disks_.clear();
     clearance_disks_.push_back(make_disk_spans(0.0, g_, nx_, ny_));  // index 0: single-cell {(0, 0)}
     RouteMap<uint64_t, int> disk_by_r;
@@ -3958,6 +3959,11 @@ void GridRouter::build_dir_steps() {
                 : 0.0f;
         const float lscale = policy_.layer_cost_active ? static_cast<float>(policy_.layer_cost_scale[static_cast<std::size_t>(l)])
                                                        : 1.0f;
+        if (opt_.router_profile) {
+            const auto i = static_cast<std::size_t>(l);
+            dir_step_[i] = opt_.router_profile->steps(i, opt_.layer_direction_cost, split_pen, lscale).cost;
+            continue;
+        }
         for (int d = 0; d < 8; ++d) {
             float len = (d & 1) ? static_cast<float>(kSqrt2) : 1.0f;
             bool horizontal = kDy[d] == 0, vertical = kDx[d] == 0;
@@ -4034,7 +4040,12 @@ void GridRouter::build_global_graph() {
                 (static_cast<std::size_t>(l) < soft_plane_layer_.size() && soft_plane_layer_[static_cast<std::size_t>(l)])
                     ? 2.0f
                     : 0.0f;
-            if ((l & 1) == 0) {
+            if (opt_.router_profile) {
+                const auto i = static_cast<std::size_t>(l);
+                const auto row = opt_.router_profile->steps(i, opt_.layer_direction_cost, split_pen, 1, true);
+                gg.layer_h_cost[i] = row.cost[0];
+                gg.layer_v_cost[i] = row.cost[2];
+            } else if ((l & 1) == 0) {
                 gg.layer_h_cost[static_cast<std::size_t>(l)] = 1.0f + split_pen;
                 gg.layer_v_cost[static_cast<std::size_t>(l)] = 1.0f + dir_pen + split_pen;
             } else {

@@ -3173,6 +3173,35 @@ dangling copper removal. For a box, omit other net selection and plane options.
 Version 1 of the plugin plan cannot store either option.
 You cannot edit a protected net. Import the session in KiCad and run DRC.
 
+## Project routing costs
+
+Use `--router-profile FILE` to read a project JSON object.
+Alternatively, put that object in the top-level `router_profile` field of a version 1 routing plan.
+Use only one source. The router rejects unknown fields and duplicate JSON keys.
+
+| Optional field | Range | Effect |
+| --- | --- | --- |
+| `via_weight` | 0.01 to 100 | Multiply the automatic via cost or the value of `--via-cost`. The default is 1. |
+| `off_axis_penalty` | 0 to 100 | Add this fraction of the step cost for perpendicular travel. Add half for a 45 degree deviation. Zero disables this penalty. |
+| `avoidance` | 1 to 100 per layer | Multiply planar costs on each named layer. The default is 1. |
+| `directions` | One string per layer | Set the preferred axis to `H`, `V`, `45`, `135` or `ANY`. |
+
+Use exact copper names from `F.Cu`, `In1.Cu` through `In30.Cu` and `B.Cu`.
+The input stack must contain each named layer exactly once.
+Use canonical names in the DSN. The router does not guess layer aliases.
+In DSN coordinates, 45 degrees rises to the right. 135 degrees rises to the left.
+Both directions along the axis have the same cost. `ANY` removes the axis preference.
+
+Use `--layer-dir F.Cu=45` to override a saved direction.
+The last assignment for each layer takes priority.
+Without a profile penalty, explicit axes use the positive `--layer-direction-cost` or 1.
+Other layers keep the usual alternating axes and the usual cost.
+These costs permit departures from the preferred axis. They cannot relax clearance rules.
+
+Use `--save-plan FILE` to store the effective profile with the project.
+The GUI preset stores the profile path and the direction overrides.
+The version 1 plugin plan cannot store these settings.
+
 ## Native stages in a saved plan
 
 Use `hyperroute --save-plan plan.json` to write the default sequence. Pair routing and
