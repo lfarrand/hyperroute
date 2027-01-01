@@ -22,6 +22,8 @@ struct Em3dCheck {
     double scattering_tolerance = 0;  // Absolute, for passivity, reciprocity and imaginary DC terms.
     // For time-domain runs, require a post-drive energy envelope on each mesh.
     std::optional<double> max_end_energy_fraction;
+    // For each adjacent mesh pair, limit the absolute complex change at every port and frequency.
+    std::optional<double> delta_s_max = std::nullopt;
 };
 
 struct Em3dSample {
@@ -53,6 +55,7 @@ struct Em3dVerification {
     std::optional<double> relative_delta;
     std::vector<std::string> diagnostics;
     std::string json, html;
+    std::optional<double> max_delta_s = std::nullopt;
 };
 
 // The adapter must change only the mesh. Both calls receive the same validated cutout bytes.

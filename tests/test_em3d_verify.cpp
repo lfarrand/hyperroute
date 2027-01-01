@@ -129,6 +129,21 @@ TEST_CASE("3D EM records both meshes and accepts a delta at the declared limit",
     CHECK(f.verify().relative_delta == 0);
 }
 
+TEST_CASE("3D EM limits complex delta S on adjacent adaptive meshes", "[em3d_verify]") {
+    Fixture f;
+    f.check.delta_s_max = 0.125;
+    f.fine.samples.back().s[1][1] = {0, -0.125};
+    const auto report = f.verify();
+    CHECK(report.max_delta_s == 0.125);
+    CHECK(parse(report.json).at("max_delta_s").num_val == 0.125);
+    CHECK(parse(report.json).at("delta_s_max").num_val == 0.125);
+    // Equal transmission magnitudes can conceal a phase reversal.
+    f.fine.samples.back().s = {{0, {0, -0.75}}, {{0, -0.75}, 0}};
+    CHECK(f.verify("maximum delta S 1.5").max_delta_s == 1.5);
+    f.fine.samples.back().s.back().clear();
+    CHECK_FALSE(f.verify("square S matrix").max_delta_s);
+}
+
 TEST_CASE("3D EM blocks bad geometry, ports and limits before either launch", "[em3d_verify]") {
     Fixture f;
     int calls = 0;
@@ -151,6 +166,11 @@ TEST_CASE("3D EM blocks bad geometry, ports and limits before either launch", "[
     result = verify_em3d(pcb, f.cutout, f.check, solve);
     CHECK(result.diagnostics.size() == 4);
     CHECK(parse(result.json).at("relative_tolerance").kind == detail::JsonValue::Kind::Null);
+    f.check = Fixture{}.check;
+    for (double limit : {-0.1, 1.0, std::numeric_limits<double>::quiet_NaN()}) {
+        f.check.delta_s_max = limit;
+        CHECK(verify_em3d(pcb, request(), f.check, solve).diagnostics.at(0) == "invalid delta S limit");
+    }
     CHECK(calls == 0);
     CHECK(verify_em3d(pcb, request(), Fixture{}.check, {}).verdict == "unresolved");
 }

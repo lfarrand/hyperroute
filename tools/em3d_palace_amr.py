@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 # Copyright (C) 2026 Lee Farrand
 """Offline Palace Driven refinement, material sampling and discrete PROM validation."""
+import bisect
 import cmath
 import copy
 import csv
@@ -15,13 +16,15 @@ import em3d_palace as em
 from em3d_palace import number, require
 
 
-def curved_geo(kind, outer_mm, height_mm, inner_mm=0):
+def curved_geo(kind, outer_mm, height_mm, inner_mm=0, *, order=2, circle_points=24):
     """Exact OCC cylinders. The annulus represents a via wall or a coax dielectric."""
     require(kind in ("via", "coax", "enclosure") and 0 <= number(inner_mm) < number(outer_mm)
             and number(height_mm) > 0 and (kind == "enclosure" or inner_mm > 0), "Invalid barrel")
+    require(type(order) is int and order in (1, 2) and type(circle_points) is int and circle_points >= 8,
+            "Invalid mesh order or circle resolution")
     lines = ['SetFactory("OpenCASCADE");', 'Mesh.MshFileVersion = 2.2;',
-             'Mesh.ElementOrder = 2;', 'Mesh.HighOrderOptimize = 2;',
-             'Mesh.MinimumCirclePoints = 24;',
+             f'Mesh.ElementOrder = {order};', f'Mesh.HighOrderOptimize = {2 if order == 2 else 0};',
+             f'Mesh.MinimumCirclePoints = {circle_points};',
              f'Cylinder(1) = {{0,0,0,0,0,{height_mm},{outer_mm}}};']
     if inner_mm:
         lines += [f'Cylinder(2) = {{0,0,0,0,0,{height_mm},{inner_mm}}};',
@@ -36,46 +39,78 @@ def curved_geo(kind, outer_mm, height_mm, inner_mm=0):
     return "\n".join(lines)+"\n"
 
 
-def mesh_curved(root, kind, outer_mm, height_mm, inner_mm=0, *, memory_mib=2048, timeout=60):
-    """Mesh a standalone barrel or enclosure in an isolated Gmsh subprocess."""
+def mesh_info(mesh, max_elements):
+    """Count volume cells in the ASCII MSH2 file that Palace will read."""
+    with mesh.open("rb") as source:
+        require(next(source).strip() == b"$MeshFormat" and next(source).split()[:2] == [b"2.2", b"0"],
+                "Expected ASCII MSH 2.2")
+        for line in source:
+            if line.strip() == b"$Elements":
+                break
+        else:
+            raise ValueError("Missing MSH2 elements")
+        types, count = set(), 0
+        for _ in range(int(next(source))):
+            kind = int(next(source).split()[1])
+            types.add(kind)
+            if kind in (4, 11):
+                count += 1
+                require(count <= max_elements, "Initial element cap exceeded")
+        require(count and next(source).strip() == b"$EndElements" and types in ({2, 4}, {9, 11}),
+                "Expected triangles and tetrahedra of the same order")
+        return count, 2 if 11 in types else 1
+
+
+def mesh_curved(root, kind, outer_mm, height_mm, inner_mm=0, *, memory_mib=2048, timeout=60,
+                order=2, circle_points=24, max_elements=500000):
+    """Run Gmsh in a separate process. Use order 1 for the faceted reference."""
     if not shutil.which("gmsh"):
         return dict(status="unavailable")
     try:
-        require(type(memory_mib) is int and memory_mib > 0, "Invalid memory limit")
+        require(all(type(v) is int and v > 0 for v in (memory_mib, max_elements)), "Invalid mesh limits")
         root.mkdir(parents=True)
-        (root/"curve.geo").write_bytes(curved_geo(kind, outer_mm, height_mm, inner_mm).encode())
+        geo = curved_geo(kind, outer_mm, height_mm, inner_mm, order=order, circle_points=circle_points)
+        (root/"curve.geo").write_bytes(geo.encode())
         em.invoke(["gmsh", "-3", "-nt", "1", "curve.geo", "-o", "mesh.msh"], root, timeout, memory_mib)
-        with (root/"mesh.msh").open() as stream:
-            for line in stream:
-                if line.strip() == "$Elements":
-                    count = int(next(stream))
-                    types = {int(next(stream).split()[1]) for _ in range(count)}
-                    require(types == {9, 11}, "Expected quadratic triangles and tetrahedra")
-                    return dict(status="pass", elements=count, mesh="mesh.msh")
-        raise ValueError("Missing elements")
-    except (OSError, ValueError, IndexError, StopIteration, subprocess.TimeoutExpired) as exc:
+        count, actual = mesh_info(root/"mesh.msh", max_elements)
+        require(order == actual, "Wrong tetrahedron order")
+        return dict(status="pass", elements=count, mesh="mesh.msh", order=actual)
+    except (OSError, ValueError, IndexError, StopIteration, subprocess.SubprocessError) as exc:
         return dict(status="unresolved", diagnostic=str(exc))
 
 
-def dielectric(hz, dk, df, reference_hz, low_hz, high_hz, model="DjordjevicSarkar"):
+def dielectric(hz, dk, df, reference_hz, low_hz=None, high_hz=None, model="DjordjevicSarkar",
+               *, pole_low_hz=1e3, pole_high_hz=1e13, min_hz=1e6, max_hz=1e11,
+               glass_style=0, resin_percent=0):
     """DjordjevicSarkar log-uniform relaxation spectrum, exp(+j omega t)."""
+    # Item 650 stores the pole limits and the measured frequency range separately.
+    low_hz = pole_low_hz if low_hz is None else low_hz
+    high_hz = pole_high_hz if high_hz is None else high_hz
+    require(1e6 <= number(min_hz) <= number(hz) <= number(max_hz) <= 1e11
+            and min_hz <= number(reference_hz) <= max_hz, "Outside laminate range")
     require(model == "DjordjevicSarkar" and 0 < number(low_hz) < number(reference_hz) < number(high_hz)
-            and number(hz) > 0 and number(dk) > 0 and number(df) >= 0, "Invalid dispersion")
+            and number(dk) >= 1 and number(df) >= 0, "Invalid dispersion")
     def spectrum(f):
         return cmath.log((high_hz+1j*f)/(low_hz+1j*f))
     ref = spectrum(reference_hz)
     strength = -dk*df/ref.imag
     infinity = dk-strength*ref.real
-    require(infinity > 0, "Nonphysical high-frequency permittivity")
+    require(number(infinity) >= 1, "Nonphysical high-frequency permittivity")
     eps = infinity+strength*spectrum(hz)
     return dict(Permittivity=eps.real, LossTan=-eps.imag/eps.real)
 
 
-def conductivity(hz, sigma, model=None, radius_m=0, area_ratio=1):
+def conductivity(hz, sigma, model=None, radius_m=0, area_ratio=1, *, rms_um=0, radius_um=0):
     """Match the rough/smooth surface resistance ratio via effective conductivity."""
     require(number(hz) > 0 and number(sigma) > 0, "Invalid conductivity")
-    if model is None:
+    if model in (None, "smooth"):
         return sigma
+    if model == "hammerstad_bekkadal":
+        model, radius_m = "Hammerstad", number(rms_um)*1e-6
+        if not radius_m:
+            return sigma
+    if model == "cannonball_huray":
+        model, radius_m = "Huray", number(radius_um)*1e-6
     require(number(radius_m) > 0 and number(area_ratio) >= 0, "Invalid roughness")
     x = radius_m*math.sqrt(math.pi*hz*4e-7*math.pi*sigma)
     if model == "Hammerstad":
@@ -83,9 +118,11 @@ def conductivity(hz, sigma, model=None, radius_m=0, area_ratio=1):
     elif model == "Groisse":
         factor = 1+math.exp(-(1/(2*x))**1.6)
     else:
-        require(model == "Huray", "Unknown roughness")
+        require(model == "Huray" and area_ratio > 0, "Invalid roughness model or area ratio")
         factor = 1+1.5*area_ratio/(1+1/x+.5/(x*x))
-    return sigma/(factor*factor)
+    effective = sigma/(factor*factor)
+    require(number(effective) > 0, "Invalid effective conductivity")
+    return effective
 
 
 def sampled_materials(deck, hz, plies, conductors):
@@ -94,9 +131,14 @@ def sampled_materials(deck, hz, plies, conductors):
     driven = result["Solver"]["Driven"]
     driven.update(MinFreq=number(hz)/1e9, MaxFreq=hz/1e9)
     driven.pop("AdaptiveTol", None)
-    mats = {tuple(m["Attributes"]): m for m in result["Domains"]["Materials"]}
-    for tag, parameters in plies.items():
-        mats[(tag,)].update(dielectric(hz, **parameters))
+    materials = result["Domains"]["Materials"]
+    for tag, parameters in sorted(plies.items()):
+        mat, = [m for m in materials if tag in m["Attributes"]]
+        if len(mat["Attributes"]) > 1:
+            mat["Attributes"].remove(tag)
+            mat = dict(mat, Attributes=[tag])
+            materials.append(mat)
+        mat.update(dielectric(hz, **parameters))
     bc = result["Boundaries"]
     metal = set(bc.get("PEC", {}).get("Attributes", []))
     require(conductors.keys() <= metal and hz > 0, "Unknown metal")
@@ -115,10 +157,10 @@ def config(deck, *, tol, max_its, max_elements, memory_mib, adaptive_tol=None):
             all(type(x) is int and x > 0 for x in (max_elements, max_its, memory_mib)), "Invalid AMR")
     require(max_elements*2048 <= memory_mib*1024**2, "RAM admission denied")
     result = copy.deepcopy(deck)
-    # Palace accepts MaxSize (unknowns), not MaxElements. Keep the element cap
-    # independently for checking each mesh and enforce RLIMIT_AS at launch.
+    # Palace counts unknowns in MaxSize. Check the element limit separately.
+    # The launcher sets RLIMIT_AS for the single rank.
     result["Model"]["Refinement"] = dict(Tol=tol, MaxIts=max_its, MaxSize=max_elements,
-                                         SaveAdaptIterations=True)
+                                         Nonconformal=True, SaveAdaptIterations=True)
     driven = result["Solver"]["Driven"]
     driven.pop("AdaptiveTol", None)
     if adaptive_tol is not None:
@@ -135,7 +177,7 @@ def indicators(folder, max_elements):
     require(all(len(row) == len(header) for row in rows), "Incomplete indicators")
     norms = [number(float(row[i])) for row in rows]
     count = json.loads((folder/"palace.json").read_text())["Problem"]["MeshElements"]
-    require(norms and min(norms) >= 0 and 0 < count <= max_elements, "Invalid AMR indicators or element cap")
+    require(norms and min(norms) >= 0 and type(count) is int and 0 < count <= max_elements, "Invalid AMR indicators or element cap")
     return count, max(norms)
 
 
@@ -171,124 +213,191 @@ def delta(a, b):
     return max(number(abs(x-y)) for row, other in zip(a, b) for x, y in zip(row, other))
 
 
-def holdouts(samples, training_hz):
-    """All local magnitude extrema plus a guard point in each gap between training samples."""
-    require(training_hz and all(number(f) > 0 for f in training_hz), "Missing PROM training data")
-    chosen = set()
-    for (left, a), (f, b), (right, c) in zip(samples, samples[1:], samples[2:]):
-        if any((abs(x)-abs(y))*(abs(z)-abs(y)) > 0 for ra, rb, rc in zip(a, b, c)
-               for x, y, z in zip(ra, rb, rc)):
-            chosen.update([left, f, right])
-    # Palace prints sampled frequencies with four significant digits.
-    unseen = {f for f, _ in samples if not any(math.isclose(f, t, rel_tol=5e-4) for t in training_hz)}
+def holdouts(samples, training_hz, seeds=()):
+    """Check extrema, known resonances and guards between PROM samples."""
+    grid = [f for f, _ in samples]
+    require(grid and training_hz and all(number(t) > 0 and grid[0]*(1-5e-4) <= t <= grid[-1]*(1+5e-4)
+                                        for t in training_hz), "Missing or invalid PROM training data")
+    # Palace prints four significant digits. Exclude every possible match.
+    unseen = [f for f in grid if not any(math.isclose(f, t, rel_tol=5e-4) for t in training_hz)]
     require(unseen, "No out-of-sample frequency")
+    chosen = set(seeds)
+    require(chosen.issubset(unseen), "Resonance seed must be outside the training set and on the grid")
+    # Track the last nonzero slope for each entry. Include both edges of a flat peak.
+    turns = set()
+    slopes = {}
+    for (left, a), (right, b) in zip(samples, samples[1:]):
+        for i, (ra, rb) in enumerate(zip(a, b)):
+            for j, (x, y) in enumerate(zip(ra, rb)):
+                slope = abs(y)-abs(x)
+                if slope:
+                    previous, start = slopes.get((i, j), (0, left))
+                    if previous*slope < 0:
+                        turns.update((start, left))
+                    slopes[i, j] = slope, right
+    for f in turns:
+        # A trained peak still needs independent points on its flanks.
+        lo = bisect.bisect_left(unseen, f)
+        hi = bisect.bisect_right(unseen, f)
+        chosen.update(unseen[max(0, lo-1):hi+1])
     ordered = sorted(training_hz)
     for a, b in zip(ordered, ordered[1:]):
         gap = [f for f in unseen if a < f < b]
         if gap:
             chosen.add(min(gap, key=lambda f: (abs(f-(a+b)/2), f)))
-    # Uniform guards protect featureless regions without solving the entire dense grid.
-    guards = sorted(unseen)
-    chosen.update(guards[round((len(guards)-1)*k/4)] for k in range(5))
+    chosen.update(unseen[round((len(unseen)-1)*k/4)] for k in range(5))
     return sorted(chosen)
 
 
-def verify(passes, norms, tol, delta_s_max, training_hz=None, discrete=None):
+def audit(samples, ports):
+    require(ports and samples and all(len(s) == ports and all(len(row) == ports for row in s)
+                                      for _, s in samples), "Wrong S matrix shape")
+    return em.audit(samples, .001)
+
+
+def verify(passes, norms, tol, delta_s_max, training_hz=None, discrete=None, *, seeds=()):
     report = dict(status="unresolved", delta_s=[], indicator_norms=norms)
     try:
         require(0 <= number(delta_s_max) < 1 and 0 < number(tol) and len(passes) == len(norms) >= 2
                 and all(number(v) >= 0 for v in norms), "Missing AMR evidence")
         grid = [f for f, _ in passes[0]]
+        require(grid and grid[0] > 0, "Missing positive frequencies")
+        ports = len(passes[0][0][1])
         for k, samples in enumerate(passes):
-            require(grid and [f for f, _ in samples] == grid, "Changed grid")
-            report.update(em.audit(samples, .001))
+            require([f for f, _ in samples] == grid, "Changed grid")
+            for key, value in audit(samples, ports).items():
+                report[key] = max(report.get(key, 0), value)
             if k:
                 report["delta_s"].append(max(delta(a, b) for (_, a), (_, b) in zip(passes[k-1], samples)))
         report["pass_converged"] = [norm <= tol and ds <= delta_s_max
                                     for norm, ds in zip(norms[1:], report["delta_s"])]
-        if training_hz is not None:
-            required = holdouts(passes[-1], training_hz)
+        require(report["pass_converged"][-1], "AMR not converged")
+        if training_hz is not None or discrete is not None or seeds:
+            required = holdouts(passes[-1], training_hz, seeds)
             require(discrete, "Missing independent discrete solves")
-            em.audit(discrete, .001)
+            audit(discrete, ports)
             reference = dict(discrete)
             predicted = dict(passes[-1])
             require(set(required) <= reference.keys() <= predicted.keys(), "Missing holdouts")
             report["holdouts_hz"] = required
             report["max_holdout_error"] = max(delta(predicted[f], s) for f, s in discrete)
             require(report["max_holdout_error"] <= .005, "PROM holdout mismatch")
-        require(report["pass_converged"][-1], "AMR not converged")
         report["status"] = "pass"
-    except (ValueError, IndexError, OverflowError) as exc:
+    except (ValueError, IndexError, ArithmeticError, TypeError) as exc:
         report["diagnostic"] = str(exc)
     return report
 
 
+def common_deck(decks):
+    """Use independent excitation indices on one mesh for every column."""
+    result = None
+    for j, base in enumerate(decks, 1):
+        deck = copy.deepcopy(base)
+        deck["Problem"].pop("Output", None)
+        ports = deck["Boundaries"].get("LumpedPort", [])
+        if ports or len(decks) > 1:
+            require([p["Index"] for p in ports] == list(range(1, len(decks)+1))
+                    and [p["Index"] for p in ports if p["Excitation"]] == [j],
+                    "Expected one ordered lumped port drive per deck")
+            for p in ports:
+                p["Excitation"] = p["Index"]
+        require(result is None or deck == result, "Drive decks differ outside the excitation")
+        result = deck
+    return result
+
+
+def sweep(root, decks, hz, prefix, limits, timeout, delta_s_max, adaptive_tol=None):
+    """Solve all drives on each mesh and check the complete matrix at each step."""
+    deck = config(common_deck(decks), **limits, adaptive_tol=adaptive_tol)
+    name = prefix+"1"
+    output = "out1" if prefix == "drive" else name
+    deck["Problem"]["Output"] = output
+    deck["Model"]["Mesh"] = "mesh.msh"
+    if len(hz) == 1:
+        deck["Solver"]["Driven"].update(MinFreq=hz[0]/1e9, MaxFreq=hz[0]/1e9)
+    em.write_json(root/(name+".json"), deck)
+    log = em.invoke(["palace", "-np", "1", name+".json"], root, timeout, limits["memory_mib"])
+    folder = root/output
+    steps = sorted(folder.glob("iteration*"), key=lambda p: int(p.name[9:]))
+    require(len(steps) <= limits["max_its"] and all(p.name == f"iteration{i}" for i, p in enumerate(steps, 1)),
+            "Inconsistent refinement levels")
+    passes, norms, elements = [], [], []
+    ports = len(decks)
+    for path in steps+[folder]:
+        count, norm = indicators(path, limits["max_elements"])
+        require(not elements or count > elements[-1], "Mesh did not refine")
+        elements.append(count)
+        norms.append(norm)
+        passes.append(assemble(hz, [column(path, hz, j, ports) for j in range(1, ports+1)]))
+    report = verify(passes, norms, limits["tol"], delta_s_max)
+    report["elements"] = elements
+    training = set()
+    if adaptive_tol is not None:
+        # Palace wraps long traces after a comma. Keep every drive on the final mesh.
+        log = re.sub(r",\n[ \t]+(?=\d)", ", ", log)
+        lines = re.findall(r"Sampled frequencies \(GHz\): ([^\n]+)", log)
+        require(len(lines) == ports*len(passes), "Missing PROM trace")
+        training.update(float(s)*1e9 for line in lines[-ports:] for s in line.split(","))
+    return report, passes, sorted(training)
+
+
 def run(root, mesh, decks, hz, *, tol=.01, max_its=3, max_elements=500000, memory_mib=8192,
-        adaptive_tol=None, delta_s_max=.01, timeout=300):
-    """Run one Palace deck per source, then new non-PROM jobs at extrema and guard points."""
+        adaptive_tol=None, delta_s_max=.01, timeout=300, plies=None, conductors=None, seeds=()):
+    """Run all sources on one adaptive mesh. Use independent solves for PROM holdouts.
+
+    Set plies and conductors by Palace attribute for frequency-specific discrete jobs.
+    Use seeds for known resonances that a smooth PROM prediction could hide.
+    """
     if not shutil.which("palace"):
         return dict(status="unavailable")
     try:
+        require(decks and hz and number(hz[0]) > 0 and all(number(b) > a for a, b in zip(hz, hz[1:])),
+                "Missing drives or invalid grid")
+        require(all(type(x) is int and x > 0 for x in (memory_mib, max_elements, max_its))
+                and mesh.stat().st_size <= memory_mib*1024**2, "Invalid limits or mesh exceeds RAM cap")
+        require(not seeds or adaptive_tol is not None, "Resonance seeds require PROM")
+        require(not (plies or conductors) or adaptive_tol is None, "Sampled materials require discrete solves")
         root.mkdir(parents=True)
-        require(type(memory_mib) is int and memory_mib > 0 and type(max_elements) is int
-                and max_elements > 0 and mesh.stat().st_size <= memory_mib*1024**2, "Mesh exceeds RAM cap")
-        # Admit ASCII MSH2 (the pinned adapter's format) before launching any solver.
-        with mesh.open("rb") as source, (root/"mesh.msh").open("wb") as dest:
-            for line in source:
-                dest.write(line)
-                if line.strip() == b"$Elements":
-                    line = source.readline()
-                    require(0 < int(line) <= max_elements, "Initial element cap exceeded")
-                    dest.write(line)
-                    break
-            else:
-                raise ValueError("Missing MSH2 elements")
-            shutil.copyfileobj(source, dest)
-        em.write_json(root/"limits.json", dict(MaxElements=max_elements, memory_mib=memory_mib))
-        levels, training, references = [], set(), []
-        def solve(deck, name):
-            em.write_json(root/name, deck)
-            return em.invoke(["palace", "-np", "1", name], root, timeout, memory_mib)
-        for j, base in enumerate(decks, 1):
-            deck = config(base, tol=tol, max_its=max_its, max_elements=max_elements,
-                          memory_mib=memory_mib, adaptive_tol=adaptive_tol)
-            deck["Problem"]["Output"] = f"out{j}"
-            deck["Model"]["Mesh"] = "mesh.msh"
-            log = solve(deck, f"drive{j}.json")
-            folder = root/f"out{j}"
-            steps = sorted(folder.glob("iteration*"), key=lambda p: int(p.name[9:])) + [folder]
-            require(len(steps) <= max_its+1 and (not levels or len(steps) == len(levels[0])),
-                    "Inconsistent refinement levels")
-            data = [(*indicators(p, max_elements), column(p, hz, j, len(decks))) for p in steps]
-            require(all(a[0] < b[0] for a, b in zip(data, data[1:])), "Mesh did not refine")
-            levels.append(data)
-            if adaptive_tol is not None:
-                lines = re.findall(r"Sampled frequencies \(GHz\): ([^\n]+)", log)
-                require(lines, "Missing PROM trace")
-                training.update(float(s)*1e9 for s in lines[-1].split(","))
-        passes, norms = [], []
-        for level in zip(*levels):
-            passes.append(assemble(hz, [row[2] for row in level]))
-            norms.append(max(row[1] for row in level))
-        require(passes, "Missing excitations")
-        if adaptive_tol is not None:
-            points = holdouts(passes[-1], sorted(training))
-            for k, f in enumerate(points):
-                columns = []
-                for j, base in enumerate(decks, 1):
-                    check = config(base, tol=tol, max_its=max_its, max_elements=max_elements,
-                                   memory_mib=memory_mib)
-                    output = f"check{k}-{j}"
-                    check["Problem"]["Output"] = output
-                    check["Model"]["Mesh"] = "mesh.msh"
-                    check["Solver"]["Driven"].update(MinFreq=f/1e9, MaxFreq=f/1e9)
-                    solve(check, output+".json")
-                    require(indicators(root/output, max_elements)[1] <= tol, "Unconverged holdout mesh")
-                    columns.append(column(root/output, [f], j, len(decks)))
-                references.extend(assemble([f], columns))
-        return verify(passes, norms, tol, delta_s_max, sorted(training) if adaptive_tol is not None else None,
-                      references)
-    except (OSError, ValueError, IndexError, KeyError, OverflowError, subprocess.TimeoutExpired) as exc:
+        shutil.copyfile(mesh, root/"mesh.msh")
+        cells, order = mesh_info(root/"mesh.msh", max_elements)
+        # One nonconforming isotropic split has eight children. Bound the worst case
+        # before launch because Palace checks its unknown count only between passes.
+        allowed = 0
+        while allowed < max_its and cells <= max_elements//8:
+            allowed += 1
+            cells *= 8
+        require(allowed, "Element cap cannot admit one refinement")
+        limits = dict(tol=tol, max_its=allowed, max_elements=max_elements, memory_mib=memory_mib)
+        em.write_json(root/"limits.json", limits)
+        if order == 2:
+            decks = copy.deepcopy(decks)
+            for deck in decks:
+                deck["Model"]["RemoveCurvature"] = False
+                deck["Solver"]["Order"] = max(2, deck["Solver"].get("Order", 1))
+        if plies or conductors:
+            jobs = []
+            for k, f in enumerate(hz):
+                sampled = [sampled_materials(d, f, plies or {}, conductors or {}) for d in decks]
+                check, _, _ = sweep(root, sampled, [f], f"sample{k}-", limits, timeout, delta_s_max)
+                jobs.append(dict(hz=f, **check))
+                if check["status"] != "pass":
+                    return dict(status="unresolved", samples=jobs, diagnostic=check["diagnostic"])
+            return dict(status="pass", samples=jobs)
+        report, passes, training = sweep(root, decks, hz, "drive", limits, timeout, delta_s_max, adaptive_tol)
+        if adaptive_tol is None or report["status"] != "pass":
+            return report
+        references, checks = [], []
+        for k, f in enumerate(holdouts(passes[-1], training, seeds)):
+            check, levels, _ = sweep(root, decks, [f], f"check{k}-", limits, timeout, delta_s_max)
+            checks.append(dict(hz=f, **check))
+            if check["status"] != "pass":
+                return dict(status="unresolved", diagnostic="Holdout: "+check["diagnostic"], checks=checks)
+            references.extend(levels[-1])
+        result = verify(passes, report["indicator_norms"], tol, delta_s_max, training, references, seeds=seeds)
+        result.update(elements=report["elements"], training_hz=training, checks=checks)
+        return result
+    except (OSError, ValueError, IndexError, KeyError, ArithmeticError, TypeError,
+            StopIteration, subprocess.SubprocessError) as exc:
         return dict(status="unresolved", diagnostic=str(exc))
 
 

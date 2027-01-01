@@ -204,7 +204,7 @@ Audit check_run(const Em3dRun& run, const Em3dCheck& check, const std::vector<st
     return audit;
 }
 
-void compare(const Em3dRun& coarse, const Em3dRun& fine, double tolerance, Em3dVerification& report) {
+void compare(const Em3dRun& coarse, const Em3dRun& fine, const Em3dCheck& check, Em3dVerification& report) {
     auto& errors = report.diagnostics;
     if (fine.elements <= coarse.elements) errors.emplace_back("fine mesh must have more elements than coarse mesh");
     if (coarse.solver_version != fine.solver_version) errors.emplace_back("solver version changed");
@@ -215,6 +215,21 @@ void compare(const Em3dRun& coarse, const Em3dRun& fine, double tolerance, Em3dV
     if (!std::equal(coarse.samples.begin(), coarse.samples.end(), fine.samples.begin(), fine.samples.end(),
                     [](const auto& a, const auto& b) { return a.hz == b.hz; }))
         errors.emplace_back("frequency grid changed");
+    // Both audits must establish the same grid and square matrices before we index them.
+    if (check.delta_s_max && errors.empty()) {
+        double peak = 0;
+        for (std::size_t k = 0; k < fine.samples.size(); ++k) {
+            const auto& a = coarse.samples[k].s;
+            const auto& b = fine.samples[k].s;
+            for (std::size_t i = 0; i < a.size(); ++i)
+                for (std::size_t j = 0; j < a.size(); ++j)
+                    peak = std::max(peak, std::abs(a[i][j] - b[i][j]));
+        }
+        report.max_delta_s = peak;
+        if (peak > *check.delta_s_max)
+            errors.push_back("maximum delta S " + number(peak) + " > " + number(check.delta_s_max));
+    }
+    const double tolerance = check.relative_tolerance;
     if (!coarse.metric || !fine.metric || !std::isfinite(*coarse.metric) || !std::isfinite(*fine.metric)) return;
     const double a = *coarse.metric, b = *fine.metric;
     if (a == b) report.relative_delta = 0;
@@ -270,8 +285,11 @@ void render(Em3dVerification& report, const Em3dCheck& check, std::string_view p
          << ",\"metric\":" << quote(check.metric)
          << ",\"relative_tolerance\":" << number(check.relative_tolerance)
          << ",\"scattering_tolerance\":" << number(check.scattering_tolerance)
-         << ",\"max_end_energy_fraction\":" << number(check.max_end_energy_fraction)
-         << ",\"relative_delta\":" << number(report.relative_delta) << ",\"coarse\":";
+         << ",\"max_end_energy_fraction\":" << number(check.max_end_energy_fraction);
+    if (check.delta_s_max)
+        json << ",\"delta_s_max\":" << number(check.delta_s_max)
+             << ",\"max_delta_s\":" << number(report.max_delta_s);
+    json << ",\"relative_delta\":" << number(report.relative_delta) << ",\"coarse\":";
     write_level(json, coarse);
     json << ",\"fine\":";
     write_level(json, fine);
@@ -308,6 +326,8 @@ Em3dVerification verify_em3d(std::string_view kicad_pcb, const Em3dCutout& cutou
     if (check.max_end_energy_fraction &&
         (!nonnegative(*check.max_end_energy_fraction) || *check.max_end_energy_fraction >= 1))
         errors.emplace_back("invalid end-energy limit");
+    if (check.delta_s_max && (!nonnegative(*check.delta_s_max) || *check.delta_s_max >= 1))
+        errors.emplace_back("invalid delta S limit");
     if (!solve) errors.emplace_back("missing solver");
     std::string stage = "cutout: ";
     try {
@@ -321,7 +341,7 @@ Em3dVerification verify_em3d(std::string_view kicad_pcb, const Em3dCutout& cutou
             stage = "fine: ";
             fine.run = solve(package, Em3dMesh::fine, check);
             fine.audit = check_run(*fine.run, check, ports, stage, errors);
-            compare(*coarse.run, *fine.run, check.relative_tolerance, report);
+            compare(*coarse.run, *fine.run, check, report);
         }
     } catch (const std::invalid_argument& e) {
         errors.push_back(stage + e.what());
