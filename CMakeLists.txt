@@ -521,6 +521,7 @@ add_library(kr_core STATIC
   src/hdi_via_structures.cpp
   src/ip_export_redactor.cpp
   src/ipc4761_dfsc_altfit.cpp
+  src/ipc4761_dfsc_audit.cpp
   src/keymap_presets.cpp
   src/large_board_scaling.cpp
   src/layer_direction_profile.cpp
