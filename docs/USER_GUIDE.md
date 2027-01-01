@@ -3768,6 +3768,35 @@ HyperRoute leaves matched lengths, differential pairs and nets with a protected 
 
 The JSON report writes an `arc_fillets` object with `nets_considered`, `nets_skipped_protected`, `nets_filleted`, `nets_rejected_verifier`, `nets_rejected_connectivity`, `nets_rejected_ses`, `corners_considered`, `corners_filleted`, `corners_rejected`, `tangent_paths`, `arcs_created`, `ses_chords_total`, `max_chord_error_um`, `length_before_um`, `length_after_um`, `length_delta_um`, `vias_before` and `vias_after`.
 
+### Route two-pad nets through a pin field
+
+Select **Topological CDT Routing** in **Post-Route Cleanup** or add
+`--topological-cdt`. The option is off by default. Use `--pcb-in` and
+`--pcb-out` to keep the native KiCad arcs. A Specctra session uses short
+straight segments. Run KiCad DRC on the output you use.
+
+The pass tries open connections and via detours first on each layer.
+It can also shorten a complete planar connection. It needs a common
+copper layer at both pads. The pass keeps protected nets, fixed copper
+and guided nets. It requires verification. It skips a route with a
+regional reroute box, a power plane plan, Kelvin or sense-tap rules,
+bus corridors, escape lanes or QFN under-pad escape.
+
+A group can contain up to eight nets with corresponding ends within
+3 mm of the first net. On boards with more than 64 pads, the mesh uses
+objects whose bounding boxes are within 2 mm of the group box. The final
+check includes the full board. The pass examines up to 64 groups and tries up
+to 16 meshes. It skips a mesh with more than 320 sites before edge
+projections or 480 after them. Coordinates must be within 1 m of zero
+on each axis. Each group has at most two more search rounds than lanes
+and 16 relaxation passes. A full cut or a failed clearance check can
+leave a connection open. Read the `topological-cdt` note for the number
+of accepted nets, generated arcs and rejected cut traversals.
+
+The arcs approximate a smooth change in curvature. The native format
+stores a fixed radius on each arc. Do not use these joins where the
+design requires exact continuous curvature.
+
 ### Route around round pads
 
 Use `--tangent-paths` for a final pass on connected nets. The option is off by default.

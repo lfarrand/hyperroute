@@ -7280,6 +7280,48 @@ changing the board.
 
 **Pair and part drag** (`include/kr/pair_part_drag.hpp`, `src/pair_part_drag.cpp`). `PairPartDrag` moves one footprint or two coupled spans on a preview board. Supply pad and part locks, pair limits and propagation data. The command checks clearance and connections before it accepts a position. One undo restores the pads and wires.
 
+**Topological routing on a constrained Delaunay triangulation (Item 969).**
+
+`include/kr/topological_cdt_router.hpp` declares the optional pass and its
+counters. `src/router.cpp` supplies eligible nets after grid routing.
+`src/topological_cdt_router.cpp` groups nearby two-pad connections on a
+common layer. The grid result supplies the fallback and the other copper.
+The search for a replacement starts with pad locations. It does not follow
+the grid path.
+
+The mesh uses integer nanometres. Insert sites in coordinate order. Split
+both faces on an edge hit. Recover wall segments by diagonal flips. Keep
+each recovered edge fixed during Delaunay tests. The exact circle test in
+`src/exact_geometry.cpp` keeps the existing diagonal on a tie. A round pad
+or via contributes its centre and radius. For a polygon pad, the cut uses
+an enclosing disk. The clearance test uses the pad edges. This lets a
+track start inside its terminal. The mesh also includes the ends of track
+segments, keepout edges and board edges in the search area.
+
+Each dual edge crosses a mesh edge. Before a search can use the edge,
+`cuts::Layout::packed_width` adds the widths and the gaps between adjacent
+nets in cut order. The comparison includes the two end radii and their
+clearance floors. Reject excess demand. Increase the cost of a contested
+cut and rotate the search order on the next attempt. A group must have
+paths for all lanes before the router puts any knots on the cuts.
+The cut test is necessary. It cannot prove clearance through a bend.
+
+Each relaxation pass reads the previous knot positions. Project the new
+positions in lane order. Check the spans against obstacle shells and the
+other lanes with the integer segment tests. A straight shortcut must cross
+the intervening cuts. If a bus approach clips a pad, extend the common
+span past the outer cuts. Stagger the turns in lane order and check all
+spans and cut crossings again. Fit four tangent circular arcs at each retained turn.
+The heading increments follow a 1, 3, 3, 1 ratio. This approximates a pair
+of Euler spirals with a linear rise and fall in curvature. KiCad stores
+constant curvature on each arc. Curvature changes in steps at the joins.
+The router checks the tangent directions after it rounds to one nm.
+
+Commit the whole group only after the native arcs and the session chords
+pass the CPU verifier and the pad connectivity check. The session writer
+also checks clearance after coordinate rounding. A failed attempt leaves
+the grid copper in place. A later group can use a smaller set of nets.
+
 **Freehand bus routing on the local board (Item 883).**
 
 `src/gui_app.hpp` and `src/gui_app.cpp` keep the source contacts and the
@@ -9675,7 +9717,7 @@ for the current desktop workflow.
   `cset_xnet_templates.cpp`, `dynamic_phase_hud.cpp`, `dynamic_copper_healer.cpp`,
   `live_dfx_engine.cpp`, `dfa_4way_matrix.cpp`, `si_canvas_heatmaps.cpp`,
   `cad_console_strokes.cpp`, `context_properties_dock.cpp`, `scribble_trunk_router.cpp`,
-  `topological_sketch_router.cpp`, `shared_return_pdn_pcie7.cpp`,
+  `topological_sketch_router.cpp`, `topological_cdt_router.cpp`, `shared_return_pdn_pcie7.cpp`,
   `widebus_swizzle_opt.cpp`, `multiboard_system_matcher.cpp`,
   `thermal_bci_rom_fmu_idf.cpp`, `supply_chain_risk_msri.cpp`,
   `mbe_reqif_library_gov.cpp`, `project_git_sidebar.cpp`, `kicad11_schema_preserve.cpp`,

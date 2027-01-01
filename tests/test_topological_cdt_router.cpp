@@ -16,11 +16,11 @@
 namespace {
 using namespace kr;
 
-Board field(int count, int rows, double offset) {
+Board field(int count, int rows, double offset, double bottom = 0) {
     Board b;
     b.resolution_value = 1000;
     b.layers = {{"F.Cu"}, {"B.Cu"}};
-    b.boundaries = {{{0, 0}, {20000, 0}, {20000, 10000}, {0, 10000}}};
+    b.boundaries = {{{0, bottom}, {20000, bottom}, {20000, 10000}, {0, 10000}}};
     b.vias.push_back({"through", 600, 300});
     b.default_width = b.default_clearance = 200;
     for (int i = 0; i < count; ++i) {
@@ -56,7 +56,7 @@ std::string native(const Board& b, const RouteResult& r) {
     os << "(kicad_pcb (version " << kMaxSupportedKiCadPcbVersion << R"()
 (generator "pcbnew")
 (layers (0 "F.Cu" signal) (2 "B.Cu" signal) (25 "Edge.Cuts" user))
-(gr_rect (start 0 0) (end 20 10) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
+(gr_rect (start 0 )" << b.boundaries[0][0].y / 1000 << R"() (end 20 10) (stroke (width 0.05) (type default)) (fill no) (layer "Edge.Cuts"))
 )";
     int id = 0;
     for (const auto& net : b.nets) os << "(net " << ++id << " \"" << net.name << "\")\n";
@@ -156,12 +156,14 @@ TEST_CASE("CDT rejects a cut one nm short before fitting copper", "[cdt969]") {
 TEST_CASE("CDT closes the pin field without vias and relaxes shared bus cuts", "[cdt969]") {
     for (bool bus : {false, true}) {
         CAPTURE(bus);
-        Board b = bus ? field(2, 7, -1100) : field(1, 9, -240);
+        Board b = bus ? field(2, 8, -210, 200) : field(1, 9, -240);
         RouterOptions opt;
         opt.threads = 1;
         const auto baseline = route_board(b, opt);
         REQUIRE_FALSE(opt.topological_cdt);
-        if (!bus) REQUIRE(baseline.nets[0].vias.size() == 2);
+        std::size_t vias = 0;
+        for (const auto& n : baseline.nets) vias += n.vias.size();
+        REQUIRE(vias == 2);
         opt.topological_cdt = true;
         auto r = baseline;
         auto stats = route_topological_cdt(b, r, opt, {0, 1});
@@ -254,6 +256,79 @@ TEST_CASE("CDT can restore a missing planar connection", "[cdt969]") {
     CHECK(route_topological_cdt(b, r, opt, {0}).accepted == 1);
     CHECK(r.nets_complete == 1);
     CHECK(r.connections_routed == 1);
+    CHECK(verify_routes(b, r, opt).empty());
+    CHECK(krtest::copper_connected(b, r, 0));
+}
+
+TEST_CASE("CDT can pull two lanes through the same cuts without a fan extension", "[cdt969]") {
+    Board b = field(2, 7, -1100);
+    RouterOptions opt;
+    auto r = route_board(b, opt);
+    opt.topological_cdt = true;
+    const auto stats = route_topological_cdt(b, r, opt, {1, 0});
+    REQUIRE(stats.accepted == 2);
+    CHECK(stats.shared_cuts > 0);
+    CHECK(verify_routes(b, r, opt).empty());
+    for (int n : {0, 1}) {
+        CHECK(krtest::copper_connected(b, r, n));
+        check_bends(r.nets[n]);
+    }
+}
+
+TEST_CASE("CDT keeps a group if the new copper cannot pass both verifiers", "[cdt969]") {
+    Board b = field(1, 9, -240);
+    RouterOptions opt;
+    auto r = route_board(b, opt);
+    opt.topological_cdt = true;
+    opt.net_layer_restrictions.push_back({NetLayerRestriction::Target::Net, "D0", {"B.Cu"}});
+    auto before = session(b, r);
+    auto stats = route_topological_cdt(b, r, opt, {0});
+    CHECK(stats.realizations == 1);
+    CHECK(stats.accepted == 0);
+    CHECK(session(b, r) == before);
+    CHECK(verify_routes(b, r, RouterOptions{}).empty());
+    CHECK(krtest::copper_connected(b, r, 0));
+}
+
+TEST_CASE("CDT protects named differential pairs and permits polygon terminal exits", "[cdt969]") {
+    auto b = field(2, 7, -1100);
+    RouterOptions opt;
+    auto r = route_board(b, opt);
+    opt.topological_cdt = true;
+    for (auto stem : {"DP_", "USB"}) {
+        bool suffix = std::string(stem).ends_with('_');
+        b.nets[0].name = std::string(stem) + (suffix ? "P" : "+");
+        b.nets[1].name = std::string(stem) + (suffix ? "N" : "-");
+        CHECK(route_topological_cdt(b, r, opt, {0, 1}).triangles == 0);
+    }
+    b.nets[0].name = "A";
+    b.nets[1].name = "B";
+    for (auto& p : b.pads)
+        if (p.net >= 0)
+            p.copper[0].shape = Shape::rect(p.pos.x - 100, p.pos.y - 100, p.pos.x + 100, p.pos.y + 100);
+    const auto stats = route_topological_cdt(b, r, opt, {0, 1});
+    CHECK(stats.accepted == 2);
+    CHECK(verify_routes(b, r, opt).empty());
+    for (int n : {0, 1}) CHECK(krtest::copper_connected(b, r, n));
+}
+
+TEST_CASE("CDT routes local groups with a previous arc and distant pads", "[cdt969]") {
+    auto b = field(1, 3, 0);
+    for (int j = 0; j < 60; ++j) {
+        Vec2 p{1000.0 + j * 300, 1000};
+        b.pads.push_back({"U2", std::to_string(j + 1), -1, p, {{0, Shape::circle(p, 50)}}});
+    }
+    RouterOptions opt;
+    auto r = route_board(b, opt);
+    opt.topological_cdt = true;
+    Net fixed;
+    fixed.name = "ARC";
+    fixed.clearance = fixed.width = 200;
+    b.nets.push_back(fixed);
+    r.nets.emplace_back().arcs.push_back({0, 200, {8000, 7000}, {10000, 9000}, {12000, 7000}});
+    const auto stats = route_topological_cdt(b, r, opt, {0});
+    CHECK(stats.triangles > 0);
+    CHECK(r.nets[1].arcs.size() == 1);
     CHECK(verify_routes(b, r, opt).empty());
     CHECK(krtest::copper_connected(b, r, 0));
 }
