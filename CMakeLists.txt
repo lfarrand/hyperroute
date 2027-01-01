@@ -239,6 +239,7 @@ add_library(kr_core STATIC
   src/test_access_audit.cpp
   src/bsdl.cpp
   src/dft_coverage.cpp
+  src/bond_burial_gate.cpp
   src/fmeda_safety.cpp
   src/test_program_gen.cpp
   src/test_point_inserter.cpp

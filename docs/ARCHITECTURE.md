@@ -272,6 +272,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `tool_access_audit` | Item 201 uses `include/kr/tool_access_audit.hpp` and `src/tool_access_audit.cpp`. The board audit passes the fitted parts from item 199 and the specified dimensions to this check. It compares squared radial distances and outward heights. Kahn’s algorithm selects the smallest available object ID. A walk through the remaining predecessors gives a cycle. The check replays each step against the installed bodies before it returns an order. |
 | `passive_entry_audit` | Item 266 uses `include/kr/passive_entry_audit.hpp` and `src/passive_entry_audit.cpp`. The audit reads the local fabrication outline, tracks and saved zone fills. It compares the two pad entries of each small passive part. `BoardAuditOptions::passive_entry` sets the two limits. The findings are advisory. |
 | `part_heights` | `include/kr/part_heights.hpp` and `src/part_heights.cpp` read the height plan and select a height for each part in board order. The fixture reader uses `src/height_plan.hpp` to read the same height plan and calls `resolve_part_heights()` (item 264). With `KR_STEP_HEIGHTS`, `src/step_height.cpp` reads the upper Z of a STEP box. The audit and the placer use the same area test in `src/placement_rules.cpp` (item 345). |
+| `bond_burial_gate` | Item 1039. `include/kr/bond_burial_gate.hpp` defines the stack and the inspection schedule. `src/bond_burial_gate.cpp` checks each bond before burial. It reports structural and electrical coverage separately. See [Bond burial](#bond-burial) and `tests/test_bond_burial_gate.cpp`. |
 | `dft_coverage` | `include/kr/dft_coverage.hpp` and `src/dft_coverage.cpp` read the local assembly test plan and match evidence to fitted references, nets, faults and the assembly revision (item 610). `src/bsdl.cpp` reads the IEEE 1149.1 subset for control and observation at distinct pins. `src/test_fixture.hpp` shares the fixture reader with `test_access_audit`. Each fixture checks the probe cone, grid and no-probe areas before pitch selection. `--dft-coverage` adds the results to the JSON and HTML reports in `src/audit_report.cpp`. The audit has no effect on routing or the board verdict. |
 | `fmeda_safety` | `include/kr/fmeda_safety.hpp` and `src/fmeda_safety.cpp` link the safety BOM to in-service diagnostic evidence. See [Functional safety screening](#functional-safety-screening-item-672) and the divider trials in `tests/test_fmeda_safety.cpp`. |
 | `test_access_audit` | `include/kr/test_access_audit.hpp` and `src/test_access_audit.cpp` report physical probe access per net for a named fixture. The audit checks mask openings, part heights, body clearance, probe side and pitch (item 264). `--test-access` selects an optional fixture. The standalone and unified reports use the same JSON writer in `src/audit_report.cpp`. Access does not affect the board verdict. |
@@ -486,6 +487,43 @@ host. Conflicting measurements fail. Network measurements cover match only. Radi
 needs chamber data. Analytical and full-wave results remain predictions. This check
 covers declared RF requirements only and confers no regulatory approval.
 `tests/test_antenna_intent.cpp` includes a KiCad refill test enabled by `KR_TEST_ZONE_REFILL`.
+
+## Bond burial
+
+Call `kr::burial::audit_bond_burial` with a fixed process order.
+Each stage gives the access before the indicated bond.
+End the schedule with a bond.
+Use unique stage and target IDs in printable ASCII.
+Give each interface one target for each fault and possible onset.
+Use a new target if a later operation can introduce the same fault again.
+
+Stage numbers start at zero.
+Both ends of the fault interval count.
+The gate checks each active interval at every bond.
+It checks an interval that ends between bonds at the next bond.
+A blocked bond stops the process.
+The report retains later decisions for planning only.
+
+Supply the measured access for each interface at each stage.
+An empty layer list means an exposed surface.
+An absent list means unknown thickness.
+For each instrument, supply the calibration ID, method and fault.
+For imaging, give the depth, aperture and feature limits in micrometres.
+Give the reference signal-to-noise ratio and the minimum ratio in millidecibels.
+For each material, give the upper loss bound through each thickness bin.
+Include the full signal path in each bound.
+The gate adds the losses of all layers.
+It refuses thicknesses above the last bin.
+A continuity test needs the specified pad in the current set of reachable pads.
+
+List the available tests for each target.
+Mark each scheduled test.
+`last_access` gives the last qualified opportunity.
+`last_observation` gives the last scheduled test that qualified.
+A null observation identifies an uncovered interval from `onset_stage` through `through_stage`.
+The attempts give the reason at each stage.
+The gate checks schedule coverage only.
+It cannot verify the supplied calibrations or certify a part.
 
 ## Bare-board test sites (item 675)
 
