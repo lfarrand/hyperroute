@@ -1,0 +1,9 @@
+{
+  "board": {"design_settings": {"rules": {"min_clearance": 0.15, "min_track_width": 0.15}}},
+  "net_settings": {
+    "meta": {"version": 3},
+    "classes": [
+      {"name": "Default", "clearance": 0.2, "track_width": 0.25, "diff_pair_gap": 0.25, "diff_pair_width": 0.25}
+    ]
+  }
+}

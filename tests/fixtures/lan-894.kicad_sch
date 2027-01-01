@@ -1,0 +1,295 @@
+(kicad_sch
+    (version 20260306)
+    (generator "eeschema")
+    (generator_version "10.0")
+    (uuid "d0b1269d-e05c-553a-8b08-754be714cadd")
+    (paper "A4")
+    (lib_symbols
+        (symbol "Device:R"
+            (pin_numbers
+                (hide yes)
+            )
+            (pin_names
+                (offset 0)
+            )
+            (exclude_from_sim no)
+            (in_bom yes)
+            (on_board yes)
+            (property "Reference" "R"
+                (at 2.032 0 0)
+                (effects
+                    (font
+                        (size 1.27 1.27)
+                    )
+                )
+            )
+            (property "Value" "R"
+                (at 0 -2.54 0)
+                (effects
+                    (font
+                        (size 1.27 1.27)
+                    )
+                )
+            )
+            (property "Footprint" ""
+                (at 0 0 0)
+                (hide yes)
+                (effects
+                    (font
+                        (size 1.27 1.27)
+                    )
+                )
+            )
+            (property "Datasheet" ""
+                (at 0 0 0)
+                (hide yes)
+                (effects
+                    (font
+                        (size 1.27 1.27)
+                    )
+                )
+            )
+            (property "Description" "Resistor"
+                (at 0 0 0)
+                (hide yes)
+                (effects
+                    (font
+                        (size 1.27 1.27)
+                    )
+                )
+            )
+            (symbol "R_0_1"
+                (rectangle
+                    (start -1.016 -2.54)
+                    (end 1.016 2.54)
+                    (stroke
+                        (width 0.254)
+                        (type default)
+                    )
+                    (fill
+                        (type none)
+                    )
+                )
+            )
+            (symbol "R_1_1"
+                (pin passive line
+                    (at 0 3.81 270)
+                    (length 1.27)
+                    (name ""
+                        (effects
+                            (font
+                                (size 1.27 1.27)
+                            )
+                        )
+                    )
+                    (number "1"
+                        (effects
+                            (font
+                                (size 1.27 1.27)
+                            )
+                        )
+                    )
+                )
+                (pin passive line
+                    (at 0 -3.81 90)
+                    (length 1.27)
+                    (name ""
+                        (effects
+                            (font
+                                (size 1.27 1.27)
+                            )
+                        )
+                    )
+                    (number "2"
+                        (effects
+                            (font
+                                (size 1.27 1.27)
+                            )
+                        )
+                    )
+                )
+            )
+            (embedded_fonts no)
+        )
+    )
+    (label "CLK"
+        (at 50.8 46.99 0)
+        (effects
+            (font
+                (size 1.27 1.27)
+            )
+            (justify left bottom)
+        )
+        (uuid "d592443f-12f2-5b95-aaa6-09763fb78b07")
+    )
+    (label "DATA"
+        (at 50.8 54.61 0)
+        (effects
+            (font
+                (size 1.27 1.27)
+            )
+            (justify left bottom)
+        )
+        (uuid "6794f178-f779-5f0d-b23a-8eefab62adf0")
+    )
+    (label "CLK"
+        (at 63.5 46.99 0)
+        (effects
+            (font
+                (size 1.27 1.27)
+            )
+            (justify left bottom)
+        )
+        (uuid "319a8b36-89b9-5d17-9e89-ddd8afeb9f33")
+    )
+    (label "DATA"
+        (at 63.5 54.61 0)
+        (effects
+            (font
+                (size 1.27 1.27)
+            )
+            (justify left bottom)
+        )
+        (uuid "e2508931-38a9-5792-b160-1c87a9deced3")
+    )
+    (symbol
+        (lib_id "Device:R")
+        (at 50.8 50.8 0)
+        (unit 1)
+        (exclude_from_sim no)
+        (in_bom yes)
+        (on_board yes)
+        (dnp no)
+        (uuid "41e6492a-a9f4-5a96-b6c3-b4d2caf62a66")
+        (property "Reference" "R1"
+            (at 53.34 49.53 0)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Value" "10k"
+            (at 53.34 52.07 0)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+            (at 50.8 50.8 0)
+            (hide yes)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Datasheet" ""
+            (at 50.8 50.8 0)
+            (hide yes)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Description" "Resistor"
+            (at 50.8 50.8 0)
+            (hide yes)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (pin "1"
+            (uuid "536bff4f-378d-5135-b045-162b792336c7")
+        )
+        (pin "2"
+            (uuid "a1333d86-d5e7-5597-982a-a7448bd20858")
+        )
+        (instances
+            (project "lan-894"
+                (path "/d0b1269d-e05c-553a-8b08-754be714cadd"
+                    (reference "R1")
+                    (unit 1)
+                )
+            )
+        )
+    )
+    (symbol
+        (lib_id "Device:R")
+        (at 63.5 50.8 0)
+        (unit 1)
+        (exclude_from_sim no)
+        (in_bom yes)
+        (on_board yes)
+        (dnp no)
+        (uuid "1003a711-7781-5201-8511-6f838dd0c301")
+        (property "Reference" "R2"
+            (at 66.04 49.53 0)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Value" "10k"
+            (at 66.04 52.07 0)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Footprint" "Resistor_SMD:R_0805_2012Metric"
+            (at 63.5 50.8 0)
+            (hide yes)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Datasheet" ""
+            (at 63.5 50.8 0)
+            (hide yes)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (property "Description" "Resistor"
+            (at 63.5 50.8 0)
+            (hide yes)
+            (effects
+                (font
+                    (size 1.27 1.27)
+                )
+            )
+        )
+        (pin "1"
+            (uuid "ccce9bc1-a0f6-5ca6-ac46-447844d67271")
+        )
+        (pin "2"
+            (uuid "3efb76f5-4eee-5551-9d2f-53e91613b867")
+        )
+        (instances
+            (project "lan-894"
+                (path "/d0b1269d-e05c-553a-8b08-754be714cadd"
+                    (reference "R2")
+                    (unit 1)
+                )
+            )
+        )
+    )
+    (sheet_instances
+        (path "/"
+            (page "1")
+        )
+    )
+    (embedded_fonts no)
+)
