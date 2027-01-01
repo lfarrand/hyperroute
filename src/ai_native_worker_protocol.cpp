@@ -788,110 +788,142 @@ struct Endpoint {
 };
 
 #ifdef _WIN32
-// Check the package side of the AppContainer access check. The ordinary user
-// token's rights alone (including Everyone) cannot authorize a DLL mapping.
-bool package_rx(PACL acl, PSID sid) {
-    if (!acl) return true; // A null DACL already allows access. Never replace it.
-    DWORD missing = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+enum class RuntimeObject { directory, binary, model };
+
+[[noreturn]] void acl_error(const std::filesystem::path& path, RuntimeObject kind, DWORD error) {
+    const auto bytes = path.u8string();
+    const auto rights = kind == RuntimeObject::model ? "read only" : "read and execute";
+    throw std::runtime_error("HyperRoute.NativeAI ACL check failed for \"" +
+                             std::string(bytes.begin(), bytes.end()) + "\" (Windows error " +
+                             std::to_string(error) + "). Extract a new copy in a private NTFS folder or "
+                             "ask an administrator to check deny entries and grant " + rights +
+                             " to HyperRoute.NativeAI with tools/package_ai_runtime.py --provision-windows-acls.");
+}
+
+// The user token alone cannot authorize a DLL load. Check the package rights
+// separately. Never override an access denial or extend a write grant.
+struct PackageAccess {
+    DWORD allowed = 0, denied = 0;
+};
+
+PackageAccess package_access(PACL acl, PSID sid, const std::filesystem::path& path, RuntimeObject kind) {
+    if (!acl) acl_error(path, kind, ERROR_INVALID_ACL);
+    PackageAccess access;
     for (DWORD i = 0; i < acl->AceCount; ++i) {
         void* raw = nullptr;
-        if (!GetAce(acl, i, &raw)) throw std::runtime_error("Cannot read HyperRoute.NativeAI RX ACL");
+        if (!GetAce(acl, i, &raw)) acl_error(path, kind, GetLastError());
         auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
         if ((ace->Header.AceFlags & INHERIT_ONLY_ACE) ||
             (ace->Header.AceType != ACCESS_ALLOWED_ACE_TYPE && ace->Header.AceType != ACCESS_DENIED_ACE_TYPE))
             continue;
         PSID trustee = &ace->SidStart;
         if (!EqualSid(trustee, sid) && !IsWellKnownSid(trustee, WinBuiltinAnyPackageSid)) continue;
-        if (ace->Header.AceType == ACCESS_DENIED_ACE_TYPE) {
-            if (ace->Mask & missing) return false;
-        } else {
-            missing &= ~ace->Mask;
+        if (ace->Header.AceType == ACCESS_DENIED_ACE_TYPE)
+            access.denied |= ace->Mask;
+        else
+            access.allowed |= ace->Mask;
+    }
+    return access;
+}
+
+// Keep each handle open until the check is complete. Reject links before
+// Windows propagates the directory grant to the files.
+struct RuntimeFile {
+    std::filesystem::path path;
+    RuntimeObject kind;
+    Endpoint file;
+    DWORD repair_error = ERROR_SUCCESS;
+
+    RuntimeFile(const std::filesystem::path& name, RuntimeObject type) : path(name), kind(type) {
+        auto open_acl = [&](DWORD access) {
+            return CreateFileW(path.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES | access,
+                               FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                               FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
+        };
+        file.value = open_acl(WRITE_DAC);
+        if (file.value == INVALID_HANDLE_VALUE) {
+            repair_error = GetLastError();
+            file.value = open_acl(0);
+            if (file.value == INVALID_HANDLE_VALUE) {
+                const DWORD error = GetLastError();
+                file.value = nullptr;
+                acl_error(path, kind, error);
+            }
+        }
+        BY_HANDLE_FILE_INFORMATION info{};
+        if (!GetFileInformationByHandle(file.value, &info)) acl_error(path, kind, GetLastError());
+        if ((info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
+            bool(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != (kind == RuntimeObject::directory) ||
+            (kind != RuntimeObject::directory && info.nNumberOfLinks != 1))
+            acl_error(path, kind, ERROR_INVALID_DATA);
+    }
+
+    void ensure_access(PSID sid) const {
+        const bool model = kind == RuntimeObject::model;
+        const DWORD required = model ? FILE_GENERIC_READ : FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
+        for (int attempt = 0; attempt < 2; ++attempt) {
+            PACL acl = nullptr;
+            PSECURITY_DESCRIPTOR sd = nullptr;
+            DWORD error = GetSecurityInfo(file.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                          nullptr, nullptr, &acl, nullptr, &sd);
+            if (error != ERROR_SUCCESS) acl_error(path, kind, error);
+            std::unique_ptr<void, decltype(&LocalFree)> descriptor(sd, LocalFree);
+            const auto access = package_access(acl, sid, path, kind);
+            constexpr DWORD unsafe = FILE_WRITE_DATA | FILE_APPEND_DATA | FILE_WRITE_ATTRIBUTES |
+                                     FILE_WRITE_EA | FILE_DELETE_CHILD | DELETE | WRITE_DAC | WRITE_OWNER |
+                                     GENERIC_WRITE | GENERIC_ALL;
+            if ((access.denied & required) || (access.allowed & unsafe))
+                acl_error(path, kind, ERROR_ACCESS_DENIED);
+            const bool executable = (access.allowed & ~access.denied & FILE_EXECUTE) != 0;
+            if ((access.allowed & required) == required && !(model && executable)) return;
+            if (attempt || repair_error)
+                acl_error(path, kind, repair_error ? repair_error : ERROR_ACCESS_DENIED);
+
+            EXPLICIT_ACCESSW entries[2]{};
+            entries[0].grfAccessPermissions = required;
+            entries[0].grfAccessMode = GRANT_ACCESS;
+            entries[0].grfInheritance = kind == RuntimeObject::directory
+                                           ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
+            BuildTrusteeWithSidW(&entries[0].Trustee, sid);
+            // An explicit denial takes precedence over inherited execute access.
+            entries[1].grfAccessPermissions = FILE_EXECUTE;
+            entries[1].grfAccessMode = DENY_ACCESS;
+            BuildTrusteeWithSidW(&entries[1].Trustee, sid);
+            PACL updated = nullptr;
+            error = SetEntriesInAclW(model ? 2 : 1, entries, acl, &updated);
+            if (error != ERROR_SUCCESS) acl_error(path, kind, error);
+            std::unique_ptr<void, decltype(&LocalFree)> new_acl(updated, LocalFree);
+            error = SetSecurityInfo(file.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                    nullptr, nullptr, updated, nullptr);
+            if (error != ERROR_SUCCESS) acl_error(path, kind, error);
         }
     }
-    return missing == 0;
-}
+};
 
-[[noreturn]] void missing_rx(const std::filesystem::path& path, PSID sid, bool directory, DWORD error) {
-    LPSTR value = nullptr;
-    if (!ConvertSidToStringSidA(sid, &value))
-        throw std::runtime_error("Cannot convert HyperRoute.NativeAI SID for RX ACL");
-    std::unique_ptr<void, decltype(&LocalFree)> guard(value, LocalFree);
-    const auto bytes = path.u8string();
-    throw std::runtime_error("Missing HyperRoute.NativeAI RX ACL (Windows error " + std::to_string(error) +
-                             "). Ask an administrator to check deny entries and run icacls \"" +
-                             std::string(bytes.begin(), bytes.end()) + "\" /grant \"*" +
-                             value +
-                             (directory ? ":(OI)(CI)(RX)\"" : ":(RX)\""));
-}
-
-void ensure_package_rx(const std::filesystem::path& path, PSID sid, bool directory) {
-    auto fail = [&](DWORD error) { missing_rx(path, sid, directory, error); };
-    // Use the same handle for ACL inspection and repair. Never follow a
-    // sibling link to change permissions outside the extracted runtime.
-    Endpoint file;
-    auto open_acl = [&](DWORD access) {
-        return CreateFileW(path.c_str(), READ_CONTROL | FILE_READ_ATTRIBUTES | access,
-                           FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                           FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-    };
-    file.value = open_acl(WRITE_DAC);
-    const DWORD repair_error = file.value == INVALID_HANDLE_VALUE ? GetLastError() : ERROR_SUCCESS;
-    if (repair_error) file.value = open_acl(0);
-    if (file.value == INVALID_HANDLE_VALUE) {
-        const DWORD error = GetLastError();
-        file.value = nullptr;
-        fail(error);
-    }
-    BY_HANDLE_FILE_INFORMATION info{};
-    if (!GetFileInformationByHandle(file.value, &info)) fail(GetLastError());
-    if ((info.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT) ||
-        bool(info.dwFileAttributes & FILE_ATTRIBUTE_DIRECTORY) != directory)
-        throw std::runtime_error("HyperRoute.NativeAI requires a regular worker and runtime DLLs");
-
-    for (int attempt = 0; attempt < 2; ++attempt) {
-        PACL acl = nullptr;
-        PSECURITY_DESCRIPTOR sd = nullptr;
-        DWORD error = GetSecurityInfo(file.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
-                                      nullptr, nullptr, &acl, nullptr, &sd);
-        if (error != ERROR_SUCCESS) fail(error);
-        std::unique_ptr<void, decltype(&LocalFree)> descriptor(sd, LocalFree);
-        if (package_rx(acl, sid)) return;
-        if (attempt || (!directory && info.nNumberOfLinks > 1)) fail(ERROR_ACCESS_DENIED);
-
-        if (repair_error) fail(repair_error);
-        EXPLICIT_ACCESSW grant{};
-        grant.grfAccessPermissions = FILE_GENERIC_READ | FILE_GENERIC_EXECUTE;
-        grant.grfAccessMode = GRANT_ACCESS;
-        grant.grfInheritance = directory ? SUB_CONTAINERS_AND_OBJECTS_INHERIT : NO_INHERITANCE;
-        BuildTrusteeWithSidW(&grant.Trustee, sid);
-        PACL updated = nullptr;
-        error = SetEntriesInAclW(1, &grant, acl, &updated);
-        if (error != ERROR_SUCCESS) fail(error);
-        std::unique_ptr<void, decltype(&LocalFree)> new_acl(updated, LocalFree);
-        error = SetSecurityInfo(file.value, SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
-                                nullptr, nullptr, updated, nullptr);
-        if (error != ERROR_SUCCESS) fail(error);
-    }
-}
-
-void preflight_runtime(const std::filesystem::path& worker, PSID sid) {
+void preflight_runtime(const std::filesystem::path& worker, PSID sid,
+                       const std::vector<std::filesystem::path>& packs) {
     const auto dir = worker.parent_path();
+    RuntimeFile folder(dir, RuntimeObject::directory);
+    RuntimeFile program(worker, RuntimeObject::binary);
+    std::vector<std::unique_ptr<RuntimeFile>> files;
     std::error_code ec;
-    if (!std::filesystem::is_regular_file(worker, ec)) {
-        if (ec.value() == ERROR_ACCESS_DENIED) missing_rx(worker, sid, false, ERROR_ACCESS_DENIED);
-        throw std::runtime_error("Native AI worker executable not found");
+    std::filesystem::directory_iterator it(dir, ec);
+    for (; !ec && it != std::filesystem::directory_iterator{}; it.increment(ec)) {
+        const auto ext = it->path().extension();
+        if (_wcsicmp(ext.c_str(), L".dll") == 0)
+            files.push_back(std::make_unique<RuntimeFile>(it->path(), RuntimeObject::binary));
+        else if (_wcsicmp(ext.c_str(), L".hrpack") == 0)
+            files.push_back(std::make_unique<RuntimeFile>(it->path(), RuntimeObject::model));
     }
-    std::vector<std::filesystem::path> libraries;
-    std::filesystem::directory_iterator entries(dir, ec);
-    if (ec) missing_rx(dir, sid, true, static_cast<DWORD>(ec.value()));
-    for (const auto& entry : entries) {
-        if (_wcsicmp(entry.path().extension().c_str(), L".dll") == 0)
-            libraries.push_back(entry.path());
+    if (ec) acl_error(dir, RuntimeObject::directory, static_cast<DWORD>(ec.value()));
+    for (const auto& pack : packs) {
+        if (_wcsicmp(pack.extension().c_str(), L".hrpack") != 0)
+            acl_error(pack, RuntimeObject::model, ERROR_INVALID_NAME);
+        files.push_back(std::make_unique<RuntimeFile>(std::filesystem::absolute(pack), RuntimeObject::model));
     }
-    if (libraries.empty()) return;
-    ensure_package_rx(dir, sid, true);
-    ensure_package_rx(worker, sid, false);
-    for (const auto& dll : libraries) ensure_package_rx(dll, sid, false);
+    folder.ensure_access(sid);
+    program.ensure_access(sid);
+    for (const auto& file : files) file->ensure_access(sid);
 }
 #else
 void channel(Endpoint& parent, Endpoint& child) {
@@ -918,7 +950,8 @@ struct NativeWorkerClient::Process {
     std::mutex write_mutex;
 #ifdef _WIN32
     Endpoint job, process;
-    Process(const std::filesystem::path& path, bool fixture, bool chat_user) {
+    Process(const std::filesystem::path& path, bool fixture, bool chat_user,
+            const std::vector<std::filesystem::path>& packs) {
         Endpoint input, output;
         io(CreatePipe(&input.value, &requests.value, nullptr, 0) != 0);
         io(CreatePipe(&replies.value, &output.value, nullptr, 0) != 0);
@@ -961,7 +994,7 @@ struct NativeWorkerClient::Process {
         io(SUCCEEDED(profile_hr));
         std::unique_ptr<void, decltype(&FreeSid)> sid(sandbox.AppContainerSid, FreeSid);
 
-        preflight_runtime(path, sid.get());
+        preflight_runtime(path, sid.get(), packs);
 
         // Resolve the AppContainer's own writable folder while holding the profile mutex
         // and expand any 8.3 short path components (e.g. RUNNER~1) to canonical long paths.
@@ -1076,7 +1109,8 @@ struct NativeWorkerClient::Process {
     }
 #else
     pid_t pid = -1;
-    Process(const std::filesystem::path& path, bool fixture, bool chat_user) {
+    Process(const std::filesystem::path& path, bool fixture, bool chat_user,
+            const std::vector<std::filesystem::path>&) {
         Endpoint input, output;
         channel(requests, input);
         channel(replies, output);
@@ -1138,8 +1172,9 @@ struct NativeWorkerClient::Process {
 #endif
 };
 
-NativeWorkerClient::NativeWorkerClient(const std::filesystem::path& path, bool fixture, bool chat_user)
-    : child_(std::make_unique<Process>(std::filesystem::absolute(path), fixture, chat_user)) {}
+NativeWorkerClient::NativeWorkerClient(const std::filesystem::path& path, bool fixture, bool chat_user,
+                                       const std::vector<std::filesystem::path>& packs)
+    : child_(std::make_unique<Process>(std::filesystem::absolute(path), fixture, chat_user, packs)) {}
 NativeWorkerClient::~NativeWorkerClient() = default;
 
 void NativeWorkerClient::send(const Request& r) { send_line(encode(r)); }

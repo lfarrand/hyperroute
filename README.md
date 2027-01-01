@@ -180,6 +180,22 @@ Prebuilt Windows x86-64 release archives (`hyperroute.exe`, manual plugin, and K
 require the Microsoft Visual C++ Redistributable for Visual Studio (x64) (`MSVCP140.dll`,
 `VCRUNTIME140.dll`, `VCRUNTIME140_1.dll`) installed on the target system.
 
+On Windows, extract the runtime into a dedicated NTFS folder. Keep private files outside that folder.
+Before the first launch, HyperRoute checks the permissions for the network-free
+`HyperRoute.NativeAI` AppContainer. It grants read and execute access to the folder,
+the worker and the DLLs. It gives the AppContainer only read access to staged `.hrpack` files.
+If Windows blocks the repair, HyperRoute stops before launch and identifies the path.
+
+For an administrator installation, run the repository tool after extraction.
+Replace the example paths with your installation paths. Omit `--hrpack` for a model beside the worker.
+
+```powershell
+python tools/package_ai_runtime.py --provision-windows-acls C:/HyperRoute/runtime --hrpack C:/Models/Pro.hrpack
+```
+
+Only add `--all-application-packages` if all Windows app packages need the same access.
+The default installation gives no new access to that group.
+
 To build the optional native C++20 desktop GUI (`hyperroute-gui`), pass `-DKR_BUILD_GUI=ON` at configure time:
 
 ```bash

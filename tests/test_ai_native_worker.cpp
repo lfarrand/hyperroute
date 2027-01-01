@@ -102,6 +102,47 @@ Response stream(NativeWorkerClient& worker, const Request& r, const std::string&
     }
 }
 
+#ifdef _WIN32
+TEST_CASE("Windows grants read access only to a staged model before launch", "[native-worker][ai_native_worker]") {
+    namespace fs = std::filesystem;
+    const auto root = fs::temp_directory_path() / ("kr_packs_" + std::to_string(GetCurrentProcessId()));
+    REQUIRE(fs::create_directory(root));
+    struct Cleanup {
+        fs::path path;
+        ~Cleanup() { std::error_code ec; fs::remove_all(path, ec); }
+    } cleanup{root};
+    const auto model = root / "model.hrpack";
+    CHECK_THROWS(NativeWorkerClient(KR_NATIVE_WORKER, false, false, {model}));
+    std::ofstream(model) << "model";
+    CHECK_THROWS(NativeWorkerClient(KR_NATIVE_WORKER, false, false, {root / "other.txt"}));
+    fs::create_hard_link(model, root / "alias.hrpack");
+    CHECK_THROWS(NativeWorkerClient(KR_NATIVE_WORKER, false, false, {model}));
+    REQUIRE(fs::remove(root / "alias.hrpack"));
+    NativeWorkerClient client(KR_NATIVE_WORKER, false, false, {model});
+    REQUIRE(exchange_one(client, request(Operation::probe_capabilities)).sandbox_enforced);
+    REQUIRE(client.shutdown());
+
+    PSID sid = nullptr;
+    REQUIRE(SUCCEEDED(DeriveAppContainerSidFromAppContainerName(L"HyperRoute.NativeAI", &sid)));
+    std::unique_ptr<void, decltype(&FreeSid)> sid_guard(sid, FreeSid);
+    PACL acl = nullptr;
+    PSECURITY_DESCRIPTOR sd = nullptr;
+    REQUIRE(GetNamedSecurityInfoW(model.c_str(), SE_FILE_OBJECT, DACL_SECURITY_INFORMATION,
+                                  nullptr, nullptr, &acl, nullptr, &sd) == ERROR_SUCCESS);
+    std::unique_ptr<void, decltype(&LocalFree)> guard(sd, LocalFree);
+    REQUIRE(acl);
+    DWORD allowed = 0;
+    for (DWORD i = 0; i < acl->AceCount; ++i) {
+        void* raw = nullptr;
+        REQUIRE(GetAce(acl, i, &raw));
+        auto* ace = static_cast<ACCESS_ALLOWED_ACE*>(raw);
+        if (ace->Header.AceType == ACCESS_ALLOWED_ACE_TYPE && EqualSid(&ace->SidStart, sid))
+            allowed |= ace->Mask;
+    }
+    CHECK(allowed == FILE_GENERIC_READ);
+}
+#endif
+
 TEST_CASE("Native worker attests isolation without claiming unloaded model probes", "[native-worker]") {
     NativeWorkerClient worker(KR_NATIVE_WORKER);
     auto caps = exchange_one(worker, request(Operation::probe_capabilities));

@@ -229,20 +229,51 @@ def appcontainer_sid():
         advapi.FreeSid(sid)
 
 
-def provision_windows_acls(directory, packs=()):
-    """Post-extract helper for a dedicated runtime directory and staged model files."""
+def provision_windows_acls(directory, packs=(), *, all_application_packages=False):
+    """Apply the installation ACL to a dedicated Windows runtime directory."""
     require(os.name == "nt", "AppContainer ACLs require Windows")
+    import ctypes as ct
+
     root = Path(directory).absolute()
     require(root.is_dir() and not root.lstat().st_file_attributes & stat.FILE_ATTRIBUTE_REPARSE_POINT,
             "invalid runtime directory")
-    sid = "*" + appcontainer_sid()
+    sid = appcontainer_sid()
+    advapi = ct.WinDLL("advapi32", use_last_error=True)
+    kernel = ct.WinDLL("kernel32", use_last_error=True)
+    file_object, dacl_info = 1, 4
+    read, execute, inherit = 0x120089, 0x20, 3  # FILE_GENERIC_READ, FILE_EXECUTE, OI | CI
+    grant, deny = 1, 3
 
-    def apply(path, *args):
-        command = [str(Path(os.environ["SystemRoot"])/"System32"/"icacls.exe"), str(path), *args, "/L"]
-        result = subprocess.run(command, capture_output=True, timeout=30)
-        if result.returncode:
-            raise OSError("HyperRoute.NativeAI ACL repair failed. Ask an administrator to run " +
-                          subprocess.list2cmdline(command) + ": " + os.fsdecode(result.stderr))
+    class Trustee(ct.Structure):
+        _fields_ = [("multiple", ct.c_void_p), ("operation", ct.c_int), ("form", ct.c_int),
+                    ("type", ct.c_int), ("name", ct.c_void_p)]
+
+    class Entry(ct.Structure):
+        _fields_ = [("mask", ct.c_ulong), ("mode", ct.c_int), ("flags", ct.c_ulong),
+                    ("trustee", Trustee)]
+
+    def apply(path, principal, model=False):
+        def check(code):
+            if code:
+                raise OSError(f"Cannot set the ACL for {principal} on {path}. "
+                              f"Ask an administrator to check WRITE_DAC. {ct.FormatError(code)}")
+
+        trustee, descriptor, acl, updated = (ct.c_void_p() for _ in range(4))
+        if not advapi.ConvertStringSidToSidW(principal, ct.byref(trustee)):
+            raise ct.WinError(ct.get_last_error())
+        try:
+            check(advapi.GetNamedSecurityInfoW(str(path), file_object, dacl_info, None, None,
+                                               ct.byref(acl), None, ct.byref(descriptor)))
+            require(acl.value, f"Missing DACL on {path}")
+            target = Trustee(name=trustee)
+            entries = (Entry * 2)(Entry(read if model else read | execute, grant,
+                                         inherit if path == root else 0, target),
+                                  Entry(execute, deny, 0, target))
+            check(advapi.SetEntriesInAclW(2 if model else 1, entries, acl, ct.byref(updated)))
+            check(advapi.SetNamedSecurityInfoW(str(path), file_object, dacl_info, None, None, updated, None))
+        finally:
+            for allocation in (updated, descriptor, trustee):
+                kernel.LocalFree(allocation)
 
     def regular(path):
         info = path.lstat()
@@ -255,13 +286,13 @@ def provision_windows_acls(directory, packs=()):
     models = set(root.glob("*.hrpack")) | {Path(p).absolute() for p in packs}
     for model in models:
         require(regular(model).suffix.lower() == ".hrpack", "expected a .hrpack file")
-    apply(root, "/grant:r", sid + ":(OI)(CI)(RX)")
-    for binary in binaries:  # Also cover protected (non-inheriting) file DACLs.
-        apply(binary, "/grant:r", sid + ":(RX)")
-    for model in sorted(models):
-        # Exclude inherited execute access without disabling ordinary user inheritance.
-        apply(model, "/deny", sid + ":(X)")
-        apply(model, "/grant:r", sid + ":(R)")
+    for principal in ([sid, "S-1-15-2-1"] if all_application_packages else [sid]):
+        # A model must deny execute access before the directory grant propagates.
+        for model in sorted(models):
+            apply(model, principal, model=True)
+        apply(root, principal)
+        for binary in binaries:  # Protected files do not inherit the directory grant.
+            apply(binary, principal)
 
 
 def probe(worker, runtime, model=None, launcher=None):
@@ -319,8 +350,7 @@ def staged_probe(files, runtime, launcher):
         if MODEL in files:
             (root/MODEL).write_bytes(files[MODEL])
             model = json.loads(files[DESCRIPTOR])
-        # NativeWorkerClient must handle an ordinary fresh extraction itself.
-        if os.name == "nt" and model and runtime["platform"] == "Windows":
+        if os.name == "nt" and runtime["platform"] == "Windows":
             provision_windows_acls(root)
         return probe(worker, runtime, model, launcher)
 
@@ -430,6 +460,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--provision-windows-acls", metavar="RUNTIME_DIR", type=Path,
                         help="grant HyperRoute.NativeAI RX after extraction into a dedicated directory")
+    parser.add_argument("--all-application-packages", action="store_true",
+                        help="also grant RX to ALL APPLICATION PACKAGES during Windows installation")
     parser.add_argument("--hrpack", type=Path, action="append", default=[],
                         help="additional staged model to grant read-only access")
     commands = parser.add_subparsers(dest="command")
@@ -457,8 +489,10 @@ def main(argv=None):
     try:
         if args.provision_windows_acls:
             require(not args.command, "ACL provisioning is a standalone operation")
-            provision_windows_acls(args.provision_windows_acls, args.hrpack)
+            provision_windows_acls(args.provision_windows_acls, args.hrpack,
+                                   all_application_packages=args.all_application_packages)
             return
+        require(not args.all_application_packages, "use --all-application-packages with --provision-windows-acls")
         require(args.command and not args.hrpack, "choose package, inspect, verify or --provision-windows-acls")
         if args.command == "package":
             notices = dict(s.split("=", 1) for s in args.notice)

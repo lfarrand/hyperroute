@@ -119,7 +119,9 @@ Response decode_response(std::string_view);
 
 class NativeWorkerClient {
   public:
-    explicit NativeWorkerClient(const std::filesystem::path& executable, bool fixture = false, bool chat_user = false);
+    // Only the trusted host can select extra .hrpack files for Windows ACL repair.
+    explicit NativeWorkerClient(const std::filesystem::path& executable, bool fixture = false,
+                                bool chat_user = false, const std::vector<std::filesystem::path>& packs = {});
     ~NativeWorkerClient();
     NativeWorkerClient(const NativeWorkerClient&) = delete;
     NativeWorkerClient& operator=(const NativeWorkerClient&) = delete;
