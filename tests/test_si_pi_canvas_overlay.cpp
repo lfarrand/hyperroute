@@ -103,6 +103,10 @@ TEST_CASE_METHOD(Route, "885 selected route preserves electrical timing, a TDR s
     for (const auto& s : all) {
         const auto hit = map.pick(&s - all.data(), (s.begin.um + s.end.um) * .5);
         REQUIRE(map.at_echo(hit.echo_ps)->stroke == hit.stroke);
+        for (const auto& endpoint : {s.begin.um, s.end.um}) {
+            const auto edge = map.pick(hit.stroke, endpoint);
+            REQUIRE(map.at_echo(edge.echo_ps)->stroke == hit.stroke);
+        }
         if (hit.point.x_mm > 14.75 && hit.point.x_mm < 15.25) CHECK(s.gap());
     }
     const auto& sample = view.profile.samples.at(80);
@@ -189,6 +193,12 @@ TEST_CASE_METHOD(Route, "885 a via separates two echo intervals and each stripli
     REQUIRE(map.refresh({1,1,2}, pcb, view));
     CHECK(vertex(70).values.severity > 0);
     CHECK(vertex(50).values.severity == 0);
+    view.traces.back().begin_ps = 51;
+    CHECK_THROWS(map.refresh({2,1,2}, pcb, view));
+    view.traces.back().begin_ps = 70;
+    stack.dielectrics.pop_back();
+    CHECK_THROWS(map.refresh({2,1,2}, pcb, view));
+    CHECK_THROWS(map.refresh({2,1,2}, pcb, view, {""}));
     stack.dielectrics.front().epsilon_r.reset();
     CHECK_THROWS(map.refresh({2,1,2}, pcb, view));
     CHECK_FALSE(map.revision());
