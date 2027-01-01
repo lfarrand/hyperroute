@@ -100,9 +100,14 @@ PortfolioSpec make_portfolio_spec(const RouterOptions& base, int idx) {
 
     switch (idx) {
         case 0:
-            spec.label = "baseline";
+            spec.label = base.crowded_source ? "crowded-source" : "baseline";
             break;
         case 1:
+            if (base.crowded_source) {
+                spec.label = "standard-source";
+                spec.opt.crowded_source = false;
+                break;
+            }
             spec.label = base.escape_planner ? "no-escape-planner" : "escape-planner";
             spec.opt.escape_planner = !base.escape_planner;
             break;

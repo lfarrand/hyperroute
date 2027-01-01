@@ -295,6 +295,10 @@ struct RouterOptions {
     long long max_expansions = 0;
     int threads = 0;                  // worker threads; 0 = all hardware threads (results don't depend on it)
     int batch_size = 32;              // nets routed concurrently per batch (1 = strictly sequential)
+    bool crowded_source = false;
+    bool reachability_abort = false;
+    long long reachability_threshold = 100'000;
+    int search_mem_mb = 0;  // MiB per A* window. Zero removes the limit.
     double max_scratch_mb = 2048;     // memory budget for per-thread search state; caps the thread count
     bool partial_negotiation = false; // negotiation reroutes only a net's conflicting connections, not whole nets
     ConvergenceOptions convergence;   // plan item 28's experiments (all off)
@@ -856,6 +860,10 @@ struct SearchEfficiency {
     long long reachability_checks = 0;
     long long reachability_aborts = 0;
     long long failed_strict_expansions = 0;
+    long long search_mem_caps = 0;
+    long long search_mem_windows = 0;
+    long long search_mem_refusals = 0;
+    std::uint64_t search_peak_bytes = 0;
 };
 
 struct PhaseProfile {

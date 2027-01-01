@@ -4376,6 +4376,20 @@ router skipped because they could only fail (each phase's `repeats` in the repor
 that expanded the most nodes, with their net and phase. Both are in the `--report` JSON too
 (`phases`, `work`, `top_searches`). A long run is usually a few nets: the list names them.
 
+To check failed strict searches, read `failed_strict_expansions` in each phase.
+Try `--crowded-source` to start at the end with more obstacles. The report counts the
+changes of direction in `crowded_source_reversals`. Use `--reachability-abort` to check
+for a path after 100,000 forward expansions. Compare `reachability_checks` with
+`reachability_aborts`. Only a proof that the ends cannot connect stops that search.
+
+Use `--search-mem-mb N` to limit the active state of each A* window to N MiB.
+The report gives the largest charge in `search_peak_bytes`. The fields `search_mem_caps`,
+`search_mem_windows` and `search_mem_refusals` count searches that used fewer queue
+entries, a smaller window or no allocation. A small limit can leave connections open.
+Check the routed count and the KiCad report. Set N to zero to remove the limit.
+The limit excludes the board, worker storage outside the window, profiles and output paths.
+Use `--max-scratch-mb` to control the number of workers.
+
 Each phase in `--report` has a `memory` object. `peak_working_set_bytes` is the highest
 resident memory use since the process started. A later phase can show the same peak.
 On Linux it can also be a little lower, because the page counts of the kernel are approximate.

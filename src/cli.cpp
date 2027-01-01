@@ -468,6 +468,9 @@ Options:
   --layer-direction-cost N  extra cost against a layer's preferred direction (even layers
                          horizontal, odd vertical; default 0 = none)
   --batch-size N         nets routed together per batch (default 32; 1 = strictly sequential)
+  --crowded-source       start strict searches at the more crowded end (default off).
+  --reachability-abort   check both ends after 100000 strict expansions (default off).
+  --search-mem-mb N      limit A* window state to N MiB (0 disables the limit).
   --max-scratch-mb N     memory the worker threads' search state may take, in MiB (default 2048).
                          Each worker needs 16 bytes per grid cell of every layer and more, so on a
                          large board this, not --threads, is what limits the workers (the
@@ -2834,6 +2837,10 @@ std::string phases_json(const Board& board, const RouteResult& res) {
         o << ", \"reachability_checks\": " << e.reachability_checks;
         o << ", \"reachability_aborts\": " << e.reachability_aborts;
         o << ", \"failed_strict_expansions\": " << e.failed_strict_expansions;
+        o << ", \"search_mem_caps\": " << e.search_mem_caps;
+        o << ", \"search_mem_windows\": " << e.search_mem_windows;
+        o << ", \"search_mem_refusals\": " << e.search_mem_refusals;
+        o << ", \"search_peak_bytes\": " << e.search_peak_bytes;
         o << "}";
     }
     o << (res.phases.empty() ? "]" : "\n  ]");
@@ -5676,6 +5683,23 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         if (a == "--batch-size") {
             if (!need(v, 1, 4096)) return kExitUsage;
             opt.batch_size = static_cast<int>(v);
+            continue;
+        }
+        if (a == "--crowded-source") {
+            opt.crowded_source = true;
+            continue;
+        }
+        if (a == "--reachability-abort") {
+            opt.reachability_abort = true;
+            continue;
+        }
+        if (a == "--search-mem-mb") {
+            if (!need(v, 0, 1e7)) return kExitUsage;
+            if (std::floor(v) != v) {
+                err << "error: --search-mem-mb needs an integer\n";
+                return kExitUsage;
+            }
+            opt.search_mem_mb = static_cast<int>(v);
             continue;
         }
         if (a == "--max-scratch-mb") {

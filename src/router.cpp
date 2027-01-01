@@ -1568,7 +1568,11 @@ void GridRouter::close_phase_profile() {
         e.crowded_source_reversals += cx.crowded_source_reversals;
         e.reachability_checks += cx.reachability_checks;
         e.reachability_aborts += cx.reachability_aborts;
+        e.search_mem_caps += cx.search_mem_caps;
+        e.search_mem_windows += cx.search_mem_windows;
+        e.search_mem_refusals += cx.search_mem_refusals;
         e.failed_strict_expansions += cx.failed_strict_expansions;
+        e.search_peak_bytes = std::max(e.search_peak_bytes, cx.search_peak_bytes);
         static_cast<SearchEfficiency&>(cx) = {};
         m.heuristic_bytes += cx.heur.table_bytes() + cx.cheur.table_bytes() + cx.fheur.table_bytes() + bytes(cx.hterm_sq);
         m.scratch_bytes += cx.nodes.storage_bytes() + cx.sites.storage_bytes() + cx.via_meta.storage_bytes() +

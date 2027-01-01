@@ -6,6 +6,8 @@
 #include "router_surface.hpp"
 #include "kr/regional_stack_si.hpp"
 
+#include <new>
+
 namespace kr::grid_router {
 
 int32_t GridRouter::edge_blocker(Ctx& cx, int n, int d) {
@@ -2889,6 +2891,107 @@ bool GridRouter::activate_coarse_heuristic(Ctx& cx, int net, const std::vector<i
     return activate_coarse_heuristic_impl<false>(cx, net, sources, rx0, ry0, rx1, ry1, fine_stage);
 }
 
+// Search a superset of the A* graph. Ignore bends, diagonal restrictions,
+// edge clearances and previous vias. A meeting proves nothing. Only an
+// empty frontier proves that the two terminal sets cannot connect.
+template <class Decode, class Allow, class Via>
+static bool disconnected(const std::vector<int>& sources, const std::vector<int>& goals,
+                         int x0, int y0, int x1, int y1, int layers, int stride, int plane,
+                         Decode decode, Allow allow, Via via) {
+    const int width = x1 - x0 + 1;
+    const int height = y1 - y0 + 1;
+    const auto cells = static_cast<std::size_t>(width) * height * layers;
+    // Two queues grow towards each other. Each cell enters one queue at most once.
+    std::unique_ptr<uint8_t[]> seen(new (std::nothrow) uint8_t[cells]{});
+    std::unique_ptr<int[]> queue(new (std::nothrow) int[cells]);
+    if (!seen || !queue) return false;  // Without a proof, continue A*.
+
+    std::size_t head[2] = {}, tail[2] = {};
+    auto slot = [&](int side, std::size_t pos) { return side ? cells - 1 - pos : pos; };
+    auto visit = [&](int side, int n, int l, int x, int y, bool seed) {
+        if (x < x0 || x > x1 || y < y0 || y > y1) return true;
+        auto& mark = seen[(static_cast<std::size_t>(l) * height + (y - y0)) * width + (x - x0)];
+        if (mark) return mark == side + 1;
+        if (!seed && !allow(n, l, x, y)) return true;
+        mark = static_cast<uint8_t>(side + 1);
+        queue[slot(side, tail[side]++)] = n;
+        return true;
+    };
+    for (int side : {0, 1}) {
+        for (int n : side ? goals : sources) {
+            int l, x, y;
+            decode(n, l, x, y);
+            if (!visit(side, n, l, x, y, true)) return false;
+        }
+    }
+    int side = 0;
+    while (head[0] < tail[0] && head[1] < tail[1]) {
+        const int n = queue[slot(side, head[side]++)];
+        int l, x, y;
+        decode(n, l, x, y);
+        for (int d = 0; d < 8; ++d) {
+            const int xx = x + kDx[d], yy = y + kDy[d];
+            if (xx < x0 || xx > x1 || yy < y0 || yy > y1) continue;
+            if (!visit(side, n + kDy[d] * stride + kDx[d], l, xx, yy, false)) return false;
+        }
+        if (layers > 1 && via(x, y)) {
+            for (int other = 0; other < layers; ++other)
+                if (other != l && !visit(side, n + (other - l) * plane, other, x, y, false)) return false;
+        }
+        side ^= 1;
+    }
+    return true;
+}
+
+namespace {
+
+// A* stores one best heading in each NodeRec. Its queue can still hold
+// older offers from other headings. Under pressure keep the lowest key
+// per node. Keep the same (cost, node) order as the ordinary heap.
+template <class Heap>
+class WindowHeap {
+    Heap& ordinary_;
+    uint64_t* keys_;
+    std::size_t size_ = 0, limit_;
+
+public:
+    WindowHeap(Heap& heap, uint64_t* keys, std::size_t limit) : ordinary_(heap), keys_(keys), limit_(limit) {}
+    void clear() {
+        size_ = 0;
+        ordinary_.clear();
+    }
+    bool empty() const { return keys_ ? !size_ : ordinary_.empty(); }
+    uint64_t top() const { return keys_ ? keys_[0] : ordinary_.top(); }
+    uint64_t pop() {
+        if (!keys_) return ordinary_.pop();
+        std::pop_heap(keys_, keys_ + size_, std::greater<>{});
+        return keys_[--size_];
+    }
+    void push(uint64_t key) {
+        if (!keys_) return ordinary_.push(key);
+        auto* first = keys_;
+        if (size_ == limit_) {
+            auto node = [](uint64_t k) { return static_cast<uint32_t>(k); };
+            std::sort(first, first + size_, [&](uint64_t a, uint64_t b) {
+                return node(a) != node(b) ? node(a) < node(b) : a < b;
+            });
+            std::size_t kept = 0;
+            for (std::size_t i = 0; i < size_; ++i) {
+                if (node(first[i]) == node(key)) key = std::min(key, first[i]);
+                else if (!kept || node(first[i]) != node(first[kept - 1])) first[kept++] = first[i];
+            }
+            // The buffer has at least one slot for every node in the window.
+            assert(kept < limit_);
+            size_ = kept;
+            std::make_heap(first, first + size_, std::greater<>{});
+        }
+        first[size_++] = key;
+        std::push_heap(first, first + size_, std::greater<>{});
+    }
+};
+
+}  // namespace
+
 template <bool Paged, bool Contract>
 bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& sources, const Box& tbox, int rx0, int ry0,
                                     int rx1, int ry1, std::vector<int>& path) {
@@ -2902,9 +3005,70 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     ++cx.searches;
     const bool prof_corr = pass_corr_prof_ && cx.corr_pass_order >= 0;
     if (prof_corr) cx.corr_expanded_raw.clear();
-    // The open list, on buffers reused across searches (detail::RadixHeap; pops smallest f,
-    // then smallest node).
-    detail::RadixHeap& open = cx.heap;
+    // Count the active records, both queues and the optional flood before allocation.
+    // The worker owns the grid. A capped search uses no extra distance tables.
+    const bool hard_check = is_hard(cx) && opt_.reachability_abort;
+    std::size_t slots = 0;
+    std::unique_ptr<uint64_t[]> keys;
+    if (opt_.search_mem_mb > 0) {
+        const std::uint64_t budget = static_cast<std::uint64_t>(opt_.search_mem_mb) << 20;
+        const std::uint64_t state = sizeof(NodeRec) + (partial_vias_active_ ? sizeof(Ctx::PartialViaMeta) : 0) +
+                                    (hard_check ? sizeof(int) + sizeof(uint8_t) : 0);
+        const std::uint64_t key = sizeof(uint64_t) * (Contract ? 2 : 1);
+        const auto area = [&] { return static_cast<std::uint64_t>(rx1 - rx0 + 1) * (ry1 - ry0 + 1); };
+        const auto bytes = [&](unsigned headings) { return sizeof(SiteRec) + nl_ * (state + headings * key); };
+        unsigned headings = 8;
+        if (area() > budget / bytes(headings)) {
+            ++cx.search_mem_caps;
+            headings = area() <= budget / bytes(4) ? 4 : 1;
+        }
+        if (area() > budget / bytes(headings)) {
+            // Keep all endpoints in this window. Add the largest uniform margin that fits.
+            int left = rx1, top = ry1, right = rx0, bottom = ry0;
+            auto include = [&](const std::vector<int>& end) {
+                for (int n : end) {
+                    const int x = node_x(n), y = node_y(n);
+                    if (x < rx0 || x > rx1 || y < ry0 || y > ry1) continue;
+                    left = std::min(left, x);
+                    right = std::max(right, x);
+                    top = std::min(top, y);
+                    bottom = std::max(bottom, y);
+                }
+            };
+            include(sources);
+            include(cx.marked_goals);
+            const auto fits = [&](int margin) {
+                const auto w = (right + std::min(margin, rx1 - right)) - std::max(rx0, left - margin) + 1;
+                const auto h = (bottom + std::min(margin, ry1 - bottom)) - std::max(ry0, top - margin) + 1;
+                return static_cast<std::uint64_t>(w) * h <= budget / bytes(headings);
+            };
+            if (left > right || !fits(0)) {
+                cx.limit_hit = cx.met_edge = true;
+                ++cx.search_mem_refusals;
+                return false;
+            }
+            int lo = 0, hi = std::max(rx1 - rx0, ry1 - ry0);
+            while (hi - lo > 1) {
+                const int mid = lo + (hi - lo) / 2;
+                if (fits(mid)) lo = mid;
+                else hi = mid;
+            }
+            rx0 = std::max(rx0, left - lo);
+            rx1 = right + std::min(lo, rx1 - right);
+            ry0 = std::max(ry0, top - lo);
+            ry1 = bottom + std::min(lo, ry1 - bottom);
+            ++cx.search_mem_windows;
+        }
+        slots = area() * nl_ * headings;
+        keys.reset(new (std::nothrow) uint64_t[slots * (Contract ? 2 : 1)]);
+        if (!keys) {
+            cx.limit_hit = cx.met_edge = true;
+            ++cx.search_mem_refusals;
+            return false;
+        }
+        cx.search_peak_bytes = std::max(cx.search_peak_bytes, area() * bytes(headings));
+    }
+    WindowHeap open(cx.heap, keys.get(), slots);
     open.clear();
     auto push = [&open](float f, int node) { open.push(detail::heap_key(f, node)); };
     // The contract finds the path of least cost, so its bound has no weight.
@@ -2976,9 +3140,9 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     // builds steep negotiation walls; enabling the same admissible heuristic lazily on
     // runaway penalized negotiation searches avoids multi-million-expansion floods while
     // leaving non-boxed boards and ordinary negotiation searches untouched.
-    const auto distance = distance_bound_active_ ? static_distances(cx, net) : std::vector<double>{};
+    const auto distance = !slots && distance_bound_active_ ? static_distances(cx, net) : std::vector<double>{};
     const bool neg_boxed_heur = !post_neg && pres > 0.0f && !boxed_via_cells_.empty();
-    const bool base_use_heur = distance.empty() && !partial_vias_active_ && !policy_.active && !cx.no_heur &&
+    const bool base_use_heur = !slots && distance.empty() && !partial_vias_active_ && !policy_.active && !cx.no_heur &&
                                (post_neg || neg_boxed_heur) &&
                                (Contract || via_weighted || opt_.astar_weight <= 1.0 + 1e-9) &&
                                opt_.bend_cost >= 0.0 && opt_.layer_direction_cost >= 0.0 && opt_.hist_increment >= 0.0;
@@ -3102,7 +3266,7 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
     };
     [[maybe_unused]] auto units_of = [](const NodeRec& r) { return std::bit_cast<uint32_t>(r.g); };
     [[maybe_unused]] auto cell_price = [](float cells) { return std::min(cells, detail::kMaxCellCost); };
-    detail::QuadHeap& ties = cx.contract_ties;
+    WindowHeap ties(cx.contract_ties, Contract && keys ? keys.get() + slots : nullptr, slots);
     if constexpr (Contract) ties.clear();
     uint32_t tie_f = 0;  // the bound of every cell in `ties`
     uint32_t max_cost = detail::kNoCost;
@@ -3511,7 +3675,9 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
             lazy_trigger = false;
             if (!trigger_rekey(false)) return false;
         }
-        if (!Contract && distance.empty() && opt_.parallel_astar && !partial_vias_active_ && !policy_.active && !spec_master_ && !fringe &&
+        if (!Contract && distance.empty() && opt_.parallel_astar && !opt_.search_mem_mb &&
+            !(hard_check && fwd_nodes < opt_.reachability_threshold) && !partial_vias_active_ &&
+            !policy_.active && !spec_master_ && !fringe &&
             !cx.concurrent && !cx.ov && !cx.spec_record && !prof_corr && !count_dom && !self_check &&
             cx.exp_limit == 0 && single && !p.has_neck && !via_weighted && hist_nonneg &&
             opt_.astar_weight <= 1.0 + 1e-9 &&
@@ -3577,6 +3743,32 @@ bool GridRouter::search_window_impl(Ctx& cx, int net, const std::vector<int>& so
         }
         ++nodes_done;
         ++fwd_nodes;
+        if (hard_check && fwd_nodes == opt_.reachability_threshold) {
+            ++cx.reachability_checks;
+            auto decode_node = [&](int u, int& z, int& i, int& j) { decode(u, z, i, j); };
+            auto allow = [&](int u, int z, int i, int j) {
+                if (cx.forbid_on && cx.forbid.get(z, i, j) == cx.forbid_gen) return false;
+                if (cx.corr_on && cx.corr[(j / cf_) * cnx_ + i / cf_] != cx.corr_gen) return false;
+                // Partial vias and local width rules can admit extra cells.
+                if (partial_vias_active_ || policy_.active) return true;
+                const auto flags = cx.nodes.get(z, i, j).flags;
+                const bool neck = p.has_neck && (flags & kFlagNeck);
+                if (!(neck ? disk_single(p.neck_disk) : single))
+                    return track_occupancy(net, z, i, j, neck, false, &cx) == 0;
+                if (cell_occ_ctx_t<Paged>(cx, u, z, i, j) > 0) return false;
+                return (flags & (kFlagTerm | kFlagGoal)) || cell_track_ok(static_cell_[u], static_cast<uint32_t>(net));
+            };
+            auto via = [&](int i, int j) {
+                return !cx.forbid_vias && (partial_vias_active_ ||
+                       (p.via >= 0 && via_check_impl<Paged>(cx, net, i, j) == 0));
+            };
+            if (disconnected(sources, cx.marked_goals, rx0, ry0, rx1, ry1, nl_, nx_, layer_stride,
+                             decode_node, allow, via)) {
+                ++cx.reachability_aborts;
+                cx.met_edge = true;  // A wider window can still connect.
+                return false;
+            }
+        }
 #ifdef KR_NATIVE_GPU
         if (gpu_pending && (gpu_poll++ & 63u) == 0) {
             gpu_prices = gpu_prices_.poll();
@@ -7194,8 +7386,48 @@ bool GridRouter::route_connection(Ctx& cx, int net, const std::vector<int>& pad_
         int l;
         decode(n, l, x, y);
     };
-    const TreePlan plan = plan_connection_tree(pbox, tree, decode_xy, tree_state ? &tree_state->box : nullptr,
-                                               cx.rc_dist, cx.rc_near);
+    TreePlan plan = plan_connection_tree(pbox, tree, decode_xy, tree_state ? &tree_state->box : nullptr,
+                                         cx.rc_dist, cx.rc_near);
+    if (opt_.crowded_source && is_hard(cx) && !pad_terms.empty() && !tree.empty()) {
+        // Sample the same square at each terminal. Count the board edge as an obstacle.
+        auto density = [&](const std::vector<int>& end, TreeScanState* state) {
+            // The tree only grows while this net sees the same occupancy map.
+            std::uint64_t blocked = state ? state->blocked_samples : 0;
+            for (std::size_t k = state ? state->density_synced : 0; k < end.size(); ++k) {
+                const int n = end[k];
+                int l, x, y;
+                decode(n, l, x, y);
+                for (int j = y - 8; j <= y + 8; j += 2) {
+                    for (int i = x - 8; i <= x + 8; i += 2) {
+                        if (i < 0 || i >= nx_ || j < 0 || j >= ny_) {
+                            ++blocked;
+                            continue;
+                        }
+                        const auto u = idx(l, i, j);
+                        blocked += !cell_track_ok(static_cell_[u], static_cast<uint32_t>(net)) ||
+                                   cell_occ_ctx(cx, u, l, i, j) > 0;
+                    }
+                }
+            }
+            if (state) {
+                state->density_synced = end.size();
+                state->blocked_samples = blocked;
+            }
+            return blocked * 1'000'000 / end.size();
+        };
+        const auto pad_score = density(pad_terms, nullptr);
+        const auto tree_score = density(tree, tree_state);
+        // Keep the net's original pad order on a tie.
+        if (pad_score != tree_score && plan.forward != (pad_score > tree_score)) {
+            ++cx.crowded_source_reversals;
+            plan.forward = !plan.forward;
+            if (!plan.forward) {
+                cx.rc_near = tree;
+                plan.sb = plan.tb;
+                plan.sb.add(pbox);
+            }
+        }
+    }
     // wide_route: the elevated via-cost / single-layer via-reduction pass. Open the window
     // enough to see a long same-layer detour; the per-search expansion cap bounds the work.
     const int via_room = cx.wide_route ? std::max(400, static_cast<int>(std::ceil(cur_via_cost(cx) * 2.0))) : 0;
