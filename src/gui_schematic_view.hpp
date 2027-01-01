@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #pragma once
 
+#include <functional>
+#include "kr/gui_ghost_review.hpp"
 #include "kr/gui_schematic_view.hpp"
 #include "gui_daily_ergonomics_panel.hpp"
 #include "kr/gui_schematic_editor.hpp"
@@ -18,7 +20,6 @@ void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme,
 struct GuiSchematicCoach {
     SchematicIntent intent;
     SchematicAdvice advice;
-    std::optional<SchematicPatchProposal> preview;
     std::string question, answer, sheet, error, ref, pin, bus, rail, output;
     MeasurementFields measurements;
     PinIntent limits;
@@ -26,13 +27,16 @@ struct GuiSchematicCoach {
     double reference_v = 0;
     std::uint64_t revision = 0;
     void update(const GuiSchematicEditor&, bool ask = false);
-    void draw(GuiSchematicEditor&);
+    void draw(GuiSchematicEditor&, const std::function<void(std::string)>&);
 };
 
 class GuiSchematicView {
 public:
     gui_ai::VisualLasso* lasso = nullptr;
     void render(const GuiThemeTokens& theme);
+    std::function<void(std::string)> review_sheet;
+    GuiGhostReview* review = nullptr;
+    bool review_visible = false;
     void set_board(const GuiDocument* board) {
         board_ = board;
         editor_.set_project(board ? board->path() : std::filesystem::path{});

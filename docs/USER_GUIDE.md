@@ -678,6 +678,23 @@ offer a different set. Round 6 and verifier-guided training are planned.
    **Deterministic Fallback** means the rule parser ran. Inspect the parts,
    assumptions and proof before accepting either result.
 
+### Review an AI edit on the desktop
+
+1. Open the board and its matching root sheet. The project must specify the minimum
+   copper clearance. Open Enclosure CAD Studio before you propose a cutout.
+2. Select **Preview** for a placement or support circuit. For a wider trace, select
+   an unlocked segment in Local Board and enter its new width in the copilot.
+   For a cutout, enter a Code Mode command such as `slot(8,8,-1,8,2,4)`.
+3. In **Review AI edit**, enter the project limits. Supply the SPICE deck with its
+   voltage probe and the heat loads for each revision. Enter pairs such as
+   `U1 0.15 R1 0.02` for the loads in watts. Select **Check on CPU**.
+4. Compare **Before** and **After** on the canvas. Check the rule counts, voltage
+   margin and peak temperature. A new fault blocks **Accept**. If a check cannot
+   finish, correct its inputs and request a new preview.
+5. Select **Reject** to discard the edit or **Accept** to change the open document.
+   Select **Undo** before another edit to restore the original bytes. Save separately.
+   Run KiCad checks on the saved project before release.
+
 ### Review evidence in the KiCad IPC copilot
 
 In the KiCad 10 PCB Editor, open **HyperRoute: Open Copilot** from the plugin

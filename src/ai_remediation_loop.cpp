@@ -19,6 +19,8 @@ std::string GhostDesign::sha256() const {
 }
 
 GhostDesign AiRemediationLoop::stage_ghost(GhostDesign copy, const GhostEdit& edit) {
+    // Never send a stale replacement to the project model builder.
+    if (edit.base_sha256 != copy.sha256()) throw std::invalid_argument("The proposal uses a different design.");
     switch (edit.domain) {
     case GhostDomain::Copper:
     case GhostDomain::Placement: copy.pcb = edit.replacement; break;

@@ -81,6 +81,8 @@ public:
     std::optional<std::size_t> selection() const { return selection_; }
 
 private:
+    friend class GuiSchematicEditor;
+    void replace_root(const std::string& bytes);
     struct Step {
         std::string file;
         std::string text;

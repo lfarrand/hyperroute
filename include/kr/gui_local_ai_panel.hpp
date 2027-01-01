@@ -48,6 +48,7 @@ struct GuiLocalAiHost {
 };
 
 class GuiSchematicEditor;
+class GuiGhostReview;
 class GuiLocalAiPanel {
 public:
     explicit GuiLocalAiPanel(GuiLocalAiHost host = {});
@@ -88,6 +89,8 @@ public:
     void invalidate_board();
     void sync(GuiDocument&, const GuiPcb&, const std::optional<BoardSearchHit>& = {});
     void index_project(const GuiDocument&, const GuiPcb&);
+    void bind_review(GuiGhostReview&);
+    bool widen(const GuiPcb&, std::size_t segment, double width_mm);
     void set_schematic(const GuiSchematicEditor&);
     const ai_copilot::Controller* transcript() const;
     bool follow(std::size_t citation, const GuiDocument&, GuiPcb&, std::optional<BoardSearchHit>&);

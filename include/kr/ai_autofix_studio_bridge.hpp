@@ -123,9 +123,7 @@ public:
     // Native editor entry point. Only the preview owns publication and undo.
     static GhostDiffPreview preview_edit(const GhostDesign& live, const GhostEdit& edit,
                                          const GhostProject& project, ai_provenance::ReviewTurn turn,
-                                         ai_provenance::ReviewLedger& ledger) {
-        return {live, edit, project, std::move(turn), ledger};
-    }
+                                         ai_provenance::ReviewLedger& ledger);
     AutoFix(Request request, Callbacks callbacks);
     ~AutoFix();
     AutoFix(const AutoFix&) = delete;

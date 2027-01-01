@@ -1314,6 +1314,7 @@ if(KR_BUILD_GUI)
     src/gui_hazard_explorer_panel.cpp
     src/gui_padstack_panel.cpp
     src/gui_daily_ergonomics_panel.cpp
+    src/gui_ghost_review.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_activebom_collab_panel.cpp
@@ -1685,6 +1686,7 @@ if(KR_BUILD_TESTS)
       tests/test_gui_padstack_panel.cpp
       src/gui_daily_ergonomics_panel.cpp
       tests/test_gui_daily_ergonomics_panel.cpp
+      src/gui_ghost_review.cpp
       src/gui_local_ai_panel.cpp
       src/gui_order_check_panel.cpp
       src/gui_output_job_panel.cpp

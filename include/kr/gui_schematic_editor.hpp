@@ -84,7 +84,7 @@ public:
     void move(Point delta);
     void edit(const Object& replacement);
     void erase();
-    bool apply_coach(const SchematicIntent&, const SchematicPatchProposal&);
+    std::string prepare_coach(const SchematicIntent&, const SchematicPatchProposal&) const;
     void undo();
     void redo();
     // A pending gesture has made no changes until the caller confirms this exact list.
@@ -92,6 +92,8 @@ public:
     void confirm(bool accept);
 
 private:
+    friend class GuiGhostReview;
+    void replace_root(const std::string& bytes);
     enum class Action { Apply, Undo, Redo };
     using Commands = std::vector<SchematicCommand>;
     std::optional<SchematicEditor> doc_;

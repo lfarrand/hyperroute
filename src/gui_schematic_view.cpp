@@ -572,7 +572,6 @@ void GuiSchematicCoach::update(const GuiSchematicEditor& editor, bool ask) {
             return points;
         };
     } else if (!ask) return;
-    preview.reset();
     advice = {};
     answer.clear();
     error.clear();
@@ -594,7 +593,7 @@ void GuiSchematicCoach::update(const GuiSchematicEditor& editor, bool ask) {
     } catch (const std::exception& ex) { error = ex.what(); }
 }
 
-void GuiSchematicCoach::draw(GuiSchematicEditor& editor) {
+void GuiSchematicCoach::draw(GuiSchematicEditor& editor, const std::function<void(std::string)>& review) {
     update(editor);
     ImGui::SeparatorText("Support circuits");
     ImGui::TextWrapped("Root sheet  /  revision %llu", static_cast<unsigned long long>(revision));
@@ -652,25 +651,11 @@ void GuiSchematicCoach::draw(GuiSchematicEditor& editor) {
         ImGui::TextWrapped("%s  /  %s.%s  /  %s", finding.code.c_str(), at.ref.c_str(), at.pin.c_str(), at.net.c_str());
         ImGui::TextWrapped("%s", finding.reason.c_str());
         if (finding.patch) {
-            if (ImGui::Button("Preview")) preview = finding.patch;
-            ImGui::SameLine();
-            ImGui::TextUnformatted("Verified · one undo");
-            if (preview == finding.patch) {
-                for (const auto& op : preview->operations) {
-                    using PatchKind = SchematicPatchProposal::Operation::Kind;
-                    if (op.kind == PatchKind::add_wire)
-                        ImGui::TextWrapped("Wire (%.2f, %.2f) to (%.2f, %.2f)", op.x_mm, op.y_mm, op.end_x_mm, op.end_y_mm);
-                    else ImGui::TextWrapped("%s %s  %s", op.kind == PatchKind::add_symbol ? "Add" :
-                        op.kind == PatchKind::add_net_label ? "Label" : "Set", op.ref.c_str(), op.value.c_str());
-                }
-                if (ImGui::Button("Apply")) {
-                    ImGui::PopID();
-                    if (!editor.apply_coach(intent, *preview)) error = "Preview expired. Review the current sheet.";
-                    preview.reset();
-                    return;
-                }
-                ImGui::SameLine();
-                if (ImGui::Button("Cancel")) preview.reset();
+            if (ImGui::Button("Preview")) {
+                ImGui::PopID();
+                if (review) review(editor.prepare_coach(intent, *finding.patch));
+                else error = "Open the board to check the edit.";
+                return;
             }
         }
         ImGui::PopID();
@@ -755,7 +740,7 @@ void GuiSchematicView::drawer() {
         ImGui::EndTabItem();
     }
     if (tab("AI Coach", 3)) {
-        attempt([&] { coach_.draw(e); });
+        attempt([&] { coach_.draw(e, review_sheet); });
         ImGui::EndTabItem();
     }
     tab_ = -1;
@@ -1101,7 +1086,12 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         const float width = ImGui::GetContentRegionAvail().x - (right ? side + ImGui::GetStyle().ItemSpacing.x : 0);
         ImGui::BeginChild("##EditSheet", {std::max(width, em * 9), height}, ImGuiChildFlags_Borders,
                           ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoScrollbar);
-        edit_canvas(theme);
+        if (review && review->sheet_active()) {
+            review_visible = true;
+            ImGui::BeginChild("##Review");
+            review->draw(theme.id, true);
+            ImGui::EndChild();
+        } else edit_canvas(theme);
         ImGui::EndChild();
         if (right) {
             ImGui::SameLine();

@@ -38,7 +38,7 @@ struct Revision {
     Metrics metrics;
     std::vector<std::string> faults;
     int drc = 0, erc = 0, hs = 0;
-    std::string models, fixed, incomplete;
+    std::string models, fixed, incomplete, mechanical;
     ConnectivityPartition connectivity;
     Primitives shapes;
 
@@ -79,6 +79,9 @@ std::string constraints(const GhostProject& p) {
         }
     };
     numbers({p.max_parallel_mm, p.parallel_gap_mm, p.max_coupling, p.min_voltage, p.max_voltage, p.thermal_cell_um});
+    const auto& e = p.enclosure;
+    numbers({e.wall_mm, e.clearance_mm, e.standoff_mm, e.headroom_mm, e.min_wall_mm,
+             e.density_g_cm3, e.component_clearance_mm});
     for (const auto& path : p.paths) {
         require(path.width_um > 0 && path.gap_um > 0 && path.tolerance_um >= 0 &&
                 path.impedance_ohm > 0 && path.tolerance_ohm >= 0 && path.max_skew_ps >= 0 &&
@@ -386,8 +389,13 @@ Revision measure(const GhostDesign& design, const GhostProject& p) {
     schematic_checks(r, design.schematic);
     solve(r, design, pcb, p);
     if (!design.enclosure.empty()) {
-        auto solid = compile_enclosure_script(pcb, design.enclosure);
-        if (!solid.exportable()) r.violation("Enclosure clearance or wall thickness");
+        auto solid = compile_enclosure_script(pcb, design.enclosure, p.enclosure);
+        if (!solid.exportable()) r.mechanical = "The enclosure wall is too thin or the mesh is open.";
+        for (const auto& collision : solid.collisions()) {
+            r.mechanical = "The enclosure touches " + collision.reference + ". Increase the clearance.";
+            r.violation("Enclosure collision/" + collision.reference);
+        }
+        if (!solid.exportable()) r.violation("Enclosure wall or mesh");
         const auto& body = solid.body();
         const auto& bounds = body.verification.bounds;
         r.shapes.push_back({GhostKind::Bounds, "body", {}, {bounds[0], bounds[1]}});
@@ -424,10 +432,12 @@ void qualify(const GhostDesign& before, const GhostDesign& after, const GhostPro
     std::vector<std::string> added;
     std::ranges::set_difference(d.faults_after, d.faults_before, std::back_inserter(added));
     if (!d.complete) d.refusal = b.incomplete.empty() ? a.incomplete : b.incomplete;
+    else if (!b.mechanical.empty()) d.refusal = b.mechanical;
+    else if (!before.enclosure.empty() && after.enclosure.empty()) d.refusal = "The enclosure script is empty.";
     else if (a.fixed != b.fixed) d.refusal = "Protected board or rule inputs changed";
     else if (auto lost = find_broken_connectivity_pair(a.connectivity, b.connectivity))
         d.refusal = "Disconnected " + *lost;
-    else if (!added.empty()) d.refusal = "New violation " + added.front();
+    else if (!added.empty()) d.refusal = "The edit adds a violation. Check " + added.front();
     // A persistent violation ID may hide a deeper intrusion. Without an
     // independent magnitude for every instance, never certify that change.
     else if (before.pcb != after.pcb && (b.drc || b.hs))
@@ -442,10 +452,12 @@ void qualify(const GhostDesign& before, const GhostDesign& after, const GhostPro
 
 GhostDiffPreview::GhostDiffPreview(const GhostDesign& live, const GhostEdit& edit, const GhostProject& p,
                                    ai_provenance::ReviewTurn turn, ai_provenance::ReviewLedger& ledger)
-    : before_(live), after_(AiRemediationLoop::stage_ghost(before_, edit)), turn_(std::move(turn)), ledger_(ledger) {
+    : before_(live), turn_(std::move(turn)), ledger_(ledger) {
     try {
+        delta_.before_sha256 = before_.sha256();
+        after_ = AiRemediationLoop::stage_ghost(before_, edit);
         qualify(before_, after_, p, delta_, geometry_);
-        if (edit.base_sha256 != delta_.before_sha256 || turn_.runtime.board_sha256 != input_sha256(before_.pcb))
+        if (turn_.runtime.board_sha256 != input_sha256(before_.pcb))
             delta_.refusal = "Stale proposal or attestation";
     } catch (const std::exception& e) {
         delta_.complete = false;

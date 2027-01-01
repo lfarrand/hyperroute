@@ -55,10 +55,8 @@ constexpr const char* tools[] = {"measure_switching_loop_area", "find_return_pat
 
 void Engineering::reset(const GuiSnapshot& snapshot, const KiCadPcb& pcb) {
     if (snapshot.design->board != pcb.raw_text) throw std::runtime_error("Board capture changed.");
-    auto last = committed;
     *this = {};
     revision = snapshot.revision;
-    if (revision == last) committed = last;
     design.board = snapshot.design->board;
     project = snapshot.design->project;
     rules = snapshot.design->rules;
@@ -566,10 +564,9 @@ void PlacementCards::suggest(const GuiSnapshot& snapshot, Guide::PlacementProgre
     }
     moves = Guide::propose_placement_improvements(board, edges, pairs, {}, progress);
     revision = snapshot.revision;
-    selected = 0;
 }
 
-void PlacementCards::preview(GuiDocument& doc, std::size_t index) {
+std::string PlacementCards::preview(const GuiDocument& doc, std::size_t index) const {
     if (doc.preview() || revision != doc.revision()) throw std::logic_error("Placement revision changed.");
     const auto& move = moves.at(index);
     const auto snapshot = doc.snapshot();
@@ -596,53 +593,22 @@ void PlacementCards::preview(GuiDocument& doc, std::size_t index) {
             cmd.edits.replace_top_level_raw.emplace_back(a.top_level_index, raw);
     }
     if (cmd.edits.replace_top_level_raw.size() != edits.size()) throw std::runtime_error("Placement mismatch.");
-    doc.stage(cmd);
-    preview_hash = input_sha256(doc.preview()->board);
-    selected = index + 1;
+    return pcb.write_with_edits(cmd.edits);
 }
 
-bool PlacementCards::apply(GuiDocument& doc) {
-    if (!selected || revision != doc.revision() || !doc.preview() ||
-        input_sha256(doc.preview()->board) != preview_hash) return false;
-    doc.accept();
-    committed = doc.revision();
-    selected = 0;
-    return true;
-}
-
-bool PlacementCards::undo(GuiDocument& doc) {
-    if (!committed || committed != doc.revision() || !doc.can_undo() || doc.preview()) return false;
-    doc.undo();
-    committed = 0;
-    return true;
-}
-
-void PlacementCards::draw(GuiDocument& doc) {
-    if (committed == doc.revision() && committed && ImGui::Button("Undo placement")) undo(doc);
+void PlacementCards::draw(const GuiDocument& doc, GuiGhostReview& review) {
     if (revision != doc.revision()) return;
     if (moves.empty()) ImGui::TextWrapped("No legal improvement found.");
     for (std::size_t i = 0; i < moves.size(); ++i) {
         const auto& card = moves[i];
-        if (selected && selected != i + 1) continue;
         ImGui::PushID(static_cast<int>(i));
         ImGui::Text("Ghost move #%zu   /   %s", i + 1, board.parts[card.changes.front().part].ref.c_str());
         ImGui::TextWrapped("HPWL %+.2f mm   ·   Crossings %+lld   ·   Loop %+.2f nH",
             card.hpwl_delta_mm, static_cast<long long>(card.crossing_delta), card.loop_inductance_delta_nh);
-        if (!doc.preview()) {
-            if (ImGui::Button("Preview")) {
-                ImGui::PopID();
-                preview(doc, i);
-                return;
-            }
-        } else if (selected == i + 1 && input_sha256(doc.preview()->board) == preview_hash) {
-            for (const auto& change : card.changes)
-                ImGui::TextWrapped("%s to (%.2f, %.2f) mm, %.0f deg", board.parts[change.part].ref.c_str(),
-                    change.after.pos_um.x / 1000, -change.after.pos_um.y / 1000, change.after.angle_deg);
-            ImGui::TextWrapped("Tracks stay fixed. Check connectivity and DRC before saving.");
-            const bool accept = ImGui::Button("Apply");
-            ImGui::SameLine();
-            if (ImGui::Button("Cancel")) { doc.cancel(); selected = 0; }
-            if (accept) { ImGui::PopID(); apply(doc); return; }
+        if (!doc.preview() && ImGui::Button("Preview")) {
+            ImGui::PopID();
+            review.request(GhostDomain::Placement, preview(doc, i));
+            return;
         }
         ImGui::PopID();
     }
@@ -669,7 +635,7 @@ fs::path write_review(const DesignReviewInput& input, const fs::path& folder) {
     return output;
 }
 
-void Engineering::draw(GuiDocument& doc, const std::function<void(const string&, bool)>& jump,
+void Engineering::draw(GuiDocument& doc, GuiGhostReview* ghost, const std::function<void(const string&, bool)>& jump,
                        const std::function<void()>& live_review) {
     auto action = [&](const char* label, auto fn) {
         if (ImGui::Button(label)) {
@@ -755,27 +721,16 @@ void Engineering::draw(GuiDocument& doc, const std::function<void(const string&,
             ImGui::PopID();
         }
     }
-    if (committed && committed == doc.revision() && doc.can_undo() && !doc.preview())
-        action("Undo bridge", [&] { doc.undo(); committed = 0; });
-    if (repairs) {
+    if (repairs && ghost) {
         for (const auto& row : repairs->ranked) {
             ImGui::PushID(row.repair.net.c_str());
             ImGui::TextWrapped("%s  /  +%d recovered  /  0 new DRC", row.repair.net.c_str(),
                                static_cast<int>(row.recovered_nets.size()));
             if (!doc.preview()) action("Preview bridge", [&] {
-                doc.stage(changes.at(row.repair.net));
-                focus = row.repair.net;
-                preview_hash = input_sha256(doc.preview()->board);
+                const auto& command = changes.at(row.repair.net);
+                if (command.base_revision != doc.revision()) throw std::logic_error("The board changed.");
+                ghost->request(GhostDomain::Copper, read_kicad_pcb(design.board).write_with_edits(command.edits));
             });
-            else if (focus == row.repair.net && input_sha256(doc.preview()->board) == preview_hash) {
-                const auto& trace = changes.at(focus).edits.add_segments.front();
-                ImGui::TextWrapped("%s · %.3f mm · (%.2f, %.2f) to (%.2f, %.2f) mm", trace.layer.c_str(),
-                                   trace.width_um / 1000, trace.start_um.x / 1000, trace.start_um.y / 1000,
-                                   trace.end_um.x / 1000, trace.end_um.y / 1000);
-                action("Apply bridge", [&] { doc.accept(); committed = doc.revision(); });
-                ImGui::SameLine();
-                action("Cancel bridge", [&] { doc.cancel(); focus.clear(); });
-            }
             ImGui::PopID();
         }
     }

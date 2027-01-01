@@ -45,6 +45,7 @@ class GuiEnclosureStudio {
     void edit(std::string_view, const KiCadPcb&);
     void rebuild(const KiCadPcb&);
     std::string_view script() const { return buffer_.data(); }
+    const auto& options() const { return options_; }
     const auto& solid() const { return solid_; }
     const auto& diagnostic() const { return diagnostic_; }
     size_t error_line() const { return error_line_; }

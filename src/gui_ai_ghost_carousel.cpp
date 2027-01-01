@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_ai_ghost_carousel.hpp"
 #include "kr/input_sha256.hpp"
+#include "kr/ai_autofix_studio_bridge.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -37,8 +38,9 @@ bool DeltaBadges::safe() const {
     return cpu_verified && drc_violations == 0 && std::isfinite(loop_area_delta_mm2) && std::isfinite(thermal_delta_c);
 }
 
-GhostCarousel::GhostCarousel(GuiDocument& doc, std::vector<GhostPlan> plans, Verify verify)
-    : document_(doc), base_(doc.snapshot()), verify_(std::move(verify)) {
+GhostCarousel::GhostCarousel(GuiDocument& doc, std::vector<GhostPlan> plans, Verify verify,
+                             std::optional<NativeReview> native)
+    : document_(doc), base_(doc.snapshot()), verify_(std::move(verify)), native_(std::move(native)) {
     if (plans.size() < 2 || plans.size() > 3) throw std::invalid_argument("Choose two or three alternatives");
     std::set<std::string> titles;
     for (auto& plan : plans) {
@@ -48,7 +50,7 @@ GhostCarousel::GhostCarousel(GuiDocument& doc, std::vector<GhostPlan> plans, Ver
         for (const auto& step : plan.steps)
             if (step.id.empty() || !ids.insert(step.id).second)
                 throw std::invalid_argument("Each step needs a unique ID");
-        candidates_.push_back({std::move(plan), {}, {}});
+        candidates_.push_back({std::move(plan), {}, {}, {}});
         evaluate(candidates_.back(), false);
     }
     // Rank once. Toggling a step must not move a card under the pointer.
@@ -62,7 +64,7 @@ GhostCarousel::GhostCarousel(GuiDocument& doc, std::vector<GhostPlan> plans, Ver
 }
 
 bool GhostCarousel::key(std::string_view key) {
-    if (evaluating_) return false;
+    if (evaluating_ || transaction_) return false;
     const auto n = candidates_.size();
     if (key == "Left") selected_ = (selected_ + n - 1) % n;
     else if (key == "Right") selected_ = (selected_ + 1) % n;
@@ -74,14 +76,14 @@ bool GhostCarousel::key(std::string_view key) {
 
 bool GhostCarousel::toggle(std::size_t step, bool checked) {
     auto& card = candidates_[selected_];
-    if (evaluating_ || step >= card.plan.steps.size()) return false;
+    if (evaluating_ || transaction_ || step >= card.plan.steps.size()) return false;
     card.plan.steps[step].checked = checked;
     return evaluate(card, false);
 }
 
 bool GhostCarousel::tweak(std::size_t step, double value) {
     auto& card = candidates_[selected_];
-    if (evaluating_ || step >= card.plan.steps.size()) return false;
+    if (evaluating_ || transaction_ || step >= card.plan.steps.size()) return false;
     card.plan.steps[step].value = value;
     return evaluate(card, false);
 }
@@ -93,6 +95,7 @@ bool GhostCarousel::evaluate(GhostCandidate& card, bool commit) {
         ~Reset() { flag = false; }
     } reset{evaluating_};
     evaluating_ = true;
+    if (!commit) card.review.reset();
     auto previous = std::move(card.preview);
     const auto badges = card.badges;
     card.preview.reset();
@@ -126,18 +129,26 @@ bool GhostCarousel::evaluate(GhostCandidate& card, bool commit) {
             return false;
         }
         if (!card.badges.safe()) return false;
+        // Ranking badges alone cannot authorize an edit. Never let a step
+        // supply its own project rules to the CPU checks.
+        if (!commit && native_) {
+            auto& n = *native_;
+            if (copy.rules != base_.design->rules || copy.project != base_.design->project ||
+                n.design.pcb != base_.design->board || n.project.project_json != copy.project.value_or("") ||
+                n.project.custom_rules != copy.rules.value_or("")) return false;
+            GhostEdit edit{GhostDomain::Copper, n.design.sha256(), copy.board};
+            card.review.reset(new GhostDiffPreview(ai_autofix_studio::AutoFix::preview_edit(
+                n.design, edit, n.project, n.turn, ledger_)));
+            if (!card.review->can_accept()) return false;
+        }
         if (!commit) return true;
         if (!previous || !same(*previous, copy) || badges != card.badges) return false;
 
         LocalAiTransaction record{base_.revision + 1, card.plan.title, input_sha256(base_.design->board),
                                   input_sha256(copy.board), std::move(accepted)};
-        document_.stage(command);
-        staged = true;
-        if (!same(*document_.preview(), copy)) {
-            document_.cancel();
-            return false;
-        }
-        document_.accept();
+        if (!native_ || !card.review || !card.review->accept(native_->design, native_->project, "Local editor") ||
+            native_->design.pcb != copy.board) return false;
+        document_.apply_placement(read_kicad_pcb(copy.board), base_.revision);
         transaction_ = std::move(record);
         return true;
     } catch (const std::exception&) {
@@ -155,6 +166,7 @@ bool GhostCarousel::apply() {
 bool GhostCarousel::undo() {
     if (evaluating_ || !transaction_ || transaction_->revision != document_.revision() ||
         document_.preview() || !document_.can_undo()) return false;
+    if (!native_ || !current().review || !current().review->undo(native_->design, "Local editor")) return false;
     document_.undo();
     transaction_.reset();
     return true;
