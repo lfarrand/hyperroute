@@ -3093,6 +3093,42 @@ The limit is a placement preference. If the placement fails a hard constraint, t
 If this places at least as many parts, the placer uses that result and sets `decoupling.released` to `true`.
 Check the routed connections and the KiCad DRC results before you accept the placement.
 
+### Close open connections after placement
+
+Use this option for a KiCad board with unique part references and
+quarter-turn orientations. Install KiCad 10.0.9 and put `kicad-cli` on
+the search path. Keep the project and rule files beside the input board.
+
+```bash
+hyperroute --pcb-in board.kicad_pcb --place all --place-closure \
+  --pcb-out closed.kicad_pcb --place-report closed.json
+```
+
+Use `--place missing` to keep the parts already on the board fixed.
+Closure uses one routing round per placement. It can try up to 64 changes.
+Do not specify a time limit, layout templates, GPU placement or
+`--place-only` with closure. The program checks the first route with KiCad.
+If it cannot verify that route, it stops. It keeps the last accepted
+board when a trial fails. The report notes give the accepted moves,
+trial count and final number of open connections in KiCad.
+
+To start with previous counts, add `--closure-prior counts.json`.
+For example, use `{"Room":[12,3],"Shift":[5,1]}` for 12 Room trials
+with three successes and five Shift trials with one success. The names
+are case sensitive. Use Shift, Rotate, Swap, Flip, Room, Far, Window
+or Replace. Use each name once. Write two integers from 0 to 4294967295.
+The second value cannot exceed the first. An omitted move has no trials.
+The program tries unused moves first.
+
+To keep a capacitor near the most suitable supply and ground pins as
+the ICs move, add `--decap-hold-mm 4 --decap-standoff-mm 1`. You can
+also use these options with `--place-only`. The placer measures the
+horizontal distance plus the vertical distance for each pin pair.
+It uses the longer of the supply and ground spans. In this example,
+a span above 4 mm adds a penalty. A span below 1 mm is not permitted.
+The minimum defaults to zero. Use a minimum no larger than the target.
+An explicit pin assignment stays in effect.
+
 ### Place decoupling capacitors at the supply pins
 
 ```bash

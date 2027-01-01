@@ -1800,6 +1800,10 @@ The terminal reads the last complete progress line in each file.
 | `--place-heights FILE` | | With `--place missing` or `--place all`, apply the height plan as a hard limit. |
 | `--check-floorplan FILE` | | Measure each rule of a `schema_version = 1` JSON floorplan on the board of `--pcb-in` and write no board (plan item 346). Give each rule the state `met`, `not_met` or `not_checked`. Use `--report FILE` for the JSON. Exit code 3 shows that a hard rule is not met. Exit code 2 shows that a hard rule has no result. In these two cases, `ok` in the JSON is `false`. |
 | `--rule-areas MODE` | `soft` | Use active KiCad placement rule areas (`sheet` including child sheets, `component_class`, and `group`) as block regions with their polygon and board side: `off`, `soft` (default), or `hard` (plan item 348). Explicit `--floorplan` blocks have priority. Reports duplicate sources, areas without matching parts, and undersized areas. |
+| `--place-closure` | off | Try up to 64 changes after placement. Route each trial for one round. Check each result with KiCad 10.0.9. |
+| `--closure-prior FILE` | none | Read initial trial and success counts for `--place-closure` from a JSON file. |
+| `--decap-hold-mm N` | off | During placement, penalize the part of each decoupling pin span above N mm (0 to 1000). |
+| `--decap-standoff-mm N` | 0 | Set the minimum span in mm. Specify `--decap-hold-mm` at or above this value. |
 | `--place-rounds N` | 4 | Maximum bounded closed-loop place-route-verify correction rounds (`1..20`; requires `--place missing\|all` or `--floorplan`). |
 | `--place-report FILE` | | Write the deterministic JSON report to `FILE` atomically. For `--reuse-layout`, the report gives the revision delta. For `--place-only`, it gives the placer JSON report. For `--place missing\|all` or `--floorplan`, it gives the closed-loop result with simulated temperatures. |
 | `--placer-gpu` | off | Try eight grid starts with `--place missing\|all` or `--floorplan`. Use one routing round. Omit copper pours, automatic planes, time limits, `--place-only`, `--reuse-layout` and `--layout-templates`. |

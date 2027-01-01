@@ -20,6 +20,7 @@
 #include <vector>
 
 #include "kr/decoupling_placement.hpp"
+#include "native_plan.hpp"
 #include "kr/layout_match.hpp"
 #include "kr/dru_rules.hpp"
 #include "kr/floorplan_check.hpp"
@@ -1313,7 +1314,7 @@ PlacerBoard build_placer_board_from_placement(
 
     // Footprint-forbid keepouts.
     for (const auto& ko : placement.keepouts) {
-        if (!ko.forbid_footprints) continue;
+        if (!ko.forbid_footprints || ko.owner_index >= 0) continue;
         PlacerKeepout pk;
         pk.name = ko.name.empty() ? ko.uuid : ko.name;
         pk.kind = PlacerKeepoutKind::FootprintForbid;
@@ -1367,6 +1368,18 @@ PlacerBoard build_placer_board_from_placement(
         dst.side = (src.side == PlacementSide::Back) ? PlacerSide::Back : PlacerSide::Front;
         dst.locked = src.locked || (!src.uuid.empty() && locked.contains(src.uuid));
         dst.allow_side_flip = true;
+        // A board obstacle would remain at the old position. Use a local
+        // bound in the placer and check the exact rings after write-back.
+        for (const auto& ko : placement.keepouts) {
+            if (ko.owner_index != static_cast<int>(idx) || !ko.forbid_footprints ||
+                !ko.applies_to_side(src.side) || ko.outline_um.empty()) continue;
+            Box local;
+            for (auto point : ko.outline_um) {
+                auto v = kicad_unrotate_point(point - Vec2{src.x_um, src.y_um}, src.angle_deg);
+                local.add(Vec2{src.side == PlacementSide::Back ? -v.x : v.x, -v.y});
+            }
+            dst.local_keepouts_um.push_back(local);
+        }
         if (out.rules) dst.rule_class = out.rules->part_class(idx);
 
         // Undo the KiCad pose before taking bounds. This includes pad offsets
@@ -3232,7 +3245,7 @@ PreparedPlacement prepare_placement(const KiCadPcb& pcb, const PlacementBoard& p
 
     // 3. Functional region inference (Item 47) when placement is active.
     // The decoupling rule needs only the capacitors and the supply pins of the report.
-    if ((options.enable_region_inference || options.place_decoupling) &&
+    if ((options.enable_region_inference || options.place_decoupling || options.decap_limits) &&
         (draw || need_regions || options.placement_mode != PlacementMode::Off)) {
         InferBoard ib = build_infer_board_from_kicad_pcb(pcb, options.design_rules ? &*options.design_rules : nullptr);
         ib.floorplan = to_infer_floorplan_hint(active_floorplan, placement);
@@ -3684,6 +3697,44 @@ FloorplanPreview preview_floorplan(const KiCadPcb& pcb, const PlaceRouteLoopOpti
     return {std::move(*data.regions), std::move(data.svg)};
 }
 
+namespace {
+std::vector<DecapHinge> refine_pin_spans(PlacerBoard& board, const PlacerBoard& reference,
+                                        const FloorplanSpec& floorplan, const PlacerOptions& placer,
+                                        const PlaceRouteLoopOptions& options, const DecouplingFacts& facts,
+                                        const ResolvedBoardDesignRules& rules, PlacementSnapshot& snapshot) {
+    snapshot = closure_snapshot(board);
+    const auto plan = assign_decoupling_capacitors(board, facts, options.floorplan, options.decoupling_loops,
+                                                   rules.default_via_dia_um + 2 * rules.default_clearance_um);
+    auto hinges = dynamic_hinges(snapshot, facts, plan, *options.decap_limits);
+    refine_decaps(board, snapshot, hinges, std::llround(placer.placement_grid_um * 1000), [&] {
+        return verify_placement_legality(board, floorplan, placer, &reference).ok;
+    });
+    return hinges;
+}
+
+// Prefer the most crowded terminal on a net that KiCad still lists as open.
+// The map order gives a stable tie break. Select again after every accepted move.
+std::optional<PlacementPoint> escape_pad(const PlacementSnapshot& snapshot, const ClosureScore& score,
+                                          PlacementNm radius) {
+    std::optional<PlacementPoint> best;
+    std::size_t crowd = 0;
+    for (const auto& [ref, part] : snapshot.parts) {
+        for (const auto& [id, pin] : part.pins) {
+            if (!score.opens_by_net.contains(pin.net)) continue;
+            const auto pad = placement_world(part.pose, pin.local);
+            std::size_t nearby = 0;
+            for (const auto& [other, p] : snapshot.parts)
+                if (!p.locked && placement_distance(p.pose.origin, pad) <= radius) ++nearby;
+            if (!best || nearby > crowd) {
+                best = pad;
+                crowd = nearby;
+            }
+        }
+    }
+    return best;
+}
+}  // namespace
+
 PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
     PlaceOnlyResult res;
     const PlacementBoard initial_placement = extract_placement_board(pcb);
@@ -3805,7 +3856,15 @@ PlaceOnlyResult run_place_only(const KiCadPcb& pcb, const PlaceRouteLoopOptions&
         }
     }
 
-    res.placer = place_board(initial_placer_board, base_floorplan, base_placer_opt);
+    std::function<void(PlacerBoard&)> refine;
+    if (options.decap_limits) {
+        refine = [&](PlacerBoard& board) {
+            PlacementSnapshot snapshot;
+            refine_pin_spans(board, initial_placer_board, base_floorplan, base_placer_opt,
+                             options, data.decoupling, br, snapshot);
+        };
+    }
+    res.placer = place_board_with_refinement(initial_placer_board, base_floorplan, base_placer_opt, refine);
     if (data.regions) {
         report_region_gaps(res.placer.report.spacing, options, *data.regions,
                            res.placer.board, res.placer.report);
@@ -4116,6 +4175,8 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
         return res;
     }
 
+    PlacementSnapshot snapshot;
+    std::vector<DecapHinge> hinges;
     // 4. Loop state carried across rounds.
     std::map<std::string, double> escalated_net_widths_um;
     std::map<std::string, int> escalated_net_required_vias;
@@ -4213,6 +4274,10 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
                                                 round_placer_opt, working_copper_model, working_thermal_opt);
             }
 
+            if (!grid_candidate && tpr.ok && options.decap_limits) {
+                hinges = refine_pin_spans(tpr.board, initial_placer_board, round_fp, round_placer_opt,
+                                          options, data.decoupling, br, snapshot);
+            }
             current_placer_board = tpr.board;
             rec.connectors = tpr.report.placer_report.connectors;
             res.placement_spacing = tpr.report.placer_report.spacing;
@@ -4845,11 +4910,79 @@ static PlaceRouteLoopResult run_loop(const KiCadPcb& pcb, const PlaceRouteLoopOp
             }
         }
     }
+    if (options.closure && !grid_candidate && res.error.empty()) {
+        auto search = *options.closure;
+        search.decaps.insert(search.decaps.end(), hinges.begin(), hinges.end());
+        // Keep the pin functions that the hinge assigned during refinement.
+        if (!options.decap_limits) snapshot = closure_snapshot(current_placer_board);
+        PlaceRouteLoopResult trial;
+        auto* active = &res;
+        bool first = true;
+        auto route = [&](const PlacementSnapshot& next) -> std::optional<std::string> {
+            if (first) {
+                first = false;
+            } else {
+                auto candidate = current_placer_board;
+                apply_closure_pose(candidate, next);
+                if (!verify_placement_legality(candidate, base_floorplan, base_placer_opt, &initial_placer_board).ok)
+                    return {};
+                trial = run_loop(pcb, options, &candidate);
+                active = &trial;
+            }
+            if (!active->error.empty() || active->rounds.empty() || active->final_pcb_text.empty() ||
+                active->final_route_result.stopped_early || active->floorplan_rules.hard_rule_broken())
+                return {};
+            const auto& r = active->rounds.back();
+            if (!r.placement_legal || r.verifier_violations || r.connections_off_board) return {};
+            return active->final_pcb_text;
+        };
+        auto verify = [&](const PlacementSnapshot& next, std::string_view text) -> std::optional<ClosureScore> {
+            if (text != active->final_pcb_text) return {};
+            const auto& r = active->rounds.back();
+            if (active == &trial) {
+                const auto& old = res.rounds.back();
+                if (r.connections_routed < old.connections_routed) return {};
+                for (const auto& u : active->unmet_requirements) {
+                    if (u.kind == unmet_requirement_kind_name(UnmetRequirementKind::UnroutedConnection)) continue;
+                    if (std::none_of(res.unmet_requirements.begin(), res.unmet_requirements.end(), [&](const auto& v) {
+                            return v.kind == u.kind && v.target == u.target && u.delta_value <= v.delta_value;
+                        })) return {};
+                }
+            }
+            // Compare the first route with the input and each trial with
+            // the last accepted board. A removed finding cannot come back.
+            std::optional<KiCadPcb> incumbent;
+            if (active == &trial) incumbent = read_kicad_pcb(res.final_pcb_text);
+            NativePlanInputs inputs{incumbent ? *incumbent : pcb, options.design_rules.value_or(KiCadDesignRules{}), {},
+                                    options.closure_project, options.raw_dru_text};
+            PlacementConnectivity check{active->final_router_board};
+            ClosureScore score;
+            score.new_drc = new_placement_violations(inputs, active->final_pcb_text, &check);
+            score.connections = r.connections;
+            score.vias = r.vias;
+            score.length_nm = std::llround(r.total_length_mm * 1e6);
+            score.opens_by_net = std::move(check.opens);
+            for (const auto& entry : score.opens_by_net) score.opens += entry.second;
+            score.escape = escape_pad(next, score, search.room_radius_nm);
+            return score;
+        };
+        const auto result = run_placement_closure(snapshot, search, route, verify, [&] { res = std::move(trial); });
+        std::string note = "Placement closure:";
+        for (const auto& step : result.trace) {
+            if (step.accepted) note += " " + std::string(closure_arm_name(step.arm));
+        }
+        res.notes.push_back(note + ", trials " + std::to_string(result.trace.size()) +
+                            ", KiCad opens " + std::to_string(result.score.opens));
+    }
     return res;
 }
 
 PlaceRouteLoopResult run_place_route_verify_loop(
     const KiCadPcb& pcb, const PlaceRouteLoopOptions& options) {
+    if (options.closure && (options.max_rounds != 1 || options.router_options.time_limit_s > 0 ||
+                            options.gpu_placer || !options.write_back_pcb || options.layout_templates ||
+                            options.placement_mode == PlacementMode::Off))
+        throw std::invalid_argument("Closure needs one CPU placement and routing round without a time limit");
     return run_loop(pcb, options, nullptr);
 }
 

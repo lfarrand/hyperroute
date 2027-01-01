@@ -721,3 +721,17 @@ TEST_CASE("Studio settings round trip without routing options", "[873][gui_model
     REQUIRE(kr::gui_parse_cli_args(args, restored, error));
     CHECK(kr::gui_build_cli_args(restored) == args);
 }
+
+TEST_CASE("The placement prior needs an active routing search", "[856][gui_model]") {
+    kr::GuiOptionState state;
+    state.set_string("pcb_in", "board.kicad_pcb");
+    state.set_string("place", "all");
+    state.set_string("closure_prior", "counts.json");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_bool("place_closure", true);
+    state.set_bool("place_only", true);
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_bool("place_only", false);
+    const auto args = kr::gui_build_cli_args(state);
+    CHECK(std::find(args.begin(), args.end(), "--place-closure") != args.end());
+}

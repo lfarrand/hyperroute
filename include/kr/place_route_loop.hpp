@@ -42,6 +42,7 @@
 #include "kr/layout_copper.hpp"
 #include "kr/part_data.hpp"
 #include "kr/placement_io.hpp"
+#include "kr/placement_closure.hpp"
 #include "kr/placer.hpp"
 #include "kr/power_planes.hpp"
 #include "kr/region_infer.hpp"
@@ -351,6 +352,9 @@ struct PlaceRouteLoopOptions {
     // Loops with reserve_before_routing get a trial on each legal placement (item 205).
     std::vector<DecouplingLoopSpec> decoupling_loops;
     bool gpu_placer = false;  // Route one round for each legal grid start.
+    std::optional<ClosureOptions> closure;
+    std::string closure_project;  // Use the same KiCad project for every trial.
+    std::optional<DecapLimits> decap_limits;
 };
 
 struct ParallelViaEscalationResult {

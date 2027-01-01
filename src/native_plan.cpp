@@ -1860,7 +1860,8 @@ bool clean_swap_drc(const NativePlanInputs& inputs, const std::string& text, con
     return field(report, "violations")->arr_val.empty() && field(report, "unconnected_items")->arr_val.empty();
 }
 
-std::size_t new_placement_violations(const NativePlanInputs& reference, const std::string& candidate) {
+std::size_t new_placement_violations(const NativePlanInputs& reference, const std::string& candidate,
+                                     PlacementConnectivity* connectivity) {
     const auto program = resolve_kicad_cli("kicad-cli");
     if (program.empty()) throw std::runtime_error("Cannot find KiCad 10.0.9 for the placement check.");
     ScratchDir scratch;
@@ -1871,6 +1872,12 @@ std::size_t new_placement_violations(const NativePlanInputs& reference, const st
     auto findings = [&](const std::string& tag, const std::string& text) {
         const auto report = run_kicad_drc_once(program, scratch, tag, text, reference, false, {}, nullptr);
         if (auto reason = cut_error_list(report); !reason.empty()) throw std::runtime_error(reason);
+        if (connectivity && tag == "candidate") {
+            auto summary = summarize_kicad_drc(report, {}, {}, net_labels(connectivity->board), {});
+            if (!summary.cut_opens.empty()) throw std::runtime_error(summary.cut_opens);
+            if (summary.opens_by_net.contains("")) throw std::runtime_error("Unknown open net in KiCad report");
+            connectivity->opens = std::move(summary.opens_by_net);
+        }
         std::multiset<Finding> result;
         for (const auto& v : field(report, "violations")->arr_val) {
             std::vector<Item> items;

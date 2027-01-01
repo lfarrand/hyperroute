@@ -661,3 +661,25 @@ TEST_CASE("Fixed-point UCB1 honors priors, explores every arm and escalates repr
     CHECK(repeat().trace.at(0).arm == Arm::Shift);
 }
 }  // namespace
+
+TEST_CASE("Closure does not exchange an old open for a newly broken net", "[856]") {
+    auto b = boxed();
+    auto o = options();
+    o.max_trials = 1;
+    auto verify = [&](const Snapshot&, std::string_view text) {
+        if (text == session(b)) return ClosureScore{3, 2, 0, 1, 100, {{"A", 2}}};
+        return ClosureScore{3, 1, 0, 0, 50, {{"B", 1}}};
+    };
+    auto result = run_placement_closure(b, o, session, verify);
+    CHECK_FALSE(result.trace.at(0).accepted);
+    CHECK(result.session == session(b));
+    for (const auto& trial : {ClosureScore{3, 1}, ClosureScore{3, 1, 0, 0, 0, {{"A", 2}}},
+                              ClosureScore{3, 2, 0, 0, 0, {{"A", 1}}}}) {
+        auto incomplete = [&](const Snapshot&, std::string_view text) {
+            return text == session(b) ? verify(b, text) : trial;
+        };
+        CHECK(run_placement_closure(b, o, session, incomplete).session == session(b));
+    }
+    CHECK_THROWS_AS(parse_closure_prior(R"({"Room":[1,0],"Room":[1,1]})"), std::invalid_argument);
+    CHECK_THROWS_AS(parse_closure_prior(R"({"Room":[true,0]})"), std::invalid_argument);
+}

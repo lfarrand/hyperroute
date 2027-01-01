@@ -40,9 +40,26 @@ using ClosurePrior = std::array<ClosureHistory, 8>;
 // Missing arms start unseen. Each input count must fit in uint32_t.
 ClosurePrior parse_closure_prior(std::string_view json);
 
+struct DecapLimits {
+    PlacementNm hold_nm = 0, standoff_nm = 0;
+};
+
+struct PlacerBoard;
+struct DecouplingFacts;
+struct DecouplingPlan;
+
+PlacementSnapshot closure_snapshot(const PlacerBoard& board);
+void apply_closure_pose(PlacerBoard& board, const PlacementSnapshot& snapshot);
+std::vector<DecapHinge> dynamic_hinges(PlacementSnapshot& board, const DecouplingFacts& facts,
+                                      const DecouplingPlan& plan, DecapLimits limits);
+void refine_decaps(PlacerBoard& board, PlacementSnapshot& snapshot, const std::vector<DecapHinge>& hinges,
+                   PlacementNm pitch, const std::function<bool()>& legal);
+
+std::string_view closure_arm_name(ClosureArm arm);
+
 struct ClosureOptions {
     std::uint32_t max_trials = 64, stall_after = 8;
-    PlacementNm step_nm = 100000, room_radius_nm = 1000000;
+    PlacementNm step_nm = 500000, room_radius_nm = 3000000;
     PlacementPoint escape;  // failed pad in board coordinates
     std::uint64_t window_leaves = 256;
     std::vector<PlacementPoint> replacement_sites;
@@ -54,6 +71,9 @@ struct ClosureOptions {
 // can report its connectivity, new DRC violations and secondary costs.
 struct ClosureScore {
     std::uint64_t connections = 0, opens = 0, new_drc = 0, vias = 0, length_nm = 0;
+    // KiCad reports the number of missing connections on each net.
+    std::map<std::string, int> opens_by_net{};
+    std::optional<PlacementPoint> escape{};
     bool operator==(const ClosureScore&) const = default;
 };
 using ClosureRoute = std::function<std::optional<std::string>(const PlacementSnapshot&)>;
@@ -75,10 +95,13 @@ struct ClosureResult {
 
 // --place-closure accepts fewer verified opens at fixed connection count.
 // On equal opens, vias and length must Pareto improve. No new DRC is allowed.
-// Callbacks must be deterministic and side-effect free. The initial route
+// A move must not add opens on any verified net or increase a hinge penalty.
+// The optional keep callback saves the full native result on acceptance.
+// Route and verification must be deterministic. The initial route
 // is verified separately, before charging any proposal to max_trials.
 // Invalid incumbents throw. A rejected trial never changes board or session.
 ClosureResult run_placement_closure(const PlacementSnapshot& board, const ClosureOptions& options,
-                                    const ClosureRoute& route, const ClosureVerify& verify);
+                                    const ClosureRoute& route, const ClosureVerify& verify,
+                                    const std::function<void()>& keep = {});
 
 }  // namespace kr

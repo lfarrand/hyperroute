@@ -2,11 +2,14 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/placement_closure.hpp"
 
+#include "kr/decoupling_placement.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
 #include <bit>
+#include <cmath>
 #include <limits>
+#include <set>
 #include <stdexcept>
 #include <tuple>
 #include <utility>
@@ -129,11 +132,11 @@ bool replace_part(Snapshot& b, const ClosureOptions& options, PlacementFootprint
     return true;
 }
 
-bool propose(Snapshot& b, const ClosureOptions& o, Arm arm, Count pull, unsigned scale,
+bool propose(Snapshot& b, const ClosureOptions& o, Point escape, Arm arm, Count pull, unsigned scale,
              std::optional<PlacementCertificate>& window) {
     std::vector<std::pair<I, std::string>> near;
     for (const auto& [ref, p] : b.parts)
-        if (!p.locked) near.emplace_back(placement_distance(p.pose.origin, o.escape), ref);
+        if (!p.locked) near.emplace_back(placement_distance(p.pose.origin, escape), ref);
     if (near.empty()) return false;
     std::sort(near.begin(), near.end());
     auto& part = b.parts.at(near[pull % near.size()].second);
@@ -172,9 +175,9 @@ bool propose(Snapshot& b, const ClosureOptions& o, Arm arm, Count pull, unsigned
         for (const auto& [radius, ref] : near) {
             if (!radius || radius > o.room_radius_nm * scale) continue;
             auto& v = b.parts.at(ref).pose.origin;
-            I dx = placement_distance(v, {o.escape.x, v.y});
-            Point delta = dx >= radius - dx ? Point{v.x > o.escape.x ? distance : -distance, 0}
-                                            : Point{0, v.y > o.escape.y ? distance : -distance};
+            I dx = placement_distance(v, {escape.x, v.y});
+            Point delta = dx >= radius - dx ? Point{v.x > escape.x ? distance : -distance, 0}
+                                            : Point{0, v.y > escape.y ? distance : -distance};
             v = translate(v, delta);
             ++moved;
         }
@@ -203,11 +206,26 @@ bool propose(Snapshot& b, const ClosureOptions& o, Arm arm, Count pull, unsigned
     return false;
 }
 
-bool clean(const ClosureScore& s) { return !s.new_drc && s.opens <= s.connections; }
+bool clean(const ClosureScore& s) {
+    if (s.new_drc || s.opens > s.connections) return false;
+    if (s.opens_by_net.empty()) return true;
+    Count remaining = s.opens;
+    for (const auto& [net, count] : s.opens_by_net) {
+        if (net.empty() || count <= 0 || static_cast<Count>(count) > remaining) return false;
+        remaining -= static_cast<Count>(count);
+    }
+    return remaining == 0;
+}
 bool improves(const ClosureScore& s, const ClosureScore& old) {
     if (!clean(s) || s.connections != old.connections) return false;
+    if (!old.opens_by_net.empty() && s.opens && s.opens_by_net.empty()) return false;
+    for (const auto& [net, count] : s.opens_by_net) {
+        auto it = old.opens_by_net.find(net);
+        if (it == old.opens_by_net.end() || count > it->second) return false;
+    }
     if (s.opens != old.opens) return s.opens < old.opens;
-    return s.vias <= old.vias && s.length_nm <= old.length_nm && s != old;
+    return s.vias <= old.vias && s.length_nm <= old.length_nm &&
+           (s.vias < old.vias || s.length_nm < old.length_nm);
 }
 }  // namespace
 
@@ -241,6 +259,132 @@ DecapEvaluation evaluate_decap_hinge(const Snapshot& b, const DecapHinge& rule) 
     return {parent, d, std::max({I{0}, rule.standoff_nm - d, d - rule.hold_nm}), d >= rule.standoff_nm};
 }
 
+// Use one integer pose for the legalizer, the hinge and the route trials.
+PlacementSnapshot closure_snapshot(const PlacerBoard& board) {
+    auto point = [](Vec2 p) -> Point {
+        return {std::llround(p.x * 1000), std::llround(p.y * 1000)};
+    };
+    Snapshot b;
+    for (auto v : board.outline_um) b.outline.push_back(point(v));
+    for (const auto& part : board.parts) {
+        auto [it, inserted] = b.parts.try_emplace(part.ref);
+        if (!inserted || part.ref.empty() || std::fmod(part.angle_deg, 90) != 0)
+            throw std::invalid_argument("Placement search needs unique references and quarter turns");
+        auto& p = it->second;
+        const int turn = static_cast<int>(std::fmod(part.angle_deg, 360) / 90);
+        p.pose = {point(part.pos_um), static_cast<unsigned>((turn + 4) % 4), part.side == PlacerSide::Back};
+        p.locked = part.locked;
+        p.allow_flip = part.allow_side_flip;
+        if (!part.allowed_rotations_deg.empty()) {
+            p.rotations = 0;
+            for (int angle : part.allowed_rotations_deg)
+                p.rotations |= 1u << ((angle / 90 % 4 + 4) % 4);
+        }
+        const auto& box = part.local_courtyard_um;
+        p.courtyard = {point({box.x0, box.y0}), point({box.x1, box.y1})};
+        for (const auto& pad : part.pins) {
+            auto id = std::to_string(p.pins.size());
+            p.pins.emplace(id, PlacementTerminal{pad.net_name, point(pad.local_pos_um), PinFunction::Other, pad.name});
+        }
+    }
+    return b;
+}
+
+void apply_closure_pose(PlacerBoard& board, const Snapshot& snapshot) {
+    for (auto& part : board.parts) {
+        const auto& pose = snapshot.parts.at(part.ref).pose;
+        if (part.locked) continue;
+        part.pos_um = {pose.origin.x / 1000.0, pose.origin.y / 1000.0};
+        part.angle_deg = pose.turns * 90;
+        part.side = pose.back ? PlacerSide::Back : PlacerSide::Front;
+    }
+}
+
+std::vector<DecapHinge> dynamic_hinges(Snapshot& b, const DecouplingFacts& facts,
+                                      const DecouplingPlan& plan, DecapLimits limits) {
+    std::vector<DecapHinge> result;
+    std::set<std::string> grounds;
+    for (const auto& rule : plan.rules)
+        if (!rule.ground_net.empty()) grounds.insert(rule.ground_net);
+    for (const auto& supply : facts.supply_pins) {
+        if (!b.parts.contains(supply.ic_ref)) continue;
+        for (auto& [id, pin] : b.parts.at(supply.ic_ref).pins) {
+            if (pin.identity == supply.pin && pin.net == supply.net) pin.function = PinFunction::Supply;
+            if (grounds.contains(pin.net)) pin.function = PinFunction::Ground;
+        }
+    }
+    for (const auto& rule : plan.rules) {
+        if (!rule.pin_class.empty() || rule.ground_net.empty()) continue;
+        auto pair = [&](const std::string& ref, const std::string& number) -> std::optional<DecapPins> {
+            DecapPins pins;
+            for (const auto& [id, pad] : b.parts.at(ref).pins) {
+                if (pad.net == rule.supply_net && (number.empty() || pad.identity == number))
+                    pins.supply = {ref, id};
+                if (pad.net == rule.ground_net) pins.ground = {ref, id};
+            }
+            if (pins.supply.ref.empty() || pins.ground.ref.empty()) return {};
+            return pins;
+        };
+        auto cap = pair(rule.cap_ref, rule.part_pin);
+        if (!cap) continue;
+        DecapHinge hinge{*cap, {}, limits.hold_nm, limits.standoff_nm};
+        if (rule.source != "inferred") {
+            hinge.binding = pair(rule.ic_ref, rule.pin);
+            if (!hinge.binding) throw std::invalid_argument("Missing explicit decoupling pair");
+        }
+        result.push_back(std::move(hinge));
+    }
+    return result;
+}
+
+// Refine the legalized poses before each routing round. Recompute both
+// spans when a capacitor or any compatible IC moves. Do not trade a
+// shorter span on one capacitor for a larger penalty on another.
+void refine_decaps(PlacerBoard& board, Snapshot& b, const std::vector<DecapHinge>& hinges,
+                   PlacementNm pitch, const std::function<bool()>& legal) {
+    if (hinges.empty()) return;
+    if (pitch <= 0 || pitch > std::numeric_limits<I>::max() / 16)
+        throw std::invalid_argument("Invalid pin refinement grid");
+    std::set<std::string> refs;
+    for (const auto& h : hinges) refs.insert(h.capacitor.supply.ref);
+    for (const auto& [ref, p] : b.parts)
+        for (const auto& [id, pin] : p.pins)
+            if (pin.function == PinFunction::Supply) refs.insert(ref);
+    auto penalties = [&] {
+        std::vector<std::pair<bool, I>> values;
+        for (const auto& h : hinges) {
+            auto e = evaluate_decap_hinge(b, h);
+            values.emplace_back(!e.standoff_met, e.energy);
+        }
+        return values;
+    };
+    auto best = penalties();
+    for (int scale = 16; scale; scale /= 2) {
+        for (const auto& ref : refs) {
+            auto& p = b.parts.at(ref);
+            if (p.locked) continue;
+            for (Point step : steps(pitch * scale)) {
+                const auto saved = p.pose.origin;
+                p.pose.origin = translate(saved, step);
+                auto next = penalties();
+                if (next < best && std::equal(next.begin(), next.end(), best.begin(), std::less_equal<>{})) {
+                    apply_closure_pose(board, b);
+                    if (legal()) {
+                        best = std::move(next);
+                        continue;
+                    }
+                }
+                p.pose.origin = saved;
+            }
+        }
+    }
+    apply_closure_pose(board, b);
+    if (std::any_of(best.begin(), best.end(), [](const auto& v) { return v.first; }))
+        throw std::invalid_argument("Cannot satisfy the decoupling standoff");
+}
+
+std::string_view closure_arm_name(ClosureArm arm) { return names.at(static_cast<std::size_t>(arm)); }
+
 ClosurePrior parse_closure_prior(std::string_view json) {
     using Value = detail::JsonValue;
     Value root;
@@ -262,7 +406,7 @@ ClosurePrior parse_closure_prior(std::string_view json) {
 }
 
 ClosureResult run_placement_closure(const Snapshot& board, const ClosureOptions& o, const ClosureRoute& route,
-                                    const ClosureVerify& verify) {
+                                    const ClosureVerify& verify, const std::function<void()>& keep) {
     constexpr unsigned max_scale = 16;
     if (!o.stall_after || o.step_nm <= 0 || o.step_nm > std::numeric_limits<I>::max() / (8 * max_scale) ||
         o.room_radius_nm < 0 || o.room_radius_nm > std::numeric_limits<I>::max() / max_scale ||
@@ -283,7 +427,10 @@ ClosureResult run_placement_closure(const Snapshot& board, const ClosureOptions&
         ClosureStep step{arm, scale};
         auto candidate = result.board;
         Count pull = h.trials++ - o.prior[index].trials;
-        if (propose(candidate, o, arm, pull, scale, step.window) && constraints(candidate, o)) {
+        if (propose(candidate, o, result.score.escape.value_or(o.escape), arm, pull, scale, step.window) &&
+            constraints(candidate, o) && std::all_of(o.decaps.begin(), o.decaps.end(), [&](const auto& hinge) {
+                return evaluate_decap_hinge(candidate, hinge).energy <= evaluate_decap_hinge(result.board, hinge).energy;
+            })) {
             step.routed = true;
             auto session = route(candidate);
             if (session) {
@@ -292,6 +439,7 @@ ClosureResult run_placement_closure(const Snapshot& board, const ClosureOptions&
                     result.board = std::move(candidate);
                     result.session = std::move(*session);
                     result.score = *trial;
+                    if (keep) keep();
                     ++h.successes;
                     step.accepted = true;
                 }

@@ -1095,6 +1095,32 @@ void patch_effects_toggle_mirror(const KiCadSExpr& node, std::string_view raw_te
     }
 }
 
+// A footprint zone uses board coordinates, including the inner rings and
+// the three points of each arc. Keep the original polygon and arc records.
+void move_zone(const KiCadSExpr& zone, const KiCadFootprint& owner, const PlacementMove& move,
+               bool flip, std::vector<BytePatch>& patches) {
+    if (flip) patch_layer_children(zone, patches);
+    const auto point = [&](const KiCadSExpr& node) {
+        Vec2 p;
+        if (!read_xy_um(&node, p)) throw std::invalid_argument("Invalid footprint zone point");
+        Vec2 local = kicad_rotate_vec(p - owner.position_um, -owner.rotation_deg);
+        if (flip) local.y = -local.y;
+        p = local_to_world({move.new_x_um, move.new_y_um}, move.new_angle_deg, local);
+        patches.push_back({node.items[1].byte_start, node.items[2].byte_end,
+                           format_mm_classic(p.x) + " " + format_mm_classic(p.y)});
+    };
+    for (const auto* polygon : zone.find_all("polygon")) {
+        for (const auto* pts : polygon->find_all("pts")) {
+            for (const auto& pt : pts->items) {
+                if (pt.head() == "xy") point(pt);
+                if (pt.head() == "arc")
+                    for (const auto& v : pt.items)
+                        if (v.is_list) point(v);
+            }
+        }
+    }
+}
+
 void collect_footprint_move_patches(const KiCadSExpr& fp_node, std::string_view raw_text,
                                     double old_fp_angle_deg, const PlacementMove& move, bool flip_side,
                                     bool angle_changed, std::vector<BytePatch>& patches) {
@@ -1646,14 +1672,13 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
     }
 
     // 6. Rule areas / keepouts with granular forbid flags
-    for (std::size_t idx = 1; idx < pcb.root.size(); ++idx) {
-        const auto& item = pcb.root.items[idx];
-        if (!item.is_list || item.head() != "zone") continue;
+    auto add_zone = [&](const KiCadSExpr& item, int owner) {
         const auto* ko = item.find("keepout");
-        const auto* pl = item.find("placement");
-        if (!ko && !pl) continue;
+        const auto* pl = owner >= 0 ? nullptr : item.find("placement");
+        if (!ko && !pl) return;
 
         PlacementKeepout pk;
+        pk.owner_index = owner;
         if (const auto* nm = item.find("name"); nm && nm->size() >= 2 && !nm->items[1].is_list) {
             pk.name = nm->items[1].atom;
         }
@@ -1708,6 +1733,11 @@ PlacementBoard extract_placement_board(const KiCadPcb& pcb) {
         pk.cutouts_um = std::move(rings.cutouts_um);
         for (const Vec2& p : pk.outline_um) pk.bbox_um.add(p);
         board.keepouts.push_back(std::move(pk));
+    };
+    for (const auto* zone : pcb.root.find_all("zone")) add_zone(*zone, -1);
+    for (std::size_t i = 0; i < board.parts.size(); ++i) {
+        const auto& owner = pcb.root.items.at(board.parts[i].top_level_index);
+        for (const auto* zone : owner.find_all("zone")) add_zone(*zone, static_cast<int>(i));
     }
 
     return board;
@@ -2130,6 +2160,7 @@ PlacementLegalityReport check_placement_legality(const PlacementBoard& board, co
             return (part_area - holes) - (solid_union_area(shapes) - keepout_area) > kZeroGap;
         };
         for (const auto& part : board.parts) {
+            if (ko.owner_index >= 0 && &part == &board.parts.at(static_cast<std::size_t>(ko.owner_index))) continue;
             if (!ko.applies_to_side(part.side)) continue;
             // KiCad tests only the courtyard. Pads have a separate rule.
             const auto& cy = part.active_courtyard();
@@ -2366,6 +2397,8 @@ PlacementWriteResult apply_placement_moves_to_pcb_text(std::string_view pcb_text
         }
 
         const auto& fp_node = pcb.root.items[fp.top_level_index];
+        for (const auto* zone : fp_node.find_all("zone"))
+            if (zone->find("keepout")) move_zone(*zone, fp, rm.move, flip_side, patches);
         collect_footprint_move_patches(fp_node, pcb.raw_text, fp.rotation_deg, rm.move, flip_side,
                                        angle_changed, patches);
         ++result.applied_moves;

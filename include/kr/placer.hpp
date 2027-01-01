@@ -849,6 +849,11 @@ PlacerRefineStats refine_placement(PlacerBoard& board, const FloorplanSpec& floo
 PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorplan = {},
                          const PlacerOptions& options = {});
 
+// Refine legal poses before the final measurements and rule checks.
+PlacerResult place_board_with_refinement(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                         const PlacerOptions& options,
+                                         const std::function<void(PlacerBoard&)>& refine);
+
 // Full multi-seed placement pipeline with optional routing-score selection hook (item 61).
 PlacerResult place_board_with_scorer(const PlacerBoard& board, const FloorplanSpec& floorplan,
                                      const PlacerOptions& options,

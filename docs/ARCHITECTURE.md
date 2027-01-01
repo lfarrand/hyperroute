@@ -6210,6 +6210,47 @@ error or warning cancels at most one finding with the same type, severity,
 description and items at the same reported positions. A truncated report
 stops the check. Open connections are separate from placement DRC.
 
+### Placement closure (item 856)
+
+`--place-closure` starts with one ordinary placement and routing round.
+`src/place_route_loop.cpp` keeps this result while it tests a copy. Each trial
+uses the same board, rules, project files and router settings. The trial
+uses the proposed poses. It does not run global placement again.
+
+`include/kr/placement_closure.hpp` defines the search and its evidence.
+`src/placement_closure.cpp` uses UCB1 with 24 fractional bits. The reward
+is one for an accepted trial and zero for all other trials. The search tries
+unused arms first. The order for ties is Shift, Rotate, Swap, Flip, Room,
+Far, Window and Replace. Room moves at least two neighbors away from a
+pad on an open net. The search selects the pad with the most movable
+neighbors in a 3 mm Manhattan radius. It checks the pad again after each
+accepted change. After eight trials without a gain, the search doubles
+the step and radius. The maximum scale is 16. Acceptance resets the scale.
+
+The placer checks each pose and the CPU verifier checks the copper.
+`src/native_plan.cpp` runs KiCad 10.0.9 with a zone refill on separate
+copies. It compares the first result with the input. It compares each
+trial with the last accepted result. An additional error or warning
+disqualifies the trial. The connection count must stay constant. The
+router must keep at least as many connections. KiCad must find no
+additional opens on any net. With equal opens, the via count and total
+length must both stay at or below the old values. At least one must
+decrease. The loop saves the placement, copper and report together.
+
+The optional decoupling check uses the capacitor and supply pin facts
+from item 328. The placer tests grid steps at scales 16, 8, 4, 2 and 1
+after legalization. It checks the supply and return pins again for each
+trial pose of a capacitor or IC. A fixed assignment keeps its pins.
+The hard minimum takes priority over the soft maximum. Closure cannot
+increase the penalty for any capacitor.
+
+`src/placement_io.cpp` reads footprint zones in board coordinates.
+The placer uses a local box for a footprint exclusion on the owner side.
+The writer removes the old pose from each polygon point and arc control
+point. It mirrors local Y for a side change and applies the new pose.
+The writer changes the layer names on a flip. The final placement and
+routing checks read the updated rings and their holes.
+
 The window in `src/placement_closure.cpp` selects up to six movable parts near
 the failed escape. For two to six parts, the local solver includes the current
 poses and all specified grid points with permitted orientations. It removes

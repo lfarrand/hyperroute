@@ -740,6 +740,10 @@ Options:
   --check-heights FILE   Check the part heights against a JSON plan. Write JSON to standard output.
   --place-heights FILE   With --place missing|all, keep tall parts and parts of unknown height out of restricted areas.
   --roles-from FILE      compare --pcb-in with a reference placement and run KiCad DRC on both
+  --place-closure        try up to 64 placement changes with one routing round and KiCad 10.0.9
+  --closure-prior FILE   read initial trial and success counts for --place-closure from JSON
+  --decap-hold-mm N      penalize decoupling pin spans above N mm during placement
+  --decap-standoff-mm N  require a minimum pin span in mm (0 to --decap-hold-mm)
   --place-only           run placement and legality checks without routing or thermal solve
   --placer-gpu           route eight grid starts for one round and keep the best legal route
   --stop-on-ignored-rule  with --pcb-in and placement, routing or an audit: stop before the job when a
@@ -4651,7 +4655,9 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
     bool place_set = false;
     RuleAreasMode rule_areas_mode = RuleAreasMode::Soft;
     bool rule_areas_set = false;
-    bool place_only = false;
+    bool place_only = false, place_closure = false;
+    std::string closure_prior;
+    std::optional<double> decap_hold, decap_standoff;
     bool fast_legalize = false;
     bool placer_gpu = false;
     bool stop_on_ignored_rule = false;
@@ -6440,6 +6446,23 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
                 return kExitUsage;
             }
             roles_from = args[++i];
+            continue;
+        }
+        if (a == "--place-closure") {
+            place_closure = true;
+            continue;
+        }
+        if (a == "--closure-prior") {
+            if (!closure_prior.empty() || i + 1 == args.size() || args[i + 1].empty() || args[i + 1].starts_with("--")) {
+                err << "error: specify one path for --closure-prior\n";
+                return kExitUsage;
+            }
+            closure_prior = args[++i];
+            continue;
+        }
+        if (a == "--decap-hold-mm" || a == "--decap-standoff-mm") {
+            if (!need(v, 0, kMaxLength / 1000)) return kExitUsage;
+            (a == "--decap-hold-mm" ? decap_hold : decap_standoff) = v;
             continue;
         }
         if (a == "--place-only") {
@@ -9266,6 +9289,20 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         }
     }
     const bool place_active = reuse || place_mode != PlacementMode::Off;
+    if ((place_closure || decap_hold || decap_standoff) &&
+        (!place_active || reuse || placer_gpu || !layout_templates_file.empty())) {
+        err << "error: closure and pin distances need CPU placement without reuse or layout templates\n";
+        return kExitUsage;
+    }
+    if ((!closure_prior.empty() && !place_closure) ||
+        (place_closure && (place_only || (place_rounds_set && place_rounds != 1) || opt.time_limit_s > 0))) {
+        err << "error: --closure-prior needs --place-closure with one routing round and no time limit\n";
+        return kExitUsage;
+    }
+    if (decap_standoff && (!decap_hold || *decap_standoff > *decap_hold)) {
+        err << "error: --decap-standoff-mm needs an equal or larger --decap-hold-mm\n";
+        return kExitUsage;
+    }
     if (net_weight_trial && !place_only) {
         err << "error: weight trials require --place-only\n";
         return kExitUsage;
@@ -9337,6 +9374,7 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
             protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_pro"));
             protected_inputs.push_back(fs::path(reuse_file).replace_extension(".kicad_dru"));
         }
+        if (!closure_prior.empty()) protected_inputs.emplace_back(closure_prior);
         if (!floorplan_file.empty()) protected_inputs.emplace_back(floorplan_file);
         if (!bypass_loops_file.empty()) protected_inputs.emplace_back(bypass_loops_file);
         if (!layout_templates_file.empty()) protected_inputs.emplace_back(layout_templates_file);
@@ -9540,7 +9578,22 @@ static int run_cli_args(std::vector<std::string> args, std::ostream& out, std::o
         lopt.current_sizing_config.delta_t_c = opt.temp_rise_c;
         lopt.enable_auto_planes = opt.auto_planes;
         lopt.router_options = opt;
-        lopt.write_back_pcb = !pcb_out.empty();
+        lopt.write_back_pcb = !pcb_out.empty() || place_closure;
+        if (place_closure) {
+            lopt.max_rounds = 1;
+            auto& search = lopt.closure.emplace();
+            try {
+                if (!closure_prior.empty()) search.prior = parse_closure_prior(read_file(closure_prior));
+                lopt.closure_project = load_companion_project(pcb_in).value_or("");
+            } catch (const std::exception& e) {
+                err << "error: --place-closure: " << e.what() << "\n";
+                return kExitUsage;
+            }
+        }
+        if (decap_hold) {
+            lopt.decap_limits = DecapLimits{std::llround(*decap_hold * 1e6),
+                                           std::llround(decap_standoff.value_or(0) * 1e6)};
+        }
         lopt.decoupling_loops = std::move(bypass_loops);
         lopt.layout_templates = std::move(layout_templates);
 

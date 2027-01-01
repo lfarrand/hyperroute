@@ -8261,6 +8261,12 @@ LayoutPlacementReport evaluate_layout(const PlacerBoard& board, const FloorplanS
 
 PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorplan,
                          const PlacerOptions& options) {
+    return place_board_with_refinement(board, floorplan, options, {});
+}
+
+PlacerResult place_board_with_refinement(const PlacerBoard& board, const FloorplanSpec& floorplan,
+                                         const PlacerOptions& options,
+                                         const std::function<void(PlacerBoard&)>& refine) {
     PlacerResult res;
     res.board = board;
     res.report.mode = options.mode;
@@ -8320,6 +8326,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
     res.report.movable_parts = movable_cnt;
 
     if (options.mode == PlacerMode::Off || movable_cnt == 0) {
+        if (refine && options.mode != PlacerMode::Off) refine(res.board);
         res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
         res.report.final_weighted_hpwl_um = res.report.initial_weighted_hpwl_um;
         res.report.final_objective = res.report.initial_objective;
@@ -8376,6 +8383,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
         res.report.bus_airline_crossings = std::move(rstats.bus_airline_crossings);
         res.report.bus_swap_eco = std::move(rstats.bus_swap_eco);
     }
+    if (all_legalized && refine) refine(res.board);
     if (all_legalized && !options.bus_swap_pairs && res.report.bus_airline_crossings.empty())
         res.report.bus_airline_crossings = crossing_report(placement_buses(res.board, cp));
 
@@ -8413,7 +8421,7 @@ PlacerResult place_board(const PlacerBoard& board, const FloorplanSpec& floorpla
                     [](const auto& rule) { return !rule.pin_class.empty(); })) {
         FloorplanSpec plain = floorplan;
         std::erase_if(plain.decoupling.rules, [](const auto& rule) { return !rule.pin_class.empty(); });
-        auto retry = place_board(board, plain, options);
+        auto retry = place_board_with_refinement(board, plain, options, refine);
         if (retry.report.placed_parts >= res.report.placed_parts) {
             retry.report.decoupling = evaluate_decoupling(retry.board, floorplan, options,
                                                           retry.report.unplaced_parts, &board);

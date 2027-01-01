@@ -1,0 +1,151 @@
+{
+  "link": {
+    "input_sha256": "f81042591f28ab21981232b15b4330d54eb5dea76181a3f87e64f9fa17f5fd2d",
+    "base": {
+      "pcb_sha256": "c15c5e94e240a2d220431450e6e55b0a4ddd9dfce0715bd9375ad6094e504d82",
+      "report_sha256": "d3caf066ab29853f7c25bc03ac865404c574667832964da91d582d8a171d7b3c",
+      "routed": 0,
+      "connections": 1,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 0,
+      "arm": null
+    },
+    "control1": {
+      "pcb_sha256": "c15c5e94e240a2d220431450e6e55b0a4ddd9dfce0715bd9375ad6094e504d82",
+      "report_sha256": "d3caf066ab29853f7c25bc03ac865404c574667832964da91d582d8a171d7b3c",
+      "routed": 0,
+      "connections": 1,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 0,
+      "arm": null
+    },
+    "control2": {
+      "pcb_sha256": "c15c5e94e240a2d220431450e6e55b0a4ddd9dfce0715bd9375ad6094e504d82",
+      "report_sha256": "d3caf066ab29853f7c25bc03ac865404c574667832964da91d582d8a171d7b3c",
+      "routed": 0,
+      "connections": 1,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 0,
+      "arm": null
+    },
+    "closure1": {
+      "pcb_sha256": "07dbd264134ddf2d7c2df90b878436e4190ee851607a160601cb71c55f32bf90",
+      "report_sha256": "499ee59c827a039558da164ced938d39c97cfaf3f1cf6f1c9a945a32abf2fe63",
+      "routed": 1,
+      "connections": 1,
+      "opens": 0,
+      "violations": 0,
+      "expansions": 31,
+      "arm": "Shift"
+    },
+    "closure4": {
+      "pcb_sha256": "07dbd264134ddf2d7c2df90b878436e4190ee851607a160601cb71c55f32bf90",
+      "report_sha256": "499ee59c827a039558da164ced938d39c97cfaf3f1cf6f1c9a945a32abf2fe63",
+      "routed": 1,
+      "connections": 1,
+      "opens": 0,
+      "violations": 0,
+      "expansions": 31,
+      "arm": "Shift"
+    }
+  },
+  "dual": {
+    "input_sha256": "c56ae3ab9e33cb295668f3ce3ab9d2a7d9f5de34d6dbc5a92bc550df8cd93eb7",
+    "base": {
+      "pcb_sha256": "4a9b4cf8e1dd9cf50be50e979828de975a04587a3876917372902874fd77b7f2",
+      "report_sha256": "61878eca2cecca8794b4eca6add578b3d765539457092362414f81461f778e56",
+      "routed": 1,
+      "connections": 2,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 64,
+      "arm": null
+    },
+    "control1": {
+      "pcb_sha256": "4a9b4cf8e1dd9cf50be50e979828de975a04587a3876917372902874fd77b7f2",
+      "report_sha256": "61878eca2cecca8794b4eca6add578b3d765539457092362414f81461f778e56",
+      "routed": 1,
+      "connections": 2,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 64,
+      "arm": null
+    },
+    "control2": {
+      "pcb_sha256": "4a9b4cf8e1dd9cf50be50e979828de975a04587a3876917372902874fd77b7f2",
+      "report_sha256": "61878eca2cecca8794b4eca6add578b3d765539457092362414f81461f778e56",
+      "routed": 1,
+      "connections": 2,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 64,
+      "arm": null
+    },
+    "closure1": {
+      "pcb_sha256": "e26e74a492e2b4d848289b7b8cc1c87cbe0518ca7569c587c1f8273b431a343e",
+      "report_sha256": "847333ad63a4a8f3165cb3a858152a7f14c0e39b94039c167e4454279a6d2f7b",
+      "routed": 2,
+      "connections": 2,
+      "opens": 0,
+      "violations": 0,
+      "expansions": 95,
+      "arm": "Shift"
+    },
+    "closure4": {
+      "pcb_sha256": "e26e74a492e2b4d848289b7b8cc1c87cbe0518ca7569c587c1f8273b431a343e",
+      "report_sha256": "847333ad63a4a8f3165cb3a858152a7f14c0e39b94039c167e4454279a6d2f7b",
+      "routed": 2,
+      "connections": 2,
+      "opens": 0,
+      "violations": 0,
+      "expansions": 95,
+      "arm": "Shift"
+    }
+  },
+  "box": {
+    "input_sha256": "5eac79e30d7c7766d7d9fc6a1e80f8dc17b9aa88a0803141a68eba76c3cc9bc5",
+    "control1": {
+      "pcb_sha256": "fd0f023f39b29187c5f3b62f46d986132304d03ec4f1ef071ddb69ecb4ab6b2f",
+      "report_sha256": "7a3a9980f21bc20521fd177e36bda502def68c1fbfdc8cb1fd95128b032c3981",
+      "routed": 0,
+      "connections": 1,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 0,
+      "arm": null
+    },
+    "control2": {
+      "pcb_sha256": "fd0f023f39b29187c5f3b62f46d986132304d03ec4f1ef071ddb69ecb4ab6b2f",
+      "report_sha256": "7a3a9980f21bc20521fd177e36bda502def68c1fbfdc8cb1fd95128b032c3981",
+      "routed": 0,
+      "connections": 1,
+      "opens": 1,
+      "violations": 0,
+      "expansions": 0,
+      "arm": null
+    },
+    "closure1": {
+      "pcb_sha256": "678185e653c8c2a73f9211aad5621d92a1e39c1a1dc3014415d81b741cb697ba",
+      "report_sha256": "c505e4c3f7c922f6bec15758c45ca5318d9de484deac08c3c07419e3d66c065f",
+      "routed": 1,
+      "connections": 1,
+      "opens": 0,
+      "violations": 0,
+      "expansions": 45,
+      "arm": "Room"
+    },
+    "closure4": {
+      "pcb_sha256": "678185e653c8c2a73f9211aad5621d92a1e39c1a1dc3014415d81b741cb697ba",
+      "report_sha256": "c505e4c3f7c922f6bec15758c45ca5318d9de484deac08c3c07419e3d66c065f",
+      "routed": 1,
+      "connections": 1,
+      "opens": 0,
+      "violations": 0,
+      "expansions": 45,
+      "arm": "Room"
+    }
+  }
+}

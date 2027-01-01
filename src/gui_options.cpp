@@ -676,6 +676,14 @@ std::vector<GuiOptionSpec> build_catalog() {
     add(SpecBuilder("roles_from", "--roles-from", "Reference Placement", C::PlacementFloorplan, "Placement Engine", T::FilePath)
             .filter("KiCad Board (*.kicad_pcb)").hint("reference.kicad_pcb")
             .desc("Compare --pcb-in with this placement. Use only --place-weights and --threads with this check."));
+    add(SpecBuilder("place_closure", "--place-closure", "Close Open Connections", C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
+            .adv().desc("Try placement changes with one routing round and KiCad 10.0.9."));
+    add(SpecBuilder("closure_prior", "--closure-prior", "Initial Trial Counts", C::PlacementFloorplan, "Placement Engine", T::FilePath)
+            .adv().filter("JSON (*.json)").desc("Read trial and success counts for --place-closure."));
+    add(SpecBuilder("decap_hold_mm", "--decap-hold-mm", "Decoupling Target", C::PlacementFloorplan, "Placement Engine", T::Double)
+            .adv().unit("mm").def_dbl(0, 0, 1000).desc("Penalize longer pin spans during placement."));
+    add(SpecBuilder("decap_standoff_mm", "--decap-standoff-mm", "Minimum Decoupling Span", C::PlacementFloorplan, "Placement Engine", T::Double)
+            .adv().unit("mm").def_dbl(0, 0, 1000).desc("Set the minimum pin span with --decap-hold-mm."));
     add(SpecBuilder("place_only", "--place-only", "Placement Only (Skip Routing)", C::PlacementFloorplan, "Placement Engine", T::BoolFlag)
             .desc("Run placement and legality checks without routing or thermal simulation."));
     add(SpecBuilder("placer_fast_legalize", "--placer-fast-legalize", "Skip Blocked Sites",
@@ -2102,6 +2110,10 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
     if (state.value("normalize_existing").bool_val && pcb_in.empty()) {
         add_err("normalize_existing", "--normalize-existing requires --pcb-in");
     }
+    if (!state.value("closure_prior").str_val.empty() && !state.value("place_closure").bool_val)
+        add_err("closure_prior", "Use --closure-prior with --place-closure.");
+    if (state.value("place_closure").bool_val && state.value("place_only").bool_val)
+        add_err("place_closure", "Closure needs routing.");
     if (state.value("place_only").bool_val && !state.value("bypass_loops").str_val.empty()) {
         add_err("bypass_loops", "Do not combine --bypass-loops with --place-only");
     }

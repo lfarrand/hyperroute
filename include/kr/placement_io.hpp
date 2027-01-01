@@ -186,6 +186,7 @@ struct PlacementKeepout {
     bool forbid_copperpour = false;
     bool is_placement_rule_area = false;
     PlacementRuleAreaSource placement_source_type = PlacementRuleAreaSource::None;
+    int owner_index = -1;  // Index in PlacementBoard::parts. A board zone has no owner.
     std::string placement_source;
     std::string placement_sheetname;
     std::string placement_component_class;

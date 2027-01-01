@@ -23,6 +23,7 @@
 #include <vector>
 
 #include "kr/cli.hpp"
+#include "kr/decoupling_placement.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/place_route_loop.hpp"
 #include "kr/placement_compare.hpp"
@@ -3303,4 +3304,218 @@ TEST_CASE("Integer HPWL bounds hold on the KRT boards and installed demos", "[85
         CHECK(any.lower_bound <= fixed.lower_bound);
         CHECK(fixed.lower_bound <= placement_hpwl(snapshot));
     }
+}
+
+namespace {
+constexpr auto closure_box = KR_SOURCE_DIR "/tests/fixtures/closure-box.kicad_pcb";
+constexpr auto room_first = R"({"Shift":[1,0],"Rotate":[1,0],"Swap":[1,0],"Flip":[1,0]})";
+}
+
+TEST_CASE("Footprint keepouts follow translations, rotations and side changes", "[856]") {
+    const auto pcb = read_kicad_pcb_file(closure_box);
+    auto move = [&](double angle, PlacementSide side) {
+        PlacementMove m{"R1", {}, 12000, 8000, angle, side};
+        const auto result = apply_placement_moves_to_pcb_text(pcb.raw_text, {m});
+        REQUIRE(result.ok);
+        auto layout = extract_placement_board(read_kicad_pcb(result.pcb_text));
+        REQUIRE(layout.keepouts.size() == 2);
+        CHECK(layout.keepouts[1].bbox_um.x0 == Approx(8650));
+        CHECK(layout.keepouts[0].owner_index == 2);
+        CHECK(layout.keepouts[0].applies_to_side(side));
+        return layout.keepouts[0].outline_um.at(0);
+    };
+    auto point = move(0, PlacementSide::Front);
+    CHECK(point.x == Approx(13650));
+    CHECK(point.y == Approx(8150));
+    point = move(90, PlacementSide::Front);
+    CHECK(point.x == Approx(12150));
+    CHECK(point.y == Approx(6350));
+    point = move(90, PlacementSide::Back);
+    CHECK(point.x == Approx(11850));
+    CHECK(point.y == Approx(6350));
+    auto owned = pcb.raw_text;
+    owned.replace(owned.find("footprints allowed"), 18, "footprints not_allowed");
+    const auto input = read_kicad_pcb(owned);
+    auto model = build_placer_board_from_placement(extract_placement_board(input), input, nullptr);
+    CHECK(check_placement_legality(extract_placement_board(input)).legal);
+    CHECK(model.keepouts.empty());
+    CHECK(model.parts.at(0).local_keepouts_um.size() == 1);
+}
+
+TEST_CASE("Placement search checks CLI dependencies and distances", "[856]") {
+    std::ostringstream out, err;
+    auto cli = [&](std::vector<std::string> args) {
+        return run_cli(args, out, err);
+    };
+    CHECK(cli({"--place-closure"}) == kExitUsage);
+    CHECK(cli({"--place", "all", "--place-closure", "--place-only"}) == kExitUsage);
+    CHECK(cli({"--place", "all", "--decap-standoff-mm", "2", "--decap-hold-mm", "1"}) == kExitUsage);
+    CHECK(cli({"--decap-hold-mm", "-1"}) == kExitUsage);
+    CHECK(cli({"--closure-prior"}) == kExitUsage);
+    CHECK(cli({"--closure-prior", "prior.json"}) == kExitUsage);
+    CHECK(cli({"--place", "all", "--place-closure", "--pcb-in", closure_box,
+               "--closure-prior", closure_box}) == kExitUsage);
+    CHECK(cli({"--place", "all", "--place-only", "--pcb-in", closure_box,
+               "--decap-hold-mm", "2.5", "--decap-standoff-mm", "0.5"}) == kExitOk);
+}
+
+TEST_CASE("The hinge follows a live IC during legal refinement", "[856]") {
+    auto pcb = read_kicad_pcb(role_board(18));
+    PlaceRouteLoopOptions options;
+    options.placement_mode = PlacementMode::All;
+    options.decap_limits = DecapLimits{4000000, 1000000};
+    auto result = run_place_only(pcb, options);
+    INFO(result.error);
+    REQUIRE(result.ok);
+    auto& board = result.placer.board;
+    board.parts.front().allowed_rotations_deg = {0, 90, 180, 270};
+    auto model = closure_snapshot(board);
+    auto facts = discover_functional_regions(build_infer_board_from_kicad_pcb(pcb, nullptr)).decoupling_facts;
+    auto plan = assign_decoupling_capacitors(board, facts, {}, {}, 0);
+    auto rules = dynamic_hinges(model, facts, plan, *options.decap_limits);
+    REQUIRE(rules.size() == 1);
+    CHECK_THROWS_AS(refine_decaps(board, model, rules, 0, [] { return true; }), std::invalid_argument);
+    const auto& rule = rules.front();
+    auto old = evaluate_decap_hinge(model, rule);
+    CHECK(old.standoff_met);
+    auto& ic = model.parts.at(old.parent.supply.ref);
+    ic.pose.origin.x += 60000000;
+    auto next = evaluate_decap_hinge(model, rule);
+    CHECK(next.parent != old.parent);
+    plan.rules.at(0).source = "part_rule";
+    const auto bound = dynamic_hinges(model, facts, plan, *options.decap_limits);
+    REQUIRE(bound.at(0).binding);
+    for (auto& [ref, part] : model.parts) part.locked = true;
+    rules.front().hold_nm = rules.front().standoff_nm = 100000000;
+    CHECK_THROWS_AS(refine_decaps(board, model, rules, 250000, [] { return true; }), std::invalid_argument);
+}
+
+TEST_CASE("Room releases a blocked pin with the same route budget at one and four threads", "[856][live]") {
+    if (!krtest::require_live_kicad() && krtest::find_kicad_cli().empty()) SKIP("KiCad is unavailable");
+    auto pcb = read_kicad_pcb_file(closure_box);
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::All;
+    opt.place_designators = false;
+    opt.max_rounds = 1;
+    opt.threads = 1;
+    opt.router_options.max_iterations = 1;
+    // Use the same iteration limit at both thread counts. An expansion
+    // limit is valid only for the single-thread comparisons below.
+    // Two ordinary attempts and two closure attempts (incumbent and Room).
+    const auto control = run_place_route_verify_loop(pcb, opt);
+    REQUIRE(control.final_route_result.connections == 1);
+    REQUIRE(control.final_route_result.connections_routed == 0);
+    opt.threads = 4;
+    CHECK(run_place_route_verify_loop(pcb, opt).final_pcb_text == control.final_pcb_text);
+    auto& search = opt.closure.emplace();
+    search.max_trials = 1;
+    search.prior = parse_closure_prior(room_first);
+    const auto closed = run_place_route_verify_loop(pcb, opt);
+    REQUIRE_FALSE(closed.notes.empty());
+    CHECK_THAT(closed.notes.back(), ContainsSubstring("Room, trials 1, KiCad opens 0"));
+    CHECK(closed.rounds.back().placement_violations == 0);
+    verify_all_nets_clean_and_connected(closed, opt);
+    opt.threads = 1;
+    const auto again = run_place_route_verify_loop(pcb, opt);
+    CHECK(again.final_pcb_text == closed.final_pcb_text);
+    CHECK(format_place_route_loop_json(again) == format_place_route_loop_json(closed));
+    search.prior = {};
+    const auto rejected = run_place_route_verify_loop(pcb, opt);
+    CHECK(rejected.final_pcb_text == control.final_pcb_text);
+    opt.max_rounds = 2;
+    CHECK_THROWS_AS(run_place_route_verify_loop(pcb, opt), std::invalid_argument);
+}
+
+TEST_CASE("Closure keeps the routed net and closes two incomplete placements", "[856][live]") {
+    if (!krtest::require_live_kicad() && krtest::find_kicad_cli().empty()) SKIP("KiCad is unavailable");
+    for (const auto* file : {"closure-link.kicad_pcb", "closure-dual.kicad_pcb"}) {
+        CAPTURE(file);
+        const auto path = std::filesystem::path(KR_SOURCE_DIR) / "tests/fixtures" / file;
+        const auto pcb = read_kicad_pcb_file(path.string());
+        PlaceRouteLoopOptions opt;
+        opt.placement_mode = PlacementMode::All;
+        opt.place_designators = false;
+        opt.max_rounds = 1;
+        opt.router_options.max_iterations = 1;
+        opt.router_options.max_expansions = 100000;
+        opt.threads = 1;
+        const auto first = run_place_route_verify_loop(pcb, opt);
+        const auto& before = first.final_route_result;
+        REQUIRE(before.connections - before.connections_routed == 1);
+        CHECK(before.expansions <= 100000);
+        const auto second = run_place_route_verify_loop(pcb, opt);
+        CHECK(second.final_pcb_text == first.final_pcb_text);
+        opt.closure.emplace().max_trials = 1;
+        const auto after = run_place_route_verify_loop(pcb, opt);
+        REQUIRE_FALSE(after.notes.empty());
+        CHECK_THAT(after.notes.back(), ContainsSubstring("Shift, trials 1, KiCad opens 0"));
+        CHECK(after.rounds.back().placement_violations == 0);
+        CHECK(after.final_route_result.connections == before.connections);
+        CHECK(after.final_route_result.expansions <= 100000);
+        verify_all_nets_clean_and_connected(after, opt);
+    }
+}
+
+TEST_CASE("KiCad vetoes a connected trial with a pad in an exclusion zone", "[856][live]") {
+    if (!krtest::require_live_kicad() && krtest::find_kicad_cli().empty()) SKIP("KiCad is unavailable");
+    auto text = read_kicad_pcb_file(KR_SOURCE_DIR "/tests/fixtures/closure-link.kicad_pcb").raw_text;
+    // The first Shift closes DATA but puts the edge of R1 in this pad-only
+    // exclusion. The CPU route check alone cannot see that violation.
+    text.insert(text.rfind(')'), R"(
+        (zone (layer "F.Cu") (hatch edge 0.5) (connect_pads (clearance 0)) (min_thickness 0.25)
+          (keepout (tracks allowed) (vias allowed) (pads not_allowed) (copperpour allowed) (footprints allowed))
+          (polygon (pts (xy 16.55 8.4) (xy 16.75 8.4) (xy 16.75 8.6) (xy 16.55 8.6))))
+    )");
+    const auto pcb = read_kicad_pcb(text);
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::All;
+    opt.place_designators = false;
+    opt.threads = 1;
+    opt.max_rounds = 1;
+    opt.router_options.max_iterations = 1;
+    const auto control = run_place_route_verify_loop(pcb, opt);
+    opt.closure.emplace().max_trials = 1;
+    opt.decap_limits = DecapLimits{4000000, 0};
+    const auto checked = run_place_route_verify_loop(pcb, opt);
+    REQUIRE_FALSE(checked.notes.empty());
+    CHECK_THAT(checked.notes.back(), ContainsSubstring("trials 1, KiCad opens 1"));
+    CHECK(checked.final_pcb_text == control.final_pcb_text);
+    CHECK(checked.final_route_result.connections_routed == 0);
+    CHECK(checked.rounds.back().expansions == control.rounds.back().expansions);
+}
+
+TEST_CASE("The native route verifier retains the dynamic decoupling pin functions", "[856][live]") {
+    if (!krtest::require_live_kicad() && krtest::find_kicad_cli().empty()) SKIP("KiCad is unavailable");
+    auto pcb = read_kicad_pcb(role_board(18));
+    PlaceRouteLoopOptions opt;
+    opt.placement_mode = PlacementMode::All;
+    opt.threads = opt.max_rounds = 1;
+    opt.place_designators = false;
+    opt.decap_limits = DecapLimits{4000000, 0};
+    opt.closure.emplace().max_trials = 0;
+    const auto checked = run_place_route_verify_loop(pcb, opt);
+    REQUIRE_FALSE(checked.notes.empty());
+    CHECK_THAT(checked.notes.back(), ContainsSubstring("trials 0"));
+}
+
+TEST_CASE("KiCad reads the flipped footprint zone and the transformed inner ring", "[856][live]") {
+    if (!krtest::require_live_kicad() && krtest::find_kicad_cli().empty()) SKIP("KiCad is unavailable");
+    auto text = read_kicad_pcb_file(closure_box).raw_text;
+    for (const auto* name : {"U1", "U2"}) {
+        auto pos = text.find("(net \"SIG\")", text.find(name));
+        REQUIRE(pos != std::string::npos);
+        text.replace(pos, 11, "(net \"\")");
+    }
+    auto end = text.find("(xy 8.65 6.85)))");
+    REQUIRE(end != std::string::npos);
+    text.insert(end + std::string("(xy 8.65 6.85)))").size(),
+                " (polygon (pts (xy 8.9 6.4) (xy 8.9 6.6) (xy 9.1 6.6) (xy 9.1 6.4)))");
+    PlacementMove move{"R1", {}, 12000, 8000, 90, PlacementSide::Back};
+    const auto moved = apply_placement_moves_to_pcb_text(text, {move});
+    REQUIRE(moved.ok);
+    const auto placement = extract_placement_board(read_kicad_pcb(moved.pcb_text));
+    REQUIRE(placement.keepouts.front().cutouts_um.size() == 1);
+    CHECK(placement.keepouts.front().cutouts_um.front().front().x == Approx(11600));
+    CHECK(placement.keepouts.front().cutouts_um.front().front().y == Approx(6100));
+    krtest::check_kicad_drc("kr-856-flip", moved.pcb_text);
 }
