@@ -1,0 +1,68 @@
+{
+  "platform": "Darwin",
+  "machine": "arm64",
+  "os_version": "macOS 27.3.1 (26C91)",
+  "model": "Mac16,11",
+  "cpu": {
+    "brand": "Apple M4 Pro",
+    "logical_cpus": 12,
+    "physical_cpus": 12,
+    "active_cpus": 12,
+    "perflevels": [
+      {
+        "level": 0,
+        "name": "Performance",
+        "physical_cpus": 8,
+        "logical_cpus": 8
+      },
+      {
+        "level": 1,
+        "name": "Efficiency",
+        "physical_cpus": 4,
+        "logical_cpus": 4
+      }
+    ],
+    "performance_cpus": 8,
+    "efficiency_cpus": 4
+  },
+  "memory_bytes": 25769803776,
+  "slot": {
+    "load_avg": [
+      2.97,
+      4.56,
+      6.04
+    ],
+    "competing_processes": [],
+    "exclusive": true
+  },
+  "power": {
+    "source": "ac",
+    "battery_percent": null,
+    "power_mode": "automatic",
+    "power_mode_raw": 0,
+    "low_power_mode": false,
+    "sleep_prevented_by": [
+      "caffeinate",
+      "apsd"
+    ]
+  },
+  "thermal": {
+    "state": "nominal",
+    "state_code": 0,
+    "cpu_speed_limit": null,
+    "cpu_available_cpus": null,
+    "cpu_scheduler_limit": null,
+    "throttled": false,
+    "notes": [
+      "Note: No thermal warning level has been recorded",
+      "Note: No performance warning level has been recorded",
+      "Note: No CPU power status has been recorded"
+    ]
+  },
+  "kicad": {
+    "cli_version": "10.0.9",
+    "python_has_pcbnew": true,
+    "pcbnew_version": "10.0.9"
+  },
+  "warnings": []
+}
