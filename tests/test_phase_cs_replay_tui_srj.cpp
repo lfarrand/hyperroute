@@ -438,6 +438,8 @@ TEST_CASE("Routed SRJ round trip retains wire geometry and via spans and connect
     }
     for (std::size_t i = 0; i < net.vias.size(); ++i)
         CHECK(norm(board.fixed_vias[i].pos - net.vias[i].pos) < 0.001);
+    CHECK(srj_clear(imported, kept));
+    CHECK_FALSE(srj_clear(imported, result));
     CHECK(export_srj_traces(imported, kept) == text);
     auto more = parse_srj(export_srj_traces(imported, result));
     CHECK(more.board.fixed_wires.size() == net.wires.size() * 2);
@@ -512,4 +514,67 @@ TEST_CASE("Pass recording leaves route bytes and expansion counts unchanged acro
             CHECK(result.expansions == work);
         }
     }
+}
+
+TEST_CASE("SRJ checks the problem identity and rectangular outline", "[srj]") {
+    auto source = replace_one(sample, "{", R"json({"id":"demo","problemId":"demo",
+        "outline":[{"x":-8.375,"y":2.125},{"x":-8.375,"y":17.0625},
+                   {"x":15.875,"y":17.0625},{"x":15.875,"y":2.125},{"x":-8.375,"y":2.125}],)json");
+    CHECK(parse_srj(source).problem_id == "demo");
+    CHECK_THROWS_AS(parse_srj(replace_one(source, "demo", "other")), SrjError);
+    CHECK_THROWS_AS(parse_srj(replace_one(source, "demo", "")), SrjError);
+    CHECK_THROWS_AS(parse_srj(replace_one(source, "-8.375", "-8.374")), SrjError);
+    CHECK_THROWS_AS(parse_srj(replace_one(source, "2.125", "17.0625")), SrjError);
+    CHECK_THROWS_AS(parse_srj(replace_one(sample, "{", R"({"outline":[],)")), SrjError);
+    CHECK_THROWS_AS(parse_srj(replace_one(sample, "{", R"({"traces":null,)")), SrjError);
+    CHECK_THROWS_AS(parse_srj(replace_one(sample, "connections", "unknown")), SrjError);
+}
+
+TEST_CASE("SRJ counts exclusions across every input list", "[srj]") {
+    auto bad = replace_one(sample, "\"connections\":[", R"("traces":[null],"connections":[null,)");
+    bad = replace_one(bad, "\"rect\"", "\"round\"");
+    try {
+        parse_srj(bad);
+        FAIL("a partial board escaped");
+    } catch (const SrjError& e) {
+        CHECK(e.unsupported_exclusions == 3);
+        CHECK(e.reason.find("connections[0]") != std::string::npos);
+        CHECK(e.reason.find("obstacles[0]") != std::string::npos);
+        CHECK(e.reason.find("traces[0]") != std::string::npos);
+    }
+}
+
+TEST_CASE("SRJ requires terminal centres within one micrometre even on wide copper", "[srj]") {
+    auto problem = parse_srj(sample);
+    auto& b = problem.board;
+    b.nets.front().pads.resize(1);
+    b.nets.front().pads.push_back(1);
+    b.pads[1].copper.front().layer = 0;
+    RouteResult route;
+    CHECK_FALSE(srj_connected(b, route));
+    route.nets.resize(1);
+    CHECK_FALSE(srj_connected(b, route));
+    auto& wire = route.nets[0].wires.emplace_back();
+    wire.width = 200;
+    wire.pts = {b.pads[0].pos, b.pads[1].pos};
+    wire.pts.back().x -= 0.9;
+    CHECK(srj_connected(b, route));
+    wire.pts.back().x -= 1;
+    CHECK(krtest::copper_connected(b, route, 0));
+    CHECK_FALSE(srj_connected(b, route));
+    CHECK_THROWS_AS(export_srj_traces(problem, route), SrjError);
+}
+
+TEST_CASE("SRJ accepts a through via at coincident terminals on two layers", "[srj]") {
+    auto source = replace_one(sample, R"("x":3.25,"y":8.375)", R"("x":-5.175,"y":4.5)");
+    source = replace_one(source, R"(,"pointId":"b"},
+      {"x":12.25,"y":14.125,"layer":"bottom","pointId":"c"})", R"(,"pointId":"b"})");
+    const auto problem = parse_srj(source);
+    RouteResult route;
+    route.nets.resize(1);
+    route.nets[0].vias.push_back({0, problem.board.pads[0].pos});
+    CHECK(srj_connected(problem.board, route));
+    const auto imported = parse_srj(export_srj_traces(problem, route));
+    route.nets[0].vias.clear();
+    CHECK(srj_connected(imported.board, route));
 }

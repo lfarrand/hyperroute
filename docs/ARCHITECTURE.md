@@ -637,6 +637,69 @@ process IDs. The host does not start jobs or change terminal input modes.
 `tests/test_live_view.cpp` checks the CLI and the observer.
 `tests/live_replay.mjs` checks the tab controls without a display.
 
+## Simple Route JSON and Python (item 859)
+
+`include/kr/srj_io.hpp` defines the supported Simple Route JSON (SRJ) subset.
+`src/srj_io.cpp` reads the source once. It keeps the original JSON and inserts new
+`pcb_trace` records into `traces`. The converter keeps the origin and the direction of
+each axis. It multiplies millimetres by 1000 for the router. It divides by 1000 on export.
+A wire centre line or a via centre must reach each terminal within 1 micrometre on its layer.
+All terminals of a net must share continuous copper.
+
+- Supply rectangular `bounds` with `minX`, `minY`, `maxX` and `maxY`.
+  An optional `outline` must follow the four corners. It can repeat the first corner at the end.
+  Use a string for the optional `id` or `problemId`. Both values must agree if present.
+  The converter keeps `name` and `metadata`.
+- Set `layerCount` from 1 to 32. Use `top` for the first layer.
+  Number inner layers from `inner1`. Use `bottom` for the last layer on a multilayer board.
+- Supply positive `minTraceWidth`, `minViaHoleDiameter`, `minViaDiameter` (or `minViaPadDiameter`)
+  and `defaultObstacleMargin` (or `clearance`). The hole must be smaller than the via pad.
+  The margin applies to copper, holes and edges. Only `minBoardEdgeClearance` can change the edge rule.
+  If present, `minTraceToPadEdgeClearance` must equal the margin.
+  The optional `nominalTraceWidth` defaults to the minimum width.
+- Supply at least one entry in `connections`. Give each connection a unique `name`.
+  An optional `id` must identify the same connection without ambiguity.
+  A connection can set its own `clearance` and `nominalTraceWidth`.
+  Give each entry in `pointsToConnect` an `x`, a `y` and one `layer`.
+  Each connection needs at least two distinct points. Each optional `pointId` must be unique.
+  A point has no area. The reader adds no pad or plating.
+- Supply an `obstacles` array. Each `rect` needs a `center`, positive `width` and `height`,
+  and a nonempty `layers` list. An empty `connectedTo` blocks all nets.
+  One connection name or ID permits that net only. The reader rejects rotations,
+  unknown owners and multiple owners. An obstacle does not connect terminals.
+- Existing traces are locked. Each `pcb_trace` needs a `connection_name` and a `route`.
+  The optional `connection_id` must match. Each `wire` run needs at least two points,
+  one layer and a constant explicit width. A `via` spans the board and uses the declared
+  via dimensions. Adjacent wires must meet the via centre. The writer emits separate
+  wire and via records with unique `pcb_trace_id` values.
+
+`src/cli.cpp` accepts the SRJ file pair and optional `--threads`. `src/gui_options.cpp`
+applies the same limits. A syntax or global rule error excludes the problem once.
+For a valid header, the reader reports each rejected connection, obstacle and trace by index.
+It rejects the entire problem on any exclusion. A partial route leaves the output file unchanged.
+
+Use `python3 tools/external_bench.py srj --srj-dir CASES --scratch NEW_DIR --router build/hyperroute --cap 120`
+for a local licensed set. The adapter scans all `.srj` and `.json` files below the input directory.
+It checks IDs, dimensions, clearances and connectivity in Python. It records exclusions and
+failed routes separately in `run.json`. Only a full pass returns zero. The adapter cannot
+supply missing rules for an external data set.
+
+`bindings/hyperroute_module.cpp` builds only with `KR_BUILD_PYTHON=ON`.
+`src/cli_route.hpp` supplies the input and result types for the CLI job executor.
+The module releases the GIL during reading, routing, verification and export.
+`read_board` accepts DSN, SRJ, KiCad and HR files. Native jobs read the board and its
+companion rules from disk again. Keep those files in place. A changed board stops the job.
+`route(board, threads=0)` uses the default CLI options. Zero selects the automatic worker count.
+The job checks clearance while the rule engine is valid. `verify(board, result)` checks this
+verdict and the copper connections. `result.session()` returns session bytes.
+Use the same session file name for a byte comparison. `import_srj` and `export_srj` use JSON text.
+
+`tests/test_phase_cs_replay_tui_srj.cpp` and `tests/test_gui_model.cpp` check the converter and GUI.
+`tests/python/test_srj.py` compares CLI and Python results. The live test projects the routed
+wires, vias and terminal contacts of two outer-pad fixtures to KiCad for DRC.
+The independent SRJ check also covers an inner-layer point contact.
+KiCad requires an outer layer for a surface pad.
+
 ## Installed antennas
 
 `AntennaIntent` schema 1 describes a printed radiator or a discrete assembly and its board

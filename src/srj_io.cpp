@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/srj_io.hpp"
+#include "kr/copper_connected.hpp"
 #include "strict_json.hpp"
 #include <algorithm>
 #include <charconv>
@@ -95,11 +96,11 @@ void connection(const Json& c, SrjProblem& problem, Names& names, std::set<std::
     Net n;
     n.name = name(get(c, "name"));
     const int index = static_cast<int>(b.nets.size());
-    require(names.emplace(n.name, index).second, "duplicate connection " + n.name);
+    require(!names.contains(n.name), "duplicate connection " + n.name);
     std::string id;
     if (c.obj_val.contains("id")) {
         id = name(get(c, "id"));
-        require(id == n.name || names.emplace(id, index).second, "duplicate connection id " + id);
+        require(!names.contains(id), "duplicate connection id " + id);
     }
     n.width = rule(c, "nominalTraceWidth", b.default_width);
     n.min_width = minimum;
@@ -107,6 +108,7 @@ void connection(const Json& c, SrjProblem& problem, Names& names, std::set<std::
     n.clearance = rule(c, "clearance", b.default_clearance);
     n.via = b.layers.size() == 1 ? -1 : 0;
     std::set<std::tuple<double, double, int>> seen;
+    std::set<std::string> local_pins;
     const auto& points = array(c, "pointsToConnect");
     require(points.size() >= 2, "connection needs two points");
     for (const auto& p : points) {
@@ -117,7 +119,7 @@ void connection(const Json& c, SrjProblem& problem, Names& names, std::set<std::
         pad.pin = std::to_string(n.pads.size());
         if (p.obj_val.contains("pointId")) {
             pad.pin = name(get(p, "pointId"));
-            require(pins.insert(pad.pin).second, "duplicate pointId " + pad.pin);
+            require(!pins.contains(pad.pin) && local_pins.insert(pad.pin).second, "duplicate pointId " + pad.pin);
         }
         pad.pos = point(p, b);
         const int z = layer(get(p, "layer"), b);
@@ -126,6 +128,9 @@ void connection(const Json& c, SrjProblem& problem, Names& names, std::set<std::
         n.pads.push_back(static_cast<int>(b.pads.size()));
         b.pads.push_back(std::move(pad));
     }
+    pins.merge(local_pins);
+    names.emplace(n.name, index);
+    if (!id.empty()) names.emplace(id, index);
     problem.connection_ids.push_back(id);
     b.nets.push_back(std::move(n));
 }
@@ -218,12 +223,20 @@ SrjProblem parse_srj(std::string_view json) {
     Json root;
     std::string error;
     if (!detail::StrictJsonParser(json).parse(root, error)) throw SrjError(error);
-    fields(root, {"bounds", "layerCount", "minTraceWidth", "nominalTraceWidth", "minViaDiameter",
+    require(root.obj_val.contains("defaultObstacleMargin") || root.obj_val.contains("clearance"),
+            "missing defaultObstacleMargin or clearance");
+    fields(root, {"problemId", "outline", "bounds", "layerCount", "minTraceWidth", "nominalTraceWidth", "minViaDiameter",
                   "minViaPadDiameter", "minViaHoleDiameter", "defaultObstacleMargin", "clearance",
                   "minTraceToPadEdgeClearance", "minBoardEdgeClearance", "obstacles", "connections",
                   "traces", "metadata", "name", "id"});
     SrjProblem problem;
     Board& b = problem.board;
+    if (root.obj_val.contains("id")) problem.problem_id = name(get(root, "id"));
+    if (root.obj_val.contains("problemId")) {
+        const auto& id = name(get(root, "problemId"));
+        require(problem.problem_id.empty() || problem.problem_id == id, "conflicting problem id");
+        problem.problem_id = id;
+    }
     b.name = root.obj_val.contains("name") ? name(get(root, "name")) : "SRJ";
     const auto& count = get(root, "layerCount");
     require(count.is_int && count.int_val >= 1 && count.int_val <= 32, "invalid layerCount");
@@ -235,12 +248,32 @@ SrjProblem parse_srj(std::string_view json) {
     const double X = um(bounds, "maxX", false), Y = um(bounds, "maxY", false);
     require(x < X && y < Y, "inverted bounds");
     b.boundaries = {{{x, y}, {X, y}, {X, Y}, {x, Y}}};
+    if (root.obj_val.contains("outline")) {
+        const auto& outline = array(root, "outline");
+        require(outline.size() == 4 || outline.size() == 5, "expected rectangular outline");
+        int first = -1, step = 0;
+        for (std::size_t i = 0; i < outline.size(); ++i) {
+            fields(outline[i], {"x", "y"});
+            const auto pos = point(outline[i], b);
+            const auto& corners = b.boundaries.front();
+            const auto it = std::find_if(corners.begin(), corners.end(), [&](Vec2 c) {
+                return c.x == pos.x && c.y == pos.y;
+            });
+            require(it != corners.end(), "outline differs from bounds");
+            const int corner = static_cast<int>(it - corners.begin());
+            if (!i) first = corner;
+            if (i == 1) step = (corner - first + 4) % 4;
+            require((!i || step % 2) && corner == (first + step * static_cast<int>(i)) % 4,
+                    "outline must follow bounds");
+        }
+    }
     const double minimum = um(root, "minTraceWidth");
     b.default_width = rule(root, "nominalTraceWidth", minimum);
     require(b.default_width >= minimum, "default width below minimum");
     b.default_clearance = aliased(root, "defaultObstacleMargin", "clearance");
     require(rule(root, "minTraceToPadEdgeClearance", b.default_clearance) == b.default_clearance,
             "nonuniform pad clearance");
+    problem.options.clearance_margin_um = 0;  // Apply the declared dimensions without an extra manufacturing margin.
     problem.options.edge_clearance_um = rule(root, "minBoardEdgeClearance", b.default_clearance);
     problem.options.hole_clearance_um = problem.options.hole_to_hole_um = b.default_clearance;
     ViaPadstack via;
@@ -253,25 +286,33 @@ SrjProblem parse_srj(std::string_view json) {
     // Count once per excluded object. Never return a partially populated board.
     std::size_t excluded = 0;
     auto each = [&](const char* key, auto parse) {
-        for (const auto& item : array(root, key)) {
+        const auto it = root.obj_val.find(key);
+        if (it == root.obj_val.end() || it->second.kind != Kind::Array ||
+            (std::string_view(key) == "connections" && it->second.arr_val.empty())) {
+            if (excluded++) error += "; ";
+            error += std::string("missing or invalid ") + key;
+            return;
+        }
+        std::size_t index = 0;
+        for (const auto& item : it->second.arr_val) {
             try {
                 parse(item);
             } catch (const SrjError& e) {
-                if (!excluded) error = std::string(key) + " - " + e.reason;
-                ++excluded;
+                if (excluded++) error += "; ";
+                error += std::string(key) + "[" + std::to_string(index) + "] " + e.reason;
             }
+            ++index;
         }
     };
     Names names;
     std::set<std::string> pins, obstacles;
     each("connections", [&](const Json& c) { connection(c, problem, names, pins, minimum); });
-    // Invalid connections make ownership references unsafe to resolve.
-    if (excluded) throw SrjError(error, excluded);
+    // Only complete connections enter the ownership table.
     each("obstacles", [&](const Json& o) { obstacle(o, b, names, obstacles); });
     if (root.obj_val.contains("traces")) {
         each("traces", [&](const Json& t) { trace(t, b, names, problem.trace_ids); });
         problem.traces_begin = get(root, "traces").byte_start + 1;
-        problem.has_traces = !array(root, "traces").empty();
+        problem.has_traces = !get(root, "traces").arr_val.empty();
     }
     if (excluded) throw SrjError(error, excluded);
     problem.source = json;
@@ -299,6 +340,47 @@ std::string xy(Vec2 p) {
     return "\"x\":" + mm(p.x) + ",\"y\":" + mm(p.y);
 }
 }  // namespace
+
+bool srj_clear(const SrjProblem& problem, const RouteResult& result) {
+    const auto& b = problem.board;
+    if (b.fixed_wires.empty() && b.fixed_vias.empty())
+        return verify_routes(b, result, problem.options).empty();
+    // The verifier compares routed items to static items. Present every trace
+    // as routed so two conflicting imported items cannot escape the check.
+    RouteResult all;
+    all.nets = result.nets;
+    all.fixed_wire_removed.assign(b.fixed_wires.size(), 1);
+    all.fixed_via_removed.assign(b.fixed_vias.size(), 1);
+    for (const auto& w : b.fixed_wires) all.nets.at(w.net).wires.push_back({w.layer, w.width, w.pts});
+    for (const auto& v : b.fixed_vias) all.nets.at(v.net).vias.push_back({v.padstack, v.pos});
+    return verify_routes(b, all, problem.options).empty();
+}
+
+bool srj_connected(const Board& b, const RouteResult& result) {
+    if (result.nets.size() != b.nets.size()) return false;
+    for (int i = 0; i < static_cast<int>(b.nets.size()); ++i) {
+        const auto& net = result.nets[i];
+        for (const auto& v : net.vias)
+            if (v.padstack != 0 || b.vias.empty()) return false;
+        if (!copper_connected(b, result, i, true)) return false;
+        for (int pin : b.nets[i].pads) {
+            const auto& pad = b.pads[pin];
+            auto wire = [&](const auto& w) {
+                if (!pad.on_layer(w.layer)) return false;
+                for (std::size_t j = 1; j < w.pts.size(); ++j)
+                    if (dist_point_segment(pad.pos, w.pts[j - 1], w.pts[j]) <= 1) return true;
+                return false;
+            };
+            auto via = [&](const auto& v) { return norm(v.pos - pad.pos) <= 1; };
+            if (std::none_of(net.wires.begin(), net.wires.end(), wire) &&
+                std::none_of(net.vias.begin(), net.vias.end(), via) &&
+                std::none_of(b.fixed_wires.begin(), b.fixed_wires.end(), [&](const auto& w) { return w.net == i && wire(w); }) &&
+                std::none_of(b.fixed_vias.begin(), b.fixed_vias.end(), [&](const auto& v) { return v.net == i && via(v); }))
+                return false;
+        }
+    }
+    return true;
+}
 
 std::string export_srj_traces(const SrjProblem& problem, const RouteResult& result) {
     const auto& b = problem.board;
@@ -345,6 +427,7 @@ std::string export_srj_traces(const SrjProblem& problem, const RouteResult& resu
                       mm(b.vias[0].diameter) + ",\"hole_diameter\":" + mm(b.vias[0].drill) + "}]}";
         }
     }
+    require(srj_connected(b, result), "unconnected terminal or endpoint outside 1 um tolerance");
     auto output = problem.source;
     if (problem.traces_begin == std::string::npos)
         output.insert(output.rfind('}'), ",\"traces\":[" + traces + "]");

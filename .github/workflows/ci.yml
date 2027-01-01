@@ -89,15 +89,22 @@ jobs:
         with:
           key: gcc-werror-${{ matrix.gcc }}
           max-size: 500M
+      - name: Install the optional Python headers
+        if: matrix.gcc == 14
+        run: sudo apt-get update && sudo apt-get install -y pybind11-dev python3-dev
       - name: Configure
         # KR_WERROR covers kr_core and kr_tests. CMAKE_COMPILE_WARNING_AS_ERROR covers every target.
         run: >
           cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DKR_WERROR=ON
           -DCMAKE_COMPILE_WARNING_AS_ERROR=ON
+          -DKR_BUILD_PYTHON=${{ matrix.gcc == 14 && 'ON' || 'OFF' }}
           -DCMAKE_C_COMPILER=gcc-${{ matrix.gcc }} -DCMAKE_CXX_COMPILER=g++-${{ matrix.gcc }}
           -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache
       - name: Build
         run: cmake --build build --parallel 4
+      - name: Check Python routing against the CLI
+        if: matrix.gcc == 14
+        run: ctest --test-dir build --output-on-failure -R '^python_srj$'
       - name: Golden sessions and the corrected code paths
         run: build/tests/kr_tests "[golden],[item220]"
   golden-aarch64:
@@ -545,6 +552,7 @@ jobs:
           run_bg test_plan_graph 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_plan_graph.py || rc=1'
           run_bg test_gap_report 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_gap_report.py || rc=1'
           run_bg test_designer_replay 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_designer_replay.py || rc=1'
+          run_bg test_srj 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_srj.py || rc=1'
           run_bg test_external_bench 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_external_bench.py || rc=1'
           run_bg test_kouroute_bench 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_kouroute_bench.py || rc=1'
           run_bg test_reduce_case 'python3 -m coverage run --parallel-mode --source=tools,kicad_plugin tests/python/test_reduce_case.py || rc=1'

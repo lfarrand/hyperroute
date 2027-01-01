@@ -193,6 +193,10 @@ std::vector<GuiOptionSpec> build_catalog() {
             .desc("Specctra DSN to route, or native board for pair inspection, tuning, swaps, or preflight.",
                   "Primary input file: .dsn for routing, .kicad_pcb for pair/channel inspection, tuning, pin swaps, "
                   "preflight, current inference, or cross-format inspection (.PcbDoc, .PrjPcb, .brd, .gbrjob)."));
+    add(SpecBuilder("srj_in", "--srj-in", "Simple Route JSON Input", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .filter("Simple Route JSON (*.json;*.srj)").desc("Read a routing problem with explicit rules and layers."));
+    add(SpecBuilder("srj_out", "--srj-out", "Simple Route JSON Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
+            .out_path().filter("Simple Route JSON (*.json;*.srj)").desc("Save the complete route in the source frame."));
     add(SpecBuilder("output", "--output", "Session / Board Output", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .out_path()
             .filter("Specctra Session (*.ses);;PCB (*.kicad_pcb;*.hr);;Image (*.png)")
@@ -1739,6 +1743,19 @@ std::vector<GuiValidationIssue> gui_validate_state(const GuiOptionState& state) 
                 add_err(spec.id, spec.flag + " has unsupported choice '" + val.str_val + "'");
             }
         }
+    }
+
+    const auto& srj_in = state.value("srj_in").str_val;
+    const auto& srj_out = state.value("srj_out").str_val;
+    if (!srj_in.empty() || !srj_out.empty()) {
+        if (srj_in.empty()) add_err("srj_in", "Select a Simple Route JSON problem.");
+        const auto path = ascii_lower(srj_out);
+        if (srj_out == srj_in || (!path.ends_with(".json") && !path.ends_with(".srj")))
+            add_err("srj_out", "Select a separate .json or .srj file.");
+        for (const auto& spec : catalog)
+            if (spec.id != "srj_in" && spec.id != "srj_out" && spec.id != "threads" && state.is_modified(spec.id))
+                add_err(spec.id, "Use only --threads with the SRJ files.");
+        return issues;
     }
 
     if (state.is_modified("studio_render") || state.is_modified("width") || state.is_modified("height") ||

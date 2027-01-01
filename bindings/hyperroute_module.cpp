@@ -1,76 +1,56 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
-// Optional module only. Do not add this translation unit to kr_core.
+#include "cli_route.hpp"
 #include "kr/copper_connected.hpp"
 #include "kr/dsn_reader.hpp"
 #include "kr/native_board_model.hpp"
 #include "kr/ses_writer.hpp"
-#include "kr/srj_io.hpp"
 #include <pybind11/pybind11.h>
 #include <pybind11/stl/filesystem.h>
-#include <fstream>
 #include <memory>
 #include <sstream>
 
 namespace py = pybind11;
 
 namespace {
-struct Input {
-    kr::SrjProblem problem;
-    std::string filename;
-    std::optional<kr::DruRuleEngine> engine; // owns the rule pointer in problem.options
-};
+using Input = kr::detail::RouteInput;
 
 struct Result {
     std::shared_ptr<Input> input;
-    kr::RouterOptions options;
-    kr::RouteResult copper;
+    kr::detail::RouteOutput route;
 };
 
 std::shared_ptr<Input> import_srj(const std::string& text) {
     py::gil_scoped_release release;
-    return std::make_shared<Input>(Input{kr::parse_srj(text), "board.srj", {}});
+    return std::make_shared<Input>(Input{"board.srj", kr::parse_srj(text), {}});
 }
 
 std::shared_ptr<Input> read_board(const std::filesystem::path& path) {
     py::gil_scoped_release release;
     auto input = std::make_shared<Input>();
-    input->filename = path.filename().string();
-    if (path.extension() == ".kicad_pcb" || path.extension() == ".hr") {
-        auto model = kr::load_native_board_for_routing(path.string());
-        input->problem.options = model.options();
-        input->problem.board = std::move(model.board);
-        input->engine = std::move(model.engine);
-        if (input->engine) input->problem.options.dru_engine = &*input->engine;
-        input->problem.options.stackup = std::move(model.pcb.stackup);
-        return input;
-    }
-    std::ifstream stream(path, std::ios::binary);
-    if (!stream) throw std::invalid_argument("cannot open board");
-    std::string text{std::istreambuf_iterator<char>(stream), {}};
-    if (path.extension() == ".srj" || path.extension() == ".json")
-        input->problem = kr::parse_srj(text);
+    input->path = std::filesystem::absolute(path).string();
+    if (path.extension() == ".kicad_pcb" || path.extension() == ".hr")
+        input->native_text = kr::load_native_board_for_routing(input->path).pcb.raw_text;
+    else if (path.extension() == ".srj" || path.extension() == ".json")
+        input->problem = kr::parse_srj(kr::read_file(input->path));
     else
-        input->problem.board = kr::read_dsn(text);
+        input->problem.board = kr::read_dsn(kr::read_file(input->path));
     return input;
 }
 
-Result route(std::shared_ptr<Input> input, int threads) {
+Result route(const std::shared_ptr<Input>& input, int threads) {
     py::gil_scoped_release release;
-    if (threads < 0 || threads > 1024) throw std::invalid_argument("threads outside 0..1024");
-    auto options = input->problem.options;
-    options.threads = threads;
-    auto copper = kr::route_board(input->problem.board, options);
-    return {std::move(input), std::move(options), std::move(copper)};
+    return {input, kr::detail::execute_route_job(*input, threads)};
 }
 
 bool verify(const Input& input, const Result& result) {
     py::gil_scoped_release release;
     if (&input != result.input.get()) throw std::invalid_argument("route belongs to another board");
-    const auto& b = input.problem.board;
-    const auto& r = result.copper;
-    if (b.connections_not_attempted || r.connections_off_board ||
-        r.connections_routed != r.connections || !kr::verify_routes(b, r, result.options).empty()) return false;
+    const auto& b = result.route.board;
+    const auto& r = result.route.copper;
+    if (!result.route.clear || b.connections_not_attempted || !b.pins_not_found.empty() ||
+        r.connections_off_board || r.connections_routed != r.connections) return false;
+    if (!input.problem.source.empty()) return kr::srj_connected(b, r);
     for (std::size_t i = 0; i < b.nets.size(); ++i)
         if (!kr::copper_connected(b, r, static_cast<int>(i), true)) return false;
     return true;
@@ -78,18 +58,18 @@ bool verify(const Input& input, const Result& result) {
 
 std::string export_srj(const Input& input, const Result& result) {
     py::gil_scoped_release release;
-    if (&input != result.input.get() || input.problem.source.empty())
-        throw std::invalid_argument("route requires its original SRJ board");
-    return kr::export_srj_traces(input.problem, result.copper);
+    if (&input != result.input.get() || input.problem.source.empty() || !result.route.clear)
+        throw std::invalid_argument("route requires its original SRJ board and a clean clearance check");
+    return kr::export_srj_traces(input.problem, result.route.copper);
 }
 
 py::bytes session(const Result& result, std::string filename) {
     std::ostringstream out;
     {
         py::gil_scoped_release release;
-        const auto& input = *result.input;
-        if (filename.empty()) filename = std::filesystem::path(input.filename).replace_extension(".ses").string();
-        kr::write_ses(out, input.problem.board, result.copper, filename, input.filename);
+        const auto path = std::filesystem::path(result.input->path).filename();
+        if (filename.empty()) filename = path.filename().replace_extension(".ses").string();
+        kr::write_ses(out, result.route.board, result.route.copper, filename, path.string());
     }
     return py::bytes(out.str());
 }
@@ -98,8 +78,8 @@ py::bytes session(const Result& result, std::string filename) {
 PYBIND11_MODULE(hyperroute, m) {
     py::class_<Input, std::shared_ptr<Input>>(m, "Board");
     py::class_<Result>(m, "RouteResult")
-        .def_property_readonly("expansions", [](const Result& r) { return r.copper.expansions; })
-        .def_property_readonly("connections_routed", [](const Result& r) { return r.copper.connections_routed; })
+        .def_property_readonly("expansions", [](const Result& r) { return r.route.copper.expansions; })
+        .def_property_readonly("connections_routed", [](const Result& r) { return r.route.copper.connections_routed; })
         .def("session", &session, py::arg("filename") = "");
     m.def("read_board", &read_board, py::arg("path"), "Read a DSN, native (.hr/.kicad_pcb) or SRJ (.srj/.json) file.");
     m.def("route", &route, py::arg("board").none(false), py::arg("threads") = 0);

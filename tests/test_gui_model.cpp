@@ -656,3 +656,19 @@ TEST_CASE("GUI presets retain the project profile and layer overrides", "[gui_mo
     state.add_list_item("layer_dir", "In0.Cu=H");
     CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
 }
+
+TEST_CASE("SRJ files form a standalone GUI route with an optional thread count", "[gui_model][srj]") {
+    kr::GuiOptionState state;
+    std::vector<std::string> errors;
+    const std::vector<std::string> args{"--srj-in", "a.srj", "--srj-out", "b.json", "--threads", "4"};
+    REQUIRE(kr::gui_parse_cli_args(args, state, errors));
+    CHECK(kr::gui_build_cli_args(state) == args);
+    CHECK(kr::gui_validate_state(state).empty());
+    state.set_string("srj_out", "a.srj");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("srj_out", "b.srj");
+    state.set_string("input", "other.dsn");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+    state.set_string("srj_in", "");
+    CHECK(kr::gui_has_validation_errors(kr::gui_validate_state(state)));
+}

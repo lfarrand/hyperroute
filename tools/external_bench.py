@@ -18,6 +18,7 @@ import zipfile
 
 # `python -I` leaves out the script folder. Add it, so that this tool can run isolated.
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import tscircuit_bridge  # noqa: E402
 import bench as bench_mod  # noqa: E402
 import heldout_corpus as heldout_mod  # noqa: E402
 import kicad_roundtrip as rt  # noqa: E402
@@ -843,9 +844,152 @@ def run_set(report, work, rows, router, python, *, dev_boards=None, threads=16, 
     return int(report["totals"]["unscored"] != 0)
 
 
+def _point_gap(p, a, b):
+    delta = b - a
+    t = ((p - a) / delta).real if delta else 0
+    return abs(p - a - min(1, max(0, t)) * delta)
+
+
+def _segment_gap(a, b, c, d):
+    def side(x, y, z):
+        return ((y - x).conjugate() * (z - x)).imag
+
+    if side(a, b, c) * side(a, b, d) < 0 and side(c, d, a) * side(c, d, b) < 0:
+        return 0
+    return min(_point_gap(a, c, d), _point_gap(b, c, d), _point_gap(c, a, b), _point_gap(d, a, b))
+
+
+def validate_srj(source, routed):
+    """Check the source frame and the exported copper independently. Units are mm."""
+    def point(p):
+        return complex(p["x"], p["y"])
+
+    def check(condition, message):
+        if not condition:
+            raise ValueError(message)
+
+    original, output = dict(source), dict(routed)
+    kept, traces = original.pop("traces", []), output.pop("traces")
+    check(original == output and (not kept or traces[-len(kept):] == kept), "changed problem or fixed copper")
+    layers = set(tscircuit_bridge.srj_layers(source["layerCount"]))
+    margin = source.get("clearance", source.get("defaultObstacleMargin"))
+    box = source["bounds"]
+    edge = source.get("minBoardEdgeClearance", margin)
+    diameter = source.get("minViaDiameter", source.get("minViaPadDiameter"))
+    nets = {n["name"]: n for n in source["connections"]}
+    owners = {n["id"]: n["name"] for n in nets.values() if "id" in n}
+    copper = {name: [] for name in nets}
+    trace_ids = set()
+    for index, trace in enumerate(traces):
+        name = owners.get(trace["connection_name"], trace["connection_name"])
+        if index < len(traces) - len(kept):
+            check(trace.get("connection_id") == nets[name].get("id") and trace["connection_name"] == name,
+                  "changed connection id")
+            check(bool(trace.get("pcb_trace_id")), "missing trace id")
+        if "pcb_trace_id" in trace:
+            check(trace["pcb_trace_id"] not in trace_ids, "duplicate trace id")
+            trace_ids.add(trace["pcb_trace_id"])
+        check(trace["type"] == "pcb_trace", "unknown trace type")
+        previous = None
+        check(bool(trace["route"]), "empty route")
+        for item in trace["route"]:
+            p = point(item)
+            if item["route_type"] == "via":
+                check({item["from_layer"], item["to_layer"]} == {"top", "bottom"} and
+                      item.get("via_diameter", diameter) == diameter and
+                      item.get("hole_diameter", source["minViaHoleDiameter"]) == source["minViaHoleDiameter"],
+                      "invalid via")
+                copper[name].append((p, p, layers, diameter / 2))
+                previous = None
+            else:
+                z, width = item["layer"], item["width"]
+                check(item["route_type"] == "wire" and z in layers and width >= source["minTraceWidth"],
+                      "invalid wire")
+                if previous is not None:
+                    check(previous["layer"] == z and previous["width"] == width and point(previous) != p, "wire transition")
+                    copper[name].append((point(previous), p, {z}, width / 2))
+                previous = item
+
+    checked = []
+    for name, parts in copper.items():
+        net = nets[name]
+        gap = net.get("clearance", margin)
+        for a, b, span, radius in parts:
+            for p in (a, b):
+                check(min(p.real - box["minX"], box["maxX"] - p.real, p.imag - box["minY"],
+                          box["maxY"] - p.imag) >= edge + radius - 1e-9, "board edge")
+            for c, d, other, r, clearance in checked:
+                check(not span & other or _segment_gap(a, b, c, d) >= radius + r + max(gap, clearance) - 1e-9,
+                      "net clearance")
+            for obstacle in source["obstacles"]:
+                if not span.intersection(obstacle["layers"]) or any(
+                        owners.get(key, key) == name for key in obstacle["connectedTo"]):
+                    continue
+                center = point(obstacle["center"])
+                w, h = obstacle["width"] / 2, obstacle["height"] / 2
+                corners = [center + complex(x, y) for x, y in ((w, h), (w, -h), (-w, -h), (-w, h))]
+                check((abs((a - center).real) > w or abs((a - center).imag) > h) and
+                      min(_segment_gap(a, b, c, d) for c, d in zip(corners, corners[1:] + corners[:1]))
+                      >= gap + radius - 1e-9, "obstacle clearance")
+        checked.extend((*part, gap) for part in parts)
+        # Walk touching copper, including branch points in the middle of a wire.
+        terminals = net["pointsToConnect"]
+
+        def touches(part, pin):
+            a, b, span, _ = part
+            return pin["layer"] in span and _point_gap(point(pin), a, b) <= 0.001
+
+        reached = {i for i, part in enumerate(parts) if touches(part, terminals[0])}
+        pending = list(reached)
+        while pending:
+            a, b, span, radius = parts[pending.pop()]
+            for i, (c, d, other, r) in enumerate(parts):
+                if i not in reached and span & other and _segment_gap(a, b, c, d) <= radius + r + 1e-9:
+                    reached.add(i)
+                    pending.append(i)
+        check(all(any(touches(parts[i], pin) for i in reached) for pin in terminals), "disconnected terminal")
+
+
+def run_srj_set(folder, work, router, threads, cap):
+    """Run each local SRJ problem once. Report excluded inputs separately from route failures."""
+    paths = sorted(p for p in folder.rglob("*") if p.is_file() and p.suffix.lower() in (".json", ".srj"))
+    if not paths:
+        raise ValueError("no SRJ files")
+    work.mkdir(parents=True)
+    rows = []
+    for index, path in enumerate(paths):
+        output = work / f"{index}.json"
+        row = {"source": path.relative_to(folder).as_posix(), "input_sha256": _sha256_file(path),
+               "pass": False, "unsupported_exclusions": 0}
+        rows.append(row)
+        try:
+            proc = rt.run_hidden([str(router), "--srj-in", str(path), "--srj-out", str(output),
+                                  "--threads", str(threads)], capture_output=True, text=True, timeout=cap)
+            row["exit_code"] = proc.returncode
+            if proc.returncode:
+                row["error"] = proc.stderr.strip()
+                match = re.match(r"error: SRJ unsupported_exclusions=(\d+):", row["error"])
+                if match:
+                    row["unsupported_exclusions"] = int(match[1])
+                continue
+            source = load(path)
+            validate_srj(source, load(output))
+            row.update(problem_id=source.get("problemId", source.get("id")), output_sha256=_sha256_file(output))
+            row["pass"] = True
+        except (OSError, ValueError, KeyError, TypeError, subprocess.TimeoutExpired) as exc:
+            row["error"] = str(exc)
+    result = {"suite": "srj", "router_sha256": _sha256_file(router), "threads": threads, "cap_seconds": cap,
+              "expected": len(rows), "passed": sum(row["pass"] for row in rows),
+              "excluded_problems": sum(bool(row["unsupported_exclusions"]) for row in rows),
+              "unsupported_exclusions": sum(row["unsupported_exclusions"] for row in rows), "rows": rows}
+    _write_json_atomic(work / "run.json", result)
+    return int(result["passed"] != len(rows))
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("suite", choices=SETS)
+    parser.add_argument("suite", choices=(*SETS, "srj"))
+    parser.add_argument("--srj-dir", type=Path, help="directory of licensed local SRJ files")
     parser.add_argument("--scratch", type=Path, required=True, help="new directory outside this repository")
     parser.add_argument("--resume", action="store_true", help="continue a stopped run in the same scratch directory")
     parser.add_argument("--prepare-only", action="store_true", help="download and prepare the boards, but route none")
@@ -854,13 +998,21 @@ def main(argv=None):
     parser.add_argument("--threads", type=int, default=16, help="router threads for each board (default 16)")
     parser.add_argument("--router", type=Path, required=True, help="HyperRoute executable or Freerouting .jar")
     parser.add_argument("--kicad-python", type=Path, help="KiCad Python for upstream preparation and checks")
-    parser.add_argument("--cap", type=int, help="local router limit in seconds for PCBWorld or PCBench")
+    parser.add_argument("--cap", type=int, help="local router limit in seconds for PCBWorld, PCBench or SRJ")
     args = parser.parse_args(argv)
     work = args.scratch.resolve()
     if work == ROOT or ROOT in work.parents or work.exists() != args.resume:
         parser.error("use a new scratch directory outside the repository, or --resume for a stopped run")
     if args.jobs < 1 or args.threads < 1 or (args.part_minutes is not None and args.part_minutes <= 0):
         parser.error("--jobs, --threads and --part-minutes must be positive")
+    if args.suite == "srj":
+        if (not args.srj_dir or not args.srj_dir.is_dir() or not args.router.is_file() or
+                not args.cap or args.cap < 1 or args.resume or args.prepare_only or args.jobs != 1 or
+                args.part_minutes or args.kicad_python or args.router.suffix.lower() == ".jar"):
+            parser.error("srj needs --srj-dir, a HyperRoute executable, a positive --cap and one fresh run")
+        return run_srj_set(args.srj_dir.resolve(), work, args.router.resolve(), args.threads, args.cap)
+    if args.srj_dir:
+        parser.error("--srj-dir requires the srj suite")
     count, cap, sources = SETS[args.suite]
     if cap is None:
         if not args.cap or args.cap < 1:

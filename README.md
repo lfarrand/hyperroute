@@ -149,8 +149,8 @@ the file in the same environment, run `python3 .github/scripts/dependencies.py >
 
 ## Build
 
-Needs Python 3, CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). Tests use Catch2,
-fetched automatically if it isn't installed. On Windows, MinGW-w64 GCC also works (checked with
+The core needs CMake 3.20+ and a C++20 compiler (GCC 11+, Clang 14+, MSVC 2022). The tool tests use Python 3.
+The C++ tests fetch Catch2 if it is missing. On Windows, MinGW-w64 GCC also works (checked with
 GCC 16.2: add `-DCMAKE_EXE_LINKER_FLAGS=-static` so the program needs no MinGW DLL).
 
 ```bash
@@ -205,6 +205,32 @@ For offline circuit advice on Windows and Linux, `-DKR_ADVICE_VULKAN=ON` builds
 `kr_advice_vulkan` and `-DKR_ADVICE_CUDA=ON` builds `kr_advice_cuda`. Both are optional.
 These separate tools compare the approved word model with the portable CPU control.
 See docs/ARCHITECTURE.md for the SDK requirements, Python API and checks.
+
+## Simple Route JSON and Python
+
+Use a separate output file. Supply the rules in the problem.
+See the supported SRJ fields and limits in `docs/ARCHITECTURE.md`.
+
+```bash
+build/hyperroute --srj-in problem.json --srj-out routed.json --threads 4
+```
+
+The Python extension is off by default. Install the Python development files and pybind11
+to enable it. Use the same Python interpreter for the build and the import.
+
+```bash
+cmake -S . -B build-py -DKR_BUILD_PYTHON=ON
+cmake --build build-py --target kr_python --parallel
+PYTHONPATH=build-py python3
+```
+
+```python
+import hyperroute
+board = hyperroute.read_board("problem.json")
+result = hyperroute.route(board, threads=4)
+if hyperroute.verify(board, result):
+    text = hyperroute.export_srj(board, result)
+```
 
 ## Route a sample board
 
@@ -1131,6 +1157,8 @@ The terminal reads the last complete progress line in each file.
 | `--prompt-out DIR` | `prompt-project` or the edit directory | Write project files and verification evidence here. |
 | `--prompt-edit DIR` | | Apply the description to a previous project and keep its prior files under `history/`. |
 | `--input FILE` | | The Specctra DSN to route, or a native board for pair inspection, tuning, pin swaps, current estimates or part lookup. |
+| `--srj-in FILE` | | Read a Simple Route JSON problem. Use this option with `--srj-out` and optional `--threads`. |
+| `--srj-out FILE` | | Write a complete route to a separate `.json` or `.srj` file. Keep the input frame and connection IDs. |
 | `--output FILE` | | For DSN routing, the required `.ses` output. For tuning, pin swaps or length matching, an optional new `.kicad_pcb` file. |
 | `--grid-um N` | auto | Routing grid pitch. Auto picks about a quarter of track+clearance, aligned to inch/mm placement grids. |
 | `--edge-clearance-um N` | 500 | Copper to board edge (KiCad keeps this in the project, not the DSN). |

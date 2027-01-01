@@ -5,6 +5,7 @@
 #include "kr/placement_io.hpp"
 #include "kr/cli.hpp"
 #include "kr/capacitor_aging_audit.hpp"
+#include "cli_route.hpp"
 #include "kr/estimate.hpp"
 #include "kr/job_spec.hpp"
 #include "kr/native_board_model.hpp"
@@ -169,6 +170,7 @@ Usage:
   hyperroute --live-replay FILE
   hyperroute --live-board FILE.kicad_pcb [--live-port N]
   hyperroute --input board.dsn --output board.ses [options]
+  hyperroute --srj-in problem.json --srj-out routed.json [--threads N]
   hyperroute --board-facts [--] FILE
   hyperroute --list-diff-pairs [--] FILE
   hyperroute --input board.dsn --query-point NET@X,Y,LAYER
@@ -4018,10 +4020,75 @@ namespace {
 fs::path job_path(const std::string& path) {
     return std::u8string(path.begin(), path.end());
 }
-}  // namespace
 
+struct MemoryRoute {
+    const detail::RouteInput& input;
+    detail::RouteOutput& output;
+};
+
+int run_srj(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
+            JobResult* job, MemoryRoute* memory) {
+    std::string input, output;
+    int threads = 0;
+    std::set<std::string> seen;
+    auto usage = [&] {
+        err << "error: use --srj-in FILE --srj-out FILE.json [--threads 1..1024]\n";
+        return kExitUsage;
+    };
+    for (std::size_t i = 0; i < args.size(); i += 2) {
+        const auto& a = args[i];
+        if (i + 1 == args.size() || !seen.insert(a).second) return usage();
+        const auto& value = args[i + 1];
+        if (value.empty() || value.starts_with("--")) return usage();
+        if (a == "--srj-in") input = value;
+        else if (a == "--srj-out") output = value;
+        else if (a == "--threads") {
+            const auto end = value.data() + value.size();
+            const auto parsed = std::from_chars(value.data(), end, threads);
+            if (parsed.ec != std::errc{} || parsed.ptr != end || threads < 1 || threads > 1024) return usage();
+        } else return usage();
+    }
+    if (input.empty() || (!memory && lower_extension(output) != ".json" && lower_extension(output) != ".srj"))
+        return usage();
+    if (!check_no_path_alias(output, "--srj-out", {input}, err)) return kExitUsage;
+    try {
+        std::optional<SrjProblem> file;
+        if (!memory) file.emplace(parse_srj(read_file(input)));
+        const auto& problem = memory ? memory->input.problem : *file;
+        auto opt = problem.options;
+        opt.threads = threads;
+        const auto& board = problem.board;
+        auto result = route_board(board, opt);
+        const bool clear = srj_clear(problem, result);
+        if (memory) {
+            memory->output = {board, std::move(result), clear};
+            return kExitOk;
+        }
+        out << "SRJ problem_id=" << json_str(problem.problem_id) << " expansions=" << result.expansions
+            << " routed=" << result.connections_routed << "/" << result.connections << '\n';
+        if (!clear) {
+            err << "error: SRJ clearance check failed\n";
+            return kExitDrcFailed;
+        }
+        if (result.connections_off_board || result.connections_routed != result.connections ||
+            !srj_connected(board, result)) {
+            err << "error: incomplete SRJ route. No output written.\n";
+            return kExitPartial;
+        }
+        if (!write_atomic_bytes(output, export_srj_traces(problem, result), {input}, "SRJ", err)) return kExitError;
+        if (job) job->artifacts["srj_out"] = output;
+        out << "unsupported_exclusions=0\n";
+        return kExitOk;
+    } catch (const std::exception& e) {
+        err << "error: " << e.what() << '\n';
+        return kExitError;
+    }
+}
+}  // namespace
 static int run_cli_args(const std::vector<std::string>& args, std::ostream& out, std::ostream& err,
-                        JobResult* job) {
+                        JobResult* job, MemoryRoute* memory = nullptr) {
+    if (std::any_of(args.begin(), args.end(), [](const auto& a) { return a == "--srj-in" || a == "--srj-out"; }))
+        return run_srj(args, out, err, job, memory);
     if (std::find(args.begin(), args.end(), "--studio-render") != args.end()) return run_studio(args, out, err);
     if (!args.empty() && args.front() == "session") return run_editor_session(args, out, err);
     if (!args.empty() && (args.front() == "--prompt" || args.front() == "--prompt-out" ||
@@ -9824,8 +9891,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
         err << "error: --preview-conflicts requires routing with --report FILE.json\n";
         return kExitUsage;
     }
-    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only || cuts_only);
-    if (!native_pcb_only && (input.empty() || (!estimate_only && !cuts_only && preview_net.empty() && output.empty()))) {
+    const bool native_pcb_only = input.empty() && !pcb_in.empty() && (!pcb_out.empty() || estimate_only || cuts_only || memory);
+    if (!memory && !native_pcb_only && (input.empty() || (!estimate_only && !cuts_only && preview_net.empty() && output.empty()))) {
         err << "error: --input and --output are required. See --help.\nTry hyperroute --input board.dsn --output board.ses or hyperroute --doctor.\n";
         return kExitUsage;
     }
@@ -10072,6 +10139,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 opt.dru_engine = native_model_engine.get();
             }
             raw_dsn_bytes = pcb_in_doc->raw_text;
+            if (memory && raw_dsn_bytes != memory->input.native_text)
+                throw std::invalid_argument("Native board changed since read_board");
         } catch (const std::invalid_argument& e) {
             err << "error: --pcb-in '" << pcb_in << "': " << e.what() << "\n";
             return fail("input.invalid", pcb_in, e.what());
@@ -10127,7 +10196,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
     if (!native_pcb_only) {
         try {
-            raw_dsn_bytes = read_primary(input);
+            if (!memory) raw_dsn_bytes = read_primary(input);
             if (!approval_file.empty()) {
                 try {
                     require_approved_plan(pcb_in_doc.value(), read_file(approval_file), raw_dsn_bytes);
@@ -10136,7 +10205,7 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                     return kExitError;
                 }
             }
-            board = read_dsn(raw_dsn_bytes);
+            board = memory ? memory->input.problem.board : read_dsn(raw_dsn_bytes);
         } catch (const ParseError& e) {
             err << "error: " << input << ": " << e.what() << "\n";
             return fail("input.invalid", input, e.what());
@@ -10260,9 +10329,10 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
                 << p.nets_in_conflict << ", \"routed\": " << p.routed << ", \"total\": " << p.total
                 << ", \"expansions\": " << p.expansions << ", \"seconds\": " << p.seconds << "}\n";
         };
-    ScopedSignalStop signal_guard;
-    opt.cancel = [cancel_file]() {
-        if (stop_requested()) return true;
+    std::optional<ScopedSignalStop> signal_guard;
+    if (!memory) signal_guard.emplace();
+    opt.cancel = [cancel_file, embedded = memory != nullptr]() {
+        if (!embedded && stop_requested()) return true;
         if (!cancel_file.empty()) {
             std::error_code cancel_ec;
             return fs::exists(fs::path(cancel_file), cancel_ec);
@@ -10946,6 +11016,13 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
             static_cast<long long>(last->large_bytes) == res.large_pages.large_bytes &&
             last->arrays.size() == res.large_pages.arrays.size())
             page_diag = &(*last);
+    }
+
+    if (memory) {
+        // The native rule engine and CLI callbacks are valid only inside this job.
+        const bool clear = verify_routes(board, res, opt).empty();
+        memory->output = {std::move(board), std::move(res), clear};
+        return kExitOk;
     }
 
     // Render the session in memory first so a write/format error never truncates an existing file.
@@ -11836,7 +11913,8 @@ static int run_cli_args(const std::vector<std::string>& args, std::ostream& out,
 
 namespace {
 
-int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result) {
+int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err, JobResult& result,
+                MemoryRoute* memory = nullptr) {
     const auto path = request.result_path ? job_path(*request.result_path) : fs::path{};
     // A fresh destination cannot replace a board, a prior result, or the
     // request itself. Check again after the CLI publishes its own outputs.
@@ -11848,7 +11926,7 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err,
     result.revision = request.revision;
     using namespace std::chrono;
     const auto start = steady_clock::now();
-    result.exit_code = run_cli_args(request.args, out, err, &result);
+    result.exit_code = run_cli_args(request.args, out, err, &result, memory);
     result.elapsed_ms = duration<double, std::milli>(steady_clock::now() - start).count();
     if (result.exit_code != kExitPartial || result.status != JobStatus::Cancelled)
         result.status = job_status(result.exit_code);
@@ -11862,6 +11940,19 @@ int execute_job(const JobRequest& request, std::ostream& out, std::ostream& err,
 }
 
 }  // namespace
+
+detail::RouteOutput detail::execute_route_job(const RouteInput& input, int threads) {
+    if (threads < 0 || threads > 1024) throw std::invalid_argument("threads outside 0..1024");
+    JobRequest request;
+    request.args = {input.native_text ? "--pcb-in" : input.problem.source.empty() ? "--input" : "--srj-in", input.path};
+    if (threads) request.args.insert(request.args.end(), {"--threads", std::to_string(threads)});
+    JobResult status;
+    RouteOutput result;
+    MemoryRoute memory{input, result};
+    std::ostringstream out, err;
+    if (execute_job(request, out, err, status, &memory) != kExitOk) throw std::runtime_error(err.str());
+    return result;
+}
 
 int run_cli(const std::vector<std::string>& args, std::ostream& out, std::ostream& err) {
     if (!args.empty() && args.front() == "tui") return run_tui(args, std::cin, out, err);
