@@ -3,7 +3,7 @@
 #pragma once
 
 #include "kr/dru_rules.hpp"
-#include "kr/stackup_dispersion.hpp"
+#include "kr/stackup_profile_binder.hpp"
 
 #include <compare>
 #include <map>
@@ -87,6 +87,9 @@ public:
     ProfileGeometry profile(std::string_view net, std::string_view layer, const StackupModel& current) const;
     SignalTraceProfiles bind_profile(std::string_view net, std::string_view layer, const StackupModel& current,
                                      DiffPairIntent* pair = nullptr) const;
+    // Route unconnected pads on this snapshot. A pair starts at its positive net.
+    ProfileRoute route_profile(std::string_view net, std::string_view layer, const StackupModel& current,
+                               std::optional<DiffPairIntent> pair = {}, int threads = 1) const;
     // Header and row labels address any rectangular subset. The corner is
     // "class" or "clearance". A blank skips the cell, "-" clears it.
     Preview paste(std::string_view table, char delimiter = ',', std::string layer = {}, std::string region = {}) const;
@@ -110,6 +113,16 @@ private:
     std::map<WorkbookCell, double> floors_;
     std::set<std::string> classes_;
     Snapshot live_;
+    // Undo history keeps old snapshots alive. A separate token retires exported rates.
+    struct Revision {
+        std::shared_ptr<const int> token = std::make_shared<const int>(0);
+        Revision() = default;
+        Revision(const Revision&) {}
+        Revision& operator=(const Revision&) { renew(); return *this; }
+        void renew() { token = std::make_shared<const int>(0); }
+    };
+    Revision revision_;
+    const KiCadDesignRules& profile_rules() const;
     std::vector<Snapshot> undo_, redo_;
 
     using Profiles = std::map<std::pair<std::string, std::string>, RoutingProfile>;

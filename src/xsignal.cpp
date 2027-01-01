@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/xsignal.hpp"
+#include "kr/stackup_profile_binder.hpp"
 
 #include <algorithm>
 #include <array>
@@ -2167,9 +2168,14 @@ XSignalAuditReport audit_xsignals(const KiCadPcb& pcb,
                         "equal layer spacing.");
     }
 
+    if (auto error = detail::profile_error(pcb, options.profiles); !error.empty()) {
+        rep.status = "unassessed";
+        rep.findings.push_back(make_finding(XSignalFindingKind::Unassessed, "error", {}, error));
+        return rep;
+    }
     for (const auto& [scope, p] : options.profiles) {
         const auto& [net, layer] = scope;
-        if (p.mate.empty()) continue;
+        if (p.binding || p.mate.empty()) continue;
         double gap = std::numeric_limits<double>::infinity();
         for (const auto* a : pcb.segments_on_net(net))
             for (const auto* b : pcb.segments_on_net(p.mate))
