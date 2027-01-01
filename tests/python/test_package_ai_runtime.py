@@ -216,10 +216,28 @@ class PackageTests(unittest.TestCase):
             self.assertIn("-DLLAMA_USE_PREBUILT_UI=OFF", options)
             self.assertIn("-DLLAMA_BUILD_COMMIT=" + pack.sdk.COMMIT, options)
             self.assertIn("-DGGML_METAL=ON" if system == "Darwin" else "-DGGML_VULKAN=ON", options)
+            for kind in ("EXE", "SHARED"):
+                flag = f"-DCMAKE_{kind}_LINKER_FLAGS=-Wl,--disable-new-dtags"
+                self.assertEqual(flag in options, system == "Linux")
         with patch.object(pack.sdk.platform, "system", return_value="Linux"), \
                 patch.object(pack.sdk.platform, "machine", return_value="x86_64"), \
                 self.assertRaises(FileExistsError):
             pack.sdk.build_sdk(self.root, 1)
+
+    @unittest.skipUnless(sys.platform == "linux", "Linux SDK layout")
+    def test_linux_sdk_tools_resolve_origin_in_lib(self):
+        build = self.root/"build"
+        (build/"bin").mkdir(parents=True)
+        (self.root/"lib").mkdir()
+        for name in [*pack.sdk.TOOLS, "libllama.so.1", "ggml-vulkan-test-shaderc"]:
+            (build/"bin"/name).write_bytes(name.encode())
+        (build/"bin/libllama.so").symlink_to("libllama.so.1")
+        pack.sdk.stage_binaries(self.root, build, "Linux")
+        for tool in pack.sdk.TOOLS:
+            exe = (self.root/"bin"/tool).resolve(strict=True)
+            self.assertEqual(exe.read_bytes(), tool.encode())
+            self.assertEqual((exe.parent/"libllama.so").read_bytes(), b"libllama.so.1")
+        self.assertFalse((self.root/"lib/ggml-vulkan-test-shaderc").exists())
 
     @patch.object(pack.sdk.platform, "machine", return_value="AMD64")
     @patch.object(pack.sdk.platform, "system", return_value="Windows")
@@ -423,6 +441,41 @@ class PackageTests(unittest.TestCase):
                 acl = subprocess.check_output(["icacls", model]).decode("oem")
                 self.assertIn(sid + ":(R)", acl)
                 self.assertIn(sid + ":(DENY)(X)", acl)
+
+    @unittest.skipUnless(sys.platform == "linux" and os.getenv("KR_NATIVE_WORKER"), "Linux build required")
+    def test_linux_worker_closes_rejected_snapshots(self):
+        if not json.loads(Path(os.environ["KR_AI_MANIFEST"]).read_bytes())["llama_cpp"]:
+            self.skipTest("The build has no llama.cpp")
+        # Exceed the sandbox limit of 1024 open files. Each failed hash must close its snapshot.
+        load = dict(protocol_version=1, id="load", op="load_model", backend="cpu",
+                    pack_path=str(self.model), sha256="0"*64)
+        stop = dict(protocol_version=1, id="stop", op="shutdown")
+        lines = (pack.encode(load) + b"\n") * 1025 + pack.encode(stop) + b"\n"
+        replies = subprocess.check_output([os.environ["KR_NATIVE_WORKER"], "--sandbox"],
+                                          input=lines, env={}, timeout=60).splitlines()
+        self.assertEqual(len(replies), 1026)
+        self.assertEqual({json.loads(line)["error"] for line in replies[:-1]}, {"sha256_mismatch"})
+        self.assertEqual(json.loads(replies[-1])["event"], "shutdown")
+
+    @unittest.skipUnless(sys.platform == "linux" and os.getenv("KR_NATIVE_WORKER"), "Linux build required")
+    def test_linux_release_prefers_bundled_libraries(self):
+        worker = Path(os.environ["KR_NATIVE_WORKER"]).resolve()
+        runtime = json.loads(Path(os.environ["KR_AI_MANIFEST"]).read_bytes())
+        if not runtime.get("asset_sha256"):
+            self.skipTest("The build has no release SDK")
+        # Put another copy of each library on the search path. Check each entry point
+        # and each library separately so the worker cannot hide a bad indirect path.
+        for name in runtime["libraries"]:
+            shutil.copyfile(worker.parent/name, self.root/name)
+        env = dict(PATH="/usr/bin:/bin", LC_ALL="C", LD_LIBRARY_PATH=str(self.root))
+        for name in [worker.name, *runtime["cli_tools"], *runtime["libraries"]]:
+            with self.subTest(name=name):
+                output = subprocess.check_output(["ldd", worker.parent/name], env=env, text=True)
+                self.assertNotIn("not found", output)
+                for line in output.splitlines():
+                    lib, _, target = line.strip().partition(" => ")
+                    if lib in runtime["libraries"]:
+                        self.assertEqual(Path(target.rsplit(" (", 1)[0]).resolve(), worker.parent/lib)
 
     @unittest.skipUnless(os.getenv("KR_NATIVE_WORKER"), "CTest supplies the compiled worker")
     def test_helper_usage(self):
