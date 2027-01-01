@@ -8,6 +8,9 @@
 #include "test_environment.hpp"
 #include "trunk_fixture.hpp"
 
+#include <algorithm>
+#include <sstream>
+
 #include <catch2/generators/catch_generators.hpp>
 #include <catch2/matchers/catch_matchers.hpp>
 
@@ -326,6 +329,34 @@ TEST_CASE_METHOD(Files, "Trunk preview and history preserve native board bytes",
         CHECK(input_sha256(doc.snapshot().design->board) == original);
     }
     doc.redo();
+    check(f.text);
+}
+
+TEST_CASE_METHOD(Files, "A bent stroke joins two rows of existing escape tracks", "[trunk][canvas883]") {
+    krtest::TrunkFixture f(8);
+    std::ostringstream ends;
+    for (int i = 1; i <= 8; ++i) {
+        auto& source = f.starts[i - 1];
+        source.point.x = 5000;
+        const double y = source.point.y / 1000;
+        const double target = 20 + (i - 4.5) * 0.9;
+        ends << "(segment (start 3 " << y << ") (end 5 " << y << ") (width 0.2) (layer \"F.Cu\") (net " << i
+             << "))\n(segment (start 61 " << target << ") (end 63 " << target
+             << ") (width 0.2) (layer \"F.Cu\") (net " << i << "))\n";
+    }
+    f.text.insert(f.text.rfind(')'), ends.str());
+    open(f.text);
+    GuiTrunkRouter router;
+    const std::vector<Vec2> stroke{{5000, 20000}, {13000, 20000}, {20000, 20700}, {47000, 20700},
+                                   {53000, 20000}, {61000, 20000}};
+    router.preview(doc.snapshot(), "F.Cu", f.starts, stroke);
+    REQUIRE_FALSE(router.ghost().empty());
+    CHECK(router.ghost().front().start_um.x == 5000);
+    CHECK(router.ghost().back().end_um.x == 61000);
+    CHECK(std::ranges::any_of(router.ghost(), [](const auto& s) {
+        return s.start_um.x > 10000 && s.end_um.x < 22000 && s.end_um.y - s.start_um.y > 500;
+    }));
+    router.commit(doc);
     check(f.text);
 }
 
