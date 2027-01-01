@@ -50,4 +50,20 @@ private:
     int threads_;
     std::optional<KiCadEditSet> draft_;
 };
+
+// Use KiCad coordinates in um. Select one source contact per net.
+// The last stroke point selects the nearest target contact on each net.
+class GuiTrunkRouter {
+public:
+    void preview(const GuiSnapshot& source, const std::string& layer,
+                 const std::vector<RouteAnchor>& starts, const std::vector<Vec2>& stroke, int threads = 1);
+    const std::vector<KiCadSegment>& ghost() const { return command_.edits.add_segments; }
+    void reject() { *this = {}; }
+    void commit(GuiDocument& document);
+
+private:
+    GuiCommand command_;
+    std::shared_ptr<const GuiDesign> source_;
+    std::string verified_;
+};
 }  // namespace kr

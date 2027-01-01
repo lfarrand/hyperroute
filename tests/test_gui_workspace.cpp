@@ -8,6 +8,8 @@
 #include <random>
 #include "imgui_internal.h"
 #include "gui_icon.hpp"
+#include "test_environment.hpp"
+#include "trunk_fixture.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -634,4 +636,61 @@ TEST_CASE_METHOD(Workspace, "Route from the local board canvas and undo once", "
     CHECK(view.board().raw_text == edited);
 }
 
+TEST_CASE_METHOD(Workspace, "Draw, reject and apply a bus in the 2D view", "[gui_workspace][canvas883]") {
+    const int count = GENERATE(8, 16);
+    krtest::TrunkFixture f(count);
+    const auto dir = krtest::create_test_directory(std::filesystem::temp_directory_path() / "kr-canvas883");
+    const auto file = dir / "bus.kicad_pcb";
+    std::ofstream(file, std::ios::binary) << f.text;
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    io.AddInputCharactersUTF8(file.string().c_str());
+    frame();
+    tap("##SidebarScroll", "Open");
+    const auto& view = app.pcb();
+    REQUIRE(view.board().raw_text == f.text);
+    tap("##Board2D", "Trunk");
+    auto pixel = [&](kr::Vec2 p) {
+        const auto canvas = find_pane("##Board2D")->WorkRect;
+        const auto xy = view.camera().screen(p);
+        return ImVec2(canvas.Min.x + float(xy.x), canvas.Max.y + float(xy.y - view.camera().size.y));
+    };
+    auto select = [&](const kr::RouteAnchor& anchor) {
+        const auto pos = pixel(anchor.point);
+        click(pos.x, pos.y);
+    };
+    auto draw = [&] {
+        const auto start = pixel(f.stroke.front());
+        io.AddMousePosEvent(start.x, start.y);
+        frame();
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        for (auto p : f.stroke) {
+            const auto pos = pixel(p);
+            io.AddMousePosEvent(pos.x, pos.y);
+            frame();
+        }
+        io.AddMouseButtonEvent(0, false);
+        frame();
+        frame();
+        CHECK(view.board().raw_text == f.text);
+    };
+    select(f.starts.front());
+    draw();
+    select(f.starts.front());
+    for (const auto& a : f.starts) select(a);
+    draw();
+    tap("##Board2D", "Reject");
+    CHECK(view.board().raw_text == f.text);
+    draw();
+    tap("##Board2D", "Apply trunk");
+    REQUIRE(view.board().segments.size() > f.starts.size());
+    const auto after = view.board().raw_text;
+    tap("##SidebarScroll", "Undo");
+    CHECK(view.board().raw_text == f.text);
+    tap("##SidebarScroll", "Redo");
+    CHECK(view.board().raw_text == after);
+    std::filesystem::remove_all(dir);
+}
 }  // namespace

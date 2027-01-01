@@ -40,6 +40,10 @@ struct ScribbleStroke {
     TrunkRules rules;
 };
 
+// Set a common width and clearance for a single-layer stroke.
+// Use the largest floor of the selected nets and the board margins.
+void set_trunk_rules(ScribbleStroke& stroke, const Board& board, const RouterOptions& options);
+
 struct TrunkCut {
     std::size_t trunk, segment, lanes;
     std::int64_t available_nm, required_nm, deficit_nm;

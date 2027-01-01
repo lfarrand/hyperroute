@@ -7280,6 +7280,40 @@ changing the board.
 
 **Pair and part drag** (`include/kr/pair_part_drag.hpp`, `src/pair_part_drag.cpp`). `PairPartDrag` moves one footprint or two coupled spans on a preview board. Supply pad and part locks, pair limits and propagation data. The command checks clearance and connections before it accepts a position. One undo restores the pads and wires.
 
+**Freehand bus routing on the local board (Item 883).**
+
+`src/gui_app.hpp` and `src/gui_app.cpp` keep the source contacts and the
+freehand stroke in the 2D view. On release, `GuiTrunkRouter` in
+`include/kr/gui_interactive_router.hpp` and `src/gui_interactive_router.cpp`
+loads a copy of the board with its project and custom rules. It uses the
+nearest contact on each selected net at the end of the stroke. It changes
+the sign of Y to convert between the canvas and the routing model.
+
+`include/kr/scribble_trunk_router.hpp` and `src/scribble_trunk_router.cpp`
+set a common width and clearance from the selected nets. They round rule
+floors up to whole nm. The canvas uses one signal layer and fixed copper.
+`src/topological_sketch_router.cpp` orders the lanes across the target
+front. Each pair in reverse order at the source requires one crossing.
+For equal target projections, the source order takes precedence. The net
+index resolves the last tie. Workers can construct the offset paths in
+parallel. The router reserves the lanes in a fixed order from the centre out.
+
+The router simplifies the stroke and staggers the fan-in and fan-out.
+It checks complete segments at half-nm precision for odd track widths.
+If a lane cannot pass an obstacle, the router can retry the single trunk.
+It moves the two outside lanes together until both clear the fixed objects.
+The search uses up to 20 half-pitch steps in each direction. It refines
+the offset to one nm. Each lane must still pass all checks.
+
+The controller writes the proposed tracks to memory and reads them back.
+It checks the coordinates, widths, layers, nets, clearance and pad
+connectivity before it shows the translucent tracks. Apply checks the
+revision, source files and proposed bytes again. One document command
+adds the entire trunk. Reject discards the private copy. The CLI does
+not use this tool. See `tests/test_phase_cv_cw_scribble_sketch.cpp`,
+`tests/test_gui_interactive_router.cpp`, `tests/test_gui_workspace.cpp`
+and `tests/trunk_fixture.hpp`.
+
 **Local Board routing (Item 866).**
 Select **Route** in the 2D view. Select a pad, a via or a track end on
 the active layer. Click to add corners. Select an end on the same net to

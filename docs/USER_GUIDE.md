@@ -899,6 +899,34 @@ and gap above the canvas. For **Pair**, start on the positive net. Both legs mus
 have a straight path at the calculated pitch. The tool does not add a via.
 It rejects a route if a pad on a changed net remains disconnected.
 
+### Route a bus with one stroke
+
+Use **Trunk** to connect two rows of contacts on one signal layer.
+Each row is an escape front. Select 2 to 64 open nets. Give the bus
+space to narrow at the first row and spread at the second row.
+
+1. Open the local board. Show the signal layer and make it active.
+2. Select **Trunk** above the 2D view. Click one pad, via or track end
+   per net on the first row. A ring marks each selection. Click a
+   selected net again to remove it.
+3. Hold the left mouse button. Draw the centre of the bus from the
+   first row to the second row. Release the button near the centre
+   of the target row. The tool finds the nearest contact on each
+   selected net at this end of the stroke.
+4. Check the ends and the translucent tracks. Select **Reject** to
+   keep the selection and draw again. Press Esc to clear the selection.
+5. Select **Apply trunk** to add all tracks. **Undo** removes the
+   complete edit. **Redo** restores it. Save the board and run KiCad DRC.
+
+The tool uses the largest project track width and clearance of the
+selected nets. It adds the routing safety margin. It can move the
+bundle away from an angled edge, a cutout or existing copper. It
+does not move other tracks or add vias. A crossing can block a
+single-layer route. A net with an open pad also blocks the edit.
+If no preview appears, check the message above the canvas. Try a
+wider corridor or select a smaller group of nets. A change of layer
+clears the selection and the preview.
+
 ### Automated screenshots and options
 
 Use `hyperroute-gui -h` or `--help` for the full list and `--version` for the build.

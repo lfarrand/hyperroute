@@ -14,6 +14,7 @@
 #include "imgui.h"
 #include "kr/gui_pcb.hpp"
 #include "kr/gui_interactive_router.hpp"
+#include "kr/scribble_trunk_router.hpp"
 #include "kr/gui_enclosure_studio.hpp"
 #include "kr/gui_fast_placement_panel.hpp"
 #include "kr/gui_local_ai_panel.hpp"
@@ -185,6 +186,13 @@ private:
     GuiSchematicView schematic_;
     GuiPcb pcb_;
     bool routing_ = false, route_pair_ = false;
+    bool trunk_mode_ = false;
+    struct TrunkTool {
+        GuiTrunkRouter router;
+        std::vector<RouteAnchor> starts;
+        std::vector<Vec2> stroke;
+        std::string layer, error;
+    } trunk_;
     int route_mode_ = 0;
     CanvasRoute route_request_;
     std::optional<GuiInteractiveRouter> route_;

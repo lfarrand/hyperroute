@@ -6,6 +6,7 @@
 #include "kr/copper_connected.hpp"
 #include "kr/interactive_gloss.hpp"
 #include "kr/loop_removal.hpp"
+#include "kr/scribble_trunk_router.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -24,7 +25,19 @@ Vec2 snap(Vec2 p) {
 NativeBoardModel load(const GuiDesign& d) {
     auto rules = d.project ? parse_kicad_project_rules(*d.project) : KiCadDesignRules{};
     if (d.rules) rules.custom_rules = parse_kicad_dru_rules(*d.rules, &rules.warnings);
-    return make_native_board_for_routing(read_kicad_input(d.board, "canvas.kicad_pcb"), rules, d.rules.value_or(""));
+    auto model = make_native_board_for_routing(read_kicad_input(d.board, "canvas.kicad_pcb"), rules, d.rules.value_or(""));
+    const auto layers = model.pcb.copper_layer_names();
+    for (std::size_t i = 0; i < layers.size(); ++i) model.board.layers.at(i).name = layers[i];
+    return model;
+}
+
+void protect_planes(Board& b) {
+    for (const auto& plane : b.planes) {
+        auto& area = b.keepouts.emplace_back();
+        area.allowed_net = plane.net;
+        area.layer = plane.layer;
+        area.shape = Shape::polygon(plane.outline, plane.windows);
+    }
 }
 
 bool protected_track(const KiCadPcb& pcb, const KiCadSegment& s) {
@@ -78,8 +91,6 @@ GuiInteractiveRouter::GuiInteractiveRouter(const GuiSnapshot& snapshot, RouteAnc
     const auto& pcb = model_.pcb;
     auto& b = layout_.board;
     b = std::move(model_.board);
-    const auto layers = pcb.copper_layer_names();
-    for (std::size_t i = 0; i < layers.size(); ++i) b.layers.at(i).name = layers[i];
     if (b.net_index(start_.net) < 0) throw std::invalid_argument("Select a net.");
     // Use real arcs in the contact graph. The native model uses enclosing chords.
     b.fixed_wires.resize(pcb.segments.size());
@@ -268,12 +279,7 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
     auto options = model_.options();
     options.threads = threads_;
     auto check = b;
-    for (const auto& plane : b.planes) {
-        auto& area = check.keepouts.emplace_back();
-        area.allowed_net = plane.net;
-        area.layer = plane.layer;
-        area.shape = Shape::polygon(plane.outline, plane.windows);
-    }
+    protect_planes(check);
     const auto violations = verify_routes(check, trial, options);
     if (!violations.empty()) throw std::invalid_argument(violations.front().what);
     for (int n : changed)
@@ -289,5 +295,88 @@ void GuiInteractiveRouter::commit(GuiDocument& document) {
         document.cancel();
         throw;
     }
+}
+
+void GuiTrunkRouter::preview(const GuiSnapshot& source, const std::string& layer,
+                             const std::vector<RouteAnchor>& starts, const std::vector<Vec2>& stroke,
+                             int threads) {
+    reject();
+    if (starts.size() < 2 || starts.size() > 64 || stroke.size() < 2)
+        throw std::invalid_argument("Select 2 to 64 nets and draw a stroke.");
+    auto model = load(*source.design);
+    auto& b = model.board;
+    const auto& pcb = model.pcb;
+    const int li = b.layer_index(layer);
+    if (li < 0 || b.layers[li].power) throw std::invalid_argument("Select a signal layer.");
+    protect_planes(b);
+    ScribbleStroke request;
+    request.layer = li;
+    for (auto p : stroke) request.guide.push_back(flip(snap(p)));
+    RouteResult before;
+    before.nets.resize(b.nets.size());
+    std::set<int> selected;
+    for (const auto& start : starts) {
+        const int n = b.net_index(start.net);
+        const auto from = route_anchor(pcb, layer, snap(start.point), 0.001, start.net);
+        if (n < 0 || !selected.insert(n).second || !from)
+            throw std::invalid_argument("Select one source contact per net.");
+        const auto target = route_anchor(pcb, layer, stroke.back(), kMaxLengthUm, start.net);
+        if (!target || norm(target->point - from->point) < 0.001 || copper_connected(b, before, n, true))
+            throw std::invalid_argument("Select open nets and end at the opposite front.");
+        request.pins.push_back({n, flip(from->point), flip(target->point), li, li});
+    }
+    auto options = model.options();
+    options.threads = threads;
+    set_trunk_rules(request, b, options);
+    const auto draft = ScribbleTrunkRouter(b).preview(request);
+    if (!draft.legal()) throw std::invalid_argument(draft.error);
+
+    GuiCommand command;
+    command.base_revision = source.revision;
+    for (int net : draft.lane_order.front())
+        for (const auto& wire : draft.routes.nets[net].wires)
+            append(command.edits, b, net, wire);
+
+    // Check the file coordinates with the live project and custom rules.
+    auto bytes = pcb.write_with_edits(command.edits);
+    const auto copy = read_kicad_pcb(bytes, UnknownBoardToken::Preserve);
+    const auto& added = command.edits.add_segments;
+    if (added.empty() || copy.segments.size() != pcb.segments.size() + added.size())
+        throw std::invalid_argument("The track count changed.");
+    RouteResult trial;
+    trial.nets.resize(b.nets.size());
+    for (std::size_t i = 0; i < added.size(); ++i) {
+        const auto& s = copy.segments[pcb.segments.size() + i];
+        const auto& expected = added[i];
+        if (s.layer != layer || s.net_name != expected.net_name || s.length_um() < kZeroGap ||
+            norm(s.start_um - expected.start_um) > kZeroGap || norm(s.end_um - expected.end_um) > kZeroGap ||
+            std::abs(s.width_um - expected.width_um) > kZeroGap)
+            throw std::invalid_argument("The board writer changed a lane.");
+        trial.nets.at(b.net_index(s.net_name)).wires.push_back({li, s.width_um, {flip(s.start_um), flip(s.end_um)}});
+    }
+    if (const auto errors = verify_routes(b, trial, options); !errors.empty())
+        throw std::invalid_argument(errors.front().what);
+    for (int n : selected)
+        if (!copper_connected(b, trial, n, true)) throw std::invalid_argument("A net has an open connection.");
+    verified_ = std::move(bytes);
+    source_ = source.design;
+    command_ = std::move(command);
+}
+
+void GuiTrunkRouter::commit(GuiDocument& document) {
+    if (!source_ || document.revision() != command_.base_revision)
+        throw std::logic_error("Draw a new stroke.");
+    const auto current = document.snapshot().design;
+    if (current->board != source_->board || current->rules != source_->rules || current->project != source_->project)
+        throw std::logic_error("The board or rules changed.");
+    document.stage(command_);
+    try {
+        if (document.preview()->board != verified_) throw std::logic_error("The preview changed.");
+        document.accept();
+    } catch (...) {
+        document.cancel();
+        throw;
+    }
+    reject();
 }
 }  // namespace kr

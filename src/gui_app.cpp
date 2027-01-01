@@ -1462,7 +1462,8 @@ void GuiApp::sync_document_view(bool reset) {
     route_.reset();
     route_request_.corners.clear();
     route_status_.clear();
-    if (reset) routing_ = false;
+    trunk_ = {};
+    if (reset) routing_ = trunk_mode_ = false;
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     pcb_.load(snapshot, reset);
@@ -1757,11 +1758,17 @@ void GuiApp::render_canvas(float width, float height) {
     if (ImGui::Button("Fit")) pcb_.fit();
     ImGui::SameLine(0, ImGui::GetStyle().ItemInnerSpacing.x);
     ImGui::AlignTextToFramePadding();
-    if (ImGui::Checkbox("Route", &routing_) || ImGui::IsKeyPressed(ImGuiKey_Escape) || document_.preview()) {
+    const bool single = ImGui::Checkbox("Route", &routing_);
+    if (single) trunk_mode_ = false;
+    ImGui::SameLine();
+    const bool bundle = ImGui::Checkbox("Trunk", &trunk_mode_);
+    if (bundle) routing_ = false;
+    if (single || bundle || ImGui::IsKeyPressed(ImGuiKey_Escape) || document_.preview()) {
+        trunk_ = {};
         route_.reset();
         route_request_.corners.clear();
         route_status_.clear();
-        if (document_.preview()) routing_ = false;
+        if (document_.preview()) routing_ = trunk_mode_ = false;
     }
     ImGui::SameLine();
     if (routing_) {
@@ -1777,6 +1784,23 @@ void GuiApp::render_canvas(float width, float height) {
         if (ImGui::Checkbox("Arc", &route_request_.arc) && route_request_.arc) route_pair_ = false;
         ImGui::EndDisabled();
         ImGui::TextUnformatted(route_status_.empty() ? "Select a pad, via or track end. Esc cancels." : route_status_.c_str());
+    } else if (trunk_mode_) {
+        const bool visible = pcb_.active() < pcb_.layers().size() && pcb_.visible(pcb_.active());
+        if (!visible || trunk_.layer != pcb_.layers()[pcb_.active()]) {
+            trunk_ = {};
+            if (visible) trunk_.layer = pcb_.layers()[pcb_.active()];
+        }
+        ImGui::Text("%d nets", int(trunk_.starts.size()));
+        if (!trunk_.router.ghost().empty()) {
+            ImGui::SameLine();
+            if (ImGui::Button("Apply trunk")) document_action([&] { trunk_.router.commit(document_); });
+            ImGui::SameLine();
+            if (ImGui::Button("Reject")) trunk_.router.reject();
+        }
+        if (!visible) ImGui::TextUnformatted("Show a signal layer.");
+        else if (!trunk_.error.empty()) ImGui::TextUnformatted(trunk_.error.c_str());
+        else if (!trunk_.router.ghost().empty()) ImGui::TextUnformatted("Check the proposed tracks. Esc cancels.");
+        else ImGui::TextUnformatted("Click source contacts. Drag to the target front. Esc clears.");
     } else ImGui::TextDisabled("Wheel to zoom  /  Right, middle or Space + drag to pan");
     const auto origin = ImGui::GetCursorScreenPos();
     const auto size = ImGui::GetContentRegionAvail();
@@ -1797,7 +1821,8 @@ void GuiApp::render_canvas(float width, float height) {
         const bool lasso = local_ai_.canvas(pcb_, {origin.x, origin.y});
         const bool route_hover = routing_ && !lasso && ImGui::IsItemHovered() && !ImGui::IsKeyDown(ImGuiKey_Space);
         const bool route_click = route_hover && ImGui::IsItemClicked();
-        if (!routing_ && !lasso && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
+        if (!routing_ && !trunk_mode_ && !lasso && ImGui::IsItemClicked() &&
+            !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending()) {
             board_hit_.reset();
             pcb_.pick(pixel);
             const auto* obj = pcb_.selected();
@@ -1861,6 +1886,42 @@ void GuiApp::render_canvas(float width, float height) {
         if (board_hit_ && board_hit_->target.has_position) {
             draw->AddCircle(point(board_hit_->target.position_um), 10,
                             to_imu32(tokens_.accent_secondary_fg), 0, 2);
+        }
+        if (trunk_mode_ && !trunk_.layer.empty()) {
+            auto& stroke = trunk_.stroke;
+            const auto cursor = pcb_.camera().world(pixel);
+            const auto color = to_imu32(tokens_.accent_secondary_fg);
+            if (lasso || ImGui::IsKeyDown(ImGuiKey_Space)) stroke.clear();
+            else if (ImGui::IsItemClicked() && trunk_.router.ghost().empty()) {
+                stroke = {cursor};
+                trunk_.error.clear();
+            }
+            if (!stroke.empty()) {
+                if (ImGui::IsMouseDragging(ImGuiMouseButton_Left) &&
+                    norm(cursor - stroke.back()) * pcb_.camera().scale >= 2) stroke.push_back(cursor);
+                for (std::size_t i = 1; i < stroke.size(); ++i)
+                    draw->AddLine(point(stroke[i - 1]), point(stroke[i]), color, 2);
+                if (ImGui::IsMouseReleased(ImGuiMouseButton_Left)) {
+                    if (ImGui::IsItemHovered() && stroke.size() == 1) {
+                        if (auto hit = route_anchor(pcb_.board(), trunk_.layer, cursor, 10 / pcb_.camera().scale)) {
+                            if (!std::erase_if(trunk_.starts, [&](const auto& a) { return a.net == hit->net; }))
+                                trunk_.starts.push_back(*hit);
+                        }
+                    } else if (ImGui::IsItemHovered()) {
+                        stroke.push_back(cursor);
+                        try {
+                            trunk_.router.preview(document_.snapshot(), trunk_.layer, trunk_.starts, stroke);
+                        } catch (const std::exception& e) {
+                            trunk_.error = e.what();
+                        }
+                    }
+                    stroke.clear();
+                }
+            }
+            for (const auto& a : trunk_.starts) draw->AddCircle(point(a.point), 5, color, 0, 2);
+            for (const auto& s : trunk_.router.ghost())
+                capsule(Shape::capsule(s.start_um, s.end_um, s.width_um / 2),
+                        to_imu32(tokens_.accent_secondary_fg, 0.6f));
         }
         if (routing_ && pcb_.active() < pcb_.layers().size()) {
             const auto& layer = pcb_.layers()[pcb_.active()];
