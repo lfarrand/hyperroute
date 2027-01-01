@@ -66,6 +66,7 @@ void verify(const View& view) {
 
 TEST_CASE("Co-routing starts offline and refuses public endpoints", "[lan887][offline887]") {
     const auto initial = base();
+    CHECK_THROWS(Host(GuiSnapshot{0, nullptr}));
     Host host(initial);
     auto key = host.invite("a", 1h);
     CHECK_THROWS(host.invite("a", 2h));
@@ -212,6 +213,22 @@ TEST_CASE("One simultaneous request wins and the other seat must review the resu
     CHECK(host.view().revision() == 1);
 }
 
+TEST_CASE("A local document change stops a remote update", "[lan887][live_view]") {
+    GuiDocument doc;
+    const auto file = fs::path(KR_SOURCE_DIR) / "tests/fixtures/lan-887.kicad_pcb";
+    doc.open(file);
+    const auto initial = doc.snapshot();
+    Host host(initial);
+    const auto port = host.listen();
+    Peer a(initial, host.invite("a", 1h), port);
+    REQUIRE(a.acquire(net(0), 1min));
+    REQUIRE(a.submit(0, run(0)));
+    doc.open(file);
+    CHECK_THROWS(a.apply(doc));
+    CHECK(doc.snapshot().design->board == initial.design->board);
+    CHECK_FALSE(doc.dirty());
+}
+
 TEST_CASE("Undo preserves other nets and refuses a dependent run", "[lan887][live_view]") {
     const auto initial = base();
     Host host(initial);
@@ -219,6 +236,11 @@ TEST_CASE("Undo preserves other nets and refuses a dependent run", "[lan887][liv
     Peer a(initial, host.invite("a", 1h), port), b(initial, host.invite("b", 1h), port);
     REQUIRE(a.acquire(net(0), 1min));
     REQUIRE(b.acquire(net(1), 1min));
+    auto retraced = run(0);
+    retraced.path.push_back(retraced.path.front());
+    CHECK_FALSE(a.submit(0, retraced));
+    CHECK_FALSE(a.submit(0, {"S0", "F.Cu", {}}));
+    CHECK_FALSE(a.submit(1, run(0)));
     REQUIRE(a.submit(0, run(0)));
     const auto first = a.view().sha256;
     CHECK_FALSE(a.submit(1, run(0)));
