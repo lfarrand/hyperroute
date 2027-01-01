@@ -1,0 +1,1025 @@
+{
+  "date": "2027-01-01",
+  "hardware": "AMD Ryzen 9 5900HX with Radeon Graphics",
+  "host": {
+    "hostname": "ub-1",
+    "os": "Ubuntu 26.04.1 LTS",
+    "kernel": "7.0.0-56-generic",
+    "arch": "x86_64",
+    "vulkan": {
+      "deviceType": "PHYSICAL_DEVICE_TYPE_CPU",
+      "deviceName": "llvmpipe (LLVM 22.1.2, 256 bits)",
+      "driverName": "llvmpipe",
+      "driverInfo": "Mesa 26.2.4-1ubuntu1~26.04.1 (LLVM 22.1.2)",
+      "worker_devices": [
+        "cpu"
+      ]
+    },
+    "render_device_access": false,
+    "vulkan_loader": "1.4.341"
+  },
+  "build": {
+    "builder_id": "urn:hyperroute:builder:local",
+    "commit": "63c10037b822c7817853718a5b6f46669e094d23",
+    "compiler": "GNU 14.3.0",
+    "platform": "linux-x86_64",
+    "sha256": {
+      "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.zip": "1540a3c2c4e37e3dc5384eac9600dbcb33edfe0d86ddb834c194d975100c243b",
+      "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.zip": "78c2b70f1fefed0ba011fa3640676515e28cc05f8e12273c28fae5880188ce93",
+      "hyperroute-v0.1.0-linux-x86_64.zip": "9653a76010c8a4fd52f6702f9fd4add0917230a0b3e7fcfced53ae023d1c15cd"
+    },
+    "signature": "unsigned"
+  },
+  "onnxruntime": "1.23.2",
+  "onnxruntime_archive_sha256": "1fa4dcaef22f6f7d5cd81b28c2800414350c10116f5fdd46a2160082551c5f9b",
+  "sdk_builds": 2,
+  "sdk_provenance_sha256": "ce893ed4701c8f8b68737b74ae8ee94b874e562c76696fb8cd01412fd7439d4a",
+  "repeat_identical": {
+    "sdk_hashes": true,
+    "runtime_zip": true,
+    "release_archives": true
+  },
+  "runtime_zip": {
+    "release_approved": false,
+    "sha256": "fe2411eb77801efac2223c580364c8538a0a20b0e817188599a167711622bb5f",
+    "probe": {
+      "protocol_version": 1,
+      "id": "probe_capabilities",
+      "event": "capabilities",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "kv_type": "f16",
+      "flash_attn_mode": "auto",
+      "n_cpu_moe": 0,
+      "kv_bytes": 0,
+      "fp16_bytes": 0,
+      "cpu_expert_bytes": 0,
+      "npu_detected": false,
+      "npu_vendor": "",
+      "npu_ep": "",
+      "npu_staged_path": "",
+      "npu_precision_mode": "INT8_QDQ",
+      "npu_fallback_reason": "xdna2_not_detected",
+      "recommended_tier": "Fast4B",
+      "kv_quant_supported": true,
+      "moe_offload_supported": true,
+      "llamacpp": true,
+      "mtmd": true,
+      "onnxruntime": true,
+      "devices": [
+        "cpu"
+      ]
+    },
+    "self_test": {
+      "protocol_version": 1,
+      "id": "self_test",
+      "event": "self_test",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "runtime_ok": true,
+      "model_loaded": false,
+      "grounded_json": false,
+      "missing_input_refused": false
+    },
+    "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with GNU 14.3.0 for Linux x86_64",
+    "sandbox": {
+      "NoNewPrivs": 1,
+      "Seccomp": 2,
+      "Seccomp_filters": 1,
+      "threads_checked": 1,
+      "rlimit_nofile": [
+        1024,
+        1024
+      ]
+    },
+    "loaded_libraries": [
+      "libggml-base.so.1",
+      "libggml-cpu.so.1",
+      "libggml-vulkan.so.1",
+      "libggml.so.1",
+      "libllama.so.1",
+      "libmtmd.so.1",
+      "libonnxruntime.so.1"
+    ],
+    "payload_identical": true,
+    "ldd_verified": true
+  },
+  "inspection": {
+    "files": {
+      "ai_runtime_manifest.json": "58cebe6986b18c45aa1bc97bc2e5e689bb6620b287d85797d05962ed80df5d44",
+      "hyperroute-ai-worker": "cdbb4343c31fa83c60269c66e9561210385024f7e908248ebd505439cb98d892",
+      "libggml-base.so.1": "e7c80efbb7c8a22bb7bdbf519c36b983bc8c3c8bac845c5887f651489300f380",
+      "libggml-cpu.so.1": "5dcf3f9abf19b32cbf30bfbb63504904d4b2504aeb7b6d249ad7bc4dac439f2d",
+      "libggml-vulkan.so.1": "7fc013f5f24b7cfe40017048a13a0504d014622a2ecca233cd5e8ef9d58dd744",
+      "libggml.so.1": "7cce9cfe9c34f617a0495d7e99fea9e6386157334be842f39565df7e5a6cb35f",
+      "libllama-cli-impl.so": "bbe7db7e7f5dfe11bbf3a1ef299be50e9467214492878467de77e1b4013df718",
+      "libllama-common.so.1": "b407be6614bb3f8be4530952be8e70824f5acba7605cf7637f84874692d4b2df",
+      "libllama-quantize-impl.so": "bf5bb0bcb2c2e55e1cbf8ec0f8525052138f6e5f176b5130b73eadc5b45d1a96",
+      "libllama-server-impl.so": "3e126dfa2443df65b3da0584368027b22df4fc4bf3c2d9c22cc5db70b9c575fb",
+      "libllama.so.1": "b44f5a62fc3fa2c4eecbc7dbd239d1ab9c804ddc46f7b62960e5148cfbf9a22f",
+      "libmtmd.so.1": "c47ea8b5068b781f745b1829a9023af3242437b21dd5f144e97f8c58a0eac817",
+      "libonnxruntime.so.1": "13ab8084954fa4a47c777880180b90810d6020f021441395712b48a75b74c68b",
+      "libonnxruntime_providers_shared.so": "086ec1d5388f64153d9c63470d126693db9a182c8ce236d3a1119068471b8a0d",
+      "llama-cli": "78b921a670b38795d986682cfd581a62a51a402d3bed6791d27151584fef1d48",
+      "llama-quantize": "7835656e7d3300f53992fdc8638c189737bf336cc3bb937778f8d8738922a448",
+      "llama_cpp.LICENSE.txt": "e899dfabb4fccffddc534d41e71a1a4d27831a159a131bae4780bf70f7b66d51",
+      "onnxruntime.LICENSE.txt": "e35c59d7c1a274f00f3614b82ef0b81ec13502b0e0d5169df8cd748f8fb48c04"
+    },
+    "licenses": {
+      "llama_cpp": "MIT",
+      "onnxruntime": "MIT"
+    },
+    "micro_pack": null,
+    "release_approved": false,
+    "runtime": {
+      "asset_sha256": {
+        "llama-cli": "78b921a670b38795d986682cfd581a62a51a402d3bed6791d27151584fef1d48",
+        "llama-quantize": "7835656e7d3300f53992fdc8638c189737bf336cc3bb937778f8d8738922a448",
+        "llama_cpp.LICENSE.txt": "e899dfabb4fccffddc534d41e71a1a4d27831a159a131bae4780bf70f7b66d51",
+        "onnxruntime.LICENSE.txt": "e35c59d7c1a274f00f3614b82ef0b81ec13502b0e0d5169df8cd748f8fb48c04"
+      },
+      "cli_tools": [
+        "llama-cli",
+        "llama-quantize"
+      ],
+      "libraries": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama-cli-impl.so",
+        "libllama-common.so.1",
+        "libllama-quantize-impl.so",
+        "libllama-server-impl.so",
+        "libllama.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1",
+        "libonnxruntime_providers_shared.so"
+      ],
+      "library_sha256": {
+        "libggml-base.so.1": "e7c80efbb7c8a22bb7bdbf519c36b983bc8c3c8bac845c5887f651489300f380",
+        "libggml-cpu.so.1": "5dcf3f9abf19b32cbf30bfbb63504904d4b2504aeb7b6d249ad7bc4dac439f2d",
+        "libggml-vulkan.so.1": "7fc013f5f24b7cfe40017048a13a0504d014622a2ecca233cd5e8ef9d58dd744",
+        "libggml.so.1": "7cce9cfe9c34f617a0495d7e99fea9e6386157334be842f39565df7e5a6cb35f",
+        "libllama-cli-impl.so": "bbe7db7e7f5dfe11bbf3a1ef299be50e9467214492878467de77e1b4013df718",
+        "libllama-common.so.1": "b407be6614bb3f8be4530952be8e70824f5acba7605cf7637f84874692d4b2df",
+        "libllama-quantize-impl.so": "bf5bb0bcb2c2e55e1cbf8ec0f8525052138f6e5f176b5130b73eadc5b45d1a96",
+        "libllama-server-impl.so": "3e126dfa2443df65b3da0584368027b22df4fc4bf3c2d9c22cc5db70b9c575fb",
+        "libllama.so.1": "b44f5a62fc3fa2c4eecbc7dbd239d1ab9c804ddc46f7b62960e5148cfbf9a22f",
+        "libmtmd.so.1": "c47ea8b5068b781f745b1829a9023af3242437b21dd5f144e97f8c58a0eac817",
+        "libonnxruntime.so.1": "13ab8084954fa4a47c777880180b90810d6020f021441395712b48a75b74c68b",
+        "libonnxruntime_providers_shared.so": "086ec1d5388f64153d9c63470d126693db9a182c8ce236d3a1119068471b8a0d"
+      },
+      "llama_cpp": true,
+      "llama_cpp_commit": "17b3658aaf7df0821b551bedb5a940e4df0a51c5",
+      "llama_cpp_repo": "https://github.com/lfarrand/llama.cpp",
+      "mtmd": true,
+      "onnxruntime": true,
+      "platform": "Linux",
+      "required_notices": [
+        "llama_cpp.LICENSE.txt",
+        "onnxruntime.LICENSE.txt"
+      ],
+      "rpath": "$ORIGIN"
+    },
+    "schema": 1
+  },
+  "verify": {
+    "chat_user": false,
+    "cpu_expert_bytes": 0,
+    "devices": [
+      "cpu"
+    ],
+    "event": "capabilities",
+    "fixture": false,
+    "flash_attn_mode": "auto",
+    "fp16_bytes": 0,
+    "id": "probe_capabilities",
+    "kv_bytes": 0,
+    "kv_quant_supported": true,
+    "kv_type": "f16",
+    "llamacpp": true,
+    "locality": "100% LOCAL · ZERO NETWORK",
+    "moe_offload_supported": true,
+    "mtmd": true,
+    "n_cpu_moe": 0,
+    "npu_detected": false,
+    "npu_ep": "",
+    "npu_fallback_reason": "xdna2_not_detected",
+    "npu_precision_mode": "INT8_QDQ",
+    "npu_staged_path": "",
+    "npu_vendor": "",
+    "onnxruntime": true,
+    "protocol_version": 1,
+    "recommended_tier": "Fast4B",
+    "sandbox_enforced": true
+  },
+  "build_worker": {
+    "probe": {
+      "protocol_version": 1,
+      "id": "probe_capabilities",
+      "event": "capabilities",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "kv_type": "f16",
+      "flash_attn_mode": "auto",
+      "n_cpu_moe": 0,
+      "kv_bytes": 0,
+      "fp16_bytes": 0,
+      "cpu_expert_bytes": 0,
+      "npu_detected": false,
+      "npu_vendor": "",
+      "npu_ep": "",
+      "npu_staged_path": "",
+      "npu_precision_mode": "INT8_QDQ",
+      "npu_fallback_reason": "xdna2_not_detected",
+      "recommended_tier": "Fast4B",
+      "kv_quant_supported": true,
+      "moe_offload_supported": true,
+      "llamacpp": true,
+      "mtmd": true,
+      "onnxruntime": true,
+      "devices": [
+        "cpu"
+      ]
+    },
+    "self_test": {
+      "protocol_version": 1,
+      "id": "self_test",
+      "event": "self_test",
+      "sandbox_enforced": true,
+      "fixture": false,
+      "chat_user": false,
+      "locality": "100% LOCAL · ZERO NETWORK",
+      "runtime_ok": true,
+      "model_loaded": false,
+      "grounded_json": false,
+      "missing_input_refused": false
+    },
+    "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with GNU 14.3.0 for Linux x86_64",
+    "sandbox": {
+      "NoNewPrivs": 1,
+      "Seccomp": 2,
+      "Seccomp_filters": 1,
+      "threads_checked": 1,
+      "rlimit_nofile": [
+        1024,
+        1024
+      ]
+    },
+    "loaded_libraries": [
+      "libggml-base.so.1",
+      "libggml-cpu.so.1",
+      "libggml-vulkan.so.1",
+      "libggml.so.1",
+      "libllama.so.1",
+      "libmtmd.so.1",
+      "libonnxruntime.so.1"
+    ]
+  },
+  "archives": {
+    "hyperroute-kicad-pcm-v0.1.0-linux-x86_64.zip": {
+      "sha256": "1540a3c2c4e37e3dc5384eac9600dbcb33edfe0d86ddb834c194d975100c243b",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Fast4B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with GNU 14.3.0 for Linux x86_64",
+      "sandbox": {
+        "NoNewPrivs": 1,
+        "Seccomp": 2,
+        "Seccomp_filters": 1,
+        "threads_checked": 1,
+        "rlimit_nofile": [
+          1024,
+          1024
+        ]
+      },
+      "loaded_libraries": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1"
+      ],
+      "payload_identical": true,
+      "ldd_verified": true
+    },
+    "hyperroute-kicad-plugin-v0.1.0-linux-x86_64.zip": {
+      "sha256": "78c2b70f1fefed0ba011fa3640676515e28cc05f8e12273c28fae5880188ce93",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Fast4B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with GNU 14.3.0 for Linux x86_64",
+      "sandbox": {
+        "NoNewPrivs": 1,
+        "Seccomp": 2,
+        "Seccomp_filters": 1,
+        "threads_checked": 1,
+        "rlimit_nofile": [
+          1024,
+          1024
+        ]
+      },
+      "loaded_libraries": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1"
+      ],
+      "payload_identical": true,
+      "ldd_verified": true
+    },
+    "hyperroute-v0.1.0-linux-x86_64.zip": {
+      "sha256": "9653a76010c8a4fd52f6702f9fd4add0917230a0b3e7fcfced53ae023d1c15cd",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Fast4B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with GNU 14.3.0 for Linux x86_64",
+      "sandbox": {
+        "NoNewPrivs": 1,
+        "Seccomp": 2,
+        "Seccomp_filters": 1,
+        "threads_checked": 1,
+        "rlimit_nofile": [
+          1024,
+          1024
+        ]
+      },
+      "loaded_libraries": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1"
+      ],
+      "payload_identical": true,
+      "ldd_verified": true
+    },
+    "hyperroute-gui-v0.1.0-linux-x86_64.zip": {
+      "sha256": "57000d057400de152d3d5754dc441c338b0cdab24c99e37f0a429cb112762f5a",
+      "probe": {
+        "protocol_version": 1,
+        "id": "probe_capabilities",
+        "event": "capabilities",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "kv_type": "f16",
+        "flash_attn_mode": "auto",
+        "n_cpu_moe": 0,
+        "kv_bytes": 0,
+        "fp16_bytes": 0,
+        "cpu_expert_bytes": 0,
+        "npu_detected": false,
+        "npu_vendor": "",
+        "npu_ep": "",
+        "npu_staged_path": "",
+        "npu_precision_mode": "INT8_QDQ",
+        "npu_fallback_reason": "xdna2_not_detected",
+        "recommended_tier": "Fast4B",
+        "kv_quant_supported": true,
+        "moe_offload_supported": true,
+        "llamacpp": true,
+        "mtmd": true,
+        "onnxruntime": true,
+        "devices": [
+          "cpu"
+        ]
+      },
+      "self_test": {
+        "protocol_version": 1,
+        "id": "self_test",
+        "event": "self_test",
+        "sandbox_enforced": true,
+        "fixture": false,
+        "chat_user": false,
+        "locality": "100% LOCAL · ZERO NETWORK",
+        "runtime_ok": true,
+        "model_loaded": false,
+        "grounded_json": false,
+        "missing_input_refused": false
+      },
+      "cli": "version: 1.2.0-dev (build 1, commit 17b3658aaf7df0821b551bedb5a940e4df0a51c5)\nbuilt with GNU 14.3.0 for Linux x86_64",
+      "sandbox": {
+        "NoNewPrivs": 1,
+        "Seccomp": 2,
+        "Seccomp_filters": 1,
+        "threads_checked": 1,
+        "rlimit_nofile": [
+          1024,
+          1024
+        ]
+      },
+      "loaded_libraries": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1"
+      ],
+      "payload_identical": true,
+      "ldd_verified": true
+    }
+  },
+  "linux_sandbox": {
+    "filter": "SECCOMP_FILTER_FLAG_TSYNC",
+    "unshare": false,
+    "network_calls": 0,
+    "network_successes": 0,
+    "confine_test": {
+      "socket_before": 0,
+      "socket_after_errno": 1,
+      "thread_socket_errno": 1
+    }
+  },
+  "elf": {
+    "hyperroute-ai-worker": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama.so.1",
+        "libggml.so.1",
+        "libggml-base.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1",
+        "libmtmd.so.1",
+        "libonnxruntime.so.1"
+      ]
+    },
+    "llama-cli": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama-cli-impl.so",
+        "libstdc++.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama-cli-impl.so",
+        "libllama-common.so.1",
+        "libllama-server-impl.so",
+        "libllama.so.1",
+        "libmtmd.so.1"
+      ]
+    },
+    "llama-quantize": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama-quantize-impl.so",
+        "libstdc++.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama-common.so.1",
+        "libllama-quantize-impl.so",
+        "libllama.so.1"
+      ]
+    },
+    "libggml-base.so.1": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": []
+    },
+    "libggml-cpu.so.1": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libggml-base.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": [
+        "libggml-base.so.1"
+      ]
+    },
+    "libggml-vulkan.so.1": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libggml-base.so.1",
+        "libvulkan.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "bundled": [
+        "libggml-base.so.1"
+      ]
+    },
+    "libggml.so.1": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml-base.so.1",
+        "libstdc++.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1"
+      ]
+    },
+    "libllama-cli-impl.so": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama-server-impl.so",
+        "libllama-common.so.1",
+        "libllama.so.1",
+        "libstdc++.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama-common.so.1",
+        "libllama-server-impl.so",
+        "libllama.so.1",
+        "libmtmd.so.1"
+      ]
+    },
+    "libllama-common.so.1": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama.so.1",
+        "libggml.so.1",
+        "libggml-base.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1"
+      ]
+    },
+    "libllama-quantize-impl.so": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama-common.so.1",
+        "libllama.so.1",
+        "libggml-base.so.1",
+        "libstdc++.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama-common.so.1",
+        "libllama.so.1"
+      ]
+    },
+    "libllama-server-impl.so": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama-common.so.1",
+        "libmtmd.so.1",
+        "libllama.so.1",
+        "libggml.so.1",
+        "libggml-base.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama-common.so.1",
+        "libllama.so.1",
+        "libmtmd.so.1"
+      ]
+    },
+    "libllama.so.1": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libggml.so.1",
+        "libggml-base.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1"
+      ]
+    },
+    "libmtmd.so.1": {
+      "paths": {
+        "RPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libllama.so.1",
+        "libggml.so.1",
+        "libggml-base.so.1",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "bundled": [
+        "libggml-base.so.1",
+        "libggml-cpu.so.1",
+        "libggml-vulkan.so.1",
+        "libggml.so.1",
+        "libllama.so.1"
+      ]
+    },
+    "libonnxruntime.so.1": {
+      "paths": {
+        "RUNPATH": "$ORIGIN"
+      },
+      "needed": [
+        "libdl.so.2",
+        "librt.so.1",
+        "libpthread.so.0",
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6",
+        "ld-linux-x86-64.so.2"
+      ],
+      "bundled": []
+    },
+    "libonnxruntime_providers_shared.so": {
+      "paths": {},
+      "needed": [
+        "libstdc++.so.6",
+        "libm.so.6",
+        "libgcc_s.so.1",
+        "libc.so.6"
+      ],
+      "bundled": []
+    }
+  },
+  "notices": {
+    "llama_cpp.LICENSE.txt": [
+      "MIT",
+      "Apache-2.0"
+    ],
+    "onnxruntime.LICENSE.txt": [
+      "MIT",
+      "Apache-2.0"
+    ]
+  },
+  "release_configurations": {
+    "live": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
+      "CMAKE_CXX_FLAGS": "-ffp-contract=off",
+      "KR_REPRODUCIBLE_BUILD": "ON",
+      "KR_WERROR": "ON",
+      "KR_AI_RUNTIME_AUTO_DETECT": "ON",
+      "KR_BUNDLE_AI_RUNTIME": "ON",
+      "KR_BUILD_GUI": "ON",
+      "router": "hyperroute 0.1.0\ncommit: 63c10037b822c7817853718a5b6f46669e094d23"
+    },
+    "offline": {
+      "CMAKE_BUILD_TYPE": "Release",
+      "CMAKE_CXX_FLAGS_RELEASE": "-O3 -DNDEBUG",
+      "CMAKE_CXX_FLAGS": "-ffp-contract=off",
+      "KR_REPRODUCIBLE_BUILD": "ON",
+      "KR_WERROR": "ON",
+      "KR_AI_RUNTIME_AUTO_DETECT": "OFF",
+      "KR_BUNDLE_AI_RUNTIME": "OFF",
+      "KR_BUILD_GUI": "OFF",
+      "router": "hyperroute 0.1.0\ncommit: 63c10037b822c7817853718a5b6f46669e094d23",
+      "runtime": {
+        "platform": "Linux",
+        "rpath": "",
+        "llama_cpp": false,
+        "mtmd": false,
+        "onnxruntime": false,
+        "llama_cpp_repo": null,
+        "llama_cpp_commit": null,
+        "cli_tools": [],
+        "required_notices": [],
+        "asset_sha256": {},
+        "library_sha256": {},
+        "libraries": []
+      }
+    }
+  },
+  "base": "e26f7fc7ac75d7728322ec82ccb5c22617eab063",
+  "checks": {
+    "check_release_zip_run": true,
+    "pcm_check": true,
+    "linux_attestation_verify": true,
+    "gui_verify_run": true,
+    "repeat_files_matched": 16,
+    "missing_dependencies": 0,
+    "libraries_outside_sdk": [],
+    "competing_library_path": "LD_LIBRARY_PATH",
+    "competing_library_path_passed": true,
+    "catch2": {
+      "release": {
+        "passed": 63,
+        "assertions": 7658
+      },
+      "offline": {
+        "passed": 28,
+        "assertions": 6169
+      },
+      "asan_ubsan_live": {
+        "passed": 28,
+        "assertions": 5954
+      },
+      "asan_ubsan_offline": {
+        "passed": 28,
+        "assertions": 5837
+      }
+    },
+    "python": {
+      "test_ai_release_dossier.py": {
+        "passed": 13,
+        "skipped": 0
+      },
+      "test_briefs.py": {
+        "passed": 47,
+        "skipped": 0
+      },
+      "test_checks.py": {
+        "passed": 94,
+        "skipped": 0
+      },
+      "test_ai_worker.py": {
+        "passed": 8,
+        "skipped": 0
+      },
+      "test_package_ai_runtime.py": {
+        "passed": 16,
+        "skipped": 2
+      },
+      "test_plugin_ai_copilot.py": {
+        "passed": 35,
+        "skipped": 1
+      },
+      "test_release_jobset.py": {
+        "passed": 20,
+        "skipped": 0
+      },
+      "test_release_manifest.py": {
+        "passed": 38,
+        "skipped": 0
+      },
+      "test_reproducible_release.py": {
+        "passed": 15,
+        "skipped": 0
+      },
+      "test_tools.py": {
+        "passed": 331,
+        "skipped": 4
+      },
+      "test_package_gui_release.py": {
+        "passed": 7,
+        "skipped": 0
+      },
+      "test_package_linux_ai_runtime.py": {
+        "passed": 12,
+        "skipped": 1
+      },
+      "test_package_macos_ai_runtime.py": {
+        "passed": 11,
+        "skipped": 1
+      },
+      "test_pcm_release.py": {
+        "passed": 13,
+        "skipped": 0
+      },
+      "test_plugin_tabs.py": {
+        "passed": 43,
+        "skipped": 0
+      }
+    },
+    "python_offline_runtime": {
+      "passed": 14,
+      "skipped": 4
+    },
+    "changed_line_coverage": {
+      "tests/python/test_package_ai_runtime.py": {
+        "covered": 45,
+        "executable": 45
+      },
+      "tools/build_ai_runtime.py": {
+        "covered": 13,
+        "executable": 13
+      },
+      "src/gui_runner.cpp": {
+        "covered": 1,
+        "executable": 1
+      },
+      "src/ai_native_worker_main.cpp": {
+        "covered": 0,
+        "executable": 0
+      }
+    }
+  }
+}
