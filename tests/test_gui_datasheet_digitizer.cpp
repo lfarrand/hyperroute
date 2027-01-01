@@ -10,6 +10,12 @@
 #include <cstdlib>
 #include <fstream>
 #include <random>
+#if defined(__APPLE__) && defined(__BLOCKS__)
+#ifndef GL_SILENCE_DEPRECATION
+#define GL_SILENCE_DEPRECATION
+#endif
+#include <GLFW/glfw3.h>
+#endif
 
 namespace {
 using namespace kr;
@@ -65,6 +71,11 @@ struct Lab {
 
 #if defined(__APPLE__) && defined(__BLOCKS__)
 TEST_CASE_METHOD(Lab, "A live local mtmd worker reads a PDF crop", "[.live-digitizer]") {
+    auto bad = model();
+    bad.projector.mmproj_path = gui_path_text(root / "missing.gguf");
+    auto unavailable = bad.open(cancel);
+    REQUIRE_FALSE(unavailable.send);
+    CHECK(transcribe({}, {}, {}, unavailable, cancel).status() == DigitizeStatus::Unassessed);
     auto session = model().open(cancel);
     REQUIRE(session.send);
     const auto page = scan_page(path, 2, 300);
@@ -285,6 +296,9 @@ TEST_CASE_METHOD(Replay, "Edit invalidates approval and undo preserves the previ
     REQUIRE(index.commit(root, memory, board, "U1", scan, review));
     CHECK(memory.json().find("Verified") != std::string::npos);
     CHECK(memory.json().find("A1 VDD") != std::string::npos);
+    auto unbound = board;
+    unbound.parts.at("U1").verified = false;
+    CHECK_FALSE(index.commit(root, memory, unbound, "U1", scan, review));
     auto changed = memory;
     changed.erase("pdf-" + scan.sha256);
     CHECK_FALSE(index.undo(root, changed));
@@ -346,6 +360,9 @@ TEST_CASE_METHOD(Replay, "Refuse malformed pages, missing vision, mismatched IDs
     CHECK(soa.review(3, ConfirmationState::UserEdited, "A"));
     CHECK(soa.error() == "curve_axes");
     CHECK(detect_region("Safe operating area") == RegionKind::SafeOperatingArea);
+    auto broken = session();
+    broken.read = [](auto) -> std::optional<Response> { throw std::runtime_error("Worker stopped."); };
+    CHECK(transcribe(page, page.ink, limit, broken, cancel).cells().empty());
     cancel = true;
     CHECK(read(page, RegionKind::DcBias, curve).cells().empty());
 }
@@ -388,6 +405,15 @@ TEST_CASE_METHOD(Replay, "The overlay binds the open symbol and applies one expl
         return changed;
     };
     frame();
+    auto part = board.parts.extract("R1");
+    frame();
+    board.parts.insert(std::move(part));
+    std::promise<DigitizerEditor::Job> waiting;
+    view.job = waiting.get_future();
+    frame("Cancel PDF analysis");
+    CHECK(view.cancel);
+    waiting.set_value(Region{});
+    view.poll();
     view.open(path, target);
     view.job.wait();
     frame();
@@ -410,6 +436,9 @@ TEST_CASE_METHOD(Replay, "The overlay binds the open symbol and applies one expl
     CHECK(frame("Undo datasheet commit"));
     CHECK(memory.json() == original);
     view.texture = 0;
+    view.accept(read(*view.page, RegionKind::Pinout, pins, target.pins));
+    frame("Change crop and clear decisions");
+    CHECK(view.review.cells().empty());
     frame("Read crop");
     REQUIRE(view.job.valid());
     view.job.wait();
@@ -471,6 +500,58 @@ TEST_CASE_METHOD(Replay, "One and four threads replay the same PDF row and audit
         for (int i = 0; i < 4; ++i) tasks.push_back(std::async(std::launch::async, run));
         for (auto& task : tasks) CHECK(task.get() == expected);
     }
+}
+} // namespace
+#endif
+
+#if defined(__APPLE__) && defined(__BLOCKS__)
+namespace {
+TEST_CASE_METHOD(Lab, "A native OpenGL preview maps a drag to the displayed page", "[.live-digitizer]") {
+    REQUIRE(glfwInit());
+    glfwWindowHint(GLFW_VISIBLE, GLFW_FALSE);
+    auto* window = glfwCreateWindow(640, 900, "Digitizer test", nullptr, nullptr);
+    REQUIRE(window);
+    glfwMakeContextCurrent(window);
+    ImGui::CreateContext();
+    auto& io = ImGui::GetIO();
+    io.DisplaySize = {640, 900};
+    io.IniFilename = nullptr;
+    io.Fonts->AddFontDefault();
+    io.Fonts->Build();
+    io.BackendRendererUserData = window;
+    {
+        DigitizerEditor view;
+        view.binding = {"U1", {"1", "2"}};
+        view.accept(scan_page(path, 1, 300));
+        ai_memory::ProjectMemoryStore memory(root);
+        ai_memory::BoardSnapshot board{input_sha256("board"), {{"U1", {"ABC", "", "BGA", "pin"}}}, {}};
+        const auto frame = [&]() {
+            ImGui::NewFrame();
+            ImGui::SetNextWindowPos({0, 0});
+            ImGui::SetNextWindowSize({500, 890});
+            ImGui::Begin("PDF");
+            ImGui::SetNextItemOpen(true);
+            view.draw(root, memory, board, view.binding, {});
+            ImGui::End();
+            ImGui::Render();
+        };
+        frame();
+        CHECK_FALSE(view.upload);
+        CHECK(glIsTexture(view.texture));
+        io.AddMousePosEvent(60, 320);
+        io.AddMouseButtonEvent(0, true);
+        frame();
+        io.AddMousePosEvent(360, 490);
+        frame();
+        io.AddMouseButtonEvent(0, false);
+        frame();
+        CHECK(view.region.box != view.page->ink);
+        CHECK(view.region.box.right > view.region.box.left);
+    }
+    io.BackendRendererUserData = nullptr;
+    ImGui::DestroyContext();
+    glfwDestroyWindow(window);
+    glfwTerminate();
 }
 } // namespace
 #endif

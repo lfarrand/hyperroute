@@ -656,6 +656,27 @@ passed every check. No Round 5 pack was signed, installed or activated. The
 tiers below describe hardware targets. The catalog in an installed build can
 offer a different set. Round 6 and verifier-guided training are planned.
 
+### Read a table or curve from a PDF on macOS
+
+1. Activate a local vision pack with its matching `mmproj` file. Select one
+   fitted part. For pins, open the matching schematic next to the board.
+2. In Local AI, expand **Digitize local datasheet**. Set the page number.
+   Select 100% for 300 dpi or 200% for 600 dpi. Select **Open PDF page**.
+3. Check the displayed part, PDF and page. Use **Find region** or drag a
+   box around one table, map or plot. Include the axes and units. Select
+   the region type. For an SOA plot, enter a known power limit in whole
+   watts if available. Zero omits this check.
+4. Select **Read crop**. If the image exceeds 4,180,000 pixels or 4,096
+   pixels on one side, use a smaller box or 300 dpi. A pin table must
+   include the complete symbol. An `unassessed` result has no usable values.
+5. Compare each numbered field with the image. Check the pin designations,
+   units, scale and sample order. A confidence score is only an estimate.
+   Correct the text if necessary. Select **Confirm** or **Reject** for
+   each field. A rejected or edited field blocks the write until confirmed.
+6. Select **Commit confirmed region** to append the evidence to the local
+   project index. **Undo datasheet commit** restores the previous index if
+   no other edit occurred. The project keeps its local copy of the PDF.
+
 ### Run with zero cloud access
 
 1. Open a board. Select **Copilot** and **Routing heatmap**. Check the

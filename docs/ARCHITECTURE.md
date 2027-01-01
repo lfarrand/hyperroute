@@ -11375,6 +11375,52 @@ ignores the rectangle can use the printed coordinates. Run the hidden
 `[subcircuit]` tests with ngspice and `kicad-cli` available to check the
 live simulations and ERC.
 
+## Read a local datasheet image (item 839)
+
+`src/ai_digitizer_pdf.hpp` and `src/ai_digitizer_pdf.cpp` read one local PDF
+snapshot. The macOS GUI uses Core Graphics for raster and vector content. Other
+builds report that the rasterizer is unavailable. The reader rejects linked paths,
+encrypted files, rotated pages, blank pages, files above 128 MiB, documents above
+2,000 pages and images above 16,384 pixels per side or 64 million pixels in total.
+It renders the media box at 300 or 600 dpi. Page numbers start at 1 in the GUI.
+Coordinates start at the top left. The editor stores edges in millionths of the
+page. The crop includes each pixel that intersects the box.
+
+A heading and the extent of the ink give an initial selection. **Find region**
+sends a preview of at most 1,024 pixels per side to a separate local worker.
+**Read crop** uses the original page pixels. The PNG limit is 4,096 pixels per
+side and 4,180,000 pixels in total. The host removes the staged PNG when the
+request ends. `src/gui_ai_worker.cpp` uses the signed model and projector file
+hashes. Both loads must succeed. The worker must report the local sandbox,
+llama.cpp and mtmd. A fixture, a missing file, a timeout or an empty reply gives
+`unassessed` with no values. No network service or text model supplies a fallback.
+
+The JSON reply has at most 1,024 rows and five cells per row. Each cell gives
+text, four integer crop edges in thousandths and a confidence from 0 to 100.
+The score is the model's estimate. The host checks the result independently.
+A reply must fit 128 KiB and 5,500 tokens, or 20,000 tokens for more than
+80 pins. A small model can abstain even on a clear image.
+
+`src/ai_vlm_datasheet_digitizer.cpp` checks the complete set of schematic pin
+numbers. Ball IDs have one capital letter and a column from 1 to 99. Rating
+columns are property, minimum, typical, maximum and unit. Each column and row
+must align. A merged cell spans consecutive rows in one column. Unsupported
+units and missing numeric cells fail the check. Curves use physical samples
+with up to three decimal places. Log axes require positive limits. X increases
+strictly. Remaining MLCC capacitance and SOA current cannot increase. Thermal
+ratings cannot increase after the knee. The optional SOA power check applies
+at each sample in V and A or mA. No check proves the envelope between samples.
+
+`src/gui_datasheet_digitizer.hpp` and `src/gui_datasheet_digitizer.cpp` draw
+the page, crop, field boxes and decisions in the Local AI panel. Each edit
+requires a new confirmation. The editor checks the part, symbol, source and
+index again before it appends the whole region. Each fact cites the PDF,
+page, crop and review digests, resolution, region and cell boxes. A copy of
+the current sheet from `src/ai_project_memory.cpp` preserves prior facts.
+One Undo restores the previous index during the session if the index is
+unchanged. The local PDF copy remains. The editor never writes the board,
+schematic or simulation inputs.
+
 ## Synthesize a KiCad schematic from a board spec (item 643)
 
 Run `python3 tools/prompt_schematic.py --spec spec.json --out-dir out` with a dedicated

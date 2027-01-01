@@ -184,18 +184,31 @@ bool show_page(DigitizerEditor& editor) {
     }
 #endif
     const auto origin = ImGui::GetCursorScreenPos();
-    const auto b = editor.region.box;
+    const auto& b = editor.region.box;
     const bool zoom = !editor.review.cells().empty();
     const OverlayBox view = zoom ? b : OverlayBox{p.page, 0, 0, 1000000, 1000000};
     const auto dx = float(view.right - view.left), dy = float(view.bottom - view.top);
-    const float w = std::max(1.f, ImGui::GetContentRegionAvail().x);
+    const float w = std::max(1.f, std::min(ImGui::GetContentRegionAvail().x,
+        ImGui::GetWindowHeight() * 0.65f * p.width / p.height * dx / dy));
     const ImVec2 size{w, w * p.height / p.width * dy / dx};
     auto point = [&](unsigned x, unsigned y) {
         return ImVec2{origin.x + (x - view.left) * size.x / dx, origin.y + (y - view.top) * size.y / dy};
     };
     auto list = ImGui::GetWindowDrawList();
-    ImGui::Dummy(size);
     if (editor.upload || !editor.texture) return false;
+    ImGui::InvisibleButton("PDF image", size);
+    if (!zoom && ImGui::IsItemActive() && ImGui::IsMouseDragging(0)) {
+        const auto& io = ImGui::GetIO();
+        const auto edge = [](float v, float first, float extent) {
+            return unsigned(std::clamp((v - first) / extent, 0.f, 1.f) * 1000000.f);
+        };
+        const auto a = io.MouseClickedPos[0], z = io.MousePos;
+        const auto l = edge(std::min(a.x, z.x), origin.x, size.x);
+        const auto r = edge(std::max(a.x, z.x), origin.x, size.x);
+        const auto t = edge(std::min(a.y, z.y), origin.y, size.y);
+        const auto bottom = edge(std::max(a.y, z.y), origin.y, size.y);
+        if (l < r && t < bottom) editor.region.box = {p.page, l, t, r, bottom};
+    }
     list->AddImage(editor.texture, origin, {origin.x + size.x, origin.y + size.y},
                    {view.left / 1e6f, view.top / 1e6f}, {view.right / 1e6f, view.bottom / 1e6f});
     list->AddRect(point(b.left, b.top), point(b.right, b.bottom), IM_COL32(45, 152, 245, 255));
@@ -261,6 +274,8 @@ bool DigitizerEditor::draw(const fs::path& root, ProjectMemoryStore& memory, con
     if (region.kind == RegionKind::SafeOperatingArea &&
         ImGui::InputInt("SOA power limit in W (0 to omit)", &soa_limit_watts)) review = {};
     coordinates(*page, b);
+    if (review.cells().empty()) ImGui::TextWrapped("Drag over the page to select a crop.");
+    else if (ImGui::Button("Change crop and clear decisions")) review = {};
     const bool visible = show_page(*this);
     if (!visible) ImGui::TextWrapped("Page preview unavailable. Commit disabled.");
     if (ImGui::Button("Read crop")) start(pack, false);
