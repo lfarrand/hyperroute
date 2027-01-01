@@ -4,8 +4,17 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <limits>
 #include <stdexcept>
+
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+#if defined(_MSC_VER) && !defined(__clang__)
+#include <arm64_neon.h>
+#else
+#include <arm_neon.h>
+#endif
+#endif
 
 namespace kr::raster {
 
@@ -67,6 +76,44 @@ bool hit(const Params& p, const Table<Point>& points, exact::Point q, Test test)
     }
     return inside;
 }
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+// pack() limits each difference to 31 magnitude bits. Widen before the square.
+void circle_mask(const Params& p, Point centre, Test test, Mask& out) {
+    const auto r2 = std::uint64_t{p.radius} * p.radius;
+    const bool closed = test == Test::Closed;
+    constexpr int32_t offsets[] = {0, 1, 2, 3};
+    const auto lanes = vld1q_s32(offsets);
+    for (unsigned y = 0; y < p.ny; ++y) {
+        const auto dy = static_cast<std::int64_t>(y * p.pitch) - centre.y;
+        const auto dy2 = static_cast<std::uint64_t>(dy * dy);
+        auto* row = out.data() + static_cast<std::size_t>(y) * p.nx;
+        if (dy2 > r2) {
+            // A failed Metal command can leave data in the output buffer.
+            std::fill_n(row, p.nx, 0);
+            continue;
+        }
+        // Convert the closed test to a strict test on integer squares.
+        const auto limit = r2 - dy2 + closed;
+        const auto bound = vdupq_n_u64(limit);
+        unsigned x = 0;
+        for (; x + 4 <= p.nx; x += 4) {
+            const auto dx = vmlaq_n_s32(vdupq_n_s32(static_cast<int>(x * p.pitch) - centre.x),
+                                        lanes, static_cast<int>(p.pitch));
+            const auto lo = vmull_s32(vget_low_s32(dx), vget_low_s32(dx));
+            const auto hi = vmull_high_s32(dx, dx);
+            const auto hits = vcombine_u32(vmovn_u64(vcltq_u64(vreinterpretq_u64_s64(lo), bound)),
+                                           vmovn_u64(vcltq_u64(vreinterpretq_u64_s64(hi), bound)));
+            const auto bytes = vmovn_u16(vcombine_u16(vshrn_n_u32(hits, 16), vdup_n_u16(0)));
+            const auto flags = vshr_n_u8(bytes, 7);
+            std::memcpy(row + x, &flags, 4);
+        }
+        for (; x < p.nx; ++x) {
+            const auto dx = static_cast<std::int64_t>(x * p.pitch) - centre.x;
+            row[x] = static_cast<std::uint64_t>(dx * dx) < limit;
+        }
+    }
+}
+#endif
 }  // namespace
 
 Mask mask(Audit& audit, Grid g, const Shape& s, Test test, double clearance) {
@@ -92,6 +139,12 @@ Mask mask(Audit& audit, Grid g, const Shape& s, Test test, double clearance) {
         return out;
     }
     audit.cpu_cells += out.size();
+#if defined(KR_EXACT_SIMD_NEON) && (defined(__aarch64__) || defined(_M_ARM64))
+    if (packed && s.kind == Shape::Kind::Circle) {
+        circle_mask(p, points.front(), test, out);
+        return out;
+    }
+#endif
     for (int y = 0; y < g.ny; ++y)
         for (int x = 0; x < g.nx; ++x) {
             const auto i = static_cast<std::size_t>(y) * g.nx + x;

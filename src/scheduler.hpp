@@ -35,6 +35,7 @@
 #include <utility>
 #include <vector>
 
+#include "apple_wave.hpp"
 #include "ccd_domains.hpp"
 
 namespace kr {
@@ -173,6 +174,9 @@ class WorkerPool {
         bool started = false;
         // Written by the worker inside a run, read by the caller between runs (run() waits for
         // every worker under done_m_ before it returns, which orders the two).
+#if defined(KR_APPLE_CPU_TRIAL) && (defined(__aarch64__) || defined(_M_ARM64))
+        alignas(detail::wave_line)
+#endif
         long long tasks = 0;
         long long stolen = 0;
         long long cross_domain_steals = 0;
@@ -293,6 +297,7 @@ class WorkerPool {
     }
 
     void park(std::size_t w) {
+        detail::start_wave_worker();
         Slot& s = *slots_[w];
         std::uint64_t seen = 0;
         std::uint64_t applied_dom_gen = 0;

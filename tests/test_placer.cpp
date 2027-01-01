@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "apple_vector.hpp"
 #include "../src/strict_json.hpp"
 #include "kr/layout_checks.hpp"
 #include "kr/place_route_loop.hpp"
@@ -178,6 +179,22 @@ std::string make_mixed_signal_floorplan_json() {
 }
 
 }  // namespace
+
+TEST_CASE("The quadratic star gradient preserves pin order and scale", "[apple_wave][placer]") {
+    for (std::size_t n : {2, 255, 256, 257, 4099}) {
+        std::vector<double> pins(n);
+        double sum = 0;
+        for (std::size_t i = 0; i < n; ++i) {
+            pins[i] = (static_cast<int>(i % 113) - 56) * 1.37;
+            sum += pins[i];
+        }
+        const double mean = sum / static_cast<double>(n);
+        auto expected = pins;
+        for (auto& x : expected) x = 0.27 * (x - mean) * 0.00031;
+        detail::star_gradient(pins, mean, 0.27, 0.00031);
+        CHECK(pins == expected);
+    }
+}
 
 TEST_CASE("Placer enum names, geometry transforms, and input validation", "[placer]") {
     CHECK(std::string(placer_side_name(PlacerSide::Front)) == "front");

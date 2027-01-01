@@ -26,6 +26,7 @@
 #include <utility>
 
 #include "kr/board.hpp"
+#include "apple_vector.hpp"
 #include "name_hint.hpp"
 #include "kr/bus_guidance.hpp"
 
@@ -6420,7 +6421,9 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
         for (const auto& net : cp.nets) {
             const std::size_t m = net.pins.size();
             if (m < 2 || net.weight <= 0.0) continue;
-            std::vector<Vec2> pts(m);
+            std::vector<double> coords(2 * m);
+            auto xs = std::span(coords).first(m);
+            auto ys = std::span(coords).last(m);
             double min_x = std::numeric_limits<double>::infinity();
             double max_x = -std::numeric_limits<double>::infinity();
             double min_y = std::numeric_limits<double>::infinity();
@@ -6433,7 +6436,8 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
                     cp.canon_to_orig[static_cast<std::size_t>(pr.part_idx)])];
                 const Vec2 wp =
                     placer_part_pin_world(part, part.pins[static_cast<std::size_t>(pr.pin_idx)]);
-                pts[k] = wp;
+                xs[k] = wp.x;
+                ys[k] = wp.y;
                 min_x = std::min(min_x, wp.x);
                 max_x = std::max(max_x, wp.x);
                 min_y = std::min(min_y, wp.y);
@@ -6447,10 +6451,10 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             std::vector<double> ex_pos(m), ex_neg(m), ey_pos(m), ey_neg(m);
             double sum_ex_pos = 0.0, sum_ex_neg = 0.0, sum_ey_pos = 0.0, sum_ey_neg = 0.0;
             for (std::size_t k = 0; k < m; ++k) {
-                ex_pos[k] = std::exp(std::clamp((pts[k].x - max_x) * inv_gamma, -60.0, 0.0));
-                ex_neg[k] = std::exp(std::clamp((min_x - pts[k].x) * inv_gamma, -60.0, 0.0));
-                ey_pos[k] = std::exp(std::clamp((pts[k].y - max_y) * inv_gamma, -60.0, 0.0));
-                ey_neg[k] = std::exp(std::clamp((min_y - pts[k].y) * inv_gamma, -60.0, 0.0));
+                ex_pos[k] = std::exp(std::clamp((xs[k] - max_x) * inv_gamma, -60.0, 0.0));
+                ex_neg[k] = std::exp(std::clamp((min_x - xs[k]) * inv_gamma, -60.0, 0.0));
+                ey_pos[k] = std::exp(std::clamp((ys[k] - max_y) * inv_gamma, -60.0, 0.0));
+                ey_neg[k] = std::exp(std::clamp((min_y - ys[k]) * inv_gamma, -60.0, 0.0));
                 sum_ex_pos += ex_pos[k];
                 sum_ex_neg += ex_neg[k];
                 sum_ey_pos += ey_pos[k];
@@ -6458,13 +6462,15 @@ bool run_global_placement(PlacerBoard& board, const FloorplanSpec& floorplan,
             }
 
             const double inv_span = 1.0 / cp.board_span;
+            detail::star_gradient(xs, mean_x, quad_blend, inv_span);
+            detail::star_gradient(ys, mean_y, quad_blend, inv_span);
             for (std::size_t k = 0; k < m; ++k) {
                 const int ci = net.pins[k].part_idx;
                 if (!cp.movable[static_cast<std::size_t>(ci)]) continue;
                 const double gx = net.weight * ((ex_pos[k] / sum_ex_pos) - (ex_neg[k] / sum_ex_neg) +
-                                                quad_blend * (pts[k].x - mean_x) * inv_span);
+                                                xs[k]);
                 const double gy = net.weight * ((ey_pos[k] / sum_ey_pos) - (ey_neg[k] / sum_ey_neg) +
-                                                quad_blend * (pts[k].y - mean_y) * inv_span);
+                                                ys[k]);
                 grad[static_cast<std::size_t>(ci)].x += gx;
                 grad[static_cast<std::size_t>(ci)].y += gy;
             }

@@ -41,6 +41,7 @@
 #include <thread>
 #include <vector>
 
+#include "apple_wave.hpp"
 #include "astar_heap.hpp"
 #include "obstacles.hpp"
 
@@ -208,14 +209,15 @@ public:
     }
 
 private:
-    struct alignas(64) PaddedU64 {
+    struct alignas(wave_line) PaddedU64 {
         std::atomic<uint64_t> val{0};
     };
-    struct alignas(64) PaddedBool {
+    struct alignas(wave_line) PaddedBool {
         std::atomic<bool> val{false};
     };
 
     void worker_main(int tid) {
+        start_wave_worker();
         uint64_t my_awake = 0;
         for (;;) {
             bool do_pin = false;
@@ -274,11 +276,11 @@ private:
     std::array<std::thread, kMaxThreads> workers_{};
     std::mutex park_mu_;
     std::condition_variable park_cv_;
-    alignas(64) std::atomic<uint64_t> awake_gen_{0};
-    alignas(64) std::atomic<int> active_threads_{1};
-    alignas(64) std::atomic<bool> parking_{true};
-    alignas(64) std::atomic<bool> shutdown_{false};
-    alignas(64) std::atomic<uint64_t> epoch_{0};
+    alignas(wave_line) std::atomic<uint64_t> awake_gen_{0};
+    alignas(wave_line) std::atomic<int> active_threads_{1};
+    alignas(wave_line) std::atomic<bool> parking_{true};
+    alignas(wave_line) std::atomic<bool> shutdown_{false};
+    alignas(wave_line) std::atomic<uint64_t> epoch_{0};
     void (*fn_)(void*, int, int) = nullptr;
     void* arg_ = nullptr;
     std::array<PaddedU64, kMaxThreads> worker_done_{};
@@ -495,7 +497,7 @@ struct ShardedSearchState {
         int x, y, occ;
     };
 
-    struct alignas(64) Shard {
+    struct alignas(wave_line) Shard {
         ShardedRadixHeap heap;
         std::array<std::vector<CandMove>, kShards> inbox;
         std::array<int, kPopPerShard> popped{};

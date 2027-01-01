@@ -6340,12 +6340,42 @@ Each bucket uses a 64-byte-aligned single-slab Struct-of-Arrays layout
 select AVX2 (`src/exact_copper_simd_avx2.cpp`) or AVX-512 (`src/exact_copper_simd_avx512.cpp`).
 The AVX-512 kernels use eight or sixteen lanes.
 
-On Arm64, `-DKR_EXACT_SIMD_NEON=ON` selects the experimental kernels in
-`src/exact_copper_simd_neon.cpp` (item 297). The option is off by default. The
+The Arm64 trial enables the NEON kernels in
+`src/exact_copper_simd_neon.cpp` (item 297). The
 [M4 Pro profile](../bench/sweeps/2026-12-29_item297-neon-clearance/README.md)
 showed that the four scans used 2.78% of active samples. NEON checks four vertices, segments,
 wide tracks or vias at a time. It keeps the scalar callback order. Queries outside the 32-bit
 limits use the scalar reference.
+
+Item 831 tests two build options. This candidate enables both on Arm64.
+Set `KR_EXACT_SIMD_NEON=OFF` to use scalar clearance and raster checks.
+Set `KR_APPLE_CPU_TRIAL=OFF` to disable the worker and solver changes.
+The NEON raster path checks four circle cells at a time. It uses 64-bit
+squares. It keeps strict clearance and closed contact tests separate.
+Unpacked shapes and partial vectors use the scalar path.
+
+`src/apple_wave.hpp` sets `KR_CACHE_LINE_SIZE` to 128 bytes on Arm64 and
+64 bytes elsewhere. The trial aligns each Arm64 search context, open list,
+worker counter block and parallel A* shard. On Apple Silicon, the automatic
+worker limit comes from `hw.perflevel0.physicalcpu`. If the query fails, the
+pool uses the hardware thread count. An explicit thread count overrides
+the automatic limit. Batch, job, memory and shard limits still apply.
+Only pool threads request interactive QoS. The caller keeps its priority.
+macOS can still move a worker between cores.
+
+`src/apple_vector.hpp` uses Accelerate on Apple Silicon. Thermal multigrid
+adds coarse corrections to grids with at least 256 rows and no fixed rows.
+Both Gauss-Seidel sweeps keep their order. The analytical placer applies the
+star matrix to each pin coordinate vector. It sums pins in order. For nets
+with at least 256 pins, vDSP subtracts the mean and applies two scale factors.
+Smaller nets and other systems use scalar arithmetic.
+
+The separate SPICE trial in `src/sparse_lu_accelerate.cpp` reuses one real
+sparse factorization for all port columns. It passes the solutions to
+`src/apple_silicon_cpu_squeeze.cpp` for the dense update `D - C X`.
+Accelerate selects the matrix kernel at run time. The interface does not
+identify the instruction set. Other systems use the portable product.
+The trial does not change the SPICE waveform or any routing decision.
 
 On Arm64 the active level reads `neon` when enabled. An explicit scalar override selects the
 reference. The scalar scan rejects distant coordinates before squaring their differences.
