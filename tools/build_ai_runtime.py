@@ -33,16 +33,18 @@ def configure(source, build, system):
                "-DCMAKE_ARCHIVE_OUTPUT_DIRECTORY=" + str(build/"lib")]
     if system == "Windows":
         flags = f'/experimental:deterministic "/pathmap:{source}=llama" "/pathmap:{build}=build"'
-        options += ["-DCMAKE_SHARED_LINKER_FLAGS=/Brepro", "-DCMAKE_EXE_LINKER_FLAGS=/Brepro"]
+        # Keep the MSVC platform defaults, including C++ exception handling.
+        options += ["-DCMAKE_C_FLAGS_INIT=" + flags, "-DCMAKE_CXX_FLAGS_INIT=" + flags,
+                    "-DCMAKE_SHARED_LINKER_FLAGS=/Brepro", "-DCMAKE_EXE_LINKER_FLAGS=/Brepro"]
     else:
         flags = f'"-ffile-prefix-map={source}=llama" "-ffile-prefix-map={build}=build"'
         options += ["-DCMAKE_BUILD_WITH_INSTALL_RPATH=ON",
                     "-DCMAKE_INSTALL_RPATH=" + ("@loader_path" if system == "Darwin" else "$ORIGIN")]
+        options += ["-DCMAKE_C_FLAGS=" + flags, "-DCMAKE_CXX_FLAGS=" + flags]
     if system == "Linux":
         # Search $ORIGIN before LD_LIBRARY_PATH for direct and indirect dependencies.
         options += ["-DCMAKE_EXE_LINKER_FLAGS=-Wl,--disable-new-dtags",
                     "-DCMAKE_SHARED_LINKER_FLAGS=-Wl,--disable-new-dtags"]
-    options += ["-DCMAKE_C_FLAGS=" + flags, "-DCMAKE_CXX_FLAGS=" + flags]
     options += (["-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"] if system == "Darwin"
                 else ["-DGGML_VULKAN=ON"])
     return ["cmake", "-S", source, "-B", build, "-G", "Ninja", *options]
@@ -51,6 +53,8 @@ def configure(source, build, system):
 def stage_binaries(root, build, system):
     (root/"bin").mkdir()
     for path in (build/"bin").iterdir():
+        if system == "Windows" and path.suffix != ".dll" and path.name not in {t + ".exe" for t in TOOLS}:
+            continue
         if system == "Linux" and path.name == "ggml-vulkan-test-shaderc":
             continue
         tool = path.name in TOOLS
@@ -92,7 +96,9 @@ def build_sdk(root, jobs):
     stage_binaries(root, build, system)
     if system == "Windows":
         for path in (build/"lib").glob("*.lib"):
-            shutil.copy2(path, root/"lib")
+            # Omit private static archives. They contain build timestamps.
+            if (root/"bin"/path.with_suffix(".dll").name).is_file():
+                shutil.copy2(path, root/"lib")
     notices = [source/"LICENSE", *sorted((source/"licenses").glob("LICENSE-*")),
                *sorted((source/"vendor").rglob("LICENSE*"))]
     for component, paths in (("llama_cpp", notices), ("onnxruntime", [ort/"LICENSE", ort/"ThirdPartyNotices.txt"])):

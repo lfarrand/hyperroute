@@ -216,6 +216,11 @@ class PackageTests(unittest.TestCase):
             self.assertIn("-DLLAMA_USE_PREBUILT_UI=OFF", options)
             self.assertIn("-DLLAMA_BUILD_COMMIT=" + pack.sdk.COMMIT, options)
             self.assertIn("-DGGML_METAL=ON" if system == "Darwin" else "-DGGML_VULKAN=ON", options)
+            if system == "Windows":
+                for lang in ("C", "CXX"):
+                    self.assertTrue(any(str(o).startswith(f"-DCMAKE_{lang}_FLAGS_INIT=/experimental:deterministic")
+                                        for o in options))
+                    self.assertFalse(any(str(o).startswith(f"-DCMAKE_{lang}_FLAGS=") for o in options))
             for kind in ("EXE", "SHARED"):
                 flag = f"-DCMAKE_{kind}_LINKER_FLAGS=-Wl,--disable-new-dtags"
                 self.assertEqual(flag in options, system == "Linux")
@@ -264,7 +269,8 @@ class PackageTests(unittest.TestCase):
 
         def download(url, dest):
             self.assertTrue(url.endswith(f"onnxruntime-win-x64-{sdk.ORT}.zip"))
-            for name in ("source/LICENSE", "source/include/llama.h", "build/bin/llama.dll", "build/lib/llama.lib"):
+            for name in ("source/LICENSE", "source/include/llama.h", "build/bin/llama.dll", "build/lib/llama.lib",
+                         "build/bin/llama-cli.exe", "build/bin/ggml-vulkan-test-shaderc.exe", "build/lib/vendor.lib"):
                 path = root/name
                 path.parent.mkdir(parents=True, exist_ok=True)
                 path.write_bytes(MIT)
@@ -277,6 +283,8 @@ class PackageTests(unittest.TestCase):
         self.assertEqual(data["commit"], sdk.COMMIT)
         self.assertEqual(data["sha256"]["llama.dll"], sdk.sha(root/"bin/llama.dll"))
         self.assertEqual((root/"lib/llama.lib").read_bytes(), MIT)
+        self.assertEqual({p.name for p in (root/"bin").iterdir()}, {"llama.dll", "llama-cli.exe"})
+        self.assertFalse((root/"lib/vendor.lib").exists())
 
     @unittest.skipIf(os.name == "nt", "macOS app bundles use POSIX links")
     def test_mac_app_keeps_data_out_of_the_code_directory(self):
