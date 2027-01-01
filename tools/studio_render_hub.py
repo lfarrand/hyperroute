@@ -92,13 +92,14 @@ def command_runner(executable):
         command = [executable, "--studio-render", str(board), "--output", str(output),
                    "--camera", options["camera"], "--width", str(options["width"]),
                    "--height", str(options["height"]), "--spp", str(options["spp"])]
+        if "device" in options:
+            command.extend(["--studio-device", options["device"]])
         if "mask" in options:
             mask = options["mask"]
             finish = options["finish"]
             command.extend(["--mask-color", "black" if mask == "MatteBlack" else mask.lower(),
                             "--finish", "silver" if finish == "Silver" else finish,
-                            "--stage", options["stage"], "--tone-map", options["tone"],
-                            "--studio-device", options["device"]])
+                            "--stage", options["stage"], "--tone-map", options["tone"]])
             for flag, field in (("orbit-yaw", "yaw"), ("orbit-pitch", "pitch"), ("studio-zoom", "zoom"),
                                 ("pan-x", "panX"), ("pan-y", "panY")):
                 command.extend(["--" + flag, str(options[field])])

@@ -271,7 +271,7 @@ class Hub(studio.Hub):
                 with tempfile.TemporaryDirectory() as temp:
                     board = Path(temp) / "board.kicad_pcb"
                     board.write_bytes(source)
-                    if "mask" in options:
+                    if "mask" in options or self.device != "auto":
                         options["device"] = self.device
                     png = self.runner(board, options.copy(), cancel)
                     record = board.with_suffix(".json")
@@ -311,10 +311,10 @@ class Handler(studio.Handler):
                 self.headers.get_all("Sec-Fetch-Site", ["none"]) not in (["same-origin"], ["none"])):
             self.reply(403, {})
             return False
-        if self.command == "GET" and self.path == "/":
-            return True
         tokens = self.headers.get_all("X-HR-Token", [])
-        if len(tokens) != 1 or not tokens[0]:
+        if self.command == "GET" and self.path == "/" and not tokens:
+            return True
+        if len(tokens) != 1 or not tokens[0] or self.server.session.expired():
             self.reply(401, {})
             return False
         return True
@@ -326,7 +326,12 @@ class Handler(studio.Handler):
         return True
 
     def do_GET(self):
-        if not self.allowed_headers() or (self.path != "/" and not self.signed(b"")):
+        if not self.allowed_headers():
+            return
+        if ("Transfer-Encoding" in self.headers or
+                self.headers.get_all("Content-Length", ["0"]) != ["0"]):
+            return self.reply(403, {})
+        if "X-HR-Token" in self.headers and not self.signed(b""):
             return
         if self.path == "/":
             self.reply(200, PAGE.encode(), "text/html; charset=utf-8")
@@ -342,7 +347,7 @@ class Handler(studio.Handler):
             return
         try:
             if ("Transfer-Encoding" in self.headers or len(self.headers.get_all("Content-Length", [])) != 1
-                    or self.headers.get_content_type() != "application/json"):
+                    or not re.fullmatch("[0-9]+", self.headers["Content-Length"])):
                 raise ValueError
             length = int(self.headers["Content-Length"])
             if not 0 < length <= 4096:
@@ -352,6 +357,8 @@ class Handler(studio.Handler):
                 raise ValueError
             if not self.signed(body):
                 return
+            if self.headers.get_content_type() != "application/json":
+                raise ValueError
             data = json.loads(body)
             if not isinstance(data, dict):
                 raise ValueError
@@ -359,6 +366,8 @@ class Handler(studio.Handler):
             if not isinstance(job, str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,64}", job):
                 raise ValueError
             if self.path == "/api/cancel":
+                if "generation" in data and type(data["generation"]) is not int:
+                    raise ValueError
                 with self.server.lock:
                     event = self.server.jobs.get(job)
                     if "generation" in data and data["generation"] != self.server.latest.get(job):
@@ -425,6 +434,7 @@ section{min-width:0}article{display:grid;gap:24px}p{line-height:1.5;margin:0;col
 <label>Finish<select id="finish"></select></label></div>
 <div class="row"><label>Stage<select id="table"></select></label>
 <label>Tone map<select id="tone"></select></label></div>
+<label>Samples per pixel for the 2K image<select id="samples"></select></label>
 <a id="save" download="studio.png">Save 2K PNG</a>
 <p id="guide">Drag to orbit. Pinch to zoom and move two fingers to pan. Tap a point to focus.</p>
 </aside></article></main>
@@ -490,8 +500,8 @@ async function api(route,data,signal){
 const passes=__PASSES__,widths=__WIDTHS__;
 async function stream(g,signal){
   try{
-    for(const [i,spp] of passes.entries()){
-      const width=widths[i],height=width*5/8;
+    for(const [i,width] of widths.entries()){
+      const height=width*5/8,spp=i===widths.length-1?Number(el('samples').value):passes[i];
       const data={board:el('board').value,camera:el('camera').value,id,generation:g,width,height,spp};
       Object.assign(data,pose,{mask:el('mask').value,finish:el('finish').value,
                               stage:el('table').value,tone:el('tone').value});
@@ -533,6 +543,7 @@ async function pair(){
     choices('board',data.boards);choices('camera',__CAMERAS__);
     choices('mask',__MASKS__);choices('finish',__FINISHES__);
     choices('table',__STAGES__);choices('tone',__TONES__);
+    choices('samples',[passes[passes.length-1],64,256]);
     el('pair').hidden=true;
     if(!data.boards.length){say('No boards in this project.');return}
     el('empty').textContent='Preparing first pass…';reset();
@@ -540,7 +551,7 @@ async function pair(){
 }
 el('pair').onsubmit=e=>{e.preventDefault();key=el('key').value;el('key').value='';pair()};
 el('camera').onchange=el('board').onchange=el('reset').onclick=reset;
-for(const field of ['finish','mask','table','tone'])el(field).onchange=change;
+for(const field of ['finish','mask','table','tone','samples'])el(field).onchange=change;
 const clamp=(v,min,max)=>Math.min(max,Math.max(min,v));
 const point=e=>({x:e.clientX,y:e.clientY});
 const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
@@ -584,8 +595,8 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--project", required=True, type=Path)
     parser.add_argument("--port", type=int, default=8080)
-    parser.add_argument("--bind", default=LOOPBACK)
-    parser.add_argument("--allow-lan-interface", metavar="PRIVATE_IP")
+    parser.add_argument("--bind", default=LOOPBACK, help="Use loopback or one private IPv4 address")
+    parser.add_argument("--allow-lan-interface", metavar="PRIVATE_IP", help="Use this address on a trusted LAN")
     parser.add_argument("--executable", default="hyperroute")
     parser.add_argument("--device", choices=("auto", "cpu"), default="auto")
     parser.add_argument("--cert", type=Path, help="Local TLS certificate chain in PEM format")
@@ -603,6 +614,8 @@ def main(argv=None):
         if qr:
             with open(qr, "x", encoding="ascii", opener=lambda path, flags: os.open(path, flags, 0o600)) as file:
                 file.write(qr_svg(server.pairing_url))
+        if not server.tls and server.interface != LOOPBACK:
+            print("HTTP exposes the page and images. Use --cert and --key for TLS.", file=sys.stderr)
         print("Private pairing link", server.pairing_url, file=sys.stderr)
         try:
             server.serve_forever()
