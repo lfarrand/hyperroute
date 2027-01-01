@@ -6774,6 +6774,75 @@ signal rules, original constraint bytes and both maps. `apply` verifies the
 source, checks the permutation and verifies the result before returning a new
 snapshot. The inverse restores all three views. The caller owns file publication.
 
+## ADC quiet windows (item 961)
+
+Use `kr::adc_quiet::schedule` in `include/kr/adc_quiet_scheduler.hpp` and
+`src/adc_quiet_scheduler.cpp`. See `tests/test_adc_quiet_scheduler.cpp`
+for the buck, PWM, DMA and 16-bit ADC example. This local library has no
+CLI option. It does not change a board or a routing session.
+
+Give each activity and each ADC input one signal and one dedicated timer
+channel from the Item 960 assignment. Use unique names of 1 to 64 ASCII
+letters, digits or underscores. A single underscore means no channel.
+Supply the periods and interrupt bounds from the firmware. The pin
+manifest alone does not give these times. Use integer nanoseconds and
+one common epoch. Include acquisition and any necessary blanking time
+from Item 793 in the sensitive interval. Check ADC source settling
+separately. Reserve all DMA, bus and converter resources before this
+step. The model permits simultaneous tasks on independent resources.
+
+Set the release and deadline to fix the phase of an external clock.
+Include both jitter margins in this interval. A period must contain a
+whole number of timer ticks. The initial phase gives the comparison
+case. The search tries source phases in input order and ticks in
+ascending order. For each assignment it finds the first safe tick for
+each ADC. It checks both ends of every acquisition in the least common
+multiple of the periods. It returns the first complete solution.
+
+### Noise and verification limits
+
+Supply one path per source at each ADC pin. Use the peak ripple in
+microvolts. Add the current step in mA times the sum of supply and
+return impedances in milliohms. Add the signal swing in microvolts
+times the near-field coupling coefficient. Use magnitudes. Do not
+cancel contributions. Use `board_path` to convert an Item 407 supply
+step and its refinement error, the Item 898 return contribution for
+that net, and the backward coupling estimate. Use the same load step
+for both reports. A missing estimate gives no path. Use explicit zero
+coupling only for a known isolated path.
+
+Bound the complete burst, including both switching edges, at its peak
+from the earliest start through the latest end. Then apply exponential
+decay with the supplied time constant. The geometric sum includes all
+earlier periods. The sum cannot increase between leading edges. The
+greatest common divisor of ticks, durations and jitter gives a grid
+that includes every such edge and every aperture boundary.
+
+The native Item 639 solver runs a separate RC transient for each
+nonzero path. A current pulse deposits the edge charge. A second
+current supplies the load during the burst. After at least 20 time
+constants the scheduler reads the full transient record (Item 635).
+It checks each phase against the trace within 10 percent. It shifts
+and adds the responses at each input and adds the fixed noise floor.
+Use the larger peak from the two methods. The limit is the least of
+the microvolt, LSB and ENOB limits. The ENOB estimate reserves the
+ideal quantization variance (LSB squared divided by 12) and uses the
+peak error as an upper bound on added RMS noise. This assumes
+uncorrelated quantization error. The proof applies to the supplied
+envelopes. Check their amplitude and decay against the board. This
+model excludes clock drift, nonlinear response and unbounded traffic.
+
+Use 1 to 32 activities, 1 to 16 pins, 1 to 32 ADC bits and 1 to 64
+SPICE workers. The common period can contain at most 32768 grid steps.
+Each path permits at most 200000 transient steps. The default work
+limit is 10000000 steps for curves, transient samples, phase trials
+and window checks. Invalid inputs, exhausted limits, failed simulation
+or disagreement on a quiet window give `Unknown`. No legal assignment
+after complete search gives `Infeasible`. Only `Verified` gives C11 and
+Rust tables with timing assertions. Use the period and compare counts
+with the specified tick and epoch. Keep interrupt error within the
+specified bound.
+
 ## Pad ownership and handoff (item 960)
 
 Use `include/kr/hw_fw_fpga_cosynth.hpp` and `src/hw_fw_fpga_cosynth.cpp`

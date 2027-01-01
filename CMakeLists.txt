@@ -429,6 +429,7 @@ add_library(kr_core STATIC
   src/swap_change_record.cpp
   src/wide_bus_swizzle.cpp
   src/hw_fw_fpga_cosynth.cpp
+  src/adc_quiet_scheduler.cpp
   src/swap_schematic_apply.cpp
   src/multi_unit_reannotate.cpp
   src/gate_loop.cpp

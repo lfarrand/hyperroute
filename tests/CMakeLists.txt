@@ -253,6 +253,7 @@ add_executable(kr_tests
   test_swap_change_record.cpp
   test_wide_bus_swizzle.cpp
   test_hw_fw_fpga_cosynth.cpp
+  test_adc_quiet_scheduler.cpp
   test_swap_schematic_apply.cpp
   test_conflict_sat.cpp
   test_core_grow.cpp
