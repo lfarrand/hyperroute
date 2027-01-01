@@ -6,15 +6,15 @@ the next steps. The early “Next” lists below describe decisions at the time.
 
 ## Merge Train 32 at 1 January 2027
 
-Merge Train 32 (including [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) Blocks 0–4, Wave 10A, and Wave 10B) completes 120 items across Phase AO (**321**), Phase BC (**402**), Phase CF (**740**, **741**, **743**), Phase CN
+Merge Train 32 (including [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) Blocks 0–4, Wave 10A, Wave 10B, and Wave 10C-1) completes 127 items across Phase AO (**321**), Phase BC (**402**), Phase CF (**740**, **741**, **743**), Phase CN
 (**802**), Phase CO (**810**, **811**, **812**, **814**, **815**, **816**, **817**, **820**, **821**), Phase CP (**822**, **823**, **824**, **825**, **826**, **827**, **828**), Phase CR (**838**, **839**, **840**),
-Phase CS (**846**, **847**, **849**, **850**, **851**, **852**, **854**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
+Phase CS (**846**, **847**, **849**, **850**, **851**, **852**, **854**, **855**, **856**, **858**, **859**, **862**), Phase CT (**863**, **864**, **865**, **866**,
 **868**, **869**), Phase CU (**872**, **873**), Phase CV (**875**, **876**, **878**, **880**, **882**, **883**, **884**, **885**, **886**, **887**, **889**), Phase CW (**890**, **891**, **893**, **894**, **895**, **896**, **897**, **898**, **899**, **900**, **901**, **902**, **903**),
-Phase CX (**906**, **907**, **908**, **909**, **910**, **912**, **914**, **915**, **916**, **917**), Phase CY (**918**), Phase DB (**926**, **927**, **928**,
-**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**, **960**, **962**), Phase DF (**969**), Phase DG (**971**), Phase DJ (**981**, **982**, **984**), Phase DK (**985**, **986**,
+Phase CX (**904**, **906**, **907**, **908**, **909**, **910**, **912**, **913**, **914**, **915**, **916**, **917**), Phase CY (**918**), Phase DA (**920**), Phase DB (**926**, **927**, **928**,
+**929**, **930**, **931**, **933**, **936**, **937**, **938**, **939**), Phase DC (**941**, **949**), Phase DE (**959**, **960**, **961**, **962**), Phase DF (**969**), Phase DG (**971**), Phase DH (**973**), Phase DJ (**981**, **982**, **984**), Phase DK (**985**, **986**,
 **987**, **989**, **990**), Phase DL (**991**, **992**, **993**, **996**), Phase DM (**1004**, **1005**),
 Phase DT (**1029**, **1030**, **1031**, **1034**, **1035**, **1037**, **1039**), and Phase DU (**1045**,
-**1046**, **1047**), and integrates six open or in-progress foundations (**819** project-open
+**1046**, **1047**), adds **Phase DV** (Wave 73, items **1048 to 1055**, and Decisions **55 and 56** for the unified dockable desktop workspace, retained GPU 2D board renderer, reproducible Windows installer, and off-by-default BYO-key frontier LLM adapter), and integrates six open or in-progress foundations (**819** project-open
 Slot-0 NVMe prefix warm-up, greedy draft-verify decoding, and GPU revocation
 verified on `ub-5` RX 7900 XTX Vulkan pending exclusive Pro 8B + Lite 1.7B,
 Metal, and XDNA2 checks; **831** opt-in Arm64 worker/NEON/Accelerate trial with
@@ -26,7 +26,34 @@ signed offline local-LAN Studio Render Hub mobile client pending live Wi-Fi
 browser checks on physical iOS and Android devices; and **998** opt-in
 `--learned-potential` certified integer search potential verified byte-identical
 across all 29 boards and staged for Slot 5B exclusive StudyPC Step M2 timing),
-bringing the plan to **1,047 items** with **884 done**.
+bringing the plan to **1,055 items** with **891 done**.
+
+- **Wave 10C-1 power-layer routing guard, streaming AI worker, placement bounds and closure, resumable tutorials, ADC quiet-window scheduling, boundary-scan proofs, and Phase DV planning (`904`, `920`, `855`, `856`, `913`, `961`, `973`, `1048–1055`).**
+  Item **904** (Option A, approved by Lee on `2027-01-01`) enforces default
+  protection of inner `power`-type layers across negotiation, endgame, repair,
+  escape, and verification, reports outer `power` layers in `notes`, accepts
+  explicit plan `"power_layer_allowlist"` grants and opt-in
+  `--protect-outer-power-layers`, and keeps all `29/29` default benchmark
+  sessions byte-identical (`6,729/7,523`, `5,007,410,822` expansions, `0` new
+  KiCad `10.0.9` DRC violations). Item **920** upgrades `hyperroute-ai-worker`
+  and the desktop Copilot panel with sequenced streaming tokens, live
+  tool-progress pills, instant `Esc`/Stop cancellation that keeps verified
+  net-check citations and cancels sandboxed `ngspice` cleanly, and speculative
+  hover Ghost Diff pre-computation. Items **855** and **856** add verified
+  exact dual-LP weighted HPWL lower bounds, `--roles-from` fixed-role vs
+  free-role A/B placement comparison, finite-pose local certificates, opt-in
+  `--place-closure` UCB1 routability closure (`--closure-prior`,
+  `--decap-hold-mm`, `--decap-standoff-mm`), dynamic decoupling hinges, and
+  movable footprint-owned keepouts (`457` CLI options / `449` GUI settings).
+  Item **913** adds resumable state-verified 9-step First-Board and offline
+  RC-filter SPICE quick-start tutorials inside the setup wizard. Item **961**
+  co-schedules firmware tasks and precision ADC quiet windows verified against
+  native SPICE (`>= 12 dB` sampling noise reduction), and Item **973** proves
+  contention-free IEEE 1149.1/1149.6 boundary-scan and ICT transitions while
+  holding connected actuators safe. Wave 73 (**Phase DV**, items `1048–1055`)
+  records Lee's `2027-01-01` unified desktop UX, retained GPU 2D renderer,
+  reproducible Windows installer, and opt-in BYO-key frontier LLM roadmap
+  (Decisions `55` and `56`).
 
 - **Wave 10B topological sketch/CDT routing, sub-16 ms incremental copper healing, local-LAN concurrent co-design, rolling-window phase HUD, and HDI via templates (`890`, `969`, `878`, `887`, `894`, `876`, `882`).**
   `TopologicalSketchRouter` unpacks unequal-pitch 16-net and 32-net BGA/connector

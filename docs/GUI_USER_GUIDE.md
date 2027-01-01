@@ -53,7 +53,7 @@ Extract the whole desktop ZIP. Keep the GUI, `hyperroute` router, `hyperroute-ai
 On first launch, **HyperRoute setup** has three steps. Select **Next** to advance or **Back** to review a choice.
 
 1. **Tools & Local AI** checks for KiCad 10 through `kicad-cli`, optional `ngspice`, local hardware and an installed model pack. **Run local self-test** needs an active pack. You can continue without one.
-2. **Your Project** offers **Open existing**, **Recent projects** and **Start a design**. The last option makes a working copy of the starter board. For EasyEDA, choose **Import project** and check `conversion_report.json` for missing parts or rules.
+2. **Your Project** offers **Open existing**, **Recent projects**, **Start a design**, and two state-verified resumable lessons (**Build Your First Board** in nine milestones and **Offline SPICE Quick-Start** on a bundled RC filter). Each lesson checks real local board, schematic, DRC, export, or `ngspice` evidence before advancing and resumes across restarts without network access. **Start a design** makes a working copy of the starter board. For EasyEDA, choose **Import project** and check `conversion_report.json` for missing parts or rules.
 3. **Agents & Editor Link** is optional. **Register plugin** sets up the KiCad IPC plugin. Enable the API in KiCad under **Preferences > Plugins**. Check the project folder. Select **Verify and copy configuration**. The wizard starts the local MCP server with Python 3.10 or later. It checks the compact tool list and calls a read-only tool. Only a successful check puts the JSON on the clipboard. Paste it into the local client. The wizard does not change the client files.
 
 Select **Finish** or **Open workspace**. **Skip** or `Esc` dismisses setup and the app remembers that choice. For one launch only, pass `--no-onboarding`. Reopen setup with **Setup Wizard...** in **All Options**.
@@ -167,7 +167,7 @@ Click a layer title to expand that tile. Step through adjacent layers with **<**
 
 ## 7. Set options and use presets
 
-Choose **All Options** in the header or **Customize Options...** in Quick Start. The **WORKSPACE** sidebar groups 443 GUI settings into ten categories. The CLI accepts 451 option names. Six negative forms such as `--no-wide-batch` and two aliases share settings with their primary flags.
+Choose **All Options** in the header or **Customize Options...** in Quick Start. The **WORKSPACE** sidebar groups 449 GUI settings into ten categories. The CLI accepts 457 option names. Six negative forms such as `--no-wide-batch` and two aliases share settings with their primary flags.
 
 ![All Options in the Dark theme showing Quick Start and Inputs](images/gui-guide/05-all-options-dark.png)
 
@@ -178,8 +178,8 @@ Choose **All Options** in the header or **Customize Options...** in Quick Start.
 | Quick Start & Inputs | Board paths, Prompt to PCB, plans, reports and diagnostics |
 | Routing & Search | Pitch, clearance, vias, negotiation, escape and incremental scope |
 | Diff Pairs & Length Match | Coupling, skew, delay, buses, guides and swaps |
-| Power Planes & Pours | Plane assignments, fanout, stitching and thermal relief |
-| Placement & Floorplan | Placement, region separation and floorplan approval |
+| Power Planes & Pours | Plane assignments, outer power-layer protection, fanout, stitching and thermal relief |
+| Placement & Floorplan | Placement, reference comparison (`--roles-from`), routability closure, decoupling span targets, region separation and floorplan approval |
 | Audits & Sign-Off | Preflight, board audits, signal integrity and EMC |
 | Thermal & DC | Current inference, temperature rise and DC analysis |
 | Fabrication & Release | Fabrication limits, Gerber, footprints and assembly |
@@ -324,9 +324,9 @@ Use this button to repeat tool detection, select another project or configure th
 
 ### Review a finding
 
-- Select **Copilot** or **Open copilot**. Check **Board tools only** or **Local model** and the selection. Enter a reference, net or question and select **Ask**. Use **Stop** or `Esc` to cancel and **Regenerate** to repeat the question.
+- Select **Copilot** or **Open copilot**. Check **Board tools only** or **Local model** and the selection. Enter a reference, net or question and select **Ask**, or select **Check selected net** to stream live tool-progress pills and verified net citations. Use **Stop** or `Esc` to cancel decoding and sandboxed `ngspice` runs while keeping completed verified tool outputs, and **Regenerate** to repeat the question.
 - For a selected IC, use **Attach Local Datasheet PDF...**. A copy and cited excerpts stay in the project. **Index Project Datasheets** scans the project root and `datasheets/`. Verify any cited pages. For a region, choose **Visual Lasso Critique** and drag a rectangle in Local Board.
-- In **Pre-flight coach**, use **? Explain** to inspect a finding. **Fix with Local AI** can preview a board-wide cleanup of unlocked orphan stubs or dangling vias. Check every removal. Other rules require manual review.
+- In **Pre-flight coach**, use **? Explain** to inspect a finding. Hovering **Fix** pre-computes a read-only Ghost Diff preview on a board copy and cancels automatically if the cursor moves or the board changes. Check every removal. Other rules require manual review.
 - Choose **Discard** or **Apply**. **Undo patch** needs the same applied revision. Use **Export Review Pack...** for evidence. Run KiCad DRC separately before sign-off.
 
 ---

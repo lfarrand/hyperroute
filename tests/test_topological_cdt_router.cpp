@@ -180,8 +180,8 @@ TEST_CASE("CDT closes the pin field without vias and relaxes shared bus cuts", "
         REQUIRE(read_kicad_pcb(pcb).arcs.size() == stats.arcs);
         if (const char* dir = std::getenv("KR_CDT_FIXTURES")) {
             const auto root = std::filesystem::path(dir);
-            std::ofstream(root / (bus ? "bus.kicad_pcb" : "field.kicad_pcb")) << pcb;
-            std::ofstream(root / (bus ? "bus-bare.kicad_pcb" : "field-bare.kicad_pcb")) << native(b, {});
+            std::ofstream(root / (bus ? "bus.kicad_pcb" : "field.kicad_pcb"), std::ios::binary) << pcb;
+            std::ofstream(root / (bus ? "bus-bare.kicad_pcb" : "field-bare.kicad_pcb"), std::ios::binary) << native(b, {});
         }
         for (int threads : {1, 4}) {
             opt.threads = threads;

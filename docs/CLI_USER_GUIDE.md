@@ -199,7 +199,7 @@ Incremental routing starts automatically when the DSN contains wiring. Use `--on
 
 ### Decide how to connect planes
 
-`--auto-planes` is opt-in. It can detect inner power or ground regions on boards with four or more layers and eligible `B.Cu` ground pours on two-layer boards. Use `--plane GND:In1.Cu` on a board with that layer to set or override the assignment. Check the filled islands and pad connections in KiCad.
+`--auto-planes` is opt-in. It can detect inner power or ground regions on boards with four or more layers and eligible `B.Cu` ground pours on two-layer boards. Use `--plane GND:In1.Cu` on a board with that layer to set or override the assignment. By default, the router protects inner layers of type `power` from automatic tracks and arcs, reports outer `power` layers in `notes`, and accepts `--protect-outer-power-layers` (or `"protect_outer_power_layers": true` and `"power_layer_allowlist"` in a routing plan) to protect outer power layers as well. Check the filled islands and pad connections in KiCad.
 
 `--plane-share` takes a radius in micrometres. Zero keeps dedicated vias. `--plane-solid-nets` takes a comma-separated list for solid pad connections. Check solderability before replacing thermal reliefs.
 
@@ -289,7 +289,7 @@ hyperroute --pcb-in board.kicad_pcb --place missing --place-only \
 
 `--place missing` selects unlocked parts outside the outline. `--place all` considers all unlocked parts. Add `--floorplan floorplan.json` for the same board. `--place-decoupling on` enables capacitor placement near supply pins. It defaults to off.
 
-`--place-only` skips routing and the thermal solve. The full loop allows four correction rounds by default. Check connector alignment and enclosure clearances.
+`--place-only` skips routing and the thermal solve. The full loop allows four correction rounds by default. Use `--roles-from reference.kicad_pcb --pcb-in candidate.kicad_pcb` to compare two legal placements with exact dual-LP HPWL bounds and KiCad 10.0.9 checks without modifying either board. Add opt-in `--place-closure` (with optional `--closure-prior FILE`, `--decap-hold-mm MM`, and `--decap-standoff-mm MM`) to run bounded UCB1 placement moves that close open connections with one routing round and KiCad 10.0.9 DRC verification. Check connector alignment and enclosure clearances.
 
 ---
 
@@ -607,7 +607,7 @@ See [No route](troubleshooting/no-route.md), [Open connection](troubleshooting/o
 
 `--variant-portfolio` runs the normal route and compares five variants. Inspect `variant_portfolio` in the report. All attempts share any time limit. Use a direct route. Do not combine it with a multi-run `--portfolio`, either pass rollback switch, pruning, parallel A*, global routing, bus lane ordering, plan execution, saving a plan, resume or wave replay.
 
-The parser and help for this edition list **451 option names** (449 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
+The parser and help for this edition list **457 option names** (455 long names plus `-h` and `-v`). Use `hyperroute --help` and the command-line reference in `README.md` for the complete option table. Record `--version` with reports. Review board data before sharing them.
 
 ### How images work on GitHub
 

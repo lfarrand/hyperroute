@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**1 January 2027 · Merge Train 32 Wave 10C-1 (7 completed items: 855, 856, 904, 913, 920, 961, and 973 -> 891 / 1,055 done; Phase DV items 1048–1055 and Decisions 55–56 added).** Wave 10C-1 advances the plan to **1,055 items** with **891 done** (`84.45%`) and **164 not done**: Phase CS items **855** exact dual-LP weighted HPWL placement lower bound, `--roles-from` fixed-role vs free-role A/B placement comparison under KiCad `10.0.9`, and finite-pose local group certifier (`include/kr/placement_compare.hpp`, `src/placement_compare.cpp`, `src/placement_lower_bound.cpp`, `src/placement_closure.cpp`) and **856** opt-in deterministic UCB1 bandit placement routability closure loop (`--place-closure`, `--closure-prior`, `--decap-hold-mm`, `--decap-standoff-mm`), dynamic decoupling hinge, and movable footprint-owned keepouts (`include/kr/placement_closure.hpp`, `src/placement_closure.cpp`, `src/place_route_loop.cpp`, `src/placement_io.cpp`, `2/2` incomplete base fixtures plus `closure-box` closed with `0` new KiCad `10.0.9` DRC violations and `1t == 4t` in [bench/sweeps/2027-01-01_item856-placement-closure/README.md](bench/sweeps/2027-01-01_item856-placement-closure/README.md)); Phase CX items **904** Option A (approved by Lee on `2027-01-01`) inner `power`-layer automatic routing protection by default, outer power-layer reporting in `notes`, plan `"power_layer_allowlist"` grants, and opt-in `--protect-outer-power-layers` (`include/kr/power_layer_route_guard.hpp`, `src/power_layer_route_guard.cpp`, `29/29` benchmark sessions byte-identical at `6,729/7,523` and `5,007,410,822` expansions with `0` new KiCad `10.0.9` DRC violations in [bench/sweeps/2027-01-01_item904-power-layer-guard/README.md](bench/sweeps/2027-01-01_item904-power-layer-guard/README.md)) and **913** resumable state-verified 9-step First-Board and offline RC-filter SPICE quick-start tutorials inside the setup wizard (`include/kr/gui_tutorial_engine.hpp`, `src/gui_tutorial_engine.cpp`, `src/gui_onboarding_wizard.cpp`, `0` network calls); Phase DA item **920** streaming `hyperroute-ai-worker` NDJSON token and live tool-progress pills, instant `Esc`/Stop cancellation preserving verified net-check citations and cancelling sandboxed `ngspice` (`include/kr/external_spice_adapter.hpp`, `src/external_spice_adapter.cpp`), and speculative hover Ghost Diff pre-computation (`src/ai_native_worker_main.cpp`, `src/gui_ai_worker.cpp`, `src/gui_local_ai_panel.cpp`, keeping Item `815` Ghost Review and Item `906` SPICE sandbox intact); Phase DE item **961** physical-noise-aware firmware activity and precision ADC quiet-window co-scheduler verified against native SPICE (`include/kr/adc_quiet_scheduler.hpp`, `src/adc_quiet_scheduler.cpp`, `>= 12 dB` sampling error reduction, `1t == 4t`); and Phase DH item **973** proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions, actuator safety, and fail-closed masking of unknown BSDL cells (`include/kr/boundary_scan_ict_proof.hpp`, `src/boundary_scan_ict_proof.cpp`, `src/bsdl.cpp`, `src/hw_fw_fpga_cosynth.cpp`). Also adds Lee's `2027-01-01` desktop UX audit items **1048 to 1055** (**Wave 73 / Phase DV**, `status: open`) plus **Decisions 55 and 56** (Altium-style default hotkeys, menus, and saturated layer palette with KiCad and HyperRoute Classic presets selectable; explicit off-by-default BYO-key frontier LLM adapter gated by consent and Item `893` redaction), opens `KR_CDT_FIXTURES` output files in binary mode for cross-platform LF parity in `tests/test_topological_cdt_router.cpp`, and synchronizes all six new CLI/GUI options (`--protect-outer-power-layers`, `--roles-from`, `--place-closure`, `--closure-prior`, `--decap-hold-mm`, `--decap-standoff-mm`) across `src/gui_options.cpp`, `docs/CLI_USER_GUIDE.md`/`.pdf` (`457` CLI options), and `docs/GUI_USER_GUIDE.md`/`.pdf` (`449` GUI settings).
+
 **1 January 2027 · Merge Train 32 Wave 10B (7 completed items: 876, 878, 882, 887, 890, 894, and 969 -> 884 / 1,047 done).** Wave 10B advances the plan to **1,047 items** with **884 done** (`84.43%`): Phase CV items **876** rolling-window dynamic differential phase checker and live four-bar in-canvas timing/phase routing HUD (`include/kr/phase_path.hpp`, `include/kr/dynamic_phase_hud.hpp`, `src/dynamic_phase_hud.cpp`, `<= 0.317 ms` max across `258` cursor previews `< 2 ms`, `1t == 4t`, `0` live KiCad `10.0.9` DRC violations), **878** deterministic multi-threaded incremental dynamic copper shape healing and per-instance voiding/thermal overrides (`include/kr/incremental_copper_healer.hpp`, `src/incremental_copper_healer.cpp`, `src/zone_sweep.hpp`, `2.7906 ms` median / `3.6053 ms` max across `162` four-worker updates on Apple M4 Pro `< 16 ms` in [bench/sweeps/2027-01-01_item878-incremental-copper-m4pro/README.md](bench/sweeps/2027-01-01_item878-incremental-copper-m4pro/README.md), exact item `848` full-refill parity, `0` live KiCad `10.0.9` DRC violations), **882** interactive multi-layer HDI via-structure templates (`HDI Auto`, `HDI Stack`, `HDI Stagger`, `VIPPO`, `HDI Pair`) and dynamic layer-pair switching constraints (`include/kr/hdi_via_templates.hpp`, `src/hdi_via_templates.cpp`, 8/10/12-layer HDI builds, single-step Undo/Redo, `0` live KiCad `10.0.9` DRC violations), and **887** opt-in local-LAN simultaneous multi-user co-routing and dynamic copper convergence (`include/kr/lan_corouting.hpp`, `src/lan_corouting.cpp`, `src/concurrent_lan_session.cpp`, `0` sockets by default under `[offline887]`, `127.0.0.1`/RFC1918 interface policy, live cursors, transactional locks, arbitrary arrival-order SHA-256 convergence, `0` live KiCad `10.0.9` DRC violations; multi-seat tests ran over authenticated encrypted TCP loopback); Phase CW items **890** topological Sketch Router unequal-pitch BGA unpack, crossover untangling, exact half-nm obstacle hug/weave, and branching multi-trunk Sketch Planner (`include/kr/topological_sketch_router.hpp`, `src/topological_sketch_router.cpp`, `src/scribble_trunk_router.cpp`, 16-net and 32-net breakout sketches, `1t == 4t`, `0` live KiCad `10.0.9` DRC violations) and **894** unified opt-in local-LAN concurrent Schematic + Constraint Matrix + PCB Layout session engine (`include/kr/lan_unified_codesign.hpp`, `src/lan_unified_codesign.cpp`, cross-domain conflict resolver, 10 mm strip concurrent per-region DFM, atomic multi-file save/rollback, `0` sockets by default, `0` live KiCad `10.0.9` ERC/DRC/parity violations; multi-seat tests ran over authenticated encrypted TCP loopback); and Phase DF item **969** opt-in Constrained Delaunay rubber-band topological autorouter and checked native KiCad arc realization (`--topological-cdt`, default OFF; `include/kr/topological_cdt_router.hpp`, `src/topological_cdt_router.cpp`, `2 -> 0` vias and `16` arcs with `0` KiCad `10.0.9` DRC violations on both `field` and `bus` fixtures, `6,729/7,523` retained and `3,145 -> 3,144` vias across the 29-board screen in [bench/sweeps/2027-01-01_item969-cdt-curvilinear/README.md](bench/sweeps/2027-01-01_item969-cdt-curvilinear/README.md), default sessions byte-identical; operating limit: native constant-radius arcs approximate Euler bends so curvature changes at arc joins). Synchronizes `--topological-cdt` across `src/gui_options.cpp`, `docs/CLI_USER_GUIDE.md`/`.pdf` (`451` CLI options), and `docs/GUI_USER_GUIDE.md`/`.pdf` (`443` GUI settings), and restores `test_native_checkpoint.cpp` teardrop-zone matching after item `862` plus Windows `KR_SOURCE_DIR` reproducibility in `test_gui_onboarding_wizard.cpp`.
 
 **1 January 2027 · Merge Train 32 Wave 10A (6 completed items: 852, 918, 960, 962, 971, and 982 -> 877 / 1,047 done, plus PR workflow concurrency).** Wave 10A advances the plan to **1,047 items** with **877 done** (`83.76%`): Phase CS item **852** read-only `--diagnose-opens` counterfactual copper-removal and first-successful repair-depth witness (`include/kr/diagnose_opens.hpp`, `src/diagnose_opens.cpp`, `bench/sweeps/2027-01-01_item852-open-diagnostics/README.md`, `29/29` default-off byte-identical sessions, live KiCad `10.0.9` DRC depth-1 `esp_prog` witness replay `0` new violations / `-1` unconnected); Phase CY item **918** Interactive Visual Design Time Machine and synchronized Before/After PCB and Schematic visual review (`include/kr/visual_time_machine.hpp`, `src/visual_time_machine.cpp`, `src/gui_visual_time_machine.hpp`, `src/gui_visual_time_machine.cpp`, `src/gui_app.hpp`, `src/gui_app.cpp`, atomic `replace_files` Restore/Undo/Redo, `0` external URLs, live `git_history_trace.py`); Phase DE items **960** hardware-firmware-FPGA pad-ownership proofs, lockstep CP-SAT co-synthesis (`CMSIS-SVD`, Zephyr `.dtsi`, Rust HAL, `XDC`/`LPF`/`PCF`), and native SPICE virtual-time HIL (`include/kr/hw_fw_fpga_cosynth.hpp`, `src/hw_fw_fpga_cosynth.cpp`, `66 mA -> 0 mA` shoot-through proved, `0` live KiCad `10.0.9` DRC/ERC/parity errors) and **962** fabrication-tolerant `.hrproof` layout certificates, single-fault safety barrier compiler, and standalone zero-dependency `hrproof-verify` kernel (`include/kr/hrproof.hpp`, `src/hrproof.cpp`, `src/hrproof_verify_main.cpp`, `src/hrproof_wide.hpp`, `992/992` tampered witnesses rejected); Phase DG item **971** bounded-damage-event spatial redundancy router and `.hrproof` v2 192-bit separation certifier (`include/kr/spatial_redundancy.hpp`, `src/spatial_redundancy.cpp`, `601` total kernel lines `< 2,000` LoC, `0` external DLLs, `8.6`–`32.2 ms` standalone verification, `0` live KiCad `10.0.9` DRC violations across all 6 routed boards); and Phase DJ item **982** desktop **Explain my detour** / **Explain my via** single-lift causal replay and 3-net priority-swap Ghost Diff preview (`include/kr/detour_via_explain.hpp`, `src/detour_via_explain.cpp`, `include/kr/gui_ghost_review.hpp`, `src/gui_ghost_review.cpp`, `0` live KiCad `10.0.9` DRC violations and exact SHA-256 Undo/Redo). Also adds top-level pull-request `concurrency:` auto-cancellation to all seven remaining PR-triggered GitHub workflows (`ci.yml`, `incremental-gate.yml`, `offline.yml`, `planner-gate.yml`, `quality.yml`, `release.yml`, `wave-replay.yml`), and synchronizes `--diagnose-opens` across `src/gui_options.cpp`, `docs/CLI_USER_GUIDE.md`/`.pdf` (`450` CLI options), and `docs/GUI_USER_GUIDE.md`/`.pdf` (`442` GUI settings).
@@ -63,15 +65,15 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 <!-- plan_graph: begin counts. Written by tools/plan_graph.py. Do not edit. -->
 
-- Items in the plan: 1047.
+- Items in the plan: 1055.
 
-- Done: 884.
+- Done: 891.
 
-- Not done: 163.
+- Not done: 164.
 
 - In progress: 45.
 
-- Open: 117.
+- Open: 118.
 
 - Blocked: 1.
 
@@ -2698,9 +2700,7 @@ Beside the waves: item 7 in a separate visible editor session.
     - **853** Crowded-source search reversal (--crowded-source), 100k-expansion mid-search two-sided reachability abort, and deterministic per-search memory cap (--search-mem-mb) (follows 294).
     <!-- 854 -->
     <!-- 855 -->
-    - **855** Exact dual-LP weighted HPWL placement lower bound, fixed-role A/B placement comparison, and finite-pose local group certifier (follows 300, 350, 509, 552, 786).
     <!-- 856 -->
-    - **856** Deterministic UCB1 bandit placement routability closure loop (--place-closure), dynamic decoupling hinge, and movable footprint-owned keepouts (follows 509, 551, 552, 855).
     <!-- 857 -->
     - **857** Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger (follows 598, 654, 817, 826, 840).
     <!-- 858 -->
@@ -2769,7 +2769,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 46. **Wave 46.** Kelvin v0.3.2 clean-room refresh parity: power-layer routing guard, live loopback GUI-attached MCP co-editing, hardened SPICE sandbox, View Only lock & rotated 2D viewport, daily editing ergonomics, per-layer routing directions, descriptive Undo & grouped missing-library repair, enclosure DFM matrix, build replay timeline, milestone tutorials, local Files/Git sidebar, multi-EDA keymaps, KiCad 11 schema preservation, and bidirectional Circuit JSON.
     <!-- 904 -->
-    - **904** Verify and enforce power-layer automatic routing protection across every automatic routing path (negotiation, endgame, repair, and escape) with zero silent signal routing on power-type layers (follows 17, 744).
     <!-- 905 -->
     - **905** Live loopback GUI-attached offline MCP co-editing protocol (if_revision concurrency, user_is_dragging lock, live here/person deltas, non-destructive canvas marks, named agent cursor + Follow, two-stage risky-edit guard, retained result_id slicing, and downward-only .hr-agent-policy cap) (follows 439, 785, 815, 861).
     <!-- 906 -->
@@ -2781,7 +2780,6 @@ Beside the waves: item 7 in a separate visible editor session.
     - **911** Enclosure Code-Mode manufacturing-process DFM rule matrix (FDM/SLA/SLS/CNC/Metal/Silicone/Molding), CNC internal-corner cutter-radius verification, and bought/existing STEP PCB-drift audit (follows 443, 694, 784, 867).
     <!-- 912 -->
     <!-- 913 -->
-    - **913** State-verified resumable in-GUI First-Board (9-step) and offline SPICE quick-start tutorials driven by verified design milestones (follows 287, 419, 420, 422, 437, 478, 790).
     <!-- 914 -->
     <!-- 915 -->
     <!-- 916 -->
@@ -2796,7 +2794,6 @@ Beside the waves: item 7 in a separate visible editor session.
 
 49. **Wave 49.** First-Class Local AI Polish & Unified UX Wave 3: streaming worker & hover pre-computation, split trusted/untrusted tokenization & context compaction, unified calm UI shell, visual candidate carousel & editable plans, actionable abstention quick-fill, and offline pack lifecycle / laptop awareness (queued after Merge Train 30 lands).
     <!-- 920 -->
-    - **920** Streaming hyperroute-ai-worker token and live tool-progress pills, instant Esc interrupt preserving verified tool outputs, and speculative hover Ghost Diff pre-computation (follows 620, 755, 812, 815, 819, 838).
     <!-- 921 -->
     - **921** Trusted/untrusted split chat-framing tokenization inside hyperroute-ai-worker and deterministic board-fact context compaction for long multi-turn sessions (follows 620, 755, 767, 812, 813, 840).
     <!-- 922 -->
@@ -2871,7 +2868,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 959 -->
     <!-- 960 -->
     <!-- 961 -->
-    - **961** Physical-noise-aware firmware activity and precision ADC sampling quiet-window co-scheduler against switching, PDN, and radio transients (follows 407, 635, 793, 898, 960).
     <!-- 962 -->
     <!-- 963 -->
     - **963** Verifiable Circuit Crates (.hrcrate + hr.lock) with Ed25519 signatures, 5-domain assume-guarantee SMT contracts, and shared-supply/return composition proofs (follows 507, 604, 657, 687, 840, 865, 895, 939, 959, 960).
@@ -2898,7 +2894,6 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 972 -->
     - **972** Autonomous bed-of-nails mechanical test fixture CAD, FEM load-deflection/MLCC-strain (<500 ue) clamp solver, and 100%-autorouted pogo carrier PCB compiler (follows 345, 610, 644, 645, 671, 675, 682, 694, 784, 828, 942).
     <!-- 973 -->
-    - **973** Proof-carrying IEEE 1149.1/1149.6 boundary-scan and ICT vector generator certifying contention-free drive transitions and back-drive safety (follows 610, 682, 960).
     <!-- 974 -->
     - **974** Zero-spin physics-verified alternate-part qualification, firmware-invariant field drop-in proofs, and multi-source co-footprint synthesizer (follows 407, 564, 639, 666, 685, 686, 687, 799, 802, 823, 867, 891, 896, 902, 944, 963).
     <!-- 975 -->
@@ -3053,6 +3048,24 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 1045 -->
     <!-- 1046 -->
     <!-- 1047 -->
+
+73. **Wave 73.** Unified desktop UX, GPU 2D renderer, Windows installer, and opt-in frontier LLM adapter.
+    <!-- 1048 -->
+    - **1048** Unified dockable multi-window workspace, split Schematic/2D/3D tabs, searchable multi-project sidebar, consolidated right inspector, and Altium-style default hotkeys, menus, and saturated layer palette (follows 785, 863, 867, 889).
+    <!-- 1049 -->
+    - **1049** G grid pitch popup, coordinate/grid status bar, right-sidebar Snap Options panel, anchored Copy/Paste ghost, align/layer-step shortcuts, bottom PCB layer tab strip, and cursor-anchored zoom (follows 785, 1048).
+    <!-- 1050 -->
+    - **1050** Ctrl+Click unselected segment drag with obstacle-stop clamping, Ctrl+Click 45-degree route auto-complete, Ctrl+W routing options popover, and live 45-degree pad/via entry glossing (follows 866, 876, 883, 890, 1048, 1049).
+    <!-- 1051 -->
+    - **1051** Live canvas polygon edge/vertex drag with incremental repour, Polygon Manager, reversible KiCad-safe Shelve/Unshelve Polygons, Board Shape from Selected Primitives, starter outline, and corner round/chamfer drag (follows 862, 878, 1048, 1049).
+    <!-- 1052 -->
+    - **1052** Altium-style solid green full-viewport crosshair cursor, Shift+S Single-Layer Greyscale Dim Mode keeping selected net lit across layers, Transparent 2D edit mode, and 8 dark schematic canvas themes (follows 785, 1048).
+    <!-- 1053 -->
+    - **1053** Retained batched/instanced GPU 2D board renderer (D3D11/Metal/GL3.3/Vulkan) for dense 10+ layer boards with < 16 ms drag start and < 1 ms zero-rebuild GPU layer switching (follows 785, 878, 1048).
+    <!-- 1054 -->
+    - **1054** Reproducible Windows installer (.msi/.exe) bundling GUI, CLI, AI worker, and libraries with Start Menu shortcuts, optional KiCad file associations, clean uninstaller, and signing/SBOM hooks (follows 137, 785, 1048).
+    <!-- 1055 -->
+    - **1055** Explicit off-by-default BYO-key frontier LLM adapter in the AI sidebar gated by user consent and item 893 outbound redaction, preserving item 286 offline default and verified Ghost Diff/DRC loop (follows 810, 829, 893, 920, 1021, 1048).
 
 <!-- plan_graph: end order -->
 

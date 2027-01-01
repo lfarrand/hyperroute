@@ -837,15 +837,15 @@ void Engineering::draw(GuiDocument& doc, GuiGhostReview* ghost, const std::funct
         if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <
             ImGui::GetWindowPos().x + ImGui::GetWindowWidth() - 3 * ImGui::GetFontSize()) ImGui::SameLine();
     };
-    const auto check = [&](int index) { if (submit) submit(index); else run(index); };
-    action("Check Switching Loop", [&] { check(0); });
+    const auto invoke = [&](int index) { if (submit) submit(index); else run(index); };
+    action("Check Switching Loop", [&] { invoke(0); });
     next("Check Return Splits");
-    action("Check Return Splits", [&] { check(1); });
-    action("Inspect Fanout", [&] { check(2); });
+    action("Check Return Splits", [&] { invoke(1); });
+    action("Inspect Fanout", [&] { invoke(2); });
     next("Explain Bottleneck");
-    action("Explain Bottleneck", [&] { check(3); });
+    action("Explain Bottleneck", [&] { invoke(3); });
     next("SPICE Slice");
-    action("SPICE Slice", [&] { check(4); });
+    action("SPICE Slice", [&] { invoke(4); });
     if (!result.empty()) {
         ImGui::TextWrapped("%s  /  %s", verified ? "VERIFIED BY SOLVER" : "REVIEW REQUIRED", tool.c_str());
         if (tool == tools[4]) {
