@@ -160,10 +160,22 @@ struct Channel {
 
     explicit Channel(CdtStats& s) : stats(s) {}
 
-    void shape(const Shape& s, int net, Nm floor) {
+    void shape(const Shape& s, int net, Nm floor, bool pad = false) {
+        // A terminal must have an exit. A polygon around its centre
+        // would disconnect it from every face outside the pad. Use
+        // one enclosing disk for the cut and the true shell for pulls.
+        if (pad && s.kind != Shape::Kind::Circle) {
+            auto box = s.bbox();
+            Vec2 centre{(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2};
+            Point p = point(centre);
+            Nm r = nm(norm(Vec2{box.x1, box.y1} - centre)) + 1;
+            radii[p] = std::max(radii[p], r);
+            floors[p] = std::max(floors[p], floor);
+        }
         auto add = [&](Vec2 a, Vec2 b, Nm radius) {
             Edge e = edge(point(a), point(b));
             shells.push_back({e, radius, net, floor});
+            if (pad && s.kind != Shape::Kind::Circle) return;
             for (Point p : {e.first, e.second}) {
                 radii[p] = std::max(radii[p], radius);
                 floors[p] = std::max(floors[p], floor);
@@ -395,6 +407,51 @@ struct Channel {
         return true;
     }
 
+    // At the mouth of a narrow bus, the straight approach can clip a
+    // corner pad. Extend the common span past the first and last cuts.
+    // Give the outside lanes more room to turn. Check every lane against
+    // the original cuts and all the new spans before accepting the fan.
+    bool fan(const Bands& knots, Bands& result) const {
+        if (lanes.size() < 2) return false;
+        Vec2 axis = unit(vec(lanes.front().end) - vec(lanes.front().start));
+        std::vector<Edge> gates;
+        for (Edge e : lanes.front().path) {
+            if (portals.at(e).users.size() == lanes.size() &&
+                std::abs(dot(axis, unit(vec(e.second) - vec(e.first)))) < 0.01)
+                gates.push_back(e);
+        }
+        if (gates.size() < 2) return false;
+        const auto& users = portals.at(gates.front()).users;
+        Bands trial;
+        for (Index i = 0; i < lanes.size(); ++i) {
+            const Lane& l = lanes[i];
+            auto knot = [&](Edge e) {
+                auto it = std::find(l.path.begin(), l.path.end(), e);
+                return vec(knots[i][1 + static_cast<Index>(it - l.path.begin())]);
+            };
+            Vec2 a = knot(gates.front()), z = knot(gates.back());
+            Vec2 side = vec(gates.front().second) - vec(gates.front().first);
+            Index rank = static_cast<Index>(std::find(users.begin(), users.end(), i) - users.begin());
+            if (dot(a - vec(l.start), side) < 0) rank = lanes.size() - 1 - rank;
+            if (dot(axis, z - a) <= 0 || dot(axis, vec(l.end) - vec(l.start)) <= 0) return false;
+            double pitch = (l.width + rules.gap(0, l.net + 1)) / 1000.0;
+            Vec2 advance = axis * (pitch * (2 + rank));
+            trial.push_back({l.start, point(a - advance), point(z + advance), l.end});
+        }
+        for (Index i = 0; i < lanes.size(); ++i) {
+            const auto& p = trial[i];
+            for (Index j = 1; j < p.size(); ++j)
+                if (p[j] == p[j - 1] || !clear(p[j - 1], p[j], i, trial)) return false;
+            Index j = 1;
+            for (auto [a, b] : lanes[i].path) {
+                while (j < p.size() && exact::crossing(p[j - 1], p[j], a, b) == exact::Crossing::Apart) ++j;
+                if (j == p.size()) return false;
+            }
+        }
+        result.swap(trial);
+        return true;
+    }
+
     bool tighten(Bands& bands) const {
         for (Index i = 0; i < lanes.size(); ++i) {
             auto& path = bands[i];
@@ -512,8 +569,9 @@ bool session_clear(const Channel& ch, const Board& b, RouteResult copy, const Ro
 bool commit(Channel& ch, const Board& b, RouteResult& r, const RouterOptions& opt, int layer) {
     if (!ch.build() || !ch.negotiate()) return false;
     ++ch.stats.realizations;
-    auto bands = ch.relax();
-    if (!ch.tighten(bands)) return false;
+    const auto knots = ch.relax();
+    auto bands = knots;
+    if (!ch.tighten(bands) && !ch.fan(knots, bands)) return false;
     for (double fraction : {0.42, 0.24, 0.12}) {
         RouteResult trial = r;
         bool ok = true;
@@ -553,40 +611,48 @@ CdtStats route_topological_cdt(const Board& b, RouteResult& r, const RouterOptio
     for (const auto& wire : b.fixed_wires) keep.locked_nets.insert(wire.net);
     for (const auto& via : b.fixed_vias) keep.locked_nets.insert(via.net);
     for (const auto& plane : b.planes) keep.locked_nets.insert(plane.net);
+    std::set<std::string> names;
+    for (const Net& net : b.nets) names.insert(net.name);
     std::map<int, std::vector<Lane>> groups;
     std::set<int> seen;
     for (int n : nets) {
         if (static_cast<Index>(n) >= b.nets.size() || !seen.insert(n).second) continue;
         const Net& net = b.nets[n];
         const NetRoute& old = r.nets[n];
+        std::string mate = net.name;
+        if (mate.ends_with("_P")) mate.back() = 'N';
+        else if (mate.ends_with("_N")) mate.back() = 'P';
+        else if (mate.ends_with('+')) mate.back() = '-';
+        else if (mate.ends_with('-')) mate.back() = '+';
+        if (mate != net.name && names.contains(mate)) continue;
         if (keep.locked_nets.contains(n) || keep.locked_net_names.contains(net.name) ||
             keep.diff_pair_nets.contains(n) || keep.tuned_nets.contains(n)) continue;
         if (net.pads.size() != 2 || old.connections != 1 || old.fanout || old.connections_existing ||
-            !old.arcs.empty() || !(net.width > 0 && net.width <= 1000000)) continue;
+            !old.arcs.empty() || !(net.width >= 0.001 && net.width <= 1000000) ||
+            !(net.min_width >= 0 && net.min_width <= 1000000)) continue;
         const auto& a = b.pads[net.pads[0]];
         const auto& z = b.pads[net.pads[1]];
         auto [start, end] = edge(point(a.pos), point(z.pos));
         if (start == end || (old.complete() && old.vias.empty() && length(old) <= norm(z.pos - a.pos))) continue;
+        const Nm width = static_cast<Nm>(std::ceil(std::max(net.width, net.min_width) * 1000));
         for (int l = 0; l < static_cast<int>(b.layers.size()); ++l)
-            if (a.on_layer(l) && z.on_layer(l)) {
-                groups[l].push_back({n, start, end, nm(std::max(net.width, net.min_width)), {}});
-                break;
-            }
+            if (a.on_layer(l) && z.on_layer(l)) groups[l].push_back({n, start, end, width, {}});
     }
 
     // Bound the local search. Try open connections and via detours first.
     // A failed group leaves all its input copper in place.
-    Index attempts = 0;
+    Index attempts = 0, scanned = 0;
+    std::set<int> committed;
     for (auto& [layer, lanes] : groups) {
         auto key = [&](const Lane& l) {
             const auto& old = r.nets[l.net];
-            return std::tuple{old.complete(), old.vias.empty(), l.start, l.net};
+            return std::tuple{old.complete(), old.vias.empty(), nm(norm(vec(l.start) - vec(l.end))), l.start, l.net};
         };
         std::sort(lanes.begin(), lanes.end(), [&](auto& a, auto& z) { return key(a) < key(z); });
         std::set<int> done;
         for (const Lane& seed : lanes) {
-            if (done.contains(seed.net)) continue;
-            if (++attempts > 16) return stats;
+            if (done.contains(seed.net) || committed.contains(seed.net)) continue;
+            if (++scanned > 64 || attempts == 16) return stats;
             Channel ch(stats);
             ch.rules.clearance = nm(margins.min_clearance_um + margins.clearance_margin_um);
             ch.rules.net_clearance.push_back(ch.rules.clearance);
@@ -595,7 +661,7 @@ CdtStats route_topological_cdt(const Board& b, RouteResult& r, const RouterOptio
             Box window;
             std::set<int> active;
             for (const Lane& l : lanes) {
-                if (done.contains(l.net) || norm(vec(seed.start) - vec(l.start)) > 3000 ||
+                if (committed.contains(l.net) || done.contains(l.net) || norm(vec(seed.start) - vec(l.start)) > 3000 ||
                     norm(vec(seed.end) - vec(l.end)) > 3000) continue;
                 ch.lanes.push_back(l);
                 active.insert(l.net);
@@ -605,34 +671,48 @@ CdtStats route_topological_cdt(const Board& b, RouteResult& r, const RouterOptio
                 }
                 if (ch.lanes.size() == 8) break;
             }
-            window = window.inflated(4000);
-            auto add = [&](const Shape& shape, int net, Nm gap, bool boundary) {
-                Box box = shape.bbox().inflated(1000);
-                if (boundary || (box.x0 <= window.x1 && box.x1 >= window.x0 &&
-                                 box.y0 <= window.y1 && box.y1 >= window.y0))
-                    ch.shape(shape, net, gap);
+            // Limit the mesh to the endpoint box plus a local margin.
+            // Include a whole boundary if the current board is small.
+            window = window.inflated(1500);
+            const bool local = b.pads.size() > 64;
+            auto add = [&](const Shape& shape, int net, Nm gap, bool pad = false) {
+                Box box = shape.bbox().inflated(500);
+                if (!local || (box.x0 <= window.x1 && box.x1 >= window.x0 &&
+                               box.y0 <= window.y1 && box.y1 >= window.y0))
+                    ch.shape(shape, net, gap, pad);
             };
             using Kind = detail::StaticItem::Kind;
             for (const auto& item : items)
                 if ((item.layer < 0 || item.layer == layer) && item.kind != Kind::ViaKeepout)
-                    add(item.shape, item.net, nm(item.clearance), item.kind == Kind::Edge);
+                    add(item.shape, item.net, nm(item.clearance), item.kind == Kind::Pad);
             for (int n = 0; n < static_cast<int>(b.nets.size()); ++n) {
                 if (active.contains(n)) continue;
                 const auto& nr = r.nets[n];
                 Nm gap = ch.rules.net_clearance[n + 1];
+                for (const auto& a : nr.arcs) {
+                    if (a.layer != layer) continue;
+                    KiCadArc arc;
+                    arc.start_um = a.start;
+                    arc.mid_um = a.mid;
+                    arc.end_um = a.end;
+                    arc.width_um = a.width;
+                    for (const auto& c : arc.chords(true))
+                        add(Shape::capsule(c.start_um, c.end_um, c.width_um / 2), n, gap);
+                }
                 for (const auto& v : nr.vias)
-                    add(Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), n, gap, false);
+                    add(Shape::circle(v.pos, b.vias[v.padstack].diameter / 2), n, gap);
                 for (const auto& w : nr.wires)
                     if (w.layer == layer)
                         for (Index k = 1; k < w.pts.size(); ++k)
-                            add(Shape::capsule(w.pts[k - 1], w.pts[k], w.width / 2), n, gap, false);
+                            add(Shape::capsule(w.pts[k - 1], w.pts[k], w.width / 2), n, gap);
             }
             done.insert(seed.net);
             if (ch.radii.size() > 320 || std::any_of(ch.radii.begin(), ch.radii.end(), [](auto& entry) {
                     auto [x, y] = entry.first;
                     return x < -1000000000 || x > 1000000000 || y < -1000000000 || y > 1000000000;
                 })) continue;
-            if (commit(ch, b, r, opt, layer)) done.insert(active.begin(), active.end());
+            ++attempts;
+            if (commit(ch, b, r, opt, layer)) committed.insert(active.begin(), active.end());
         }
     }
     return stats;
