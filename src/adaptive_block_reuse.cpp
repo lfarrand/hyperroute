@@ -2,6 +2,8 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/adaptive_block_reuse.hpp"
 
+#include "kr/stackup_profile_binder.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <future>
@@ -11,25 +13,35 @@
 #include <sstream>
 #include <set>
 #include <stdexcept>
+#include <tuple>
 #include <utility>
 
 namespace kr::reuse {
 namespace {
 using Ring = std::vector<Vec2>;
 
+// A standalone board has no project file. Apply KiCad 10.0.9 defaults
+// before synthesis, even when the fabricator permits smaller features.
+constexpr double track_floor = 200, clearance_floor = 200, edge_floor = 500;
+constexpr double drill_floor = 300, annulus_floor = 100;
+
 void require(bool condition, const std::string& reason) {
     if (!condition) throw std::invalid_argument(reason);
 }
 
 bool positive(double x) { return std::isfinite(x) && x > 0; }
-bool valid(Vec2 p) { return std::abs(p.x) < 1e9 && std::abs(p.y) < 1e9; }
+bool floor_value(double x) { return std::isfinite(x) && x >= 0; }
+bool on_grid(double x) { return std::abs(x) < 1e6 && x == std::round(x * 1000) / 1000; }
+bool identifier(const std::string& s) {
+    return !s.empty() && std::ranges::all_of(s, [](unsigned char c) { return c > 32 && c < 127; });
+}
 
 void check_path(const Ring& p, bool closed) {
     require(p.size() >= (closed ? 3u : 2u), "too few vertices");
     double area = 0;
     for (std::size_t i = 0; i < p.size(); ++i) {
         const auto a = p[i], b = p[(i + 1) % p.size()];
-        require(valid(a), "invalid coordinate");
+        require(on_grid(a.x) && on_grid(a.y), "coordinate outside KiCad nanometre grid");
         if (!closed && i + 1 == p.size()) break;
         require(norm(b - a) > kZeroGap, "zero-length edge");
         if (i || closed) {
@@ -60,15 +72,23 @@ void check_mapping(const Contract& expected, const Layout& l) {
     std::set<std::pair<std::string, std::string>> pads;
     std::map<std::string, std::string> footprints;
     for (const auto& [name, r] : l.routes) {
-        require(expected.contains(name) && !r.net.empty() && nets.insert(r.net).second, "net bijection");
-        require(expected.at(name) == std::pair{r.pads[0].pin, r.pads[1].pin}, "pin assignment");
+        require(expected.contains(name) && identifier(r.net) && nets.insert(r.net).second, "net bijection " + name);
+        require(expected.at(name) == std::pair{r.pads[0].pin, r.pads[1].pin}, "pin assignment " + name);
         for (const auto& pad : r.pads) {
-            require(!pad.ref.empty() && !pad.number.empty() && !pad.footprint.empty() &&
+            require(identifier(pad.ref) && identifier(pad.number) && identifier(pad.footprint) &&
                     pads.emplace(pad.ref, pad.number).second && positive(pad.diameter_um) &&
-                    footprints.emplace(pad.ref, pad.footprint).first->second == pad.footprint, "physical pad");
+                    on_grid(pad.diameter_um) && on_grid(pad.drill_um) && floor_value(pad.drill_um) &&
+                    (pad.drill_um == 0 || (pad.drill_um >= drill_floor &&
+                     pad.diameter_um >= pad.drill_um + 2 * annulus_floor)) &&
+                    footprints.emplace(pad.ref, pad.footprint).first->second == pad.footprint, "physical pad " + name);
         }
         check_path(r.path, false);
     }
+}
+
+void margin(Qualification& row, const std::string& key, double slack) {
+    auto [it, fresh] = row.margins_um.emplace(key, slack);
+    if (!fresh) it->second = std::min(it->second, slack);
 }
 
 void check_copper(const Block& block, const Layout& l, Qualification& row) {
@@ -78,17 +98,20 @@ void check_copper(const Block& block, const Layout& l, Qualification& row) {
         const auto& p = r.path;
         auto add = [&](Vec2 a, Vec2 b, double radius) {
             const Shape shape = Shape::capsule(a, b, radius);
-            if (!point_in_polygon(a, l.outline) || rim(a, b, l.outline) < radius + block.edge_um)
-                row.failures.push_back(name + " outline");
-            for (const auto& hole : l.cutouts)
-                if (dist_segment_shape(a, b, Shape::polygon(hole)) < radius + block.edge_um)
-                    row.failures.push_back(name + " cutout");
-            for (const auto& keepout : l.keepouts)
-                if (dist_segment_shape(a, b, Shape::polygon(keepout)) < radius + block.clearance_um)
-                    row.failures.push_back(name + " keepout");
+            const double d = rim(a, b, l.outline);
+            const bool inside = point_in_polygon(a, l.outline) && point_in_polygon(b, l.outline);
+            margin(row, name + " outline", (inside ? d : -d) - radius - block.edge_um);
+            auto obstacles = [&](const auto& rings, const char* kind, double floor) {
+                for (std::size_t i = 0; i < rings.size(); ++i)
+                    margin(row, name + kind + std::to_string(i),
+                           dist_segment_shape(a, b, Shape::polygon(rings[i])) - radius - floor);
+            };
+            obstacles(l.cutouts, " cutout ", block.edge_um);
+            obstacles(l.keepouts, " keepout ", block.clearance_um);
             for (const auto& [other, s] : copper)
-                if (other != name && dist_shape_shape(shape, s) + kZeroGap < block.clearance_um)
-                    row.failures.push_back(name + " clearance " + other);
+                if (other != name)
+                    margin(row, name + " clearance " + other,
+                           dist_segment_segment(a, b, s.a, s.b) - (radius + s.r + block.clearance_um));
             copper.emplace_back(name, shape);
         };
         for (std::size_t i = 1; i < p.size(); ++i) add(p[i - 1], p[i], m.width_um / 2);
@@ -100,9 +123,11 @@ void check_copper(const Block& block, const Layout& l, Qualification& row) {
 void adapt(const Block& block, const Link& link, const Layout& l,
            const ImpedanceSynthesizer& solver, Qualification& row) {
     StackupTrace trace{l.region, l.layer, l.geometry, block.frequency_hz};
-    trace = solver.synthesize(trace, SynthesisAxis::Width, link.single_ohm, l.min_width_um, l.max_width_um);
-    // Quantise dimensions before solving again so the tested widths survive a native save.
-    trace.width_um = std::clamp(std::round(trace.width_um * 1000) / 1000, l.min_width_um, l.max_width_um);
+    const double floor = std::max({link.min_width_um, l.min_width_um, track_floor});
+    require(floor <= l.max_width_um, "width below fabrication floor");
+    trace.width_um = floor == l.max_width_um ? floor :
+        solver.synthesize(trace, SynthesisAxis::Width, link.single_ohm, floor, l.max_width_um).width_um;
+    trace.width_um = detail::round_profile_dimension(trace.width_um, l.grid_um, floor, l.max_width_um);
     auto estimate = solver.solve(trace);
     const double uncoupled_ps_per_mm = estimate.delay.ps_per_mm;
     double coupled_um = 0;
@@ -121,23 +146,38 @@ void adapt(const Block& block, const Link& link, const Layout& l,
         require(std::abs(dot(n, b[1] - b[0])) <= kZeroGap &&
                 dot(u, b[1] - a[0]) > 0 && dot(u, b[0] - a[0]) < length &&
                 dot(u, b[1] - b[0]) > 0, "pair not parallel and overlapping");
-        coupled_um = std::min(length, dot(u, b[1] - a[0])) - std::max(0., dot(u, b[0] - a[0]));
         trace.differential = true;
         const double pitch = dot(n, b[0] - a[0]);
-        const auto ideal = solver.synthesize(trace, SynthesisAxis::Spacing, link.differential_ohm,
-                                             block.clearance_um, l.max_gap_um);
         if (l.movable_mates) {
-            const double target = std::round(ideal.spacing_um * 1000) / 1000 + trace.width_um;
+            const double gap = block.clearance_um == l.max_gap_um ? l.max_gap_um :
+                solver.synthesize(trace, SynthesisAxis::Spacing, link.differential_ohm,
+                                  block.clearance_um, l.max_gap_um).spacing_um;
+            const double target = trace.width_um +
+                detail::round_profile_dimension(gap, l.grid_um, block.clearance_um, l.max_gap_um);
             const Vec2 shift = n * (std::copysign(target, pitch) - pitch);
-            for (auto& point : b) point = point + shift;
+            for (auto& point : b) {
+                point.x = std::round((point.x + shift.x) * 1000) / 1000;
+                point.y = std::round((point.y + shift.y) * 1000) / 1000;
+            }
+            check_path(b, false);
+            require(std::abs(dot(n, b[1] - b[0])) <= kZeroGap, "rounded pair not parallel");
         }
+        // The exported centre lines determine both the coupling and the delay.
+        coupled_um = std::min(length, dot(u, b[1] - a[0])) - std::max(0., dot(u, b[0] - a[0]));
         trace.spacing_um = std::abs(dot(n, b[0] - a[0])) - trace.width_um;
-        require(trace.spacing_um > 0 && trace.spacing_um <= l.max_gap_um + kZeroGap, "invalid physical gap");
+        require(coupled_um > 0 && positive(trace.spacing_um), "invalid physical gap");
+        margin(row, link.primary.name + " minimum gap", trace.spacing_um - block.clearance_um);
+        margin(row, link.primary.name + " maximum gap", l.max_gap_um - trace.spacing_um);
         estimate = solver.solve(trace);
     }
     auto measure = [&](Measurement& m) {
         m.width_um = trace.width_um;
+        margin(row, m.adapted.net + " minimum width", trace.width_um - floor);
+        margin(row, m.adapted.net + " maximum width", l.max_width_um - trace.width_um);
         m.gap_um = trace.spacing_um;
+        m.paired = second != nullptr;
+        m.single_ps_per_mm = uncoupled_ps_per_mm;
+        m.pair_ps_per_mm = second ? estimate.delay.ps_per_mm : 0;
         m.single_delta_ohm = single;
         m.pair_delta_ohm = second ? estimate.impedance_ohm - link.differential_ohm : 0;
         const auto& p = m.adapted.path;
@@ -148,22 +188,152 @@ void adapt(const Block& block, const Link& link, const Layout& l,
                       std::max(0., length_um - coupled_um) * uncoupled_ps_per_mm) / 1000;
         m.delay_margin_ps = link.max_delay_ps - m.delay_ps;
         if (!positive(m.delay_ps) || m.delay_margin_ps < 0) row.failures.push_back(m.adapted.net + " delay");
-        if (!(std::abs(single) <= link.tolerance_ohm && std::abs(m.pair_delta_ohm) <= link.tolerance_ohm))
-            row.failures.push_back(m.adapted.net + " impedance");
+        m.single_margin_ohm = link.tolerance_ohm - std::abs(single);
+        m.pair_margin_ohm = link.tolerance_ohm - std::abs(m.pair_delta_ohm);
+        if (m.single_margin_ohm < 0) row.failures.push_back(m.adapted.net + " single impedance");
+        if (second && m.pair_margin_ohm < 0) row.failures.push_back(m.adapted.net + " pair impedance");
     };
     measure(first);
     if (second) {
         measure(*second);
+        first.skew_ps = second->skew_ps = std::abs(first.delay_ps - second->delay_ps);
         first.skew_margin_ps = second->skew_margin_ps =
-            link.max_skew_ps - std::abs(first.delay_ps - second->delay_ps);
+            link.max_skew_ps - first.skew_ps;
         if (first.skew_margin_ps < 0) row.failures.push_back(link.primary.name + " skew");
     }
 }
 
-Qualification evaluate(const Block& block, const Contract& pins, const Layout& l) {
+// Keep the physical net and terminal sets closed. In particular, do not
+// manufacture a ground pin when the schematic has no return connection.
+std::string export_board(const Block& block, const Layout& l, const Qualification& row) {
+    auto board = l.stackup.to_kicad_pcb(l.region);
+    board.erase(board.rfind(')'));
+    const bool back = l.layer == "B.Cu";
+    const std::string side = back ? "B" : "F";
+    board.insert(board.find("(1 \"F.Mask\""), "(25 \"Edge.Cuts\" user) (5 \"F.SilkS\" user) (7 \"B.SilkS\" user) ");
+    std::ostringstream out;
+    out.imbue(std::locale::classic());
+    out << board << std::fixed << std::setprecision(6);
+    auto point = [&](Vec2 p) { out << p.x / 1000 << ' ' << p.y / 1000; };
+    auto edge = [&](const Ring& ring) {
+        auto prev = ring.back();
+        for (auto p : ring) {
+            out << "(gr_line (start ";
+            point(prev);
+            out << ") (end ";
+            point(p);
+            out << ") (stroke (width 0.05) (type default)) (layer \"Edge.Cuts\"))\n";
+            prev = p;
+        }
+    };
+    edge(l.outline);
+    for (const auto& hole : l.cutouts) edge(hole);
+    auto polygon = [&](const Ring& ring) {
+        out << " (polygon (pts";
+        for (auto p : ring) {
+            out << " (xy ";
+            point(p);
+            out << ")";
+        }
+        out << ")))\n";
+    };
+    for (const auto& keepout : l.keepouts) {
+        out << "(zone (net 0) (net_name \"\") (layer " << quote_kicad_string(l.layer)
+            << ") (hatch edge 0.5) (keepout (tracks not_allowed) (vias not_allowed)"
+               " (pads not_allowed) (copperpour not_allowed) (footprints allowed))";
+        polygon(keepout);
+    }
+
+    using Land = std::tuple<Pad, Vec2, std::string>;
+    std::map<std::string, std::vector<Land>> footprints;
+    int id = 0, plane = 0;
+    std::string plane_name;
+    for (const auto& [_, m] : row.nets) {
+        const auto& r = m.adapted;
+        const auto net = std::to_string(++id);
+        if (m.reference) {
+            plane = id;
+            plane_name = r.net;
+        }
+        out << "(net " << net << " " << quote_kicad_string(r.net) << ")\n";
+        for (int i = 0; i < 2; ++i)
+            footprints[r.pads[i].ref].emplace_back(r.pads[i], i ? r.path.back() : r.path.front(),
+                                                   net + " " + quote_kicad_string(r.net));
+        for (std::size_t j = 1; j < r.path.size(); ++j) {
+            out << "(segment (start ";
+            point(r.path[j - 1]);
+            out << ") (end ";
+            point(r.path[j]);
+            out << ") (width " << m.width_um / 1000 << ") (layer " << quote_kicad_string(l.layer)
+                << ") (net " << net << "))\n";
+        }
+    }
+    for (const auto& foil : l.stackup.regions.at(l.region).foils) {
+        if (!foil.reference_plane) continue;
+        out << "(zone (net " << plane << ") (net_name " << quote_kicad_string(plane_name)
+            << ") (layer " << quote_kicad_string(foil.layer) << ") (hatch edge 0.5)"
+            << " (connect_pads yes (clearance " << block.clearance_um / 1000 << ")) (min_thickness "
+            << std::max(l.min_width_um, track_floor) / 1000 << ") (fill yes (thermal_gap 0.3) (thermal_bridge_width 0.3)"
+               " (island_removal_mode 1))";
+        polygon(l.outline);
+    }
+    for (const auto& [ref, pads] : footprints) {
+        const auto origin = std::get<1>(pads.front());
+        out << "(footprint " << quote_kicad_string(std::get<0>(pads.front()).footprint)
+            << " (layer \"" << side << ".Cu\") (at ";
+        point(origin);
+        out << ") (property \"Reference\" " << quote_kicad_string(ref)
+            << " (at 0 0) (layer \"" << side << ".SilkS\") (hide yes)) (attr smd)\n";
+        for (const auto& [pad, p, net] : pads) {
+            const bool plated = pad.drill_um > 0;
+            require(plated || l.layer == side + ".Cu", "inner route needs plated terminals");
+            out << "(pad " << quote_kicad_string(pad.number) << (plated ? " thru_hole" : " smd")
+                << " circle (at ";
+            point(p - origin);
+            out << ") (size " << pad.diameter_um / 1000 << " " << pad.diameter_um / 1000 << ")";
+            if (plated) out << " (drill " << pad.drill_um / 1000 << ") (layers \"*.Cu\" \"*.Mask\")";
+            else out << " (layers \"" << side << ".Cu\" \"" << side << ".Mask\")";
+            out << " (net " << net << "))\n";
+        }
+        out << ")\n";
+    }
+
+    const auto text = out.str() + ")\n";
+    const auto pcb = read_kicad_pcb(text);
+    std::map<std::pair<std::string, std::string>, const KiCadPad*> terminals;
+    for (const auto& fp : pcb.footprints)
+        for (const auto& pad : fp.pads)
+            require(terminals.emplace(std::pair{fp.reference, pad.pad_number}, &pad).second, "duplicate land");
+    std::size_t segment = 0;
+    for (const auto& [name, m] : row.nets) {
+        const auto& route = m.adapted;
+        for (const auto& pad : route.pads) {
+            const auto entry = terminals.extract({pad.ref, pad.number});
+            const auto pos = &pad == &route.pads.front() ? route.path.front() : route.path.back();
+            require(entry && entry.mapped()->net_name == route.net && entry.mapped()->on_layer(l.layer) &&
+                    norm(entry.mapped()->position_um - pos) < kZeroGap, "reloaded terminal " + name);
+        }
+        for (std::size_t i = 1; i < route.path.size(); ++i) {
+            require(segment < pcb.segments.size(), "missing copper " + name);
+            const auto& s = pcb.segments[segment++];
+            require(s.net_name == route.net && s.layer == l.layer && std::abs(s.width_um - m.width_um) < kZeroGap &&
+                    norm(s.start_um - route.path[i - 1]) < kZeroGap && norm(s.end_um - route.path[i]) < kZeroGap,
+                    "reloaded copper " + name);
+        }
+    }
+    require(terminals.empty() && segment == pcb.segments.size(), "extra copper");
+    return text;
+}
+
+Qualification evaluate(Block block, const Contract& pins, const Layout& l) {
     Qualification row;
     try {
         check_mapping(pins, l);
+        require(floor_value(l.min_edge_um) && floor_value(l.min_clearance_um) &&
+                positive(l.grid_um) && positive(l.min_width_um) && l.min_width_um <= l.max_width_um &&
+                positive(l.max_width_um) && positive(l.max_gap_um), "invalid fabrication limits");
+        block.clearance_um = std::max({block.clearance_um, l.min_clearance_um, clearance_floor});
+        block.edge_um = std::max({block.edge_um, l.min_edge_um, edge_floor});
         check_path(l.outline, true);
         for (const auto& ring : l.keepouts) check_path(ring, true);
         for (const auto& hole : l.cutouts) {
@@ -181,8 +351,29 @@ Qualification evaluate(const Block& block, const Contract& pins, const Layout& l
         const ImpedanceSynthesizer solver(l.stackup);
         require(l.stackup.regions.contains(l.region), "missing stackup region");
         row.layers = l.stackup.regions.at(l.region).foils.size();
-        for (const auto& link : block.links) adapt(block, link, l, solver, row);
+        if (block.reference) {
+            auto& m = row.nets[block.reference->name];
+            m.reference = true;
+            m.adapted = l.routes.at(block.reference->name);
+            for (const auto& pad : m.adapted.pads) require(pad.drill_um > 0, "unplated return");
+            const double floor = std::max(l.min_width_um, track_floor);
+            const double width = std::ceil(floor / l.grid_um) * l.grid_um;
+            m.width_um = detail::round_profile_dimension(width, l.grid_um, floor, l.max_width_um);
+            margin(row, m.adapted.net + " minimum width", m.width_um - floor);
+        }
+        for (const auto& link : block.links) {
+            try {
+                adapt(block, link, l, solver, row);
+            } catch (const std::invalid_argument& e) {
+                row.nets.erase(link.primary.name);
+                if (link.mate) row.nets.erase(link.mate->name);
+                row.failures.push_back(link.primary.name + " adaptation: " + e.what());
+            }
+        }
         check_copper(block, l, row);
+        for (const auto& [key, slack] : row.margins_um)
+            if (slack < 0) row.failures.push_back(key);
+        if (row.failures.empty()) row.board_text = export_board(block, l, row);
     } catch (const std::invalid_argument& e) {
         row.failures.emplace_back(e.what());
     }
@@ -196,18 +387,19 @@ Matrix qualify(const Block& block, const std::vector<Layout>& layouts, unsigned 
     Contract pins;
     std::set<std::string> used;
     auto append = [&](const Net& net) {
-        require(!net.name.empty() && !net.source.empty() && !net.sink.empty() &&
+        require(identifier(net.name) && identifier(net.source) && identifier(net.sink) &&
                 used.insert(net.source).second && used.insert(net.sink).second &&
                 pins.emplace(net.name, std::pair{net.source, net.sink}).second, "logical bijection");
     };
     for (const auto& link : block.links) {
-        require(positive(link.single_ohm) && positive(link.max_delay_ps) &&
+        require(floor_value(link.min_width_um) && positive(link.single_ohm) && positive(link.max_delay_ps) &&
                 std::isfinite(link.tolerance_ohm) && link.tolerance_ohm >= 0 &&
                 (!link.mate || (positive(link.differential_ohm) && std::isfinite(link.max_skew_ps) &&
                                 link.max_skew_ps >= 0)), "invalid electrical limits");
         append(link.primary);
         if (link.mate) append(*link.mate);
     }
+    if (block.reference) append(*block.reference);
     Matrix result;
     std::vector<Qualification*> rows;
     for (const auto& l : layouts) {
@@ -244,17 +436,32 @@ std::string format_matrix(const Matrix& matrix) {
     std::ostringstream out;
     out.imbue(std::locale::classic());
     out << std::setprecision(std::numeric_limits<double>::max_digits10)
-        << "layout\tresult\tlayers\tlogical\tphysical\twidth_um\tgap_um\tsingle_delta_ohm\tpair_delta_ohm"
-           "\tdelay_ps\tdelay_margin_ps\tskew_margin_ps\tfailure\n";
+        << "layout\tresult\tlayers\tlogical\tphysical\tcheck\tvalue\tmargin\tunit\tstatus\n";
     for (const auto& [layout, row] : matrix) {
         const auto prefix = cell(layout) + (row.pass() ? "\tPASS\t" : "\tFAIL\t") + std::to_string(row.layers);
         for (const auto& [net, m] : row.nets) {
-            out << prefix << '\t' << cell(net) << '\t' << cell(m.adapted.net) << '\t' << m.width_um << '\t'
-                << m.gap_um << '\t' << m.single_delta_ohm << '\t' << m.pair_delta_ohm << '\t' << m.delay_ps
-                << '\t' << m.delay_margin_ps << '\t' << m.skew_margin_ps << "\t\n";
+            const auto key = prefix + '\t' + cell(net) + '\t' + cell(m.adapted.net) + '\t';
+            auto value = [&](const char* check, double x, const char* unit, std::optional<double> slack = {}) {
+                out << key << check << '\t' << x << '\t';
+                if (slack) out << *slack;
+                out << '\t' << unit << '\t' << (slack && *slack < 0 ? "FAIL" : "PASS") << '\n';
+            };
+            value("width", m.width_um, "um");
+            if (m.reference) continue;
+            value("single rate", m.single_ps_per_mm, "ps/mm");
+            value("single impedance delta", m.single_delta_ohm, "ohm", m.single_margin_ohm);
+            value("delay", m.delay_ps, "ps", m.delay_margin_ps);
+            if (m.paired) {
+                value("gap", m.gap_um, "um");
+                value("pair rate", m.pair_ps_per_mm, "ps/mm");
+                value("pair impedance delta", m.pair_delta_ohm, "ohm", m.pair_margin_ohm);
+                value("skew", m.skew_ps, "ps", m.skew_margin_ps);
+            }
         }
+        for (const auto& [key, slack] : row.margins_um)
+            out << prefix << "\t\t\t" << cell(key) << "\t\t" << slack << "\tum\t" << (slack < 0 ? "FAIL" : "PASS") << '\n';
         for (const auto& failure : row.failures)
-            out << prefix << "\t\t\t\t\t\t\t\t\t\t" << cell(failure) << '\n';
+            out << prefix << "\t\t\t" << cell(failure) << "\t\t\t\tFAIL\n";
     }
     return out.str();
 }
