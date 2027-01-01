@@ -167,8 +167,8 @@ TEST_CASE("Reciprocity sensitivities match independent two-port shunt and eigenf
     };
     const auto radius = verify_radius(m, d, {0.02, 0.002}, 1e-5, 1e-4, replay);
     REQUIRE(replays == 4);
-    REQUIRE_THROWS(verify_radius(m, d, radius, 0, 1e-4, replay));
-    REQUIRE_THROWS(verify_radius(m, d, radius, 1e-5, 0, replay));
+    REQUIRE_THROWS(verify_radius(m, d, radius.limits(), 0, 1e-4, replay));
+    REQUIRE_THROWS(verify_radius(m, d, radius.limits(), 1e-5, 0, replay));
     const auto tuned = tune(m, d, radius, 0.001, 0.0001);
     REQUIRE(std::abs(tuned.s[0][0] - solve(4.001, 0.0101).sample.s[0][0]) < 1e-7);
     REQUIRE_THROWS_AS(tune(m, d, radius, 0.02, 0.001), std::out_of_range);

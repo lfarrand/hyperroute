@@ -58,6 +58,10 @@ struct Em3dVerification {
 // The adapter must change only the mesh. Both calls receive the same validated cutout bytes.
 using Em3dSolver = std::function<Em3dRun(std::string_view cutout_json, Em3dMesh, const Em3dCheck&)>;
 
+// Audit one mesh before an Optimetrics objective reads its samples.
+// Return an empty list if the run passes all single-mesh checks.
+std::vector<std::string> audit_em3d_run(const Em3dRun&, const Em3dCheck&, const std::vector<std::string>& ports);
+
 Em3dVerification verify_em3d(std::string_view kicad_pcb, const Em3dCutout& cutout,
                              Em3dCheck check, const Em3dSolver& solve);
 

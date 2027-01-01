@@ -293,14 +293,7 @@ void render(Em3dVerification& report, const Em3dCheck& check, std::string_view p
     report.html = html.str();
 }
 
-}  // namespace
-
-Em3dVerification verify_em3d(std::string_view kicad_pcb, const Em3dCutout& cutout,
-                             Em3dCheck check, const Em3dSolver& solve) {
-    Em3dVerification report;
-    auto& errors = report.diagnostics;
-    Level coarse, fine;
-    std::string package;
+void check_limits(const Em3dCheck& check, Errors& errors) {
     if (blank(check.metric)) errors.emplace_back("missing target metric");
     if (!nonnegative(check.relative_tolerance)) errors.emplace_back("invalid relative tolerance");
     if (!nonnegative(check.scattering_tolerance) || check.scattering_tolerance >= 1)
@@ -308,6 +301,26 @@ Em3dVerification verify_em3d(std::string_view kicad_pcb, const Em3dCutout& cutou
     if (check.max_end_energy_fraction &&
         (!nonnegative(*check.max_end_energy_fraction) || *check.max_end_energy_fraction >= 1))
         errors.emplace_back("invalid end-energy limit");
+}
+
+}  // namespace
+
+std::vector<std::string> audit_em3d_run(const Em3dRun& run, const Em3dCheck& check,
+                                        const std::vector<std::string>& ports) {
+    Errors errors;
+    check_limits(check, errors);
+    if (ports.empty()) errors.emplace_back("missing cutout ports");
+    if (errors.empty()) check_run(run, check, ports, "", errors);
+    return errors;
+}
+
+Em3dVerification verify_em3d(std::string_view kicad_pcb, const Em3dCutout& cutout,
+                             Em3dCheck check, const Em3dSolver& solve) {
+    Em3dVerification report;
+    auto& errors = report.diagnostics;
+    Level coarse, fine;
+    std::string package;
+    check_limits(check, errors);
     if (!solve) errors.emplace_back("missing solver");
     std::string stage = "cutout: ";
     try {
