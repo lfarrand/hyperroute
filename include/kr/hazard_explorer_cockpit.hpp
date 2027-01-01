@@ -5,6 +5,8 @@
 #include "kr/gui_hazard_explorer.hpp"
 #include "kr/finding_order.hpp"
 
+#include <string_view>
+
 namespace kr {
 struct GuiDesign;
 struct ZFinding;

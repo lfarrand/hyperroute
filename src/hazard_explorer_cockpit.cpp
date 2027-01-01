@@ -162,8 +162,8 @@ void Reports::append_to(Revision& revision) const {
         bounds.add(b);
         const double radius = f.units == "mm" ? 1000 : f.units == "um" ? 1 : 0;
         bounds = bounds.inflated(std::max(100., radius * std::abs(f.limit.value_or(0))));
-        const auto code = f.code.empty() ? "Unclassified" : f.code;
-        const auto rule = label(domain) + "/" + code;
+        const auto& code = f.code.empty() ? f.check : f.code;
+        const auto rule = code.empty() ? label(domain) : label(domain) + "/" + code;
         revision.rules.try_emplace(rule, Rule{rule, {}});
         const auto id = key({rule, f.check, f.object, f.other, f.reference, f.pad, f.net, f.layer,
                              f.position_um ? number(a.x) : "", number(a.y), number(b.x), number(b.y)});

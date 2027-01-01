@@ -1182,6 +1182,7 @@ if(KR_BUILD_GUI)
   add_executable(hyperroute-gui
     src/gui_main.cpp
     src/gui_app.cpp
+    src/gui_hazard_explorer_panel.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_multiboard_systems_page.cpp

@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "gui_board_search.hpp"
+#include "gui_hazard_explorer_panel.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_schematic_view.hpp"
@@ -178,6 +179,7 @@ private:
     bool show_fast_placement_ = false;
     std::string fast_placement_error_;
     GuiBoardSearch board_search_;
+    GuiHazardExplorerPanel hazards_;
     std::string board_query_;
     std::uint64_t board_results_generation_ = 0;
     std::optional<BoardSearchHit> board_hit_;
