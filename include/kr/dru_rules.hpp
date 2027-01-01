@@ -16,6 +16,7 @@
 //    queries never re-parse condition expressions.
 
 #include <atomic>
+#include <map>
 #include <cstddef>
 #include <memory>
 #include <cstdint>
@@ -570,6 +571,9 @@ struct RuleExplanation {
     std::string to_json() const;
 };
 
+struct MatrixMatches;
+struct MatrixObject;
+struct BoardRoom;
 class DruRuleEngine {
 public:
     DruRuleEngine();
@@ -594,6 +598,10 @@ public:
     // (preserving full priority, disallow, and via_span metadata without duplication).
     static DruRuleEngine compile_from_files(const std::string& pcb_path,
                                             const DruEngineConfig& config = {});
+
+    // Evaluate a typed object query once for each supplied copper instance.
+    MatrixMatches match_objects(std::string_view expression, const std::vector<BoardRoom>& rooms,
+        const std::map<std::pair<std::string, std::string>, MatrixObject>& objects) const;
 
     // Read-only. Use the compiled decision, then evaluate the shadowed candidates too.
     RuleExplanation explain_rule(const ClearanceQuery& query) const;

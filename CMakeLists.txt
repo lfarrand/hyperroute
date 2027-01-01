@@ -1343,6 +1343,7 @@ if(KR_BUILD_GUI)
     src/gui_padstack_panel.cpp
     src/gui_daily_ergonomics_panel.cpp
     src/gui_ghost_review.cpp
+    src/gui_matrix_panel.cpp
     src/gui_local_ai_panel.cpp
     src/gui_order_check_panel.cpp
     src/gui_activebom_collab_panel.cpp

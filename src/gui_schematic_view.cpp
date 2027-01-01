@@ -5,6 +5,7 @@
 #include "gui_visual_lasso.hpp"
 
 #include "gui_dialogs.hpp"
+#include "gui_matrix_panel.hpp"
 #include "gui_runner.hpp"
 #include "imgui.h"
 #include "misc/cpp/imgui_stdlib.h"
@@ -93,7 +94,8 @@ ImU32 tint(GuiCrossProbe::Color rgb, ImU32 base, const GuiCrossProbe& probe) {
     return base;
 }
 
-void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLasso* lasso) {
+void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLasso* lasso,
+                  const GuiMatrixPanel* matrix) {
     const auto& pcb = probe.pcb();
     if (ImGui::BeginCombo("Layers", pcb.layers().empty() ? "None" : pcb.layers()[pcb.active()].c_str())) {
         for (std::size_t i = 0; i < pcb.layers().size(); ++i) {
@@ -129,7 +131,8 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::Vis
     for (auto id : pcb.draw_order()) {
         const auto& obj = pcb.object(id);
         const auto& s = obj.shape;
-        const auto col = tint(probe.highlight(obj), color(theme.accent_secondary_fg), probe);
+        const auto col = matrix && matrix->highlights(pcb, obj) ? color(theme.status_warn_border) :
+            tint(probe.highlight(obj), color(theme.accent_secondary_fg), probe);
         if (obj.kind == GuiPcbKind::Part) {
             list.AddCircle(point(s.a), 4, col, 0, 2);
         } else if (s.kind == Shape::Kind::Polygon) {
@@ -161,7 +164,7 @@ void board_canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::Vis
 }
 
 void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLasso* lasso,
-                 const GuiSchematicEditor* editor) {
+            const GuiSchematicEditor* editor, const GuiMatrixPanel* matrix) {
     auto& viewer = probe.viewer();
     auto& sheet = viewer.current();
     const auto tl = ImGui::GetCursorScreenPos();
@@ -205,6 +208,7 @@ void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLas
         const GuiCrossProbe::Pin key{probe.sheet(), i};
         const auto p = pixel(pin.contact);
         const bool selected = &pin == viewer.selected() || (probe.focus() && probe.focus()->pin == key);
+        if (matrix && matrix->highlights(pin.reference, pin.number)) list.AddCircle(p, 8, color(theme.status_warn_border), 0, 3);
         const auto rgb = probe.highlight(key);
         const auto col = tint(rgb, color(selected ? theme.focus_ring : theme.accent_secondary_fg), probe);
         list.AddCircle(p, selected ? 6.0f : std::clamp(static_cast<float>(0.25 * camera.scale), 1.0f, 4.0f), col);
@@ -221,7 +225,7 @@ void canvas(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLas
 }  // namespace
 
 void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai::VisualLasso* lasso,
-                 const GuiSchematicEditor* editor) {
+                      const GuiSchematicEditor* editor, const GuiMatrixPanel* matrix) {
     auto& viewer = probe.viewer();
     ImGui::BeginDisabled(viewer.current().path == viewer.sheets().front().path);
     if (ImGui::Button("Return to parent")) viewer.back();
@@ -295,12 +299,12 @@ void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme, gui_ai:
                                pin->number.c_str(), pin->name.c_str());
         else ImGui::TextWrapped("%s   |   Sheet pin %s", pin->reference.c_str(), pin->name.c_str());
     } else ImGui::TextDisabled("No pin selected");
-    canvas(probe, theme, lasso, editor);
+    canvas(probe, theme, lasso, editor, matrix);
     ImGui::EndChild();
     if (linked) {
         ImGui::SameLine();
         ImGui::BeginChild("##PCB", {}, ImGuiChildFlags_Borders);
-        board_canvas(probe, theme, lasso);
+        board_canvas(probe, theme, lasso, matrix);
         ImGui::EndChild();
     }
 }
@@ -369,7 +373,7 @@ void GuiSchematicView::replace_document() {
         sync_.clear();
         search_.clear();
         draft_.id.clear();
-        if (request == Request::Discard) ImGui::CloseCurrentPopup();
+        if (request == Request::Discard) visible_ = false;
     });
 }
 
@@ -447,7 +451,7 @@ static bool inspector_fits(float width, bool library) {
 void GuiSchematicView::toolbar() {
     auto& e = editor_;
     const auto& io = ImGui::GetIO();
-    const bool keys = !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+    const bool keys = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     const float toolbar_width = ImGui::GetContentRegionAvail().x;
     const float right = ImGui::GetCursorScreenPos().x + toolbar_width;
@@ -511,10 +515,14 @@ void GuiSchematicView::toolbar() {
         if (ImGui::Button("Lasso")) lasso->arm();
         if (pressed(ImGuiKey_Escape)) lasso->clear();
     }
+    if (matrix_ && board_) {
+        place(button_width("Constraint Matrix"), true);
+        if (ImGui::Button("Constraint Matrix")) matrix_->open(MatrixView::Schematic);
+    }
     place(button_width("Close"), true);
     if (ImGui::Button("Close")) {
         if (e.dirty()) request_ = Request::Discard;
-        else ImGui::CloseCurrentPopup();
+        else visible_ = false;
     }
     if (!split_ && keys && !io.KeyCtrl && !io.KeySuper && !io.KeyAlt) {
         for (const auto& t : tools) if (pressed(t.key)) attempt([&] { activate(t.tool); });
@@ -940,8 +948,12 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
             for (auto v : stroke.points) points.push_back(pixel(v + shift));
             draw_stroke(list, stroke, points, theme, cam.scale);
         }
-        for (const auto& pin : scene.pins)
-            list.AddCircle(pixel(pin.contact + preview(pin.symbol_id)), 2.5f, color(theme.accent_secondary_fg));
+        for (const auto& pin : scene.pins) {
+            const auto contact = pixel(pin.contact + preview(pin.symbol_id));
+            list.AddCircle(contact, 2.5f, color(theme.accent_secondary_fg));
+            if (matrix_ && matrix_->highlights(pin.reference, pin.number))
+                list.AddCircle(contact, 8, color(theme.status_warn_border), 0, 3);
+        }
         for (const auto& t : scene.texts)
             draw_text(list, pixel(t.at + preview(t.style.id)), t, cam.scale, ink(t.ink, theme));
     };
@@ -1004,18 +1016,23 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
 
 void GuiSchematicView::render(const GuiThemeTokens& theme) {
     constexpr auto title = "Schematic Editor";
-    if (ImGui::Button("Schematic Editor") || closing_) ImGui::OpenPopup(title);
+    if (ImGui::Button("Schematic Editor") || closing_) {
+        visible_ = true;
+        ImGui::SetNextWindowFocus();
+    }
+    if (!visible_) return;
     const auto* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_Always, {0.5f, 0.5f});
-    ImGui::SetNextWindowSize({viewport->WorkSize.x * 0.98f, viewport->WorkSize.y * 0.96f});
+    ImGui::SetNextWindowPos(viewport->GetCenter(), ImGuiCond_FirstUseEver, {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({viewport->WorkSize.x * 0.98f, viewport->WorkSize.y * 0.96f}, ImGuiCond_FirstUseEver);
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {2 * gap, 2 * gap});
-    bool keep_open = true;
-    const bool open = ImGui::BeginPopupModal(title, &keep_open, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoMove |
-                                                           ImGuiWindowFlags_HorizontalScrollbar);
+    const bool open = ImGui::Begin(title, &visible_, ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar();
-    if (!keep_open) closing_ = editor_.dirty();
-    if (!open) return;
+    if (!visible_ && editor_.dirty()) visible_ = closing_ = true;
+    if (!open) {
+        ImGui::End();
+        return;
+    }
     if (std::exchange(closing_, false)) request_ = Request::Discard;
     ImGui::PushStyleVar(ImGuiStyleVar_ItemSpacing, ImVec2(gap, gap));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {1.5f * gap, 1.5f * gap});
@@ -1048,7 +1065,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         if (ImGui::SmallButton("Dismiss")) error_.clear();
     }
     ImGui::Separator();
-    if (split_) draw_cross_probe(probe_, theme, lasso, &editor_);
+    if (split_) draw_cross_probe(probe_, theme, lasso, &editor_, matrix_);
     else {
         const float em = ImGui::GetFontSize();
         const auto region = ImGui::GetContentRegionAvail();
@@ -1110,7 +1127,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
     }
     dialogs();
     ImGui::PopStyleVar(2);
-    ImGui::EndPopup();
+    ImGui::End();
 }
 
 }  // namespace kr

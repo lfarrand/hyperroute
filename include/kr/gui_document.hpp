@@ -54,6 +54,8 @@ public:
     const std::filesystem::path& path() const { return path_; }
     std::uint64_t revision() const { return revision_; }
     GuiSnapshot snapshot() const;
+    // Use this identity for desktop caches. Worker snapshots remain independent.
+    std::shared_ptr<const GuiDesign> current_design() const { return history_.at(cursor_); }
     const GuiDesign* preview() const { return preview_.get(); }
     std::weak_ptr<const GuiDesign> preview_handle() const { return preview_; }
     bool dirty() const { return !history_.empty() && history_[cursor_] != saved_; }

@@ -14,8 +14,10 @@
 namespace kr {
 
 namespace gui_ai { class VisualLasso; }
+class GuiMatrixPanel;
 void draw_cross_probe(GuiCrossProbe& probe, const GuiThemeTokens& theme,
-                      gui_ai::VisualLasso* lasso = nullptr, const GuiSchematicEditor* editor = nullptr);
+                      gui_ai::VisualLasso* lasso = nullptr, const GuiSchematicEditor* editor = nullptr,
+                      const GuiMatrixPanel* matrix = nullptr);
 
 struct GuiSchematicCoach {
     SchematicIntent intent;
@@ -37,6 +39,7 @@ public:
     std::function<void(std::string)> review_sheet;
     GuiGhostReview* review = nullptr;
     bool review_visible = false;
+    void set_matrix(GuiMatrixPanel* matrix) { matrix_ = matrix; }
     void set_board(const GuiDocument* board) {
         board_ = board;
         editor_.set_project(board ? board->path() : std::filesystem::path{});
@@ -72,6 +75,8 @@ private:
         }
     }
 
+    GuiMatrixPanel* matrix_ = nullptr;
+    bool visible_ = false;
     GuiSchematicEditor editor_;
     DailyEdits daily_;
     MeasurementFields geometry_;

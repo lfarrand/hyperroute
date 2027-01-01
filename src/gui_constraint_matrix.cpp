@@ -2,6 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/gui_constraint_matrix.hpp"
 #include "assembly_csv.hpp"
+#include "kr/diff_pair_inspector.hpp"
+#include "kr/rule_formula.hpp"
+#include "rule_json.hpp"
+#include <algorithm>
 #include <charconv>
 #include <functional>
 #include <stdexcept>
@@ -12,7 +16,7 @@ using Object = MatrixObject;
 using Predicate = std::function<bool(const Object &)>;
 const std::vector<std::string> fields = {"width",        "min_width",       "max_width",     "via_drill",
                                          "annular_ring", "diff_pair_width", "diff_pair_gap", "max_skew",
-                                         "target_zdiff", "clearance"};
+                                         "target_zdiff", "clearance", "via_size", "coupled_length"};
 std::string unit(const std::string &field) {
     if (field == "max_skew") return "ps";
     if (field == "target_zdiff") return "ohm";
@@ -24,11 +28,29 @@ std::string lower(std::string s) {
         if (c >= 'A' && c <= 'Z') c = static_cast<char>(c - 'A' + 'a');
     return s;
 }
+double quantity(const std::string &field, std::string expr) {
+    const auto suffix = unit(field);
+    if (expr.size() > 4096 || expr.find_first_of("\r\n") != expr.npos)
+        throw std::invalid_argument("Use one formula of at most 4096 bytes.");
+    if (expr.ends_with("ohm")) expr.replace(expr.size() - 3, 3, "Ohm");
+    const auto result = evaluate_rule_formulas("class.limit " + (suffix == "ohm" ? "Ohm" : suffix) + " = " + expr);
+    if (!result.ok()) throw std::invalid_argument(result.error);
+    const auto value = result.trace.at(0).effective;
+    return static_cast<double>(value.numerator) / static_cast<double>(value.denominator);
+}
+
+// Do not change literal comparisons into wildcard comparisons on export.
+bool safe_selector(const std::string &name) {
+    return !name.empty() && name.find_first_of("*?'\\\"") == name.npos &&
+           std::none_of(name.begin(), name.end(), [](unsigned char c) { return c < 32; });
+}
 struct Parser {
     std::string_view input;
     const std::vector<BoardRoom> &rooms;
     const DruRuleEngine &engine;
     size_t pos = 0;
+    std::string condition = {};
+    bool portable = true;
     void spaces() {
         while (pos < input.size() && std::string_view(" \r\n\t").find(input[pos]) != input.npos)
             ++pos;
@@ -94,16 +116,12 @@ struct Parser {
         pos = static_cast<size_t>(r.ptr - input.data());
         spaces();
         auto at = pos;
-        auto suffix = word();
-        auto expected = unit(field);
-        if (expected == "um" && suffix == "mm")
-            value *= 1000;
-        else if (expected == "um" && suffix == "mil")
-            value *= 25.4;
-        else if (suffix != lower(expected))
-            error(at, expected, "incompatible unit");
-        if (!std::isfinite(value)) error(start, "finite quantity");
-        return value;
+        word();
+        try {
+            return quantity(field, std::string(input.substr(start, pos - start)));
+        } catch (const std::invalid_argument &e) {
+            error(at, unit(field), e.what());
+        }
     }
     void finish() {
         spaces();
@@ -111,7 +129,8 @@ struct Parser {
     }
     Predicate expression(int depth = 0) {
         auto p = conjunction(depth);
-        while (keyword("or")) {
+        while (keyword("or") || take("||")) {
+            condition += " || ";
             auto q = conjunction(depth);
             p = [a = std::move(p), b = std::move(q)](auto &o) { return a(o) || b(o); };
         }
@@ -119,7 +138,8 @@ struct Parser {
     }
     Predicate conjunction(int depth) {
         auto p = term(depth);
-        while (keyword("and")) {
+        while (keyword("and") || take("&&")) {
+            condition += " && ";
             auto q = term(depth);
             p = [a = std::move(p), b = std::move(q)](auto &o) { return a(o) && b(o); };
         }
@@ -128,9 +148,16 @@ struct Parser {
     Predicate term(int depth) {
         spaces();
         if (depth > 64) error(pos, "shallower query");
-        if (keyword("not")) return [p = term(depth + 1)](auto &o) { return !p(o); };
+        if (keyword("not") || take("!")) {
+            condition += "!(";
+            auto p = term(depth + 1);
+            condition += ")";
+            return [p = std::move(p)](auto &o) { return !p(o); };
+        }
         if (take("(")) {
+            condition += "(";
             auto p = expression(depth + 1);
+            condition += ")";
             expect(")");
             return p;
         }
@@ -138,6 +165,8 @@ struct Parser {
         auto key = word();
         if (key == "ispad" || key == "isvia" || key == "isfootprint") {
             if (take("(")) expect(")");
+            if (key == "isfootprint") portable = false;
+            condition += key == "ispad" ? "A.Type == 'Pad'" : "A.Type == 'Via'";
             return [kind = key.substr(2)](auto &o) { return lower(o.kind) == kind; };
         }
         std::string op, value;
@@ -146,6 +175,7 @@ struct Parser {
             expect("(");
             value = quoted();
             expect(")");
+            if (key == "netmatches") portable = false;
             if (key == "netmatches") return [value](auto &o) { return glob_match(value, o.net, true); };
             if (key != "componentclass") key.erase(0, 2);
             op = "=";
@@ -163,6 +193,7 @@ struct Parser {
                 }
             if (op.empty()) error(pos, "comparison");
             if (numeric) {
+                portable = false;
                 auto n = number(key);
                 return [key, op, n](const Object &o) {
                     auto it = o.measured.find(key);
@@ -179,6 +210,10 @@ struct Parser {
                 error(pos - op.size(), "equality", "ordered comparison requires numbers");
             value = quoted();
         }
+        if ((key == "layer" || key == "net" || key == "netclass") && safe_selector(value)) {
+            condition += key == "layer" ? "A.Layer" : key == "net" ? "A.NetName" : "A.NetClass";
+            condition += (op == "!=" ? " != '" : " == '") + value + "'";
+        } else portable = false;
         auto match = [key, value, areas = &rooms, rules = &engine](const Object &o) {
             if (key == "room") {
                 for (auto &room : *areas)
@@ -242,15 +277,17 @@ struct GuiConstraintMatrix::State {
         double value;
         std::set<std::pair<std::string, std::string>> matches;
     };
-    ConstraintWorkbook book;
+    std::shared_ptr<const ConstraintWorkbook> book;
     std::map<WorkbookCell, Setting> cells;
     std::map<std::string, Rule> rules;
+    std::set<MatrixViolation> drc;
+    std::set<std::string> markers;
 };
 
 GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules, DruEngineConfig config,
                                          std::vector<BoardRoom> rooms, std::vector<Object> extra,
                                          std::map<std::string, double> floors)
-    : rooms_(std::move(rooms)), floors_(std::move(floors)) {
+    : rooms_(std::move(rooms)), floors_(std::move(floors)), original_deck_(config.raw_dru_text) {
     std::set<std::string> names;
     for (auto &room : rooms_) {
         if (!names.insert(room.name).second) throw std::invalid_argument("duplicate room");
@@ -264,7 +301,7 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
         classes_.insert(nc.name);
     for (auto &o : extra)
         if (!o.net.empty() && !board.find_net(o.net)) board.nets.push_back({-1, o.net});
-    live_ = std::make_shared<State>(State{ConstraintWorkbook(board, rules, config), {}, {}});
+    live_ = std::make_shared<State>(State{std::make_shared<ConstraintWorkbook>(board, rules, config), {}, {}, {}, {}});
     auto &engine = workbook().engine();
     const auto native = rules.board_rules;
     auto fab = engine.active_fab_floor();
@@ -274,9 +311,20 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
     if (floors_.contains("min_width")) protect("width", floors_.at("min_width"));
     protect("via_drill", std::max(fab.min_via_drill_um, native.min_via_drill_um.value_or(0)));
     protect("annular_ring", native.min_via_annular_width_um.value_or(0));
+    if (std::any_of(board.vias.begin(), board.vias.end(), [](const auto &v) { return v.via_type == "micro"; })) {
+        protect("via_drill", native.min_microvia_drill_um.value_or(0));
+        protect("via_size", native.min_microvia_diameter_um.value_or(0));
+    }
+    protect("via_size", std::max({fab.min_via_diameter_um, native.min_via_diameter_um.value_or(0),
+                                  floors_.at("via_drill") + 2 * floors_.at("annular_ring")}));
     for (auto key : {"min_width", "max_width", "diff_pair_width"})
         protect(key, floors_.at("width"));
     protect("diff_pair_gap", floors_.at("clearance"));
+    auto inventory = std::make_shared<Objects>();
+    // Use the byte position for old boards that have no item UUIDs.
+    const auto key = [](const auto &item) {
+        return item.uuid.empty() && item.byte_start ? "@" + std::to_string(item.byte_start) : item.uuid;
+    };
     auto add = [&](Object o, std::vector<std::string> layers = {}) {
         if (o.id.empty()) o.id = o.kind + "#" + std::to_string(primary_layer_.size());
         if (layers.empty()) layers.push_back(o.layer);
@@ -289,24 +337,25 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
             throw std::invalid_argument("empty layer list or duplicate object id " + o.id);
         for (auto &l : layers) {
             o.layer = l;
-            objects_.emplace(std::pair{o.id, l}, o);
+            inventory->emplace(std::pair{o.id, l}, o);
         }
     };
     for (auto &o : extra)
         add(o);
     for (auto &fp : board.footprints) {
-        Object f{fp.uuid, "", fp.layer, "footprint", fp.reference};
+        Object f{key(fp), "", fp.layer, "footprint", fp.reference};
         f.geometry = Shape::circle(fp.position_um, 0);
         add(f);
         for (auto &p : fp.pads) {
-            Object o{p.uuid, p.net_name,   p.copper_layers.empty() ? fp.layer : p.copper_layers.front(),
+            Object o{key(p), p.net_name,   p.copper_layers.empty() ? fp.layer : p.copper_layers.front(),
                      "pad",  fp.reference, p.pad_number};
             o.geometry = p.copper_shape_world();
+            pad_reach_ = std::max(pad_reach_, p.effective_clearance_um(fp).value_or(0));
             add(o, p.copper_layers);
         }
     }
-    auto track = [](const KiCadSegment &t) {
-        Object o{t.uuid, t.net_name, t.layer, "track"};
+    auto track = [&](const KiCadSegment &t) {
+        Object o{key(t), t.net_name, t.layer, "track"};
         o.geometry = Shape::capsule(t.start_um, t.end_um, t.width_um / 2);
         o.measured["width"] = t.width_um;
         return o;
@@ -319,9 +368,9 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
         add(o);
     }
     for (auto &v : board.vias) {
-        Object o{v.uuid, v.net_name, v.start_layer, "via"};
+        Object o{key(v), v.net_name, v.start_layer, "via"};
         o.geometry = Shape::circle(v.position_um, v.size_um / 2);
-        o.measured = {{"via_drill", v.drill_um}, {"annular_ring", (v.size_um - v.drill_um) / 2}};
+        o.measured = {{"via_size", v.size_um}, {"via_drill", v.drill_um}, {"annular_ring", (v.size_um - v.drill_um) / 2}};
         auto span = v.span_layers;
         if (span.empty()) {
             const int first = engine.layer_index(v.start_layer), last = engine.layer_index(v.end_layer);
@@ -333,10 +382,41 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
     }
     for (auto &z : board.zones)
         if (!z.is_keepout && !z.layers.empty()) {
-            Object o{z.uuid, z.net_name, z.layers.front(), "zone"};
+            Object o{key(z), z.net_name, z.layers.front(), "zone"};
             o.geometry = z.area();
             add(o, z.layers);
         }
+    auto pairs = read_pair_intents_from_pcb(board);
+    const auto inferred = discover_diff_pairs_by_name(board);
+    pairs.insert(pairs.end(), inferred.begin(), inferred.end());
+    std::map<std::string, std::vector<Object *>> legs;
+    for (auto &[key, o] : *inventory)
+        if (o.kind == "track" && o.measured.contains("width")) legs[o.net].push_back(&o);
+    std::set<std::string> seen;
+    for (auto pair : pairs) {
+        if (seen.contains(pair.net_p) || seen.contains(pair.net_n)) continue;
+        seen.insert(pair.net_p);
+        seen.insert(pair.net_n);
+        std::optional<DiffPairInspectReport> report;
+        if (resolve_pair_endpoints(board, pair)) report = inspect_diff_pair(board, pair, &rules);
+        for (const auto &net : {pair.net_p, pair.net_n})
+            for (auto *o : legs[net]) {
+                o->measured["diff_pair_width"] = o->measured.at("width");
+                if (!report || !report->leg_p.complete || !report->leg_n.complete) continue;
+                o->measured["coupled_length"] = std::min(report->leg_p.coupled_length_um, report->leg_n.coupled_length_um);
+                if (report->end_to_end_abs_delay_skew_ps) o->measured["max_skew"] = *report->end_to_end_abs_delay_skew_ps;
+            }
+        for (auto *a : legs[pair.net_p])
+            for (auto *b : legs[pair.net_n]) {
+                if (a->layer != b->layer) continue;
+                const double distance = gap(*a, *b);
+                for (auto *o : {a, b}) {
+                    auto [it, first] = o->measured.emplace("diff_pair_gap", distance);
+                    if (!first) it->second = std::min(it->second, distance);
+                }
+            }
+    }
+    objects_ = std::move(inventory);
     for (auto &room : rooms_)
         for (auto &[field, value] : room.overrides) {
             std::string scope = "InRoom('";
@@ -349,16 +429,26 @@ GuiConstraintMatrix::GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules,
             live_ = p.next_;
         }
 }
-const ConstraintWorkbook &GuiConstraintMatrix::workbook() const { return live_->book; }
+const ConstraintWorkbook &GuiConstraintMatrix::workbook() const { return *live_->book; }
 
 MatrixMatches GuiConstraintMatrix::highlight(std::string_view expression) const {
+    return workbook().engine().match_objects(expression, rooms_, objects());
+}
+
+MatrixMatches DruRuleEngine::match_objects(std::string_view expression, const std::vector<BoardRoom> &rooms,
+    const std::map<std::pair<std::string, std::string>, MatrixObject> &objects) const {
     MatrixMatches result;
     try {
-        auto matches = Parser{expression, rooms_, workbook().engine()}.parse();
-        for (auto &[id, o] : objects_)
+        Parser parser{expression, rooms, *this};
+        auto matches = parser.parse();
+        if (parser.portable) result.condition = parser.condition;
+        for (auto &[id, o] : objects)
             if (matches(o)) {
                 result.ids.insert(o.id);
                 result.instances.insert(id);
+                if (o.kind == "footprint") result.references.insert(o.footprint);
+                else if (o.kind == "pad") result.pins.emplace(o.footprint, o.pad);
+                else if (!o.net.empty()) result.nets.insert(o.net);
             }
     } catch (const MatrixDiagnostic &d) {
         result.error = d;
@@ -369,7 +459,7 @@ MatrixMatches GuiConstraintMatrix::highlight(std::string_view expression) const 
 MatrixTrace GuiConstraintMatrix::resolve(const State &state, const std::string &field, const Object &a,
                                          const Object *b) const {
     MatrixTrace trace;
-    const auto &engine = state.book.engine();
+    const auto &engine = state.book->engine();
     const int net = engine.net_index(a.net), layer = engine.layer_index(a.layer);
     auto type = [](const Object &o) {
         if (o.kind == "pad") return DruItemType::Pad;
@@ -399,11 +489,13 @@ MatrixTrace GuiConstraintMatrix::resolve(const State &state, const std::string &
             trace.native = engine.explain_rule(q);
         } else if (field == "width")
             trace.native = engine.explain_rule(WidthQuery{net, layer, type(a), a.geometry.a, {}});
+        else if (field == "via_size")
+            trace.native = engine.explain_via_diameter(net, layer, layer, a.geometry.a);
         if (trace.native) {
             trace.value = trace.native->effective.effective_um;
             trace.winner = trace.native->effective.source_name;
         } else if (field == "diff_pair_gap" || field == "max_skew") {
-            auto limit = state.book.limit(a.net, a.layer, field);
+            auto limit = state.book->limit(a.net, a.layer, field);
             trace.value = limit.value;
             trace.winner = limit.winner;
         } else {
@@ -458,15 +550,15 @@ MatrixTrace GuiConstraintMatrix::resolve(const State &state, const std::string &
 MatrixTrace GuiConstraintMatrix::explain(std::string field, std::string a, std::string b, std::string layer) const {
     if (layer.empty()) {
         layer = primary_layer_.at(a);
-        if (!b.empty() && !objects_.contains({b, layer})) {
-            for (auto it = objects_.lower_bound({a, {}}); it != objects_.end() && it->first.first == a; ++it)
-                if (objects_.contains({b, it->second.layer})) {
+        if (!b.empty() && !objects().contains({b, layer})) {
+            for (auto it = objects().lower_bound({a, {}}); it != objects().end() && it->first.first == a; ++it)
+                if (objects().contains({b, it->second.layer})) {
                     layer = it->second.layer;
                     break;
                 }
         }
     }
-    return resolve(*live_, field, objects_.at({a, layer}), b.empty() ? nullptr : &objects_.at({b, layer}));
+    return resolve(*live_, field, objects().at({a, layer}), b.empty() ? nullptr : &objects().at({b, layer}));
 }
 
 GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<WorkbookEdit> &edits, bool waived,
@@ -478,18 +570,18 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
         auto parse = [&](const std::string &field, const std::string &expr, bool waiver) {
             if (std::find(fields.begin(), fields.end(), field) == fields.end())
                 throw std::invalid_argument("unknown field " + field);
-            Parser parser{expr, rooms_, engine};
-            const double n = parser.number(field);
-            parser.finish();
-            if (n < 0 || (n == 0 && field != "max_skew")) throw std::invalid_argument("invalid limit");
+            const double n = quantity(field, expr);
             if (floors_.contains(field) && n < floors_.at(field) && !waiver)
                 throw MatrixDiagnostic{0, 1, 1, field + " >= " + std::to_string(floors_.at(field)) + " " + unit(field),
-                                       "below fabrication floor"};
+                                       "Below the fabrication floor for " + field};
+            if (n < 0 || (n == 0 && field != "max_skew")) throw std::invalid_argument("invalid limit");
             return n;
         };
         if (query) {
             const auto &rule = *query;
-            if (rule.id.empty()) throw std::invalid_argument("missing rule id");
+            if (rule.id.size() > 256 || rule.id.find_first_of("\r\n") != rule.id.npos)
+                throw std::invalid_argument("Use a rule name of at most 256 bytes on one line.");
+            if (rule.id.find_first_not_of(" \t") == rule.id.npos) throw std::invalid_argument("missing rule id");
             if (rule.query.empty()) {
                 if (!rule.literal.empty() || !next->rules.erase(rule.id))
                     throw std::invalid_argument("invalid removal");
@@ -520,7 +612,8 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
                 next->cells[cell] = {*n, waived, edit.expression};
             else
                 next->cells.erase(cell);
-            if (field == "width" || field == "clearance" || field == "diff_pair_gap" || field == "max_skew")
+            if (field == "width" || field == "via_size" || field == "clearance" ||
+                field == "diff_pair_gap" || field == "max_skew")
                 native.push_back(edit);
             for (int i = 0; i < engine.num_nets(); ++i) {
                 auto &classes = engine.net_classes_for(i);
@@ -529,9 +622,11 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
             }
         }
         if (!native.empty()) {
-            auto delta = next->book.preview(native);
+            auto book = std::make_shared<ConstraintWorkbook>(*next->book);
+            auto delta = book->preview(native);
             if (!delta.ok()) throw std::invalid_argument(delta.error);
-            next->book.commit(delta);
+            book->commit(delta);
+            next->book = std::move(book);
         }
         for (auto &[cell, v] : next->cells) {
             if (cell.field != "min_width" && cell.field != "max_width" && cell.field != "width") continue;
@@ -555,10 +650,10 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
                 if (!applies(*live_) && !applies(*next)) return;
             }
             auto before = resolve(*live_, field, a, b).value, after = resolve(*next, field, a, b).value;
-            if (before == after) return;
-            if (!a.net.empty()) p.affected_nets.insert(a.net);
-            if (b) p.affected_nets.insert(b->net);
-            if (b) measured = gap(a, *b);
+            if (before != after) {
+                if (!a.net.empty()) p.affected_nets.insert(a.net);
+                if (b) p.affected_nets.insert(b->net);
+            }
             if (!measured) return;
             auto fails = [&](const auto &limit) {
                 if (!limit) return false;
@@ -566,8 +661,10 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
                 if (field == "target_zdiff") return *measured != *limit;
                 return *measured < *limit;
             };
-            if (fails(before) != fails(after))
-                (fails(after) ? p.introduced : p.resolved).insert({field, a.id, b ? b->id : "", a.layer});
+            const MatrixViolation issue{field, a.id, b ? b->id : "", a.layer};
+            if (fails(after)) next->drc.insert(issue);
+            else next->drc.erase(issue);
+            if (fails(before) != fails(after)) (fails(after) ? p.introduced : p.resolved).insert(issue);
         };
         std::set<std::string> changed;
         for (auto &edit : edits)
@@ -577,18 +674,52 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::stage(const std::vector<Workbo
                 changed.insert(it->second.source.field);
             if (!query->query.empty()) changed.insert(query->field);
         }
-        for (auto &[id, a] : objects_)
+        for (const auto &[id, a] : objects())
             for (auto &field : changed) {
                 auto key = field == "min_width" || field == "max_width" ? "width" : field;
                 std::optional<double> measured;
                 if (a.measured.contains(key)) measured = a.measured.at(key);
                 compare(field, a, nullptr, measured);
-                if (field == "clearance" && !a.net.empty())
-                    for (auto it = objects_.upper_bound(id); it != objects_.end(); ++it) {
-                        auto &b = it->second;
-                        if (a.layer == b.layer && a.net != b.net && !b.net.empty()) compare(field, a, &b, {});
-                    }
             }
+        if (changed.contains("clearance")) {
+            // Bound the sweep by both revisions. A removed rule can resolve a distant pair.
+            double reach = std::max(pad_reach_, floors_.at("clearance"));
+            for (const auto *state : {live_.get(), static_cast<const State *>(next.get())}) {
+                reach = std::max(reach, state->book->engine().pair_clearance_bound_um());
+                for (const auto &[name, rule] : state->rules)
+                    if (rule.source.field == "clearance") reach = std::max(reach, rule.value);
+            }
+            struct Item { Box box; const Object *object; };
+            std::map<std::string, std::vector<Item>> layers;
+            for (const auto &[id, o] : objects()) {
+                if (o.net.empty()) continue;
+                auto box = o.geometry.bbox();
+                if (o.arc)
+                    for (const auto &chord : o.arc->chords(true))
+                        box.add(Shape::capsule(chord.start_um, chord.end_um, chord.width_um / 2).bbox());
+                layers[o.layer].push_back({box, &o});
+            }
+            size_t budget = 2000000;
+            for (auto &[layer, items] : layers) {
+                std::sort(items.begin(), items.end(), [](const Item &a, const Item &b) { return a.box.x0 < b.box.x0; });
+                for (auto i = items.begin(); i != items.end(); ++i) {
+                    const auto box = i->box.inflated(reach);
+                    for (auto j = i + 1; j != items.end() && j->box.x0 <= box.x1; ++j) {
+                        if (!budget--) throw std::invalid_argument("The clearance sweep exceeds two million pairs.");
+                        if (j->box.y0 > box.y1 || j->box.y1 < box.y0 || i->object->net == j->object->net) continue;
+                        auto a = i->object, b = j->object;
+                        if (a->id > b->id) std::swap(a, b);
+                        const auto distance = gap(*a, *b);
+                        if (distance < reach) compare("clearance", *a, b, distance);
+                    }
+                }
+            }
+        }
+        next->markers.clear();
+        for (const auto &v : next->drc) {
+            next->markers.insert(v.a);
+            if (!v.b.empty()) next->markers.insert(v.b);
+        }
         p.base_ = live_;
         p.next_ = next;
         p.revision_ = revision_;
@@ -608,6 +739,7 @@ GuiConstraintMatrix::Preview GuiConstraintMatrix::paste(std::string_view table, 
                                                         bool waiver) const {
     try {
         delimiter_check(delimiter);
+        if (table.size() > 1048576) throw std::invalid_argument("Paste up to 1 MiB at a time.");
         auto swap = [&](std::string &s) {
             if (delimiter == '\t')
                 for (char &c : s)
@@ -687,6 +819,123 @@ bool GuiConstraintMatrix::redo() {
     ++revision_;
     return true;
 }
+namespace {
+constexpr std::string_view begin_matrix = "\n# HyperRoute matrix ";
+constexpr std::string_view end_matrix = "# End HyperRoute matrix\n";
+
+std::string record(const std::vector<std::string> &values) {
+    std::string out = "[";
+    for (const auto &value : values) {
+        if (out.size() > 1) out += ',';
+        out += quote_kicad_string(value);
+    }
+    return out + "]";
+}
+
+std::string native_rule(const std::string &name, const std::string &field, double value,
+                        const std::string &condition, const std::string &layer = {}) {
+    const std::string kind = field == "width" || field == "min_width" ? "track_width"
+                           : field == "via_size" ? "via_diameter"
+                           : field == "clearance" || field == "diff_pair_gap" ? field : "";
+    const double nm = std::round(value * 1000);
+    if (kind.empty() || condition.empty() || (!layer.empty() && !safe_selector(layer)) ||
+        nm / 1000 != value || nm > 2147483647)
+        return "# HyperRoute only " + quote_kicad_string(name) + "\n";
+    std::string mm = std::to_string(1000000 + static_cast<int>(nm) % 1000000).substr(1);
+    mm = std::to_string(static_cast<int>(nm) / 1000000) + "." + mm;
+    return "(rule " + quote_kicad_string(name) + (layer.empty() ? "" : " (layer " + quote_kicad_string(layer) + ")") +
+           " (condition " + quote_kicad_string(condition) + ") (constraint " + kind + " (min " + mm + "mm)))\n";
+}
+} // namespace
+
+const std::vector<std::string> &GuiConstraintMatrix::columns() { return fields; }
+bool GuiConstraintMatrix::flagged(const std::string &id) const { return live_->markers.contains(id); }
+const std::set<MatrixViolation> &GuiConstraintMatrix::violations() const { return live_->drc; }
+
+std::string GuiConstraintMatrix::cell(WorkbookCell address) const {
+    const auto it = live_->cells.find(canonical_cell(std::move(address)));
+    return it == live_->cells.end() ? "" : it->second.literal;
+}
+
+std::vector<MatrixRule> GuiConstraintMatrix::rules() const {
+    std::vector<MatrixRule> out;
+    for (const auto &[id, rule] : live_->rules) out.push_back(rule.source);
+    std::sort(out.begin(), out.end(), [](const auto &a, const auto &b) {
+        return a.priority == b.priority ? a.id > b.id : a.priority < b.priority;
+    });
+    return out;
+}
+
+std::string GuiConstraintMatrix::deck() const {
+    std::string out = original_deck_.empty() ? "(version 1)\n" : original_deck_;
+    out += begin_matrix;
+    out += R"({"schema_version":1,"cells":[)";
+    std::string native;
+    for (const auto &[c, v] : live_->cells) {
+        if (v.waiver) throw std::invalid_argument("Remove the fabrication waiver before export.");
+        if (out.back() != '[') out += ',';
+        out += record({c.row, c.field, c.other, c.layer, v.literal});
+        std::string condition;
+        if (safe_selector(c.row) && (c.other.empty() || safe_selector(c.other))) {
+            condition = "A.NetClass == '" + c.row + "'";
+            if (!c.other.empty()) condition += " && B.NetClass == '" + c.other + "'";
+        }
+        native += native_rule(ConstraintWorkbook::reference(c), c.field, v.value, condition, c.layer);
+    }
+    out += R"(],"queries":[)";
+    for (const auto &r : rules()) {
+        if (r.verified_waiver) throw std::invalid_argument("Remove the fabrication waiver before export.");
+        if (out.back() != '[') out += ',';
+        out += record({r.id, r.query, r.field, r.literal, std::to_string(r.priority)});
+        Parser parser{r.query, rooms_, workbook().engine()};
+        parser.parse();
+        native += native_rule(r.id, r.field, live_->rules.at(r.id).value, parser.portable ? parser.condition : "");
+    }
+    out += "]}\n" + native;
+    out += end_matrix;
+    return out;
+}
+
+GuiConstraintMatrix GuiConstraintMatrix::load(const GuiSnapshot &snapshot) {
+    const auto &design = *snapshot.design;
+    auto board = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
+    auto project = design.project ? parse_kicad_project_rules(*design.project) : KiCadDesignRules{};
+    std::vector<BoardRoom> rooms;
+    for (const auto &z : board.zones)
+        if (z.is_keepout && !z.name.empty() && z.cutouts_um.empty()) rooms.push_back({z.name, z.name, z.outline_um});
+    DruEngineConfig config;
+    config.raw_dru_text = design.rules.value_or("");
+    const auto start = config.raw_dru_text.find(begin_matrix);
+    if (start == std::string::npos) return GuiConstraintMatrix(std::move(board), project, config, rooms);
+    const auto end = config.raw_dru_text.find(end_matrix, start);
+    if (end == std::string::npos || config.raw_dru_text.find(begin_matrix, start + 1) != std::string::npos)
+        throw std::invalid_argument("Check the matrix block in the rule file.");
+    const auto block = config.raw_dru_text.substr(start, end + end_matrix.size() - start);
+    config.raw_dru_text.erase(start, block.size());
+    GuiConstraintMatrix matrix(std::move(board), project, config, rooms);
+    const auto json = block.substr(begin_matrix.size(), block.find('\n', 1) - begin_matrix.size());
+    using namespace rule_json;
+    const auto root = parse(json, {"schema_version", "cells", "queries"});
+    std::vector<WorkbookEdit> edits;
+    for (const auto &row : get(root, "cells", Kind::Array).arr_val) {
+        const auto &v = row.arr_val;
+        if (v.size() != 5) throw std::invalid_argument("Check the matrix cell.");
+        edits.push_back({{text(v[0]), text(v[1]), v[2].str_val, v[3].str_val}, text(v[4])});
+    }
+    auto restore = [&](const Preview &p) {
+        if (!p.ok()) throw std::invalid_argument(p.error->message + " " + p.error->expected);
+        matrix.live_ = p.next_;
+    };
+    if (!edits.empty()) restore(matrix.preview(edits));
+    for (const auto &row : get(root, "queries", Kind::Array).arr_val) {
+        const auto &v = row.arr_val;
+        if (v.size() != 5) throw std::invalid_argument("Check the matrix query.");
+        restore(matrix.preview_rule({text(v[0]), text(v[1]), text(v[2]), text(v[3]), std::stoi(text(v[4]))}));
+    }
+    if (!matrix.deck().ends_with(block)) throw std::invalid_argument("The matrix and the generated rules differ.");
+    return matrix;
+}
+
 std::string GuiConstraintMatrix::canonical(MatrixView) const {
     std::string out = workbook().to_json();
     auto add = [&](const std::string &s) { out += std::to_string(s.size()) + ":" + s; };

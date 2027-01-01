@@ -693,4 +693,97 @@ TEST_CASE("Live query diagnostics, typed predicates, room scope and winner links
     CHECK_THROWS(GuiConstraintMatrix(b, rules(), {}, {}, {o, o}));
     CHECK_THROWS(GuiConstraintMatrix(b, rules(), {}, {}, {}, {{"width", -1}}));
 }
+
+TEST_CASE("The matrix checks each hard limit before it changes a revision", "[ct][matrix]") {
+    auto b = tracks();
+    KiCadVia via;
+    via.uuid = "via";
+    via.net_name = "BUS1";
+    via.start_layer = "F.Cu";
+    via.end_layer = "B.Cu";
+    via.drill_um = 300;
+    via.size_um = 600;
+    b.vias.push_back(via);
+    auto native = rules();
+    native.board_rules.min_via_diameter_um = 450;
+    DruEngineConfig config;
+    config.escalation.fab_tier = FabTier::Standard;
+    GuiConstraintMatrix m(b, native, config);
+    const auto digest = [&] { return input_sha256(m.canonical(MatrixView::PCB)); };
+    const auto before = digest();
+    for (const std::string field : {"width", "min_width", "max_width", "clearance", "via_size", "via_drill",
+                                    "annular_ring", "diff_pair_width", "diff_pair_gap"}) {
+        CAPTURE(field);
+        for (const auto &p : {m.preview({{{"Bus", field}, "1um"}}), m.paste("class," + field + "\nBus,1um"),
+                              m.preview_rule({"bad", "IsVia", field, "2um / 2"})}) {
+            REQUIRE(p.error);
+            CHECK(p.error->message.find("fabrication") != std::string::npos);
+            CHECK(p.error->expected.starts_with(field));
+            CHECK_FALSE(m.commit(MatrixView::PCB, p));
+            CHECK(digest() == before);
+        }
+    }
+    CHECK_FALSE(m.preview_rule({"bad", "IsPad", "width", "1mm + 2ps"}).ok());
+    CHECK_FALSE(m.preview_rule({"bad", "IsPad", "width", "1mm\nclass.a um = 4mm"}).ok());
+    CHECK_FALSE(m.preview_rule({"bad\nname", "IsPad", "width", "1mm"}).ok());
+    const auto edit = m.paste("class\tvia_size\tmin_width\tdiff_pair_gap\tdiff_pair_width\tcoupled_length\tmax_skew\n"
+                              "Bus\t0.7mm\t0.3mm\t0.2mm\t0.2mm\t10mm\t0.025ns", '\t', "F.Cu");
+    if (edit.error) FAIL(edit.error->message);
+    CHECK(edit.introduced.contains({"via_size", "via", "", "F.Cu"}));
+    CHECK(edit.introduced.contains({"min_width", "a", "", "F.Cu"}));
+    CHECK(m.violations().empty());
+    REQUIRE(m.commit(MatrixView::Schematic, edit));
+    CHECK(m.violations() == edit.introduced);
+    CHECK(m.explain("via_size", "via").value == 700);
+    CHECK(m.explain("via_size", "via", {}, "B.Cu").value != 700);
+    CHECK(m.explain("coupled_length", "a").value == 10000);
+    CHECK(m.explain("max_skew", "a").value == 25);
+    CHECK(m.cell({"Bus", "via_size", "", "F.Cu"}) == "0.7mm");
+    CHECK(m.cell({"Bus", "via_size"}).empty());
+    const auto after = digest();
+    REQUIRE(m.undo());
+    CHECK(digest() == before);
+    CHECK(m.violations().empty());
+    REQUIRE(m.redo());
+    CHECK(digest() == after);
+    CHECK(m.violations() == edit.introduced);
+    auto fix = m.preview_rule({"fix", "IsVia && Layer = 'F.Cu'", "via_size", "0.2mm + 0.4mm"});
+    REQUIRE(fix.ok());
+    CHECK(fix.resolved.size() == 1);
+    REQUIRE(m.commit(MatrixView::PCB, fix));
+    CHECK(m.violations().size() == 1);
+    CHECK(m.explain("via_size", "via").winner == "fix");
+    CHECK(m.canonical(MatrixView::PCB) == m.canonical(MatrixView::Schematic));
+}
+
+TEST_CASE("Canvas membership uses the same instance keys as the rule engine", "[ct][matrix]") {
+    auto b = cell();
+    b.nets = {{1, "BUS1"}};
+    b.vias[0].uuid = "v";
+    b.footprints[0].pads[0].uuid = "p";
+    const auto area = room();
+    GuiConstraintMatrix m(b, rules(), {}, {area});
+    const auto &engine = m.workbook().engine();
+    for (const auto &expr : {"NetClass='Bus'", "Room='CellBlock'", "Layer='F.Cu'", "Pad='1'", "Via='v'",
+                             "Footprint='R1_CH1'", "IsVia || (IsPad && !OnLayer('B.Cu'))", "Drill>=500000nm"}) {
+        CAPTURE(expr);
+        auto expected = engine.match_objects(expr, {area}, m.objects());
+        auto actual = m.highlight(expr);
+        REQUIRE_FALSE(actual.error);
+        CHECK_FALSE(actual.ids.empty());
+        CHECK(actual.ids == expected.ids);
+        CHECK(actual.instances == expected.instances);
+        auto changed = m.preview_rule({"sample", expr, "clearance", "600um"});
+        REQUIRE(changed.ok());
+        REQUIRE(m.commit(MatrixView::PCB, changed));
+        for (const auto &[key, o] : m.objects())
+            CHECK((m.explain("clearance", o.id, {}, o.layer).winner == "sample") == actual.instances.contains(key));
+    }
+    CHECK(m.highlight("IsFootprint").references.size() == 2);
+    CHECK(m.highlight("IsPad").pins.size() == 2);
+    CHECK(m.highlight("NetClass='Bus'").nets.contains("BUS1"));
+    CHECK(m.highlight("Width > 1ns").error->expected == "um");
+    CHECK(m.highlight("Net='*'").condition.empty());
+    CHECK(m.highlight("Net='BUS1' AND NOT IsVia").condition == "A.NetName == 'BUS1' && !(A.Type == 'Via')");
+}
 } // namespace

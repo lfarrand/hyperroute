@@ -1078,4 +1078,114 @@ TEST_CASE_METHOD(Workspace, "The PCB inspector cancels on hide and shares Undo a
     CHECK(view.board().footprints.front().value == "10k");
 }
 
+
+TEST_CASE_METHOD(Workspace, "Both editors share matrix revisions and canvas previews", "[gui_workspace][matrix]") {
+    io.DisplaySize = {1650, 1250};
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    io.AddInputCharactersUTF8("rule-lens.kicad_pcb");
+    frame();
+    tap("##SidebarScroll", "Open");
+    REQUIRE(app.pcb().board().segments.size() == 3);
+    const auto revision = app.pcb().revision();
+    constexpr auto title = "Constraint Matrix";
+    const auto &panel = app.matrix();
+    auto settle = [&] {
+        const auto end = std::chrono::steady_clock::now() + std::chrono::seconds(10);
+        do {
+            std::this_thread::sleep_for(std::chrono::milliseconds(2));
+            frame();
+        } while (panel.busy() && std::chrono::steady_clock::now() < end);
+        CAPTURE(panel.result().error);
+        REQUIRE_FALSE(panel.busy());
+        REQUIRE(panel.result().base);
+    };
+    tap("##SidebarScroll", title);
+    settle();
+    ImGui::SetWindowPos(title, {820, 300});
+    ImGui::SetWindowSize(title, {770, 910});
+    frame();
+    CHECK_FALSE(find_pane(title)->Flags & ImGuiWindowFlags_Modal);
+    const auto choose = [&](const char *combo, const char *option) {
+        tap(title, combo);
+        tap("##Combo_", option);
+        settle();
+    };
+    choose("Layer", "F.Cu");
+    auto *table = find_pane("##Matrix");
+    const auto pos = table->InnerRect.Min;
+    click(pos.x + 130, pos.y + 1.5f * ImGui::GetTextLineHeightWithSpacing());
+    settle();
+    tap(title, "Limit");
+    io.AddInputCharactersUTF8("0.2mm");
+    settle();
+    REQUIRE(panel.result().next);
+    CHECK(panel.result().next->cell({"Default", "clearance", "Default", "F.Cu"}) == "0.2mm");
+    choose("Layer", "All copper");
+    tap(title, "Copy CSV");
+    CHECK(std::string(ImGui::GetClipboardText()).starts_with("clearance,"));
+    tap(title, "Physical and pairs");
+    tap(title, "Copy TSV");
+    CHECK(std::string(ImGui::GetClipboardText()).starts_with("class\t"));
+    for (const auto *data : {"class,width\nDefault,1ns", "class\tmin_width\nDefault\t0.25mm"}) {
+        ImGui::SetClipboardText(data);
+        tap(title, "Paste table");
+        settle();
+        CHECK(app.pcb().revision() == revision);
+        if (std::string_view(data).ends_with("ns")) CHECK_FALSE(panel.result().error.empty());
+    }
+    REQUIRE(panel.result().next);
+    CHECK(panel.result().change.introduced.size() == 3);
+    tap(title, "Changes");
+    tap(title, "Changes");
+    tap(title, "Apply");
+    settle();
+    const auto committed = panel.result().base;
+    CHECK(committed->last_editor() == kr::MatrixView::PCB);
+    REQUIRE(committed->violations().size() == 3);
+    CHECK(app.pcb().revision() == revision + 1);
+    tap(title, "Undo");
+    settle();
+    CHECK(panel.result().base->violations().empty());
+    tap(title, "Redo");
+    settle();
+    CHECK(panel.result().base == committed);
+    tap("##SidebarScroll", "Schematic Editor");
+    tap("Schematic Editor", title);
+    settle();
+    tap(title, "Custom Query Expression");
+    settle();
+    CAPTURE(panel.result().error);
+    REQUIRE(panel.result().next);
+    CHECK(panel.result().matches.ids.size() == 5);
+    CHECK(panel.highlights("U1", "1"));
+    choose("Field", "width");
+    choose("Match", "00000000-0000-4000-8000-000000000002 F.Cu");
+    tap(title, "Custom  winner");
+    tap(title, "Copy rule file");
+    CHECK(std::string(ImGui::GetClipboardText()).find("track_width") != std::string::npos);
+    tap(title, "Apply");
+    settle();
+    CHECK(panel.result().base->last_editor() == kr::MatrixView::Schematic);
+    CHECK(panel.result().base->violations().size() == 6);
+    choose("Saved rules", "Custom");
+    tap(title, "Expression");
+    io.AddInputCharactersUTF8("?");
+    settle();
+    CHECK_FALSE(panel.result().error.empty());
+    CHECK_FALSE(panel.result().next);
+    CHECK(panel.result().matches.ids.empty());
+    choose("Saved rules", "Custom");
+    tap(title, "Preview removal");
+    settle();
+    REQUIRE(panel.result().change.resolved.size() == 3);
+    tap(title, "Apply");
+    settle();
+    CHECK(panel.result().base->rules().empty());
+    CHECK(panel.result().base->violations().size() == 3);
+    tap(title, "Undo");
+    settle();
+    CHECK(panel.result().base->rules().size() == 1);
+}
 }  // namespace

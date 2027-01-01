@@ -680,7 +680,7 @@ if(KR_BUILD_GUI)
     ../src/gui_xray_canvas.cpp
     test_gui_board_search.cpp ../src/gui_board_search.cpp
     ../src/gui_hazard_explorer_panel.cpp test_gui_hazard_explorer_panel.cpp
-    ../src/gui_app.cpp ../src/gui_history_panel.cpp ../src/gui_dialogs.cpp ../src/gui_project_files_panel.cpp)
+    ../src/gui_app.cpp ../src/gui_matrix_panel.cpp ../src/gui_history_panel.cpp ../src/gui_dialogs.cpp ../src/gui_project_files_panel.cpp)
   target_include_directories(kr_gui_tests PRIVATE ../src)
   target_compile_definitions(kr_gui_tests PRIVATE KR_TEST_RUNNER_BUTTONS "KR_SOURCE_DIR=\"${KR_SOURCE_DIR_CMAKE}\"")
   kr_link_core(kr_gui_tests kr_imgui Catch2::Catch2WithMain)

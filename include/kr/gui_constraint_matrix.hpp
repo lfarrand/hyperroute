@@ -3,6 +3,7 @@
 #pragma once
 #include "kr/constraint_workbook.hpp"
 #include "kr/multichannel_rooms.hpp"
+#include "kr/gui_document.hpp"
 
 namespace kr {
 struct MatrixDiagnostic {
@@ -28,6 +29,9 @@ struct MatrixTrace {
     std::optional<RuleExplanation> native;
 };
 struct MatrixMatches {
+    std::set<std::string> nets, references;
+    std::set<std::pair<std::string, std::string>> pins;
+    std::string condition; // Empty if there is no exact KiCad expression.
     std::optional<MatrixDiagnostic> error;
     std::set<std::string> ids;
     std::set<std::pair<std::string, std::string>> instances; // object id, copper layer
@@ -59,6 +63,15 @@ class GuiConstraintMatrix {
     GuiConstraintMatrix(KiCadPcb board, KiCadDesignRules rules, DruEngineConfig config = {},
                         std::vector<BoardRoom> rooms = {}, std::vector<MatrixObject> extra = {},
                         std::map<std::string, double> fabrication_minima = {});
+    static GuiConstraintMatrix load(const GuiSnapshot &snapshot);
+    std::string deck() const;
+    const std::set<MatrixViolation> &violations() const;
+    const std::set<std::string> &classes() const { return classes_; }
+    static const std::vector<std::string> &columns();
+    std::string cell(WorkbookCell address) const;
+    std::vector<MatrixRule> rules() const;
+    const auto &objects() const { return *objects_; }
+    bool flagged(const std::string &id) const;
     MatrixMatches highlight(std::string_view expression) const;
     MatrixTrace explain(std::string field, std::string a, std::string b = {}, std::string layer = {}) const;
     Preview preview(const std::vector<WorkbookEdit> &edits, bool verified_waiver = false) const;
@@ -75,11 +88,14 @@ class GuiConstraintMatrix {
     const ConstraintWorkbook &workbook() const;
 
   private:
-    std::map<std::pair<std::string, std::string>, MatrixObject> objects_;
+    using Objects = std::map<std::pair<std::string, std::string>, MatrixObject>;
+    std::shared_ptr<const Objects> objects_;
+    double pad_reach_ = 0;
     std::map<std::string, std::string> primary_layer_;
     std::vector<BoardRoom> rooms_;
     std::map<std::string, double> floors_;
     std::set<std::string> classes_;
+    std::string original_deck_;
     Snapshot live_;
     std::vector<Snapshot> undo_, redo_;
     std::uint64_t revision_ = 0;

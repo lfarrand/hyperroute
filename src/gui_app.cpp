@@ -114,6 +114,7 @@ GuiApp::GuiApp() : local_ai_([] {
     local_ai_.bind_review(ghost_);
     schematic_.review_sheet = [this](std::string bytes) { ghost_.request(GhostDomain::Schematic, std::move(bytes)); };
     schematic_.review = &ghost_;
+    schematic_.set_matrix(&matrix_);
     runner_.reserve = gui_ai::reserve_foreground;
     system_theme_ = gui_detect_system_theme();
     active_theme_id_ = gui_resolve_theme(theme_mode_, system_theme_);
@@ -743,6 +744,9 @@ void GuiApp::render_frame() {
     }
 
     const bool visible = app_mode_ == GuiAppMode::AllOptions && board_view_;
+    const auto before_matrix = document_.revision();
+    matrix_.render(document_);
+    if (document_.revision() != before_matrix) sync_document_view(false);
     const auto revision = document_.revision();
     local_ai_.set_schematic(schematic_.editor());
     local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
@@ -1523,6 +1527,7 @@ void GuiApp::sync_document_view(bool reset) {
     property_name_.clear();
     property_value_.clear();
     schematic_.set_board(&document_);
+    matrix_.sync(document_);
     const auto path = gui_path_text(document_.path());
     if (opening_quick_board_) {
         // The file opener already built the matching Quick Start scene.
@@ -1594,6 +1599,7 @@ void GuiApp::render_document() {
         if (ImGui::IsItemHovered()) ImGui::SetTooltip("%s", reinterpret_cast<const char*>(path.c_str()));
         ImGui::Text("Rev %llu  |  %s", static_cast<unsigned long long>(document_.revision()),
                     document_.dirty() ? "Unsaved" : "Saved");
+        if (ImGui::Button("Constraint Matrix")) matrix_.open(MatrixView::PCB);
         ImGui::Checkbox("Hazard Explorer", &hazards_.open);
         bool locked = document_.view_only();
         ImGui::BeginDisabled(runner_.is_running());
@@ -1912,7 +1918,8 @@ void GuiApp::render_canvas(float width, float height) {
             const bool chosen = board_hit_ ? matches_board_hit(obj) :
                 selected && obj.kind == selected->kind && obj.index == selected->index && obj.pad == selected->pad;
             const bool affected = rule_preview_ && rule_preview_->highlights(pcb_.board(), obj);
-            const auto color = to_imu32(affected ? tokens_.status_warn_border : chosen ? tokens_.accent_secondary_fg :
+            const bool match = matrix_.highlights(pcb_, obj);
+            const auto color = to_imu32(affected || match ? tokens_.status_warn_border : chosen ? tokens_.accent_secondary_fg :
                                         active ? tokens_.accent_primary : tokens_.text_muted);
             if (obj.kind == GuiPcbKind::Zone) {
                 ring(s.pts, color, chosen ? 3.0f : 1.5f);
@@ -1927,6 +1934,11 @@ void GuiApp::render_canvas(float width, float height) {
                 if (points.size() >= 3) draw->AddConcavePolyFilled(points.data(), static_cast<int>(points.size()), color);
             } else {
                 capsule(s, color);
+            }
+            if (matrix_.violation(pcb_, obj)) {
+                const auto box = s.bbox();
+                draw->AddCircle(point({(box.x0 + box.x1) / 2, (box.y0 + box.y1) / 2}), 10,
+                                to_imu32(tokens_.status_error_border), 0, 2);
             }
             if (affected && rule_preview_->impact().newly_flagged_drc_items.contains(
                     std::string(rule_object_id(pcb_.board(), obj)))) {

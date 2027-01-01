@@ -13,6 +13,7 @@
 #include "gui_hazard_explorer_panel.hpp"
 #include "gui_padstack_editor.hpp"
 #include "gui_daily_ergonomics_panel.hpp"
+#include "gui_matrix_panel.hpp"
 #include "gui_quick_canvas.hpp"
 #include "gui_runner.hpp"
 #include "gui_tdr.hpp"
@@ -91,6 +92,7 @@ public:
     GuiLocalAiPanel& copilot() { return local_ai_; }
     GuiSchematicEditor& sheet() { return schematic_.editor(); }
     GuiEnclosureStudio& enclosure() { return enclosure_studio_; }
+    const GuiMatrixPanel& matrix() const { return matrix_; }
     const GuiPcb& pcb() const { return pcb_; }
     const GuiRulePreview* rule_preview() const { return rule_preview_.get(); }
     bool checking_rule() const { return rule_check_.valid(); }
@@ -223,6 +225,7 @@ private:
     std::string board_query_;
     std::uint64_t board_results_generation_ = 0;
     std::optional<BoardSearchHit> board_hit_;
+    GuiMatrixPanel matrix_;
     GuiSchematicView schematic_;
     GuiGhostReview ghost_{document_, schematic_.editor(), enclosure_studio_};
     GuiPcb pcb_;

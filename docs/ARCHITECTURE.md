@@ -12178,6 +12178,61 @@ The map cannot identify a unique fault.
     limit from the thermal control. A failed control or intervention gives `GeometryOnly`.
     The JSON retains the optical exposure and trial readings and omits electrical claims.
     `tests/test_photoelectric_wlcsp_audit.cpp` uses synthetic measurements.
+- **Constraint Matrix (item 863).** Open a PCB in **Local Board**. Select
+  **Constraint Matrix** there or on the **Schematic Editor** toolbar.
+  Keep the two windows open to see the same board revision. The schematic uses
+  the PCB reference and pad number to identify a symbol pin. Check that the
+  schematic belongs to this PCB before you use the results.
+  - Select **Clearance** and a class pair. The two cells use one value.
+    Select **Physical and pairs** for a class limit. Select all copper or one
+    layer. Enter a value with units, such as `0.2mm`, or an Item 599 formula,
+    such as `6mil + 50um`. Clear the limit to use the inherited value.
+    **Copy CSV** and **Copy TSV** include the row and column names.
+    **Paste table** accepts up to 1 MiB. The first heading must be `class` or
+    `clearance`. An empty cell keeps the previous value. A dash clears it.
+    Use a table for more than 511 columns. A conflict between symmetric cells,
+    a bad unit or a limit below the fabrication floor blocks the whole edit.
+    The window cannot issue a fabrication waiver.
+  - In **Custom Query Expression**, enter a name, an expression, a field, a
+    limit and a priority. For example, use `NetClass='Bus' AND (IsVia OR IsPad)`
+    or `Room='RF' AND Footprint='U1' AND Pad='2'`. Use `Via='uuid'` to select
+    a via by its ID. Use `Layer='F.Cu'` to select a copper layer.
+    The limit and query each accept up to 4096 bytes. The query accepts 64
+    levels of nesting. A named PCB keepout with one boundary supplies a room.
+    The room test uses the complete shape in the board plane. Use a layer
+    predicate for the height. The highest priority wins. At equal priority
+    the first rule ID in lexical order wins. Select a match and a trace row
+    to see its source. The object count includes each ID once. The instance
+    count includes each matching layer. Hidden layers stay hidden.
+  - **Changes** lists the nets and the violations that the edit adds or
+    removes. **Apply** adds one command to the board history. **Undo** and
+    **Redo** use that history, including other board commands. **Save board**
+    writes the rule file. Keep the generated block intact. The reader checks
+    it against the saved cells and expressions. **Copy rule file** copies the
+    preview. KiCad receives minimum width, clearance, via diameter and pair
+    gap rules for supported literal selectors. The file marks other limits
+    and conditions with `HyperRoute only`. These include room geometry, pad
+    numbers, measured quantities and coupled length. Run KiCad DRC before
+    release. A matrix check covers the edited limits on loaded copper.
+    It does not certify the board.
+  - `src/gui_matrix_panel.hpp` and `src/gui_matrix_panel.cpp` keep one
+    background job and the latest draft. A generation check rejects stale
+    results. `src/gui_app.cpp` and `src/gui_schematic_view.cpp` use this panel.
+    `include/kr/gui_document.hpp` identifies each immutable history entry.
+    `include/kr/gui_constraint_matrix.hpp` and `src/gui_constraint_matrix.cpp`
+    share the copper inventory and the workbook across query previews.
+    `include/kr/dru_rules.hpp` exposes the object query for the compiled engine.
+    Clearance checks use both revisions to bound the search on each layer.
+    A sweep that exceeds two million candidate pairs stops with a diagnostic.
+    The pair check uses the nearest edge of a mate track on the same layer.
+    `coupled_length` is the minimum required length on both legs. The pair
+    inspector must find two complete paths. The maximum skew in ps also needs
+    delay data. Missing measurements give no violation result. Large pours,
+    many classes and dense pairs can increase worker time.
+  - `tests/test_phase_ct_p0.cpp`, `tests/test_gui_rule_lens.cpp` and
+    `tests/test_gui_workspace.cpp` check the model, the saved rule file and
+    both editor controls. Set `KR_MATRIX_DRC_DIR` to an empty test directory
+    to write the KiCad test board and the proposed rule file there.
 - **Canvas rules (item 826).** `include/kr/gui_rule_lens.hpp` and `src/gui_rule_lens.cpp`
   keep the compiled Item 598 rules with the board prefix that the Item 819 worker uses
   for slot 0. The Local board inspector and the hover tool use the same revision.

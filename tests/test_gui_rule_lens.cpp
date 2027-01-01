@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
+#include "kr/gui_constraint_matrix.hpp"
 #include "kr/gui_rule_lens.hpp"
 #include "kr/input_sha256.hpp"
 #include "test_environment.hpp"
@@ -241,4 +242,103 @@ TEST_CASE_METHOD(Fixture, "KiCad 10.0.9 proves scope on a disposable project", "
     CHECK_THROWS(GuiRulePreview::verify({s.revision, config}, "0.3 mm track width for net USB+ on F.Cu"));
 }
 #endif
+
+TEST_CASE_METHOD(Fixture, "A saved matrix replays every rule and each document undo", "[matrix][rule-lens]") {
+    open(sample_board(), "(version 1)\n# Keep this line.\n");
+    auto m = GuiConstraintMatrix::load(doc.snapshot());
+    constexpr auto pcb_view = MatrixView::PCB, sch_view = MatrixView::Schematic;
+    auto apply = [&](MatrixView source, const auto &p) {
+        auto before = doc.snapshot();
+        const auto old = input_sha256(m.canonical(pcb_view));
+        if (p.error) FAIL(p.error->message);
+        REQUIRE(m.commit(source, p));
+        const auto after = input_sha256(m.canonical(sch_view));
+        CHECK(old != after);
+        CHECK(before.design->rules == doc.snapshot().design->rules);
+        GuiCommand command;
+        command.base_revision = before.revision;
+        command.rules = m.deck();
+        CHECK(command.rules->starts_with("(version 1)\n# Keep this line.\n"));
+        doc.stage(command);
+        CHECK(before.design->rules == doc.snapshot().design->rules);
+        doc.accept();
+        auto current = doc.snapshot();
+        CHECK(current.design->board == before.design->board);
+        CHECK(current.design->project == before.design->project);
+        auto restored = GuiConstraintMatrix::load(current);
+        CHECK(input_sha256(restored.canonical(pcb_view)) == after);
+        CHECK(restored.violations() == m.violations());
+        doc.undo();
+        CHECK(input_sha256(GuiConstraintMatrix::load(doc.snapshot()).canonical(sch_view)) == old);
+        CHECK(doc.snapshot().design->rules == before.design->rules);
+        doc.redo();
+        CHECK(input_sha256(*doc.snapshot().design->rules) == input_sha256(*command.rules));
+        CHECK(input_sha256(GuiConstraintMatrix::load(doc.snapshot()).canonical(pcb_view)) == after);
+    };
+    apply(sch_view, m.preview({{{"Default", "clearance", "Default"}, "250um"}}));
+    apply(pcb_view, m.paste("class,via_size,coupled_length\nDefault,0.9mm,2mm"));
+    apply(sch_view, m.preview_rule({"Bus", "Net='USB+' AND\n Layer='F.Cu'", "width", "0.3mm", 5}));
+    apply(pcb_view, m.preview_rule({"Low", "Net='USB+'", "width", "0.22mm", 1}));
+    CHECK(m.deck().find("HyperRoute only") != std::string::npos);
+    CHECK(m.deck().find("(rule \"Low\"") < m.deck().find("(rule \"Bus\""));
+    CHECK(m.rules().size() == 2);
+    CHECK(m.highlight("Diff_pair_width = 0.2mm").ids.size() == 2);
+    CHECK(m.highlight("Diff_pair_gap = 400um").ids.size() == 2);
+    doc.save();
+    doc.open(path);
+    CHECK(GuiConstraintMatrix::load(doc.snapshot()).deck() == m.deck());
+    const auto bytes = m.deck();
+    auto replay = [&] {
+        auto copy = GuiConstraintMatrix::load(doc.snapshot());
+        return input_sha256(copy.deck() + copy.canonical(pcb_view));
+    };
+    const auto hash = replay();
+    std::cout << "Matrix replay " << hash << "\n";
+    std::vector<std::future<std::string>> jobs;
+    for (int i = 0; i < 4; ++i) jobs.push_back(std::async(std::launch::async, replay));
+    for (auto &job : jobs) REQUIRE(job.get() == hash);
+    auto broken = std::make_shared<GuiDesign>(*doc.snapshot().design);
+    broken->rules->replace(bytes.find("0.300000mm"), 10, "0.100000mm");
+    CHECK_THROWS(GuiConstraintMatrix::load({0, broken}));
+    broken->rules = bytes.substr(0, bytes.find("# End HyperRoute"));
+    CHECK_THROWS(GuiConstraintMatrix::load({0, broken}));
+}
+
+TEST_CASE_METHOD(Fixture, "The matrix exports a KiCad track width constraint", "[matrix][live-863]") {
+    open(sample_board(), "");
+    auto m = GuiConstraintMatrix::load(doc.snapshot());
+    auto p = m.preview_rule({"USB width", "Net='USB+' AND Layer='F.Cu'", "width", "0.3mm"});
+    REQUIRE(p.introduced.size() == 1);
+    REQUIRE(m.commit(MatrixView::Schematic, p));
+    CHECK(m.deck().find("A.NetName == 'USB+' && A.Layer == 'F.Cu'") != std::string::npos);
+    DruEngineConfig config;
+    config.raw_dru_text = m.deck();
+    const auto engine = DruRuleEngine::compile(pcb.board(), {}, config);
+    REQUIRE(engine.ok());
+    for (const auto &t : pcb.board().segments) {
+        const auto trace = engine.explain_rule(WidthQuery{engine.net_index(t.net_name), engine.layer_index(t.layer),
+                                                        DruItemType::Track, t.start_um, {}});
+        CHECK((trace.effective.source_name == "USB width") == m.highlight("Net='USB+'").ids.contains(t.uuid));
+    }
+    if (const auto *dir = std::getenv("KR_MATRIX_DRC_DIR")) {
+        const fs::path target(dir);
+        REQUIRE(std::ofstream(target / "bus.kicad_pcb") << sample_board());
+        REQUIRE(std::ofstream(target / "bus.kicad_pro") << "{}");
+        REQUIRE(std::ofstream(target / "bus.kicad_dru") << m.deck());
+    }
+}
+
+TEST_CASE("A matrix reads pair lengths on an old board without UUIDs", "[matrix]") {
+    std::ifstream file(fs::path(KR_SOURCE_DIR) / "tests/fixtures/arc-pair.kicad_pcb");
+    auto design = std::make_shared<GuiDesign>();
+    design->board.assign(std::istreambuf_iterator<char>(file), {});
+    auto m = GuiConstraintMatrix::load({0, design});
+    const auto all = m.highlight("NetMatches('DP*') AND Width > 0um");
+    REQUIRE(all.ids.size() == 4);
+    CHECK(m.highlight("Coupled_length >= 0mm").ids == all.ids);
+    auto p = m.paste("class,coupled_length,diff_pair_width,diff_pair_gap\nDefault,15mm,400um,500um");
+    REQUIRE(p.ok());
+    CHECK(p.introduced.size() >= 8);
+    CHECK_FALSE(m.paste(std::string(1048577, 'x')).ok());
+}
 } // namespace
