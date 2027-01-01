@@ -284,41 +284,7 @@ std::string fixed_inputs(const KiCadPcb& pcb) {
     return input_sha256(bytes);
 }
 
-void layout(Revision& r, const KiCadPcb& pcb, const KiCadDesignRules& rules) {
-    r.fixed = fixed_inputs(pcb);
-    const auto placement = extract_placement_board(pcb);
-    // The board grader covers tracks and vias. A component move can
-    // violate pad clearance without either. Sweep pad bounds in X.
-    struct Contact {
-        const PlacementPad* pad;
-        const Shape* shape;
-        Box box;
-        std::string id;
-    };
-    std::vector<Contact> contacts;
-    for (const auto& part : placement.parts)
-        for (const auto& pad : part.pads)
-            for (const auto& shape : pad.copper_shapes_world)
-                contacts.push_back({&pad, &shape, shape.bbox(), part.reference + "." + pad.pad_number});
-    std::ranges::sort(contacts, {}, [](const auto& c) { return c.box.x0; });
-    const auto gap = *rules.board_rules.min_clearance_um;
-    for (auto a = contacts.begin(); a != contacts.end(); ++a) {
-        for (auto b = a + 1; b != contacts.end() && b->box.x0 < a->box.x1 + gap; ++b) {
-            if (b->box.y0 >= a->box.y1 + gap || a->box.y0 >= b->box.y1 + gap ||
-                a->pad == b->pad || (!a->pad->net_name.empty() && a->pad->net_name == b->pad->net_name))
-                continue;
-            const auto& layers = b->pad->copper_layers;
-            if (std::ranges::any_of(a->pad->copper_layers, [&](const auto& layer) {
-                    return std::ranges::find(layers, layer) != layers.end();
-                }) && dist_shape_shape(*a->shape, *b->shape) + kZeroGap < gap)
-                r.violation("pad clearance/" + a->id + "/" + b->id);
-        }
-    }
-    for (const auto& issue : check_placement_legality(placement, &rules).violations) {
-        require(issue.kind != PlacementViolationKind::RuleNotEvaluated, "Unassessed placement rule");
-        r.violation(std::string(placement_violation_kind_to_string(issue.kind)) + "/" +
-                    issue.part_ref + "/" + issue.other_ref + "/" + issue.rule);
-    }
+void board_shapes(Revision& r, const KiCadPcb& pcb, const PlacementBoard& placement) {
     std::map<std::string, Vec2> first;
     std::map<std::string, Box> spans;
     for (const auto& part : placement.parts) {
@@ -360,14 +326,45 @@ void layout(Revision& r, const KiCadPcb& pcb, const KiCadDesignRules& rules) {
                             {mm(v.position_um)}, v.drill_um / 1000, v.size_um / 2000});
 }
 
-void schematic_checks(Revision& r, const std::string& bytes) {
-    // The native lint graph resolves contacts, conflicting drivers, power
-    // flags, dangling wires and unresolved symbols from this sheet alone.
-    for (const auto& f : lint_schematic(bytes).findings) {
-        require(f.code != "unavailable", "Unavailable schematic evidence");
-        r.faults.push_back("ERC " + f.code + "/" + f.object + "/" + f.related);
-        ++r.erc;
+void layout(Revision& r, const KiCadPcb& pcb, const KiCadDesignRules& rules) {
+    r.fixed = fixed_inputs(pcb);
+    const auto placement = extract_placement_board(pcb);
+    // The board grader covers tracks and vias. A component move can
+    // violate pad clearance without either. Sweep pad bounds in X.
+    struct Contact {
+        const PlacementPad* pad;
+        const Shape* shape;
+        Box box;
+        std::string id;
+    };
+    std::vector<Contact> contacts;
+    for (const auto& part : placement.parts)
+        for (const auto& pad : part.pads)
+            for (const auto& shape : pad.copper_shapes_world)
+                contacts.push_back({&pad, &shape, shape.bbox(), part.reference + "." + pad.pad_number});
+    std::ranges::sort(contacts, {}, [](const auto& c) { return c.box.x0; });
+    const auto gap = *rules.board_rules.min_clearance_um;
+    for (auto a = contacts.begin(); a != contacts.end(); ++a) {
+        for (auto b = a + 1; b != contacts.end() && b->box.x0 < a->box.x1 + gap; ++b) {
+            if (b->box.y0 >= a->box.y1 + gap || a->box.y0 >= b->box.y1 + gap ||
+                a->pad == b->pad || (!a->pad->net_name.empty() && a->pad->net_name == b->pad->net_name))
+                continue;
+            const auto& layers = b->pad->copper_layers;
+            if (std::ranges::any_of(a->pad->copper_layers, [&](const auto& layer) {
+                    return std::ranges::find(layers, layer) != layers.end();
+                }) && dist_shape_shape(*a->shape, *b->shape) + kZeroGap < gap)
+                r.violation("pad clearance/" + a->id + "/" + b->id);
+        }
     }
+    for (const auto& issue : check_placement_legality(placement, &rules).violations) {
+        require(issue.kind != PlacementViolationKind::RuleNotEvaluated, "Unassessed placement rule");
+        r.violation(std::string(placement_violation_kind_to_string(issue.kind)) + "/" +
+                    issue.part_ref + "/" + issue.other_ref + "/" + issue.rule);
+    }
+    board_shapes(r, pcb, placement);
+}
+
+void sheet_shapes(Revision& r, const std::string& bytes) {
     const auto root = parse_kicad_sexpr(bytes);
     require(!root.find("sheet"), "Child sheets require project ERC");
     auto sheet = schematic::resolve_sheet(root, "main");
@@ -380,6 +377,17 @@ void schematic_checks(Revision& r, const std::string& bytes) {
     }
     for (const auto& t : sheet.texts)
         r.shapes.push_back({GhostKind::Label, t.value, {}, {{t.at.x, t.at.y, 0}}, t.height});
+}
+
+void schematic_checks(Revision& r, const std::string& bytes) {
+    // The native lint graph resolves contacts, conflicting drivers, power
+    // flags, dangling wires and unresolved symbols from this sheet alone.
+    for (const auto& f : lint_schematic(bytes).findings) {
+        require(f.code != "unavailable", "Unavailable schematic evidence");
+        r.faults.push_back("ERC " + f.code + "/" + f.object + "/" + f.related);
+        ++r.erc;
+    }
+    sheet_shapes(r, bytes);
 }
 
 Revision measure(const GhostDesign& design, const GhostProject& p) {
@@ -527,6 +535,24 @@ GhostDiffPreview::GhostDiffPreview(const GhostDesign& live, const GhostEdit& edi
     }
     refusal_ = delta_.refusal;
     record(State::Pending, {});
+}
+
+void GhostDiffPreview::outline_blocked_edit() {
+    if (delta_.complete || state_ != State::Pending || after_.pcb.empty()) return;
+    const auto shapes = [&](const GhostDesign& design) {
+        Revision r;
+        if (before_.pcb != after_.pcb) {
+            const auto pcb = read_kicad_pcb(design.pcb);
+            board_shapes(r, pcb, extract_placement_board(pcb));
+        } else sheet_shapes(r, design.schematic);
+        std::sort(r.shapes.begin(), r.shapes.end());
+        return r.shapes;
+    };
+    const auto a = shapes(before_), b = shapes(after_);
+    GhostGeometry outline;
+    std::ranges::set_difference(a, b, std::back_inserter(outline.before));
+    std::ranges::set_difference(b, a, std::back_inserter(outline.after));
+    geometry_ = std::move(outline);
 }
 
 bool GhostDiffPreview::replay(const GhostDesign& before, const GhostDesign& after,

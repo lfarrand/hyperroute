@@ -85,6 +85,8 @@ public:
                      ai_provenance::ReviewTurn, ai_provenance::ReviewLedger&);
     GhostDiffPreview(const GhostDiffPreview&) = delete;
     GhostDiffPreview& operator=(const GhostDiffPreview&) = delete;
+    // Draw a blocked proposal without solver readings. This cannot change the verdict.
+    void outline_blocked_edit();
     const GhostGeometry& geometry() const { return geometry_; }
     const VerificationDelta& delta() const { return delta_; }
     State state() const { return state_; }

@@ -82,6 +82,7 @@ void GuiGhostReview::request(GhostDomain domain, std::string replacement) {
         edit_ = {domain, live.sha256(), std::move(replacement)};
         board_revision_ = board_.revision();
         sheet_revision_ = sheet_.document().revision();
+        canvas_base_.clear();
         fixed_loads_ = false;
         inputs_ = {};
         inputs_.limits.thermal_cell_um = 1000;
@@ -199,7 +200,8 @@ void GuiGhostReview::check_inputs() {
             throw std::invalid_argument("Use the same deck and heat loads for fixed loads.");
         p.models = [a](const GhostDesign& d) { return GhostModels{d.sha256(), a.spice_deck, a.watts}; };
     }
-    evaluate(*edit_, p);
+    const auto proposal = *edit_;
+    evaluate(proposal, p);
     if (fixed_loads_ && preview_ && preview_->delta().complete) {
         canvas_project_ = std::move(p);
         canvas_base_ = live.sha256();
@@ -222,10 +224,11 @@ void GuiGhostReview::browse(const GhostEdit& edit) {
     // fixed loads that the engineer approved for this exact source.
     evaluate(edit, canvas_base_ == edit.base_sha256 ? canvas_project_ : inputs_.limits);
     browsing_ = true;
+    if (!preview_->delta().complete) preview_->outline_blocked_edit();
 }
 
 void GuiGhostReview::configure() {
-    if (!browsing_ || !edit_ || busy_) return;
+    if (!browsing_ || !edit_ || busy_ || !current()) return;
     auto proposal = *edit_;
     request(proposal.domain, std::move(proposal.replacement));
 }
@@ -480,7 +483,7 @@ void GuiGhostReview::overlay(const GuiPcb& pcb, Vec2 origin, GuiThemeId theme) c
         outline(removed_, palette.before);
         outline(added_, palette.after);
     }
-    if (!preview_ || preview_->state() != State::Pending || !preview_->delta().complete ||
+    if (!preview_ || preview_->state() != State::Pending || (!browsing_ && !preview_->delta().complete) ||
         pcb.revision() != board_revision_ || !current()) return;
     paint(*preview_, theme, pcb.camera().scale * 1000, [&](const Point& p) {
         auto v = origin + pcb.camera().screen({1000 * p[0], 1000 * p[1]});
@@ -489,7 +492,7 @@ void GuiGhostReview::overlay(const GuiPcb& pcb, Vec2 origin, GuiThemeId theme) c
 }
 
 void GuiGhostReview::sheet_overlay(Vec2 origin, double scale, GuiThemeId theme) const {
-    if (!browsing_ || !preview_ || !preview_->delta().complete || !current()) return;
+    if (!browsing_ || !preview_ || !current()) return;
     paint(*preview_, theme, scale, [&](const Point& p) {
         return ImVec2(static_cast<float>(origin.x + p[0]*scale), static_cast<float>(origin.y + p[1]*scale));
     }, false, true, true);

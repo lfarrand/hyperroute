@@ -37,9 +37,12 @@ private:
     Choices choices_;
     std::size_t index_ = 0;
     std::optional<std::size_t> shown_;
-    bool open_ = false, radial_ = false;
+    bool open_ = false, radial_ = false, right_down_ = false;
     ImVec2 anchor_{};
     Box region_;
+    std::uint64_t revision_ = 0;
+    std::optional<std::size_t> marker_;
+    std::string search_;
     std::string base_, error_;
     bool start(GuiGhostReview&);
     bool draw(GuiGhostReview&, GuiThemeId, const std::function<GhostEdit(const Choice&)>&,

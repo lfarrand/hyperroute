@@ -12797,7 +12797,7 @@ micrometres. This is a placement measure. A trace width change leaves HPWL
 unchanged. The review stores the two readings with the other solver results.
 A host can supply models for each private revision. An engineer can also approve
 identical fixed loads for commands on the same source design. A missing model
-blocks application. The command opens the review form to collect the inputs.
+permits a blocked outline without readings and prevents application. The command opens the review form to collect the inputs.
 
 The desktop owns the board, the root sheet and the Code Mode script. The AI can propose
 a replacement for one document at a time. The placement cards, cleanup, bridge and trace
