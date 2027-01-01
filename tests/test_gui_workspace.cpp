@@ -640,6 +640,55 @@ TEST_CASE_METHOD(Workspace, "Route from the local board canvas and undo once", "
 }
 
 #ifdef KR_HAS_CONCURRENT_LAN
+TEST_CASE_METHOD(Workspace, "Share the matrix and sheet on the board canvas", "[gui_workspace][lan894]") {
+    frame();
+    click(60, 110);
+    tap("##SidebarScroll", "##BoardFile");
+    io.AddInputCharactersUTF8("lan-894.kicad_pcb");
+    frame();
+    tap("##SidebarScroll", "Open");
+    const auto original = app.pcb().board().raw_text;
+    REQUIRE(!original.empty());
+    tap("##Board2D", "LAN");
+    auto* panel = find_pane("Co-routing");
+    ImGui::SetWindowPos(panel, {5, 100});
+    ImGui::SetWindowSize(panel, {520, 750});
+    frame();
+    tap("Co-routing", "Share sheets and rules");
+    tap("Co-routing", "Host");
+    tap("Co-routing", "Edit");
+    tap("##Combo_", "Symbol value");
+    tap("Co-routing", "Object");
+    io.AddInputCharactersUTF8("R1");
+    frame();
+    tap("Co-routing", "New value");
+    io.AddInputCharactersUTF8("22k");
+    frame();
+    tap("Co-routing", "Lock for 60 s");
+    tap("Co-routing", "Submit edit");
+    CHECK(app.pcb().board().raw_text.find("22k") != std::string::npos);
+    tap("Co-routing", "View shared project");
+    frame();
+    ImGui::SetWindowPos(find_pane("Shared project"), {560, 100});
+    frame();
+    tap("Shared project", "Constraint Matrix");
+    tap("Co-routing", "View shared project");
+    tap("Co-routing", "Undo my edit");
+    CHECK(app.pcb().board().raw_text == original);
+    tap("Co-routing", "Release");
+    tap("Co-routing", "Edit");
+    tap("##Combo_", "Matrix");
+    tap("Co-routing", "Field");
+    io.AddInputCharactersUTF8("clearance");
+    frame();
+    tap("Co-routing", "Lock for 60 s");
+    const auto before = app.pcb().revision();
+    tap("Co-routing", "Submit edit");
+    CHECK(app.pcb().revision() == before + 1);
+    tap("Co-routing", "Release");
+    tap("Co-routing", "Leave");
+}
+
 TEST_CASE_METHOD(Workspace, "Host, lock, route and undo on the live canvas", "[gui_workspace][lan887]") {
     frame();
     click(60, 110);

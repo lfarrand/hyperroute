@@ -6,6 +6,8 @@
 #include "kicad_drc.hpp"
 #include "test_environment.hpp"
 
+#include <catch2/generators/catch_generators.hpp>
+
 #include <atomic>
 #include <future>
 
@@ -41,6 +43,7 @@ struct Session {
 
 void live(const GuiDesign& design) {
     auto dir = krtest::create_test_directory(fs::temp_directory_path() / "kr-894");
+    fs::copy(source.parent_path() / "lan-894-libs", dir, fs::copy_options::recursive);
     for (const auto& [file, bytes] : design.sheets) std::ofstream(dir / file, std::ios::binary) << bytes;
     const auto board = dir / source.filename();
     std::ofstream(board, std::ios::binary) << design.board;
@@ -50,7 +53,7 @@ void live(const GuiDesign& design) {
     else for (bool pcb : {false, true}) {
         const auto output = dir / "report.json";
         const auto command = "\"" + cli + (pcb ? "\" pcb drc --schematic-parity --all-track-errors" : "\" sch erc") +
-            " --format json --severity-error --exit-code-violations --output \"" + output.string() +
+            " --format json --severity-all --exit-code-violations --output \"" + output.string() +
             "\" \"" + (pcb ? board : dir / root).string() + "\"";
         const auto rc = krtest::run_cmd_quiet(command);
         std::ifstream in(output);
@@ -100,6 +103,7 @@ TEST_CASE_METHOD(Session, "Matrix and sheet conflicts name the peer and the revi
     CHECK(c.conflict().find("Ben Matrix Default clearance") != std::string::npos);
     REQUIRE(c.submit(1, clk));
     b.sync();
+    CHECK_FALSE(b.edit(2, {Change::Rule, "Default", "width", {}, 400}));
     CHECK_FALSE(b.undo(2, 1));
     CHECK(b.conflict().find("Cam PCB /CLK") != std::string::npos);
     CHECK_FALSE(c.undo(2, 1));
@@ -109,21 +113,23 @@ TEST_CASE_METHOD(Session, "Matrix and sheet conflicts name the peer and the revi
     CHECK(host.view().project_sha256 == project_digest(*initial.design));
 }
 
-TEST_CASE_METHOD(Session, "Four seats replay sheet, matrix and independent paths", "[lan894][live_view]") {
+TEST_CASE("Three and four seats replay sheet, matrix and independent paths", "[lan894][live_view]") {
+    const int seats = GENERATE(3, 4);
+    auto initial = base();
     std::string digest;
     for (int pass = 0; pass < 3; ++pass) {
         Host hub(initial, pass ? 4 : 1);
         auto number = hub.listen();
         std::vector<std::unique_ptr<Peer>> peers;
         const Lease locks[] = {sheet, matrix, {clk.net, {}, {}}, {data.net, {}, {}}};
-        for (int i = 0; i < 4; ++i) {
+        for (int i = 0; i < seats; ++i) {
             auto key = hub.invite(std::to_string(i), 1h);
             peers.push_back(std::make_unique<Peer>(initial, key, number, "127.0.0.1", i % 2 ? 4 : 1));
             REQUIRE(peers.back()->acquire(locks[i], 1min));
         }
         std::vector<std::future<std::string>> jobs;
-        for (int j = 0; j < 4; ++j) {
-            int i = (pass + j) % 4;
+        for (int j = 0; j < seats; ++j) {
+            int i = (pass + j) % seats;
             jobs.push_back(std::async(std::launch::async, [&, i] {
                 auto& peer = *peers[i];
                 for (int attempt = 0; attempt < 4; ++attempt) {
@@ -136,6 +142,11 @@ TEST_CASE_METHOD(Session, "Four seats replay sheet, matrix and independent paths
             }));
         }
         for (auto& job : jobs) REQUIRE(job.get() == "");
+        if (seats == 3) {
+            auto& layout = *peers.back();
+            REQUIRE(layout.acquire(locks[3], 1min));
+            REQUIRE(layout.submit(layout.view().revision(), data));
+        }
         const auto final = hub.view();
         REQUIRE(final.revision() == 4);
         if (!pass) {
@@ -155,5 +166,152 @@ TEST_CASE_METHOD(Session, "Four seats replay sheet, matrix and independent paths
             CHECK(result.project == final.project->project);
         }
     }
+}
+TEST_CASE("A project requires a current authenticated invitation and identical files", "[lan894][live_view]") {
+    auto initial = base();
+    std::atomic<int> seconds{0};
+    Host server(initial, 1, [&] { return Clock::time_point{} + std::chrono::seconds(seconds.load()); });
+    auto token = server.invite("Ana", 30s);
+    auto number = server.listen();
+    auto bad = token;
+    bad[0] ^= 1;
+    CHECK_THROWS(Peer(initial, {}, number).sync());
+    CHECK_THROWS(Peer(initial, bad, number).sync());
+    auto inconsistent = std::make_shared<GuiDesign>(*initial.design);
+    inconsistent->board.replace(inconsistent->board.find("10k"), 3, "1k");
+    CHECK_THROWS(Host(GuiSnapshot{0, inconsistent}));
+    auto mismatch = std::make_shared<GuiDesign>(*initial.design);
+    mismatch->sheets.at(root) += " ";
+    CHECK_THROWS(Peer({0, mismatch}, token, number).sync());
+    Peer peer(initial, token, number);
+    REQUIRE(peer.acquire(sheet, 1s));
+    seconds = 1;
+    CHECK_FALSE(peer.edit(0, value));
+    REQUIRE(peer.acquire(sheet, 1min));
+    seconds = 30;
+    CHECK_THROWS(peer.edit(0, value));
+    CHECK(server.view().seats.empty());
+    CHECK(server.view().revision() == 0);
+}
+
+TEST_CASE_METHOD(Session, "Pin labels and placements require a checked native update", "[lan894][live_view]") {
+    REQUIRE(a.acquire(sheet, 1min));
+    CHECK_FALSE(a.edit(0, {Change::PinLabel, root, "R1.3", "OUT"}));
+    CHECK_FALSE(a.edit(0, {Change::SheetName, root, "missing", "OUT"}));
+    CHECK_FALSE(a.edit(0, {Change::RenameNet, root, "CLK", "DATA"}));
+    for (const auto kind : {Change::RenameNet, Change::PinLabel}) {
+        const auto n = a.view().revision();
+        const bool ok = a.edit(n, {kind, root, kind == Change::PinLabel ? "R1.1" : "CLK", "OUT"});
+        INFO(a.conflict());
+        REQUIRE(ok);
+        CHECK(a.view().board.find("/OUT") != std::string::npos);
+        CHECK(a.view().board.find("/CLK") == std::string::npos);
+        REQUIRE(a.undo(n + 1, n + 1));
+        CHECK(a.view().project_sha256 == project_digest(*initial.design));
+    }
+    REQUIRE(c.acquire({{}, "R1", {}}, 1min));
+    auto n = c.view().revision();
+    CHECK_FALSE(c.edit(n, {Change::Place, "R1", {}, {}, 0, {5000000, 15000000}}));
+    const bool ok = c.edit(n, {Change::Place, "R1", {}, {}, 0, {9000000, 5000000}});
+    INFO(c.conflict());
+    REQUIRE(ok);
+    CHECK(read_kicad_pcb(c.view().board).footprints.at(0).position_um.x == 9000);
+    REQUIRE(c.undo(n + 1, n + 1));
+    CHECK(c.view().project_sha256 == project_digest(*initial.design));
+}
+
+TEST_CASE_METHOD(Session, "Independent undo keeps the other seats and restores all bytes", "[lan894][live_view]") {
+    REQUIRE(a.acquire(sheet, 1min));
+    REQUIRE(b.acquire(matrix, 1min));
+    REQUIRE(a.edit(0, value));
+    b.sync();
+    for (const auto* field : {"width", "diff_pair_width", "diff_pair_gap"}) {
+        auto n = b.view().revision();
+        const bool ok = b.edit(n, {Change::Rule, "Default", field, {}, 350});
+        INFO(b.conflict());
+        REQUIRE(ok);
+    }
+    a.sync();
+    const auto settings = a.view().project->project;
+    REQUIRE(a.undo(4, 1));
+    CHECK(a.view().project->project == settings);
+    CHECK(a.view().project->sheets == initial.design->sheets);
+    CHECK(a.view().board == initial.design->board);
+    b.sync();
+    CHECK_FALSE(b.undo(5, 2));
+    for (int n = 4; n >= 2; --n) REQUIRE(b.undo(b.view().revision(), n));
+    c.sync();
+    CHECK(c.view().project_sha256 == project_digest(*initial.design));
+    CHECK(c.view().project->project == initial.design->project);
+    CHECK(c.view().log.back().actor == "Ben");
+    CHECK(c.view().log.back().undo == 2);
+}
+
+TEST_CASE_METHOD(Session, "The desktop installs and saves one checked revision", "[lan894][live_view]") {
+    auto dir = krtest::create_test_directory(fs::temp_directory_path() / "kr-894-save");
+    auto board = dir / source.filename();
+    for (auto ext : {".kicad_pcb", ".kicad_sch", ".kicad_pro"})
+        fs::copy_file(fs::path(source).replace_extension(ext), fs::path(board).replace_extension(ext));
+    GuiDocument doc;
+    doc.open(board);
+    doc.attach_schematic();
+    doc.attach_schematic();
+    REQUIRE(a.acquire(sheet, 1min));
+    REQUIRE(a.edit(0, value));
+    REQUIRE(b.acquire(matrix, 1min));
+    REQUIRE(b.edit(1, gap));
+    c.sync();
+    const auto revision = doc.revision();
+    REQUIRE(c.apply(doc));
+    CHECK(doc.revision() == revision + 1);
+    CHECK_FALSE(c.apply(doc));
+    CHECK_THROWS(doc.save_as(dir / "copy.kicad_pcb"));
+    CHECK_THROWS(doc.attach_schematic());
+    doc.save();
+    GuiDocument saved;
+    saved.open(board);
+    saved.attach_schematic();
+    CHECK(project_digest(*saved.snapshot().design) == host.view().project_sha256);
+    doc.undo();
+    CHECK_THROWS(c.apply(doc));
+    CHECK(project_digest(*doc.snapshot().design) == project_digest(*initial.design));
+    fs::remove_all(dir);
+}
+TEST_CASE("Every seat finds the same regional clearance conflict", "[lan894][offline887]") {
+    auto project = *base().design;
+    project.project->replace(project.project->find("0.2,"), 3, "1.4");
+    std::string message;
+    for (unsigned threads : {1u, 4u}) {
+        try {
+            check_regions(project, threads);
+            FAIL("The regional check accepted a clearance conflict.");
+        } catch (const std::invalid_argument& issue) {
+            if (message.empty()) message = issue.what();
+            CHECK(message == issue.what());
+            CHECK(message.find("Clearance conflict") != message.npos);
+        }
+    }
+}
+
+TEST_CASE_METHOD(Session, "A local file change cancels the complete project update", "[lan894][live_view]") {
+    const auto dir = krtest::create_test_directory(fs::temp_directory_path() / "kr-894-guard");
+    for (auto ext : {".kicad_pcb", ".kicad_sch", ".kicad_pro"})
+        fs::copy_file(fs::path(source).replace_extension(ext), fs::path(dir / source.filename()).replace_extension(ext));
+    GuiDocument doc;
+    doc.open(dir / source.filename());
+    doc.attach_schematic();
+    auto candidate = *initial.design;
+    candidate.sheets.clear();
+    CHECK_THROWS(doc.apply_project(candidate, doc.revision()));
+    candidate.sheets["extra.kicad_sch"] = "extra";
+    CHECK_THROWS(doc.apply_project(candidate, doc.revision()));
+    REQUIRE(a.acquire(sheet, 1min));
+    REQUIRE(a.edit(0, value));
+    std::ofstream(dir / root, std::ios::app) << " ";
+    CHECK_THROWS(a.apply(doc));
+    CHECK_FALSE(doc.preview());
+    CHECK_FALSE(doc.dirty());
+    CHECK(project_digest(*doc.snapshot().design) == project_digest(*initial.design));
+    fs::remove_all(dir);
 }
 }  // namespace

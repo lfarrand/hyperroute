@@ -10,7 +10,7 @@
 #include <algorithm>
 #include <cmath>
 #include <future>
-#include <set>
+#include <stdexcept>
 
 namespace kr::lan {
 namespace {
@@ -60,7 +60,7 @@ void authorize(const View& view, const Entry& entry, const ProjectEdit& edit) {
     require(conflicts.empty(), describe(entry) + conflicts);
 }
 
-void rule(GuiDesign& design, const ProjectEdit& edit) {
+void rule(GuiDesign& design, const ProjectEdit& edit, const std::string& live_board) {
     const auto& field = edit.target;
     const bool width = field == "width" || field == "diff_pair_width";
     require(width || field == "clearance" || field == "diff_pair_gap", "Unknown matrix field.");
@@ -74,6 +74,11 @@ void rule(GuiDesign& design, const ProjectEdit& edit) {
             if (c.kind == key || (width && c.kind == "track_width") ||
                 (!width && (c.kind == "clearance" || c.kind == "physical_clearance")))
                 floor = std::max(floor, c.min_um.value_or(0));
+    for (const auto& layer : rules.layer_constraints) {
+        const auto minimum = width ? layer.min_width_um :
+            field == "diff_pair_gap" ? layer.min_gap_um : layer.min_clearance_um;
+        floor = std::max(floor, minimum.value_or(0));
+    }
     auto& json = *design.project;
     rule_json::Value root;
     std::string error;
@@ -88,7 +93,17 @@ void rule(GuiDesign& design, const ProjectEdit& edit) {
     }
     require(number && edit.microns > number->num_val * 1000 && edit.microns >= floor,
             "Keep the project and fabrication floors. Increase the class limit.");
-    const auto pcb = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
+    const auto pcb = read_kicad_pcb(live_board, UnknownBoardToken::Preserve);
+    // Existing paths retain their committed widths. Never resize a peer's copper.
+    if (field != "clearance") {
+        auto check_path = [&](const KiCadSegment& path) {
+            const auto classes = rules.net_classes_for_net(path.net_name);
+            require(std::ranges::find(classes, edit.scope) == classes.end(),
+                    "Review the existing PCB path on " + path.net_name + " first.");
+        };
+        for (const auto& path : pcb.segments) check_path(path);
+        for (const auto& path : pcb.arcs) check_path(path);
+    }
     GuiConstraintMatrix matrix(pcb, rules, {}, {}, {}, {{field, floor}});
     const auto preview = matrix.preview({{{edit.scope, field}, std::to_string(edit.microns) + "um"}});
     require(preview.ok() && preview.introduced.empty(), "The matrix requires a live PCB check.");
@@ -152,6 +167,8 @@ void schematic(GuiDesign& design, const ProjectEdit& edit) {
     require(sync.added_footprints.empty() && sync.removed_footprints.empty() &&
             sync.added_nets.empty() && sync.removed_nets.empty() && sync.modified_nets.empty(),
             "The sheet change would disconnect a pin or merge nets.");
+    if (edit.kind == Change::PinLabel || edit.kind == Change::RenameNet)
+        require(sync.renamed_nets.size() == 1, "Select one connected net.");
     const auto rules = limits(design);
     for (const auto& rename : sync.renamed_nets)
         require(rules.custom_rules.empty() && rules.layer_constraints.empty() &&
@@ -167,6 +184,18 @@ double clearance(const KiCadDesignRules& rules, const std::string& net) {
     return gap;
 }
 }  // namespace
+
+void check_project_start(const GuiDesign& design) {
+    if (design.sheets.empty()) return;
+    const auto nets = extract_schematic_netlist_memory(design.root_sheet, design.sheets);
+    const auto pcb = read_kicad_pcb(design.board, UnknownBoardToken::Preserve);
+    const auto report = sync_schematic_to_pcb(nets, pcb);
+    require(report.added_footprints.empty() && report.removed_footprints.empty() &&
+            report.modified_footprints.empty() && report.added_nets.empty() &&
+            report.removed_nets.empty() && report.modified_nets.empty() && report.renamed_nets.empty(),
+            "Synchronize the schematic and PCB before you start.");
+    limits(design);
+}
 
 std::string describe(const Entry& entry) {
     if (entry.undo) return "Undo " + std::to_string(entry.undo);
@@ -213,7 +242,8 @@ GuiDesign project_base(const GuiDesign& initial, const View& current, const Entr
     for (const auto& [rev, entry] : active) {
         if (!entry->change) continue;
         const auto& edit = *entry->change;
-        if (edit.kind == Change::Rule) rule(design, edit);
+        if (edit.kind == Change::Rule)
+            rule(design, edit, entry == &proposal ? current.board : design.board);
         else if (edit.kind == Change::Place) place(design, edit);
         else schematic(design, edit);
         if (topology(edit) || edit.kind == Change::Place)
@@ -228,25 +258,50 @@ void check_regions(const GuiDesign& candidate, unsigned workers) {
     const auto rules = limits(candidate);
     // Assign each copper object to one 10 mm strip. Check both sides of
     // every boundary. Read all neighbours, including other workers' strips.
-    struct Copper { Shape shape; std::string net, layer; double gap; };
+    struct Copper {
+        Shape shape;
+        std::string net, layer;
+        double gap;
+        Box bounds;
+    };
     std::vector<Copper> copper;
-    std::map<int, std::vector<std::size_t>> regions;
-    auto add = [&](Shape shape, double x, const std::string& net, const std::string& layer) {
-        regions[static_cast<int>(std::floor(x / 10000))].push_back(copper.size());
-        copper.push_back({std::move(shape), net, layer, clearance(rules, net)});
+
+    auto add = [&](Shape shape, const std::string& net, const std::string& layer) {
+        const auto gap = clearance(rules, net);
+        const auto bounds = shape.bbox().inflated(gap);
+        copper.push_back({std::move(shape), net, layer, gap, bounds});
     };
     for (const auto& fp : board.footprints)
         for (const auto& pad : fp.pads)
             for (const auto& layer : pad.copper_layers)
-                add(pad.copper_shape_world(), pad.position_um.x, pad.net_name, layer);
-    for (const auto& s : board.segments) {
+                add(pad.copper_shape_world(), pad.net_name, layer);
+    for (const auto& via : board.vias)
+        for (const auto& layer : via.span_layers)
+            add(Shape::circle(via.position_um, via.size_um / 2), via.net_name, layer);
+    for (const auto& zone : board.zones)
+        for (const auto& polygon : zone.filled_polygons) {
+            require(polygon.pts_um.size() >= 3, "Check the saved fill.");
+            add(Shape::polygon(polygon.pts_um), zone.net_name, polygon.layer);
+        }
+    auto track = [&](const KiCadSegment& s) {
         require(s.width_um >= rules.board_rules.min_track_width_um.value_or(0), "Track below fabrication width.");
-        add(Shape::capsule(s.start_um, s.end_um, s.width_um / 2), s.start_um.x, s.net_name, s.layer);
-    }
-    std::vector<std::future<void>> jobs;
+        add(Shape::capsule(s.start_um, s.end_um, s.width_um / 2), s.net_name, s.layer);
+    };
+    for (const auto& s : board.segments) track(s);
+    for (const auto& arc : board.arcs)
+        for (const auto& chord : arc.chords(true)) track(chord);
+    std::ranges::stable_sort(copper, {}, [](const Copper& c) { return c.bounds.x0; });
+    std::map<std::int64_t, std::vector<std::size_t>> regions;
+    for (std::size_t i = 0; i < copper.size(); ++i)
+        regions[static_cast<std::int64_t>(std::floor(copper[i].bounds.x0 / 10000))].push_back(i);
+
+    // Each job returns its first conflict. Select the lowest strip number
+    // after all jobs finish. The worker count cannot change the witness.
+    using Issue = std::optional<std::pair<std::int64_t, std::string>>;
+    std::vector<std::future<Issue>> jobs;
     const auto count = std::min<std::size_t>(regions.size(), std::clamp(workers, 1u, 32u));
     for (std::size_t i = 0; i < count; ++i)
-        jobs.push_back(std::async(std::launch::async, [&, i] {
+        jobs.push_back(std::async(std::launch::async, [&, i]() -> Issue {
             std::size_t index = 0;
             for (const auto& [strip, members] : regions) {
                 if (index++ % count != i) continue;
@@ -254,14 +309,21 @@ void check_regions(const GuiDesign& candidate, unsigned workers) {
                     const auto& a = copper[j];
                     for (auto k = j + 1; k < copper.size(); ++k) {
                         const auto& b = copper[k];
-                        if (a.layer != b.layer || (!a.net.empty() && a.net == b.net)) continue;
-                        if (dist_shape_shape(a.shape, b.shape) < std::max(a.gap, b.gap))
-                            throw std::invalid_argument("Clearance conflict in region " + std::to_string(strip) +
-                                                        " between " + a.net + " and " + b.net);
+                        if (b.bounds.x0 > a.bounds.x1) break;
+                        if (b.bounds.y0 > a.bounds.y1 || a.bounds.y0 > b.bounds.y1 ||
+                            a.layer != b.layer || (!a.net.empty() && a.net == b.net)) continue;
+                        const auto distance = dist_shape_shape(a.shape, b.shape);
+                        if (distance <= 0 || distance < std::max(a.gap, b.gap))
+                            return std::pair{strip, "Clearance conflict in region " + std::to_string(strip) +
+                                                   " between " + a.net + " and " + b.net};
                     }
                 }
             }
+            return {};
         }));
-    for (auto& job : jobs) job.get();
+    Issue first;
+    for (auto& job : jobs)
+        if (auto issue = job.get(); issue && (!first || *issue < *first)) first = std::move(issue);
+    if (first) throw std::invalid_argument(first->second);
 }
 }  // namespace kr::lan

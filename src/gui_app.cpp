@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "gui_app.hpp"
+#ifdef KR_HAS_CONCURRENT_LAN
+#include "kr/gui_constraint_matrix.hpp"
+#endif
 
 #include <algorithm>
 #include <chrono>
@@ -1804,6 +1807,30 @@ void GuiApp::render_lan() {
             lan_paused_ = lan_panel_ = true;
         }
     }
+    if (lan_peer_ && lan_inspect_ && !lan_paused_) {
+        ImGui::SetNextWindowSize(ImVec2(820, 600), ImGuiCond_FirstUseEver);
+        if (ImGui::Begin("Shared project", &lan_inspect_, ImGuiWindowFlags_NoSavedSettings)) {
+            try {
+                const auto& view = lan_peer_->view();
+                if (lan_digest_ != view.project_sha256) {
+                    const auto& design = *view.project;
+                    schematic::Viewer viewer;
+                    viewer.open_memory(design.root_sheet, design.sheets);
+                    lan_probe_.open(viewer, document_);
+                    auto rules = parse_kicad_project_rules(design.project.value_or("{}"));
+                    if (design.rules) rules.custom_rules = parse_kicad_dru_rules(*design.rules);
+                    GuiConstraintMatrix matrix(lan_probe_.pcb().board(), rules);
+                    lan_table_ = matrix.table(false) + matrix.table(true);
+                    lan_digest_ = view.project_sha256;
+                }
+                if (ImGui::CollapsingHeader("Constraint Matrix")) ImGui::TextUnformatted(lan_table_.c_str());
+                draw_cross_probe(lan_probe_, tokens_);
+            } catch (const std::exception& error) {
+                ImGui::TextWrapped("%s", error.what());
+            }
+        }
+        ImGui::End();
+    }
     if (!lan_panel_) return;
     ImGui::SetNextWindowSize(ImVec2(430, 420), ImGuiCond_FirstUseEver);
     if (ImGui::Begin("Co-routing", &lan_panel_, ImGuiWindowFlags_NoSavedSettings)) {
@@ -1827,19 +1854,22 @@ void GuiApp::render_lan() {
                     auto initial = document_.snapshot();
                     if (!lan_unified_ && !initial.design->sheets.empty())
                         throw std::logic_error("Reopen the board for a board-only session.");
+                    lan_inspect_ = false;
+                    lan_digest_.clear();
                     lan_scope_ = initial.design->root_sheet;
                     lan_action_ = 0;
                     std::unique_ptr<lan::Host> server;
                     lan::Secret key;
                     if (host) {
-                        server = std::make_unique<lan::Host>(initial);
+                        server = std::make_unique<lan::Host>(initial, lan_unified_ ? 4 : 1);
                         lan_port_ = server->listen(lan_address_);
                         key = server->invite("Host", 8h);
                     } else {
                         if (lan_port_ < 1 || lan_port_ > 65535) throw std::invalid_argument("Check the port.");
                         key = parse_token(lan_token_);
                     }
-                    auto peer = std::make_unique<lan::Peer>(initial, key, static_cast<std::uint16_t>(lan_port_), lan_address_);
+                    auto peer = std::make_unique<lan::Peer>(initial, key, static_cast<std::uint16_t>(lan_port_),
+                                                            lan_address_, lan_unified_ ? 4 : 1);
                     peer->sync();
                     lan_peer_ = std::move(peer);
                     lan_host_ = std::move(server);
@@ -1868,8 +1898,19 @@ void GuiApp::render_lan() {
                 const bool shared = !view.project->sheets.empty();
                 if (shared) {
                     ImGui::TextWrapped("Project SHA-256 %s", view.project_sha256.c_str());
-                    ImGui::Combo("Edit", &lan_action_,
-                                 "Route\0Symbol value\0Rename net\0Pin label\0Delete label\0Sheet name\0Matrix\0Placement\0");
+                    ImGui::Checkbox("View shared project", &lan_inspect_);
+                    constexpr const char* actions[] = {"Route", "Symbol value", "Rename net", "Pin label",
+                                                       "Delete label", "Sheet name", "Matrix", "Placement"};
+                    if (ImGui::BeginCombo("Edit", actions[lan_action_])) {
+                        for (int i = 0; i < IM_ARRAYSIZE(actions); ++i)
+                            if (ImGui::Selectable(actions[i], i == lan_action_)) {
+                                lan_action_ = i;
+                                lan_scope_ = i == 6 ? "Default" : view.project->root_sheet;
+                                lan_target_.clear();
+                                lan_value_.clear();
+                            }
+                        ImGui::EndCombo();
+                    }
                     if (lan_action_ == 7) ImGui::InputInt2("Position (um)", lan_xy_);
                     else if (lan_action_) {
                         const bool rule = lan_action_ == 6;

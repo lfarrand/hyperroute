@@ -82,15 +82,6 @@ concurrent::Locks locks(const Lease& l) {
     return result;
 }
 
-std::string genesis(const GuiDesign& design) {
-    if (!design.sheets.empty()) return project_digest(design);
-    Writer w;
-    w.text(input_sha256(design.board));
-    for (const auto* part : {&design.project, &design.rules})
-        w.text(*part ? input_sha256(**part) : "");
-    return input_sha256(w.data);
-}
-
 void write(Writer& w, const ProjectEdit& edit) {
     w.number(static_cast<unsigned>(edit.kind));
     w.text(edit.scope);
@@ -139,13 +130,14 @@ struct Replica {
     Replica(GuiSnapshot start, int workers)
         : initial(start), threads(std::clamp(workers, 1, 32)), healer(threads) {
         check(initial.design && !initial.design->board.empty());
+        check_project_start(*initial.design);
         view.project = initial.design;
         view.project_sha256 = project_digest(*initial.design);
         view.board = initial.design->board;
         view.sha256 = input_sha256(view.board);
         view.log.reserve(max_entries);
         chain.reserve(max_entries + 1);
-        chain.push_back(genesis(*initial.design));
+        chain.push_back(view.project_sha256);
     }
 
     void authorize(const Entry& e, const Run& run, const KiCadPcb& pcb) const {
@@ -238,15 +230,15 @@ struct Replica {
             verifier.emplace(source, RouteAnchor{first.net, um(first.path.front())}, false, threads);
         }
         auto board = verifier ? verifier->checked_tracks(std::move(tracks), healer) : source.design->board;
-        if (unified) {
-            base->board = board;
-            check_regions(*base, threads);
-            const auto digest = project_digest(*base);
-            if (replay) check(e.project_sha256 == digest);
-            if (e.undo && e.undo == view.revision())
-                check(digest == (e.undo == 1 ? project_digest(*initial.design) : view.log[e.undo - 2].project_sha256));
-            e.project_sha256 = digest;
-        }
+        if (!base) base = std::make_shared<GuiDesign>(*initial.design);
+        base->board = board;
+        base->object_keys.clear();
+        if (unified) check_regions(*base, threads);
+        auto digest = project_digest(*base);
+        if (replay) check(e.project_sha256 == digest);
+        if (e.undo && e.undo == view.revision())
+            check(digest == (e.undo == 1 ? chain.front() : view.log[e.undo - 2].project_sha256));
+        e.project_sha256 = digest;
         auto hash = input_sha256(board);
         if (replay) check(hash == e.sha256);
         if (e.undo && e.undo == view.revision())
@@ -255,10 +247,8 @@ struct Replica {
         Writer record{chain.back()};
         write(record, e);
         chain.push_back(input_sha256(record.data));
-        if (unified) {
-            view.project_sha256 = e.project_sha256;
-            view.project = std::move(base);
-        }
+        view.project_sha256.swap(digest);
+        view.project = std::move(base);
         view.log.push_back(std::move(e));
         view.board.swap(board);
         view.sha256.swap(hash);
@@ -549,13 +539,8 @@ bool Peer::apply(GuiDocument& document) {
     auto& s = *state_;
     const auto current = document.snapshot();
     check(!document.preview() && current.revision == s.local_revision && project_digest(*current.design) == s.applied);
-    if (!current.design->sheets.empty()) {
-        if (s.applied == view().project_sha256) return false;
-        document.apply_project(*view().project, current.revision);
-    } else {
-        if (current.design->board == view().board) return false;
-        document.apply_placement(read_kicad_pcb(view().board, UnknownBoardToken::Preserve), current.revision);
-    }
+    if (s.applied == view().project_sha256) return false;
+    document.apply_project(*view().project, current.revision);
     s.local_revision = document.revision();
     s.applied = project_digest(*document.snapshot().design);
     return true;

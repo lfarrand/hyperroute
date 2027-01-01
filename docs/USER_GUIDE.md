@@ -938,6 +938,51 @@ refuses removal of existing tracks, pushes, arcs and pair edits. Keep
 local property and placement edits for a separate session. Run KiCad DRC
 on the saved board before you use it for manufacture.
 
+### Share a schematic, Constraint Matrix and PCB on the LAN
+
+Give each seat the same initial KiCad files, including the root schematic
+and all child sheets. Use the same software build. Synchronize the schematic and PCB first.
+Keep the root sheet,
+board and project in one folder with the same file stem. Use local files
+on each computer. Do not use a common writable folder.
+
+1. Open a clean board. Select **LAN** and **Share sheets and rules** at
+   each seat before **Host** or **Join**. The address and token rules above
+   apply. No connection opens when you select the check box.
+2. Select **View shared project** to see the current sheet and the board.
+   Expand **Constraint Matrix** to see the class and clearance tables.
+   Use the **Edit** list in the LAN panel for shared changes. Keep the
+   separate schematic editor closed.
+3. For **Symbol value**, enter the sheet file and reference, for example
+   `R1`. For **Rename net**, enter the label text without the sheet path.
+   For **Pin label**, enter a reference and pin, for example `R1.1`.
+   This changes the matching net labels on that sheet. For **Sheet name**,
+   enter the child sheet UUID on its parent sheet. Enter the new value.
+   **Delete label** removes a label only if the pins stay connected.
+4. For **Matrix**, enter the class and an existing numeric field. Use
+   `clearance`, `width`, `diff_pair_gap` or `diff_pair_width`. Enter a
+   higher limit in whole micrometres. A seat cannot lower a project or
+   fabrication limit. Change widths and pair dimensions before routing
+   the class. A clearance change must pass the live copper check.
+5. For **Placement**, enter the part reference and the absolute X and Y
+   position in micrometres. Move an unlocked part before you add tracks,
+   vias or zones. For **Route**, use the PCB locks and canvas above.
+6. Select **Lock for 60 s**. Select **Submit edit** for a sheet, matrix or
+   placement change. Check the revision and the project SHA-256. If the host
+   refuses the edit, review the named revision or lock before you try again.
+   Release the lock when you finish.
+7. To reverse an edit, acquire its lock, enter its revision and select
+   **Undo my edit**. Reverse dependent edits first. Save with **Save board**
+   at the host. This saves the complete shared project in its original
+   folder. Check that each seat shows the same SHA-256 before you leave.
+
+A change to a net, pin label or sheet name requires the other seats to
+release PCB and class locks. Make these changes before shared routes.
+The host refuses a net merge, an orphan pin, a class change on rename,
+and a rename with custom or layer rules. It also refuses a change to the
+sheet file list. The live checks do not replace KiCad. Run ERC, refill
+the zones and run DRC with schematic parity before manufacture.
+
 ### Check copper during a route
 
 Select **Route** on a board with a copper zone. Move the pointer from a

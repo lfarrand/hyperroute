@@ -23,6 +23,7 @@ struct Entry;
 struct Seat;
 struct View;
 
+void check_project_start(const GuiDesign& design);
 std::string project_digest(const GuiDesign& design);
 
 // Build a private candidate. The caller checks the active paths and
