@@ -396,7 +396,7 @@ Options:
   --converter-input-cap-mm N
                          maximum copper path in mm from the input pin of a step-down converter to a
                          ceramic input capacitor (default 5, 0 = no check, implies --audit-board)
-  --via-stub-net-um NET=N    maximum via stub for this net in um (repeatable)
+)" R"(  --via-stub-net-um NET=N    maximum via stub for this net in um (repeatable)
   --via-stub-class-um CLASS=N maximum via stub for this net class in um (repeatable)
   --backdrill-tolerance-um N  symmetric depth tolerance for back drills in um
   --passive-ratings      check passive part voltage, power and current ratings against stated margins
