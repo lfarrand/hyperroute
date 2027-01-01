@@ -3,6 +3,7 @@
 #include "kr/fdtd_discontinuity_extract.hpp"
 
 #include "kr/dsn_reader.hpp"
+#include "kr/fdtd_materials.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
@@ -80,14 +81,23 @@ std::string describe(const FieldMesh& m, const FdtdRegion& region, const FdtdSwe
         << R"(,"cpml_cells":)" << sweep.cpml << R"(,"band_hz":[)" << sweep.band.low_hz << ',' << sweep.band.high_hz
         << R"(],"pulse_sigma_hz":)" << (sweep.pulse_sigma_hz ? sweep.pulse_sigma_hz :
                                          (sweep.band.high_hz - sweep.band.low_hz) / 2)
-        << R"(,"loss":")" << (sweep.band.model == FdtdLoss::debye ? "debye" : "conductivity")
-        << R"(","backend":")" << (profile.backend == FdtdBackend::reference ? "reference" :
-                                  profile.backend == FdtdBackend::planes ? "planes" : "vulkan")
+        << R"(,"loss":")";
+    if (sweep.band.model == FdtdLoss::djordjevic_sarkar) {
+        const auto& b = sweep.band;
+        out << R"(djordjevic_sarkar","poles":)" << b.poles << R"(,"reference_hz":)"
+            << (b.reference_hz ? b.reference_hz : std::midpoint(b.low_hz, b.high_hz));
+    } else out << (sweep.band.model == FdtdLoss::debye ? "debye\"" : "conductivity\"");
+    out << R"(,"backend":")" << (profile.backend == FdtdBackend::reference ? "reference" :
+                                  profile.backend == FdtdBackend::planes ? "planes" :
+                                  profile.backend == FdtdBackend::metal ? "metal" : "vulkan")
         << R"(","device":)" << quote(profile.device.name) << R"(,"driver":)" << quote(profile.device.driver)
         << R"(,"disable_gpu":)" << (sweep.disable_gpu ? "true" : "false");
     if (profile.backend == FdtdBackend::vulkan)
         out << R"(,"cpu_max_error_db":)" << db_error << R"(,"exclusive_timing_verified":false)";
-    out << R"(,"exclusions":["PEC excludes skin effect and roughness","No openEMS comparison"],"launches":[)";
+    out << R"(,"exclusions":[)";
+    if (!sweep.options.materials || sweep.options.materials->surfaces.empty())
+        out << R"("PEC excludes skin effect and roughness",)";
+    out << R"("No openEMS comparison"],"launches":[)";
     for (const auto& l : region.launches) {
         if (&l != &region.launches.front()) out << ',';
         out << R"({"signal":[)" << quote(l.signal_net) << ',' << quote(l.signal_layer)
@@ -261,17 +271,25 @@ void fdtd_extract_files(const std::string& board, const std::string& spec, const
     if (!detail::StrictJsonParser(read_file(spec)).parse(obj, error)) throw std::invalid_argument(error);
     FdtdSweep sweep;
     const auto model = string_value(obj, "loss");
-    require(model == "debye" || model == "conductivity", "Invalid dielectric model");
+    require(model == "debye" || model == "conductivity" || model == "djordjevic_sarkar",
+            "Invalid dielectric model");
     sweep.hz = numbers(obj, "hz");
     require(sweep.hz.size() >= 2, "Specify the sweep endpoints");
     sweep.band = {sweep.hz.front(), sweep.hz.back(), model == "debye" ? FdtdLoss::debye : FdtdLoss::conductivity};
+    if (model == "djordjevic_sarkar") {
+        sweep.band.model = FdtdLoss::djordjevic_sarkar;
+        if (obj.obj_val.contains("reference_hz")) sweep.band.reference_hz = number(obj, "reference_hz");
+        if (obj.obj_val.contains("poles")) sweep.band.poles = static_cast<unsigned>(count(obj, "poles"));
+        fdtd_permittivity({"", "", 0, 0, 1, 0}, sweep.band, sweep.band.low_hz);
+    }
     sweep.pulse_sigma_hz = number(obj, "pulse_sigma_hz");
     sweep.isolation_floor = number(obj, "isolation_floor");
     sweep.steps = count(obj, "steps");
     sweep.cpml = count(obj, "cpml");
     const auto backend = string_value(obj, "backend");
-    require(backend == "reference" || backend == "planes" || backend == "vulkan", "Invalid FDTD backend");
+    require(backend == "reference" || backend == "planes" || backend == "vulkan" || backend == "metal", "Invalid FDTD backend");
     sweep.options.backend = backend == "planes" ? FdtdBackend::planes :
+                            backend == "metal" ? FdtdBackend::metal :
                             backend == "vulkan" ? FdtdBackend::vulkan : FdtdBackend::reference;
     sweep.disable_gpu = field(obj, "disable_gpu", Kind::Bool).bool_val;
     const auto dut = read_region(field(obj, "dut", Kind::Object));

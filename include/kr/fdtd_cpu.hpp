@@ -72,7 +72,7 @@ namespace detail {
 struct FdtdCoupling {
     // The implicit port solve uses the material update's effective capacitance.
     std::map<double*, double*> gap_capacitances;
-    const FdtdBand* dispersion = nullptr;
+    const FdtdBand* drive_band = nullptr;
     virtual ~FdtdCoupling() = default;
     virtual void edge(FdtdSite site, double& field, double length, double area,
                       double capacitance, double loss_capacitance) = 0;

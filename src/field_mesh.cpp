@@ -667,6 +667,24 @@ std::string FieldMesh::to_json() const {
     strings("conductors", conductors);
     strings("omissions", omissions);
     strings("substitutions", substitutions);
+    auto magnetic = [&](const FieldMagnetic& model) {
+        if (!model.active()) return;
+        const auto& mu = model.mu_r;
+        mu.at(0);
+        require(std::isfinite(model.conductivity) && model.conductivity >= 0, "Invalid magnetic conductivity");
+        out << ",\"mu_infinity\":" << mu.infinity << ",\"magnetic_ohm_per_m\":" << model.conductivity
+            << ",\"mu_debye\":[";
+        for (const auto& pole : mu.debye) {
+            if (&pole != &mu.debye.front()) out << ',';
+            out << '[' << pole.delta << ',' << pole.tau_s << ']';
+        }
+        out << "],\"mu_lorentz\":[";
+        for (const auto& pole : mu.lorentz) {
+            if (&pole != &mu.lorentz.front()) out << ',';
+            out << '[' << pole.delta << ',' << pole.omega_rad_s << ',' << pole.gamma_per_s << ']';
+        }
+        out << ']';
+    };
     out << ",\"layers\":[";
     for (const auto& l : layers) {
         if (&l != &layers.front()) out << ',';
@@ -675,7 +693,9 @@ std::string FieldMesh::to_json() const {
         out << ",\"source\":";
         quote(l.source);
         out << ",\"top\":" << l.top << ",\"bottom\":" << l.bottom << ",\"epsilon_r\":" << l.epsilon_r
-            << ",\"loss_tangent\":" << l.loss_tangent << '}';
+            << ",\"loss_tangent\":" << l.loss_tangent;
+        magnetic(l.magnetic);
+        out << '}';
     }
     out << "],\"bodies\":[";
     for (const auto& b : bodies) {
@@ -686,7 +706,9 @@ std::string FieldMesh::to_json() const {
         quote(b.material_source);
         out << ",\"bounds\":";
         box(b.bounds);
-        out << ",\"top\":" << b.top << ",\"bottom\":" << b.bottom << ",\"epsilon_r\":" << b.epsilon_r << '}';
+        out << ",\"top\":" << b.top << ",\"bottom\":" << b.bottom << ",\"epsilon_r\":" << b.epsilon_r;
+        magnetic(b.magnetic);
+        out << '}';
     }
     out << "],\"before\":" << before << ",\"after\":" << after
         << ",\"cells\":[" << (x.empty() ? 0 : x.size() - 1) << ',' << (y.empty() ? 0 : y.size() - 1)

@@ -1692,10 +1692,11 @@ Supply these fields in the JSON file.
 | `dut`, `straight` | Two region objects. Supply a straight control with the same port order and reference impedances. |
 | `straight_board` | Path to the control board relative to the JSON file. |
 | `hz` | Increasing frequencies in Hz. The first and last frequencies set the band. |
-| `loss`, `pulse_sigma_hz` | Use `"debye"` or `"conductivity"`. Set the Gaussian width in Hz. Zero selects half the bandwidth. |
+| `loss`, `pulse_sigma_hz` | Use `"debye"`, `"conductivity"` or `"djordjevic_sarkar"`. Set the Gaussian width in Hz. Zero selects half the bandwidth. |
+| `reference_hz`, `poles` | For `"djordjevic_sarkar"`, give the frequency of the stackup data in the band and 4 to 8 poles. The defaults are the band centre and 8 poles. |
 | `steps`, `cpml` | Positive integers. Set the number of time steps and the absorber depth in cells on each face. |
 | `isolation_floor` | Measured linear amplitude limit between 0 and 1. |
-| `backend`, `disable_gpu` | Use `"reference"` or `"planes"` for CPU operation. Set `disable_gpu` to `true` to force GPU requests to the reference CPU. |
+| `backend`, `disable_gpu` | Use `"reference"` or `"planes"` for CPU operation. Use `"metal"` on a Mac with a Metal build. Set `disable_gpu` to `true` to force GPU requests to the reference CPU. |
 
 This example shows one region object. Replace the dimensions, contacts and refill record with data for each board.
 

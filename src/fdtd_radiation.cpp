@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_radiation.hpp"
+#include "kr/fdtd_materials.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -49,18 +50,21 @@ void check_air(const FieldMesh& m, FdtdBox box, AddLoss add_loss) {
                     [&](const auto& hole) { return point_in_shape(q, hole); });
             for (std::size_t z = 0; z + 1 < m.z.size(); ++z) {
                 const double h = std::midpoint(m.z[z], m.z[z + 1]);
+                bool magnetic = false;
                 double er = 1, loss = 0;
                 for (const auto& layer : m.layers)
                     if (board && layer.epsilon_r && h >= layer.top && h < layer.bottom) {
+                        magnetic = layer.magnetic.active();
                         er = layer.epsilon_r;
                         loss = er * layer.loss_tangent;
                     }
                 for (const auto& body : m.bodies)
                     if (body.bounds.contains(q) && h >= body.top && h < body.bottom) {
+                        magnetic = body.magnetic.active();
                         er = body.epsilon_r;
                         loss = 0;
                     }
-                if (er == 1 && !loss) continue;
+                if (er == 1 && !loss && !magnetic) continue;
                 require(inside(box, {x, y, z}) && inside(box, {x + 1, y + 1, z + 1}),
                         "Dielectric at or outside the Huygens surface");
                 if (loss) {
@@ -281,7 +285,7 @@ void FdtdHuygens::sample(const FdtdResult& frame) {
 }
 
 std::optional<double> FdtdHuygens::dielectric_loss(const Spectrum& bin, double scale) const {
-    if (!band_ || !loss_available_) return {};
+    if (!band_ || !loss_available_ || band_->model == FdtdLoss::djordjevic_sarkar) return {};
     // 1/2 integral sigma(f) |E|^2 dV. The volume weights include er * tan(delta).
     constexpr double eps = 1 / (1.25663706212e-6 * c * c);
     const auto& band = *band_;
@@ -355,7 +359,8 @@ FdtdRadiation FdtdHuygens::pattern(std::size_t channel, FdtdPower power, unsigne
 }
 
 FdtdRadiation FdtdHuygens::port_pattern(std::size_t channel, const FdtdBin& end, double resolution_w,
-                                         std::optional<double> loss_w, double limit) const {
+                                         std::optional<double> loss_w, double limit,
+                                         const FdtdMaterialBudget* materials) const {
     require(band_ && steps_ && channel < spectra_.size() && end.hz == spectra_[channel].hz,
             "Missing port or mismatched frequency");
     const auto& bin = spectra_[channel];
@@ -374,15 +379,37 @@ FdtdRadiation FdtdHuygens::port_pattern(std::size_t channel, const FdtdBin& end,
     }
     require(width > 0, "No live port strips");
     auto result = far_field(channel, 36, 72);
+    auto prefix_loss = bin.prefix_loss;
+    if (materials && !materials->spectrum.empty()) {
+        auto channel_loss = [&](const auto& spectrum) -> const FdtdMaterialPower& {
+            auto it = std::find_if(spectrum.begin(), spectrum.end(), [&](auto& p) { return p.hz == end.hz; });
+            require(it != spectrum.end(), "Missing material power channel");
+            return *it;
+        };
+        const auto& power = channel_loss(materials->spectrum);
+        result.conductor_loss_w = power.conductor_w;
+        result.magnetic_loss_w = power.magnetic_w;
+        // The ADE budget replaces the conventional loss monitor for a
+        // broadband stack. Otherwise it adds only explicit region losses.
+        if (band_->model == FdtdLoss::djordjevic_sarkar) {
+            result.dielectric_loss_w = 0;
+            prefix_loss = 0;
+        }
+        if (result.dielectric_loss_w) *result.dielectric_loss_w += power.dielectric_w;
+        if (prefix_loss && valid && boundary_ != duration_) {
+            const auto& prefix = channel_loss(materials->prefix);
+            *prefix_loss += prefix.conductor_w + prefix.magnetic_w + prefix.dielectric_w;
+        }
+    }
     const auto dielectric = result.dielectric_loss_w;
-    const double measured = dielectric.value_or(0) + load / width;
+    const double measured = dielectric.value_or(0) + load / width + result.conductor_loss_w + result.magnetic_loss_w;
     result.power = {end.incident_w, valid ? end.accepted_w : 0, loss_w.value_or(measured), resolution_w};
     balance(result, dielectric || loss_w);
     if (!valid) result.gain = FdtdGain::invalid_port;
-    if (!valid || boundary_ == duration_ || !bin.prefix_loss || !dielectric ||
+    if (!valid || boundary_ == duration_ || !prefix_loss || !dielectric ||
         (loss_w && *loss_w != measured)) return result;
 
-    result.power_drift = fdtd_power_drift({accepted / width, bin.prefix_flux, *bin.prefix_loss + prefix_load / width},
+    result.power_drift = fdtd_power_drift({accepted / width, bin.prefix_flux, *prefix_loss + prefix_load / width},
                                           {end.accepted_w, result.flux_w, measured}, resolution_w, limit);
     if (result.gain == FdtdGain::valid && result.power_drift && result.power_drift->provisional)
         result.gain = FdtdGain::provisional;
@@ -399,8 +426,12 @@ std::vector<FdtdRadiation> solve_fdtd_radiation(const FieldMesh& mesh, const Fdt
     settings.probes.clear();
     auto channel = r.channel;
     std::optional<FdtdReflection> first;
+    const FdtdMaterials empty;
+    const auto& materials = r.materials ? *r.materials : empty;
+    for (const auto& region : materials.regions)
+        require(inside(r.box, region.first) && inside(r.box, region.end), "Material outside Huygens box");
     if (r.resonance) {
-        first = solve_fdtd_port(mesh, settings, port);
+        first = solve_fdtd_material_port(mesh, settings, port, materials);
         for (std::size_t i = 0; i < frequencies.size(); ++i) {
             const auto s = first->bins[i].s11;
             require(s.has_value(), "Cannot locate a minimum on an incomplete S11 curve");
@@ -413,7 +444,8 @@ std::vector<FdtdRadiation> solve_fdtd_radiation(const FieldMesh& mesh, const Fdt
         surface.sample(frame);
         if (request.observe) request.observe(frame);
     };
-    const auto reflection = solve_fdtd_port(mesh, settings, port);
+    FdtdMaterialBudget budget;
+    const auto reflection = solve_fdtd_material_port(mesh, settings, port, materials, &budget);
     if (first)
         for (std::size_t i = 0; i < frequencies.size(); ++i)
             require(first->bins[i].s11 == reflection.bins[i].s11, "S11 changed on resonance replay");
@@ -424,7 +456,7 @@ std::vector<FdtdRadiation> solve_fdtd_radiation(const FieldMesh& mesh, const Fdt
         std::optional<double> loss;
         if (!r.losses_w.empty()) loss = r.losses_w[i];
         results.push_back(surface.port_pattern(results.size(), reflection.bins[i], r.resolution_w,
-                                               loss, r.power_drift_limit));
+                                               loss, r.power_drift_limit, &budget));
     }
     return results;
 }

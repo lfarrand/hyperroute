@@ -381,7 +381,8 @@ FdtdResult run_fdtd_impl(const FieldMesh& mesh, const FdtdRequest& request, deta
                          detail::FieldKernel* kernel, std::size_t bins, detail::FdtdObserver* observer) {
     const bool material = kernel && kernel->material();
     require(material || !detail::magnetic_mesh(mesh), "This field path cannot store magnetic state");
-    require(material || !coupling || !coupling->dispersion, "This field path cannot store broadband state");
+    require(material || !coupling || !coupling->drive_band ||
+            coupling->drive_band->model != FdtdLoss::djordjevic_sarkar, "This field path cannot store broadband state");
     Grid grid(mesh, request, coupling);
     auto& result = grid.result;
     for (const auto& seed : request.initial) {

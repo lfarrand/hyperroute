@@ -93,7 +93,7 @@ struct Drive final : detail::FdtdCoupling {
         : port(p), result{p.z0, p.band, {}, {}},
           along_x(p.direction == FdtdDirection::positive_x || p.direction == FdtdDirection::negative_x),
           omega(turn * centre(p.band)) {
-        if (p.band.model == FdtdLoss::djordjevic_sarkar) dispersion = &p.band;
+        drive_band = &p.band;
         const auto& load = p.load;
         check(p.z0 > 0 && std::isfinite(p.z0) && load.henry >= 0 && std::isfinite(load.henry) &&
               load.farad >= 0 && std::isfinite(load.farad) &&
@@ -142,7 +142,7 @@ struct Drive final : detail::FdtdCoupling {
     }
 
     void edge(FdtdSite s, double& field, double length, double area, double c, double loss) override {
-        if (dispersion) loss = 0; // The material kernel owns the stackup poles.
+        if (drive_band->model == FdtdLoss::djordjevic_sarkar) loss = 0; // The material kernel owns the stackup poles.
         if (s.component == FdtdSite::Ez && (along_x ? s.x : s.y) == port.plane &&
             s.z >= port.signal.z && s.z < port.ground.z) {
             auto it = paths.find(along_x ? s.y : s.x);

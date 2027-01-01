@@ -2,9 +2,10 @@
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_materials.hpp"
 #include "fdtd_kernel.hpp"
-#include <cstdio>
+#include "scheduler.hpp"
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <numbers>
 #include <numeric>
 #include <set>
@@ -47,6 +48,7 @@ Complex FdtdMedium::at(double hz) const {
         check(nonnegative(p.delta) && positive(p.omega_rad_s) && positive(p.gamma_per_s), "Invalid resonance");
         result += p.delta / (1.0 + (s + 2 * p.gamma_per_s) * s / (p.omega_rad_s * p.omega_rad_s));
     }
+    check(std::isfinite(result.real()) && std::isfinite(result.imag()), "Non-finite material response");
     return result;
 }
 
@@ -260,7 +262,9 @@ struct Solver final : detail::FieldKernel {
         std::vector<Complex> transform;
     };
     std::vector<Channel> channels;
-    std::size_t samples = 0;
+    std::size_t samples = 0, duration, workers;
+    std::unique_ptr<WorkerPool> pool;
+    std::vector<std::size_t> pairs;
     bool monitor = false;
     const FdtdBand* band;
     const FdtdOptions* options = nullptr;
@@ -275,8 +279,9 @@ struct Solver final : detail::FieldKernel {
     std::unique_ptr<detail::MaterialDevice> device;
 #endif
 
-    Solver(const FieldMesh& mesh, const FdtdMaterials& m, const FdtdBand* drive)
-        : grid{mesh}, materials(m), band(drive), magnetic(detail::magnetic_mesh(mesh)) {
+    Solver(const FieldMesh& mesh, const FdtdRequest& request, const FdtdMaterials& m, const FdtdBand* drive)
+        : grid{mesh}, materials(m), duration(request.steps), workers(request.workers), band(drive),
+          magnetic(detail::magnetic_mesh(mesh)) {
         auto validate_magnetic = [](const FieldMagnetic& model) {
             model.mu_r.at(0);
             check(nonnegative(model.conductivity), "Invalid magnetic conductivity");
@@ -293,7 +298,10 @@ struct Solver final : detail::FieldKernel {
                     stack.emplace(&layer, fit_djordjevic_sarkar(layer.epsilon_r, layer.loss_tangent, ref,
                                                                  fit->low_hz, fit->high_hz, fit->poles));
         }
-        for (const auto& layer : mesh.layers) validate_magnetic(layer.magnetic);
+        for (const auto& layer : mesh.layers) {
+            check(layer.epsilon_r || !layer.magnetic.active(), "Use foil permeability for copper");
+            validate_magnetic(layer.magnetic);
+        }
         for (const auto& body : mesh.bodies) validate_magnetic(body.magnetic);
         for (auto& r : m.regions) {
             for (int d = 0; d < 3; ++d)
@@ -366,7 +374,8 @@ struct Solver final : detail::FieldKernel {
 
     void branch(Kind kind, double strength, double a, double b, double x, double loss) {
         if (!strength) return;
-        check(positive(strength) && positive(a) && positive(loss) && nonnegative(b) && nonnegative(x), "Invalid ADE scale");
+        check(positive(strength) && positive(a) && positive(loss) && nonnegative(b) && nonnegative(x),
+              "Invalid ADE scale");
         poles.push_back({strength, a, b, x, loss});
         kinds.push_back(kind);
     }
@@ -498,6 +507,11 @@ struct Solver final : detail::FieldKernel {
                 throw detail::FieldRefusal("Material host memory limit");
             profile->peak_host += storage;
         }
+        if (workers > 1 && backend != FdtdBackend::metal) {
+            workers = std::min(workers, nodes);
+            pool = std::make_unique<WorkerPool>(workers);
+            pairs.resize(workers);
+        }
         fields.resize(6 * nodes);
 #ifdef KR_FDTD_METAL
         if (backend == FdtdBackend::metal) {
@@ -598,7 +612,8 @@ struct Solver final : detail::FieldKernel {
         }
     }
 
-    void half(std::size_t first, std::size_t end) {
+    std::size_t range(std::size_t first, std::size_t end) {
+        std::size_t count = 0;
         for (auto i = first; i < end; ++i) {
 #if defined(__aarch64__) && defined(__ARM_NEON)
             if ((options ? options->backend : materials.backend) == FdtdBackend::planes && i + 1 < end) {
@@ -609,7 +624,7 @@ struct Solver final : detail::FieldKernel {
                     match = (poles[j].x == 0) == (poles[b.begin + (j - a.begin)].x == 0);
                 if (match) {
                     update<float64x2_t>(&a);
-                    ++budget.vector_pairs;
+                    ++count;
                     ++i;
                     continue;
                 }
@@ -617,6 +632,23 @@ struct Solver final : detail::FieldKernel {
 #endif
             update<double>(&sites[i]);
         }
+        return count;
+    }
+
+    void half(std::size_t first, std::size_t end) {
+        if (!pool) {
+            budget.vector_pairs += range(first, end);
+            return;
+        }
+        // All sites in one half step read only the other field. Complete
+        // the whole half step before changing which field the workers read.
+        auto split = [&](std::size_t i) {
+            return first + (end - first) / workers * i + std::min(i, (end - first) % workers);
+        };
+        pool->run(workers, [&](std::size_t, std::size_t i) {
+            pairs[i] = range(split(i), split(i + 1));
+        }, [] { return false; });
+        budget.vector_pairs = std::accumulate(pairs.begin(), pairs.end(), budget.vector_pairs);
     }
 
     void account() {
@@ -663,8 +695,16 @@ struct Solver final : detail::FieldKernel {
         for (auto& s : sites) fields[s.index] = r.fields[s.index % nodes][s.index / nodes];
 #ifdef KR_FDTD_METAL
         if (device) {
-            device->step(fields, sites, poles);
+            try {
+                device->step(fields, sites, poles);
+            } catch (const std::runtime_error& error) {
+                throw detail::FieldRefusal(error.what());
+            }
             ++budget.metal_steps;
+            if (profile) {
+                profile->uploaded += profile->peak_device;
+                profile->downloaded += profile->peak_device;
+            }
         } else
 #endif
         {
@@ -701,12 +741,12 @@ struct Solver final : detail::FieldKernel {
                 }
             }
         }
+        if (monitor && samples == duration - duration / 3) spectrum(budget.prefix, duration);
         return extra;
     }
 
-    void finish_port() {
-        if (!monitor || !samples) return;
-        double scale = 2.0 / samples;
+    void spectrum(std::vector<FdtdMaterialPower>& output, std::size_t length) const {
+        double scale = 2.0 / length;
         for (std::size_t i = 0; i < port->frequencies_hz.size(); ++i) {
             FdtdMaterialPower power{port->frequencies_hz[i]};
             for (auto& ch : channels) {
@@ -723,7 +763,7 @@ struct Solver final : detail::FieldKernel {
                     break;
                 }
             }
-            budget.spectrum.push_back(power);
+            output.push_back(power);
         }
     }
 
@@ -763,9 +803,9 @@ bool detail::uses_materials(const FieldMesh& mesh, const FdtdMaterials& m, const
     return false;
 }
 
-std::unique_ptr<detail::FieldKernel> detail::material_kernel(const FieldMesh& mesh, const FdtdRequest&,
+std::unique_ptr<detail::FieldKernel> detail::material_kernel(const FieldMesh& mesh, const FdtdRequest& request,
         const FdtdMaterials& m, const FdtdBand* band, const FdtdOptions& options, FdtdProfile& profile) {
-    auto solver = std::make_unique<Solver>(mesh, m, band);
+    auto solver = std::make_unique<Solver>(mesh, request, m, band);
     solver->options = &options;
     solver->profile = &profile;
     return solver;
@@ -774,7 +814,7 @@ std::unique_ptr<detail::FieldKernel> detail::material_kernel(const FieldMesh& me
 FdtdMaterialResult solve_fdtd_materials(const FieldMesh& mesh, const FdtdRequest& request,
                                         const FdtdMaterials& materials) {
     validate_backend(materials.backend);
-    Solver solver(mesh, materials, nullptr);
+    Solver solver(mesh, request, materials, nullptr);
     if (!detail::uses_materials(mesh, materials, nullptr)) return {solve_fdtd_cpu(mesh, request), {}};
     auto run = detail::solve_kernel(mesh, request, nullptr, &solver, 0);
     return {std::move(run), std::move(solver.budget)};
@@ -783,7 +823,7 @@ FdtdMaterialResult solve_fdtd_materials(const FieldMesh& mesh, const FdtdRequest
 FdtdReflection solve_fdtd_material_port(const FieldMesh& mesh, const FdtdRequest& request, const FdtdPort& port,
                                         const FdtdMaterials& materials, FdtdMaterialBudget* budget) {
     validate_backend(materials.backend);
-    Solver solver(mesh, materials, &port.band);
+    Solver solver(mesh, request, materials, &port.band);
     if (!detail::uses_materials(mesh, materials, &port.band)) {
         if (budget) *budget = {};
         return solve_fdtd_port(mesh, request, port);
@@ -791,7 +831,7 @@ FdtdReflection solve_fdtd_material_port(const FieldMesh& mesh, const FdtdRequest
     solver.port = &port;
     solver.monitor = budget != nullptr;
     auto result = detail::port_kernel(mesh, request, port, &solver);
-    solver.finish_port();
+    if (budget && solver.samples) solver.spectrum(solver.budget.spectrum, solver.samples);
     if (budget) *budget = std::move(solver.budget);
     return result;
 }

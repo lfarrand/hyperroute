@@ -220,6 +220,12 @@ TEST_CASE("A third terminated launch produces a reciprocal three-port sweep", "[
     CHECK_THROWS_AS(result.network.write_snp(path, "invalid"), std::invalid_argument);
 }
 
+TEST_CASE("The sweep rejects an invalid broadband fit before it opens a board", "[material][native]") {
+    Output f;
+    std::ofstream(f.spec) << R"({"loss":"djordjevic_sarkar","hz":[1e8,4e10],"reference_hz":1e9,"poles":9})";
+    CHECK_THROWS_WITH(fdtd_extract_files(f.dut, f.spec, f.snp), "Invalid frequency or loss band");
+}
+
 TEST_CASE("The offline CLI reads two boards and writes both output files", "[fdtd_extract]") {
     Output f;
     std::ofstream(f.dut) << board(Coupon::split);

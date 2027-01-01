@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_multiport_tdr.hpp"
+#include "kr/fdtd_materials.hpp"
 #include "strict_json.hpp"
 
 #include <algorithm>
@@ -88,7 +89,7 @@ struct Experiment final : detail::FdtdCoupling {
           incident(ports[drive].gap.frequencies_hz.size()), outgoing(ports.size(), incident) {
         const auto& source = ports[drive].gap;
         const auto band = source.band;
-        if (band.model == FdtdLoss::djordjevic_sarkar) dispersion = &source.band;
+        drive_band = &source.band;
         const double centre = std::midpoint(band.low_hz, band.high_hz);
         omega = turn * centre;
         width = 1 / (turn * (source.pulse_sigma_hz ? source.pulse_sigma_hz : (band.high_hz - band.low_hz) / 2));
@@ -127,7 +128,7 @@ struct Experiment final : detail::FdtdCoupling {
     }
 
     void edge(FdtdSite site, double& field, double length, double area, double c, double loss) override {
-        if (dispersion) loss = 0;
+        if (drive_band->model == FdtdLoss::djordjevic_sarkar) loss = 0;
         auto it = site.component == FdtdSite::Ez ? locations.find({site.x, site.y, site.z}) : locations.end();
         if (it != locations.end()) {
             auto& strip = strips[it->second];
@@ -158,7 +159,7 @@ struct Experiment final : detail::FdtdCoupling {
         const double time = (step + 0.5) * dt, t = time - 8 * width, u = t / width;
         const double source = u > 8 ? 0 : std::exp(-0.5 * u * u) * std::cos(omega * t);
         for (auto& e : edges) {
-            if (dispersion) e.resistance = dt / (2 * e.c);
+            if (drive_band->model == FdtdLoss::djordjevic_sarkar) e.resistance = dt / (2 * e.c);
             const double displacement = e.c * (e.field * e.length - e.old) / dt;
             const double g = e.loss * (relax ? 2 * relax / dt : omega);
             e.mid = e.old + e.resistance * (displacement + g * (e.pole - e.old));
@@ -338,7 +339,13 @@ FdtdNetwork solve_fdtd_multiport(const FieldMesh& mesh, const FdtdRequest& reque
         if (!run) throw std::runtime_error(profile.refusals.back());
         experiment.collect(*run, result.bins);
     }
-    for (const auto& bin : result.bins) check_fdtd_scattering(bin);
+    const FdtdMaterials empty;
+    const bool material = detail::uses_materials(mesh, options.materials ? *options.materials : empty,
+                                                  &ports.front().gap.band);
+    for (const auto& bin : result.bins) {
+        const auto quality = check_fdtd_scattering(bin);
+        require(!material || quality.sigma_max <= 1.001, "Active material network");
+    }
     return result;
 }
 

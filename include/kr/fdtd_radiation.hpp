@@ -13,6 +13,9 @@
 
 namespace kr {
 
+struct FdtdMaterials;
+struct FdtdMaterialBudget;
+
 struct FdtdBox {
     // Mesh nodes. Enclose the entire source and all scatterers with an air gap.
     std::array<std::size_t, 3> low, high;
@@ -62,6 +65,7 @@ struct FdtdRadiation {
     // surface-sized storage budget. An absent drift means unresolved.
     std::optional<double> dielectric_loss_w;
     std::optional<FdtdPowerDrift> power_drift;
+    double conductor_loss_w = 0, magnetic_loss_w = 0;
 };
 
 // Stream consecutive Yee frames starting at step 1. Pass the driving port
@@ -79,7 +83,8 @@ public:
     // Finish a streamed port solve using the matching final reflection bin.
     FdtdRadiation port_pattern(std::size_t channel, const FdtdBin&, double resolution_w,
                                std::optional<double> loss_w = {},
-                               double limit = fdtd_power_drift_limit) const;
+                               double limit = fdtd_power_drift_limit,
+                               const FdtdMaterialBudget* materials = nullptr) const;
 
 private:
     struct Panel {
@@ -141,6 +146,7 @@ struct FdtdRadiationRequest {
     std::optional<std::size_t> channel{};
     bool resonance = false;
     double power_drift_limit = fdtd_power_drift_limit;
+    const FdtdMaterials* materials = nullptr; // Borrow for both the sweep and any replay.
 };
 
 std::vector<FdtdRadiation> solve_fdtd_radiation(const FieldMesh&, const FdtdRequest&,

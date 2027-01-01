@@ -68,7 +68,7 @@ struct FdtdMaterialPower {
     double hz, conductor_w = 0, magnetic_w = 0, dielectric_w = 0;
 };
 struct FdtdMaterialBudget {
-    std::vector<FdtdMaterialPower> spectrum;
+    std::vector<FdtdMaterialPower> spectrum, prefix; // Both use the full record normalisation.
     double conductor_j = 0, magnetic_j = 0, dielectric_j = 0;
     double conductor_w = 0; // mean over the last step, not a spectral power
     double internal_j = 0, magnetization_j = 0, polarization_j = 0;

@@ -24,6 +24,7 @@ add_executable(kr_tests
   test_gerber_reader.cpp
   test_field_mesh.cpp
   test_fdtd_cpu.cpp
+  test_fdtd_materials.cpp
   test_fdtd_accel.cpp
   test_fdtd_port.cpp
   test_fdtd_uncertainty.cpp

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 // Copyright (C) 2026 Lee Farrand
 #include "kr/fdtd_radiation.hpp"
+#include "kr/fdtd_materials.hpp"
 #include "kr/fdtd_checkpoint.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -223,6 +224,38 @@ FieldMesh shield() {
     m.copper.push_back({4, 4, 4, 0, false});
     m.copper.push_back({4, 4, 5, 1, false});
     return m;
+}
+
+TEST_CASE("A Huygens budget includes sheet, ferrite and stackup losses once", "[material][native]") {
+    auto m = shield();
+    m.layers.push_back({"core", "test", -20000, 20000, 2, 0.1, {{1.4}, 20000}});
+    m.outlines = {{{-20000, -20000}, {20000, -20000}, {20000, 20000}, {-20000, 20000}}};
+    FdtdPort p{{0, 4}, {1, 5}, FdtdDirection::positive_x, 5, {5}, 50, {50},
+               {1e9, 3e9, FdtdLoss::djordjevic_sarkar}, {1e9, 2e9, 3e9}};
+    FdtdMaterials materials;
+    materials.surfaces[0] = fit_fdtd_surface({}, 1e9, 3e9);
+    FdtdRadiationRequest r{{{2, 2, 2}, {8, 8, 8}}, "Shielded gap", {}, 0};
+    r.materials = &materials;
+    r.channel = 1;
+    auto q = pulse();
+    q.steps = q.step_limit = 1500;
+    auto result = solve_fdtd_radiation(m, q, p, r);
+    REQUIRE(result.size() == 1);
+    const auto& bin = result.front();
+    REQUIRE(bin.gain != FdtdGain::invalid_port);
+    REQUIRE(bin.dielectric_loss_w);
+    CHECK(*bin.dielectric_loss_w > 0);
+    CHECK(bin.conductor_loss_w > 0);
+    CHECK(bin.magnetic_loss_w > 0);
+    CHECK(std::abs(bin.power.loss_w / bin.power.accepted_w - 1) < 1e-6);
+    REQUIRE(bin.power_drift);
+    CHECK(bin.power_drift->max_power_drift < 1e-6);
+    materials.regions.push_back({{0, 0, 0}, {1, 1, 1}, {2}});
+    CHECK_THROWS_AS(solve_fdtd_radiation(m, q, p, r), std::invalid_argument);
+    m.outlines.clear();
+    m.layers[0].epsilon_r = 1;
+    m.layers[0].loss_tangent = 0;
+    CHECK_THROWS_AS(FdtdHuygens(m, q, r.box, "ferrite", p.frequencies_hz, &p), std::invalid_argument);
 }
 
 TEST_CASE("A shielded gap has no exterior power and a weak port cannot report gain", "[fdtd_radiation]") {
