@@ -451,7 +451,7 @@ static bool inspector_fits(float width, bool library) {
 void GuiSchematicView::toolbar() {
     auto& e = editor_;
     const auto& io = ImGui::GetIO();
-    const bool keys = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
+    const bool keys = !commands.open() && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && !e.pending() && !ImGui::IsPopupOpen(nullptr, ImGuiPopupFlags_AnyPopupId);
     const float gap = ImGui::GetStyle().ItemInnerSpacing.x;
     const float toolbar_width = ImGui::GetContentRegionAvail().x;
     const float right = ImGui::GetCursorScreenPos().x + toolbar_width;
@@ -893,10 +893,10 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     const auto tolerance = std::clamp(7 / camera.scale, 0.08, 1.25);
     if (hovered || drag_) snap_ = e.snap_target(p, tolerance);
     if (lasso && lasso->owns(ai_vlm::ViewKind::Schematic)) drag_.reset();
-    else if (hovered && e.tool() == Tool::Select && ImGui::IsMouseDoubleClicked(0) &&
+    else if (!commands.open() && hovered && e.tool() == Tool::Select && ImGui::IsMouseDoubleClicked(0) &&
         subsheet_nav_.on_canvas_double_click(e, p, tolerance)) {
         drag_.reset();
-    } else if (ImGui::IsItemClicked()) {
+    } else if (!commands.open() && ImGui::IsItemClicked()) {
         if (e.tool() == Tool::Select) {
             drag_ = p;
             box_ = !e.hit(p, tolerance);
@@ -1011,6 +1011,9 @@ void GuiSchematicView::edit_canvas(const GuiThemeTokens& theme) {
     if (e.objects().empty() && sheet.strokes.empty() && e.tool() == Tool::Select)
         list.AddText({tl.x + 16, tl.y + 16}, color(theme.text_secondary), "Press A to add your first component");
     if (lasso) lasso->schematic(e, sheet, {tl.x, tl.y}, {size.x, size.y});
+    if (review && !e.pending() && e.tool() == Tool::Select && !drag_ && !(lasso && lasso->owns(ai_vlm::ViewKind::Schematic)))
+        commands.sheet(*review, e, coach_, {origin.x, origin.y}, theme.id);
+    else if (review) commands.close(*review);
     list.PopClipRect();
 }
 
@@ -1020,7 +1023,10 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
         visible_ = true;
         focus_ = true;
     }
-    if (!visible_) return;
+    if (!visible_) {
+        if (review) commands.close(*review);
+        return;
+    }
     const int frame = ImGui::GetFrameCount();
     if (drawn_frame_ == frame) return;
     drawn_frame_ = frame;
@@ -1033,6 +1039,7 @@ void GuiSchematicView::render(const GuiThemeTokens& theme) {
     const bool open = ImGui::Begin(title, &visible_, ImGuiWindowFlags_HorizontalScrollbar);
     ImGui::PopStyleVar();
     if (!visible_ && editor_.dirty()) visible_ = closing_ = true;
+    if ((!open || split_) && review) commands.close(*review);
     if (!open) {
         ImGui::End();
         return;

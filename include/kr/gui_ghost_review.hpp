@@ -35,7 +35,13 @@ public:
     bool accept();
     bool reject();
     bool undo();
-    bool sheet_active() const { return edit_ && edit_->domain == GhostDomain::Schematic; }
+    // A canvas command owns only its pending review. Keep other reviews intact.
+    bool available() const { return !busy_ && !edit_; }
+    bool browsing() const { return browsing_; }
+    void browse(const GhostEdit&);
+    void configure();
+    void sheet_overlay(Vec2 origin, double scale, GuiThemeId) const;
+    bool sheet_active() const { return !browsing_ && edit_ && edit_->domain == GhostDomain::Schematic; }
     void draw(GuiThemeId, bool embedded = false);
     void teardrop_dialog();
     void preview_teardrops(std::string_view settings);
@@ -62,6 +68,9 @@ private:
     std::string drop_settings_, drop_error_;
     bool drop_open_ = false;
     int drop_style_ = 0, drop_action_ = 0;
+    GhostProject canvas_project_;
+    std::string canvas_base_;
+    bool browsing_ = false, fixed_loads_ = false;
     double yaw_ = -.6;
     bool busy_ = false, show_before_ = true, show_after_ = true;
     bool same_source() const;
@@ -72,6 +81,7 @@ private:
     void compare();
     void draw_gallery();
     void check_inputs();
+    void evaluate(const GhostEdit&, GhostProject);
     void canvas(GuiThemeId);
 };
 

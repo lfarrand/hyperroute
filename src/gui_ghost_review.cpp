@@ -82,6 +82,7 @@ void GuiGhostReview::request(GhostDomain domain, std::string replacement) {
         edit_ = {domain, live.sha256(), std::move(replacement)};
         board_revision_ = board_.revision();
         sheet_revision_ = sheet_.document().revision();
+        fixed_loads_ = false;
         inputs_ = {};
         inputs_.limits.thermal_cell_um = 1000;
     } catch (const std::exception& e) { message_ = e.what(); }
@@ -98,6 +99,7 @@ void GuiGhostReview::check(const GhostEdit& edit, GhostProject project, ai_prove
     board_revision_ = doc.revision;
     sheet_revision_ = sheet_.document().revision();
     show_before_ = show_after_ = true;
+    browsing_ = false;
     edit_ = edit;
     project_ = std::move(project);
     using ai_autofix_studio::AutoFix;
@@ -192,13 +194,40 @@ void GuiGhostReview::check_inputs() {
     GhostModels b{after.sha256(), inputs_.decks[1], heat(inputs_.loads[1])};
     auto p = limits();
     p.models = [a, b](const GhostDesign& d) { return d.sha256() == a.design_sha256 ? a : b; };
+    if (fixed_loads_) {
+        if (a.spice_deck != b.spice_deck || a.watts != b.watts)
+            throw std::invalid_argument("Use the same deck and heat loads for fixed loads.");
+        p.models = [a](const GhostDesign& d) { return GhostModels{d.sha256(), a.spice_deck, a.watts}; };
+    }
+    evaluate(*edit_, p);
+    if (fixed_loads_ && preview_ && preview_->delta().complete) {
+        canvas_project_ = std::move(p);
+        canvas_base_ = live.sha256();
+    }
+}
+
+void GuiGhostReview::evaluate(const GhostEdit& edit, GhostProject p) {
     ai_provenance::ReviewTurn turn;
-    turn.runtime.board_sha256 = input_sha256(live.pcb);
+    turn.runtime.board_sha256 = input_sha256(snapshot().pcb);
     turn.runtime.model_pack_id = "native-editor";
     turn.runtime.model_pack_sha256 = input_sha256(turn.runtime.model_pack_id + KR_BUILD_COMMIT);
-    turn.prompt_sha256 = input_sha256(edit_->replacement);
-    const auto proposal = *edit_;
-    check(proposal, std::move(p), std::move(turn));
+    turn.prompt_sha256 = input_sha256(edit.replacement);
+    check(edit, std::move(p), std::move(turn));
+}
+
+void GuiGhostReview::browse(const GhostEdit& edit) {
+    if (busy_ || (edit_ && !browsing_)) return;
+    if (browsing_) reject();
+    // A host can provide a revision-aware solver. Otherwise use only the
+    // fixed loads that the engineer approved for this exact source.
+    evaluate(edit, canvas_base_ == edit.base_sha256 ? canvas_project_ : inputs_.limits);
+    browsing_ = true;
+}
+
+void GuiGhostReview::configure() {
+    if (!browsing_ || !edit_ || busy_) return;
+    auto proposal = *edit_;
+    request(proposal.domain, std::move(proposal.replacement));
 }
 
 bool GuiGhostReview::accept() {
@@ -241,6 +270,7 @@ bool GuiGhostReview::accept() {
     }
     board_revision_ = board_.revision();
     sheet_revision_ = sheet_.document().revision();
+    browsing_ = false;
     message_.clear();
     return true;
 }
@@ -251,6 +281,7 @@ bool GuiGhostReview::reject() {
     edit_.reset();
     gallery_.reset();
     optimizer_.reset();
+    browsing_ = false;
     message_.clear();
     return true;
 }
@@ -326,6 +357,7 @@ std::string readings(const VerificationDelta& d) {
         out << name << "  " << a << " -> " << b << " (" << std::showpos << b - a << std::noshowpos << ")\n";
     };
     line("DRC", d.drc_before, d.drc_after);
+    line("HPWL (um)", d.before.at("hpwl_um"), d.after.at("hpwl_um"));
     line("ERC", d.erc_before, d.erc_after);
     line("SPICE margin (V)", d.before.at("spice_margin_v"), d.after.at("spice_margin_v"));
     line("Peak temperature (C)", d.before.at("peak_c"), d.after.at("peak_c"));
@@ -456,6 +488,13 @@ void GuiGhostReview::overlay(const GuiPcb& pcb, Vec2 origin, GuiThemeId theme) c
     }, true, show_before_, show_after_);
 }
 
+void GuiGhostReview::sheet_overlay(Vec2 origin, double scale, GuiThemeId theme) const {
+    if (!browsing_ || !preview_ || !preview_->delta().complete || !current()) return;
+    paint(*preview_, theme, scale, [&](const Point& p) {
+        return ImVec2(static_cast<float>(origin.x + p[0]*scale), static_cast<float>(origin.y + p[1]*scale));
+    }, false, true, true);
+}
+
 void GuiGhostReview::canvas(GuiThemeId theme) {
     const auto pal = ghost_palette(theme == GuiThemeId::Dark);
     const auto key = [](auto color, const char* text, bool& visible) {
@@ -502,7 +541,7 @@ void GuiGhostReview::canvas(GuiThemeId theme) {
 }
 
 void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
-    if (!edit_ && message_.empty()) return;
+    if (browsing_ || (!edit_ && message_.empty())) return;
     const auto size = ImGui::GetMainViewport()->WorkSize;
     if (!embedded) ImGui::SetNextWindowSize({std::min(660.f, size.x * .94f), std::min(620.f, size.y * .9f)}, ImGuiCond_Appearing);
     if (embedded || ImGui::Begin("Review AI edit")) {
@@ -552,6 +591,7 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
                 ImGui::InputText("Heat (ref W)", &inputs_.loads[i]);
                 ImGui::PopID();
             }
+            if (!optimizer_) ImGui::Checkbox("Use fixed loads for canvas commands on this revision", &fixed_loads_);
             if (ImGui::Button(optimizer_ ? "Compare copies" : "Check on CPU")) {
                 try { if (optimizer_) compare(); else check_inputs(); }
                 catch (const std::exception& e) { message_ = e.what(); }

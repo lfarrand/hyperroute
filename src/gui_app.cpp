@@ -747,6 +747,7 @@ void GuiApp::render_frame() {
     const auto before_matrix = document_.revision();
     matrix_.render(document_);
     if (document_.revision() != before_matrix) sync_document_view(false);
+    if (!visible || document_.path().empty() || document_.view_only()) commands_.close(ghost_);
     const auto revision = document_.revision();
     local_ai_.set_schematic(schematic_.editor());
     local_ai_.render(document_, pcb_, board_hit_, active_theme_id_, header_h, visible);
@@ -1514,6 +1515,7 @@ void GuiApp::render_sidebar(float width, float height) {
 }
 
 void GuiApp::sync_document_view(bool reset) {
+    commands_.close(ghost_);
     board_hit_.reset();
     const auto snapshot = document_.snapshot();
     rule_preview_.reset();
@@ -1874,7 +1876,7 @@ void GuiApp::render_canvas(float width, float height) {
             pcb_.pan({io.MouseDelta.x, io.MouseDelta.y});
         const bool on_canvas = ImGui::IsItemHovered();
         const auto view = thermal_lasso_ ? ai_vlm::ViewKind::ThermalIR : ai_vlm::ViewKind::Copper2D;
-        const bool pick = !io.KeyShift && !lasso.owns(view) && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending();
+        const bool pick = !io.KeyShift && !lasso.owns(view) && !commands_.open() && ImGui::IsItemClicked() && !ImGui::IsKeyDown(ImGuiKey_Space) && !pcb_.value_pending();
         if (pick) {
             board_hit_.reset();
             pcb_.pick(pixel);
@@ -1971,11 +1973,14 @@ void GuiApp::render_canvas(float width, float height) {
         }
         draw_ruler(*draw, origin, pcb_.camera(), 1000);
         tdr_.canvas(pcb_, origin, pick, pixel);
-        ghost_.overlay(pcb_, {origin.x, origin.y}, active_theme_id_);
+        if (!ghost_.browsing()) ghost_.overlay(pcb_, {origin.x, origin.y}, active_theme_id_);
+        const bool applied = !lasso.owns(view) && !document_.view_only() && !document_.preview() &&
+            commands_.pcb(ghost_, pcb_, board_hit_, origin, active_theme_id_);
         if (local_ai_.open()) local_ai_.pins(pcb_, {origin.x, origin.y});
         lasso.pcb(pcb_, {origin.x, origin.y}, pcb_.camera().size, pcb_.camera().center * .001,
                   pcb_.camera().scale * 1000, view);
         draw->PopClipRect();
+        if (applied) sync_document_view(false);
     }
     ImGui::EndChild();
     ImGui::PopStyleColor();

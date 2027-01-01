@@ -93,6 +93,7 @@ public:
 
 private:
     friend class GuiGhostReview;
+    friend class GuiCommandBar;
     void replace_root(const std::string& bytes);
     enum class Action { Apply, Undo, Redo };
     using Commands = std::vector<SchematicCommand>;

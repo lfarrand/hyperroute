@@ -88,6 +88,7 @@ public:
     GuiOptionState& state() { return state_; }
     const GuiTdr& tdr() const { return tdr_; }
     void show_local_board() { app_mode_ = GuiAppMode::AllOptions; board_view_ = true; }
+    GuiCommandBar& commands() { return commands_; }
     GuiGhostReview& ghost() { return ghost_; }
     GuiLocalAiPanel& copilot() { return local_ai_; }
     GuiSchematicEditor& sheet() { return schematic_.editor(); }
@@ -228,6 +229,7 @@ private:
     GuiMatrixPanel matrix_;
     GuiSchematicView schematic_;
     GuiGhostReview ghost_{document_, schematic_.editor(), enclosure_studio_};
+    GuiCommandBar commands_;
     GuiPcb pcb_;
     GuiTdr tdr_;
     std::string rule_prompt_;

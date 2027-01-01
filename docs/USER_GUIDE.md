@@ -689,9 +689,10 @@ offer a different set. Round 6 and verifier-guided training are planned.
    signed download list, select **Download or resume recommended pack**.
    Select the same button after an interruption to resume.
 3. Wait for **Pack verified. Local chat is ready.** Check that system isolation
-   is active. If a check fails, use the board tools. Press Ctrl+K or Command+K
-   to open the copilot. Select **Ask** to submit a board question. Select
-   **Stop** or press Esc to cancel. Check the citations and board revision.
+   is active. If a check fails, use the board tools. Outside the editors,
+   press Ctrl+K or Command+K to open the copilot. Select **Ask** to submit a
+   board question. Select **Stop** or press Esc to cancel. Check the
+   citations and board revision.
 4. For the separate [Prompt Studio](#prompt-studio) translator, set
    `HYPERROUTE_AI_PACK_PATH` to a verified local GGUF file and
    `HYPERROUTE_AI_PACK_SHA256` to that file's digest. Set `KR_AI_WORKER` to the
@@ -736,6 +737,27 @@ For an unlocked hot trace or impedance step, select **Review Rev B trace width**
 For ringing at a fitted zero ohm resistor, select **Review 10 ohm link**.
 Review the proposed copy as described below. Other remedies require manual design work.
 Repeat the bench test after a change.
+
+### Use canvas commands
+
+Open Local Board and the matching root sheet. Select a part, a track, a via,
+a net or a marker. You can also drag a box around an area. In the schematic
+editor, use the Select tool. Press **Ctrl+K** or **Command+K** to see up to
+three edits. Right-click to open the radial menu. A right drag pans the view.
+
+Point to an edit or use the arrow keys, Tab, Shift+Tab or 1 to 3. The canvas
+shows the proposed change after the CPU checks. Compare the DRC and ERC counts,
+the change in pad HPWL and the change in peak temperature. Press **Esc** to
+discard the preview. Press **Enter** or click an edit to repeat the checks and
+apply it. Use **Undo** in the review to restore the original document.
+
+If the project inputs are missing, **Enter** opens the review form below.
+Select **Use fixed loads for canvas commands on this revision** only if the
+same SPICE deck and heat loads are valid for all proposed edits. Enter the same
+values for both copies. Select **Check on CPU** and then **Reject** to return
+to the canvas with the approved inputs. A change to the design requires new
+inputs. For a pull-up or protection edit, first check the circuit limits in
+the schematic coach.
 
 ### Review an AI edit on the desktop
 

@@ -3,6 +3,7 @@
 #pragma once
 
 #include <functional>
+#include "gui_command_bar.hpp"
 #include "kr/gui_ghost_review.hpp"
 #include "kr/gui_schematic_view.hpp"
 #include "gui_daily_ergonomics_panel.hpp"
@@ -37,6 +38,7 @@ public:
     gui_ai::VisualLasso* lasso = nullptr;
     void render(const GuiThemeTokens& theme);
     std::function<void(std::string)> review_sheet;
+    GuiCommandBar commands;
     GuiGhostReview* review = nullptr;
     bool review_visible = false;
     void set_matrix(GuiMatrixPanel* matrix) { matrix_ = matrix; }

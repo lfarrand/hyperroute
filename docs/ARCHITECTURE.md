@@ -358,6 +358,7 @@ DSN text ──► sexpr ──► dsn_reader ──► Board ──► router �
 | `ai_device_select` | Item 622. `include/kr/ai_device_select.hpp` and `src/ai_device_select.cpp` check local AI devices against the CPU before use. See the startup procedure below. |
 | `ai_flm_npu_provider` | Item 791. `include/kr/ai_flm_npu_provider.hpp` and `src/ai_flm_npu_provider.cpp` provide an optional AMD-signed FastFlowLM (`flm`) loopback-only (`127.0.0.1`) XDNA2 NPU local LLM provider with WinVerifyTrust publisher checks, strict grammar/citation validation, and a roofline backend selector across discrete GPU, Apple Metal, XDNA2 NPU, integrated Vulkan, and CPU. |
 | `local_ai_model_manager` | Item 733. `src/local_ai_model_manager.cpp` recommends a tier from local hardware, checks signed Model Packs and file digests, and runs three offline probes before atomically switching the active pack. |
+| `gui_command_bar` | Item 838. `src/gui_command_bar.hpp` and `src/gui_command_bar.cpp` rank native PCB and schematic edits and draw the command list and radial menu. [Operating limits](#desktop-ai-edit-review). |
 | `gui_ghost_review` | Item 815. `include/kr/gui_ghost_review.hpp` and `src/gui_ghost_review.cpp` connect the three desktop editors to `GhostDiffPreview`. [Operating limits](#desktop-ai-edit-review). |
 | `gui_local_ai_panel` | Item 754. `src/gui_local_ai_panel.cpp` and `include/kr/gui_local_ai_panel.hpp` connect the desktop setup sheet and copilot to local pack checks, board queries, evidence, project PDFs, canvas hints and visual review. The panel indexes a live revision and shows selected pad, net, layer, peers and rule sources before inference. Stop or Esc cancels the current turn. Board replacement or close discards its evidence. A DFM-only hygiene preview cannot approve a repair while DRC, ERC or SI checks are missing. Items 777b and 781a add project datasheet indexing, cited page previews and regeneration. The pack sheet separates the four-tier memory budget and a 4096-token GQA estimate from worker capabilities. Only a trusted host can supply parity evidence, apply a runtime plan or report slot residency. |
 | `order_file_gate` | Item 789. `include/kr/order_file_gate.hpp` and `src/order_file_gate.cpp` bind per-file fabrication and assembly order approvals to exact reviewed SHA-256 bytes, diff against prior signed/unsigned manifests without inheriting approvals, detect live on-disk hash drift, and export verified approved directories or stored ZIP packages with a canonical `order-approval-manifest.json`. |
@@ -12773,6 +12774,30 @@ One **Undo** restores the original bytes. Use KiCad for final DRC.
 `tests/test_gui_local_ai_panel.cpp` cover the native paths and desktop controls.
 
 ## Desktop AI edit review
+
+The canvas command bar ranks up to three edits on the editor thread. The ranker
+uses the local Tier 2 integer weights in `ai_command_bar_actions`. It combines
+selection and marker messages with net membership, distance and a fixed action
+priority. Native file order breaks ties. Time never changes the order. The 50 ms
+target covers selection and ranking. It excludes parsing, model preparation,
+CPU verification, rendering and publication. The editor prepares only the
+highlighted edit. A new highlight discards the previous candidate.
+
+The PCB commands change unlocked straight tracks, via diameters or part positions.
+A capacitor move uses a shared net and a 1.2 mm centre distance. The schematic
+commands move symbols and labels or change line widths. Support circuit edits
+require a current proposal from the schematic coach. The menu uses the active
+edit canvas. It does not edit the split cross-probe view. A right drag pans.
+The command list needs at least 10 font heights in each direction. The wheel
+needs six more font heights of width. The menu scales with the active font.
+
+The CPU measures half-perimeter wire length (HPWL) from each named net's pad
+centres in world coordinates. It sums the width and height of each net box in
+micrometres. This is a placement measure. A trace width change leaves HPWL
+unchanged. The review stores the two readings with the other solver results.
+A host can supply models for each private revision. An engineer can also approve
+identical fixed loads for commands on the same source design. A missing model
+blocks application. The command opens the review form to collect the inputs.
 
 The desktop owns the board, the root sheet and the Code Mode script. The AI can propose
 a replacement for one document at a time. The placement cards, cleanup, bridge and trace
