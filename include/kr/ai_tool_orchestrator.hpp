@@ -119,6 +119,8 @@ public:
     // A final {"final":{"cite":[1,...]}} selects whole tool results by one-based
     // execution order. No model prose, measurements or labels reach the display.
     using Decode = std::function<std::string(std::string_view prompt, std::string_view gbnf)>;
+    // Use the same checks for a direct request from the local planner.
+    static EngineeringAnswer measure_distance(const Board&, Distance);
     static EngineeringAnswer run(const EngineeringQuestion&, const EngineeringHost&, const Decode&);
 };
 

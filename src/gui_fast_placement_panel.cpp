@@ -63,11 +63,8 @@ std::size_t rip_up_moved_nets(const KiCadPcb& before, KiCadPcb& after) {
 PlacerOptions options_for(FastPlacePreset preset) {
     PlacerOptions options;
     options.fast_legalize = true;
-    if (preset == FastPlacePreset::InteractiveFast) {
-        options.max_global_iters = 12;
-        options.max_swap_passes = 0;
-        options.placement_grid_um = 1500;
-    } else if (preset == FastPlacePreset::Balanced) {
+    if (preset == FastPlacePreset::InteractiveFast) return interactive_fast_options();
+    if (preset == FastPlacePreset::Balanced) {
         options.max_global_iters = 48;
         options.max_swap_passes = 2;
         options.placement_grid_um = 500;

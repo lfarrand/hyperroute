@@ -12446,6 +12446,69 @@ fault blocks approval. The ledger records the measurements and source digest.
 `tests/test_ai_cost_cliff_native.cpp` checks the four changes, refused edits,
 replay, Reject and one Undo.
 
+## Optimize My Board (item 824)
+
+`include/kr/ai_board_optimizer.hpp` and `src/ai_board_optimizer.cpp` implement
+`pareto::optimize` for native boards. The planner uses the score and dominance
+functions in `include/kr/ai_pareto_explorer.hpp` and `src/ai_pareto_explorer.cpp`.
+The desktop uses **Board tools > Optimize My Board**. It keeps one SPICE deck
+and one set of heat loads for all copies. The C++ host can supply a model
+for each revision. The model must match the SHA-256 of that revision.
+
+The planner divides the step and A* limits among five paths. The first paths
+get one extra unit each until the remainder is zero. Each path needs at least
+two edits. Each edit costs one step. The search charges one expansion before
+each node, inclusive of the goal.
+
+The node index breaks ties. A path that needs
+one more step or expansion stops without a result.
+
+Up to five workers can
+use independent copies. A parallel host must permit concurrent model requests.
+The desktop uses one worker. The default router does not change.
+
+- **Optimize Power & EMC** moves a capacitor toward an IC with the same supply
+  and return. The planner uses the C and U reference prefixes. Item 812 measures
+  the two pad spans. Their sum estimates the loop span before routing.
+
+  The planner increases the width of one supply segment by 50 to 250 um.
+  A through via needs a return track and copper on a second layer.
+  The planner keeps zone outlines and fills intact.
+
+- **Close Remaining Opens** selects a movable IC on a two-pad net without
+  tracks, arcs or vias. Item 627 supplies an 8 by 8 congestion map per layer.
+  A local GNN needs approved weights and the same expansion limit as the model.
+  The panel identifies the physical demand map when the model abstains
+  or the engineer supplies no weights.
+
+  Fast Placement checks a displacement
+  or a quarter turn with all other parts fixed. A local A* search uses
+  at most 16 nodes on one common outer layer. It cannot change layers.
+
+- **Reduce Thermal Hotspots** moves the part with the largest movable heat
+  load away from the heat center. The paths also try wider supply copper
+  and thermal vias. The steady thermal solution must show a lower peak.
+  The result depends on the heat loads and the thermal grid.
+
+Ghost Diff checks each step against the original design. A DRC fault,
+a lost connection or an incomplete check stops the path. Only distinct
+results on the Pareto frontier reach the gallery. Lower values are better.
+
+The SI score is the larger of the peak absolute reflection and the peak backward
+crosstalk coefficient.
+The EMC score sums the risk ranks. A separate count shows the checks without
+an assessment. The EMC audit cannot establish chamber compliance.
+
+Power squares sum segment and arc length divided by width on the supply net.
+Cost uses the specified rates for vias and track area. A zero rate excludes
+that cost. The estimate excludes assembly and fixed fabrication costs.
+
+**Preview path** checks the selected bytes and compares the evidence again.
+**Accept** adds one board revision. **Reject** discards the copy.
+One **Undo** restores the original bytes. Use KiCad for final DRC.
+`tests/optimizer_fixture.hpp`, `tests/test_ai_board_optimizer.cpp` and
+`tests/test_gui_local_ai_panel.cpp` cover the native paths and desktop controls.
+
 ## Desktop AI edit review
 
 The desktop owns the board, the root sheet and the Code Mode script. The AI can propose

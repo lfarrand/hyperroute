@@ -284,6 +284,15 @@ struct PlacerOptions {
     bool cancelled() const { return cancel_requested && cancel_requested(); }
 };
 
+inline PlacerOptions interactive_fast_options() {
+    PlacerOptions options;
+    options.fast_legalize = true;
+    options.max_global_iters = 12;
+    options.max_swap_passes = 0;
+    options.placement_grid_um = 1500;
+    return options;
+}
+
 // --- Declarative functional-block floorplan schema (schema_version = 1) ---
 
 struct FloorplanBox {

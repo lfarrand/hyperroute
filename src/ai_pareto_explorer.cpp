@@ -27,19 +27,19 @@ bool valid(const Score& s) {
     return s.drc_violations >= 0 && s.unrouted_opens >= 0 && s.via_count >= 0 &&
            std::isfinite(s.max_temp_c) && std::isfinite(s.emc_risk_score) && s.emc_risk_score >= 0 &&
            std::isfinite(s.wirelength_mm) && s.wirelength_mm >= 0 &&
-           std::isfinite(s.est_cost_usd) && s.est_cost_usd >= 0;
+           std::isfinite(s.est_cost_usd) && s.est_cost_usd >= 0 &&
+           std::isfinite(s.si_peak + s.power_squares + s.bypass_mm) && s.si_peak >= 0 &&
+           s.power_squares >= 0 && s.bypass_mm >= 0 && s.unassessed_emc >= 0;
 }
 
 auto metrics(const Score& s) {
-    return std::array<double, 7>{double(s.drc_violations), double(s.unrouted_opens),
-        s.emc_risk_score, s.max_temp_c, double(s.via_count), s.wirelength_mm, s.est_cost_usd};
+    return std::array<double, 11>{double(s.drc_violations), double(s.unrouted_opens),
+        s.emc_risk_score, s.max_temp_c, double(s.via_count), s.wirelength_mm, s.est_cost_usd,
+        s.si_peak, s.power_squares, s.bypass_mm, double(s.unassessed_emc)};
 }
 
 Preview difference(const Board& a, const Board& b, Score x, Score y) {
-    Score d{y.drc_violations - x.drc_violations, y.unrouted_opens - x.unrouted_opens,
-            y.emc_risk_score - x.emc_risk_score, y.max_temp_c - x.max_temp_c,
-            y.via_count - x.via_count, y.wirelength_mm - x.wirelength_mm,
-            y.est_cost_usd - x.est_cost_usd};
+    const Score d = y - x;
     for (const auto& [id, o] : b.objects)
         if (!copper(o) && (!a.objects.contains(id) || a.objects.at(id) != o))
             return {a, b, x, y, d, true};
@@ -209,6 +209,16 @@ std::optional<Preview> preview(const Board& a, const Board& b, const Engines& en
     auto x = evaluate(a, engines), y = evaluate(trial, engines);
     if (!x || !y || a == trial || !safe_transition(*x, *y)) return {};
     return difference(a, trial, x->score, y->score);
+}
+
+Score Score::operator-(const Score& x) const {
+    const auto& y = *this;
+    return {y.drc_violations - x.drc_violations, y.unrouted_opens - x.unrouted_opens,
+            y.emc_risk_score - x.emc_risk_score, y.max_temp_c - x.max_temp_c,
+            y.via_count - x.via_count, y.wirelength_mm - x.wirelength_mm,
+            y.est_cost_usd - x.est_cost_usd, y.si_peak - x.si_peak,
+            y.power_squares - x.power_squares, y.bypass_mm - x.bypass_mm,
+            y.unassessed_emc - x.unassessed_emc};
 }
 
 bool dominates(const Score& a, const Score& b) {

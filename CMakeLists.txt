@@ -522,6 +522,7 @@ add_library(kr_core STATIC
   src/ai_hw_fw_project.cpp
   src/ai_npu_ort_qual.cpp
   src/ai_pareto_explorer.cpp
+  src/ai_board_optimizer.cpp
   src/ai_progressive_verify.cpp
   src/ai_visual_lasso.cpp
   src/ai_vlm_datasheet_digitizer.cpp

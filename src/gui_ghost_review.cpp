@@ -72,6 +72,8 @@ void GuiGhostReview::request(GhostDomain domain, std::string replacement) {
     try {
         if (preview_ && preview_->state() == State::Pending) reject();
         edit_.reset();
+        optimizer_.reset();
+        gallery_.reset();
         preview_.reset();
         original_studio_.reset();
         const auto live = snapshot();
@@ -102,13 +104,7 @@ void GuiGhostReview::check(const GhostEdit& edit, GhostProject project, ai_prove
     message_ = preview_->refusal();
 }
 
-void GuiGhostReview::check_inputs() {
-    // Bind the two engineer-supplied models to these exact bytes. A proposed
-    // edit cannot supply a deck, heat load, rule, attestation or verdict.
-    auto live = snapshot();
-    const auto after = AiRemediationLoop::stage_ghost(live, *edit_);
-    GhostModels a{live.sha256(), inputs_.decks[0], heat(inputs_.loads[0])};
-    GhostModels b{after.sha256(), inputs_.decks[1], heat(inputs_.loads[1])};
+GhostProject GuiGhostReview::limits() const {
     auto p = inputs_.limits;
     std::istringstream paths(inputs_.paths);
     paths.imbue(std::locale::classic());
@@ -119,6 +115,81 @@ void GuiGhostReview::check_inputs() {
                     >> path.tolerance_ohm >> path.max_skew_ps >> path.max_reflection))
             throw std::invalid_argument("Enter two net names and seven limits for each pair.");
     }
+    return p;
+}
+
+void GuiGhostReview::request_optimization(pareto::Optimization options) {
+    if (busy_ || (edit_ && preview_ && preview_->state() == State::Accepted)) return;
+    request(GhostDomain::Placement, {});
+    if (edit_) optimizer_ = std::move(options);
+}
+
+void GuiGhostReview::compare() {
+    Busy guard(busy_);
+    auto p = limits();
+    auto doc = board_.snapshot();
+    p.project_json = doc.design->project.value_or("");
+    p.custom_rules = doc.design->rules.value_or("");
+    p.enclosure = studio_.options();
+    p.models = [deck = inputs_.decks[0], watts = heat(inputs_.loads[0])](const GhostDesign& d) {
+        return GhostModels{d.sha256(), deck, watts};
+    };
+    auto result = pareto::optimize(snapshot(), p, *optimizer_);
+    project_ = std::move(p);
+    gallery_ = std::move(result);
+    message_.clear();
+}
+
+void GuiGhostReview::draw_gallery() {
+    const auto& g = *gallery_;
+    ImGui::TextWrapped("%u verified, %u DRC refusals, %u over budget. %u steps, %u expansions.",
+                       g.verified, g.pruned_drc, g.exhausted, g.steps, g.expansions);
+    ImGui::TextUnformatted(g.learned_map ? "Learned congestion map" : "Physical demand map");
+    if (g.front.empty()) ImGui::TextWrapped("No path met the goal and all checks.");
+    for (const auto& reason : g.refusals) ImGui::TextWrapped("%s", reason.c_str());
+    for (const auto& c : g.front) {
+        const auto label = "Preview path " + std::to_string(c.path + 1);
+        ImGui::Separator();
+        if (ImGui::Button(label.c_str())) {
+            check(c.edit, project_, pareto::optimization_turn(snapshot(), *optimizer_));
+            const bool changed = !preview_ || preview_->delta().json() != c.evidence.json();
+            gallery_.reset();
+            optimizer_.reset();
+            if (changed) {
+                reject();
+                message_ = "The evidence changed. Compare the copies again.";
+            }
+            return;
+        }
+        for (const auto& step : c.steps) ImGui::TextWrapped("%s", step.c_str());
+        auto row = [&](const char* name, auto field) {
+            ImGui::TextWrapped("%s  %.17g -> %.17g (%+.17g)", name, double(c.baseline.*field),
+                               double(c.result.*field), double(c.delta.*field));
+        };
+        using pareto::Score;
+        row("DRC", &Score::drc_violations);
+        row("Opens", &Score::unrouted_opens);
+        row("Peak C", &Score::max_temp_c);
+        row("EMC risk", &Score::emc_risk_score);
+        row("Unassessed EMC", &Score::unassessed_emc);
+        row("SI peak", &Score::si_peak);
+        row("Power squares", &Score::power_squares);
+        row("Bypass span mm", &Score::bypass_mm);
+        row("Vias", &Score::via_count);
+        row("Track mm", &Score::wirelength_mm);
+        row("Cost USD", &Score::est_cost_usd);
+    }
+    if (ImGui::Button("Change inputs")) gallery_.reset();
+}
+
+void GuiGhostReview::check_inputs() {
+    // Bind the two engineer-supplied models to these exact bytes. A proposed
+    // edit cannot supply a deck, heat load, rule, attestation or verdict.
+    auto live = snapshot();
+    const auto after = AiRemediationLoop::stage_ghost(live, *edit_);
+    GhostModels a{live.sha256(), inputs_.decks[0], heat(inputs_.loads[0])};
+    GhostModels b{after.sha256(), inputs_.decks[1], heat(inputs_.loads[1])};
+    auto p = limits();
     p.models = [a, b](const GhostDesign& d) { return d.sha256() == a.design_sha256 ? a : b; };
     ai_provenance::ReviewTurn turn;
     turn.runtime.board_sha256 = input_sha256(live.pcb);
@@ -177,6 +248,8 @@ bool GuiGhostReview::reject() {
     if (busy_ || !edit_ || (preview_ && preview_->state() != State::Pending)) return false;
     if (preview_ && current()) preview_->reject(snapshot(), "Local editor");
     edit_.reset();
+    gallery_.reset();
+    optimizer_.reset();
     message_.clear();
     return true;
 }
@@ -194,6 +267,8 @@ bool GuiGhostReview::undo() {
     }
     else board_.undo();
     edit_.reset();
+    gallery_.reset();
+    optimizer_.reset();
     return true;
 }
 
@@ -317,16 +392,34 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
     if (!embedded) ImGui::SetNextWindowSize({std::min(660.f, size.x * .94f), std::min(620.f, size.y * .9f)}, ImGuiCond_Appearing);
     if (embedded || ImGui::Begin("Review AI edit")) {
         const bool valid = current();
-        if (edit_) {
+        if (edit_ && optimizer_ && !preview_) ImGui::SeparatorText("Optimize My Board");
+        else if (edit_) {
             constexpr const char* names[]{"Placement", "Copper", "Schematic", "Enclosure"};
             const auto index = static_cast<unsigned>(edit_->domain);
             if (index < std::size(names)) ImGui::SeparatorText(names[index]);
         }
         if (!message_.empty()) ImGui::TextWrapped("%s", message_.c_str());
         if (edit_ && !valid) ImGui::TextWrapped("The design changed. Request a new preview.");
-        if (valid && !preview_) {
-            ImGui::Text("Candidate SHA-256   %.12s", input_sha256(edit_->replacement).c_str());
-            ImGui::TextWrapped("Enter the project limits and the two SPICE and heat models. Include .probe in each deck.");
+        if (valid && !preview_ && gallery_) draw_gallery();
+        else if (valid && !preview_) {
+            if (optimizer_) {
+                auto& o = *optimizer_;
+                int goal = static_cast<int>(o.limits.goal);
+                constexpr const char* goals[]{"Optimize Power & EMC", "Close Remaining Opens", "Reduce Thermal Hotspots"};
+                if (ImGui::Combo("Goal", &goal, goals, 3)) o.limits.goal = static_cast<pareto::Goal>(goal);
+                ImGui::InputText("Supply net", &o.supply);
+                ImGui::InputText("Return net", &o.ground);
+                ImGui::InputDouble("USD per via", &o.via_usd);
+                ImGui::InputDouble("USD per square mm", &o.copper_usd_per_mm2);
+                ImGui::InputScalar("Step limit", ImGuiDataType_U32, &o.limits.max_steps);
+                ImGui::InputScalar("Expansion limit", ImGuiDataType_U32, &o.limits.max_expansions);
+                ImGui::InputTextMultiline("Local weights (optional)", &o.weights);
+                ImGui::InputText("Approved SHA-256", &o.approved_sha256);
+                ImGui::TextWrapped("Use one fixed SPICE deck and heat load for all copies. Include .probe.");
+            } else {
+                ImGui::Text("Candidate SHA-256   %.12s", input_sha256(edit_->replacement).c_str());
+                ImGui::TextWrapped("Enter the project limits and the two SPICE and heat models. Include .probe in each deck.");
+            }
             auto& limits = inputs_.limits;
             ImGui::InputText("Probe", &limits.probe);
             ImGui::InputDouble("Minimum V", &limits.min_voltage);
@@ -337,15 +430,15 @@ void GuiGhostReview::draw(GuiThemeId theme, bool embedded) {
             ImGui::InputDouble("Thermal cell (um)", &limits.thermal_cell_um);
             ImGui::TextWrapped("Pairs (P N width gap tolerance in um, impedance tolerance in ohms, skew in ps, reflection)");
             ImGui::InputText("Pairs", &inputs_.paths);
-            for (int i = 0; i < 2; ++i) {
+            for (int i = 0; i < (optimizer_ ? 1 : 2); ++i) {
                 ImGui::PushID(i);
-                ImGui::SeparatorText(i ? "After" : "Before");
+                ImGui::SeparatorText(optimizer_ ? "Fixed inputs" : i ? "After" : "Before");
                 ImGui::InputTextMultiline("SPICE", &inputs_.decks[i], {-120, ImGui::GetFontSize()*5});
                 ImGui::InputText("Heat (ref W)", &inputs_.loads[i]);
                 ImGui::PopID();
             }
-            if (ImGui::Button("Check on CPU")) {
-                try { check_inputs(); }
+            if (ImGui::Button(optimizer_ ? "Compare copies" : "Check on CPU")) {
+                try { if (optimizer_) compare(); else check_inputs(); }
                 catch (const std::exception& e) { message_ = e.what(); }
             }
         }

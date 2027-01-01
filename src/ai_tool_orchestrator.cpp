@@ -438,6 +438,13 @@ void drive(const EngineeringQuestion& q, const EngineeringHost& host,
 }
 }  // namespace
 
+EngineeringAnswer EngineeringToolOrchestrator::measure_distance(const Board& board, Distance query) {
+    EngineeringQuestion question{"Measure pad distance", {{query}}, 2};
+    return run(question, EngineeringHost{board}, [&, first = true](auto, auto) mutable {
+        return std::exchange(first, false) ? frame(query).json() : final_frame(1);
+    });
+}
+
 EngineeringAnswer EngineeringToolOrchestrator::run(const EngineeringQuestion& q, const EngineeringHost& host,
                                                     const Decode& decode) {
     EngineeringAnswer out;

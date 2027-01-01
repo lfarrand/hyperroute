@@ -645,6 +645,7 @@ void Engineering::draw(GuiDocument& doc, GuiGhostReview* ghost, const std::funct
         }
     };
     ImGui::SeparatorText("Board tools");
+    if (ghost) action("Optimize My Board", [&] { ghost->request_optimization(); });
     if (ImGui::TreeNode("Circuit and reference layers")) {
         ImGui::TextWrapped("Selected component: %s", selected_ref.empty() ? "None" : selected_ref.c_str());
         ImGui::InputText("Input cap", &stage.input_cap);
