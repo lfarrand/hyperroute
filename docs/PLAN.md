@@ -2689,7 +2689,7 @@ item's work can be done on a cloud machine.
 | 844 | Interactive 4-specialist offline Design Review Room (SI/EMC, Power/Thermal, DFM/DFA Cost, Firmware/Bring-Up) with accept/defer/waive triage and signed air-gapped HTML/PDF sign-off packet export | CI | ai_watch_review_pack, ai_autofix_studio_bridge, gui_local_ai_panel, tests | 815, 822, 827, 828, 829 | open |
 | 845 | Fail-closed physical DRC comparison refusing clean benchmark verdicts when either report is incomplete or a physical fault moved on surviving UUIDs | CI, PC | kicad_roundtrip, ci_regression, bench_history, tests | 6, 50, 108, 133, 222 | done 2026-12-31 |
 | 846 | Relaxed-clearance rescue routing (60% to 80%) with continuous off-lattice Gauss-Seidel PBD and trust-region SQP copper legalization (--relax-rescue) | CI, PC | router_repair, cli, verify, tests | 14, 53, 143, 228 | done 2026-12-31 |
-| 847 | Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) | CI | global_router, topology_lock, local_clearance, cli, tests | 11, 31, 99, 130, 143, 229, 391 | done 2027-01-01 |
+| 847 | Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) | CI | global_router, topology_lock, local_clearance, cli, tests | 11, 31, 99, 130, 143, 229, 391 | in progress |
 | 848 | Deterministic in-memory KiCad-10-parity integer-nm copper zone refiller and pre-route thermal-spoke corridor protection | CI, PC | power_planes, pour_island_bridge, cli, tests | 68, 237, 365, 526, 703 | done 2026-12-31 |
 | 849 | Seeded broken-board physical DRC defect-injection parity suite and weekly upstream KiCad drift CI job | CI | verify, kicad_roundtrip, tests | 106, 108, 143, 145, 597, 845 | done 2027-01-01 |
 | 850 | Approved manufacturer 2D datasheet land-pattern footprint auditor with handedness-aware rigid alignment (--audit-land-patterns) | CI | footprint_gen, input_referee, part_library_workflow, cli, tests | 186, 401, 455, 602, 817 | done 2027-01-01 |
@@ -3705,6 +3705,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 845 -->
     <!-- 846 -->
     <!-- 847 -->
+    - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (in progress; follows 391).
     <!-- 848 -->
     <!-- 849 -->
     <!-- 850 -->
@@ -4890,10 +4891,13 @@ flowchart LR
     i857["857 Declarative versioned component-rule catalogue with strict overrides and end-to-end per-instance evidence-to-measurement ledger"]
   end
   %% Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics
+  subgraph off_lattice_sqp_rescue_planar_cut_certificates_in_memory_zone_refill_and_counterfactual_open_diagnostics ["Lane: Off-lattice SQP rescue, planar cut certificates, in-memory zone refill, and counterfactual open diagnostics"]
     %% 846
     %% 847
+    i847["847 Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (in progress)"]
     %% 848
     %% 852
+  end
   %% Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor
   subgraph staggered_diff_crossover_search_efficiency_guards_and_approved_stack_layer_advisor ["Lane: Staggered diff crossover, search efficiency guards, and approved stack/layer advisor"]
     %% 851
@@ -7714,6 +7718,7 @@ flowchart LR
   %% 997 follows 836
   i836 --> i997
   %% 997 follows 847
+  i847 --> i997
   %% 998 follows 207
   %% 998 follows 627
   %% 998 follows 774
@@ -33161,9 +33166,11 @@ Lee (2026-12-30) approved tracking eight next-generation Local AI capabilities e
 
 ### 847. Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts)
 
-**Status:** done 2027-01-01
+**Status:** in progress
 
-**Result (2027-01-01, StudyPC Exclusive Slot 5).** Integrated `--audit-cuts`, `--cut-max-gap-mm`, `cuts::audit_json()`, spatial strip indexing, Item `846` SQP legalization pre-check (`src/copper_legalize.cpp`), GUI options (`src/gui_options.cpp`), user guides, and `tests/test_cut_capacity.cpp` / `tests/test_phase_cs_legalize_cuts.cpp`.
+**Reopened 2027-01-01.** The `Layout` path checks cuts before SQP. The `Board` path calls `realize` without this check. The optional CLI audit follows rescue. Slot 5 measured the audit only. Its results remain valid for that scope.
+
+**Result (2027-01-01, StudyPC Exclusive Slot 5).** Integrated `--audit-cuts`, `--cut-max-gap-mm`, `cuts::audit_json()`, spatial strip indexing, Item `846` SQP legalization pre-check for `Layout` only (`src/copper_legalize.cpp`), GUI options (`src/gui_options.cpp`), user guides, and `tests/test_cut_capacity.cpp` / `tests/test_phase_cs_legalize_cuts.cpp`.
 In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-slot5/README.md) (ordinary pages, `1` warm-up + `5` timed runs per board, zero competing processes), all `8/8` KiCad `10.0.9` demo boards plus routed `multichannel_mixer` returned `status="ok"`, `overfull=0`, `no_room=0`, `5/5` byte-identical JSON, exact `1t == 4t == default` report equality, and `< 1,000 ms` on every timed round (`19.94 ms` on `ecc83-pp` up to `344.53 ms` median / `354.28 ms` max on `video`). Default routing is unchanged.
 
 **Priority / Source.** `P0` (2026-12-30, Clean-Room TraceMaker Gap Audit — Phase CS #3; [notes](research/tracemaker-gap-audit-2026-12-30/NOTES.md)).
@@ -33174,9 +33181,11 @@ In [StudyPC Exclusive Slot 5](../bench/sweeps/2027-01-01_studypc-exclusive-m2-sl
 
 **Scope.** Implement clean-room `include/kr/cut_capacity.hpp` and `src/cut_capacity.cpp` providing: (a) planar Leiserson-Maley / Cole-Siegel cut checks across nearby same-layer pad/via pairs (`--cut-max-gap-mm`, default `2.0 mm`), ordering routed crossings, canceling trivial U-loops enclosing no obstacle, merging consecutive same-net runs, summing exact widths and inter-neighbor clearances, and running a conservative cell-interior via-room check on over-full cuts (refusing unsupported shapes cleanly); and (b) a whole-board crossing demand vs optimistic per-layer packing capacity report counting distinct obligated nets (excluding bridged/straddling nets, keeping sampled deficits clearly labeled advisory). Wire read-only `--audit-cuts` into `src/cli.cpp` and `--report`, and invoke as a pre-check before SQP legalization in Item `846`.
 
-**Tests.** Catch2 tests covering legal vs 1-unit over-full channels, unequal widths, removable U-loops, same-net merging, no-room via cells, narrow board isthmus vs legal detour, inner-layer bridges, `1t == 4t` determinism, and `0` false alarms across all KiCad-clean routed demo boards.
+**Tests.** Exercise the `Board` path with the CLI audit on and off. Check an immovable overfull channel, a via with no room, a movable endpoint and a legal control. Verify that a rejected trial leaves copper unchanged. Distinguish an unmeasured count from a measured zero.
 
-**Done when.** `--audit-cuts` reports `0` false alarms on every KiCad-clean benchmark board, catches all synthetic over-full cuts, no-room vias, and overloaded board cuts with reproducible nm intervals, runs in `< 1 s` per demo board, and leaves default routing byte-identical.
+Catch2 tests covering legal vs 1-unit over-full channels, unequal widths, removable U-loops, same-net merging, no-room via cells, narrow board isthmus vs legal detour, inner-layer bridges, `1t == 4t` determinism, and `0` false alarms across all KiCad-clean routed demo boards.
+
+**Done when.** Both paths check cuts before SQP and report whether the check ran. Only proven obstructions can veto a trial. `--audit-cuts` reports `0` false alarms on every KiCad-clean benchmark board, catches all synthetic over-full cuts, no-room vias, and overloaded board cuts with reproducible nm intervals, runs in `< 1 s` per demo board, and leaves default routing byte-identical.
 
 **Kill criterion.** Stop or fix before merge if any KiCad-clean routed board produces a false-positive over-full cut, no-room via, or false impossibility claim; never prune search from an unverified sampled estimate.
 

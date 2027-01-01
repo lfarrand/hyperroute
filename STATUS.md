@@ -1,5 +1,7 @@
 # HyperRoute: status
 
+**1 January 2027 · Item 847 reopened.** The board path still needs the cut check before item 846 runs SQP. The Slot 5 audit measurements remain valid.
+
 **1 January 2027 · Analog IC design.** [Items 1073 to 1084](docs/PLAN.md#analog-ic-design-from-schematic-to-tapeout-items-1073-to-1084) are open. Start with process kit validation. PCB checks do not qualify a chip for manufacture.
 
 **1 January 2027 · Supply chain logistics.** [Items 1062 to 1072](docs/PLAN.md#supply-chain-logistics-items-1062-to-1072) are open. Start with local build demand and authorised quotations. Keep supplier checks optional and require engineering approval for substitutes.
@@ -79,11 +81,11 @@ The [plan](docs/PLAN.md#4-the-items) has these counts today. `tools/plan_graph.p
 
 - Items in the plan: 1084.
 
-- Done: 892.
+- Done: 891.
 
-- Not done: 192.
+- Not done: 193.
 
-- In progress: 45.
+- In progress: 46.
 
 - Open: 146.
 
@@ -2703,6 +2705,7 @@ Beside the waves: item 7 in a separate visible editor session.
     <!-- 845 -->
     <!-- 846 -->
     <!-- 847 -->
+    - **847** Planar Leiserson-Maley topological cut-capacity, cell-interior via-room, and whole-board obligatory-crossing bottleneck certificates (--audit-cuts) (in progress; follows 391).
     <!-- 848 -->
     <!-- 849 -->
     <!-- 850 -->
