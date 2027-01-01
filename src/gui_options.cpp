@@ -223,7 +223,7 @@ std::vector<GuiOptionSpec> build_catalog() {
             .out_path()
             .filter("PCB (*.kicad_pcb;*.hr)")
             .hint("routed.kicad_pcb")
-            .desc("Write a lossless native .hr or .kicad_pcb with generated planes, routed copper, and gated repairs (requires --pcb-in)."));
+            .desc("Write a native board from --pcb-in or a KiCad board from --circuit-json-in."));
     add(SpecBuilder("report", "--report", "JSON Summary Report", C::QuickStart, "Board Inputs & Outputs", T::FilePath)
             .out_path()
             .filter("JSON Report (*.json)")

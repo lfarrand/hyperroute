@@ -3,6 +3,7 @@
 """Full-board offline interchange and live KiCad DRC."""
 import json
 import math
+import os
 import contextlib
 import io
 from pathlib import Path
@@ -11,9 +12,11 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
 import tscircuit_circuit_json as bridge
+import tscircuit_bridge
 
 
 def rows():
@@ -116,15 +119,71 @@ class CircuitJson(unittest.TestCase):
             with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
                 bridge.main([str(board), "--circuit-json-out", str(src), "--loss-report", str(src)])
 
+    def test_offline_board_commands(self):
+        with tempfile.TemporaryDirectory() as folder, \
+             mock.patch("socket.socket", side_effect=AssertionError("socket")), \
+             mock.patch("socket.getaddrinfo", side_effect=AssertionError("DNS")), \
+             mock.patch("subprocess.Popen", side_effect=AssertionError("subprocess")), \
+             mock.patch("os.system", side_effect=AssertionError("shell")):
+            src, board, dst, report = [str(Path(folder)/p) for p in
+                                       ("input.json", "board.kicad_pcb", "out.json", "loss.json")]
+            args = ["--circuit-json-in", src, "--pcb-out", board]
+            Path(src).write_text(json.dumps(rows()))
+            with contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(tscircuit_bridge.main(args), 0)
+            self.assertEqual(json.loads(output.getvalue()),
+                             dict(lossless=True, skipped=0, approximated=0, losses=[]))
+            data = rows() + [dict(type="pcb_future", pcb_future_id="planted"),
+                             dict(type="pcb_future", id="second")]
+            data[8]["port_hints"] = ["1", "alias"]
+            Path(src).write_text(json.dumps(data))
+            copies = []
+            for _ in range(3):
+                self.assertEqual(tscircuit_bridge.main(args + ["--report", report]), 0)
+                copies.append((Path(board).read_bytes(), Path(report).read_bytes()))
+            self.assertEqual(len(set(copies)), 1)
+            ledger = json.loads(Path(report).read_text())
+            self.assertEqual((ledger["lossless"], ledger["skipped"], ledger["approximated"]), (False, 2, 1))
+            self.assertEqual({e["element_id"] for e in ledger["losses"]}, {"planted", "second", "a"})
+            self.assertEqual(tscircuit_bridge.main(["--pcb-in", board, "--circuit-json-out", dst,
+                                                    "--report", report]), 0)
+            self.assertEqual(of(json.loads(Path(dst).read_text()), "source_net")[0]["name"], "SIG")
+            self.assertGreater(json.loads(Path(report).read_text())["approximated"], 0)
+            with self.assertRaises(SystemExit), contextlib.redirect_stderr(io.StringIO()):
+                tscircuit_bridge.main(args + ["--pcb-in", dst])
+
+    def test_unsupported_zone_rings_and_edge_ids(self):
+        out, losses = bridge.kicad_to_circuit_json("""(kicad_pcb
+          (gr_rect (start 0 0) (end 20 20) (layer "Edge.Cuts"))
+          (gr_ellipse (uuid "edge") (layer "Edge.Cuts"))
+          (via blind (at 3 3) (size 1) (drill 0.5) (layers "F.Cu" "F.Cu") (uuid "blind"))
+          (gr_text "foo" (uuid "text") (layer "Edge.Cuts"))
+          (zone (layer "F.Cu") (uuid "hole") (polygon) (polygon))
+          (zone (layer "F.Cu") (polygon (uuid "curve") (pts (arc)))))""")
+        self.assertFalse(of(out, "pcb_copper_pour"))
+        self.assertTrue({"edge", "text", "hole", "curve", "blind"} <= {e["element_id"] for e in losses})
+
     @unittest.skipUnless(shutil.which("kicad-cli"), "live KiCad not installed")
     def test_live_drc(self):
+        self.check_drc(None)
+        if os.getenv("KR_ROUTER"):
+            self.check_drc(os.environ["KR_ROUTER"])
+
+    def check_drc(self, router):
         with tempfile.TemporaryDirectory() as folder:
             board = Path(folder) / "demo.kicad_pcb"
             report = Path(folder) / "drc.json"
             data = rows()
             for _ in range(2):
-                text, _ = bridge.circuit_json_to_kicad(data)
-                board.write_text(text)
+                circuit = Path(folder) / "board.json"
+                if router:
+                    circuit.write_text(json.dumps(data))
+                    result = subprocess.run([router, "--circuit-json-in", circuit, "--pcb-out", board],
+                                            capture_output=True, check=True, timeout=60)
+                    self.assertIn("losses", json.loads(result.stdout))
+                else:
+                    text, _ = bridge.circuit_json_to_kicad(data)
+                    board.write_text(text)
                 result = subprocess.run(["kicad-cli", "pcb", "drc", "--format", "json", "--refill-zones",
                                          "--exit-code-violations", "--save-board", "-o", str(report), str(board)],
                                         capture_output=True, text=True, timeout=60)
@@ -135,7 +194,13 @@ class CircuitJson(unittest.TestCase):
                 self.assertEqual(result.returncode, 0)
                 report.unlink()
                 # Re-import the actual KiCad save, including its normalized nets and filled zone.
-                data, _ = bridge.kicad_to_circuit_json(board.read_text())
+                if router:
+                    result = subprocess.run([router, "--pcb-in", board, "--circuit-json-out", circuit],
+                                            capture_output=True, check=True, timeout=60)
+                    self.assertFalse(json.loads(result.stdout)["lossless"])
+                    data = json.loads(circuit.read_text())
+                else:
+                    data, _ = bridge.kicad_to_circuit_json(board.read_text())
                 self.assertEqual(len(of(data, "pcb_trace")), 2)
                 self.assertEqual(len(of(data, "pcb_via")), 1)
                 self.assertEqual(len(of(data, "pcb_copper_pour")), 1)
@@ -149,7 +214,11 @@ class CircuitJson(unittest.TestCase):
         data[0]["num_layers"] = 3
         data[0]["center"]["extra"] = "unsupported"
         data[8].update(shape="custom", layer="odd")
-        data[9]["shape"] = "slot"
+        data[7]["x"] = 33
+        data[4]["connected_source_port_ids"].append("absent")
+        data[9].update(shape="slot", layers=["top"])
+        data.append(dict(type="pcb_copper_pour", id="star", layer="top", shape="star",
+                         points=[dict(x=0, y=0), dict(x=0, y=1), dict(x=1, y=2)]))
         data[10]["route"] += [dict(route_type="wire", layer="top", x=26, y=-11, width=0.3),
                               dict(route_type="jumper", hint="air")]
         data[11].update(anchor_alignment="left", layer="unknown")
@@ -164,7 +233,7 @@ class CircuitJson(unittest.TestCase):
                      dict(type="pcb_silkscreen_text", id="missing", layer="bottom")])
         text, ledger = bridge.circuit_json_to_kicad(data)
         self.assertIn("(size 0.8)", text)
-        self.assertTrue({"b", "a", "h", "r", "label", "z", "orphan", "invalid", "lonely",
+        self.assertTrue({"b", "a", "h", "r", "label", "z", "star", "pp1", "t", "orphan", "invalid", "lonely",
                          "part", "no-ports", "blind", "short", "missing"} <= {r["element_id"] for r in ledger})
         self.assertTrue(any("jumper" in r["reason"] for r in ledger))
         self.assertTrue(any("extra" in r["reason"] for r in ledger))
