@@ -6975,6 +6975,9 @@ TEST_CASE("A saved project profile changes the route and rejects absent copper",
 
 TEST_CASE("Plan and standalone routing profiles use one strict schema", "[routing_plan][item909]") {
     const auto plan = serialize_routing_plan_json(make_default_autoroute_plan());
+    const auto typo = parse_routing_plan_json("{\"router_profiel\":{}," + plan.substr(1));
+    REQUIRE_FALSE(typo.ok);
+    CHECK(has_error_at(typo.errors, "router_profiel", "router_profile"));
     for (const std::string bad : {"null", "[]", R"({"speed":2})", R"({"off_axis_penalty":true})",
                                   R"({"via_weight":0})", R"({"via_weight":101})", R"({"via_weight":1e100})",
                                   R"({"via_weight":1,"via_weight":2})", R"({"off_axis_penalty":-1})",

@@ -5766,6 +5766,12 @@ TEST_CASE("cli: project router profiles persist with the last direction for each
     CHECK(parsed.plan.router_profile->json() ==
           R"({"via_weight":2,"off_axis_penalty":3,"avoidance":{"F.Cu":4},"directions":{"B.Cu":"H","F.Cu":"H"}})");
     const auto updated = t.at("updated.json");
+    const auto plain = t.file("plain.json", serialize_routing_plan_json(make_default_autoroute_plan()));
+    REQUIRE(cli({"--plan", plain, "--router-profile", profile, "--save-plan", updated}).code == kExitOk);
+    const auto imported = parse_routing_plan_json(read_file(updated));
+    REQUIRE(imported.ok);
+    REQUIRE(imported.plan.router_profile);
+    CHECK(imported.plan.router_profile->json() == LayerDirectionProfile::project(read_file(profile)).json());
     const auto route = cli({"--plan", plan, "--input", dsn, "--output", out,
                             "--layer-dir", "F.Cu=V", "--save-plan", updated});
     INFO(route.err);
